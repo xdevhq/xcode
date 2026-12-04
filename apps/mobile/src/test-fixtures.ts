@@ -2,7 +2,7 @@ import { presentThreadShell, type EnvironmentThreadShell } from "@xcode/client-r
 import {
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   type OrchestrationV2ThreadShell,
 } from "@xcode/contracts";
@@ -14,19 +14,19 @@ export function makeRawThreadShell(
   input: Partial<OrchestrationV2ThreadShell> = {},
 ): OrchestrationV2ThreadShell {
   const id = input.id ?? ThreadId.make("thread-test");
-  const providerInstanceId = input.providerInstanceId ?? ProviderInstanceId.make("codex");
+  const harnessInstanceId = input.harnessInstanceId ?? HarnessInstanceId.make("codex");
   const now = DateTime.makeUnsafe(DEFAULT_TIMESTAMP);
   return {
     id,
     projectId: ProjectId.make("project-test"),
     title: "Thread",
-    providerInstanceId,
-    modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+    harnessInstanceId,
+    modelSelection: { instanceId: harnessInstanceId, model: "gpt-5.4" },
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: null,
     worktreePath: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: { rootThreadId: id, parentThreadId: null, relationshipToParent: null },
     forkedFrom: null,
     createdBy: "user",
@@ -58,7 +58,7 @@ export function makeThreadShellFixture(
     id: overrides.id,
     projectId: overrides.projectId,
     title: overrides.title,
-    providerInstanceId: overrides.providerInstanceId,
+    harnessInstanceId: overrides.harnessInstanceId,
     modelSelection: overrides.modelSelection,
     runtimeMode: overrides.runtimeMode,
     interactionMode: overrides.interactionMode,

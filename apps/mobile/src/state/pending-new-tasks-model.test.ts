@@ -3,7 +3,7 @@ import {
   EnvironmentId,
   MessageId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
@@ -101,7 +101,7 @@ function queuedCreation(environmentId: string): QueuedThreadMessage {
     commandId: CommandId.make(`command-${environmentId}`),
     text: "Test",
     attachments: [],
-    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6-sol" },
+    modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.6-sol" },
     creation: {
       projectId: ProjectId.make("project-1"),
       workspaceMode: "local",

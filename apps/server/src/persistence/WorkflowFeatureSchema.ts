@@ -15,7 +15,7 @@ import { managedSkillsMigration } from "./ManagedSkillsMigration.ts";
 import { projectTerminalMigration } from "./ProjectTerminalMigration.ts";
 import { mcpCatalogMigration } from "./McpCatalogMigration.ts";
 import { mcpCatalogAliasMigration } from "./McpCatalogAliasMigration.ts";
-import { providerInstructionMigration } from "./ProviderInstructionMigration.ts";
+import { harnessInstructionMigration } from "./HarnessInstructionMigration.ts";
 import { projectWorkRunAdmissionMigration } from "./ProjectWorkRunAdmissionMigration.ts";
 import { projectIssueMigration } from "./ProjectIssueMigration.ts";
 import { projectTeamsMigration } from "./ProjectTeamsMigration.ts";
@@ -51,7 +51,7 @@ export const workflowFeatureMigrations: ReadonlyArray<WorkflowFeatureMigration> 
   projectTeamsMigration,
   projectIssueMigration,
   projectWorkRunAdmissionMigration,
-  providerInstructionMigration,
+  harnessInstructionMigration,
   mcpCatalogMigration,
   projectTerminalMigration,
   managedSkillsMigration,

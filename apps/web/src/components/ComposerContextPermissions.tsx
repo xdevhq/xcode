@@ -1,4 +1,4 @@
-import type { EnvironmentId, ProviderInstanceId, RuntimeMode } from "@xcode/contracts";
+import type { EnvironmentId, HarnessInstanceId, RuntimeMode } from "@xcode/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { use } from "react";
 import { T, useGT, useMessages } from "gt-react";
@@ -8,7 +8,7 @@ import { useManagedPolicy } from "../state/managedPolicy";
 import {
   RuntimeModeLimitsTargetContext,
   runtimeModeLimitsTarget,
-  useProviderRuntimeModeLimits,
+  useHarnessRuntimeModeLimits,
 } from "../state/runtimeModeLimits";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { HiddenThreadContext } from "./chat/backgroundThread";
@@ -30,7 +30,7 @@ export function ComposerContextPermissions(props: {
   runtimeMode: RuntimeMode;
   supportedRuntimeModes: ReadonlyArray<RuntimeMode> | undefined;
   /** The one provider this draft sends to and its folder; undefined for a multi-model send. */
-  instanceId: ProviderInstanceId | undefined;
+  instanceId: HarnessInstanceId | undefined;
   cwd: string | null;
   onRuntimeModeChange: (mode: RuntimeMode) => void;
 }) {
@@ -49,7 +49,7 @@ export function ComposerContextPermissions(props: {
     modes,
     useManagedPolicy(props.environmentId),
     messages,
-    useProviderRuntimeModeLimits(limitsFor),
+    useHarnessRuntimeModeLimits(limitsFor),
   );
   const composerMenuProps = useComposerMenuProps();
   const [open, setOpen] = useComposerMenuState(use(HiddenThreadContext));

@@ -11,7 +11,7 @@ import type {
   ProjectWriteFileInput,
   ProjectWriteFileResult,
 } from "@xcode/contracts";
-import { expandHomePath } from "@xcode/provider-core/server/pathExpansion";
+import { expandHomePath } from "@xcode/harness-core/server/pathExpansion";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { isNetworkPath } from "@xcode/shared/path";
 import * as Context from "effect/Context";

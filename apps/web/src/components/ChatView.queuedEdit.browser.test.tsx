@@ -11,7 +11,7 @@ import "~/components/ChatView";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
 import {
-  CODEX_PROVIDER,
+  CODEX_HARNESS,
   ENVIRONMENT_ID,
   dispatchedCommands,
   installFakeEnvironment,
@@ -37,9 +37,9 @@ it("Enter in a queued-message edit saves /usage-limits as its text", async () =>
   const thread = { ...history, runs: [history.runs[0]!, queued] };
   using _environment = installFakeEnvironment([thread], {
     acceptCommands: true,
-    providers: [
+    harnesses: [
       {
-        ...CODEX_PROVIDER,
+        ...CODEX_HARNESS,
         slashCommands: [{ name: "usage-limits" }],
         usageLimits: {
           checkedAt: "2026-03-17T19:12:28.000Z",

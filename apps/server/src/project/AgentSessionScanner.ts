@@ -7,14 +7,14 @@ import {
   AgentSessionScanError,
   ClaudeSettings,
   CodexSettings,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  resolveProviderInstanceEnabled,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  resolveHarnessInstanceEnabled,
   trimAsciiWhitespace,
   type AgentSessionProjectCandidate,
   type AgentSessionProjectGit,
   type AgentSessionScanResult,
-  type ProviderInstanceConfig,
+  type HarnessInstanceConfig,
 } from "@xcode/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -38,11 +38,11 @@ import { repositoryPathFromRemoteUrl } from "@xcode/source-control-core/server/S
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
-import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.ts";
-import { resolveCodexHomeLayout } from "../provider/Drivers/CodexHomeLayout.ts";
-import { mergeProviderInstanceEnvironment } from "@xcode/provider-core/server/instanceEnvironment";
-import { expandHomePath } from "@xcode/provider-core/server/pathExpansion";
-import { piHome, resolvePiSessionsDir } from "@xcode/provider-pi/server/usage";
+import * as HarnessSessionRuntime from "../persistence/HarnessSessionRuntime.ts";
+import { resolveCodexHomeLayout } from "../harness/Drivers/CodexHomeLayout.ts";
+import { mergeHarnessInstanceEnvironment } from "@xcode/harness-core/server/instanceEnvironment";
+import { expandHomePath } from "@xcode/harness-core/server/pathExpansion";
+import { piHome, resolvePiSessionsDir } from "@xcode/harness-pi/server/usage";
 import * as ServerSettings from "../serverSettings.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { parseGitfileTarget } from "./worktreeContainer.ts";
@@ -208,7 +208,7 @@ type DecodedTranscriptRecord = typeof TranscriptRecord.Type;
 
 interface AgentSessionTranscriptMetadata {
   readonly source: AgentSessionSource;
-  readonly providerInstanceId: ProviderInstanceId;
+  readonly harnessInstanceId: HarnessInstanceId;
   readonly fallbackSessionId: string;
   readonly lastActiveAtMs: number;
 }
@@ -221,8 +221,8 @@ export interface AgentSessionThreadMessage {
 
 export interface AgentSessionThread {
   readonly source: AgentSessionSource;
-  readonly providerInstanceId: ProviderInstanceId;
-  readonly providerSessionId: string;
+  readonly harnessInstanceId: HarnessInstanceId;
+  readonly harnessSessionId: string;
   readonly title: string;
   readonly model: string | null;
   readonly createdAt: string;
@@ -259,7 +259,7 @@ type AgentSessionSource = AgentSessionProjectCandidate["sources"][number];
 interface RawCandidate {
   readonly cwd: string;
   readonly source: AgentSessionSource;
-  readonly providerInstanceId: ProviderInstanceId;
+  readonly harnessInstanceId: HarnessInstanceId;
   readonly homePath: string;
   readonly threadCount: number;
   readonly lastActiveAtMs: number | null;
@@ -273,7 +273,7 @@ interface RawCandidate {
 interface TranscriptCandidate {
   readonly filePath: string;
   readonly mtimeMs: number;
-  readonly providerInstanceId: ProviderInstanceId;
+  readonly harnessInstanceId: HarnessInstanceId;
   readonly homePath: string;
   readonly identity: TranscriptIdentity;
   readonly projectRoots?: ReadonlyArray<string> | undefined;
@@ -296,7 +296,7 @@ function splitOperationBudget(budget: number, count: number): Array<number> {
 function selectMetadataTranscripts(transcripts: ReadonlyArray<TranscriptCandidate>) {
   const selected: Array<TranscriptCandidate> = [];
   let pending = Array.from(
-    Map.groupBy(transcripts, (transcript) => transcript.providerInstanceId).values(),
+    Map.groupBy(transcripts, (transcript) => transcript.harnessInstanceId).values(),
     (entries) => entries.values(),
   );
   while (pending.length > 0 && selected.length < MAX_TRANSCRIPTS_PER_SOURCE) {
@@ -582,7 +582,7 @@ function parseAgentSessionRecords(
   const fallbackTimestamp = DateTime.formatIso(DateTime.makeUnsafe(input.lastActiveAtMs));
   // Claude filenames are session IDs. Codex rollout filenames include extra
   // timestamp text, so only transcript metadata can provide a resumable ID.
-  let providerSessionId =
+  let harnessSessionId =
     input.source === "codex"
       ? ""
       : input.source === "pi"
@@ -732,7 +732,7 @@ function parseAgentSessionRecords(
     if (record.type === "session_meta") {
       const sessionId = record.payload?.id?.trim() || record.payload?.session_id?.trim();
       if (!hasCodexSessionId && sessionId) {
-        providerSessionId = sessionId;
+        harnessSessionId = sessionId;
         hasCodexSessionId = true;
       }
       continue;
@@ -792,7 +792,7 @@ function parseAgentSessionRecords(
     ({ codexResponseUser: _codexResponseUser, ...message }) => message,
   );
   if (
-    providerSessionId.trim().length === 0 ||
+    harnessSessionId.trim().length === 0 ||
     firstUserMessage === undefined ||
     // A Claude session of bare commands such as `/clear` that no reply followed did nothing.
     (input.source === "claudeAgent" && derivedTitle === undefined && !hasAssistantMessage) ||
@@ -812,8 +812,8 @@ function parseAgentSessionRecords(
 
   return {
     source: input.source,
-    providerInstanceId: input.providerInstanceId,
-    providerSessionId,
+    harnessInstanceId: input.harnessInstanceId,
+    harnessSessionId,
     title:
       claudeFields.customTitle ?? title ?? derivedTitle ?? bareCommandTitle ?? "Imported thread",
     model,
@@ -978,7 +978,7 @@ export const make = Effect.gen(function* () {
   const serverConfig = yield* ServerConfig.ServerConfig;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const projectStore = yield* ProjectStore.ProjectStoreV2;
-  const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
+  const runtimes = yield* HarnessSessionRuntime.HarnessSessionRuntimeRepository;
   const configuredXcodeDirs = {
     baseDir: path.resolve(serverConfig.baseDir),
     worktreesDir: path.resolve(serverConfig.worktreesDir),
@@ -1588,7 +1588,7 @@ export const make = Effect.gen(function* () {
   };
 
   const discoverClaudeTranscripts = Effect.fn("AgentSessionScanner.discoverClaudeTranscripts")(
-    function* (homePath: string, providerInstanceId: ProviderInstanceId, operationBudget: number) {
+    function* (homePath: string, harnessInstanceId: HarnessInstanceId, operationBudget: number) {
       const projectsDir = path.join(homePath, "projects");
       let operationsRemaining = operationBudget;
       let truncated = false;
@@ -1658,7 +1658,7 @@ export const make = Effect.gen(function* () {
           transcripts.push({
             filePath,
             mtimeMs: stats.value.mtime.value.getTime(),
-            providerInstanceId,
+            harnessInstanceId,
             homePath,
             identity: transcriptIdentity(filePath, stats.value),
           });
@@ -1715,7 +1715,7 @@ export const make = Effect.gen(function* () {
   });
 
   const discoverCodexTranscripts = Effect.fn("AgentSessionScanner.discoverCodexTranscripts")(
-    function* (homePath: string, providerInstanceId: ProviderInstanceId, operationBudget: number) {
+    function* (homePath: string, harnessInstanceId: HarnessInstanceId, operationBudget: number) {
       const sessionsDir = path.join(homePath, "sessions");
 
       const transcripts: Array<TranscriptCandidate> = [];
@@ -1771,7 +1771,7 @@ export const make = Effect.gen(function* () {
                 transcripts.push({
                   filePath,
                   mtimeMs: stats.value.mtime.value.getTime(),
-                  providerInstanceId,
+                  harnessInstanceId,
                   homePath,
                   identity: transcriptIdentity(filePath, stats.value),
                 });
@@ -1796,7 +1796,7 @@ export const make = Effect.gen(function* () {
   // Pi nests sessions in one directory per cwd, but a custom session directory holds them flat.
   const discoverPiTranscripts = Effect.fn("AgentSessionScanner.discoverPiTranscripts")(function* (
     sessionsDir: string,
-    providerInstanceId: ProviderInstanceId,
+    harnessInstanceId: HarnessInstanceId,
     operationBudget: number,
   ) {
     let operationsRemaining = operationBudget;
@@ -1837,7 +1837,7 @@ export const make = Effect.gen(function* () {
           transcripts.push({
             filePath,
             mtimeMs: stats.value.mtime.value.getTime(),
-            providerInstanceId,
+            harnessInstanceId,
             homePath: sessionsDir,
             identity: transcriptIdentity(filePath, stats.value),
           });
@@ -1860,7 +1860,7 @@ export const make = Effect.gen(function* () {
       string,
       {
         cwd: string;
-        providerInstanceId: ProviderInstanceId;
+        harnessInstanceId: HarnessInstanceId;
         homePath: string;
         lastActiveAtMs: number;
         transcripts: Array<TranscriptCandidate>;
@@ -1874,15 +1874,15 @@ export const make = Effect.gen(function* () {
       const rolloutCwd =
         (source === "codex"
           ? undefined
-          : importedByFile.get(`${transcript.providerInstanceId}\0${transcript.filePath}`)
+          : importedByFile.get(`${transcript.harnessInstanceId}\0${transcript.filePath}`)
         )?.find(
           (imported) =>
-            imported.source.provider === source &&
+            imported.source.harness === source &&
             sameTranscriptIdentity(imported.source, transcript.identity),
         )?.cwd ?? (yield* readCwd(source, transcript, budget));
       if (rolloutCwd === null || rolloutCwd === false) continue;
       const cwd = yield* projectCwd(rolloutCwd, transcript.projectRoots);
-      const key = `${transcript.providerInstanceId}\0${cwd}`;
+      const key = `${transcript.harnessInstanceId}\0${cwd}`;
       const existing = byOwnerAndCwd.get(key);
       if (existing) {
         existing.lastActiveAtMs = Math.max(existing.lastActiveAtMs, transcript.mtimeMs);
@@ -1890,7 +1890,7 @@ export const make = Effect.gen(function* () {
       } else {
         byOwnerAndCwd.set(key, {
           cwd,
-          providerInstanceId: transcript.providerInstanceId,
+          harnessInstanceId: transcript.harnessInstanceId,
           homePath: transcript.homePath,
           lastActiveAtMs: transcript.mtimeMs,
           transcripts: [transcript],
@@ -1901,7 +1901,7 @@ export const make = Effect.gen(function* () {
     return Array.from(byOwnerAndCwd.values(), (group): RawCandidate => ({
       cwd: group.cwd,
       source,
-      providerInstanceId: group.providerInstanceId,
+      harnessInstanceId: group.harnessInstanceId,
       homePath: group.homePath,
       threadCount: group.transcripts.length,
       lastActiveAtMs: group.lastActiveAtMs,
@@ -1928,7 +1928,7 @@ export const make = Effect.gen(function* () {
         const cwd = payload.value.cwd;
         return (payload.value.importedTranscripts ?? []).map((source) => ({ cwd, source }));
       }),
-      ({ source }) => `${source.providerInstanceId}\0${source.filePath}`,
+      ({ source }) => `${source.harnessInstanceId}\0${source.filePath}`,
     );
     const raw: Array<RawCandidate> = [];
     let truncated = false;
@@ -1936,22 +1936,22 @@ export const make = Effect.gen(function* () {
 
     for (const source of ["claudeAgent", "codex", "pi"] as const) {
       const instances: Array<{
-        readonly instanceId: ProviderInstanceId;
-        readonly config: ProviderInstanceConfig;
-      }> = Object.entries(settings.providerInstances)
+        readonly instanceId: HarnessInstanceId;
+        readonly config: HarnessInstanceConfig;
+      }> = Object.entries(settings.harnessInstances)
         .filter(
-          ([, instance]) => instance.driver === source && resolveProviderInstanceEnabled(instance),
+          ([, instance]) => instance.driver === source && resolveHarnessInstanceEnabled(instance),
         )
         .map(([instanceId, config]) => ({
-          instanceId: ProviderInstanceId.make(instanceId),
+          instanceId: HarnessInstanceId.make(instanceId),
           config,
         }));
-      if (!Object.hasOwn(settings.providerInstances, source)) {
+      if (!Object.hasOwn(settings.harnessInstances, source)) {
         const defaultInstance = {
-          instanceId: ProviderInstanceId.make(source),
-          config: { driver: ProviderDriverKind.make(source) },
+          instanceId: HarnessInstanceId.make(source),
+          config: { driver: HarnessDriverKind.make(source) },
         };
-        if (resolveProviderInstanceEnabled(defaultInstance.config)) {
+        if (resolveHarnessInstanceEnabled(defaultInstance.config)) {
           instances.push(defaultInstance);
         }
       }
@@ -1961,7 +1961,7 @@ export const make = Effect.gen(function* () {
         const rightDefault = right.instanceId === source ? 0 : 1;
         return leftDefault - rightDefault;
       });
-      const homes: Array<{ homePath: string; providerInstanceId: ProviderInstanceId }> = [];
+      const homes: Array<{ homePath: string; harnessInstanceId: HarnessInstanceId }> = [];
       const seenHomes = new Set<string>();
       for (const { instanceId, config: instance } of instances) {
         const environmentHome = (name: "CLAUDE_CONFIG_DIR" | "CODEX_HOME") => {
@@ -1973,7 +1973,7 @@ export const make = Effect.gen(function* () {
 
         let homePath: string;
         if (source === "pi") {
-          const environment = yield* mergeProviderInstanceEnvironment(
+          const environment = yield* mergeHarnessInstanceEnvironment(
             instance.environment,
             hostEnvironment,
           ).pipe(Effect.provideService(HostProcess.HomeDirectory, homeDir));
@@ -2008,7 +2008,7 @@ export const make = Effect.gen(function* () {
         const homeKey = `${source}\0${yield* directoryIdentity(homePath)}`;
         if (seenHomes.has(homeKey)) continue;
         seenHomes.add(homeKey);
-        homes.push({ homePath, providerInstanceId: instanceId });
+        homes.push({ homePath, harnessInstanceId: instanceId });
       }
 
       const transcriptCandidates: Array<TranscriptCandidate> = [];
@@ -2029,7 +2029,7 @@ export const make = Effect.gen(function* () {
         discovered.push(
           operationBudget === 0
             ? { transcripts: [], truncated: true, operationsUsed: 0 }
-            : yield* discover(home.homePath, home.providerInstanceId, operationBudget),
+            : yield* discover(home.homePath, home.harnessInstanceId, operationBudget),
         );
       }
       // Budget that small homes left unused goes to the homes that ran out, which rescan with it.
@@ -2045,7 +2045,7 @@ export const make = Effect.gen(function* () {
           const home = homes[index]!;
           const before = discovered[index]!.operationsUsed;
           const extra = Math.ceil(unused / (starved.length - position));
-          const result = yield* discover(home.homePath, home.providerInstanceId, before + extra);
+          const result = yield* discover(home.homePath, home.harnessInstanceId, before + extra);
           discovered[index] = result;
           unused -= result.operationsUsed - before;
         }
@@ -2291,20 +2291,20 @@ export const make = Effect.gen(function* () {
 
     const completedByFile = Map.groupBy(
       completedSources,
-      (source) => `${source.providerInstanceId}\0${source.filePath}`,
+      (source) => `${source.harnessInstanceId}\0${source.filePath}`,
     );
     const importedSessions = new Set<string>();
     const codexThreadNamesByHome = new Map<string, ReadonlyMap<string, string>>();
     let bytesRemaining = MAX_IMPORT_BYTES;
     const decompressionBudget = { bytesRemaining: MAX_IMPORT_BYTES };
     let transcriptsRemaining = MAX_IMPORT_TRANSCRIPTS;
-    const codexRolloutPaths = new Map<ProviderInstanceId, ReadonlyMap<string, string>>();
-    const codexRolloutPath = (providerInstanceId: ProviderInstanceId, rolloutId: string) => {
-      let paths = codexRolloutPaths.get(providerInstanceId);
+    const codexRolloutPaths = new Map<HarnessInstanceId, ReadonlyMap<string, string>>();
+    const codexRolloutPath = (harnessInstanceId: HarnessInstanceId, rolloutId: string) => {
+      let paths = codexRolloutPaths.get(harnessInstanceId);
       if (paths === undefined) {
         paths = new Map(
           candidates.flatMap((candidate) =>
-            candidate.source === "codex" && candidate.providerInstanceId === providerInstanceId
+            candidate.source === "codex" && candidate.harnessInstanceId === harnessInstanceId
               ? candidate.transcripts.flatMap((transcript) => {
                   const match = CODEX_ROLLOUT_ID_PATTERN.exec(transcript.filePath);
                   const id = match?.[2] ?? match?.[1];
@@ -2313,14 +2313,14 @@ export const make = Effect.gen(function* () {
               : [],
           ),
         );
-        codexRolloutPaths.set(providerInstanceId, paths);
+        codexRolloutPaths.set(harnessInstanceId, paths);
       }
       return paths.get(rolloutId);
     };
     // Reads the prefixes a rewound rollout inherits, oldest first. Without all of
     // them the rollout is imported on its own, as before.
     const readCodexHistoryBase = Effect.fn("AgentSessionScanner.readCodexHistoryBase")(function* (
-      providerInstanceId: ProviderInstanceId,
+      harnessInstanceId: HarnessInstanceId,
       records: ReadonlyArray<DecodedTranscriptRecord>,
       historyBytes: number,
     ) {
@@ -2329,7 +2329,7 @@ export const make = Effect.gen(function* () {
       for (let base = codexHistoryBase(records); base !== undefined;) {
         const filePath = visited.has(base.thread_id)
           ? undefined
-          : codexRolloutPath(providerInstanceId, base.thread_id);
+          : codexRolloutPath(harnessInstanceId, base.thread_id);
         if (filePath === undefined) return null;
         const compressed = isCompressedTranscript(filePath);
         if (
@@ -2360,7 +2360,7 @@ export const make = Effect.gen(function* () {
       Stream.mapEffect(({ candidate, transcript }) =>
         Effect.gen(function* () {
           const completed = completedByFile.get(
-            `${candidate.providerInstanceId}\0${transcript.filePath}`,
+            `${candidate.harnessInstanceId}\0${transcript.filePath}`,
           );
           if (completed === undefined && (transcriptsRemaining === 0 || bytesRemaining === 0)) {
             return Option.some<AgentSessionRecentThread>({ _tag: "Skipped" });
@@ -2372,10 +2372,10 @@ export const make = Effect.gen(function* () {
           const identity = transcriptIdentity(transcript.filePath, stats.value);
           const completedSource = completed?.find(
             (source) =>
-              source.provider === candidate.source && sameTranscriptIdentity(source, identity),
+              source.harness === candidate.source && sameTranscriptIdentity(source, identity),
           );
           if (completedSource !== undefined) {
-            const sessionKey = `${completedSource.providerInstanceId}\0${completedSource.providerSessionId}`;
+            const sessionKey = `${completedSource.harnessInstanceId}\0${completedSource.harnessSessionId}`;
             if (importedSessions.has(sessionKey)) return Option.none<AgentSessionRecentThread>();
             importedSessions.add(sessionKey);
             return Option.some<AgentSessionRecentThread>({
@@ -2418,7 +2418,7 @@ export const make = Effect.gen(function* () {
           const inheritedRecords =
             candidate.source === "codex"
               ? yield* readCodexHistoryBase(
-                  candidate.providerInstanceId,
+                  candidate.harnessInstanceId,
                   snapshot.records,
                   snapshot.historyBytes,
                 )
@@ -2426,7 +2426,7 @@ export const make = Effect.gen(function* () {
           const parsedThread = parseAgentSessionRecords(
             {
               source: candidate.source,
-              providerInstanceId: candidate.providerInstanceId,
+              harnessInstanceId: candidate.harnessInstanceId,
               fallbackSessionId: path.basename(
                 transcript.filePath,
                 isCompressedTranscript(transcript.filePath)
@@ -2460,16 +2460,16 @@ export const make = Effect.gen(function* () {
               codexThreadNamesByHome.get(candidate.homePath) ??
               (yield* readCodexThreadNames(candidate.homePath));
             codexThreadNamesByHome.set(candidate.homePath, names);
-            savedTitle = names.get(parsedThread.providerSessionId);
+            savedTitle = names.get(parsedThread.harnessSessionId);
           }
 
           const source: AgentSessionImportSource = {
             ...identity,
-            provider: parsedThread.source,
-            providerInstanceId: parsedThread.providerInstanceId,
-            providerSessionId: parsedThread.providerSessionId,
+            harness: parsedThread.source,
+            harnessInstanceId: parsedThread.harnessInstanceId,
+            harnessSessionId: parsedThread.harnessSessionId,
           };
-          const sessionKey = `${parsedThread.providerInstanceId}\0${parsedThread.providerSessionId}`;
+          const sessionKey = `${parsedThread.harnessInstanceId}\0${parsedThread.harnessSessionId}`;
           if (importedSessions.has(sessionKey)) {
             return Option.some<AgentSessionRecentThread>({ _tag: "Duplicate", source });
           }

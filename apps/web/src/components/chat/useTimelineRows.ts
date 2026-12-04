@@ -29,7 +29,7 @@ export function useStableHandoffRuns(
       : runs.map((run) => ({
           id: run.id,
           ordinal: run.ordinal,
-          providerInstanceId: run.providerInstanceId,
+          harnessInstanceId: run.harnessInstanceId,
           modelSelection: run.modelSelection,
         }));
   setState({ source: runs, signature, value });

@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import {
   EnvironmentId,
   ProjectId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
   RuntimeRequestId,
   ThreadId,
 } from "@xcode/contracts";
@@ -92,7 +92,7 @@ it.each(["available", "full", "duplicate"] as const)(
       store.addFiles(
         target,
         Array.from(
-          { length: PROVIDER_SEND_TURN_MAX_ATTACHMENTS - (capacity === "duplicate" ? 1 : 0) },
+          { length: HARNESS_SEND_TURN_MAX_ATTACHMENTS - (capacity === "duplicate" ? 1 : 0) },
           (_, index) => {
             const name = `notes-${index}.txt`;
             return {

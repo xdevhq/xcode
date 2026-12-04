@@ -1,4 +1,4 @@
-import { providerClients } from "@xcode/client-runtime/provider-clients";
+import { harnessClients } from "@xcode/client-runtime/harness-clients";
 import type { EnvironmentId, UsageLimitsReport } from "@xcode/contracts";
 import { T, useGT } from "gt-react-native";
 import { Pressable, ScrollView, View } from "react-native";
@@ -38,7 +38,7 @@ export function ComposerUsageLimits({
           const resetCreditInput =
             account.resetCreditInput ??
             (account.instanceId ? { instanceId: account.instanceId } : undefined);
-          const driverLabel = providerClients.get(account.driver)?.label ?? account.driver;
+          const driverLabel = harnessClients.get(account.driver)?.label ?? account.driver;
           return (
             <AccountLimits
               key={account.id}

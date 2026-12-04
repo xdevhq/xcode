@@ -1,8 +1,8 @@
 import {
   EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  type ServerHarness,
 } from "@xcode/contracts";
 import { Atom } from "effect/reactivity";
 import { useState } from "react";
@@ -16,7 +16,7 @@ const setup = vi.hoisted(() => ({
   update: vi.fn(async () => ({ _tag: "Success" as const })),
 }));
 
-const providersAtom = vi.hoisted(() => ({ current: null as unknown }));
+const harnessesAtom = vi.hoisted(() => ({ current: null as unknown }));
 
 vi.mock(import("../../state/server"), async (original) => {
   const actual = await original();
@@ -24,7 +24,7 @@ vi.mock(import("../../state/server"), async (original) => {
     ...actual,
     serverEnvironment: {
       ...actual.serverEnvironment,
-      providersValueAtom: (() => providersAtom.current) as never,
+      harnessesValueAtom: (() => harnessesAtom.current) as never,
       updateSettings: setup.update as never,
     },
   };
@@ -40,20 +40,17 @@ vi.mock(import("../../state/session"), async (original) => ({
 }));
 vi.mock(import("../../hooks/useSettings"), async (original) => ({
   ...(await original()),
-  useEnvironmentSettings: (() => ({ providerInstances: {} })) as never,
+  useEnvironmentSettings: (() => ({ harnessInstances: {} })) as never,
 }));
 
 import { AddCodexAccountDialog } from "./AddCodexAccountDialog";
 
 const environmentId = EnvironmentId.make("local");
 
-function codexProvider(
-  instanceId: ProviderInstanceId,
-  auth: ServerProvider["auth"],
-): ServerProvider {
+function codexHarness(instanceId: HarnessInstanceId, auth: ServerHarness["auth"]): ServerHarness {
   return {
     instanceId,
-    driver: ProviderDriverKind.make("codex"),
+    driver: HarnessDriverKind.make("codex"),
     installed: true,
     enabled: true,
     version: "test-version",
@@ -67,11 +64,11 @@ function codexProvider(
   };
 }
 
-function createdInstanceId(): ProviderInstanceId {
+function createdInstanceId(): HarnessInstanceId {
   const [call] = setup.update.mock.calls as unknown as [
-    [{ input: { patch: { providerInstances: Record<string, unknown> } } }],
+    [{ input: { patch: { harnessInstances: Record<string, unknown> } } }],
   ];
-  return ProviderInstanceId.make(Object.keys(call[0].input.patch.providerInstances)[0]!);
+  return HarnessInstanceId.make(Object.keys(call[0].input.patch.harnessInstances)[0]!);
 }
 
 function Owner({
@@ -79,7 +76,7 @@ function Owner({
   onAccountCreated,
 }: {
   readonly onClose: () => void;
-  readonly onAccountCreated: (instanceId: ProviderInstanceId) => void;
+  readonly onAccountCreated: (instanceId: HarnessInstanceId) => void;
 }) {
   const [shown, setShown] = useState(true);
   return shown ? (
@@ -97,8 +94,8 @@ function Owner({
 
 describe("AddCodexAccountDialog", () => {
   it("plays its close animation before the owner unmounts it once the account connects", async () => {
-    const atom = Atom.make<ReadonlyArray<ServerProvider> | null>([]).pipe(Atom.keepAlive);
-    providersAtom.current = atom;
+    const atom = Atom.make<ReadonlyArray<ServerHarness> | null>([]).pipe(Atom.keepAlive);
+    harnessesAtom.current = atom;
     const onClose = vi.fn();
     const onAccountCreated = vi.fn();
     // A long exit transition that the test finishes by hand, so the close is
@@ -116,13 +113,13 @@ describe("AddCodexAccountDialog", () => {
 
     await userEvent.click(page.getByRole("button", { name: "Continue" }));
     const instanceId = createdInstanceId();
-    await act(() => registry.set(atom, [codexProvider(instanceId, { status: "unauthenticated" })]));
+    await act(() => registry.set(atom, [codexHarness(instanceId, { status: "unauthenticated" })]));
     // Telling the owner about the account does not skip the dialog's own sign-in.
     await expect.element(page.getByText("Sign in to ChatGPT")).toBeVisible();
 
     await act(() =>
       registry.set(atom, [
-        codexProvider(instanceId, { status: "authenticated", subscriptionSharing: true }),
+        codexHarness(instanceId, { status: "authenticated", subscriptionSharing: true }),
       ]),
     );
     // Closing the dialog starts its exit animation; unmounting now would cut it off.

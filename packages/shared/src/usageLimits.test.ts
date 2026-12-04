@@ -1,9 +1,9 @@
 import {
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  type ServerHarness,
   type UsageLimitSourceAccount,
   UsageLimitSourceId,
 } from "@xcode/contracts";
@@ -13,8 +13,8 @@ import {
   type LimitAccount,
   displayLimitWindows,
   cursorUsageWindowDetails,
-  collectProviderUsageLimits,
-  hasProviderUsageLimits,
+  collectHarnessUsageLimits,
+  hasHarnessUsageLimits,
   sameUsageLimitCommandCoverage,
   withUsageLimitsCommands,
   collectLimitAccounts,
@@ -42,10 +42,10 @@ const window = {
   resetsAt: "2026-09-03T14:00:00.000Z",
 } as const;
 
-function provider(overrides: Partial<ServerProvider>): ServerProvider {
+function harness(overrides: Partial<ServerHarness>): ServerHarness {
   return {
-    instanceId: ProviderInstanceId.make("codex"),
-    driver: ProviderDriverKind.make("codex"),
+    instanceId: HarnessInstanceId.make("codex"),
+    driver: HarnessDriverKind.make("codex"),
     enabled: true,
     installed: true,
     version: null,
@@ -60,23 +60,23 @@ function provider(overrides: Partial<ServerProvider>): ServerProvider {
 }
 
 describe("new thread model fallback", () => {
-  const selection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6.1-sol" };
-  const fallback = { instanceId: ProviderInstanceId.make("claude"), model: "claude-fable-5-1" };
-  const limited = provider({
+  const selection = { instanceId: HarnessInstanceId.make("codex"), model: "gpt-6.1-sol" };
+  const fallback = { instanceId: HarnessInstanceId.make("claude"), model: "claude-fable-5-1" };
+  const limited = harness({
     usageLimits: {
       checkedAt: "2026-09-03T11:00:00.000Z",
       windows: [{ ...window, usedPercent: 100 }],
     },
   });
-  const available = provider({
+  const available = harness({
     instanceId: fallback.instanceId,
-    driver: ProviderDriverKind.make("claudeAgent"),
+    driver: HarnessDriverKind.make("claudeAgent"),
   });
 
   const defaults = {
     defaultSelection: selection,
     fallbackSelection: fallback,
-    providers: [limited, available],
+    harnesses: [limited, available],
     now,
   };
   it.each([
@@ -90,7 +90,7 @@ describe("new thread model fallback", () => {
       {
         settings: {
           ...DEFAULT_SERVER_SETTINGS,
-          providerInstances: {
+          harnessInstances: {
             [fallback.instanceId]: { driver: available.driver, enabled: false, config: {} },
           },
         },
@@ -112,14 +112,14 @@ describe("new thread model fallback", () => {
     expect(
       resolveNewThreadModelSelection({
         ...defaults,
-        providers: [limited, { ...available, ...overrides }],
+        harnesses: [limited, { ...available, ...overrides }],
       }).selection,
     ).toEqual(selection);
   });
   it.each([undefined, "invalid"])("treats an unknown reset as exhausted: %s", (resetsAt) => {
     expect(
       exhaustedUsageWindow(
-        provider({
+        harness({
           usageLimits: {
             checkedAt: limited.checkedAt,
             windows: [{ ...window, usedPercent: 100, resetsAt }],
@@ -189,9 +189,9 @@ describe("new thread model fallback", () => {
         resolveNewThreadModelSelection({
           ...defaults,
           defaultSelection,
-          providers: [
-            provider({
-              driver: ProviderDriverKind.make(driver),
+          harnesses: [
+            harness({
+              driver: HarnessDriverKind.make(driver),
               usageLimits: {
                 checkedAt: limited.checkedAt,
                 windows: ids.map((id) => ({
@@ -230,7 +230,7 @@ describe("pools", () => {
     windowDurationMins: 7 * 24 * 60,
     resetsAt: "2026-09-06T12:00:00.000Z",
   } as const;
-  const claude = ProviderDriverKind.make("claudeAgent");
+  const claude = HarnessDriverKind.make("claudeAgent");
   const source = {
     id: UsageLimitSourceId.make("hub"),
     kind: "cliproxy" as const,
@@ -240,20 +240,20 @@ describe("pools", () => {
   const laptop = { entry: { target: { label: "Laptop" } } };
 
   it("merges one account reported natively on two environments and by a hub into one entry", () => {
-    const native = provider({
+    const native = harness({
       driver: claude,
-      instanceId: ProviderInstanceId.make("claude"),
+      instanceId: HarnessInstanceId.make("claude"),
       auth: { status: "authenticated", email: "Same@example.com" },
       usageLimits: { checkedAt, windows: [{ ...window, usedPercent: 40 }] },
     });
     const input = new Map([
-      [EnvironmentId.make("env-a"), { ...laptop, serverConfig: { providers: [native] } }],
+      [EnvironmentId.make("env-a"), { ...laptop, serverConfig: { harnesses: [native] } }],
       [
         EnvironmentId.make("env-b"),
         {
           entry: { target: { label: "Desktop" } },
           serverConfig: {
-            providers: [
+            harnesses: [
               {
                 ...native,
                 usageLimits: {
@@ -296,7 +296,7 @@ describe("pools", () => {
 
   it("uses the freshest reported plan even when the newest quota has no plan", () => {
     const snapshot = (label: string | undefined, checkedAt: string, usedPercent: number) =>
-      provider({
+      harness({
         driver: claude,
         auth: { status: "authenticated", email: "same@example.com", label },
         usageLimits: { checkedAt, windows: [{ ...window, usedPercent }] },
@@ -323,7 +323,7 @@ describe("pools", () => {
           new Map(
             order.map((entry, index) => [
               EnvironmentId.make(`env-${index}`),
-              { ...laptop, serverConfig: { providers: [entry] } },
+              { ...laptop, serverConfig: { harnesses: [entry] } },
             ]),
           ),
         );
@@ -335,9 +335,9 @@ describe("pools", () => {
   });
 
   it("merges OpenCode Go limits from machines with the same API key", () => {
-    const go = provider({
-      driver: ProviderDriverKind.make("opencode"),
-      instanceId: ProviderInstanceId.make("opencode"),
+    const go = harness({
+      driver: HarnessDriverKind.make("opencode"),
+      instanceId: HarnessInstanceId.make("opencode"),
       auth: { status: "authenticated" },
       usageLimits: {
         checkedAt,
@@ -346,13 +346,13 @@ describe("pools", () => {
       },
     });
     const input = new Map([
-      [EnvironmentId.make("env-a"), { ...laptop, serverConfig: { providers: [go] } }],
+      [EnvironmentId.make("env-a"), { ...laptop, serverConfig: { harnesses: [go] } }],
       [
         EnvironmentId.make("env-b"),
         {
           entry: { target: { label: "Desktop" } },
           serverConfig: {
-            providers: [
+            harnesses: [
               {
                 ...go,
                 usageLimits: {
@@ -381,20 +381,20 @@ describe("pools", () => {
     };
     input.set(EnvironmentId.make("env-b"), {
       entry: { target: { label: "Desktop" } },
-      serverConfig: { providers: [differentKey] },
+      serverConfig: { harnesses: [differentKey] },
     });
     expect(collectLimitAccounts(input)).toHaveLength(2);
 
     input.set(EnvironmentId.make("env-a"), {
       ...laptop,
       serverConfig: {
-        providers: [{ ...go, auth: { status: "authenticated", email: "same@example.com" } }],
+        harnesses: [{ ...go, auth: { status: "authenticated", email: "same@example.com" } }],
       },
     });
     input.set(EnvironmentId.make("env-b"), {
       entry: { target: { label: "Desktop" } },
       serverConfig: {
-        providers: [
+        harnesses: [
           { ...differentKey, auth: { status: "authenticated", email: "SAME@example.com" } },
         ],
       },
@@ -403,10 +403,10 @@ describe("pools", () => {
   });
 
   it("merges a local Antigravity login with its hub account by Google account fingerprint", () => {
-    const antigravity = ProviderDriverKind.make("antigravity");
-    const local = provider({
+    const antigravity = HarnessDriverKind.make("antigravity");
+    const local = harness({
       driver: antigravity,
-      instanceId: ProviderInstanceId.make("antigravity"),
+      instanceId: HarnessInstanceId.make("antigravity"),
       auth: { status: "authenticated" },
       usageLimits: {
         checkedAt,
@@ -430,7 +430,7 @@ describe("pools", () => {
           {
             ...laptop,
             serverConfig: {
-              providers: [local],
+              harnesses: [local],
               usageLimitSources: [{ ...source, accounts: [hubAccount] }],
             },
           },
@@ -442,9 +442,9 @@ describe("pools", () => {
   });
 
   it("takes windows from a fresher hub read but credits and redeem from the native instance", () => {
-    const native = provider({
+    const native = harness({
       driver: claude,
-      instanceId: ProviderInstanceId.make("claude"),
+      instanceId: HarnessInstanceId.make("claude"),
       auth: { status: "authenticated", email: "same@example.com" },
       usageLimits: {
         checkedAt,
@@ -458,7 +458,7 @@ describe("pools", () => {
         {
           ...laptop,
           serverConfig: {
-            providers: [native],
+            harnesses: [native],
             usageLimitSources: [
               {
                 ...source,
@@ -487,9 +487,9 @@ describe("pools", () => {
   });
 
   it("redeems through the hub when it holds a credit, even with a fresher native read", () => {
-    const native = provider({
+    const native = harness({
       driver: claude,
-      instanceId: ProviderInstanceId.make("claude"),
+      instanceId: HarnessInstanceId.make("claude"),
       auth: { status: "authenticated", email: "same@example.com" },
       usageLimits: {
         checkedAt: "2026-09-03T11:30:00.000Z",
@@ -503,7 +503,7 @@ describe("pools", () => {
         {
           ...laptop,
           serverConfig: {
-            providers: [native],
+            harnesses: [native],
             usageLimitSources: [
               {
                 ...source,
@@ -534,7 +534,7 @@ describe("pools", () => {
   });
 
   it("redeems on the environment whose snapshot supplied the credits on show", () => {
-    const stale = provider({
+    const stale = harness({
       auth: { status: "authenticated", email: "same@example.com" },
       usageLimits: {
         checkedAt,
@@ -551,10 +551,10 @@ describe("pools", () => {
       },
     };
     const input = new Map([
-      [EnvironmentId.make("env-a"), { ...laptop, serverConfig: { providers: [stale] } }],
+      [EnvironmentId.make("env-a"), { ...laptop, serverConfig: { harnesses: [stale] } }],
       [
         EnvironmentId.make("env-b"),
-        { entry: { target: { label: "Desktop" } }, serverConfig: { providers: [fresh] } },
+        { entry: { target: { label: "Desktop" } }, serverConfig: { harnesses: [fresh] } },
       ],
     ]);
     const [account] = collectLimitAccounts(input);
@@ -565,7 +565,7 @@ describe("pools", () => {
   it("keeps distinct hub accounts redeemable through their own source", () => {
     const hubAccounts = ["first", "second"].map((id) => ({
       id,
-      driver: ProviderDriverKind.make("codex"),
+      driver: HarnessDriverKind.make("codex"),
       email: `${id}@example.com`,
       usageLimits: {
         checkedAt,
@@ -579,7 +579,7 @@ describe("pools", () => {
         {
           ...laptop,
           serverConfig: {
-            providers: [],
+            harnesses: [],
             usageLimitSources: [{ ...source, accounts: hubAccounts }],
           },
         },
@@ -609,8 +609,8 @@ describe("pools", () => {
         {
           ...laptop,
           serverConfig: {
-            providers: [
-              provider({
+            harnesses: [
+              harness({
                 auth: { status: "authenticated", email: "same@example.com" },
                 usageLimits,
               }),
@@ -627,14 +627,14 @@ describe("pools", () => {
 
   it("keeps one email in two workspaces apart while merging each workspace's duplicates", () => {
     const login = (instanceId: string, workspaceId: string, usedPercent: number) =>
-      provider({
-        instanceId: ProviderInstanceId.make(instanceId),
+      harness({
+        instanceId: HarnessInstanceId.make(instanceId),
         auth: { status: "authenticated", email: "same@example.com", workspaceId },
         usageLimits: { checkedAt, windows: [{ ...weekly, usedPercent }] },
       });
     const hubAccount = (id: string, workspaceId?: string) => ({
       id,
-      driver: ProviderDriverKind.make("codex"),
+      driver: HarnessDriverKind.make("codex"),
       email: "same@example.com",
       ...(workspaceId ? { workspaceId } : {}),
       usageLimits: { checkedAt, windows: [{ ...weekly, usedPercent: 50 }] },
@@ -645,7 +645,7 @@ describe("pools", () => {
         {
           ...laptop,
           serverConfig: {
-            providers: [login("business", "ws-business", 8), login("personal", "ws-plus", 26)],
+            harnesses: [login("business", "ws-business", 8), login("personal", "ws-plus", 26)],
             usageLimitSources: [
               { ...source, accounts: [hubAccount("plus.json", "ws-plus"), hubAccount("x.json")] },
             ],
@@ -656,7 +656,7 @@ describe("pools", () => {
         EnvironmentId.make("env-b"),
         {
           entry: { target: { label: "Desktop" } },
-          serverConfig: { providers: [login("personal", "ws-plus", 26)] },
+          serverConfig: { harnesses: [login("personal", "ws-plus", 26)] },
         },
       ],
     ]);
@@ -677,7 +677,7 @@ describe("pools", () => {
         {
           ...laptop,
           serverConfig: {
-            providers: [],
+            harnesses: [],
             usageLimitSources: [{ ...source, accounts: [withoutEmail("a.json", "ws-1")] }],
           },
         },
@@ -687,7 +687,7 @@ describe("pools", () => {
         {
           ...laptop,
           serverConfig: {
-            providers: [],
+            harnesses: [],
             usageLimitSources: [{ ...source, accounts: [withoutEmail("a.json", "ws-2")] }],
           },
         },
@@ -704,7 +704,7 @@ describe("pools", () => {
   });
 
   it("joins a report without a workspace to the only workspace signed in with its email", () => {
-    const native = provider({
+    const native = harness({
       driver: claude,
       auth: { status: "authenticated", email: "same@example.com", workspaceId: "org-a" },
       usageLimits: { checkedAt, windows: [window] },
@@ -715,26 +715,26 @@ describe("pools", () => {
       email: "same@example.com",
       usageLimits: { checkedAt, windows: [window] },
     };
-    const withOther = (other: ServerProvider) =>
+    const withOther = (other: ServerHarness) =>
       new Map([
         [
           EnvironmentId.make("env-a"),
           {
             ...laptop,
             serverConfig: {
-              providers: [native, other],
+              harnesses: [native, other],
               usageLimitSources: [{ ...source, accounts: [hubAccount] }],
             },
           },
         ],
       ]);
-    const unrelated = provider({ instanceId: ProviderInstanceId.make("codex-2") });
+    const unrelated = harness({ instanceId: HarnessInstanceId.make("codex-2") });
     expect(collectLimitAccounts(withOther(unrelated)).map((account) => account.key)).toEqual([
       "env-a:codex",
     ]);
-    const unreadable = provider({
+    const unreadable = harness({
       ...native,
-      instanceId: ProviderInstanceId.make("team"),
+      instanceId: HarnessInstanceId.make("team"),
       auth: { ...native.auth, workspaceId: "org-b" },
       usageLimits: { checkedAt, windows: [], unavailable: { reason: "probeFailed" } },
     });
@@ -817,14 +817,14 @@ describe("pools", () => {
           EnvironmentId.make("env-a"),
           {
             ...laptop,
-            serverConfig: { providers: [], usageLimitSources: [hubAt("hub", firstEndpoint)] },
+            serverConfig: { harnesses: [], usageLimitSources: [hubAt("hub", firstEndpoint)] },
           },
         ],
         [
           EnvironmentId.make("env-b"),
           {
             entry: { target: { label: "Desktop" } },
-            serverConfig: { providers: [], usageLimitSources: [hubAt(secondId, secondEndpoint)] },
+            serverConfig: { harnesses: [], usageLimitSources: [hubAt(secondId, secondEndpoint)] },
           },
         ],
       ]);
@@ -855,7 +855,7 @@ describe("pools", () => {
         {
           ...laptop,
           serverConfig: {
-            providers: [],
+            harnesses: [],
             usageLimitSources: [hubAt("first", "old@example.com", 10)],
           },
         },
@@ -865,7 +865,7 @@ describe("pools", () => {
         {
           entry: { target: { label: "Desktop" } },
           serverConfig: {
-            providers: [],
+            harnesses: [],
             usageLimitSources: [hubAt("second", "new@example.com", 80)],
           },
         },
@@ -884,16 +884,16 @@ describe("pools", () => {
   });
 
   it("labels a default-named instance merged with a hub account by e-mail, keeping a chosen name", () => {
-    const native = provider({
+    const native = harness({
       driver: claude,
-      instanceId: ProviderInstanceId.make("claudeAgent"),
+      instanceId: HarnessInstanceId.make("claudeAgent"),
       displayName: "Claude",
       auth: { status: "authenticated", email: "a@example.com" },
       usageLimits: { checkedAt, windows: [window] },
     });
-    const named = provider({
+    const named = harness({
       driver: claude,
-      instanceId: ProviderInstanceId.make("claude-work"),
+      instanceId: HarnessInstanceId.make("claude-work"),
       displayName: "Work",
       auth: { status: "authenticated", email: "b@example.com" },
       usageLimits: { checkedAt, windows: [window] },
@@ -910,7 +910,7 @@ describe("pools", () => {
         {
           ...laptop,
           serverConfig: {
-            providers: [native, named],
+            harnesses: [native, named],
             usageLimitSources: [
               {
                 ...source,
@@ -937,7 +937,7 @@ describe("pools", () => {
   it("pools Codex windows by kind, whichever slot reported them", () => {
     const codexAccount = (id: string, slots: readonly string[]) => ({
       id,
-      driver: ProviderDriverKind.make("codex"),
+      driver: HarnessDriverKind.make("codex"),
       usageLimits: {
         checkedAt,
         windows: slots.map((slot) => ({ ...weekly, id: slot, usedPercent: 50 })),
@@ -951,7 +951,7 @@ describe("pools", () => {
               EnvironmentId.make("env-a"),
               {
                 ...laptop,
-                serverConfig: { providers: [], usageLimitSources: [{ ...source, accounts }] },
+                serverConfig: { harnesses: [], usageLimitSources: [{ ...source, accounts }] },
               },
             ],
           ]),
@@ -982,7 +982,7 @@ describe("pools", () => {
             {
               ...laptop,
               serverConfig: {
-                providers: [],
+                harnesses: [],
                 usageLimitSources: [
                   {
                     ...source,
@@ -992,7 +992,7 @@ describe("pools", () => {
                     ].map(([id, plan, usedPercent]) => ({
                       id: String(id),
                       email: `${id}@example.com`,
-                      driver: ProviderDriverKind.make("codex"),
+                      driver: HarnessDriverKind.make("codex"),
                       plan: String(plan),
                       usageLimits: {
                         checkedAt,
@@ -1026,7 +1026,7 @@ describe("pools", () => {
         {
           ...laptop,
           serverConfig: {
-            providers: [],
+            harnesses: [],
             usageLimitSources: [
               {
                 ...source,
@@ -1052,7 +1052,7 @@ describe("pools", () => {
                   },
                   {
                     id: "c",
-                    driver: ProviderDriverKind.make("codex"),
+                    driver: HarnessDriverKind.make("codex"),
                     usageLimits: { checkedAt, windows: [{ ...weekly, usedPercent: 50 }] },
                   },
                   {
@@ -1189,7 +1189,7 @@ describe("pooled account columns", () => {
   } as const;
   const account = (key: string, windows: LimitAccount["limits"]["windows"]): LimitAccount => ({
     key,
-    driver: ProviderDriverKind.make("claudeAgent"),
+    driver: HarnessDriverKind.make("claudeAgent"),
     displayName: key,
     email: undefined,
     plan: undefined,
@@ -1236,7 +1236,7 @@ describe("pooled account columns", () => {
         ...(total === undefined ? [] : [{ ...weekly, id: "totalPercentUsed", usedPercent: total }]),
         ...(auto === undefined ? [] : [{ ...weekly, id: "autoPercentUsed", usedPercent: auto }]),
       ]),
-      driver: ProviderDriverKind.make("cursor"),
+      driver: HarnessDriverKind.make("cursor"),
     }));
     const pool = collectLimitPools(accounts, now)[0]!;
     const visible = displayLimitWindows(pool);
@@ -1270,7 +1270,7 @@ describe("pooled account columns", () => {
             resetsAt: at("14:00"),
           },
         ]),
-        driver: ProviderDriverKind.make(driver),
+        driver: HarnessDriverKind.make(driver),
       };
       const [session] = collectLimitPools([a], now)[0]!.windows;
       expect.soft(session?.remainingPercent).toBe(0);
@@ -1294,7 +1294,7 @@ describe("pooled account columns", () => {
         { ...weekly, usedPercent: 99 },
         { ...weekly, id: "seven_day_fable", usedPercent: 40 },
       ]),
-      { ...blocked, key: "cursor", driver: ProviderDriverKind.make("cursor") },
+      { ...blocked, key: "cursor", driver: HarnessDriverKind.make("cursor") },
     ];
     const snapshot = structuredClone(accounts);
     const [claude, cursor] = collectLimitPools(accounts, now);
@@ -1406,7 +1406,7 @@ describe("pooled account columns", () => {
 
 describe("/usage-limits", () => {
   const limits = { checkedAt: "2026-09-03T11:00:00.000Z", windows: [window] };
-  const selected = provider({
+  const selected = harness({
     usageLimits: limits,
     auth: { status: "authenticated", email: "same@example.com" },
   });
@@ -1425,7 +1425,7 @@ describe("/usage-limits", () => {
           usageLimits: limits,
         },
         { id: "oss", driver: selected.driver, plan: "Codex OSS", usageLimits: limits },
-        { id: "other-provider", driver: ProviderDriverKind.make("claude"), usageLimits: limits },
+        { id: "other-harness", driver: HarnessDriverKind.make("claude"), usageLimits: limits },
       ],
     },
   ];
@@ -1441,7 +1441,7 @@ describe("/usage-limits", () => {
         },
       })),
     }));
-    const report = collectProviderUsageLimits(selected.instanceId, [selected], hubs, now);
+    const report = collectHarnessUsageLimits(selected.instanceId, [selected], hubs, now);
     expect(report?.accounts[0]?.limits.resetCredits?.availableCount).toBe(2);
     expect(report?.accounts[0]?.resetCreditInput).toEqual({
       sourceId: "hub",
@@ -1457,8 +1457,8 @@ describe("/usage-limits", () => {
 
   it("gives a hub credit to no native row when its email is signed in to two workspaces", () => {
     const workspaces = ["ws-a", "ws-b"].map((workspaceId) =>
-      provider({
-        instanceId: ProviderInstanceId.make(workspaceId),
+      harness({
+        instanceId: HarnessInstanceId.make(workspaceId),
         usageLimits: limits,
         auth: { status: "authenticated", email: "same@example.com", workspaceId },
       }),
@@ -1476,7 +1476,7 @@ describe("/usage-limits", () => {
         ],
       },
     ];
-    const report = collectProviderUsageLimits(workspaces[0]!.instanceId, workspaces, hub, now);
+    const report = collectHarnessUsageLimits(workspaces[0]!.instanceId, workspaces, hub, now);
     expect(report?.accounts.map((account) => account.resetCreditInput)).toEqual([
       { instanceId: "ws-a" },
       { instanceId: "ws-b" },
@@ -1485,7 +1485,7 @@ describe("/usage-limits", () => {
   });
 
   it("redeems a native duplicate through the hub even when the native snapshot is fresher", () => {
-    const fresher = provider({
+    const fresher = harness({
       usageLimits: {
         checkedAt: "2026-09-03T11:30:00.000Z",
         windows: [window],
@@ -1512,7 +1512,7 @@ describe("/usage-limits", () => {
         ],
       },
     ];
-    const report = collectProviderUsageLimits(fresher.instanceId, [fresher], stale, now);
+    const report = collectHarnessUsageLimits(fresher.instanceId, [fresher], stale, now);
     expect(report?.accounts[0]?.resetCreditInput).toEqual({
       sourceId: "hub",
       accountId: "duplicate",
@@ -1537,25 +1537,25 @@ describe("/usage-limits", () => {
         ],
       },
     ];
-    const report = collectProviderUsageLimits(selected.instanceId, [selected], hub, now);
+    const report = collectHarnessUsageLimits(selected.instanceId, [selected], hub, now);
     expect(
       report?.accounts.filter((account) => account.sourceLabel).map((account) => account.label),
     ).toEqual(["CLIProxyAPI · claude-b@example.com", "CLIProxyAPI · team-seat"]);
   });
 
   it("keeps unidentified custom instances separate, filtering by driver", () => {
-    const report = collectProviderUsageLimits(
+    const report = collectHarnessUsageLimits(
       selected.instanceId,
       [
         selected,
-        provider({
-          instanceId: ProviderInstanceId.make("codex-work"),
+        harness({
+          instanceId: HarnessInstanceId.make("codex-work"),
           displayName: "Work",
           usageLimits: { ...limits, resetCredits: { availableCount: 2 } },
         }),
-        provider({
-          driver: ProviderDriverKind.make("claude"),
-          instanceId: ProviderInstanceId.make("claude"),
+        harness({
+          driver: HarnessDriverKind.make("claude"),
+          instanceId: HarnessInstanceId.make("claude"),
           usageLimits: limits,
         }),
       ],
@@ -1593,19 +1593,19 @@ describe("/usage-limits", () => {
         ),
       },
     ];
-    const proxy = provider({
-      instanceId: ProviderInstanceId.make("claudex"),
-      driver: ProviderDriverKind.make("claudeAgent"),
+    const proxy = harness({
+      instanceId: HarnessInstanceId.make("claudex"),
+      driver: HarnessDriverKind.make("claudeAgent"),
       auth: { status: "authenticated", type: "customEndpoint", endpoint: "http://hub:8317" },
     });
     // regression: #30778 a local login the hub does not route to is not this thread's account
-    const unrelated = provider({
-      instanceId: ProviderInstanceId.make("codex-personal"),
+    const unrelated = harness({
+      instanceId: HarnessInstanceId.make("codex-personal"),
       usageLimits: limits,
       auth: { status: "authenticated", email: "personal@example.com" },
     });
-    const ids = (instance: ServerProvider, model: string | null) =>
-      collectProviderUsageLimits(
+    const ids = (instance: ServerHarness, model: string | null) =>
+      collectHarnessUsageLimits(
         instance.instanceId,
         [selected, proxy, unrelated],
         routed,
@@ -1621,14 +1621,14 @@ describe("/usage-limits", () => {
       accounts: [
         {
           id: "x",
-          driver: ProviderDriverKind.make("grok"),
+          driver: HarnessDriverKind.make("grok"),
           models: ["gpt-5.6-sol"],
           usageLimits: limits,
         },
       ],
     };
     expect(
-      collectProviderUsageLimits(
+      collectHarnessUsageLimits(
         proxy.instanceId,
         [selected, proxy],
         [other, ...routed],
@@ -1639,7 +1639,7 @@ describe("/usage-limits", () => {
     // regression: #30778 a custom endpoint other than the hub does not follow the hub's routing
     const elsewhere = { ...proxy, auth: { ...proxy.auth, endpoint: "http://other:8317" } };
     expect(
-      collectProviderUsageLimits(
+      collectHarnessUsageLimits(
         proxy.instanceId,
         [selected, elsewhere],
         routed,
@@ -1651,7 +1651,7 @@ describe("/usage-limits", () => {
   });
 
   it("keeps the freshest usable native duplicate and the freshest native credits in either order", () => {
-    const failed = provider({
+    const failed = harness({
       auth: selected.auth,
       usageLimits: {
         ...limits,
@@ -1659,8 +1659,8 @@ describe("/usage-limits", () => {
         unavailable: { reason: "probeFailed" },
       },
     });
-    const credited = provider({
-      instanceId: ProviderInstanceId.make("codex-credit"),
+    const credited = harness({
+      instanceId: HarnessInstanceId.make("codex-credit"),
       auth: selected.auth,
       usageLimits: {
         checkedAt: "2026-09-03T11:20:00.000Z",
@@ -1668,13 +1668,13 @@ describe("/usage-limits", () => {
         resetCredits: { availableCount: 2 },
       },
     });
-    const staleCredit = provider({
+    const staleCredit = harness({
       ...credited,
-      instanceId: ProviderInstanceId.make("codex-stale-credit"),
+      instanceId: HarnessInstanceId.make("codex-stale-credit"),
       usageLimits: { ...limits, resetCredits: { availableCount: 3 } },
     });
-    const freshest = provider({
-      instanceId: ProviderInstanceId.make("codex-fresh"),
+    const freshest = harness({
+      instanceId: HarnessInstanceId.make("codex-fresh"),
       auth: selected.auth,
       usageLimits: {
         checkedAt: "2026-09-03T11:30:00.000Z",
@@ -1682,8 +1682,8 @@ describe("/usage-limits", () => {
       },
     });
     const duplicates = [failed, staleCredit, credited, freshest];
-    for (const providers of [duplicates, duplicates.toReversed()]) {
-      const report = collectProviderUsageLimits(failed.instanceId, providers, sources, now);
+    for (const harnesses of [duplicates, duplicates.toReversed()]) {
+      const report = collectHarnessUsageLimits(failed.instanceId, harnesses, sources, now);
       expect(report?.accounts.map((account) => account.id)).toEqual(["codex-fresh", "hub:oss"]);
       expect(report?.accounts[0]).toMatchObject({
         limits: {
@@ -1698,29 +1698,29 @@ describe("/usage-limits", () => {
   });
 
   it("merges native workspace duplicates only while the workspace evidence is unambiguous", () => {
-    const known = provider({
+    const known = harness({
       ...selected,
-      instanceId: ProviderInstanceId.make("workspace-a"),
+      instanceId: HarnessInstanceId.make("workspace-a"),
       auth: { ...selected.auth, workspaceId: "ws-a" },
     });
-    const fresh = provider({
+    const fresh = harness({
       ...known,
-      instanceId: ProviderInstanceId.make("workspace-a-fresh"),
+      instanceId: HarnessInstanceId.make("workspace-a-fresh"),
       usageLimits: { ...limits, checkedAt: "2026-09-03T11:30:00.000Z" },
     });
     const natives = [known, fresh, selected];
     expect(
-      collectProviderUsageLimits(selected.instanceId, natives, [], now)?.accounts.map(
+      collectHarnessUsageLimits(selected.instanceId, natives, [], now)?.accounts.map(
         (account) => account.id,
       ),
     ).toEqual(["workspace-a-fresh"]);
 
-    const unreadable = provider({
-      instanceId: ProviderInstanceId.make("workspace-b"),
+    const unreadable = harness({
+      instanceId: HarnessInstanceId.make("workspace-b"),
       auth: { ...selected.auth, workspaceId: "ws-b" },
     });
     expect(
-      collectProviderUsageLimits(
+      collectHarnessUsageLimits(
         selected.instanceId,
         [...natives, unreadable],
         [],
@@ -1728,7 +1728,7 @@ describe("/usage-limits", () => {
       )?.accounts.map((account) => account.id),
     ).toEqual(["workspace-a-fresh", "codex"]);
     expect(
-      collectProviderUsageLimits(
+      collectHarnessUsageLimits(
         selected.instanceId,
         [...natives, { ...unreadable, usageLimits: limits }],
         [],
@@ -1739,21 +1739,21 @@ describe("/usage-limits", () => {
 
   it("supports a source-only provider and keeps duplicates when the native probe failed", () => {
     expect(
-      collectProviderUsageLimits(selected.instanceId, [provider({})], sources, now)?.accounts.map(
+      collectHarnessUsageLimits(selected.instanceId, [harness({})], sources, now)?.accounts.map(
         (account) => account.id,
       ),
     ).toEqual(["hub:duplicate", "hub:oss"]);
-    const failed = provider({ usageLimits: { ...limits, unavailable: { reason: "probeFailed" } } });
+    const failed = harness({ usageLimits: { ...limits, unavailable: { reason: "probeFailed" } } });
     expect(
-      collectProviderUsageLimits(selected.instanceId, [failed], sources, now)?.accounts.map(
+      collectHarnessUsageLimits(selected.instanceId, [failed], sources, now)?.accounts.map(
         (account) => account.id,
       ),
     ).toEqual(["codex", "hub:duplicate", "hub:oss"]);
-    expect(collectProviderUsageLimits(selected.instanceId, [provider({})], [], now)).toBeNull();
+    expect(collectHarnessUsageLimits(selected.instanceId, [harness({})], [], now)).toBeNull();
     expect(
-      collectProviderUsageLimits(
+      collectHarnessUsageLimits(
         selected.instanceId,
-        [provider({ enabled: false, usageLimits: limits })],
+        [harness({ enabled: false, usageLimits: limits })],
         [],
         now,
       ),
@@ -1763,19 +1763,19 @@ describe("/usage-limits", () => {
   it("surfaces source errors only for sources that carry the selected driver", () => {
     const failing = { ...sources[0]!, error: "token expired" };
     expect(
-      collectProviderUsageLimits(selected.instanceId, [selected], [failing], now)?.notices,
+      collectHarnessUsageLimits(selected.instanceId, [selected], [failing], now)?.notices,
     ).toEqual(["Accounts: token expired"]);
     const claudeOnly = { ...failing, accounts: failing.accounts.slice(2) };
     expect(
-      collectProviderUsageLimits(selected.instanceId, [selected], [claudeOnly], now)?.notices,
+      collectHarnessUsageLimits(selected.instanceId, [selected], [claudeOnly], now)?.notices,
     ).toEqual([]);
     const unreadable = { ...failing, accounts: [] };
     expect(
-      collectProviderUsageLimits(selected.instanceId, [selected], [unreadable], now)?.notices,
+      collectHarnessUsageLimits(selected.instanceId, [selected], [unreadable], now)?.notices,
     ).toEqual(["Accounts: token expired"]);
-    const sourceOnly = collectProviderUsageLimits(
+    const sourceOnly = collectHarnessUsageLimits(
       selected.instanceId,
-      [provider({})],
+      [harness({})],
       [unreadable],
       now,
     );
@@ -1784,7 +1784,7 @@ describe("/usage-limits", () => {
   });
 
   it("advertises global and workspace commands only for providers present in Limits", () => {
-    const withWorkspace = provider({
+    const withWorkspace = harness({
       workspaceSnapshots: [
         { cwd: "/tmp/project", checkedAt: limits.checkedAt, slashCommands: [], skills: [] },
       ],
@@ -1795,7 +1795,7 @@ describe("/usage-limits", () => {
       supported?.workspaceSnapshots?.[0]?.slashCommands.map((command) => command.name),
     ).toEqual(["usage-limits"]);
     expect(withUsageLimitsCommands([withWorkspace], [])[0]?.slashCommands).toEqual([]);
-    const ownCommand = provider({
+    const ownCommand = harness({
       slashCommands: [{ name: "usage-limits", description: "Provider's own" }],
     });
     expect(withUsageLimitsCommands([ownCommand], [])[0]?.slashCommands).toEqual([
@@ -1810,8 +1810,8 @@ describe("/usage-limits", () => {
     expect(
       withUsageLimitsCommands([selected], [])[0]?.slashCommands.map((command) => command.name),
     ).toEqual(["usage-limits"]);
-    const unrelated = provider({ driver: ProviderDriverKind.make("claudeAgent") });
-    const disabled = provider({ ...unrelated, enabled: false, usageLimits: limits });
+    const unrelated = harness({ driver: HarnessDriverKind.make("claudeAgent") });
+    const disabled = harness({ ...unrelated, enabled: false, usageLimits: limits });
     const mixed = withUsageLimitsCommands([selected, withWorkspace, unrelated, disabled], []);
     expect(mixed.map((entry) => entry.slashCommands.map((command) => command.name))).toEqual([
       ["usage-limits"],
@@ -1824,7 +1824,7 @@ describe("/usage-limits", () => {
   });
 
   it("does not offer the command to every provider while an HTTP quota source is down", () => {
-    const unrelated = provider({ driver: ProviderDriverKind.make("claudeAgent") });
+    const unrelated = harness({ driver: HarnessDriverKind.make("claudeAgent") });
     const httpSource = {
       id: UsageLimitSourceId.make("http-quota"),
       kind: "http" as const,
@@ -1835,7 +1835,7 @@ describe("/usage-limits", () => {
     const down = { ...httpSource, error: "Could not read the HTTP quota source." };
     expect(withUsageLimitsCommands([unrelated], [httpSource])[0]).toBe(unrelated);
     expect(withUsageLimitsCommands([unrelated], [down])[0]).toBe(unrelated);
-    expect(hasProviderUsageLimits(unrelated.driver, [unrelated], [down])).toBe(false);
+    expect(hasHarnessUsageLimits(unrelated.driver, [unrelated], [down])).toBe(false);
     expect(sameUsageLimitCommandCoverage([httpSource], [down])).toBe(true);
   });
 });
@@ -1843,7 +1843,7 @@ describe("/usage-limits", () => {
 describe("sameUsageLimitCommandCoverage", () => {
   const codexAccount = {
     id: "a",
-    driver: ProviderDriverKind.make("codex"),
+    driver: HarnessDriverKind.make("codex"),
     usageLimits: { checkedAt: "2026-09-03T11:00:00.000Z", windows: [] },
   };
   const base = {
@@ -1881,7 +1881,7 @@ describe("sameUsageLimitCommandCoverage", () => {
 
 describe("external usage settings", () => {
   it("deduplicates destinations across accounts and environments without inventing quota pools", () => {
-    const managed = provider({
+    const managed = harness({
       usageLimits: {
         checkedAt: "2026-09-03T11:00:00.000Z",
         windows: [],
@@ -1895,13 +1895,13 @@ describe("external usage settings", () => {
         {
           entry: { target: { label: "A" } },
           serverConfig: {
-            providers: [managed, { ...managed, instanceId: ProviderInstanceId.make("personal") }],
+            harnesses: [managed, { ...managed, instanceId: HarnessInstanceId.make("personal") }],
           },
         },
       ],
       [
         EnvironmentId.make("b"),
-        { entry: { target: { label: "B" } }, serverConfig: { providers: [managed] } },
+        { entry: { target: { label: "B" } }, serverConfig: { harnesses: [managed] } },
       ],
     ]);
     expect(collectExternalUsageLinks(presentations)).toEqual([
@@ -1916,14 +1916,14 @@ describe("external usage settings", () => {
   });
 
   it("shows a notice once when environments with one label report the same failure", () => {
-    const failing = provider({
+    const failing = harness({
       usageLimits: {
         checkedAt: "2026-09-03T11:00:00.000Z",
         windows: [],
         unavailable: { reason: "probeFailed" },
       },
     });
-    const host = { entry: { target: { label: "Host" } }, serverConfig: { providers: [failing] } };
+    const host = { entry: { target: { label: "Host" } }, serverConfig: { harnesses: [failing] } };
     const presentations = new Map([
       [EnvironmentId.make("a"), host],
       [EnvironmentId.make("b"), host],
@@ -1940,7 +1940,7 @@ describe("external usage settings", () => {
           {
             entry: { target: { label: "Desktop" } },
             serverConfig: {
-              providers: [],
+              harnesses: [],
               usageLimitSources: [
                 {
                   id: UsageLimitSourceId.make("hub"),
@@ -1963,19 +1963,19 @@ describe("external usage settings", () => {
 
   it("shows the reason an account's limits are unsupported, but not a bare unsupported", () => {
     const unsupported = (message?: string) =>
-      provider({
+      harness({
         usageLimits: {
           checkedAt: "2026-09-03T11:00:00.000Z",
           windows: [],
           unavailable: { reason: "unsupported", ...(message ? { message } : {}) },
         },
       });
-    const notices = (limited: ServerProvider) =>
+    const notices = (limited: ServerHarness) =>
       collectLimitNotices(
         new Map([
           [
             EnvironmentId.make("a"),
-            { entry: { target: { label: "Host" } }, serverConfig: { providers: [limited] } },
+            { entry: { target: { label: "Host" } }, serverConfig: { harnesses: [limited] } },
           ],
         ]),
       );
@@ -1989,7 +1989,7 @@ describe("external usage settings", () => {
     const checkedAt = "2026-09-03T11:00:00.000Z";
     const account = {
       id: "claude-tg@example.com.json",
-      driver: ProviderDriverKind.make("claudeAgent"),
+      driver: HarnessDriverKind.make("claudeAgent"),
       email: "tg@example.com",
     };
     const failed = {
@@ -2008,7 +2008,7 @@ describe("external usage settings", () => {
       usageLimits: { checkedAt, windows: [{ ...window, usedPercent: 10 }] },
     };
     const hub = (accounts: readonly UsageLimitSourceAccount[]) => ({
-      providers: [],
+      harnesses: [],
       usageLimitSources: [
         {
           id: UsageLimitSourceId.make("hub"),
@@ -2070,7 +2070,7 @@ describe("external usage settings", () => {
 
 describe("ChatGPT sharing presentation", () => {
   it("requires verified sharing metadata rather than the Codex driver or login type", () => {
-    const codex = provider({ auth: { status: "authenticated", type: "chatgpt" } });
+    const codex = harness({ auth: { status: "authenticated", type: "chatgpt" } });
     expect(usesChatGptSharing(codex)).toBe(false);
     expect(
       usesChatGptSharing({ ...codex, auth: { ...codex.auth, subscriptionSharing: true } }),
@@ -2085,23 +2085,23 @@ describe("ChatGPT sharing presentation", () => {
 });
 
 describe("resolveUsageLimitDriver", () => {
-  const pi = provider({
-    instanceId: ProviderInstanceId.make("pi"),
-    driver: ProviderDriverKind.make("pi"),
+  const pi = harness({
+    instanceId: HarnessInstanceId.make("pi"),
+    driver: HarnessDriverKind.make("pi"),
   });
 
   it("uses a provider's own limits regardless of mapping", () => {
-    const claude = provider({
-      instanceId: ProviderInstanceId.make("claudeAgent"),
-      driver: ProviderDriverKind.make("claudeAgent"),
+    const claude = harness({
+      instanceId: HarnessInstanceId.make("claudeAgent"),
+      driver: HarnessDriverKind.make("claudeAgent"),
       usageLimits: { checkedAt: "2026-09-03T11:00:00.000Z", windows: [window] },
     });
-    expect(resolveUsageLimitDriver({ provider: claude, mapping: "codex" })).toBe("claudeAgent");
+    expect(resolveUsageLimitDriver({ harness: claude, mapping: "codex" })).toBe("claudeAgent");
   });
 
   it("shows a universal harness's limits only once it is mapped", () => {
-    expect(resolveUsageLimitDriver({ provider: pi, mapping: "codex" })).toBe("codex");
-    expect(resolveUsageLimitDriver({ provider: pi, mapping: undefined })).toBeNull();
+    expect(resolveUsageLimitDriver({ harness: pi, mapping: "codex" })).toBe("codex");
+    expect(resolveUsageLimitDriver({ harness: pi, mapping: undefined })).toBeNull();
   });
 });
 
@@ -2109,7 +2109,7 @@ describe("findThreadLimitAccount", () => {
   const environmentId = EnvironmentId.make("env");
   const account = (key: string, driver: string): LimitAccount => ({
     key,
-    driver: ProviderDriverKind.make(driver),
+    driver: HarnessDriverKind.make(driver),
     displayName: null,
     email: undefined,
     plan: undefined,
@@ -2125,15 +2125,15 @@ describe("findThreadLimitAccount", () => {
     expect(
       findThreadLimitAccount(accounts, {
         environmentId,
-        instanceId: ProviderInstanceId.make("codex-work"),
-        driver: ProviderDriverKind.make("codex"),
+        instanceId: HarnessInstanceId.make("codex-work"),
+        driver: HarnessDriverKind.make("codex"),
       })?.key,
     ).toBe("env:codex-work");
     expect(
       findThreadLimitAccount(accounts, {
         environmentId,
-        instanceId: ProviderInstanceId.make("pi"),
-        driver: ProviderDriverKind.make("codex"),
+        instanceId: HarnessInstanceId.make("pi"),
+        driver: HarnessDriverKind.make("codex"),
       })?.key,
     ).toBe("env:codex");
   });

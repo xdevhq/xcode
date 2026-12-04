@@ -1,5 +1,5 @@
 import {
-  isProviderNativeSubagentThread,
+  isHarnessNativeSubagentThread,
   OrchestrationV2GetNativeChildWorkError,
   type OrchestrationV2GetNativeChildWorkInput,
   type OrchestrationV2GetNativeChildWorkResult,
@@ -11,11 +11,11 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
 import * as ServerConfig from "../config.ts";
-import { readAntigravityChildWork } from "../provider/acp/AntigravityChildWork.ts";
-import { resolveAntigravityInstanceDirectories } from "../provider/antigravityAuthSupport.ts";
+import { readAntigravityChildWork } from "../harness/acp/AntigravityChildWork.ts";
+import { resolveAntigravityInstanceDirectories } from "../harness/antigravityAuthSupport.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
-/** Reads what a provider-native subagent's children did, on demand. Other providers stream real child sessions. */
+/** Reads what a harness-native subagent's children did, on demand. Other providers stream real child sessions. */
 export class NativeChildWorkQuery extends Context.Service<
   NativeChildWorkQuery,
   {
@@ -41,7 +41,7 @@ const make = Effect.gen(function* () {
       const { thread } = yield* threads.getThreadRecords(input.threadId, []);
       const parentThreadId = thread.lineage.parentThreadId;
       if (
-        !isProviderNativeSubagentThread(thread) ||
+        !isHarnessNativeSubagentThread(thread) ||
         parentThreadId === null ||
         thread.forkedFrom?.type !== "node"
       ) {
@@ -55,7 +55,7 @@ const make = Effect.gen(function* () {
       const nativeTaskId = subagent?.nativeTaskRef?.nativeId;
       if (
         subagent?.driver !== "antigravity" ||
-        subagent.origin !== "provider_native" ||
+        subagent.origin !== "harness_native" ||
         subagent.runId === null ||
         !nativeTaskId
       ) {
@@ -65,37 +65,37 @@ const make = Effect.gen(function* () {
         (candidate) =>
           candidate.id !== subagent.id &&
           candidate.driver === "antigravity" &&
-          candidate.origin === "provider_native" &&
-          candidate.providerInstanceId === subagent.providerInstanceId,
+          candidate.origin === "harness_native" &&
+          candidate.harnessInstanceId === subagent.harnessInstanceId,
       );
-      const { runs, providerThreads } = yield* threads.getThreadRecords(
+      const { runs, harnessThreads } = yield* threads.getThreadRecords(
         parentThreadId,
-        ["runs", "providerThreads"],
+        ["runs", "harnessThreads"],
         { runIds: [subagent.runId, ...others.flatMap((other) => other.runId ?? [])] },
       );
       const { attempts } = yield* threads.getThreadRecords(parentThreadId, ["attempts"], {
         attemptIds: runs.flatMap((run) => run.activeAttemptId ?? []),
       });
-      const providerThreadOf = (runId: string | null) => {
-        const providerThreadId = runs.find((run) => run.id === runId)?.providerThreadId;
-        return providerThreads.find((candidate) => candidate.id === providerThreadId);
+      const harnessThreadOf = (runId: string | null) => {
+        const harnessThreadId = runs.find((run) => run.id === runId)?.harnessThreadId;
+        return harnessThreads.find((candidate) => candidate.id === harnessThreadId);
       };
       // Rollback moves the provider thread to a fresh session; a batch's records stay where it ran.
       const sessionOf = (runId: string | null) => {
         const attemptId = runs.find((run) => run.id === runId)?.activeAttemptId;
         return (
           attempts.find((attempt) => attempt.id === attemptId)?.nativeThreadId ??
-          providerThreadOf(runId)?.nativeThreadRef?.nativeId
+          harnessThreadOf(runId)?.nativeThreadRef?.nativeId
         );
       };
-      const providerThread = providerThreadOf(subagent.runId);
+      const harnessThread = harnessThreadOf(subagent.runId);
       const rootSessionId = sessionOf(subagent.runId);
-      if (!rootSessionId || providerThread?.providerInstanceId !== subagent.providerInstanceId) {
+      if (!rootSessionId || harnessThread?.harnessInstanceId !== subagent.harnessInstanceId) {
         return NO_CHILDREN;
       }
       const directories = yield* resolveAntigravityInstanceDirectories(
         stateDir,
-        subagent.providerInstanceId,
+        subagent.harnessInstanceId,
       ).pipe(Effect.provideService(Digest.Digest, digest), Effect.provideService(Path.Path, path));
       const children = yield* readAntigravityChildWork({
         profileDirectory: directories.profile,

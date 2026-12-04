@@ -1,7 +1,7 @@
 import * as FileSystem from "effect/FileSystem";
 import {
   ChatAttachmentId,
-  getProviderAttachmentLimitError,
+  getHarnessAttachmentLimitError,
   type ChatAttachment,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
@@ -15,7 +15,7 @@ import {
   resolveAttachmentPath,
 } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
-import * as DocumentText from "../provider/DocumentText.ts";
+import * as DocumentText from "../harness/DocumentText.ts";
 
 export class AttachmentClaimError extends Schema.TaggedError<AttachmentClaimError>()(
   "AttachmentClaimError",
@@ -27,7 +27,7 @@ export class AttachmentClaimError extends Schema.TaggedError<AttachmentClaimErro
 
 export const validateAttachmentLimits = Effect.fn("AttachmentClaims.validateAttachmentLimits")(
   function* (attachments: ReadonlyArray<ChatAttachment>) {
-    const error = getProviderAttachmentLimitError(attachments);
+    const error = getHarnessAttachmentLimitError(attachments);
     if (error) return yield* new AttachmentClaimError({ message: error });
   },
 );

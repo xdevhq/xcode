@@ -8,17 +8,17 @@ import {
   ResponseContextRecord,
   ElementContextDetails,
   DEFAULT_MODEL,
-  DEFAULT_MODEL_BY_PROVIDER,
+  DEFAULT_MODEL_BY_HARNESS,
   defaultInstanceIdForDriver,
   EnvironmentId,
   ModelSelection,
   ProjectId,
-  ProviderInstanceId,
-  ProviderInteractionMode,
-  ProviderDriverKind,
-  ProviderOptionSelection,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  ProviderOptionSelections,
+  HarnessInstanceId,
+  HarnessInteractionMode,
+  HarnessDriverKind,
+  HarnessOptionSelection,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
+  HarnessOptionSelections,
   PreviewAnnotationPayloadSchema,
   PastedTextAttachmentSource,
   type PreviewAnnotationPayload,
@@ -26,7 +26,7 @@ import {
   ThreadContextRecord,
   EnvironmentContextRecord,
   PluginReferenceContextRecord,
-  type ServerProvider,
+  type ServerHarness,
   type ScopedProjectRef,
   type ScopedThreadRef,
   ThreadId,
@@ -99,7 +99,7 @@ import { persist, type PersistStorage, type StorageValue } from "zustand/middlew
 import { useShallow } from "zustand/react/shallow";
 import { draftModelSelectionApplies } from "./lib/chatThreadActions";
 import { createDeferredStorage, createMemoryStorage } from "./lib/storage";
-import { getDefaultServerModel } from "./providerModels";
+import { getDefaultServerModel } from "./harnessModels";
 import {
   replaceComposerContextReferences,
   toComposerContextId,
@@ -110,7 +110,7 @@ import { UnifiedSettings } from "@xcode/contracts/settings";
 const isElementContextDetails = Schema.is(ElementContextDetails);
 import { ReviewCommentContextSchema, type ReviewCommentContext } from "./reviewCommentContext";
 const isRuntimeMode = Schema.is(RuntimeMode);
-const isProviderDriverKind = Schema.is(ProviderDriverKind);
+const isHarnessDriverKind = Schema.is(HarnessDriverKind);
 const isReviewCommentContext = Schema.is(ReviewCommentContextSchema);
 const isThreadContextRecord = Schema.is(ThreadContextRecord);
 const isEnvironmentContextRecord = Schema.is(EnvironmentContextRecord);
@@ -199,9 +199,9 @@ function mergeComposerDraftStates(
       local.logicalProjectDraftThreadKeyByLogicalProjectKey,
       baseline.logicalProjectDraftThreadKeyByLogicalProjectKey,
     ),
-    ...pick("stickyModelSelectionByProvider"),
-    ...pick("stickyOptionsByModelByProvider"),
-    ...pick("stickyActiveProvider"),
+    ...pick("stickyModelSelectionByHarness"),
+    ...pick("stickyOptionsByModelByHarness"),
+    ...pick("stickyActiveHarness"),
   };
 }
 
@@ -350,16 +350,16 @@ const PersistedComposerThreadDraftState = Schema.Struct({
   environmentContexts: Schema.optionalKey(Schema.Array(EnvironmentContextRecord)),
   pluginReferences: Schema.optionalKey(Schema.Array(PluginReferenceContextRecord)),
   replyTo: Schema.optionalKey(ResponseContextRecord),
-  modelSelectionByProvider: Schema.optionalKey(Schema.Record(ProviderInstanceId, ModelSelection)),
-  activeProvider: Schema.optionalKey(Schema.NullOr(ProviderInstanceId)),
+  modelSelectionByHarness: Schema.optionalKey(Schema.Record(HarnessInstanceId, ModelSelection)),
+  activeHarness: Schema.optionalKey(Schema.NullOr(HarnessInstanceId)),
   modelSelectionExplicit: Schema.optionalKey(Schema.Boolean),
   runtimeMode: Schema.optionalKey(RuntimeMode),
-  interactionMode: Schema.optionalKey(ProviderInteractionMode),
+  interactionMode: Schema.optionalKey(HarnessInteractionMode),
 });
 type PersistedComposerThreadDraftState = typeof PersistedComposerThreadDraftState.Type;
 
-type ProviderOptionSelectionsByProvider = Partial<
-  Record<string, ReadonlyArray<ProviderOptionSelection>>
+type HarnessOptionSelectionsByHarness = Partial<
+  Record<string, ReadonlyArray<HarnessOptionSelection>>
 >;
 
 type LegacyCodexFields = {
@@ -369,7 +369,7 @@ type LegacyCodexFields = {
 };
 
 type LegacyThreadModelFields = {
-  provider?: unknown;
+  harness?: unknown;
   model?: unknown;
   modelOptions?: unknown;
 };
@@ -385,7 +385,7 @@ type LegacyPersistedComposerThreadDraftState = PersistedComposerThreadDraftState
   LegacyV2ThreadDraftFields;
 
 type LegacyStickyModelFields = {
-  stickyProvider?: unknown;
+  stickyHarness?: unknown;
   stickyModel?: unknown;
   stickyModelOptions?: unknown;
 };
@@ -416,7 +416,7 @@ const PersistedDraftThreadState = Schema.Struct({
   loadBalancedEnvironmentId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   createdAt: Schema.String,
   runtimeMode: RuntimeMode,
-  interactionMode: ProviderInteractionMode,
+  interactionMode: HarnessInteractionMode,
   branch: Schema.NullOr(Schema.String),
   worktreePath: Schema.NullOr(Schema.String),
   envMode: DraftThreadEnvModeSchema,
@@ -441,13 +441,13 @@ const PersistedComposerDraftStoreState = Schema.Struct({
   draftsByThreadKey: Schema.Record(Schema.String, PersistedComposerThreadDraftState),
   draftThreadsByThreadKey: Schema.Record(Schema.String, PersistedDraftThreadState),
   logicalProjectDraftThreadKeyByLogicalProjectKey: Schema.Record(Schema.String, Schema.String),
-  stickyModelSelectionByProvider: Schema.optionalKey(
-    Schema.Record(ProviderInstanceId, ModelSelection),
+  stickyModelSelectionByHarness: Schema.optionalKey(
+    Schema.Record(HarnessInstanceId, ModelSelection),
   ),
-  stickyOptionsByModelByProvider: Schema.optionalKey(
-    Schema.Record(ProviderInstanceId, Schema.Record(Schema.String, ProviderOptionSelections)),
+  stickyOptionsByModelByHarness: Schema.optionalKey(
+    Schema.Record(HarnessInstanceId, Schema.Record(Schema.String, HarnessOptionSelections)),
   ),
-  stickyActiveProvider: Schema.optionalKey(Schema.NullOr(ProviderInstanceId)),
+  stickyActiveHarness: Schema.optionalKey(Schema.NullOr(HarnessInstanceId)),
 });
 type PersistedComposerDraftStoreState = typeof PersistedComposerDraftStoreState.Type;
 
@@ -482,11 +482,11 @@ export interface ComposerThreadDraftState {
   pluginReferences: PluginReferenceContextRecord[];
   /** The response this message replies to. It becomes a context record when the message is sent. */
   replyTo: ResponseContextRecord | null;
-  modelSelectionByProvider: Partial<Record<ProviderInstanceId, ModelSelection>>;
-  activeProvider: ProviderInstanceId | null;
+  modelSelectionByHarness: Partial<Record<HarnessInstanceId, ModelSelection>>;
+  activeHarness: HarnessInstanceId | null;
   modelSelectionExplicit?: boolean;
   runtimeMode: RuntimeMode | null;
-  interactionMode: ProviderInteractionMode | null;
+  interactionMode: HarnessInteractionMode | null;
 }
 
 export function composerDraftHasUserContent(
@@ -519,7 +519,7 @@ export interface DraftSessionState {
   loadBalancedEnvironmentId?: EnvironmentId | null;
   createdAt: string;
   runtimeMode: RuntimeMode;
-  interactionMode: ProviderInteractionMode;
+  interactionMode: HarnessInteractionMode;
   branch: string | null;
   worktreePath: string | null;
   envMode: DraftThreadEnvMode;
@@ -573,11 +573,11 @@ interface ComposerDraftStoreState {
    */
   promotedDraftRedirects: Record<string, ScopedThreadRef>;
   rewindingThreadKeys: ReadonlySet<string>;
-  stickyModelSelectionByProvider: Partial<Record<ProviderInstanceId, ModelSelection>>;
-  stickyOptionsByModelByProvider: Partial<
-    Record<ProviderInstanceId, Partial<Record<string, ReadonlyArray<ProviderOptionSelection>>>>
+  stickyModelSelectionByHarness: Partial<Record<HarnessInstanceId, ModelSelection>>;
+  stickyOptionsByModelByHarness: Partial<
+    Record<HarnessInstanceId, Partial<Record<string, ReadonlyArray<HarnessOptionSelection>>>>
   >;
-  stickyActiveProvider: ProviderInstanceId | null;
+  stickyActiveHarness: HarnessInstanceId | null;
   getComposerDraft: (target: ComposerThreadTarget) => ComposerThreadDraftState | null;
   getDraftSessionByLogicalProjectKey: (logicalProjectKey: string) => ProjectDraftSession | null;
   getDraftThreadByProjectRef: (projectRef: ScopedProjectRef) => ProjectDraftSession | null;
@@ -603,7 +603,7 @@ interface ComposerDraftStoreState {
       startFromOrigin?: boolean;
       workspaceExplicit?: boolean;
       runtimeMode?: RuntimeMode;
-      interactionMode?: ProviderInteractionMode;
+      interactionMode?: HarnessInteractionMode;
       environmentSelection?: "auto" | "manual";
       loadBalancedEnvironmentId?: EnvironmentId | null;
       checkoutPullRequest?: DraftCheckoutPullRequest | null;
@@ -621,7 +621,7 @@ interface ComposerDraftStoreState {
       startFromOrigin?: boolean;
       workspaceExplicit?: boolean;
       runtimeMode?: RuntimeMode;
-      interactionMode?: ProviderInteractionMode;
+      interactionMode?: HarnessInteractionMode;
       environmentSelection?: "auto" | "manual";
       loadBalancedEnvironmentId?: EnvironmentId | null;
       checkoutPullRequest?: DraftCheckoutPullRequest | null;
@@ -638,7 +638,7 @@ interface ComposerDraftStoreState {
       startFromOrigin?: boolean;
       workspaceExplicit?: boolean;
       runtimeMode?: RuntimeMode;
-      interactionMode?: ProviderInteractionMode;
+      interactionMode?: HarnessInteractionMode;
       environmentSelection?: "auto" | "manual";
       loadBalancedEnvironmentId?: EnvironmentId | null;
       checkoutPullRequest?: DraftCheckoutPullRequest | null;
@@ -668,12 +668,12 @@ interface ComposerDraftStoreState {
   /** Lets the thread's model show again once the server accepted this exact pick. */
   releaseModelSelection: (threadRef: ScopedThreadRef, modelSelection: ModelSelection) => void;
   applyStickyState: (threadRef: ComposerThreadTarget) => void;
-  setProviderModelOptions: (
+  setHarnessModelOptions: (
     threadRef: ComposerThreadTarget,
-    provider: ProviderDriverKind,
-    nextProviderOptions: ReadonlyArray<ProviderOptionSelection> | null | undefined,
+    harness: HarnessDriverKind,
+    nextHarnessOptions: ReadonlyArray<HarnessOptionSelection> | null | undefined,
     options?: {
-      instanceId?: ProviderInstanceId | null | undefined;
+      instanceId?: HarnessInstanceId | null | undefined;
       model?: string | null | undefined;
       persistSticky?: boolean;
     },
@@ -684,7 +684,7 @@ interface ComposerDraftStoreState {
   ) => void;
   setInteractionMode: (
     threadRef: ComposerThreadTarget,
-    interactionMode: ProviderInteractionMode | null | undefined,
+    interactionMode: HarnessInteractionMode | null | undefined,
   ) => void;
   addImage: (threadRef: ComposerThreadTarget, image: ComposerImageAttachment) => boolean;
   addImages: (
@@ -804,12 +804,12 @@ interface ComposerDraftStoreState {
 
 export interface EffectiveComposerModelState {
   selectedModel: string;
-  modelOptions: ProviderOptionSelectionsByProvider | null;
+  modelOptions: HarnessOptionSelectionsByHarness | null;
 }
 
 interface ComposerDraftModelState {
-  activeProvider: ProviderInstanceId | null;
-  modelSelectionByProvider: Partial<Record<ProviderInstanceId, ModelSelection>>;
+  activeHarness: HarnessInstanceId | null;
+  modelSelectionByHarness: Partial<Record<HarnessInstanceId, ModelSelection>>;
   modelSelectionExplicit: boolean;
 }
 
@@ -819,14 +819,14 @@ function selectionsByInstance(
   return modelSelection ? { [modelSelection.instanceId]: modelSelection } : null;
 }
 
-function modelSelectionByProviderToOptions(
+function modelSelectionByHarnessToOptions(
   map: Partial<Record<string, ModelSelection>> | null | undefined,
-): ProviderOptionSelectionsByProvider | null {
+): HarnessOptionSelectionsByHarness | null {
   if (!map) return null;
-  const result: ProviderOptionSelectionsByProvider = {};
-  for (const [provider, selection] of Object.entries(map)) {
+  const result: HarnessOptionSelectionsByHarness = {};
+  for (const [harness, selection] of Object.entries(map)) {
     if (selection?.options && selection.options.length > 0) {
-      result[provider] = selection.options;
+      result[harness] = selection.options;
     }
   }
   return Object.keys(result).length > 0 ? result : null;
@@ -839,36 +839,36 @@ function cloneModelSelection(selection: ModelSelection): DeepMutable<ModelSelect
   } as DeepMutable<ModelSelection>;
 }
 
-function compactModelSelectionByProvider(
-  selections: Partial<Record<ProviderInstanceId, ModelSelection>>,
-): DeepMutable<Record<ProviderInstanceId, ModelSelection>> {
+function compactModelSelectionByHarness(
+  selections: Partial<Record<HarnessInstanceId, ModelSelection>>,
+): DeepMutable<Record<HarnessInstanceId, ModelSelection>> {
   const entries: Array<[string, DeepMutable<ModelSelection>]> = [];
-  for (const [provider, selection] of Object.entries(selections)) {
+  for (const [harness, selection] of Object.entries(selections)) {
     if (selection !== undefined) {
-      entries.push([provider, cloneModelSelection(selection)]);
+      entries.push([harness, cloneModelSelection(selection)]);
     }
   }
-  return Object.fromEntries(entries) as DeepMutable<Record<ProviderInstanceId, ModelSelection>>;
+  return Object.fromEntries(entries) as DeepMutable<Record<HarnessInstanceId, ModelSelection>>;
 }
 
 function compactStickyOptionsByModel(
-  optionsByModelByProvider: ComposerDraftStoreState["stickyOptionsByModelByProvider"],
-): NonNullable<PersistedComposerDraftStoreState["stickyOptionsByModelByProvider"]> {
-  const result: Record<string, Record<string, ReadonlyArray<ProviderOptionSelection>>> = {};
-  for (const [instanceId, optionsByModel] of Object.entries(optionsByModelByProvider)) {
+  optionsByModelByHarness: ComposerDraftStoreState["stickyOptionsByModelByHarness"],
+): NonNullable<PersistedComposerDraftStoreState["stickyOptionsByModelByHarness"]> {
+  const result: Record<string, Record<string, ReadonlyArray<HarnessOptionSelection>>> = {};
+  for (const [instanceId, optionsByModel] of Object.entries(optionsByModelByHarness)) {
     for (const [modelSlug, options] of Object.entries(optionsByModel ?? {})) {
       if (options === undefined || options.length === 0) continue;
       result[instanceId] ??= {};
       result[instanceId][modelSlug] = options;
     }
   }
-  return result as NonNullable<PersistedComposerDraftStoreState["stickyOptionsByModelByProvider"]>;
+  return result as NonNullable<PersistedComposerDraftStoreState["stickyOptionsByModelByHarness"]>;
 }
 
 function seedStickyOptionsByModel(
-  stickySelections: Partial<Record<ProviderInstanceId, ModelSelection>>,
-): NonNullable<PersistedComposerDraftStoreState["stickyOptionsByModelByProvider"]> {
-  const result: Record<string, Record<string, ReadonlyArray<ProviderOptionSelection>>> = {};
+  stickySelections: Partial<Record<HarnessInstanceId, ModelSelection>>,
+): NonNullable<PersistedComposerDraftStoreState["stickyOptionsByModelByHarness"]> {
+  const result: Record<string, Record<string, ReadonlyArray<HarnessOptionSelection>>> = {};
   for (const [instanceId, selection] of Object.entries(stickySelections)) {
     if (
       selection === undefined ||
@@ -879,16 +879,16 @@ function seedStickyOptionsByModel(
     }
     result[instanceId] = { [selection.model]: selection.options };
   }
-  return result as NonNullable<PersistedComposerDraftStoreState["stickyOptionsByModelByProvider"]>;
+  return result as NonNullable<PersistedComposerDraftStoreState["stickyOptionsByModelByHarness"]>;
 }
 
 const EMPTY_PERSISTED_DRAFT_STORE_STATE = Object.freeze<PersistedComposerDraftStoreState>({
   draftsByThreadKey: {},
   draftThreadsByThreadKey: {},
   logicalProjectDraftThreadKeyByLogicalProjectKey: {},
-  stickyModelSelectionByProvider: {},
-  stickyOptionsByModelByProvider: {},
-  stickyActiveProvider: null,
+  stickyModelSelectionByHarness: {},
+  stickyOptionsByModelByHarness: {},
+  stickyActiveHarness: null,
 });
 
 const EMPTY_IMAGES: ComposerImageAttachment[] = [];
@@ -910,11 +910,11 @@ Object.freeze(EMPTY_REVIEW_COMMENTS);
 Object.freeze(EMPTY_THREAD_CONTEXTS);
 Object.freeze(EMPTY_ENVIRONMENT_CONTEXTS);
 Object.freeze(EMPTY_PLUGIN_REFERENCES);
-const EMPTY_MODEL_SELECTION_BY_PROVIDER: Partial<Record<ProviderDriverKind, ModelSelection>> =
+const EMPTY_MODEL_SELECTION_BY_HARNESS: Partial<Record<HarnessDriverKind, ModelSelection>> =
   Object.freeze({});
 const EMPTY_COMPOSER_DRAFT_MODEL_STATE = Object.freeze<ComposerDraftModelState>({
-  activeProvider: null,
-  modelSelectionByProvider: EMPTY_MODEL_SELECTION_BY_PROVIDER,
+  activeHarness: null,
+  modelSelectionByHarness: EMPTY_MODEL_SELECTION_BY_HARNESS,
   modelSelectionExplicit: false,
 });
 
@@ -931,8 +931,8 @@ const EMPTY_THREAD_DRAFT = Object.freeze<ComposerThreadDraftState>({
   environmentContexts: EMPTY_ENVIRONMENT_CONTEXTS,
   pluginReferences: EMPTY_PLUGIN_REFERENCES,
   replyTo: null,
-  modelSelectionByProvider: EMPTY_MODEL_SELECTION_BY_PROVIDER,
-  activeProvider: null,
+  modelSelectionByHarness: EMPTY_MODEL_SELECTION_BY_HARNESS,
+  activeHarness: null,
   runtimeMode: null,
   interactionMode: null,
 });
@@ -951,8 +951,8 @@ function createEmptyThreadDraft(): ComposerThreadDraftState {
     environmentContexts: [],
     pluginReferences: [],
     replyTo: null,
-    modelSelectionByProvider: {},
-    activeProvider: null,
+    modelSelectionByHarness: {},
+    activeHarness: null,
     runtimeMode: null,
     interactionMode: null,
   };
@@ -960,8 +960,8 @@ function createEmptyThreadDraft(): ComposerThreadDraftState {
 
 /** Keep these content fields aligned with composerDraftHasUserContent. */
 function composerDraftContent({
-  modelSelectionByProvider: _modelSelectionByProvider,
-  activeProvider: _activeProvider,
+  modelSelectionByHarness: _modelSelectionByHarness,
+  activeHarness: _activeHarness,
   modelSelectionExplicit: _modelSelectionExplicit,
   runtimeMode: _runtimeMode,
   interactionMode: _interactionMode,
@@ -1066,31 +1066,31 @@ function shouldRemoveDraft(draft: ComposerThreadDraftState): boolean {
     draft.environmentContexts.length === 0 &&
     draft.pluginReferences.length === 0 &&
     draft.replyTo === null &&
-    Object.keys(draft.modelSelectionByProvider).length === 0 &&
-    draft.activeProvider === null &&
+    Object.keys(draft.modelSelectionByHarness).length === 0 &&
+    draft.activeHarness === null &&
     draft.runtimeMode === null &&
     draft.interactionMode === null
   );
 }
 
-function normalizeProviderDriverKind(value: unknown): ProviderDriverKind | null {
-  return isProviderDriverKind(value) ? value : null;
+function normalizeHarnessDriverKind(value: unknown): HarnessDriverKind | null {
+  return isHarnessDriverKind(value) ? value : null;
 }
 
 /** The schema owns validation; this permissive pattern keeps Effect Schema off the hot path. */
-const PROVIDER_INSTANCE_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
+const HARNESS_INSTANCE_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
 
-function normalizeProviderInstanceId(value: unknown): ProviderInstanceId | null {
+function normalizeHarnessInstanceId(value: unknown): HarnessInstanceId | null {
   if (typeof value !== "string") return null;
-  if (!PROVIDER_INSTANCE_ID_PATTERN.test(value)) return null;
-  return value as ProviderInstanceId;
+  if (!HARNESS_INSTANCE_ID_PATTERN.test(value)) return null;
+  return value as HarnessInstanceId;
 }
 
-function coerceProviderOptionSelections(
+function coerceHarnessOptionSelections(
   value: unknown,
-): ReadonlyArray<ProviderOptionSelection> | undefined {
+): ReadonlyArray<HarnessOptionSelection> | undefined {
   if (Array.isArray(value)) {
-    const out: ProviderOptionSelection[] = [];
+    const out: HarnessOptionSelection[] = [];
     for (const entry of value) {
       if (!entry || typeof entry !== "object") continue;
       const record = entry as Record<string, unknown>;
@@ -1105,7 +1105,7 @@ function coerceProviderOptionSelections(
   }
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
-    const out: ProviderOptionSelection[] = [];
+    const out: HarnessOptionSelection[] = [];
     for (const [id, raw] of Object.entries(record)) {
       if (typeof raw === "string" || typeof raw === "boolean") {
         out.push({ id, value: raw });
@@ -1116,22 +1116,22 @@ function coerceProviderOptionSelections(
   return undefined;
 }
 
-function normalizeProviderModelOptions(
+function normalizeHarnessModelOptions(
   value: unknown,
-  provider?: ProviderDriverKind | null,
+  harness?: HarnessDriverKind | null,
   legacy?: LegacyCodexFields,
-): ProviderOptionSelectionsByProvider | null {
+): HarnessOptionSelectionsByHarness | null {
   const candidate = value && typeof value === "object" ? (value as Record<string, unknown>) : null;
-  const result: ProviderOptionSelectionsByProvider = {};
-  for (const providerKey of ["codex", "claudeAgent", "cursor", "opencode"] as const) {
-    const selections = coerceProviderOptionSelections(candidate?.[providerKey]);
+  const result: HarnessOptionSelectionsByHarness = {};
+  for (const harnessKey of ["codex", "claudeAgent", "cursor", "opencode"] as const) {
+    const selections = coerceHarnessOptionSelections(candidate?.[harnessKey]);
     if (selections) {
-      result[providerKey] = selections;
+      result[harnessKey] = selections;
     }
   }
 
-  if (provider === "codex" && legacy) {
-    const codexExtras: ProviderOptionSelection[] = [];
+  if (harness === "codex" && legacy) {
+    const codexExtras: HarnessOptionSelection[] = [];
     if (typeof legacy.effort === "string" && legacy.effort.length > 0) {
       codexExtras.push({ id: "reasoningEffort", value: legacy.effort });
     }
@@ -1158,15 +1158,15 @@ function normalizeProviderModelOptions(
 function normalizeModelSelection(
   value: unknown,
   legacy?: {
-    provider?: unknown;
+    harness?: unknown;
     model?: unknown;
     modelOptions?: unknown;
     legacyCodex?: LegacyCodexFields;
   },
 ): NormalizedModelSelection | null {
   const candidate = value && typeof value === "object" ? (value as Record<string, unknown>) : null;
-  const instanceId = normalizeProviderInstanceId(
-    candidate?.instanceId ?? candidate?.provider ?? legacy?.provider,
+  const instanceId = normalizeHarnessInstanceId(
+    candidate?.instanceId ?? candidate?.harness ?? legacy?.harness,
   );
   if (instanceId === null) {
     return null;
@@ -1176,8 +1176,8 @@ function normalizeModelSelection(
     return null;
   }
   const driverKindHint =
-    normalizeProviderDriverKind(candidate?.provider ?? legacy?.provider) ??
-    ProviderDriverKind.make("codex");
+    normalizeHarnessDriverKind(candidate?.harness ?? legacy?.harness) ??
+    HarnessDriverKind.make("codex");
   // Instance-scoped picks are already resolved slugs; a custom slug can match a static alias.
   const model =
     candidate?.instanceId === undefined
@@ -1187,12 +1187,12 @@ function normalizeModelSelection(
     return null;
   }
   if (Array.isArray(candidate?.options)) {
-    const selections = coerceProviderOptionSelections(candidate.options);
+    const selections = coerceHarnessOptionSelections(candidate.options);
     return createModelSelection(instanceId, model, selections) as NormalizedModelSelection;
   }
-  const kindForLegacyOptions = normalizeProviderDriverKind(instanceId);
+  const kindForLegacyOptions = normalizeHarnessDriverKind(instanceId);
   const modelOptions = kindForLegacyOptions
-    ? normalizeProviderModelOptions(
+    ? normalizeHarnessModelOptions(
         candidate?.options ? { [kindForLegacyOptions]: candidate.options } : legacy?.modelOptions,
         kindForLegacyOptions,
         kindForLegacyOptions === "codex" ? legacy?.legacyCodex : undefined,
@@ -1203,17 +1203,17 @@ function normalizeModelSelection(
 }
 
 type NormalizedModelSelection = Omit<ModelSelection, "instanceId"> & {
-  readonly instanceId: ProviderInstanceId;
+  readonly instanceId: HarnessInstanceId;
 };
 
 function legacySyncModelSelectionOptions(
   modelSelection: NormalizedModelSelection | null,
-  modelOptions: ProviderOptionSelectionsByProvider | null | undefined,
+  modelOptions: HarnessOptionSelectionsByHarness | null | undefined,
 ): NormalizedModelSelection | null {
   if (modelSelection === null) {
     return null;
   }
-  const kind = normalizeProviderDriverKind(modelSelection.instanceId);
+  const kind = normalizeHarnessDriverKind(modelSelection.instanceId);
   const options = kind ? modelOptions?.[kind] : undefined;
   return createModelSelection(
     modelSelection.instanceId,
@@ -1222,54 +1222,54 @@ function legacySyncModelSelectionOptions(
   ) as NormalizedModelSelection;
 }
 
-function legacyMergeModelSelectionIntoProviderModelOptions(
+function legacyMergeModelSelectionIntoHarnessModelOptions(
   modelSelection: NormalizedModelSelection | null,
-  currentModelOptions: ProviderOptionSelectionsByProvider | null | undefined,
-): ProviderOptionSelectionsByProvider | null {
+  currentModelOptions: HarnessOptionSelectionsByHarness | null | undefined,
+): HarnessOptionSelectionsByHarness | null {
   if (!modelSelection?.options || modelSelection.options.length === 0) {
-    return normalizeProviderModelOptions(currentModelOptions);
+    return normalizeHarnessModelOptions(currentModelOptions);
   }
-  const kind = normalizeProviderDriverKind(modelSelection.instanceId);
+  const kind = normalizeHarnessDriverKind(modelSelection.instanceId);
   if (!kind) {
-    return normalizeProviderModelOptions(currentModelOptions);
+    return normalizeHarnessModelOptions(currentModelOptions);
   }
-  return legacyReplaceProviderModelOptions(
-    normalizeProviderModelOptions(currentModelOptions),
+  return legacyReplaceHarnessModelOptions(
+    normalizeHarnessModelOptions(currentModelOptions),
     kind,
     modelSelection.options,
   );
 }
 
-function legacyReplaceProviderModelOptions(
-  currentModelOptions: ProviderOptionSelectionsByProvider | null | undefined,
-  provider: ProviderDriverKind,
-  nextProviderOptions: ReadonlyArray<ProviderOptionSelection> | null | undefined,
-): ProviderOptionSelectionsByProvider | null {
-  const { [provider]: _discardedProviderModelOptions, ...otherProviderModelOptions } =
+function legacyReplaceHarnessModelOptions(
+  currentModelOptions: HarnessOptionSelectionsByHarness | null | undefined,
+  harness: HarnessDriverKind,
+  nextHarnessOptions: ReadonlyArray<HarnessOptionSelection> | null | undefined,
+): HarnessOptionSelectionsByHarness | null {
+  const { [harness]: _discardedHarnessModelOptions, ...otherHarnessModelOptions } =
     currentModelOptions ?? {};
-  const merged: ProviderOptionSelectionsByProvider = { ...otherProviderModelOptions };
-  if (nextProviderOptions && nextProviderOptions.length > 0) {
-    merged[provider] = nextProviderOptions;
+  const merged: HarnessOptionSelectionsByHarness = { ...otherHarnessModelOptions };
+  if (nextHarnessOptions && nextHarnessOptions.length > 0) {
+    merged[harness] = nextHarnessOptions;
   }
   return Object.keys(merged).length > 0 ? merged : null;
 }
 
-function legacyToModelSelectionByProvider(
+function legacyToModelSelectionByHarness(
   modelSelection: NormalizedModelSelection | null,
-  modelOptions: ProviderOptionSelectionsByProvider | null | undefined,
-): Partial<Record<ProviderInstanceId, ModelSelection>> {
-  const result: Partial<Record<ProviderInstanceId, ModelSelection>> = {};
+  modelOptions: HarnessOptionSelectionsByHarness | null | undefined,
+): Partial<Record<HarnessInstanceId, ModelSelection>> {
+  const result: Partial<Record<HarnessInstanceId, ModelSelection>> = {};
   if (modelOptions) {
-    for (const provider of ["codex", "claudeAgent", "cursor", "opencode"] as const) {
-      const options = modelOptions[provider];
+    for (const harness of ["codex", "claudeAgent", "cursor", "opencode"] as const) {
+      const options = modelOptions[harness];
       if (options && options.length > 0) {
-        const driverKind = ProviderDriverKind.make(provider);
+        const driverKind = HarnessDriverKind.make(harness);
         const instanceKey = defaultInstanceIdForDriver(driverKind);
         result[instanceKey] = createModelSelection(
           instanceKey,
           modelSelection?.instanceId === instanceKey
             ? modelSelection.model
-            : (DEFAULT_MODEL_BY_PROVIDER[driverKind] ?? DEFAULT_MODEL),
+            : (DEFAULT_MODEL_BY_HARNESS[driverKind] ?? DEFAULT_MODEL),
           options,
         );
       }
@@ -1284,37 +1284,37 @@ function legacyToModelSelectionByProvider(
 // Static aliases are shared across instances; exact custom slugs and catalog aliases are not.
 function composerModelIdentity(
   input: {
-    providers: ReadonlyArray<ServerProvider>;
+    harnesses: ReadonlyArray<ServerHarness>;
     settings: UnifiedSettings;
-    selectedProvider: ProviderDriverKind;
+    selectedHarness: HarnessDriverKind;
   },
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
   model: string | undefined,
 ) {
   const isCustom =
-    input.providers
-      .find((provider) => provider.instanceId === instanceId)
+    input.harnesses
+      .find((harness) => harness.instanceId === instanceId)
       ?.models.some((entry) => entry.slug === model && entry.isCustom) ||
-    readInstanceCustomModels(input.settings, instanceId, input.selectedProvider).some(
+    readInstanceCustomModels(input.settings, instanceId, input.selectedHarness).some(
       (entry) => entry.slug === model,
     );
-  return isCustom ? model : normalizeModelSlug(model, input.selectedProvider);
+  return isCustom ? model : normalizeModelSlug(model, input.selectedHarness);
 }
 
 export function deriveEffectiveComposerModelState(input: {
   draft:
     | Pick<
         ComposerThreadDraftState,
-        "modelSelectionByProvider" | "activeProvider" | "modelSelectionExplicit"
+        "modelSelectionByHarness" | "activeHarness" | "modelSelectionExplicit"
       >
     | null
     | undefined;
   threadStarted: boolean;
-  providers: ReadonlyArray<ServerProvider>;
-  selectedProvider: ProviderDriverKind;
-  selectedInstanceId?: ProviderInstanceId | null | undefined;
+  harnesses: ReadonlyArray<ServerHarness>;
+  selectedHarness: HarnessDriverKind;
+  selectedInstanceId?: HarnessInstanceId | null | undefined;
   /** The instance the draft, thread or project asked for; differs from the selection on fallback. */
-  requestedInstanceId?: ProviderInstanceId | null | undefined;
+  requestedInstanceId?: HarnessInstanceId | null | undefined;
   threadModelSelection: ModelSelection | null | undefined;
   projectModelSelection: ModelSelection | null | undefined;
   settings: UnifiedSettings;
@@ -1331,47 +1331,47 @@ export function deriveEffectiveComposerModelState(input: {
       ? resolveAppModelSelectionForInstance(
           input.selectedInstanceId,
           input.settings,
-          input.providers,
+          input.harnesses,
           baseModelCandidate,
           { preserveUnavailableSelection: preserveThreadModel },
         )
       : null) ??
     // Antigravity has no static model or cross-account catalog fallback.
-    (input.selectedProvider === "antigravity" && input.selectedInstanceId ? "" : null) ??
+    (input.selectedHarness === "antigravity" && input.selectedInstanceId ? "" : null) ??
     resolveAppModelSelection(
-      input.selectedProvider,
+      input.selectedHarness,
       input.settings,
-      input.providers,
+      input.harnesses,
       baseModelCandidate,
     ) ??
-    normalizeModelSlug(baseModelCandidate, input.selectedProvider) ??
-    getDefaultServerModel(input.providers, input.selectedProvider);
+    normalizeModelSlug(baseModelCandidate, input.selectedHarness) ??
+    getDefaultServerModel(input.harnesses, input.selectedHarness);
   const instanceSelection = input.selectedInstanceId
-    ? draft?.modelSelectionByProvider?.[input.selectedInstanceId]
+    ? draft?.modelSelectionByHarness?.[input.selectedInstanceId]
     : undefined;
   // Legacy driver-keyed drafts belong to the default instance.
   const legacySelection =
     input.selectedInstanceId &&
-    input.selectedInstanceId !== defaultInstanceIdForDriver(input.selectedProvider)
+    input.selectedInstanceId !== defaultInstanceIdForDriver(input.selectedHarness)
       ? undefined
-      : draft?.modelSelectionByProvider?.[ProviderInstanceId.make(input.selectedProvider)];
+      : draft?.modelSelectionByHarness?.[HarnessInstanceId.make(input.selectedHarness)];
   const activeSelection = instanceSelection ?? legacySelection;
   const activeSelectionInstanceId = instanceSelection
-    ? (input.selectedInstanceId ?? ProviderInstanceId.make(input.selectedProvider))
-    : ProviderInstanceId.make(input.selectedProvider);
+    ? (input.selectedInstanceId ?? HarnessInstanceId.make(input.selectedHarness))
+    : HarnessInstanceId.make(input.selectedHarness);
   const selectedModel = activeSelection?.model
     ? (resolveAppModelSelectionForInstance(
         activeSelectionInstanceId,
         input.settings,
-        input.providers,
+        input.harnesses,
         activeSelection.model,
         { preserveUnavailableSelection: true },
       ) ??
-      (input.selectedProvider === "antigravity" ? "" : null) ??
+      (input.selectedHarness === "antigravity" ? "" : null) ??
       resolveAppModelSelection(
-        input.selectedProvider,
+        input.selectedHarness,
         input.settings,
-        input.providers,
+        input.harnesses,
         activeSelection.model,
       ))
     : baseModel;
@@ -1390,11 +1390,11 @@ export function deriveEffectiveComposerModelState(input: {
   const optionsFrom = (optionSelections: Partial<Record<string, ModelSelection>> | null) =>
     withFallbackInstanceOptions({
       ...input,
-      modelOptions: modelSelectionByProviderToOptions(optionSelections),
+      modelOptions: modelSelectionByHarnessToOptions(optionSelections),
       optionSelections,
       selectedModel,
     });
-  const draftOptions = optionsFrom(draft?.modelSelectionByProvider ?? null);
+  const draftOptions = optionsFrom(draft?.modelSelectionByHarness ?? null);
   const storedIsShownModel =
     baseSelection != null &&
     isSameModel(input, baseSelection, {
@@ -1419,15 +1419,15 @@ export function deriveEffectiveComposerModelState(input: {
  * instance's options were picked with, it takes those options instead of the model's defaults.
  */
 function withFallbackInstanceOptions(input: {
-  readonly modelOptions: ProviderOptionSelectionsByProvider | null;
+  readonly modelOptions: HarnessOptionSelectionsByHarness | null;
   readonly optionSelections: Partial<Record<string, ModelSelection>> | null;
   readonly selectedModel: string;
-  readonly providers: ReadonlyArray<ServerProvider>;
-  readonly selectedProvider: ProviderDriverKind;
-  readonly selectedInstanceId?: ProviderInstanceId | null | undefined;
-  readonly requestedInstanceId?: ProviderInstanceId | null | undefined;
+  readonly harnesses: ReadonlyArray<ServerHarness>;
+  readonly selectedHarness: HarnessDriverKind;
+  readonly selectedInstanceId?: HarnessInstanceId | null | undefined;
+  readonly requestedInstanceId?: HarnessInstanceId | null | undefined;
   readonly settings: UnifiedSettings;
-}): ProviderOptionSelectionsByProvider | null {
+}): HarnessOptionSelectionsByHarness | null {
   const { modelOptions, selectedInstanceId, requestedInstanceId } = input;
   if (
     !modelOptions ||
@@ -1439,8 +1439,8 @@ function withFallbackInstanceOptions(input: {
     return modelOptions;
   }
   const requestedOptions = modelOptions[requestedInstanceId];
-  const requestedProvider = input.providers.find(
-    (provider) => provider.instanceId === requestedInstanceId,
+  const requestedHarness = input.harnesses.find(
+    (harness) => harness.instanceId === requestedInstanceId,
   );
   const sameModel = isSameModel(
     input,
@@ -1450,21 +1450,21 @@ function withFallbackInstanceOptions(input: {
     },
     { instanceId: selectedInstanceId, model: input.selectedModel },
   );
-  if (!requestedOptions || requestedProvider?.driver !== input.selectedProvider || !sameModel) {
+  if (!requestedOptions || requestedHarness?.driver !== input.selectedHarness || !sameModel) {
     return modelOptions;
   }
   return { ...modelOptions, [selectedInstanceId]: requestedOptions };
 }
 
 interface InstanceModel {
-  readonly instanceId: ProviderInstanceId;
+  readonly instanceId: HarnessInstanceId;
   readonly model: string | undefined;
 }
 
 export function isSameModel(
   input: {
-    readonly providers: ReadonlyArray<ServerProvider>;
-    readonly selectedProvider: ProviderDriverKind;
+    readonly harnesses: ReadonlyArray<ServerHarness>;
+    readonly selectedHarness: HarnessDriverKind;
     readonly settings: UnifiedSettings;
   },
   a: InstanceModel,
@@ -1760,7 +1760,7 @@ function createDraftThreadState(
     startFromOrigin?: boolean;
     workspaceExplicit?: boolean;
     runtimeMode?: RuntimeMode;
-    interactionMode?: ProviderInteractionMode;
+    interactionMode?: HarnessInteractionMode;
     environmentSelection?: "auto" | "manual";
     loadBalancedEnvironmentId?: EnvironmentId | null;
     checkoutPullRequest?: DraftCheckoutPullRequest | null;
@@ -2141,9 +2141,9 @@ function normalizePersistedDraftThreads(
 const decodePersistedModelSelection = Schema.decodeUnknownOption(ModelSelection);
 
 /** Storage v3-v5 wrote `provider` and object-shaped options; the schema upgrades both. */
-function normalizePersistedModelSelectionByProvider(
+function normalizePersistedModelSelectionByHarness(
   value: object,
-): Partial<Record<ProviderInstanceId, ModelSelection>> {
+): Partial<Record<HarnessInstanceId, ModelSelection>> {
   return Object.fromEntries(
     Object.entries(value).flatMap(([instanceId, selection]) =>
       Option.match(decodePersistedModelSelection(selection), {
@@ -2277,22 +2277,22 @@ function normalizePersistedDraftsByThreadId(
       terminalContexts.map((context) => terminalContextReference({ ...context, text: "" })),
     );
     const legacyDraftCandidate = draftValue as LegacyPersistedComposerThreadDraftState;
-    let modelSelectionByProvider: Partial<Record<ProviderInstanceId, ModelSelection>> = {};
-    let activeProvider: ProviderInstanceId | null = null;
+    let modelSelectionByHarness: Partial<Record<HarnessInstanceId, ModelSelection>> = {};
+    let activeHarness: HarnessInstanceId | null = null;
     let modelSelectionExplicit: true | undefined = undefined;
 
     if (
-      draftCandidate.modelSelectionByProvider &&
-      typeof draftCandidate.modelSelectionByProvider === "object"
+      draftCandidate.modelSelectionByHarness &&
+      typeof draftCandidate.modelSelectionByHarness === "object"
     ) {
-      modelSelectionByProvider = normalizePersistedModelSelectionByProvider(
-        draftCandidate.modelSelectionByProvider,
+      modelSelectionByHarness = normalizePersistedModelSelectionByHarness(
+        draftCandidate.modelSelectionByHarness,
       );
-      activeProvider = normalizeProviderInstanceId(draftCandidate.activeProvider);
+      activeHarness = normalizeHarnessInstanceId(draftCandidate.activeHarness);
       modelSelectionExplicit = draftCandidate.modelSelectionExplicit === true ? true : undefined;
     } else {
       const normalizedModelOptions =
-        normalizeProviderModelOptions(
+        normalizeHarnessModelOptions(
           legacyDraftCandidate.modelOptions,
           undefined,
           legacyDraftCandidate,
@@ -2300,13 +2300,13 @@ function normalizePersistedDraftsByThreadId(
       const normalizedModelSelection = normalizeModelSelection(
         legacyDraftCandidate.modelSelection,
         {
-          provider: legacyDraftCandidate.provider,
+          harness: legacyDraftCandidate.harness,
           model: legacyDraftCandidate.model,
           modelOptions: normalizedModelOptions ?? (legacyDraftCandidate.modelOptions as unknown),
           legacyCodex: legacyDraftCandidate,
         },
       );
-      const mergedModelOptions = legacyMergeModelSelectionIntoProviderModelOptions(
+      const mergedModelOptions = legacyMergeModelSelectionIntoHarnessModelOptions(
         normalizedModelSelection,
         normalizedModelOptions,
       );
@@ -2314,15 +2314,11 @@ function normalizePersistedDraftsByThreadId(
         normalizedModelSelection,
         mergedModelOptions,
       );
-      modelSelectionByProvider = legacyToModelSelectionByProvider(
-        modelSelection,
-        mergedModelOptions,
-      );
-      activeProvider = modelSelection?.instanceId ?? null;
+      modelSelectionByHarness = legacyToModelSelectionByHarness(modelSelection, mergedModelOptions);
+      activeHarness = modelSelection?.instanceId ?? null;
     }
 
-    const hasModelData =
-      Object.keys(modelSelectionByProvider).length > 0 || activeProvider !== null;
+    const hasModelData = Object.keys(modelSelectionByHarness).length > 0 || activeHarness !== null;
     if (
       promptCandidate.length === 0 &&
       attachments.length === 0 &&
@@ -2365,8 +2361,8 @@ function normalizePersistedDraftsByThreadId(
       ...(replyTo ? { replyTo: replyTo as DeepMutable<ResponseContextRecord> } : {}),
       ...(hasModelData
         ? {
-            modelSelectionByProvider: compactModelSelectionByProvider(modelSelectionByProvider),
-            activeProvider,
+            modelSelectionByHarness: compactModelSelectionByHarness(modelSelectionByHarness),
+            activeHarness,
             ...(modelSelectionExplicit ? { modelSelectionExplicit: true } : {}),
           }
         : {}),
@@ -2408,8 +2404,8 @@ function stripLegacyModelSeedsFromEmptyDraftSessions(
       }
 
       const {
-        activeProvider: _activeProvider,
-        modelSelectionByProvider: _modelSelectionByProvider,
+        activeHarness: _activeHarness,
+        modelSelectionByHarness: _modelSelectionByHarness,
         modelSelectionExplicit: _modelSelectionExplicit,
         ...retained
       } = draft;
@@ -2459,7 +2455,7 @@ export function partializeComposerDraftStoreState(
       continue;
     }
     const hasModelData =
-      Object.keys(draft.modelSelectionByProvider).length > 0 || draft.activeProvider !== null;
+      Object.keys(draft.modelSelectionByHarness).length > 0 || draft.activeHarness !== null;
     if (
       draft.prompt.length === 0 &&
       draft.persistedAttachments.length === 0 &&
@@ -2537,10 +2533,8 @@ export function partializeComposerDraftStoreState(
         : {}),
       ...(hasModelData
         ? {
-            modelSelectionByProvider: compactModelSelectionByProvider(
-              draft.modelSelectionByProvider,
-            ),
-            activeProvider: draft.activeProvider,
+            modelSelectionByHarness: compactModelSelectionByHarness(draft.modelSelectionByHarness),
+            activeHarness: draft.activeHarness,
             ...(draft.modelSelectionExplicit ? { modelSelectionExplicit: true } : {}),
           }
         : {}),
@@ -2567,13 +2561,11 @@ export function partializeComposerDraftStoreState(
     draftThreadsByThreadKey: persistedDraftThreadsByThreadKey,
     logicalProjectDraftThreadKeyByLogicalProjectKey:
       state.logicalProjectDraftThreadKeyByLogicalProjectKey,
-    stickyModelSelectionByProvider: compactModelSelectionByProvider(
-      state.stickyModelSelectionByProvider,
+    stickyModelSelectionByHarness: compactModelSelectionByHarness(
+      state.stickyModelSelectionByHarness,
     ),
-    stickyOptionsByModelByProvider: compactStickyOptionsByModel(
-      state.stickyOptionsByModelByProvider,
-    ),
-    stickyActiveProvider: state.stickyActiveProvider,
+    stickyOptionsByModelByHarness: compactStickyOptionsByModel(state.stickyOptionsByModelByHarness),
+    stickyActiveHarness: state.stickyActiveHarness,
   };
 }
 
@@ -2594,30 +2586,28 @@ function normalizeCurrentPersistedComposerDraftStoreState(
         normalizedPersistedState.projectDraftThreadIdByProjectId,
     );
 
-  let stickyModelSelectionByProvider: Partial<Record<ProviderInstanceId, ModelSelection>> = {};
-  let stickyActiveProvider: ProviderInstanceId | null = null;
+  let stickyModelSelectionByHarness: Partial<Record<HarnessInstanceId, ModelSelection>> = {};
+  let stickyActiveHarness: HarnessInstanceId | null = null;
   if (
-    normalizedPersistedState.stickyModelSelectionByProvider &&
-    typeof normalizedPersistedState.stickyModelSelectionByProvider === "object"
+    normalizedPersistedState.stickyModelSelectionByHarness &&
+    typeof normalizedPersistedState.stickyModelSelectionByHarness === "object"
   ) {
-    stickyModelSelectionByProvider = normalizePersistedModelSelectionByProvider(
-      normalizedPersistedState.stickyModelSelectionByProvider,
+    stickyModelSelectionByHarness = normalizePersistedModelSelectionByHarness(
+      normalizedPersistedState.stickyModelSelectionByHarness,
     );
-    stickyActiveProvider = normalizeProviderInstanceId(
-      normalizedPersistedState.stickyActiveProvider,
-    );
+    stickyActiveHarness = normalizeHarnessInstanceId(normalizedPersistedState.stickyActiveHarness);
   } else {
     const stickyModelOptions =
-      normalizeProviderModelOptions(normalizedPersistedState.stickyModelOptions) ?? {};
+      normalizeHarnessModelOptions(normalizedPersistedState.stickyModelOptions) ?? {};
     const normalizedStickyModelSelection = normalizeModelSelection(
       normalizedPersistedState.stickyModelSelection,
       {
-        provider: normalizedPersistedState.stickyProvider ?? "codex",
+        harness: normalizedPersistedState.stickyHarness ?? "codex",
         model: normalizedPersistedState.stickyModel,
         modelOptions: stickyModelOptions,
       },
     );
-    const nextStickyModelOptions = legacyMergeModelSelectionIntoProviderModelOptions(
+    const nextStickyModelOptions = legacyMergeModelSelectionIntoHarnessModelOptions(
       normalizedStickyModelSelection,
       stickyModelOptions,
     );
@@ -2625,11 +2615,11 @@ function normalizeCurrentPersistedComposerDraftStoreState(
       normalizedStickyModelSelection,
       nextStickyModelOptions,
     );
-    stickyModelSelectionByProvider = legacyToModelSelectionByProvider(
+    stickyModelSelectionByHarness = legacyToModelSelectionByHarness(
       stickyModelSelection,
       nextStickyModelOptions,
     );
-    stickyActiveProvider = normalizeProviderInstanceId(normalizedPersistedState.stickyProvider);
+    stickyActiveHarness = normalizeHarnessInstanceId(normalizedPersistedState.stickyHarness);
   }
 
   return {
@@ -2639,12 +2629,12 @@ function normalizeCurrentPersistedComposerDraftStoreState(
     ),
     draftThreadsByThreadKey,
     logicalProjectDraftThreadKeyByLogicalProjectKey,
-    stickyModelSelectionByProvider: compactModelSelectionByProvider(stickyModelSelectionByProvider),
-    stickyOptionsByModelByProvider:
-      normalizedPersistedState.stickyOptionsByModelByProvider === undefined
-        ? seedStickyOptionsByModel(stickyModelSelectionByProvider)
-        : compactStickyOptionsByModel(normalizedPersistedState.stickyOptionsByModelByProvider),
-    stickyActiveProvider,
+    stickyModelSelectionByHarness: compactModelSelectionByHarness(stickyModelSelectionByHarness),
+    stickyOptionsByModelByHarness:
+      normalizedPersistedState.stickyOptionsByModelByHarness === undefined
+        ? seedStickyOptionsByModel(stickyModelSelectionByHarness)
+        : compactStickyOptionsByModel(normalizedPersistedState.stickyOptionsByModelByHarness),
+    stickyActiveHarness,
   };
 }
 
@@ -2779,9 +2769,9 @@ export function hydrateImagesFromPersisted(
 function toHydratedThreadDraft(
   persistedDraft: PersistedComposerThreadDraftState,
 ): ComposerThreadDraftState {
-  const modelSelectionByProvider: Partial<Record<ProviderInstanceId, ModelSelection>> =
-    persistedDraft.modelSelectionByProvider ?? {};
-  const activeProvider = normalizeProviderInstanceId(persistedDraft.activeProvider) ?? null;
+  const modelSelectionByHarness: Partial<Record<HarnessInstanceId, ModelSelection>> =
+    persistedDraft.modelSelectionByHarness ?? {};
+  const activeHarness = normalizeHarnessInstanceId(persistedDraft.activeHarness) ?? null;
   const files: ComposerFileAttachment[] =
     persistedDraft.files?.map((file) => ({
       type: "file" as const,
@@ -2821,8 +2811,8 @@ function toHydratedThreadDraft(
     environmentContexts: persistedDraft.environmentContexts?.map((record) => ({ ...record })) ?? [],
     pluginReferences: persistedDraft.pluginReferences?.map((record) => ({ ...record })) ?? [],
     replyTo: persistedDraft.replyTo ?? null,
-    modelSelectionByProvider,
-    activeProvider,
+    modelSelectionByHarness,
+    activeHarness,
     ...(persistedDraft.modelSelectionExplicit ? { modelSelectionExplicit: true } : {}),
     runtimeMode: persistedDraft.runtimeMode ?? null,
     interactionMode: persistedDraft.interactionMode ?? null,
@@ -2888,9 +2878,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
         backgroundSubmissionThreadKeys: {},
         promotedDraftRedirects: {},
         rewindingThreadKeys: new Set<string>(),
-        stickyModelSelectionByProvider: {},
-        stickyOptionsByModelByProvider: {},
-        stickyActiveProvider: null,
+        stickyModelSelectionByHarness: {},
+        stickyOptionsByModelByHarness: {},
+        stickyActiveHarness: null,
         getComposerDraft: (target) => getComposerDraftState(get(), target),
         getDraftSessionByLogicalProjectKey: (logicalProjectKey) => {
           const normalizedLogicalProjectKey = logicalProjectDraftKey(logicalProjectKey);
@@ -3310,24 +3300,24 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             if (!normalized) {
               return state;
             }
-            const current = state.stickyModelSelectionByProvider[normalized.instanceId];
+            const current = state.stickyModelSelectionByHarness[normalized.instanceId];
             // Model-only updates omit options; preserve sticky traits across model switches and new chats.
             const nextSelection =
               normalized.options !== undefined
                 ? normalized
                 : createModelSelection(normalized.instanceId, normalized.model, current?.options);
-            const nextMap: Partial<Record<ProviderInstanceId, ModelSelection>> = {
-              ...state.stickyModelSelectionByProvider,
+            const nextMap: Partial<Record<HarnessInstanceId, ModelSelection>> = {
+              ...state.stickyModelSelectionByHarness,
               [normalized.instanceId]: nextSelection,
             };
-            if (Equal.equals(state.stickyModelSelectionByProvider, nextMap)) {
-              return state.stickyActiveProvider === normalized.instanceId
+            if (Equal.equals(state.stickyModelSelectionByHarness, nextMap)) {
+              return state.stickyActiveHarness === normalized.instanceId
                 ? state
-                : { stickyActiveProvider: normalized.instanceId };
+                : { stickyActiveHarness: normalized.instanceId };
             }
             return {
-              stickyModelSelectionByProvider: nextMap,
-              stickyActiveProvider: normalized.instanceId,
+              stickyModelSelectionByHarness: nextMap,
+              stickyActiveHarness: normalized.instanceId,
             };
           });
         },
@@ -3337,14 +3327,14 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             return;
           }
           set((state) => {
-            const stickyMap = state.stickyModelSelectionByProvider;
-            const stickyActiveProvider = state.stickyActiveProvider;
+            const stickyMap = state.stickyModelSelectionByHarness;
+            const stickyActiveHarness = state.stickyActiveHarness;
             const existing = state.draftsByThreadKey[threadKey];
             const base = existing ?? createEmptyThreadDraft();
-            const nextMap = compactModelSelectionByProvider(stickyMap);
+            const nextMap = compactModelSelectionByHarness(stickyMap);
             if (
-              Equal.equals(base.modelSelectionByProvider, nextMap) &&
-              base.activeProvider === stickyActiveProvider &&
+              Equal.equals(base.modelSelectionByHarness, nextMap) &&
+              base.activeHarness === stickyActiveHarness &&
               base.modelSelectionExplicit === undefined
             ) {
               return state;
@@ -3352,8 +3342,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             const { modelSelectionExplicit: _modelSelectionExplicit, ...retained } = base;
             const nextDraft: ComposerThreadDraftState = {
               ...retained,
-              modelSelectionByProvider: nextMap,
-              activeProvider: stickyActiveProvider,
+              modelSelectionByHarness: nextMap,
+              activeHarness: stickyActiveHarness,
             };
             const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
             if (shouldRemoveDraft(nextDraft)) {
@@ -3431,7 +3421,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               return state;
             }
             const base = existing ?? createEmptyThreadDraft();
-            const nextMap = { ...base.modelSelectionByProvider };
+            const nextMap = { ...base.modelSelectionByHarness };
             if (normalized) {
               const current = nextMap[normalized.instanceId];
               if (normalized.options !== undefined || opts?.replaceOptions) {
@@ -3444,11 +3434,11 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 );
               }
             }
-            const nextActiveProvider = normalized?.instanceId ?? base.activeProvider;
+            const nextActiveHarness = normalized?.instanceId ?? base.activeHarness;
             if (
               opts?.explicit !== true &&
-              Equal.equals(base.modelSelectionByProvider, nextMap) &&
-              base.activeProvider === nextActiveProvider &&
+              Equal.equals(base.modelSelectionByHarness, nextMap) &&
+              base.activeHarness === nextActiveHarness &&
               !base.modelSelectionExplicit
             ) {
               return state;
@@ -3456,8 +3446,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             const { modelSelectionExplicit: _previousExplicit, ...restBase } = base;
             const nextDraft: ComposerThreadDraftState = {
               ...restBase,
-              modelSelectionByProvider: nextMap,
-              activeProvider: nextActiveProvider,
+              modelSelectionByHarness: nextMap,
+              activeHarness: nextActiveHarness,
               ...(opts?.explicit === true ? { modelSelectionExplicit: true as const } : {}),
             };
             const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
@@ -3475,41 +3465,41 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             const draft = state.draftsByThreadKey[threadKey];
             // A newer pick, even of the same model, is still waiting for its own reply.
             if (
-              !draft?.activeProvider ||
-              draft.modelSelectionByProvider[draft.activeProvider] !== modelSelection
+              !draft?.activeHarness ||
+              draft.modelSelectionByHarness[draft.activeHarness] !== modelSelection
             ) {
               return state;
             }
             const { modelSelectionExplicit: _explicit, ...retained } = draft;
-            const next = { ...retained, activeProvider: null, modelSelectionByProvider: {} };
+            const next = { ...retained, activeHarness: null, modelSelectionByHarness: {} };
             const draftsByThreadKey = { ...state.draftsByThreadKey };
             if (shouldRemoveDraft(next)) delete draftsByThreadKey[threadKey];
             else draftsByThreadKey[threadKey] = next;
             return { draftsByThreadKey };
           });
         },
-        setProviderModelOptions: (threadRef, provider, nextProviderOptions, options) => {
+        setHarnessModelOptions: (threadRef, harness, nextHarnessOptions, options) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
           if (threadKey.length === 0) {
             return;
           }
-          const normalizedProvider = normalizeProviderDriverKind(provider);
-          if (normalizedProvider === null) {
+          const normalizedHarness = normalizeHarnessDriverKind(harness);
+          if (normalizedHarness === null) {
             return;
           }
-          const instanceKey = options?.instanceId ?? defaultInstanceIdForDriver(normalizedProvider);
+          const instanceKey = options?.instanceId ?? defaultInstanceIdForDriver(normalizedHarness);
           const fallbackModel =
             normalizeCustomModelSlug(options?.model) ??
-            DEFAULT_MODEL_BY_PROVIDER[normalizedProvider] ??
+            DEFAULT_MODEL_BY_HARNESS[normalizedHarness] ??
             DEFAULT_MODEL;
-          const providerOpts =
-            nextProviderOptions && nextProviderOptions.length > 0 ? nextProviderOptions : undefined;
+          const harnessOpts =
+            nextHarnessOptions && nextHarnessOptions.length > 0 ? nextHarnessOptions : undefined;
 
           set((state) => {
             const existing = state.draftsByThreadKey[threadKey];
             const base = existing ?? createEmptyThreadDraft();
 
-            const nextMap = { ...base.modelSelectionByProvider };
+            const nextMap = { ...base.modelSelectionByHarness };
             // Traits apply to the model the composer shows, which on a started
             // thread is the thread's model rather than a stored seed.
             nextMap[instanceKey] = createModelSelection(
@@ -3517,35 +3507,35 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               normalizeCustomModelSlug(options?.model) ??
                 nextMap[instanceKey]?.model ??
                 fallbackModel,
-              providerOpts,
+              harnessOpts,
             );
 
-            let nextStickyMap = state.stickyModelSelectionByProvider;
-            let nextOptionsByModel = state.stickyOptionsByModelByProvider;
-            let nextStickyActiveProvider = state.stickyActiveProvider;
+            let nextStickyMap = state.stickyModelSelectionByHarness;
+            let nextOptionsByModel = state.stickyOptionsByModelByHarness;
+            let nextStickyActiveHarness = state.stickyActiveHarness;
             if (options?.persistSticky === true) {
-              nextStickyMap = { ...state.stickyModelSelectionByProvider };
+              nextStickyMap = { ...state.stickyModelSelectionByHarness };
               const stickyBase =
                 nextStickyMap[instanceKey] ??
-                base.modelSelectionByProvider[instanceKey] ??
+                base.modelSelectionByHarness[instanceKey] ??
                 createModelSelection(instanceKey, fallbackModel);
               const rememberedModel = normalizeCustomModelSlug(options?.model) ?? stickyBase.model;
               // Traits for another shown model belong in per-model memory only;
               // the sticky selection keeps its own model's traits.
               const appliesToSticky = rememberedModel === stickyBase.model;
-              if (providerOpts) {
+              if (harnessOpts) {
                 if (appliesToSticky) {
                   nextStickyMap[instanceKey] = createModelSelection(
                     instanceKey,
                     stickyBase.model,
-                    providerOpts,
+                    harnessOpts,
                   );
                 }
                 nextOptionsByModel = {
-                  ...state.stickyOptionsByModelByProvider,
+                  ...state.stickyOptionsByModelByHarness,
                   [instanceKey]: {
-                    ...state.stickyOptionsByModelByProvider[instanceKey],
-                    [rememberedModel]: providerOpts,
+                    ...state.stickyOptionsByModelByHarness[instanceKey],
+                    [rememberedModel]: harnessOpts,
                   },
                 };
               } else {
@@ -3554,24 +3544,24 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                   nextStickyMap[instanceKey] = rest as ModelSelection;
                 }
                 const rememberedByModel = {
-                  ...state.stickyOptionsByModelByProvider[instanceKey],
+                  ...state.stickyOptionsByModelByHarness[instanceKey],
                 };
                 delete rememberedByModel[rememberedModel];
                 nextOptionsByModel = {
-                  ...state.stickyOptionsByModelByProvider,
+                  ...state.stickyOptionsByModelByHarness,
                   [instanceKey]: rememberedByModel,
                 };
               }
-              nextStickyActiveProvider = options.instanceId
+              nextStickyActiveHarness = options.instanceId
                 ? instanceKey
-                : (base.activeProvider ?? instanceKey);
+                : (base.activeHarness ?? instanceKey);
             }
 
             const { modelSelectionExplicit: _previousExplicit, ...restBase } = base;
             const nextDraft: ComposerThreadDraftState = {
               ...restBase,
-              ...(options?.instanceId ? { activeProvider: instanceKey } : {}),
-              modelSelectionByProvider: nextMap,
+              ...(options?.instanceId ? { activeHarness: instanceKey } : {}),
+              modelSelectionByHarness: nextMap,
               modelSelectionExplicit: true,
             };
             const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
@@ -3585,9 +3575,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               draftsByThreadKey: nextDraftsByThreadKey,
               ...(options?.persistSticky === true
                 ? {
-                    stickyModelSelectionByProvider: nextStickyMap,
-                    stickyOptionsByModelByProvider: nextOptionsByModel,
-                    stickyActiveProvider: nextStickyActiveProvider,
+                    stickyModelSelectionByHarness: nextStickyMap,
+                    stickyOptionsByModelByHarness: nextOptionsByModel,
+                    stickyActiveHarness: nextStickyActiveHarness,
                   }
                 : {}),
             };
@@ -3691,7 +3681,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               }
               if (
                 existing.images.length + existing.files.length + dedupedIncoming.length >=
-                PROVIDER_SEND_TURN_MAX_ATTACHMENTS
+                HARNESS_SEND_TURN_MAX_ATTACHMENTS
               ) {
                 capacityRejections.push(image);
                 if (!acceptedPreviewUrls.has(image.previewUrl)) {
@@ -3833,7 +3823,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               }
               if (
                 existing.images.length + existing.files.length + accepted.length >=
-                PROVIDER_SEND_TURN_MAX_ATTACHMENTS
+                HARNESS_SEND_TURN_MAX_ATTACHMENTS
               ) {
                 break;
               }
@@ -4722,9 +4712,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           draftThreadsByThreadKey,
           logicalProjectDraftThreadKeyByLogicalProjectKey:
             normalizedPersisted.logicalProjectDraftThreadKeyByLogicalProjectKey,
-          stickyModelSelectionByProvider: normalizedPersisted.stickyModelSelectionByProvider ?? {},
-          stickyOptionsByModelByProvider: normalizedPersisted.stickyOptionsByModelByProvider ?? {},
-          stickyActiveProvider: normalizedPersisted.stickyActiveProvider ?? null,
+          stickyModelSelectionByHarness: normalizedPersisted.stickyModelSelectionByHarness ?? {},
+          stickyOptionsByModelByHarness: normalizedPersisted.stickyOptionsByModelByHarness ?? {},
+          stickyActiveHarness: normalizedPersisted.stickyActiveHarness ?? null,
         };
       },
     },
@@ -4758,9 +4748,9 @@ export function subscribeComposerDraftModelReconciliation(input: {
     const matches: Array<readonly [string, ComposerThreadDraftState]> = [];
     for (const [key, draft] of Object.entries(state.draftsByThreadKey)) {
       // Local drafts can materialize a shell before their first turn is submitted.
-      if (state.draftThreadsByThreadKey[key] || draft.activeProvider === null) continue;
+      if (state.draftThreadsByThreadKey[key] || draft.activeHarness === null) continue;
       const ref = parseScopedThreadKey(key);
-      const pick = draft.modelSelectionByProvider[draft.activeProvider];
+      const pick = draft.modelSelectionByHarness[draft.activeHarness];
       if (!ref || !pick || !threadKeys.has(key)) continue;
       const thread = get(input.threadShellAtom(ref));
       if (!thread || !draftModelPickMatchesThread(pick, thread.modelSelection)) continue;
@@ -4790,7 +4780,7 @@ export function subscribeComposerDraftModelReconciliation(input: {
         for (const [key, matchedDraft] of matches) {
           if (drafts[key] !== matchedDraft) continue;
           const { modelSelectionExplicit: _explicit, ...retained } = matchedDraft;
-          const draft = { ...retained, activeProvider: null, modelSelectionByProvider: {} };
+          const draft = { ...retained, activeHarness: null, modelSelectionByHarness: {} };
           if (shouldRemoveDraft(draft)) delete drafts[key];
           else drafts[key] = draft;
         }
@@ -4915,8 +4905,8 @@ export function useComposerDraftModelState(
       const draft = getComposerDraftState(state, threadRef);
       return draft
         ? {
-            activeProvider: draft.activeProvider,
-            modelSelectionByProvider: draft.modelSelectionByProvider,
+            activeHarness: draft.activeHarness,
+            modelSelectionByHarness: draft.modelSelectionByHarness,
             modelSelectionExplicit: draft.modelSelectionExplicit === true,
           }
         : EMPTY_COMPOSER_DRAFT_MODEL_STATE;

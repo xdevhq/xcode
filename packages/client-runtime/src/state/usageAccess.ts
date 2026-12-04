@@ -57,17 +57,17 @@ export function unansweredUsageAccessRequests(input: {
   readonly canAnswer: boolean;
   readonly summary: Pick<UsageSummary, "accessRequests"> | null;
   /** Null until the environment's settings and provider list have loaded. */
-  readonly config: Pick<ServerConfig, "settings" | "providers"> | null;
+  readonly config: Pick<ServerConfig, "settings" | "harnesses"> | null;
 }): readonly UsageAccessRequest[] {
   const { config } = input;
   // An answer is saved by rewriting the instance from live settings, so nothing is asked before they load.
   if (!input.canAnswer || config === null) return [];
   return (input.summary?.accessRequests ?? []).filter(
     (request) =>
-      config.settings.providerInstances[request.instanceId]?.usageAccess === undefined &&
+      config.settings.harnessInstances[request.instanceId]?.usageAccess === undefined &&
       // An agent removed or turned off since the scan must not be saved back into settings.
-      config.providers.some(
-        (provider) => provider.instanceId === request.instanceId && provider.enabled,
+      config.harnesses.some(
+        (harness) => harness.instanceId === request.instanceId && harness.enabled,
       ),
   );
 }

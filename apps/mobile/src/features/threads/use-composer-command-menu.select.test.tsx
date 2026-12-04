@@ -24,8 +24,8 @@ vi.mock("../../state/resources", () => ({
 }));
 vi.mock("../../state/server", () => ({
   serverEnvironment: {
-    providersValueAtom: vi.fn(),
-    refreshProviders: Symbol("refreshProviders"),
+    harnessesValueAtom: vi.fn(),
+    refreshHarnesses: Symbol("refreshHarnesses"),
   },
 }));
 
@@ -42,7 +42,7 @@ it("/model clears only its trigger and opens the model picker", async () => {
       ownerKey: "draft",
       environmentId: null,
       projectCwd: null,
-      selectedProviderStatus: null,
+      selectedHarnessStatus: null,
       hasThread: true,
       hasCompactableConversation: false,
       onChangeDraftMessage,
@@ -70,7 +70,7 @@ it("/ ranks a skill whose name matches exactly above skills that only mention it
     path: `/skills/${name}/SKILL.md`,
     enabled: true,
   });
-  const provider = {
+  const harness = {
     instanceId: "codex",
     driver: "codex",
     slashCommands: [],
@@ -80,7 +80,7 @@ it("/ ranks a skill whose name matches exactly above skills that only mention it
       skill("review", "Review the current diff"),
     ],
   } as unknown as NonNullable<
-    Parameters<typeof useComposerCommandMenu>[0]["selectedProviderStatus"]
+    Parameters<typeof useComposerCommandMenu>[0]["selectedHarnessStatus"]
   >;
   let menu: ReturnType<typeof useComposerCommandMenu> | undefined;
   function Probe() {
@@ -89,7 +89,7 @@ it("/ ranks a skill whose name matches exactly above skills that only mention it
       ownerKey: "draft",
       environmentId: null,
       projectCwd: null,
-      selectedProviderStatus: provider,
+      selectedHarnessStatus: harness,
       hasThread: true,
       hasCompactableConversation: false,
       onChangeDraftMessage: vi.fn(),

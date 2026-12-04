@@ -12,17 +12,17 @@ Links **never** auto-send or change your permission mode, branch, or worktree. T
 
 ```text
 https://your-server.example/new?prompt=Rate%20my%20swearing
-https://your-server.example/new?prompt=Fix%20the%20build&repo=owner/name&provider=codex&model=gpt-5.5
+https://your-server.example/new?prompt=Fix%20the%20build&repo=owner/name&harness=codex&model=gpt-5.5
 xcodeapp://new?pr=owner/name/123&prompt=Fix%20the%20failing%20check
 ```
 
-| Parameter  | Description                                                       |
-| ---------- | ----------------------------------------------------------------- |
-| `prompt`   | Draft text (up to 8,000 characters). Required unless `pr` is set. |
-| `repo`     | GitHub repository (`owner/name` or URL).                          |
-| `provider` | Provider ID (e.g. `codex`, `claude`).                             |
-| `model`    | Model ID or name for that provider.                               |
-| `pr`       | GitHub pull request (`owner/name/123` or URL).                    |
+| Parameter | Description                                                       |
+| --------- | ----------------------------------------------------------------- |
+| `prompt`  | Draft text (up to 8,000 characters). Required unless `pr` is set. |
+| `repo`    | GitHub repository (`owner/name` or URL).                          |
+| `harness` | Harness ID (e.g. `codex`, `claude`).                              |
+| `model`   | Model ID or name for that harness.                                |
+| `pr`      | GitHub pull request (`owner/name/123` or URL).                    |
 
 ## How links open
 
@@ -30,7 +30,7 @@ A link copied in a browser uses that browser's X Code address and opens there. A
 
 - **No `repo`**: Opens a no-project draft on your last-used machine.
 - **`repo`**: Opens in your most recent project for that repo (or offers **Clone** / **Use without project**).
-- **`provider` / `model`**: Applied if configured; otherwise falls back to your default with a notice.
+- **`harness` / `model`**: Applied if configured; otherwise falls back to your default with a notice.
 - **`pr`**: Opens the thread linked to that PR, or prepares a new worktree draft on the PR branch after you confirm checkout.
 - **Thread prompt link** (`https://your-server.example/<environment>/<thread>?prompt=…`): Prefills that thread's composer (asks before overwriting an existing draft).
 

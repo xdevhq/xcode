@@ -11,7 +11,7 @@ import {
   PluginId,
   PluginRequestError,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   type OrchestrationV2ThreadShell,
   type PluginInstallRecord,
@@ -58,9 +58,9 @@ const setupWith = Effect.fn("testMcpCatalogGateway.setup")(function* (
   aliasStore: McpCatalogAliasStore["Service"],
 ) {
   const binding: McpNativeRuntimeBinding = {
-    providerSessionId: "issued-mcp-identity",
+    harnessSessionId: "issued-mcp-identity",
     threadId: ThreadId.make("thread"),
-    providerInstanceId: ProviderInstanceId.make("codex"),
+    harnessInstanceId: HarnessInstanceId.make("codex"),
     runtimeId: "native-1",
   };
   let active: McpNativeRuntimeBinding | undefined = binding;
@@ -71,7 +71,7 @@ const setupWith = Effect.fn("testMcpCatalogGateway.setup")(function* (
         active = value;
       }),
     resolveNativeRuntime: (identity) =>
-      Effect.succeed(active?.providerSessionId === identity ? active : undefined),
+      Effect.succeed(active?.harnessSessionId === identity ? active : undefined),
     onRevoke: (value) =>
       Effect.sync(() => {
         listener = value;
@@ -82,7 +82,7 @@ const setupWith = Effect.fn("testMcpCatalogGateway.setup")(function* (
     issue: () => Effect.die("unused"),
     resolve: () => Effect.undefined,
     touch: () => Effect.void,
-    revokeProviderSession: (identity) =>
+    revokeHarnessSession: (identity) =>
       Effect.gen(function* () {
         active = undefined;
         if (listener) yield* listener(identity);
@@ -232,9 +232,9 @@ const rpc = Effect.fn("testMcpCatalogGateway.rpc")(function* (
   params: unknown,
 ) {
   const response = yield* gateway.handle(
-    input.providerSessionId,
-    input.providerSessionId,
-    new Request(`http://localhost/mcp/catalog/${input.providerSessionId}`, {
+    input.harnessSessionId,
+    input.harnessSessionId,
+    new Request(`http://localhost/mcp/catalog/${input.harnessSessionId}`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -266,7 +266,7 @@ it.effect("failed complete staging retains the previous applied catalog", () =>
           logicalServerId: McpServerId.make("weather"),
           transportDefinitionId: McpDefinitionId.make("definition"),
           name: "Weather",
-          providerInstanceId: input.providerInstanceId,
+          harnessInstanceId: input.harnessInstanceId,
           scope: "project" as const,
           scopeId: "project",
           transport: { type: "stdio" as const, command: "unused", args: [], env: [] },
@@ -297,7 +297,7 @@ it.effect("requires exact issued identity and revokes endpoint with native crede
     const { gateway, input, registry } = yield* setup;
     yield* gateway.applyCatalogRevision(input);
     const request = () =>
-      new Request(`http://localhost/mcp/catalog/${input.providerSessionId}`, {
+      new Request(`http://localhost/mcp/catalog/${input.harnessSessionId}`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -305,19 +305,19 @@ it.effect("requires exact issued identity and revokes endpoint with native crede
         },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
       });
-    expect((yield* gateway.handle("wrong", input.providerSessionId, request())).status).toBe(401);
-    expect((yield* gateway.handle(input.providerSessionId, "wrong", request())).status).toBe(401);
+    expect((yield* gateway.handle("wrong", input.harnessSessionId, request())).status).toBe(401);
+    expect((yield* gateway.handle(input.harnessSessionId, "wrong", request())).status).toBe(401);
     const response = yield* gateway.handle(
-      input.providerSessionId,
-      input.providerSessionId,
+      input.harnessSessionId,
+      input.harnessSessionId,
       request(),
     );
     const payload = yield* Effect.promise(() => response.json());
     expect(payload).toMatchObject({ result: { tools: [] } });
-    yield* registry.revokeProviderSession(input.providerSessionId);
+    yield* registry.revokeHarnessSession(input.harnessSessionId);
     expect(yield* gateway.resolveCatalogSession(input.catalogSessionId)).toBeUndefined();
     expect(
-      (yield* gateway.handle(input.providerSessionId, input.providerSessionId, request())).status,
+      (yield* gateway.handle(input.harnessSessionId, input.harnessSessionId, request())).status,
     ).toBe(401);
   }),
 );
@@ -326,7 +326,7 @@ it.effect("rejects V2 logical session identity and stale native generation", () 
     const { gateway, input } = yield* setup;
     expect(
       (yield* gateway
-        .applyCatalogRevision({ ...input, providerSessionId: "v2-session" })
+        .applyCatalogRevision({ ...input, harnessSessionId: "v2-session" })
         .pipe(Effect.exit))._tag,
     ).toBe("Failure");
     expect(
@@ -364,7 +364,7 @@ it.effect(
               logicalServerId: McpServerId.make("weather"),
               transportDefinitionId: McpDefinitionId.make("definition"),
               name: "Weather",
-              providerInstanceId: input.providerInstanceId,
+              harnessInstanceId: input.harnessInstanceId,
               scope: "project",
               scopeId: "project",
               transport: { type: "stdio", command: "unused", args: [], env: [] },
@@ -373,7 +373,7 @@ it.effect(
         })
         .pipe(Effect.exit, Effect.forkChild);
       yield* Deferred.await(entered);
-      yield* registry.revokeProviderSession(input.providerSessionId);
+      yield* registry.revokeHarnessSession(input.harnessSessionId);
       yield* Deferred.succeed(resume, undefined);
       expect((yield* Fiber.join(apply))._tag).toBe("Failure");
       expect(closed).toBe(true);
@@ -408,14 +408,14 @@ it.effect(
         logicalServerId: McpServerId.make(id),
         transportDefinitionId: McpDefinitionId.make(id),
         name: id,
-        providerInstanceId: input.providerInstanceId,
+        harnessInstanceId: input.harnessInstanceId,
         scope: "project" as const,
         scopeId: "project",
         transport: { type: "stdio" as const, command: "unused", args: [], env: [] },
       }));
       yield* gateway.applyCatalogRevision({ ...input, entries });
       const revoking = yield* registry
-        .revokeProviderSession(input.providerSessionId)
+        .revokeHarnessSession(input.harnessSessionId)
         .pipe(Effect.forkChild);
       const closing = [
         yield* Queue.take(started),
@@ -475,7 +475,7 @@ it.effect("forwards every prompt and resource template page through the real MCP
           logicalServerId: McpServerId.make("server"),
           transportDefinitionId: McpDefinitionId.make("definition"),
           name: "Server",
-          providerInstanceId: input.providerInstanceId,
+          harnessInstanceId: input.harnessInstanceId,
           scope: "project",
           scopeId: "project",
           transport: { type: "stdio", command: "unused", args: [], env: [] },
@@ -484,9 +484,9 @@ it.effect("forwards every prompt and resource template page through the real MCP
     });
     for (const method of ["prompts/list", "resources/templates/list"]) {
       const response = yield* gateway.handle(
-        input.providerSessionId,
-        input.providerSessionId,
-        new Request(`http://localhost/mcp/catalog/${input.providerSessionId}`, {
+        input.harnessSessionId,
+        input.harnessSessionId,
+        new Request(`http://localhost/mcp/catalog/${input.harnessSessionId}`, {
           method: "POST",
           headers: {
             "content-type": "application/json",
@@ -561,7 +561,7 @@ it.effect.each(["tools/list", "resources/list", "resources/templates/list", "pro
             logicalServerId: McpServerId.make("server"),
             transportDefinitionId: McpDefinitionId.make("definition"),
             name: "Server",
-            providerInstanceId: input.providerInstanceId,
+            harnessInstanceId: input.harnessInstanceId,
             scope: "project",
             scopeId: "project",
             transport: { type: "stdio", command: "unused", args: [], env: [] },
@@ -569,9 +569,9 @@ it.effect.each(["tools/list", "resources/list", "resources/templates/list", "pro
         ],
       });
       const response = yield* gateway.handle(
-        input.providerSessionId,
-        input.providerSessionId,
-        new Request(`http://localhost/mcp/catalog/${input.providerSessionId}`, {
+        input.harnessSessionId,
+        input.harnessSessionId,
+        new Request(`http://localhost/mcp/catalog/${input.harnessSessionId}`, {
           method: "POST",
           headers: {
             "content-type": "application/json",
@@ -629,7 +629,7 @@ it.effect("exposes readable server aliases and routes each call back to its serv
       logicalServerId: McpServerId.make(id),
       transportDefinitionId: McpDefinitionId.make(id),
       name,
-      providerInstanceId: input.providerInstanceId,
+      harnessInstanceId: input.harnessInstanceId,
       scope: "project" as const,
       scopeId: "project",
       transport: { type: "stdio" as const, command: "unused", args: [], env: [] },
@@ -748,7 +748,7 @@ it.effect(
             logicalServerId,
             transportDefinitionId: McpDefinitionId.make("definition"),
             name: "Selected",
-            providerInstanceId: input.providerInstanceId,
+            harnessInstanceId: input.harnessInstanceId,
             scope: "project",
             scopeId: "project",
             transport: { type: "stdio", command: "unused", args: [], env: [] },
@@ -761,8 +761,8 @@ it.effect(
         params: unknown,
       ) {
         const response = yield* gateway.handle(
-          input.providerSessionId,
-          input.providerSessionId,
+          input.harnessSessionId,
+          input.harnessSessionId,
           new Request("http://localhost/mcp", {
             method: "POST",
             headers: {
@@ -867,9 +867,9 @@ it.effect("an MCP cancel notification interrupts the plugin call it names", () =
     }).pipe(Effect.forkChild);
     yield* Deferred.await(started);
     const cancelled = yield* gateway.handle(
-      input.providerSessionId,
-      input.providerSessionId,
-      new Request(`http://localhost/mcp/catalog/${input.providerSessionId}`, {
+      input.harnessSessionId,
+      input.harnessSessionId,
+      new Request(`http://localhost/mcp/catalog/${input.harnessSessionId}`, {
         method: "POST",
         headers: {
           "content-type": "application/json",

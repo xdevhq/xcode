@@ -11,9 +11,9 @@ import {
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
   RunId,
   ThreadId,
 } from "@xcode/contracts";
@@ -35,7 +35,7 @@ import { VcsProcessTimeoutError } from "@xcode/contracts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as CheckpointCaptureService from "./CheckpointCaptureService.ts";
 import * as EventSink from "./EventSink.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
@@ -72,11 +72,11 @@ const scopeId = CheckpointScopeId.make("scope:checkpoint-capture-delegated");
 const rootNodeId = NodeId.make("node:checkpoint-capture-delegated-root");
 const taskId = NodeId.make("node:checkpoint-capture-task");
 const deliveryMessageId = MessageId.make("message:checkpoint-capture-delivery");
-const providerThreadId = ProviderThreadId.make("provider-thread:checkpoint-capture-delegated");
-const providerInstanceId = ProviderInstanceId.make("codex");
-const driver = ProviderDriverKind.make("codex");
+const harnessThreadId = HarnessThreadId.make("harness-thread:checkpoint-capture-delegated");
+const harnessInstanceId = HarnessInstanceId.make("codex");
+const driver = HarnessDriverKind.make("codex");
 const modelSelection = {
-  instanceId: providerInstanceId,
+  instanceId: harnessInstanceId,
   model: "gpt-5.4",
 } as const;
 
@@ -111,9 +111,9 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           id: runId,
           threadId,
           ordinal,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId,
+          harnessThreadId,
           userMessageId: MessageId.make("message:checkpoint-capture-user"),
           rootNodeId,
           activeAttemptId: null,
@@ -134,8 +134,8 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           kind: "root_turn" as const,
           status: "completed" as const,
           countsForRun: true,
-          providerThreadId,
-          providerTurnId: null,
+          harnessThreadId,
+          harnessTurnId: null,
           nativeItemRef: null,
           runtimeRequestId: null,
           checkpointScopeId: scopeId,
@@ -148,18 +148,18 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           runId,
           nodeId: rootNodeId,
           parentScopeId: null,
-          providerThreadId,
+          harnessThreadId,
           kind: "root_run" as const,
           ordinalWithinParent: 0,
           advancesAppRunCount: true,
           cwd: "/repo",
           createdAt: now,
         };
-        const providerThread = {
-          id: providerThreadId,
+        const harnessThread = {
+          id: harnessThreadId,
           driver,
-          providerInstanceId,
-          providerSessionId: null,
+          harnessInstanceId,
+          harnessSessionId: null,
           appThreadId: threadId,
           ownerNodeId: rootNodeId,
           nativeThreadRef: null,
@@ -212,13 +212,13 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
             id: threadId,
             projectId,
             title: "Checkpoint capture delegated completion",
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
             worktreePath: null,
-            activeProviderThreadId: null,
+            activeHarnessThreadId: null,
             lineage: {
               parentThreadId: null,
               relationshipToParent: null,
@@ -240,7 +240,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           threadId,
           runId,
           nodeId: rootNodeId,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: now,
           payload: staleRun,
         });
@@ -250,19 +250,19 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           threadId,
           runId,
           nodeId: rootNodeId,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: now,
           payload: rootNode,
         });
         yield* projectionStore.apply({
-          id: EventId.make("event:checkpoint-capture:provider-thread"),
-          type: "provider-thread.updated",
+          id: EventId.make("event:checkpoint-capture:harness-thread"),
+          type: "harness-thread.updated",
           threadId,
           nodeId: rootNodeId,
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: now,
-          payload: providerThread,
+          payload: harnessThread,
         });
         yield* projectionStore.apply({
           id: EventId.make("event:checkpoint-capture:scope"),
@@ -279,7 +279,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           threadId,
           nodeId: rootNodeId,
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: now,
           payload: readyBaseline,
         });
@@ -304,7 +304,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           ordinal === 1 ? [0] : [0, ordinal - 1],
         );
         yield* sql`INSERT OR REPLACE INTO orchestration_v2_projection_turn_items
-          (turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+          (turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
             parent_item_id, ordinal, type, status, updated_at, payload_json)
           VALUES ('obsolete-history', ${threadId}, ${runId}, ${rootNodeId}, NULL, NULL,
             NULL, 1, 'assistant_message', 'completed', ${DateTime.formatIso(now)}, '{"obsolete":true}')`;
@@ -408,7 +408,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
             threadId,
             runId,
             nodeId: rootNodeId,
-            providerInstanceId,
+            harnessInstanceId,
             occurredAt: later,
             payload: {
               ...staleRun,
@@ -452,13 +452,13 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           id: stoppedThreadId,
           projectId,
           title: "Checkpoint capture after rollback",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: {
             parentThreadId: null,
             relationshipToParent: null,
@@ -478,9 +478,9 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
         id: stoppedRunId,
         threadId: stoppedThreadId,
         ordinal: 2,
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
-        providerThreadId,
+        harnessThreadId,
         userMessageId: MessageId.make("message:checkpoint-capture-rolled-back"),
         rootNodeId,
         activeAttemptId: null,
@@ -496,7 +496,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
         type: "run.updated",
         threadId: stoppedThreadId,
         runId: stoppedRunId,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: { ...stoppedRun, status: "rolled_back" },
       });
@@ -557,13 +557,13 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           id: stopThreadId,
           projectId,
           title: "Stop accepted before capture",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: {
             parentThreadId: null,
             relationshipToParent: null,
@@ -585,15 +585,15 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
         threadId: stopThreadId,
         runId: stopRunId,
         nodeId: rootNodeId,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           id: stopRunId,
           threadId: stopThreadId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId,
+          harnessThreadId,
           userMessageId: MessageId.make("message:checkpoint-capture-stop-race"),
           rootNodeId,
           activeAttemptId: null,
@@ -611,7 +611,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
         threadId: stopThreadId,
         runId: stopRunId,
         nodeId: rootNodeId,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           id: rootNodeId,
@@ -622,8 +622,8 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           kind: "root_turn",
           status: "waiting",
           countsForRun: true,
-          providerThreadId,
-          providerTurnId: null,
+          harnessThreadId,
+          harnessTurnId: null,
           nativeItemRef: null,
           runtimeRequestId: null,
           checkpointScopeId: stopScopeId,
@@ -632,18 +632,18 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
         },
       });
       yield* projectionStore.apply({
-        id: EventId.make("event:checkpoint-capture-stop-race:provider-thread"),
-        type: "provider-thread.updated",
+        id: EventId.make("event:checkpoint-capture-stop-race:harness-thread"),
+        type: "harness-thread.updated",
         threadId: stopThreadId,
         nodeId: rootNodeId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
-          id: providerThreadId,
+          id: harnessThreadId,
           driver,
-          providerInstanceId,
-          providerSessionId: null,
+          harnessInstanceId,
+          harnessSessionId: null,
           appThreadId: stopThreadId,
           ownerNodeId: rootNodeId,
           nativeThreadRef: null,
@@ -670,7 +670,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           runId: stopRunId,
           nodeId: rootNodeId,
           parentScopeId: null,
-          providerThreadId,
+          harnessThreadId,
           kind: "root_run",
           ordinalWithinParent: 0,
           advancesAppRunCount: true,
@@ -698,7 +698,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
         threadId: stopThreadId,
         nodeId: rootNodeId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: baseline,
       });
@@ -708,15 +708,15 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
         threadId: stopThreadId,
         runId: stopRunId,
         nodeId: rootNodeId,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           id: ids.derive.runSignalTurnItem({ runId: stopRunId, signal: "interrupt-request" }),
           threadId: stopThreadId,
           runId: stopRunId,
           nodeId: rootNodeId,
-          providerThreadId,
-          providerTurnId: null,
+          harnessThreadId,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: 1,
@@ -795,8 +795,8 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
         const lateRunId = RunId.make(`run:checkpoint-capture-late-${ordinal}`);
         const lateRootNodeId = NodeId.make(`node:checkpoint-capture-late-${ordinal}-root`);
         const lateScopeId = CheckpointScopeId.make(`scope:checkpoint-capture-late-${ordinal}`);
-        const lateProviderThreadId = ProviderThreadId.make(
-          `provider-thread:checkpoint-capture-late-${ordinal}`,
+        const lateHarnessThreadId = HarnessThreadId.make(
+          `harness-thread:checkpoint-capture-late-${ordinal}`,
         );
         yield* projectionStore.apply({
           id: EventId.make(`event:checkpoint-capture-late-${ordinal}:thread`),
@@ -809,13 +809,13 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
             id: lateThreadId,
             projectId,
             title: "Checkpoint capture after the next run re-created the scope",
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
             worktreePath: null,
-            activeProviderThreadId: null,
+            activeHarnessThreadId: null,
             lineage: {
               parentThreadId: null,
               relationshipToParent: null,
@@ -837,15 +837,15 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           threadId: lateThreadId,
           runId: lateRunId,
           nodeId: lateRootNodeId,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: stoppedAt,
           payload: {
             id: lateRunId,
             threadId: lateThreadId,
             ordinal,
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
-            providerThreadId: lateProviderThreadId,
+            harnessThreadId: lateHarnessThreadId,
             userMessageId: MessageId.make(`message:checkpoint-capture-late-${ordinal}`),
             rootNodeId: lateRootNodeId,
             activeAttemptId: null,
@@ -863,7 +863,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           threadId: lateThreadId,
           runId: lateRunId,
           nodeId: lateRootNodeId,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: stoppedAt,
           payload: {
             id: lateRootNodeId,
@@ -874,8 +874,8 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
             kind: "root_turn",
             status: "interrupted",
             countsForRun: true,
-            providerThreadId: lateProviderThreadId,
-            providerTurnId: null,
+            harnessThreadId: lateHarnessThreadId,
+            harnessTurnId: null,
             nativeItemRef: null,
             runtimeRequestId: null,
             checkpointScopeId: lateScopeId,
@@ -884,18 +884,18 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           },
         });
         yield* projectionStore.apply({
-          id: EventId.make(`event:checkpoint-capture-late-${ordinal}:provider-thread`),
-          type: "provider-thread.updated",
+          id: EventId.make(`event:checkpoint-capture-late-${ordinal}:harness-thread`),
+          type: "harness-thread.updated",
           threadId: lateThreadId,
           nodeId: lateRootNodeId,
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: requestedAt,
           payload: {
-            id: lateProviderThreadId,
+            id: lateHarnessThreadId,
             driver,
-            providerInstanceId,
-            providerSessionId: null,
+            harnessInstanceId,
+            harnessSessionId: null,
             appThreadId: lateThreadId,
             ownerNodeId: lateRootNodeId,
             nativeThreadRef: null,
@@ -924,7 +924,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
             runId: nextRunId,
             nodeId: nextRootNodeId,
             parentScopeId: null,
-            providerThreadId: lateProviderThreadId,
+            harnessThreadId: lateHarnessThreadId,
             kind: "root_run",
             ordinalWithinParent: 0,
             advancesAppRunCount: true,
@@ -992,8 +992,8 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
         const cancelledRunId = RunId.make("run:checkpoint-capture-cancelled");
         const cancelledScopeId = CheckpointScopeId.make("scope:checkpoint-capture-cancelled");
         const cancelledRootNodeId = NodeId.make("node:checkpoint-capture-cancelled-root");
-        const cancelledProviderThreadId = ProviderThreadId.make(
-          "provider-thread:checkpoint-capture-cancelled",
+        const cancelledHarnessThreadId = HarnessThreadId.make(
+          "harness-thread:checkpoint-capture-cancelled",
         );
         yield* projectionStore.apply({
           id: EventId.make("event:checkpoint-capture-cancelled:thread"),
@@ -1006,13 +1006,13 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
             id: cancelledThreadId,
             projectId,
             title: "Checkpoint capture after cancel",
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
             worktreePath: null,
-            activeProviderThreadId: null,
+            activeHarnessThreadId: null,
             lineage: {
               parentThreadId: null,
               relationshipToParent: null,
@@ -1032,9 +1032,9 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           id: cancelledRunId,
           threadId: cancelledThreadId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId: cancelledProviderThreadId,
+          harnessThreadId: cancelledHarnessThreadId,
           userMessageId: MessageId.make("message:checkpoint-capture-cancelled"),
           rootNodeId: cancelledRootNodeId,
           activeAttemptId: null,
@@ -1054,8 +1054,8 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           kind: "root_turn" as const,
           status: "running" as const,
           countsForRun: true,
-          providerThreadId: cancelledProviderThreadId,
-          providerTurnId: null,
+          harnessThreadId: cancelledHarnessThreadId,
+          harnessTurnId: null,
           nativeItemRef: null,
           runtimeRequestId: null,
           checkpointScopeId: cancelledScopeId,
@@ -1068,7 +1068,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           runId: cancelledRunId,
           nodeId: cancelledRootNodeId,
           parentScopeId: null,
-          providerThreadId: cancelledProviderThreadId,
+          harnessThreadId: cancelledHarnessThreadId,
           kind: "root_run" as const,
           ordinalWithinParent: 0,
           advancesAppRunCount: true,
@@ -1076,18 +1076,18 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           createdAt: now,
         };
         yield* projectionStore.apply({
-          id: EventId.make("event:checkpoint-capture-cancelled:provider-thread"),
-          type: "provider-thread.updated",
+          id: EventId.make("event:checkpoint-capture-cancelled:harness-thread"),
+          type: "harness-thread.updated",
           threadId: cancelledThreadId,
           nodeId: cancelledRootNodeId,
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: now,
           payload: {
-            id: cancelledProviderThreadId,
+            id: cancelledHarnessThreadId,
             driver,
-            providerInstanceId,
-            providerSessionId: null,
+            harnessInstanceId,
+            harnessSessionId: null,
             appThreadId: cancelledThreadId,
             ownerNodeId: cancelledRootNodeId,
             nativeThreadRef: null,
@@ -1116,7 +1116,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           threadId: cancelledThreadId,
           nodeId: cancelledRootNodeId,
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: now,
           payload: {
             id: CheckpointId.make("checkpoint:cancelled-baseline-0"),
@@ -1141,7 +1141,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
               threadId: cancelledThreadId,
               runId: cancelledRunId,
               nodeId: cancelledRootNodeId,
-              providerInstanceId,
+              harnessInstanceId,
               occurredAt: completedAt ?? now,
               payload: { ...runningRun, status, completedAt },
             });
@@ -1151,7 +1151,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
               threadId: cancelledThreadId,
               runId: cancelledRunId,
               nodeId: cancelledRootNodeId,
-              providerInstanceId,
+              harnessInstanceId,
               occurredAt: completedAt ?? now,
               payload: { ...runningRootNode, status, completedAt },
             });
@@ -1237,7 +1237,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           threadId: cancelledThreadId,
           runId: cancelledRunId,
           nodeId: cancelledRootNodeId,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: cancelledAt,
           payload: { ...captured, status: "stale" },
         });
@@ -1254,7 +1254,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           threadId: cancelledThreadId,
           runId: cancelledRunId,
           nodeId: cancelledRootNodeId,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: cancelledAt,
           payload: { ...captured, status: "error" },
         });
@@ -1274,8 +1274,8 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
       const sideChatRunId = RunId.make("run:checkpoint-capture-side-chat");
       const sideChatScopeId = CheckpointScopeId.make("scope:checkpoint-capture-side-chat");
       const sideChatRootNodeId = NodeId.make("node:checkpoint-capture-side-chat-root");
-      const sideChatProviderThreadId = ProviderThreadId.make(
-        "provider-thread:checkpoint-capture-side-chat",
+      const sideChatHarnessThreadId = HarnessThreadId.make(
+        "harness-thread:checkpoint-capture-side-chat",
       );
       const event = { threadId: sideChatThreadId, occurredAt: now };
       const events: ReadonlyArray<OrchestrationV2DomainEvent> = [
@@ -1289,13 +1289,13 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
             id: sideChatThreadId,
             projectId,
             title: "Side chat",
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
             runtimeMode: "approval-required",
             interactionMode: "default",
             branch: null,
             worktreePath: "/repo",
-            activeProviderThreadId: null,
+            activeHarnessThreadId: null,
             lineage: {
               parentThreadId: threadId,
               relationshipToParent: "fork",
@@ -1314,15 +1314,15 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
         },
         {
           ...event,
-          id: EventId.make("event:checkpoint-capture-side-chat:provider-thread"),
-          type: "provider-thread.updated",
+          id: EventId.make("event:checkpoint-capture-side-chat:harness-thread"),
+          type: "harness-thread.updated",
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           payload: {
-            id: sideChatProviderThreadId,
+            id: sideChatHarnessThreadId,
             driver,
-            providerInstanceId,
-            providerSessionId: null,
+            harnessInstanceId,
+            harnessSessionId: null,
             appThreadId: sideChatThreadId,
             ownerNodeId: null,
             nativeThreadRef: null,
@@ -1345,9 +1345,9 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
             id: sideChatRunId,
             threadId: sideChatThreadId,
             ordinal: 1,
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
-            providerThreadId: sideChatProviderThreadId,
+            harnessThreadId: sideChatHarnessThreadId,
             userMessageId: MessageId.make("message:checkpoint-capture-side-chat"),
             rootNodeId: sideChatRootNodeId,
             activeAttemptId: null,
@@ -1374,8 +1374,8 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
             kind: "root_turn",
             status: "waiting",
             countsForRun: true,
-            providerThreadId: sideChatProviderThreadId,
-            providerTurnId: null,
+            harnessThreadId: sideChatHarnessThreadId,
+            harnessTurnId: null,
             nativeItemRef: null,
             runtimeRequestId: null,
             checkpointScopeId: sideChatScopeId,
@@ -1395,7 +1395,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
             runId: sideChatRunId,
             nodeId: sideChatRootNodeId,
             parentScopeId: null,
-            providerThreadId: sideChatProviderThreadId,
+            harnessThreadId: sideChatHarnessThreadId,
             kind: "root_run",
             ordinalWithinParent: 0,
             advancesAppRunCount: true,
@@ -1490,7 +1490,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
       const now = yield* DateTime.now;
       const repositoryThreadId = ThreadId.make(`thread:${name}`);
       const repositoryRootScopeId = CheckpointScopeId.make(`scope:${name}:root`);
-      const repositoryProviderThreadId = ProviderThreadId.make(`provider-thread:${name}`);
+      const repositoryHarnessThreadId = HarnessThreadId.make(`harness-thread:${name}`);
       const folders = yield* Ref.make<ReadonlyArray<WorkspaceFolders.ThreadFolder>>([]);
       const commits = yield* Ref.make(0);
       const labels = new Map<string, string>([[repositoryRootScopeId, "root"]]);
@@ -1601,14 +1601,14 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           runId: RunId.make(`run:${name}:1`),
           nodeId: NodeId.make(`node:${name}:1`),
           parentScopeId: null,
-          providerThreadId: repositoryProviderThreadId,
+          harnessThreadId: repositoryHarnessThreadId,
           kind: "root_run" as const,
           ordinalWithinParent: 0,
           advancesAppRunCount: true,
           cwd: root,
           createdAt: now,
         };
-        const event = { threadId: repositoryThreadId, providerInstanceId, occurredAt: now };
+        const event = { threadId: repositoryThreadId, harnessInstanceId, occurredAt: now };
         yield* Effect.forEach(
           [
             {
@@ -1621,13 +1621,13 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
                 id: repositoryThreadId,
                 projectId,
                 title: name,
-                providerInstanceId,
+                harnessInstanceId,
                 modelSelection,
                 runtimeMode: "full-access",
                 interactionMode: "default",
                 branch: null,
                 worktreePath: null,
-                activeProviderThreadId: null,
+                activeHarnessThreadId: null,
                 lineage: {
                   parentThreadId: null,
                   relationshipToParent: null,
@@ -1645,14 +1645,14 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
             },
             {
               ...event,
-              id: EventId.make(`event:${name}:provider-thread`),
-              type: "provider-thread.updated",
+              id: EventId.make(`event:${name}:harness-thread`),
+              type: "harness-thread.updated",
               driver,
               payload: {
-                id: repositoryProviderThreadId,
+                id: repositoryHarnessThreadId,
                 driver,
-                providerInstanceId,
-                providerSessionId: null,
+                harnessInstanceId,
+                harnessSessionId: null,
                 appThreadId: repositoryThreadId,
                 ownerNodeId: null,
                 nativeThreadRef: null,
@@ -1687,9 +1687,9 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
                   id: RunId.make(`run:${name}:${ordinal}`),
                   threadId: repositoryThreadId,
                   ordinal,
-                  providerInstanceId,
+                  harnessInstanceId,
                   modelSelection,
-                  providerThreadId: repositoryProviderThreadId,
+                  harnessThreadId: repositoryHarnessThreadId,
                   userMessageId: MessageId.make(`message:${name}:${ordinal}`),
                   rootNodeId: NodeId.make(`node:${name}:${ordinal}`),
                   activeAttemptId: null,
@@ -1715,8 +1715,8 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
                   kind: "root_turn",
                   status: "waiting",
                   countsForRun: true,
-                  providerThreadId: repositoryProviderThreadId,
-                  providerTurnId: null,
+                  harnessThreadId: repositoryHarnessThreadId,
+                  harnessTurnId: null,
                   nativeItemRef: null,
                   runtimeRequestId: null,
                   checkpointScopeId: repositoryRootScopeId,

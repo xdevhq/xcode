@@ -31,8 +31,8 @@ import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ThreadViewers from "../orchestration-v2/ThreadViewers.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
-import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
+import * as HarnessInstanceRegistry from "../harness/HarnessInstanceRegistry.ts";
 import {
   assertDisposablePath,
   assertPreparedUpgradeSnapshot,
@@ -202,52 +202,52 @@ function makeUpgradeValidationRuntime(
   );
   const registries = Layer.mergeAll(
     Layer.succeed(
-      ProviderRegistry.ProviderRegistry,
-      ProviderRegistry.ProviderRegistry.of({
-        getProviders: Effect.succeed([]),
-        refresh: Effect.fn("ProviderRegistry.ProviderRegistry.refresh")(() => Effect.succeed([])),
-        refreshInstance: Effect.fn("ProviderRegistry.ProviderRegistry.refreshInstance")(() =>
+      HarnessRegistry.HarnessRegistry,
+      HarnessRegistry.HarnessRegistry.of({
+        getHarnesses: Effect.succeed([]),
+        refresh: Effect.fn("HarnessRegistry.HarnessRegistry.refresh")(() => Effect.succeed([])),
+        refreshInstance: Effect.fn("HarnessRegistry.HarnessRegistry.refreshInstance")(() =>
           Effect.succeed([]),
         ),
         rebuildMissingAndRefresh: Effect.succeed([]),
         reloadSecretsAndRefresh: Effect.fn(
-          "ProviderRegistry.ProviderRegistry.reloadSecretsAndRefresh",
+          "HarnessRegistry.HarnessRegistry.reloadSecretsAndRefresh",
         )(() => Effect.succeed([])),
-        applySecretAndRefresh: Effect.fn("ProviderRegistry.ProviderRegistry.applySecretAndRefresh")(
+        applySecretAndRefresh: Effect.fn("HarnessRegistry.HarnessRegistry.applySecretAndRefresh")(
           () =>
             Effect.die(new UpgradeValidationDenied({ operation: "provider secret application" })),
         ),
-        refreshAfterUpdate: Effect.fn("ProviderRegistry.ProviderRegistry.refreshAfterUpdate")(() =>
+        refreshAfterUpdate: Effect.fn("HarnessRegistry.HarnessRegistry.refreshAfterUpdate")(() =>
           Effect.succeed([]),
         ),
         refreshWorkspaceSnapshot: Effect.fn(
-          "ProviderRegistry.ProviderRegistry.refreshWorkspaceSnapshot",
+          "HarnessRegistry.HarnessRegistry.refreshWorkspaceSnapshot",
         )(() => Effect.succeed([])),
-        invalidateModelCaches: Effect.fn("ProviderRegistry.ProviderRegistry.invalidateModelCaches")(
+        invalidateModelCaches: Effect.fn("HarnessRegistry.HarnessRegistry.invalidateModelCaches")(
           () => Effect.void,
         ),
         refreshModelCatalog: Effect.void,
-        runtimeModeLimits: Effect.fn("ProviderRegistry.ProviderRegistry.runtimeModeLimits")(() =>
+        runtimeModeLimits: Effect.fn("HarnessRegistry.HarnessRegistry.runtimeModeLimits")(() =>
           Effect.succeed([]),
         ),
-        refreshUsageLimits: Effect.fn("ProviderRegistry.ProviderRegistry.refreshUsageLimits")(
+        refreshUsageLimits: Effect.fn("HarnessRegistry.HarnessRegistry.refreshUsageLimits")(
           () => Effect.void,
         ),
-        getProviderMaintenanceCapabilitiesForInstance: Effect.fn(
-          "ProviderRegistry.ProviderRegistry.getProviderMaintenanceCapabilitiesForInstance",
+        getHarnessMaintenanceCapabilitiesForInstance: Effect.fn(
+          "HarnessRegistry.HarnessRegistry.getHarnessMaintenanceCapabilitiesForInstance",
         )(() => Effect.die(new UpgradeValidationDenied({ operation: "provider maintenance" }))),
-        setProviderMaintenanceActionState: Effect.fn(
-          "ProviderRegistry.ProviderRegistry.setProviderMaintenanceActionState",
+        setHarnessMaintenanceActionState: Effect.fn(
+          "HarnessRegistry.HarnessRegistry.setHarnessMaintenanceActionState",
         )(() => Effect.succeed([])),
         streamChanges: Stream.empty,
       }),
     ),
     Layer.effect(
-      ProviderInstanceRegistry.ProviderInstanceRegistry,
+      HarnessInstanceRegistry.HarnessInstanceRegistry,
       Effect.gen(function* () {
         const changes = yield* PubSub.unbounded<void>();
-        return ProviderInstanceRegistry.ProviderInstanceRegistry.of({
-          getInstance: Effect.fn("ProviderInstanceRegistry.ProviderInstanceRegistry.getInstance")(
+        return HarnessInstanceRegistry.HarnessInstanceRegistry.of({
+          getInstance: Effect.fn("HarnessInstanceRegistry.HarnessInstanceRegistry.getInstance")(
             () => Effect.as(Effect.void, undefined),
           ),
           listInstances: Effect.succeed([]),

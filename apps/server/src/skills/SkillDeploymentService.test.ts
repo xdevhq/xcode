@@ -3,7 +3,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import { vi } from "vite-plus/test";
 import { describe, expect, it } from "@effect/vitest";
-import { ManagedSkillKey, ProviderInstanceId } from "@xcode/contracts";
+import { ManagedSkillKey, HarnessInstanceId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -34,7 +34,7 @@ const makeOwnedFixture = Effect.fn("SkillDeploymentService.test.makeOwnedFixture
   const path = yield* Path.Path;
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "skill-deployment-rollback-" });
   const source = path.join(root, "source", "review");
-  const targetRoot = path.join(root, "provider-skills");
+  const targetRoot = path.join(root, "harness-skills");
   yield* fs.makeDirectory(source, { recursive: true });
   const writeSource = Effect.fn("SkillDeploymentService.test.writeSource")(function* (
     revision: number,
@@ -66,7 +66,7 @@ const makeOwnedFixture = Effect.fn("SkillDeploymentService.test.makeOwnedFixture
   yield* writeSource(1);
   const service = yield* makeSkillDeploymentService;
   const input = {
-    providerInstanceId: ProviderInstanceId.make("codex"),
+    harnessInstanceId: HarnessInstanceId.make("codex"),
     targetRoot,
     key: ManagedSkillKey.make("review"),
     sourcePath: source,
@@ -96,7 +96,7 @@ const makeInterruptedFixture = Effect.fn("SkillDeploymentService.test.makeInterr
     });
     let journal: DeploymentJournal = {
       schemaVersion: 1,
-      providerInstanceId: input.providerInstanceId,
+      harnessInstanceId: input.harnessInstanceId,
       key: input.key,
       targetRoot: input.targetRoot,
       operation,
@@ -205,7 +205,7 @@ describe("SkillDeploymentService", () => {
         const identity = NodeFS.lstatSync(transaction.stage, { bigint: true });
         yield* transactions.write(transaction.directory, {
           schemaVersion: 1,
-          providerInstanceId: input.providerInstanceId,
+          harnessInstanceId: input.harnessInstanceId,
           key: input.key,
           targetRoot: input.targetRoot,
           operation: "install",
@@ -236,7 +236,7 @@ describe("SkillDeploymentService", () => {
       const identity = NodeFS.lstatSync(transaction.stage, { bigint: true });
       yield* transactions.write(transaction.directory, {
         schemaVersion: 1,
-        providerInstanceId: input.providerInstanceId,
+        harnessInstanceId: input.harnessInstanceId,
         key: input.key,
         targetRoot: input.targetRoot,
         operation: "install",
@@ -272,7 +272,7 @@ describe("SkillDeploymentService", () => {
         yield* fs.writeFileString(transaction.markerStage, originalMarker);
         yield* transactions.write(transaction.directory, {
           schemaVersion: 1,
-          providerInstanceId: input.providerInstanceId,
+          harnessInstanceId: input.harnessInstanceId,
           key: input.key,
           targetRoot: input.targetRoot,
           operation: "install",
@@ -350,7 +350,7 @@ describe("SkillDeploymentService", () => {
         yield* fs.writeFileString(transaction.markerStage, originalMarker);
         yield* transactions.write(transaction.directory, {
           schemaVersion: 1,
-          providerInstanceId: input.providerInstanceId,
+          harnessInstanceId: input.harnessInstanceId,
           key: input.key,
           targetRoot: input.targetRoot,
           operation: "install",
@@ -741,7 +741,7 @@ describe("SkillDeploymentService", () => {
     () =>
       Effect.gen(function* () {
         const { fs, service, input, target, marker } = yield* makeOwnedFixture();
-        const foreign = { ...input, providerInstanceId: ProviderInstanceId.make("other-codex") };
+        const foreign = { ...input, harnessInstanceId: HarnessInstanceId.make("other-codex") };
         expect((yield* service.install(foreign).pipe(Effect.flip)).code).toBe("ownership_mismatch");
         yield* fs.remove(target, { recursive: true });
         expect((yield* service.install(foreign).pipe(Effect.flip)).code).toBe("ownership_mismatch");
@@ -764,7 +764,7 @@ describe("SkillDeploymentService", () => {
         [
           service.install(input).pipe(Effect.result),
           service
-            .install({ ...input, providerInstanceId: ProviderInstanceId.make("other-codex") })
+            .install({ ...input, harnessInstanceId: HarnessInstanceId.make("other-codex") })
             .pipe(Effect.result),
         ],
         { concurrency: "unbounded" },
@@ -779,7 +779,7 @@ describe("SkillDeploymentService", () => {
       const { fs, path, service, input, target } = yield* makeOwnedFixture();
       yield* fs.remove(path.dirname(input.sourcePath), { recursive: true });
       const installed = yield* service.listOwned({
-        providerInstanceId: input.providerInstanceId,
+        harnessInstanceId: input.harnessInstanceId,
         targetRoot: input.targetRoot,
       });
       expect(installed).toMatchObject([{ key: input.key, state: "owned" }]);
@@ -787,7 +787,7 @@ describe("SkillDeploymentService", () => {
       expect(yield* fs.exists(target)).toBe(false);
       expect(
         yield* service.listOwned({
-          providerInstanceId: input.providerInstanceId,
+          harnessInstanceId: input.harnessInstanceId,
           targetRoot: input.targetRoot,
         }),
       ).toEqual([]);
@@ -911,7 +911,7 @@ describe("SkillDeploymentService", () => {
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "skill-deployment-" });
       const source = path.join(root, "source", "review");
-      const targetRoot = path.join(root, "provider-skills");
+      const targetRoot = path.join(root, "harness-skills");
       yield* fs.makeDirectory(source, { recursive: true });
       yield* fs.writeFileString(
         path.join(source, "xcode-skill.json"),
@@ -946,7 +946,7 @@ describe("SkillDeploymentService", () => {
       );
       const service = yield* makeSkillDeploymentService;
       const input = {
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        harnessInstanceId: HarnessInstanceId.make("codex"),
         targetRoot,
         key: ManagedSkillKey.make("review"),
         sourcePath: source,

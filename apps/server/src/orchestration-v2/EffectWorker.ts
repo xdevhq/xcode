@@ -26,16 +26,16 @@ import * as OwnerDeadlineControl from "./OwnerDeadlineControl.ts";
 import * as ProjectionMaintenance from "./ProjectionMaintenance.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
-import * as ProviderSessionManager from "./ProviderSessionManager.ts";
-import * as ProviderTurnControlService from "./ProviderTurnControlService.ts";
-import * as ProviderTurnStartService from "./ProviderTurnStartService.ts";
+import * as HarnessSessionManager from "./HarnessSessionManager.ts";
+import * as HarnessTurnControlService from "./HarnessTurnControlService.ts";
+import * as HarnessTurnStartService from "./HarnessTurnStartService.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationService.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { continueRestartedRun } from "./RestartContinuation.ts";
 
-const isProviderTurnControlError = Schema.is(ProviderTurnControlService.ProviderTurnControlError);
+const isHarnessTurnControlError = Schema.is(HarnessTurnControlService.HarnessTurnControlError);
 
 export class OrchestrationEffectExecutionError extends Schema.TaggedError<OrchestrationEffectExecutionError>()(
   "OrchestrationEffectExecutionError",
@@ -49,13 +49,13 @@ export class OrchestrationEffectExecutionError extends Schema.TaggedError<Orches
 const isOrchestrationEffectExecutionError = Schema.is(OrchestrationEffectExecutionError);
 
 /**
- * Do not apply this to `provider-turn.restart`: that compound effect also runs
+ * Do not apply this to `harness-turn.restart`: that compound effect also runs
  * detach and start. Swallowing a start failure that happens to mention
  * "is not active" would drop the outbox item without ever starting the
  * replacement turn.
  */
-function isNonRetryableProviderTurnControlFailure(effectType: string, errorText: string): boolean {
-  if (effectType !== "provider-turn.interrupt") {
+function isNonRetryableHarnessTurnControlFailure(effectType: string, errorText: string): boolean {
+  if (effectType !== "harness-turn.interrupt") {
     return false;
   }
   return (
@@ -68,16 +68,16 @@ function isNonRetryableProviderTurnControlFailure(effectType: string, errorText:
 
 // Keep an owner for starting runs when persistence or restart cleanup fails.
 const ownsStartingRun = (request: EffectOutbox.OrchestrationEffectV2["request"]) =>
-  request.type === "provider-turn.start" ||
-  request.type === "provider-turn.restart" ||
-  (request.type === "provider-session.detach" && request.handoffRunId !== undefined);
+  request.type === "harness-turn.start" ||
+  request.type === "harness-turn.restart" ||
+  (request.type === "harness-session.detach" && request.handoffRunId !== undefined);
 
 const cannotSettleRun = (cause: Cause.Cause<unknown>) =>
   Cause.findErrorOption(cause).pipe(
     Option.exists(
       (error) =>
         isOrchestrationEffectExecutionError(error) &&
-        ProviderTurnStartService.isProviderTurnStartRunStateMissingError(error.cause),
+        HarnessTurnStartService.isHarnessTurnStartRunStateMissingError(error.cause),
     ),
   );
 
@@ -96,11 +96,11 @@ export class OrchestrationEffectExecutorV2 extends Context.Service<
 export const layerExecutor: Layer.Layer<
   OrchestrationEffectExecutorV2,
   never,
-  | ProviderSessionManager.ProviderSessionManagerV2
+  | HarnessSessionManager.HarnessSessionManagerV2
   | RunFinalizationService.RunFinalizationService
   | CheckpointRollbackService.CheckpointRollbackServiceV2
-  | ProviderTurnControlService.ProviderTurnControlServiceV2
-  | ProviderTurnStartService.ProviderTurnStartServiceV2
+  | HarnessTurnControlService.HarnessTurnControlServiceV2
+  | HarnessTurnStartService.HarnessTurnStartServiceV2
   | RuntimeRequestService.RuntimeRequestServiceV2
   | ThreadTitleRegenerationService.ThreadTitleRegenerationService
   | ThreadManagementService.ThreadManagementService
@@ -114,9 +114,9 @@ export const layerExecutor: Layer.Layer<
     const runFinalization = yield* RunFinalizationService.RunFinalizationService;
     const resourceCleanup = yield* ResourceCleanupService.ResourceCleanupService;
     const checkpointRollback = yield* CheckpointRollbackService.CheckpointRollbackServiceV2;
-    const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
-    const providerTurnControl = yield* ProviderTurnControlService.ProviderTurnControlServiceV2;
-    const providerTurnStart = yield* ProviderTurnStartService.ProviderTurnStartServiceV2;
+    const harnessSessions = yield* HarnessSessionManager.HarnessSessionManagerV2;
+    const harnessTurnControl = yield* HarnessTurnControlService.HarnessTurnControlServiceV2;
+    const harnessTurnStart = yield* HarnessTurnStartService.HarnessTurnStartServiceV2;
     const runtimeRequests = yield* RuntimeRequestService.RuntimeRequestServiceV2;
     const threadTitleRegeneration =
       yield* ThreadTitleRegenerationService.ThreadTitleRegenerationService;
@@ -130,7 +130,7 @@ export const layerExecutor: Layer.Layer<
       runId: RunId,
       willRetry: boolean,
     ) =>
-      providerTurnStart.start({ threadId: effect.threadId, runId, willRetry }).pipe(
+      harnessTurnStart.start({ threadId: effect.threadId, runId, willRetry }).pipe(
         Effect.catchCauseIf(
           (cause) => !willRetry && !Cause.hasInterruptsOnly(cause),
           (cause) =>
@@ -145,13 +145,13 @@ export const layerExecutor: Layer.Layer<
                   // A failed read cannot identify the attempt. Keep retry ownership
                   // rather than settling whichever attempt happens to be current.
                   if (
-                    !ProviderTurnStartService.isProviderTurnStartError(failure) ||
+                    !HarnessTurnStartService.isHarnessTurnStartError(failure) ||
                     failure.attemptId === undefined ||
                     failure.rootNodeId === undefined
                   ) {
                     return Effect.failCause(cause);
                   }
-                  return providerTurnStart.failStartingRun({
+                  return harnessTurnStart.failStartingRun({
                     threadId: effect.threadId,
                     runId,
                     attemptId: failure.attemptId,
@@ -177,7 +177,7 @@ export const layerExecutor: Layer.Layer<
                   }),
               ),
             );
-          case "provider-runtime.continue": {
+          case "harness-runtime.continue": {
             const sourceRunId = effect.request.sourceRunId;
             return continueRestartedRun({
               threadId: effect.threadId,
@@ -204,18 +204,18 @@ export const layerExecutor: Layer.Layer<
               ),
             );
           }
-          case "provider-session.detach": {
+          case "harness-session.detach": {
             const { handoffRunId } = effect.request;
-            const detach = providerSessions.detach({
-              providerSessionId: effect.request.providerSessionId,
+            const detach = harnessSessions.detach({
+              harnessSessionId: effect.request.harnessSessionId,
               threadId: effect.threadId,
               ...(effect.request.detail === undefined ? {} : { detail: effect.request.detail }),
               ...(effect.request.revokeMcpCredential === undefined
                 ? {}
                 : { revokeMcpCredential: effect.request.revokeMcpCredential }),
-              ...(effect.request.handoffProviderThread === undefined
+              ...(effect.request.handoffHarnessThread === undefined
                 ? {}
-                : { handoffProviderThread: effect.request.handoffProviderThread }),
+                : { handoffHarnessThread: effect.request.handoffHarnessThread }),
             });
             return Effect.gen(function* () {
               if (handoffRunId === undefined) return yield* detach;
@@ -233,7 +233,7 @@ export const layerExecutor: Layer.Layer<
                     },
                   ).pipe(
                     Effect.andThen(
-                      providerTurnStart.failStartingRun({
+                      harnessTurnStart.failStartingRun({
                         threadId: effect.threadId,
                         runId: handoffRunId,
                         attemptId,
@@ -256,12 +256,12 @@ export const layerExecutor: Layer.Layer<
               ),
             );
           }
-          case "provider-session.apply-model-selection":
-            return providerTurnControl
+          case "harness-session.apply-model-selection":
+            return harnessTurnControl
               .applyModelSelection({
                 threadId: effect.threadId,
-                providerSessionId: effect.request.providerSessionId,
-                providerThreadId: effect.request.providerThreadId,
+                harnessSessionId: effect.request.harnessSessionId,
+                harnessThreadId: effect.request.harnessThreadId,
                 modelSelection: effect.request.modelSelection,
               })
               .pipe(
@@ -274,8 +274,8 @@ export const layerExecutor: Layer.Layer<
                     }),
                 ),
               );
-          case "provider-session.apply-thread-title":
-            return providerTurnControl
+          case "harness-session.apply-thread-title":
+            return harnessTurnControl
               .applyThreadTitle({ threadId: effect.threadId, title: effect.request.title })
               .pipe(
                 Effect.mapError(
@@ -287,7 +287,7 @@ export const layerExecutor: Layer.Layer<
                     }),
                 ),
               );
-          case "provider-turn.start":
+          case "harness-turn.start":
             return startRun(effect, effect.request.runId, willRetry).pipe(
               Effect.mapError(
                 (cause) =>
@@ -298,14 +298,14 @@ export const layerExecutor: Layer.Layer<
                   }),
               ),
             );
-          case "provider-turn.interrupt": {
+          case "harness-turn.interrupt": {
             const request = effect.request;
-            return providerTurnControl
+            return harnessTurnControl
               .interrupt({
                 threadId: effect.threadId,
-                providerSessionId: request.providerSessionId,
-                providerThreadId: request.providerThreadId,
-                providerTurnId: request.providerTurnId,
+                harnessSessionId: request.harnessSessionId,
+                harnessThreadId: request.harnessThreadId,
+                harnessTurnId: request.harnessTurnId,
                 ...(request.subagent === undefined
                   ? {}
                   : {
@@ -334,7 +334,7 @@ export const layerExecutor: Layer.Layer<
                 Effect.catchIf(
                   (cause) =>
                     request.subagent === undefined &&
-                    isNonRetryableProviderTurnControlFailure(
+                    isNonRetryableHarnessTurnControlFailure(
                       request.type,
                       Cause.pretty(Cause.fail(cause)),
                     ),
@@ -346,8 +346,8 @@ export const layerExecutor: Layer.Layer<
                         type: "thread.interrupt.unresponsive",
                         commandId: CommandId.make(`${effect.id}:unresponsive`),
                         threadId: effect.threadId,
-                        providerThreadId: request.providerThreadId,
-                        providerTurnId: request.providerTurnId,
+                        harnessThreadId: request.harnessThreadId,
+                        harnessTurnId: request.harnessTurnId,
                       })
                     : request.subagent !== undefined && outcome === undefined
                       ? Effect.void
@@ -364,8 +364,8 @@ export const layerExecutor: Layer.Layer<
                                 },
                               }),
                           threadId: effect.threadId,
-                          providerThreadId: request.providerThreadId,
-                          providerTurnId: request.providerTurnId,
+                          harnessThreadId: request.harnessThreadId,
+                          harnessTurnId: request.harnessTurnId,
                         }),
                 ),
                 Effect.mapError(
@@ -378,13 +378,13 @@ export const layerExecutor: Layer.Layer<
                 ),
               );
           }
-          case "provider-turn.steer":
-            return providerTurnControl
+          case "harness-turn.steer":
+            return harnessTurnControl
               .steer({
                 threadId: effect.threadId,
-                providerSessionId: effect.request.providerSessionId,
-                providerThreadId: effect.request.providerThreadId,
-                providerTurnId: effect.request.providerTurnId,
+                harnessSessionId: effect.request.harnessSessionId,
+                harnessThreadId: effect.request.harnessThreadId,
+                harnessTurnId: effect.request.harnessTurnId,
                 messageId: effect.request.messageId,
                 ...(effect.request.modelSelection === undefined
                   ? {}
@@ -393,7 +393,7 @@ export const layerExecutor: Layer.Layer<
               .pipe(
                 Effect.tap(() =>
                   Effect.gen(function* () {
-                    if (effect.request.type !== "provider-turn.steer") return;
+                    if (effect.request.type !== "harness-turn.steer") return;
                     const messageId = effect.request.messageId;
                     const projection = yield* threads.getThreadRecords(
                       effect.threadId,
@@ -413,9 +413,9 @@ export const layerExecutor: Layer.Layer<
                 Effect.catch((error) =>
                   Effect.gen(function* () {
                     if (
-                      !isProviderTurnControlError(error) ||
+                      !isHarnessTurnControlError(error) ||
                       (!error.turnCompleted && !error.steerDeclined) ||
-                      effect.request.type !== "provider-turn.steer"
+                      effect.request.type !== "harness-turn.steer"
                     ) {
                       return yield* error;
                     }
@@ -479,7 +479,7 @@ export const layerExecutor: Layer.Layer<
                       .pipe(
                         // A disabled instance cannot retry this completed turn; its result stands.
                         Effect.catchTags({
-                          ThreadManagementProviderInstanceDisabledError: (disabledError) =>
+                          ThreadManagementHarnessInstanceDisabledError: (disabledError) =>
                             Effect.logInfo(
                               "orchestration-v2.effect-worker.steer-follow-up-disabled",
                               {
@@ -502,32 +502,32 @@ export const layerExecutor: Layer.Layer<
                     }),
                 ),
               );
-          case "provider-turn.restart":
-            return providerTurnControl
+          case "harness-turn.restart":
+            return harnessTurnControl
               .interruptAndAwaitTerminal({
                 threadId: effect.threadId,
-                providerSessionId: effect.request.providerSessionId,
-                providerThreadId: effect.request.providerThreadId,
-                providerTurnId: effect.request.providerTurnId,
+                harnessSessionId: effect.request.harnessSessionId,
+                harnessThreadId: effect.request.harnessThreadId,
+                harnessTurnId: effect.request.harnessTurnId,
                 interruptedAttemptId: effect.request.interruptedAttemptId,
                 ...(effect.request.sessionTransition?.type === "replace"
                   ? {
-                      replacementProviderSessionId:
-                        effect.request.sessionTransition.replacementProviderSessionId,
+                      replacementHarnessSessionId:
+                        effect.request.sessionTransition.replacementHarnessSessionId,
                     }
                   : {}),
               })
               .pipe(
                 Effect.andThen(
                   effect.request.sessionTransition?.type === "replace"
-                    ? providerSessions.detach({
-                        providerSessionId: effect.request.providerSessionId,
+                    ? harnessSessions.detach({
+                        harnessSessionId: effect.request.harnessSessionId,
                         threadId: effect.threadId,
                         detail: "Selection change requires a provider session restart.",
                       })
                     : effect.request.sessionTransition?.type === "detach"
-                      ? providerSessions.detach({
-                          providerSessionId: effect.request.providerSessionId,
+                      ? harnessSessions.detach({
+                          harnessSessionId: effect.request.harnessSessionId,
                           threadId: effect.threadId,
                           detail: "Provider thread handoff replaced this session binding.",
                         })
@@ -551,7 +551,7 @@ export const layerExecutor: Layer.Layer<
             return runtimeRequests
               .respond({
                 threadId: effect.threadId,
-                providerSessionId: effect.request.providerSessionId,
+                harnessSessionId: effect.request.harnessSessionId,
                 requestId: effect.request.requestId,
                 ...(effect.request.decision === undefined
                   ? {}
@@ -593,11 +593,11 @@ export const layerExecutor: Layer.Layer<
                 ),
               );
           }
-          case "provider-thread.rollback":
+          case "harness-thread.rollback":
             return checkpointRollback
               .execute({
                 threadId: effect.threadId,
-                providerThreadId: effect.request.providerThreadId,
+                harnessThreadId: effect.request.harnessThreadId,
                 checkpointId: effect.request.checkpointId,
                 scopeId: effect.request.scopeId,
                 requestId: effect.commandId,
@@ -1074,7 +1074,7 @@ export const layerWithOptions = (
           }
 
           const error = Cause.pretty(exit.cause);
-          const nonRetryable = isNonRetryableProviderTurnControlFailure(effect.request.type, error);
+          const nonRetryable = isNonRetryableHarnessTurnControlFailure(effect.request.type, error);
           yield* Effect.logWarning("Orchestration effect execution failed", {
             effectId: effect.id,
             effectType: effect.request.type,

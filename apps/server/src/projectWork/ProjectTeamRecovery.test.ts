@@ -3,7 +3,7 @@ import {
   CommandId,
   ProjectId,
   ProjectWorkTaskId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
@@ -38,7 +38,7 @@ const snapshot: DispatchSnapshot = {
     expectedMemberRevision: 0,
     authorizationGateId: "grant",
     expectedGateRevision: 0,
-    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "model" },
+    modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "model" },
     workspace: { type: "root" },
   },
   result: {

@@ -307,7 +307,7 @@ peerDependencyRules:
     "@react-navigation/native-stack>react-native-screens": "*"
     # ws 7 (React Native dev tooling) only calls isValidUTF8, unchanged in v6.
     "ws@7>utf-8-validate": "6"
-    # Fork: @oh-my-pi/pi-coding-agent (provider-omp dev dependency) bundles OpenTelemetry
+    # Fork: @oh-my-pi/pi-coding-agent (harness-omp dev dependency) bundles OpenTelemetry
     # SDKs that cap @opentelemetry/api below the 1.10 the workspace uses.
     "@opentelemetry/core>@opentelemetry/api": "1.10"
     "@opentelemetry/context-async-hooks>@opentelemetry/api": "1.10"

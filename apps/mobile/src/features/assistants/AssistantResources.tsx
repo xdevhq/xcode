@@ -7,7 +7,7 @@ import {
   type AssistantResourceSelection,
   type PluginInstallRecord,
   type PluginOperationDecl,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
 } from "@xcode/contracts";
 import { useState } from "react";
 import { View } from "react-native";
@@ -50,7 +50,7 @@ function pluginOperationDescription(
  */
 export function AgentResourceBindings(props: {
   readonly binding: AssistantHomeBinding;
-  readonly providerInstanceId: ProviderInstanceId;
+  readonly harnessInstanceId: HarnessInstanceId;
   readonly value: AssistantResourceSelection;
   readonly disabled: boolean;
   readonly onChange: (value: AssistantResourceSelection) => void;
@@ -64,7 +64,7 @@ export function AgentResourceBindings(props: {
       input: {
         projectId: target.projectId,
         threadId: target.threadId,
-        providerInstanceId: props.providerInstanceId,
+        harnessInstanceId: props.harnessInstanceId,
       },
     }),
   );

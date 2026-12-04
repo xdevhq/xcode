@@ -1,11 +1,11 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId, ProjectId, ProviderInstanceId } from "@xcode/contracts";
+import { EnvironmentId, ProjectId, HarnessInstanceId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import * as ProviderAdapters from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as HarnessAdapters from "../orchestration-v2/HarnessAdapterRegistry.ts";
 import * as RunAdmission from "../orchestration-v2/RunAdmission.ts";
 import * as Launch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
@@ -14,7 +14,7 @@ import * as Sqlite from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as Projects from "../project/ProjectService.ts";
-import * as Providers from "../provider/ProviderRegistry.ts";
+import * as Providers from "../harness/HarnessRegistry.ts";
 import * as Schedules from "../scheduledTasks/ScheduledTaskService.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as Secrets from "../secrets/SecretRequests.ts";
@@ -34,8 +34,8 @@ const dependencies = Layer.mergeAll(
     isScratchProject: () => Effect.succeed(false),
   }),
   Layer.mock(Projects.ProjectService)({}),
-  Layer.mock(Providers.ProviderRegistry)({}),
-  Layer.mock(ProviderAdapters.ProviderAdapterRegistryV2)({}),
+  Layer.mock(Providers.HarnessRegistry)({}),
+  Layer.mock(HarnessAdapters.HarnessAdapterRegistryV2)({}),
   Layer.mock(Threads.ThreadManagementService)({}),
   Layer.mock(Launch.ThreadLaunchService)({}),
   Layer.mock(Git.GitVcsDriver)({}),
@@ -63,7 +63,7 @@ const fixture = Effect.gen(function* () {
     schedule: { type: "interval", everyMs: 60_000 },
     enabled: true,
     workspaceStrategy: { type: "root" },
-    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "test" },
+    modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "test" },
     runtimeMode: "full-access",
     interactionMode: "default",
   });

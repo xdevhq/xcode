@@ -159,14 +159,14 @@ const make = Effect.gen(function* () {
   /** The thread's agent, acting on its own behalf there through the link. */
   const scopeFor = (thread: {
     readonly id: ThreadId;
-    readonly providerInstanceId: string;
+    readonly harnessInstanceId: string;
   }): McpInvocationContext.McpThreadInvocationScope => ({
     environmentId: hereId,
     requestNamespace: `handoff:${thread.id}`,
     thread: {
       threadId: thread.id,
-      providerSessionId: `handoff:${thread.id}`,
-      providerInstanceId: thread.providerInstanceId as never,
+      harnessSessionId: `handoff:${thread.id}`,
+      harnessInstanceId: thread.harnessInstanceId as never,
     },
     client: undefined,
     capabilities: new Set(["orchestration"]),
@@ -693,7 +693,7 @@ const make = Effect.gen(function* () {
       if (
         run === undefined ||
         run.rootNodeId === null ||
-        run.providerInstanceId !== scope.thread.providerInstanceId
+        run.harnessInstanceId !== scope.thread.harnessInstanceId
       ) {
         return yield* new ThreadHandoffError({
           reason: "refused",

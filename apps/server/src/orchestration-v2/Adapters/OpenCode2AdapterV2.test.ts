@@ -11,20 +11,20 @@ import {
   EnvironmentId,
   MessageId,
   NodeId,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunAttemptId,
   RunId,
   type RuntimeRequestId,
   ThreadId,
   type ModelSelection,
   type OrchestrationV2AppThread,
-  type OrchestrationV2ProviderFailure,
-  type OrchestrationV2ProviderThread,
-  type OrchestrationV2ProviderTurn,
-  type ProviderReplayEntry,
+  type OrchestrationV2HarnessFailure,
+  type OrchestrationV2HarnessThread,
+  type OrchestrationV2HarnessTurn,
+  type HarnessReplayEntry,
 } from "@xcode/contracts";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
@@ -40,34 +40,31 @@ import * as Stream from "effect/Stream";
 import * as Exit from "effect/Exit";
 import { TestClock } from "effect/testing";
 
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
-import { buildRuntimeInstructions } from "@xcode/provider-core/server/runtimeInstructions";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
+import { buildRuntimeInstructions } from "@xcode/harness-core/server/runtimeInstructions";
 import { htmlRenderFromToolItem, sentMessageFromToolItem } from "@xcode/shared/toolOutput";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
 import {
   OPENCODE_2_STILL_STOPPING,
-  OPENCODE_PROVIDER,
+  OPENCODE_HARNESS,
   xcodeMcpServerName,
-} from "@xcode/provider-opencode/testing";
+} from "@xcode/harness-opencode/testing";
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import { openCode2ReplayRuntime } from "./OpenCode2AdapterV2.testkit.ts";
-import {
-  makeProviderReplayGate,
-  type ProviderReplayGate,
-} from "@xcode/provider-testing/replayGate";
+import { makeHarnessReplayGate, type HarnessReplayGate } from "@xcode/harness-testing/replayGate";
 
 const SESSION = "ses_f148ca2deffeJcwCnRQtb0YFNX";
 const WORK = "/work/opencode2";
-const instanceId = ProviderInstanceId.make("opencode");
+const instanceId = HarnessInstanceId.make("opencode");
 const threadId = ThreadId.make("thread:opencode2-adapter");
 
-const out = (type: string, input?: unknown): ProviderReplayEntry => ({
+const out = (type: string, input?: unknown): HarnessReplayEntry => ({
   type: "expect_outbound",
   frame: input === undefined ? { type } : { type, input },
 });
-const reply = (operation: string, data: unknown): ProviderReplayEntry => ({
+const reply = (operation: string, data: unknown): HarnessReplayEntry => ({
   type: "emit_inbound",
   frame: { type: "sdk.response", operation, data },
 });
@@ -77,7 +74,7 @@ const event = (
   data: Record<string, unknown>,
   label?: string,
   version = 1,
-): ProviderReplayEntry => ({
+): HarnessReplayEntry => ({
   type: "emit_inbound",
   frame: {
     type: "sdk.event",
@@ -146,12 +143,12 @@ const promptAccepted = replyData("session.prompt", {
   delivery: "steer",
 });
 
-const emptyShellInventory: ReadonlyArray<ProviderReplayEntry> = [
+const emptyShellInventory: ReadonlyArray<HarnessReplayEntry> = [
   out("shell.list", "<any>"),
   reply("shell.list", { location: { directory: WORK }, data: [] }),
 ];
 
-const noOpenRequests: ReadonlyArray<ProviderReplayEntry> = [
+const noOpenRequests: ReadonlyArray<HarnessReplayEntry> = [
   out("permission.list", { sessionID: SESSION }),
   replyData("permission.list", []),
   out("session.form.list", { sessionID: SESSION }),
@@ -159,8 +156,8 @@ const noOpenRequests: ReadonlyArray<ProviderReplayEntry> = [
 ];
 
 const withInstructions = (
-  entries: ReadonlyArray<ProviderReplayEntry>,
-): ReadonlyArray<ProviderReplayEntry> => {
+  entries: ReadonlyArray<HarnessReplayEntry>,
+): ReadonlyArray<HarnessReplayEntry> => {
   const first = entries.findIndex(
     (entry) =>
       entry.type === "expect_outbound" &&
@@ -201,16 +198,16 @@ const withInstructions = (
 };
 
 const openCode2ReplayRuntimeWithInstructions = (
-  entries: ReadonlyArray<ProviderReplayEntry>,
+  entries: ReadonlyArray<HarnessReplayEntry>,
   options?: { readonly external?: boolean },
 ) => openCode2ReplayRuntime(withInstructions(entries), options);
 
-const opening: ReadonlyArray<ProviderReplayEntry> = [
+const opening: ReadonlyArray<HarnessReplayEntry> = [
   out("event.subscribe"),
   out("model.list", "<any>"),
   reply("model.list", modelCatalog),
 ];
-const directoryModels = (directory: string): ReadonlyArray<ProviderReplayEntry> => [
+const directoryModels = (directory: string): ReadonlyArray<HarnessReplayEntry> => [
   out("model.list", { "location[directory]": directory }),
   reply("model.list", { ...modelCatalog, location: { directory } }),
 ];
@@ -222,14 +219,14 @@ const policy = (runtimeMode: "full-access" | "approval-required" = "full-access"
   cwd: WORK,
 });
 
-const providerThread = (now: DateTime.Utc): OrchestrationV2ProviderThread => ({
-  id: ProviderThreadId.make("provider-thread:opencode2-adapter"),
-  driver: OPENCODE_PROVIDER,
-  providerInstanceId: instanceId,
-  providerSessionId: ProviderSessionId.make("provider-session:opencode2-adapter"),
+const harnessThread = (now: DateTime.Utc): OrchestrationV2HarnessThread => ({
+  id: HarnessThreadId.make("harness-thread:opencode2-adapter"),
+  driver: OPENCODE_HARNESS,
+  harnessInstanceId: instanceId,
+  harnessSessionId: HarnessSessionId.make("harness-session:opencode2-adapter"),
   appThreadId: threadId,
   ownerNodeId: null,
-  nativeThreadRef: { driver: OPENCODE_PROVIDER, nativeId: SESSION, strength: "strong" },
+  nativeThreadRef: { driver: OPENCODE_HARNESS, nativeId: SESSION, strength: "strong" },
   nativeConversationHeadRef: null,
   status: "idle",
   firstRunOrdinal: null,
@@ -241,7 +238,7 @@ const providerThread = (now: DateTime.Utc): OrchestrationV2ProviderThread => ({
 });
 
 const turnInput = (
-  thread: OrchestrationV2ProviderThread,
+  thread: OrchestrationV2HarnessThread,
   modelSelection: ModelSelection = bigPickle,
   runtimeMode: "full-access" | "approval-required" = "full-access",
 ) => ({
@@ -252,10 +249,10 @@ const turnInput = (
   threadId,
   runId: RunId.make("run:opencode2-adapter"),
   runOrdinal: 1,
-  providerTurnOrdinal: 1,
+  harnessTurnOrdinal: 1,
   attemptId: RunAttemptId.make("attempt:opencode2-adapter"),
   rootNodeId: NodeId.make("node:opencode2-adapter"),
-  providerThread: thread,
+  harnessThread: thread,
   message: {
     messageId: MessageId.make("message:opencode2-adapter"),
     text: "hi",
@@ -327,20 +324,20 @@ const colorForm = {
 };
 
 const resumed = (
-  entries: ReadonlyArray<ProviderReplayEntry>,
+  entries: ReadonlyArray<HarnessReplayEntry>,
   options?: {
     readonly version?: "2.2.1" | "2.2.5" | "2.2.6";
-    readonly shellRecovery?: ReadonlyArray<ProviderReplayEntry>;
+    readonly shellRecovery?: ReadonlyArray<HarnessReplayEntry>;
     readonly lastRunOrdinal?: number;
-    readonly pendingBackgroundTasks?: OrchestrationV2ProviderThread["pendingBackgroundTasks"];
-    readonly goal?: OrchestrationV2ProviderThread["goal"];
-    readonly contextUsage?: OrchestrationV2ProviderThread["contextUsage"];
+    readonly pendingBackgroundTasks?: OrchestrationV2HarnessThread["pendingBackgroundTasks"];
+    readonly goal?: OrchestrationV2HarnessThread["goal"];
+    readonly contextUsage?: OrchestrationV2HarnessThread["contextUsage"];
     readonly external?: boolean;
     readonly supervised?: boolean;
     readonly processExit?: Effect.Effect<void>;
     readonly beforeResponse?: (path: string) => Effect.Effect<void>;
     readonly borrowers?: { current: number };
-    readonly replayGate?: ProviderReplayGate;
+    readonly replayGate?: HarnessReplayGate;
     readonly attachmentsDir?: string;
     readonly resolveExtractedTextPath?: (path: string) => Effect.Effect<string | undefined>;
     readonly fileSystem?: FileSystem.FileSystem;
@@ -397,8 +394,8 @@ const resumed = (
       },
     );
     const thread = yield* runtime.resumeThread({
-      providerThread: {
-        ...providerThread(yield* DateTime.now),
+      harnessThread: {
+        ...harnessThread(yield* DateTime.now),
         ...(options?.lastRunOrdinal === undefined
           ? {}
           : { lastRunOrdinal: options.lastRunOrdinal }),
@@ -415,13 +412,13 @@ const resumed = (
     return { runtime, thread };
   });
 
-const requestOf = (runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime) =>
+const requestOf = (runtime: HarnessAdapter.HarnessAdapterV2SessionRuntime) =>
   runtime.events.pipe(
     Stream.filter(
       (
         event,
       ): event is Extract<
-        ProviderAdapter.ProviderAdapterV2Event,
+        HarnessAdapter.HarnessAdapterV2Event,
         { type: "runtime_request.updated" }
       > => event.type === "runtime_request.updated",
     ),
@@ -430,12 +427,10 @@ const requestOf = (runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime) =>
     Effect.map(Option.getOrUndefined),
   );
 
-const terminalOf = (runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime) =>
+const terminalOf = (runtime: HarnessAdapter.HarnessAdapterV2SessionRuntime) =>
   runtime.events.pipe(
     Stream.filter(
-      (
-        event,
-      ): event is Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn.terminal" }> =>
+      (event): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "turn.terminal" }> =>
         event.type === "turn.terminal",
     ),
     Stream.runHead,
@@ -485,7 +480,7 @@ const nativeGoal = (status: "active" | "paused" | "complete") => ({
   reason: "Checked proof.txt",
 });
 
-it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
+it.layer(McpHarnessSessions.layer)("OpenCode2 adapter", (it) => {
   it.effect("switches the session's model and variant before a turn that changed them", () =>
     Effect.gen(function* () {
       const { runtime, thread } = yield* resumed([
@@ -548,15 +543,14 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* runtime.startTurn(turnInput(thread));
       const seen = yield* Fiber.join(collected);
       const usage = seen.flatMap((event) =>
-        event.type === "provider_thread.updated" ? [event.providerThread.contextUsage] : [],
+        event.type === "harness_thread.updated" ? [event.harnessThread.contextUsage] : [],
       );
       assert.isNull(usage.at(-1));
       const settled = seen.findLast(
-        (event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.completedAt !== null,
+        (event) => event.type === "harness_turn.updated" && event.harnessTurn.completedAt !== null,
       );
       assert.isUndefined(
-        settled?.type === "provider_turn.updated" ? settled.providerTurn.tokenUsage : "missing",
+        settled?.type === "harness_turn.updated" ? settled.harnessTurn.tokenUsage : "missing",
       );
     }),
   );
@@ -676,11 +670,11 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       ]);
       const forkedRow = {
         ...thread,
-        id: ProviderThreadId.make("provider-thread:opencode2-adapter:forked-run-row"),
+        id: HarnessThreadId.make("harness-thread:opencode2-adapter:forked-run-row"),
       };
       const terminal = yield* terminalOf(runtime).pipe(Effect.forkScoped);
       yield* runtime.startTurn(turnInput(forkedRow));
-      assert.equal((yield* Fiber.join(terminal))?.providerThreadId, forkedRow.id);
+      assert.equal((yield* Fiber.join(terminal))?.harnessThreadId, forkedRow.id);
     }),
   );
 
@@ -688,7 +682,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
   it.effect.each([
     ["provider.quota", "usage_limit"],
     ["provider.rate-limit", "usage_limit"],
-    ["provider", "provider_error"],
+    ["provider", "harness_error"],
   ] as const)("classifies a %s execution failure as %s", ([code, failureClass]) =>
     Effect.gen(function* () {
       const { runtime, thread } = yield* resumed([
@@ -717,7 +711,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
   it.effect.each([
     {
       name: "an out-of-funds provider.quota (402)",
-      failureClass: "provider_error",
+      failureClass: "harness_error",
       error: {
         type: "provider.quota",
         message: "Upstream request failed: Insufficient account funds",
@@ -767,7 +761,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     },
     {
       name: "an unrelated provider.unknown failure",
-      failureClass: "provider_error",
+      failureClass: "harness_error",
       error: {
         type: "provider.unknown",
         message: "Request failed. Resets at 2026-11-02T20:00:00Z.",
@@ -967,8 +961,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         .pipe(Effect.forkScoped);
       yield* Deferred.await(resolving);
       yield* runtime.interruptTurn({
-        providerThread: thread,
-        providerTurnId: yield* providerTurnId,
+        harnessThread: thread,
+        harnessTurnId: yield* harnessTurnId,
       });
       yield* Deferred.succeed(release, undefined);
       yield* Fiber.join(started);
@@ -989,7 +983,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     agent: "general",
     model: { id: "big-pickle", providerID: "opencode", variant: "default" },
   });
-  const backgroundLaunch = (child: string): ReadonlyArray<ProviderReplayEntry> => {
+  const backgroundLaunch = (child: string): ReadonlyArray<HarnessReplayEntry> => {
     const call = "call-background";
     const tool = { sessionID: SESSION, assistantMessageID: "msg_assistant", id: call };
     return [
@@ -1010,7 +1004,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       }),
     ];
   };
-  const withLineage = (thread: OrchestrationV2ProviderThread) => ({
+  const withLineage = (thread: OrchestrationV2HarnessThread) => ({
     ...turnInput(thread),
     appThread: {
       id: threadId,
@@ -1019,25 +1013,25 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     } as OrchestrationV2AppThread,
   });
   const continuationTurn = (
-    thread: OrchestrationV2ProviderThread,
-    offer: ProviderContinuationRequests.ProviderContinuationRequest,
+    thread: OrchestrationV2HarnessThread,
+    offer: HarnessContinuationRequests.HarnessContinuationRequest,
     suffix = "wake",
   ) => ({
     ...withLineage(thread),
     runId: RunId.make(`run:opencode2-adapter:${suffix}`),
     runOrdinal: 2,
-    providerTurnOrdinal: 2,
+    harnessTurnOrdinal: 2,
     attemptId: RunAttemptId.make(`attempt:opencode2-adapter:${suffix}`),
     message: {
       ...turnInput(thread).message,
       messageId: offer.messageId!,
       text: offer.detail ?? "",
       createdBy: "agent" as const,
-      creationSource: "provider" as const,
+      creationSource: "harness" as const,
     },
   });
   const CHILD = "ses_f1485c529ffea4URrYruwEg0Ja";
-  const watchBackgroundTurn = (runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime) =>
+  const watchBackgroundTurn = (runtime: HarnessAdapter.HarnessAdapterV2SessionRuntime) =>
     Effect.gen(function* () {
       const attached = yield* Deferred.make<void>();
       const terminal = yield* runtime.events.pipe(
@@ -1049,7 +1043,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         Stream.filter(
           (
             event,
-          ): event is Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn.terminal" }> =>
+          ): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "turn.terminal" }> =>
             event.type === "turn.terminal",
         ),
         Stream.runHead,
@@ -1070,7 +1064,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           assistantMessageID: "msg_assistant",
           id: "call-shell",
         };
-        const gate = makeProviderReplayGate(["shell-exit"]);
+        const gate = makeHarnessReplayGate(["shell-exit"]);
         const { runtime, thread } = yield* resumed(
           [
             out("session.prompt", { sessionID: SESSION, text: "<any>" }),
@@ -1163,8 +1157,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         const terminal = yield* runtime.events.pipe(
           Stream.tap((e) =>
             Effect.gen(function* () {
-              if (e.type === "provider_thread.updated") {
-                for (const task of e.providerThread.pendingBackgroundTasks ?? [])
+              if (e.type === "harness_thread.updated") {
+                for (const task of e.harnessThread.pendingBackgroundTasks ?? [])
                   assert.isUndefined(task.awaited);
               }
               if (e.type !== "turn_item.updated") return;
@@ -1188,8 +1182,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           const roster = yield* runtime.events.pipe(
             Stream.filter(
               (e) =>
-                e.type === "provider_thread.updated" &&
-                e.providerThread.pendingBackgroundTasks?.some(
+                e.type === "harness_thread.updated" &&
+                e.harnessThread.pendingBackgroundTasks?.some(
                   (task) => task.taskId === shellID && (task.awaited === true) === awaited,
                 ) === true,
             ),
@@ -1198,7 +1192,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           );
           assert.deepEqual(
             yield* runtime.awaitBackgroundTasks!({
-              providerThread: thread,
+              harnessThread: thread,
               taskIds: [shellID, shellID, "sh_unknown"],
               awaited,
             }),
@@ -1208,10 +1202,10 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         }
         assert.deepEqual(
           yield* runtime.awaitBackgroundTasks!({
-            providerThread: {
+            harnessThread: {
               ...thread,
               nativeThreadRef: {
-                driver: OPENCODE_PROVIDER,
+                driver: OPENCODE_HARNESS,
                 nativeId: "ses_foreign",
                 strength: "strong",
               },
@@ -1229,25 +1223,25 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           ),
           Stream.filter(
             (e) =>
-              e.type === "provider_thread.updated" &&
-              e.providerThread.pendingBackgroundTasks?.length === 0,
+              e.type === "harness_thread.updated" &&
+              e.harnessThread.pendingBackgroundTasks?.length === 0,
           ),
           Stream.runHead,
           Effect.forkScoped,
         );
         if (stop === "thread")
           yield* runtime.interruptTurn({
-            providerThread: thread,
-            providerTurnId: yield* providerTurnId,
+            harnessThread: thread,
+            harnessTurnId: yield* harnessTurnId,
             requestRuntimeRestart: true,
           });
-        else if (stopped) yield* runtime.stopTask!({ providerThread: thread, taskId: shellID });
+        else if (stopped) yield* runtime.stopTask!({ harnessThread: thread, taskId: shellID });
         else gate.release("shell-exit");
         yield* Fiber.join(settled);
         assert.isFalse(yield* runtime.hasPendingBackgroundWorkForThread!(thread));
         assert.deepEqual(
           yield* runtime.awaitBackgroundTasks!({
-            providerThread: thread,
+            harnessThread: thread,
             taskIds: [shellID],
             awaited: true,
           }),
@@ -1294,7 +1288,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         time: { started: 1 },
       };
       const response = (data: unknown) => ({ location: { directory: WORK }, data });
-      const inventory: Array<ProviderReplayEntry> =
+      const inventory: Array<HarnessReplayEntry> =
         discovery === "shell"
           ? []
           : [
@@ -1333,7 +1327,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           response({ output: "retained", cursor: 8, size: 8, truncated: false }),
         ),
       );
-      const gate = makeProviderReplayGate(["recovered-exit"]);
+      const gate = makeHarnessReplayGate(["recovered-exit"]);
       const { runtime, thread } = yield* resumed(
         discovery === "settled"
           ? []
@@ -1375,16 +1369,16 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           replayGate: gate,
         },
       );
-      const items: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const items: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
       const shellEnded = yield* Deferred.make<void>();
       const rosterEnded = yield* Deferred.make<void>();
       yield* runtime.events.pipe(
         Stream.runForEach((event) =>
           Effect.gen(function* () {
             if (
-              event.type === "provider_thread.updated" &&
+              event.type === "harness_thread.updated" &&
               event.sessionScoped === true &&
-              event.providerThread.pendingBackgroundTasks?.length === 0
+              event.harnessThread.pendingBackgroundTasks?.length === 0
             )
               yield* Deferred.succeed(rosterEnded, undefined);
             if (event.type !== "turn_item.updated" || event.turnItem.type !== "command_execution")
@@ -1412,10 +1406,10 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         yield* runtime.hasPendingBackgroundWorkForThread!(thread),
         discovery !== "settled",
       );
-      yield* runtime.stopTask!({ providerThread: thread, taskId: "sh_other" });
+      yield* runtime.stopTask!({ harnessThread: thread, taskId: "sh_other" });
       assert.deepEqual(
         yield* runtime.awaitBackgroundTasks!({
-          providerThread: thread,
+          harnessThread: thread,
           taskIds: [id, "sh_other"],
           awaited: true,
         }),
@@ -1426,7 +1420,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         discovery !== "settled",
       );
       if (discovery === "exited") gate.release("recovered-exit");
-      else yield* runtime.stopTask!({ providerThread: thread, taskId: id });
+      else yield* runtime.stopTask!({ harnessThread: thread, taskId: id });
       yield* Deferred.await(shellEnded);
       yield* Deferred.await(rosterEnded);
       assert.isFalse(yield* runtime.hasPendingBackgroundWorkForThread!(thread));
@@ -1488,7 +1482,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           out("shell.output", { id }),
           reply("shell.output", response({ output: "", cursor: 0, size: 0, truncated: false })),
         ];
-        const gate = makeProviderReplayGate(["recovery-pending", "polled"]);
+        const gate = makeHarnessReplayGate(["recovery-pending", "polled"]);
         const recovery = yield* resumed(
           [
             ...backgroundLaunch(CHILD),
@@ -1563,8 +1557,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         const recovered = yield* runtime.events.pipe(
           Stream.takeUntil(
             (event) =>
-              event.type === "provider_thread.updated" &&
-              event.providerThread.pendingBackgroundTasks?.length === 2,
+              event.type === "harness_thread.updated" &&
+              event.harnessThread.pendingBackgroundTasks?.length === 2,
           ),
           Stream.runCollect,
         );
@@ -1585,8 +1579,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         yield* runtime.startTurn(withLineage(thread));
         yield* watch.attached;
         yield* runtime.interruptTurn({
-          providerThread: thread,
-          providerTurnId: yield* providerTurnId,
+          harnessThread: thread,
+          harnessTurnId: yield* harnessTurnId,
           requestRuntimeRestart: true,
         });
         assert.equal((yield* watch.terminal)?.status, "interrupted");
@@ -1595,7 +1589,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           failure === "remove",
         );
         if (failure === "remove")
-          yield* runtime.stopTask!({ providerThread: thread, taskId: ids[0]! });
+          yield* runtime.stopTask!({ harnessThread: thread, taskId: ids[0]! });
         assert.isFalse(yield* runtime.hasPendingBackgroundWorkForThread!(thread));
       }),
   );
@@ -1608,7 +1602,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         reply("session.interrupt", { interrupted: true }),
         event("session.execution.interrupted", { sessionID: SESSION }),
       ]);
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       yield* Effect.addFinalizer(() => mcpSessions.clear(threadId));
       const watch = yield* watchBackgroundTurn(runtime);
       yield* runtime.startTurn(withLineage(thread));
@@ -1619,8 +1613,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         sentMessage: childResult.message,
       });
       yield* runtime.interruptTurn({
-        providerThread: thread,
-        providerTurnId: yield* providerTurnId,
+        harnessThread: thread,
+        harnessTurnId: yield* harnessTurnId,
       });
       assert.equal((yield* watch.terminal)?.status, "interrupted");
       assert.isTrue(yield* runtime.hasPendingBackgroundWork!);
@@ -1644,8 +1638,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* runtime.startTurn(withLineage(thread));
       yield* watch.attached;
       yield* runtime.interruptTurn({
-        providerThread: thread,
-        providerTurnId: yield* providerTurnId,
+        harnessThread: thread,
+        harnessTurnId: yield* harnessTurnId,
         requestRuntimeRestart: true,
       });
       assert.equal((yield* watch.terminal)?.status, "interrupted");
@@ -1676,7 +1670,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         Stream.filter(
           (
             event,
-          ): event is Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn.terminal" }> =>
+          ): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "turn.terminal" }> =>
             event.type === "turn.terminal",
         ),
         Stream.tap(() => Deferred.succeed(firstEnded, undefined)),
@@ -1690,7 +1684,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         ...withLineage(thread),
         runId: RunId.make("run:opencode2-adapter:2"),
         runOrdinal: 2,
-        providerTurnOrdinal: 2,
+        harnessTurnOrdinal: 2,
         attemptId: RunAttemptId.make("attempt:opencode2-adapter:2"),
         runtimePolicy: policy("approval-required"),
       });
@@ -1705,7 +1699,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     "keeps a finished background subagent's queued report pending until its native continuation ends",
     () =>
       Effect.gen(function* () {
-        const gate = makeProviderReplayGate(["continue"]);
+        const gate = makeHarnessReplayGate(["continue"]);
         const { runtime, thread } = yield* resumed(
           [
             ...nestedLaunch,
@@ -1737,25 +1731,25 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         yield* runtime.events.pipe(
           Stream.runForEach((event) =>
             Effect.gen(function* () {
-              if (event.type === "provider_thread.updated") {
+              if (event.type === "harness_thread.updated") {
                 if (
-                  event.providerThread.nativeThreadRef?.nativeId === MIDDLE &&
+                  event.harnessThread.nativeThreadRef?.nativeId === MIDDLE &&
                   event.pendingBackgroundWork !== undefined
                 ) {
                   timeline.push(event.pendingBackgroundWork);
                 }
-                if (event.providerThread.id === thread.id) {
+                if (event.harnessThread.id === thread.id) {
                   const variant =
-                    event.providerThread.nativeMetadata?.modelSelection?.options?.[0]?.value;
+                    event.harnessThread.nativeMetadata?.modelSelection?.options?.[0]?.value;
                   if (variant === "thinking") yield* Deferred.succeed(queued, undefined);
                   if (variant === "none") yield* Deferred.succeed(drained, undefined);
                 }
               }
               if (
-                event.type === "provider_turn.updated" &&
-                event.providerTurn.nativeTurnRef?.nativeId === `${MIDDLE}:turn:2`
+                event.type === "harness_turn.updated" &&
+                event.harnessTurn.nativeTurnRef?.nativeId === `${MIDDLE}:turn:2`
               ) {
-                timeline.push(event.providerTurn.status);
+                timeline.push(event.harnessTurn.status);
               }
               if (event.type === "message.updated" && event.message.text === "GRANDCHILD_OK") {
                 timeline.push(event.message.text);
@@ -1782,7 +1776,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       }),
   );
 
-  const returnedRunning = (id: string): ProviderReplayEntry => ({
+  const returnedRunning = (id: string): HarnessReplayEntry => ({
     type: "emit_inbound",
     frame: {
       type: "sdk.event",
@@ -1805,7 +1799,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
   const callAgain = (
     input: Record<string, unknown>,
     { id = "call-again", writesRules = true } = {},
-  ): ReadonlyArray<ProviderReplayEntry> => {
+  ): ReadonlyArray<HarnessReplayEntry> => {
     const tool = { sessionID: SESSION, assistantMessageID: "msg_assistant", id };
     return [
       event("session.tool.input.started", { ...tool, name: "subagent" }),
@@ -1844,8 +1838,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       },
     });
   const watchCalls = (
-    runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime,
-    thread: OrchestrationV2ProviderThread,
+    runtime: HarnessAdapter.HarnessAdapterV2SessionRuntime,
+    thread: OrchestrationV2HarnessThread,
   ) =>
     Effect.gen(function* () {
       const calls = new Map<string, { status: string; result: string | null }>();
@@ -1872,21 +1866,21 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
                 result: event.subagent.result,
               });
             }
-            if (event.type === "provider_thread.updated" && event.providerThread.id === thread.id) {
-              state.roster = event.providerThread.pendingBackgroundTasks;
+            if (event.type === "harness_thread.updated" && event.harnessThread.id === thread.id) {
+              state.roster = event.harnessThread.pendingBackgroundTasks;
             }
             const id =
-              event.type === "provider_turn.updated"
-                ? event.providerTurn.nativeTurnRef?.nativeId
+              event.type === "harness_turn.updated"
+                ? event.harnessTurn.nativeTurnRef?.nativeId
                 : undefined;
             if (
-              event.type === "provider_turn.updated" &&
+              event.type === "harness_turn.updated" &&
               id?.startsWith(`${CHILD}:turn:`) === true
             ) {
               if (!childTurns.has(id)) {
                 callsAtChildTurnStart.set(id, Object.fromEntries(calls));
               }
-              childTurns.set(id, event.providerTurn.status);
+              childTurns.set(id, event.harnessTurn.status);
             }
             yield* Deferred.succeed(wake, undefined);
           }),
@@ -1918,20 +1912,20 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       Effect.gen(function* () {
         const ids = yield* IdAllocator.IdAllocatorV2.pipe(Effect.provide(IdAllocator.layer));
         const childThreadId = ids.derive.subagentThread({
-          driver: OPENCODE_PROVIDER,
+          driver: OPENCODE_HARNESS,
           nativeThreadId: CHILD,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
         });
-        const childProviderThread = {
-          ...providerThread(yield* DateTime.now),
-          id: ids.derive.providerThread({
-            driver: OPENCODE_PROVIDER,
+        const childHarnessThread = {
+          ...harnessThread(yield* DateTime.now),
+          id: ids.derive.harnessThread({
+            driver: OPENCODE_HARNESS,
             nativeThreadId: CHILD,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
           }),
           appThreadId: childThreadId,
           nativeThreadRef: {
-            driver: OPENCODE_PROVIDER,
+            driver: OPENCODE_HARNESS,
             nativeId: CHILD,
             strength: "strong" as const,
           },
@@ -1984,13 +1978,13 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         );
         if (recoveredChild)
           yield* runtime.resumeThread({
-            providerThread: childProviderThread,
+            harnessThread: childHarnessThread,
             threadId: childThreadId,
             modelSelection: bigPickle,
             runtimePolicy: policy(),
           });
         const childUpdates: Array<
-          Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "provider_thread.updated" }>
+          Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "harness_thread.updated" }>
         > = [];
         const watch = yield* watchCalls(
           {
@@ -1999,9 +1993,9 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
               Stream.tap((event) =>
                 Effect.sync(() => {
                   if (
-                    event.type === "provider_thread.updated" &&
-                    event.providerThread.id === childProviderThread.id &&
-                    event.providerThread.ownerNodeId !== null
+                    event.type === "harness_thread.updated" &&
+                    event.harnessThread.id === childHarnessThread.id &&
+                    event.harnessThread.ownerNodeId !== null
                   )
                     childUpdates.push(event);
                 }),
@@ -2015,7 +2009,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           () => watch.calls.get("Sleep")?.status === "failed" && watch.state.roster?.length === 0,
         );
         assert.includeMembers(
-          childUpdates.map((event) => event.providerThread.status),
+          childUpdates.map((event) => event.harnessThread.status),
           ["active", "idle"],
         );
         assert.isFalse(
@@ -2251,7 +2245,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         delivery: "steer",
       },
     });
-  const nestedLaunch: ReadonlyArray<ProviderReplayEntry> = [
+  const nestedLaunch: ReadonlyArray<HarnessReplayEntry> = [
     out("session.prompt", { sessionID: SESSION, text: "<any>" }),
     promptAccepted,
     event("session.execution.started", { sessionID: SESSION }),
@@ -2296,7 +2290,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     }),
     event("session.execution.succeeded", { sessionID: SESSION }),
   ];
-  const watchNested = (runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime) =>
+  const watchNested = (runtime: HarnessAdapter.HarnessAdapterV2SessionRuntime) =>
     Effect.gen(function* () {
       const deep: Array<string> = [];
       const middleTurns = new Map<string, string>();
@@ -2310,20 +2304,20 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         Stream.tap((event) =>
           Effect.gen(function* () {
             if (event.type === "turn.terminal") terminals.push(event.status);
-            if (event.type === "provider_thread.updated") {
-              const nativeId = event.providerThread.nativeThreadRef?.nativeId;
+            if (event.type === "harness_thread.updated") {
+              const nativeId = event.harnessThread.nativeThreadRef?.nativeId;
               if (nativeId != null && event.pendingBackgroundWork !== undefined) {
                 pendingSnapshots.set(nativeId, event.pendingBackgroundWork);
               }
               const variant =
-                event.providerThread.nativeMetadata?.modelSelection?.options?.[0]?.value;
+                event.harnessThread.nativeMetadata?.modelSelection?.options?.[0]?.value;
               if (nativeId != null) variants.set(nativeId, variant);
               if (nativeId === SESSION) rootVariant = variant;
             }
             if (event.type === "subagent.updated" && event.subagent.title === "Deep") {
               deep.push(event.subagent.status);
             }
-            const native = event.type === "provider_turn.updated" ? event.providerTurn : undefined;
+            const native = event.type === "harness_turn.updated" ? event.harnessTurn : undefined;
             const id = native?.nativeTurnRef?.nativeId;
             if (native !== undefined && id?.startsWith(`${MIDDLE}:turn:`) === true) {
               middleTurns.set(id, native.status);
@@ -2359,8 +2353,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
 
   it.effect("clears a nested report cancelled during a held wake", () =>
     Effect.gen(function* () {
-      const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
-      const gate = makeProviderReplayGate(["drained"]);
+      const offers: Array<HarnessContinuationRequests.HarnessContinuationRequest> = [];
+      const gate = makeHarnessReplayGate(["drained"]);
       const { runtime, thread } = yield* resumed(
         [
           ...backgroundLaunch(CHILD),
@@ -2399,7 +2393,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         ],
         { replayGate: gate },
       ).pipe(
-        Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: (request) =>
             Effect.sync(() => {
               offers.push(request);
@@ -2426,7 +2420,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       Effect.gen(function* () {
         const shellID = "sh_wake";
         const tool = { sessionID: SESSION, assistantMessageID: "msg_wake", id: "call-wake-shell" };
-        const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
+        const offers: Array<HarnessContinuationRequests.HarnessContinuationRequest> = [];
         const shellReport = (state: string, extra: Record<string, unknown> = {}) =>
           event("session.inbox.enqueued", {
             inboxID: "msg_shell_report",
@@ -2505,7 +2499,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
             }),
           ]).flat(),
         ]).pipe(
-          Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+          Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
             offer: (request) =>
               Effect.sync(() => {
                 offers.push(request);
@@ -2523,13 +2517,13 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
             e.turnItem.type === "command_execution" &&
             e.turnItem.status !== "running"
               ? Deferred.succeed(settled, e.turnItem)
-              : e.type !== "provider_thread.updated"
+              : e.type !== "harness_thread.updated"
                 ? Effect.void
                 : Effect.gen(function* () {
                     const variant =
-                      e.providerThread.nativeMetadata?.modelSelection?.options?.[0]?.value;
+                      e.harnessThread.nativeMetadata?.modelSelection?.options?.[0]?.value;
                     if (variant === "thinking") yield* Deferred.succeed(launchSeen, undefined);
-                    const listed = e.providerThread.pendingBackgroundTasks?.find(
+                    const listed = e.harnessThread.pendingBackgroundTasks?.find(
                       (task) => task.taskId === shellID,
                     );
                     // The first roster that lists the shell must hold the thread already.
@@ -2543,7 +2537,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         yield* Deferred.await(launchSeen);
         assert.deepEqual(
           yield* runtime.awaitBackgroundTasks!({
-            providerThread: thread,
+            harnessThread: thread,
             taskIds: [shellID],
             awaited: true,
           }),
@@ -2567,8 +2561,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
   it.effect("clears the caller's pending work when a called session's held wake runs", () =>
     Effect.gen(function* () {
       const OTHER = "ses_other00000000000000000000";
-      const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
-      const gate = makeProviderReplayGate(["drained"]);
+      const offers: Array<HarnessContinuationRequests.HarnessContinuationRequest> = [];
+      const gate = makeHarnessReplayGate(["drained"]);
       const { runtime, thread } = yield* resumed(
         [
           out("session.get", { sessionID: OTHER }),
@@ -2614,7 +2608,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         ],
         { replayGate: gate },
       ).pipe(
-        Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: (request) =>
             Effect.sync(() => {
               offers.push(request);
@@ -2623,10 +2617,10 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         }),
       );
       const other = yield* runtime.resumeThread({
-        providerThread: {
+        harnessThread: {
           ...thread,
-          id: ProviderThreadId.make("provider-thread:opencode2-adapter:other"),
-          nativeThreadRef: { driver: OPENCODE_PROVIDER, nativeId: OTHER, strength: "strong" },
+          id: HarnessThreadId.make("harness-thread:opencode2-adapter:other"),
+          nativeThreadRef: { driver: OPENCODE_HARNESS, nativeId: OTHER, strength: "strong" },
         },
         threadId,
         modelSelection: bigPickle,
@@ -2661,7 +2655,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         event("session.execution.interrupted", { sessionID: MIDDLE }),
         event("session.execution.started", { sessionID: SESSION }),
       ]).pipe(
-        Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: () => Deferred.succeed(offered, undefined).pipe(Effect.asVoid),
           take: Effect.never,
         }),
@@ -2673,8 +2667,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       assert.equal(watch.deep.at(-1), "running");
       assert.isTrue(yield* runtime.hasPendingBackgroundWorkForThread!(thread));
       yield* runtime.interruptTurn({
-        providerThread: thread,
-        providerTurnId: yield* providerTurnId,
+        harnessThread: thread,
+        harnessTurnId: yield* harnessTurnId,
         requestRuntimeRestart: true,
       });
       yield* Deferred.await(offered);
@@ -2706,8 +2700,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       assert.equal(watch.deep.at(-1), "completed");
       assert.isTrue(yield* runtime.hasPendingBackgroundWorkForThread!(thread));
       yield* runtime.interruptTurn({
-        providerThread: thread,
-        providerTurnId: yield* providerTurnId,
+        harnessThread: thread,
+        harnessTurnId: yield* harnessTurnId,
         requestRuntimeRestart: true,
       });
       yield* watch.until(() => watch.middleTurns.get(`${MIDDLE}:turn:2`) === "interrupted");
@@ -2715,41 +2709,41 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     }),
   );
 
-  const stopTimedOut: ReadonlyArray<ProviderReplayEntry> = [
+  const stopTimedOut: ReadonlyArray<HarnessReplayEntry> = [
     out("session.prompt", { sessionID: SESSION, text: "<any>" }),
     promptAccepted,
     out("session.interrupt", { sessionID: SESSION }),
     reply("session.interrupt", "<hang>"),
   ];
-  const secondTurn = (thread: OrchestrationV2ProviderThread) => ({
+  const secondTurn = (thread: OrchestrationV2HarnessThread) => ({
     ...turnInput(thread),
     runId: RunId.make("run:opencode2-adapter:2"),
     runOrdinal: 2,
-    providerTurnOrdinal: 2,
+    harnessTurnOrdinal: 2,
     attemptId: RunAttemptId.make("attempt:opencode2-adapter:2"),
   });
   const stopFirstTurn = (
-    runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime,
-    thread: OrchestrationV2ProviderThread,
+    runtime: HarnessAdapter.HarnessAdapterV2SessionRuntime,
+    thread: OrchestrationV2HarnessThread,
   ) =>
     Effect.gen(function* () {
       yield* runtime.startTurn(turnInput(thread));
       const interrupt = yield* runtime
-        .interruptTurn({ providerThread: thread, providerTurnId: yield* providerTurnId })
+        .interruptTurn({ harnessThread: thread, harnessTurnId: yield* harnessTurnId })
         .pipe(Effect.exit, Effect.forkScoped);
       yield* TestClock.adjust("11 seconds");
       const stopped = yield* Fiber.join(interrupt);
       assert.isTrue(Exit.isFailure(stopped));
       assert.deepInclude(Exit.isFailure(stopped) ? Cause.squash(stopped.cause) : undefined, {
-        _tag: "ProviderAdapterInterruptTimeoutError",
+        _tag: "HarnessAdapterInterruptTimeoutError",
       });
     });
-  const terminals = (runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime, count: number) =>
+  const terminals = (runtime: HarnessAdapter.HarnessAdapterV2SessionRuntime, count: number) =>
     runtime.events.pipe(
       Stream.filter(
         (
           event,
-        ): event is Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn.terminal" }> =>
+        ): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "turn.terminal" }> =>
           event.type === "turn.terminal",
       ),
       Stream.take(count),
@@ -2763,14 +2757,14 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       const { runtime, thread } = yield* resumed(stopTimedOut);
       yield* runtime.startTurn(turnInput(thread));
       const interrupt = yield* runtime
-        .interruptTurn({ providerThread: thread, providerTurnId: yield* providerTurnId })
+        .interruptTurn({ harnessThread: thread, harnessTurnId: yield* harnessTurnId })
         .pipe(Effect.exit, Effect.forkScoped);
       yield* TestClock.adjust("11 seconds");
       const exit = yield* Fiber.join(interrupt);
       assert.propertyVal(
         Exit.isFailure(exit) ? Cause.squash(exit.cause) : { _tag: "interrupt succeeded" },
         "_tag",
-        "ProviderAdapterInterruptTimeoutError",
+        "HarnessAdapterInterruptTimeoutError",
       );
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
@@ -2779,7 +2773,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     "waits for a timed-out Stop's native $terminal end before admitting the next turn",
     (terminal) =>
       Effect.gen(function* () {
-        const gate = makeProviderReplayGate(["stop-end"]);
+        const gate = makeHarnessReplayGate(["stop-end"]);
         const firstEnded = yield* Deferred.make<void>();
         const { runtime, thread } = yield* resumed(
           [
@@ -2856,7 +2850,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         out("session.interrupt", { sessionID: SESSION }),
         reply("session.interrupt", { interrupted: true }),
       ]).pipe(
-        Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: () => Deferred.succeed(offered, undefined).pipe(Effect.asVoid),
           take: Effect.never,
         }),
@@ -2874,8 +2868,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
   it.effect("ends a background reply's continuation after a lost stream took a Stop's end", () =>
     Effect.gen(function* () {
       const offered =
-        yield* Deferred.make<ProviderContinuationRequests.ProviderContinuationRequest>();
-      const gate = makeProviderReplayGate(["drop", "reply"]);
+        yield* Deferred.make<HarnessContinuationRequests.HarnessContinuationRequest>();
+      const gate = makeHarnessReplayGate(["drop", "reply"]);
       const { runtime, thread } = yield* resumed(
         [
           ...backgroundLaunch(CHILD),
@@ -2929,7 +2923,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         ],
         { replayGate: gate },
       ).pipe(
-        Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: (request) => Deferred.succeed(offered, request).pipe(Effect.asVoid),
           take: Effect.never,
         }),
@@ -2943,15 +2937,15 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         ),
         Stream.takeUntil(
           (event) =>
-            event.type === "provider_turn.updated" &&
-            event.providerTurn.nativeTurnRef?.nativeId?.startsWith(`${CHILD}:turn:`) === true,
+            event.type === "harness_turn.updated" &&
+            event.harnessTurn.nativeTurnRef?.nativeId?.startsWith(`${CHILD}:turn:`) === true,
         ),
         Stream.runCollect,
         Effect.forkScoped,
       );
       yield* runtime.startTurn(withLineage(thread));
       yield* Deferred.await(attached);
-      const stop = { providerThread: thread, providerTurnId: yield* providerTurnId };
+      const stop = { harnessThread: thread, harnessTurnId: yield* harnessTurnId };
       const interrupt = yield* runtime.interruptTurn(stop).pipe(Effect.flip, Effect.forkScoped);
       yield* TestClock.adjust("11 seconds");
       yield* Fiber.join(interrupt);
@@ -2964,7 +2958,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* runtime.startTurn({
         ...continuationTurn(thread, yield* Deferred.await(offered)),
         runOrdinal: 2,
-        providerTurnOrdinal: 2,
+        harnessTurnOrdinal: 2,
       });
       gate.release("reply");
       const events = [...(yield* Fiber.join(collected))];
@@ -2986,8 +2980,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
   const replyAfterUnclearFailure = (endedFirst: boolean) =>
     Effect.gen(function* () {
       const offered =
-        yield* Deferred.make<ProviderContinuationRequests.ProviderContinuationRequest>();
-      const gate = makeProviderReplayGate(endedFirst ? ["wake"] : ["wake", "reply"]);
+        yield* Deferred.make<HarnessContinuationRequests.HarnessContinuationRequest>();
+      const gate = makeHarnessReplayGate(endedFirst ? ["wake"] : ["wake", "reply"]);
       const { runtime, thread } = yield* resumed(
         [
           ...backgroundLaunch(CHILD),
@@ -3034,21 +3028,21 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         ],
         { replayGate: gate },
       ).pipe(
-        Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: (request) => Deferred.succeed(offered, request).pipe(Effect.asVoid),
           take: Effect.never,
         }),
       );
       const launched = yield* Deferred.make<void>();
       const childRan = yield* Deferred.make<void>();
-      const ended: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const ended: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
       const allEnded = yield* Deferred.make<void>();
       yield* runtime.events.pipe(
         Stream.tap((event) =>
           Effect.gen(function* () {
             if (
-              event.type === "provider_turn.updated" &&
-              event.providerTurn.nativeTurnRef?.nativeId?.startsWith(`${CHILD}:turn:`) === true
+              event.type === "harness_turn.updated" &&
+              event.harnessTurn.nativeTurnRef?.nativeId?.startsWith(`${CHILD}:turn:`) === true
             ) {
               yield* Deferred.succeed(childRan, undefined);
             }
@@ -3073,7 +3067,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* runtime.startTurn({
         ...continuationTurn(thread, yield* Deferred.await(offered)),
         runOrdinal: 3,
-        providerTurnOrdinal: 3,
+        harnessTurnOrdinal: 3,
       });
       if (!endedFirst) gate.release("reply");
       yield* Deferred.await(allEnded);
@@ -3111,9 +3105,9 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       const terminal = yield* terminalOf(runtime).pipe(Effect.forkScoped);
       yield* runtime.startTurn(turnInput(thread));
       const failed = yield* runtime
-        .interruptTurn({ providerThread: thread, providerTurnId: yield* providerTurnId })
+        .interruptTurn({ harnessThread: thread, harnessTurnId: yield* harnessTurnId })
         .pipe(Effect.flip);
-      assert.equal(failed._tag, "ProviderAdapterInterruptError");
+      assert.equal(failed._tag, "HarnessAdapterInterruptError");
       assert.equal((yield* Fiber.join(terminal))?.status, "completed");
     }),
   );
@@ -3137,7 +3131,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         reply("session.update", null),
       ]);
       yield* runtime.resumeThread({
-        providerThread: providerThread(yield* DateTime.now),
+        harnessThread: harnessThread(yield* DateTime.now),
         threadId,
         modelSelection: bigPickle,
         runtimePolicy: policy(),
@@ -3157,7 +3151,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         reply("session.move", null),
       ]);
       yield* runtime.resumeThread({
-        providerThread: providerThread(yield* DateTime.now),
+        harnessThread: harnessThread(yield* DateTime.now),
         threadId,
         modelSelection: bigPickle,
         runtimePolicy: { ...policy(), cwd: "/work/opencode2-feature" },
@@ -3184,7 +3178,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       assert.equal(ended?.status, "failed");
       assert.equal(ended?.threadDisposition, "broken");
       const again = yield* runtime.startTurn(turnInput(thread)).pipe(Effect.flip);
-      assert.equal(again._tag, "ProviderAdapterProtocolError");
+      assert.equal(again._tag, "HarnessAdapterProtocolError");
       assert.include(again.message, "not registered");
     }),
   );
@@ -3219,7 +3213,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         { external: true },
       );
       const thread = yield* runtime.resumeThread({
-        providerThread: providerThread(yield* DateTime.now),
+        harnessThread: harnessThread(yield* DateTime.now),
         threadId,
         modelSelection: bigPickle,
         runtimePolicy: policy(),
@@ -3606,14 +3600,14 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
   const openRequests = (
     permissions: ReadonlyArray<unknown>,
     forms: ReadonlyArray<unknown> = [],
-  ): ReadonlyArray<ProviderReplayEntry> => [
+  ): ReadonlyArray<HarnessReplayEntry> => [
     out("permission.list", { sessionID: SESSION }),
     replyData("permission.list", permissions),
     out("session.form.list", { sessionID: SESSION }),
     replyData("session.form.list", forms),
   ];
 
-  const turnItems = (collected: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
+  const turnItems = (collected: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>) =>
     collected.flatMap((event) =>
       event.type === "turn_item.updated" ? [`${event.turnItem.type}:${event.turnItem.status}`] : [],
     );
@@ -3679,8 +3673,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         );
         yield* runtime.startTurn(turnInput(thread));
         yield* runtime.steerTurn({
-          providerThread: thread,
-          providerTurnId: yield* providerTurnId,
+          harnessThread: thread,
+          harnessTurnId: yield* harnessTurnId,
           threadId,
           runId: turnInput(thread).runId,
           message: {
@@ -3784,11 +3778,10 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       assert.deepInclude(collected.at(-1), { type: "turn.terminal", status: "completed" });
       // Steps that ended during the gap sent no tokens or models, so both stay incomplete.
       const settled = collected.findLast(
-        (event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.completedAt !== null,
+        (event) => event.type === "harness_turn.updated" && event.harnessTurn.completedAt !== null,
       );
       const usage =
-        settled?.type === "provider_turn.updated" ? settled.providerTurn.turnTokenUsage : undefined;
+        settled?.type === "harness_turn.updated" ? settled.harnessTurn.turnTokenUsage : undefined;
       assert.deepInclude(usage, { usageStatus: "partial", inputTokens: 100, outputTokens: 10 });
       assert.notProperty(usage, "models");
     }),
@@ -3927,7 +3920,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
 
   it.effect("ends a command from execution events that arrive after its reply", () =>
     Effect.gen(function* () {
-      const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
+      const offers: Array<HarnessContinuationRequests.HarnessContinuationRequest> = [];
       const { runtime, thread } = yield* resumed([
         out("command.list", "<any>"),
         reply("command.list", { location: { directory: WORK }, data: [{ name: "quick" }] }),
@@ -3952,7 +3945,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           error: { type: "provider", message: "The model failed." },
         }),
       ]).pipe(
-        Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: (request) => Effect.sync(() => void offers.push(request)),
           take: Effect.never,
         }),
@@ -4025,7 +4018,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
               : Effect.void,
         },
       );
-      const collected: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const collected: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
       const ended = yield* runtime.events.pipe(
         Stream.tap((event) => Effect.sync(() => collected.push(event))),
         Stream.takeUntil((event) => event.type === "turn.terminal"),
@@ -4134,10 +4127,10 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         event("session.execution.succeeded", { sessionID: otherId }),
       ]);
       const other = yield* runtime.resumeThread({
-        providerThread: {
-          ...providerThread(yield* DateTime.now),
-          id: ProviderThreadId.make("provider-thread:other"),
-          nativeThreadRef: { driver: OPENCODE_PROVIDER, nativeId: otherId, strength: "strong" },
+        harnessThread: {
+          ...harnessThread(yield* DateTime.now),
+          id: HarnessThreadId.make("harness-thread:other"),
+          nativeThreadRef: { driver: OPENCODE_HARNESS, nativeId: otherId, strength: "strong" },
         },
         threadId,
         modelSelection: bigPickle,
@@ -4162,7 +4155,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       );
       assert.equal(ended[0]?.threadDisposition, "broken");
       assert.sameMembers(
-        ended.map((event) => event.providerThreadId),
+        ended.map((event) => event.harnessThreadId),
         [thread.id, other.id],
       );
     }),
@@ -4283,8 +4276,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* runtime.steerTurn({
         threadId,
         runId: input.runId,
-        providerThread: thread,
-        providerTurnId: yield* providerTurnId,
+        harnessThread: thread,
+        harnessTurnId: yield* harnessTurnId,
         message: {
           ...input.message,
           messageId: MessageId.make("message:opencode2-adapter:steer"),
@@ -4341,7 +4334,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     "restores approvals and questions from %s after slow recovery",
     (source) =>
       Effect.gen(function* () {
-        const gate = makeProviderReplayGate(["late-permission"]);
+        const gate = makeHarnessReplayGate(["late-permission"]);
         let holdReads = false;
         const reading = yield* Deferred.make<void>();
         const resume = yield* Deferred.make<void>();
@@ -4468,7 +4461,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         yield* TestClock.adjust("3 seconds");
         yield* Deferred.await(cancelled);
         assert.equal((yield* Fiber.join(terminal))?.status, "interrupted");
-        assert.equal(runtime.providerSession.status, "ready");
+        assert.equal(runtime.harnessSession.status, "ready");
       }),
   );
 
@@ -4532,15 +4525,15 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
               : Effect.void,
         },
       );
-      const collected: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const collected: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
       const stopped = yield* Deferred.make<void>();
       yield* runtime.events.pipe(
         Stream.runForEach((event) =>
           Effect.gen(function* () {
             collected.push(event);
             if (
-              event.type === "provider_thread.updated" &&
-              event.providerThread.nativeMetadata?.modelSelection?.model === "opencode/recovered"
+              event.type === "harness_thread.updated" &&
+              event.harnessThread.nativeMetadata?.modelSelection?.model === "opencode/recovered"
             ) {
               yield* Deferred.succeed(recovered, undefined);
             }
@@ -4553,12 +4546,12 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* Deferred.await(reading);
       const stopping = yield* runtime
         .interruptTurn({
-          providerThread: thread,
-          providerTurnId: yield* providerTurnId,
+          harnessThread: thread,
+          harnessTurnId: yield* harnessTurnId,
         })
         .pipe(Effect.forkScoped);
       yield* Fiber.join(stopping);
-      assert.equal(runtime.providerSession.status, "ready");
+      assert.equal(runtime.harnessSession.status, "ready");
       yield* Deferred.await(stopped);
       yield* Deferred.succeed(resume, undefined);
       yield* Deferred.await(recovered);
@@ -4588,7 +4581,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         Stream.filter(
           (event) =>
             event.type === "turn.terminal" ||
-            (event.type === "provider_turn.updated" && event.providerTurn.status === "completed"),
+            (event.type === "harness_turn.updated" && event.harnessTurn.status === "completed"),
         ),
         Stream.take(2),
         Stream.runCollect,
@@ -4674,8 +4667,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
               if (nativeId != null) requests.set(nativeId, event.runtimeRequest);
             }
             if (
-              event.type === "provider_thread.updated" &&
-              event.providerThread.nativeMetadata?.modelSelection?.model === "opencode/recovered"
+              event.type === "harness_thread.updated" &&
+              event.harnessThread.nativeMetadata?.modelSelection?.model === "opencode/recovered"
             ) {
               yield* Deferred.succeed(recovered, undefined);
             }
@@ -4686,7 +4679,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* runtime.startTurn(withLineage(thread));
       yield* Deferred.await(reading);
       const stopping = yield* runtime
-        .interruptTurn({ providerThread: thread, providerTurnId: yield* providerTurnId })
+        .interruptTurn({ harnessThread: thread, harnessTurnId: yield* harnessTurnId })
         .pipe(Effect.forkScoped);
       yield* Fiber.join(stopping);
       yield* Deferred.succeed(resume, undefined);
@@ -4739,8 +4732,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       assert.deepInclude(collected.at(-1), { type: "turn.terminal", status: "completed" });
       assert.deepEqual(
         collected.flatMap((event) =>
-          event.type === "provider_session.updated"
-            ? [event.providerSession.startupPhase ?? null]
+          event.type === "harness_session.updated"
+            ? [event.harnessSession.startupPhase ?? null]
             : [],
         ),
         [null, "connecting", null, null],
@@ -4976,9 +4969,9 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         let launched = false;
         const events = yield* runtime.events.pipe(
           Stream.takeUntil((e) => {
-            if (e.type !== "provider_thread.updated") return false;
+            if (e.type !== "harness_thread.updated") return false;
             if (
-              e.providerThread.pendingBackgroundTasks?.some((task) => task.taskId === "image_test")
+              e.harnessThread.pendingBackgroundTasks?.some((task) => task.taskId === "image_test")
             )
               launched = true;
             return launched && e.pendingBackgroundWork === false;
@@ -5010,9 +5003,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           ]);
         }
         const rosters = collected.flatMap((e) =>
-          e.type === "provider_thread.updated"
-            ? [e.providerThread.pendingBackgroundTasks ?? []]
-            : [],
+          e.type === "harness_thread.updated" ? [e.harnessThread.pendingBackgroundTasks ?? []] : [],
         );
         assert.isTrue(rosters.some((tasks) => tasks.some((task) => task.taskId === "image_test")));
         assert.deepEqual(rosters.at(-1), []);
@@ -5028,7 +5019,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
             out("session.prompt", { sessionID: SESSION, id: PROMPT_ID, text: "<any>" }),
             promptAccepted,
             ...(() => {
-              const frames: Array<ProviderReplayEntry> = reconnected({}, "succeeded", {
+              const frames: Array<HarnessReplayEntry> = reconnected({}, "succeeded", {
                 content: [
                   {
                     type: "tool",
@@ -5152,8 +5143,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         assert.isTrue(
           collected.some(
             (e) =>
-              e.type === "provider_thread.updated" &&
-              e.providerThread.pendingBackgroundTasks?.some((task) => task.taskId === "image_gap"),
+              e.type === "harness_thread.updated" &&
+              e.harnessThread.pendingBackgroundTasks?.some((task) => task.taskId === "image_gap"),
           ),
         );
       }),
@@ -5225,8 +5216,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       const events = yield* runtime.events.pipe(
         Stream.takeUntil(
           (e) =>
-            e.type === "provider_thread.updated" &&
-            e.providerThread.nativeMetadata?.modelSelection?.options?.some(
+            e.type === "harness_thread.updated" &&
+            e.harnessThread.nativeMetadata?.modelSelection?.options?.some(
               (option) => option.value === "recovery-observed",
             ) === true,
         ),
@@ -5322,13 +5313,13 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           ),
         );
         const rootSnapshots = collected.flatMap((e) =>
-          e.type === "provider_thread.updated" && e.providerThread.id === thread.id ? [e] : [],
+          e.type === "harness_thread.updated" && e.harnessThread.id === thread.id ? [e] : [],
         );
         assert.isFalse(rootSnapshots.at(-1)?.pendingBackgroundWork);
-        assert.deepEqual(rootSnapshots.at(-1)?.providerThread.pendingBackgroundTasks, []);
+        assert.deepEqual(rootSnapshots.at(-1)?.harnessThread.pendingBackgroundTasks, []);
         assert.isTrue(
           rootSnapshots.some((e) =>
-            e.providerThread.pendingBackgroundTasks?.some((task) => task.taskId === "image_lost"),
+            e.harnessThread.pendingBackgroundTasks?.some((task) => task.taskId === "image_lost"),
           ),
         );
       }),
@@ -5353,7 +5344,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         assistantMessageID: "msg_assistant",
         id,
       });
-      const call = (id: string, todos: unknown): ReadonlyArray<ProviderReplayEntry> => [
+      const call = (id: string, todos: unknown): ReadonlyArray<HarnessReplayEntry> => [
         event("session.tool.input.started", { ...tool(id), name: "todowrite" }),
         event("session.tool.called", { ...tool(id), input: { todos }, executed: false }),
       ];
@@ -5504,7 +5495,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
 
   it.effect("shows each page a Code Mode script published, whatever the script returned", () =>
     Effect.gen(function* () {
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       yield* Effect.addFinalizer(() => mcpSessions.clear(threadId));
       const server = "xcode-thread_opencode2-adapter";
       const pages = [
@@ -5569,7 +5560,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
 
   it.effect("shows send_to_user messages a Code Mode script sends without returning them", () =>
     Effect.gen(function* () {
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       yield* Effect.addFinalizer(() => mcpSessions.clear(threadId));
       const server = "xcode-thread_opencode2-adapter";
       const messages = ["First mid-turn note", "Second mid-turn note"];
@@ -5672,7 +5663,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
 
   it.effect("shows send_to_user messages a subagent's Code Mode script sends", () =>
     Effect.gen(function* () {
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       yield* Effect.addFinalizer(() => mcpSessions.clear(threadId));
       // Subagent sessions call the root thread's server, which records under the root thread.
       const server = "xcode-thread_opencode2-adapter";
@@ -5751,7 +5742,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
 
   it.effect("keeps a script replayed after a reconnect from taking a later script's page", () =>
     Effect.gen(function* () {
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       yield* Effect.addFinalizer(() => mcpSessions.clear(threadId));
       const page = { html: "<p>orbits</p>", title: "Orbits", height: 480 };
       const references = [0, 1].map((index) => ({
@@ -5930,12 +5921,12 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
 
   it.effect("re-registers X Code MCP each turn and drops its instructions when adding fails", () =>
     Effect.gen(function* () {
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       yield* mcpSessions.set({
         environmentId: EnvironmentId.make("environment:opencode2-adapter"),
         threadId,
-        providerSessionId: "mcp:opencode2-adapter",
-        providerInstanceId: instanceId,
+        harnessSessionId: "mcp:opencode2-adapter",
+        harnessInstanceId: instanceId,
         endpoint: "http://127.0.0.1:3773/mcp",
         authorizationHeader: "Bearer thread-credential",
         browserToolsAvailable: false,
@@ -5996,12 +5987,12 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
   const userMcpName = (server: string) => `xcu-c26f2f1f-${server}`;
   const setUserTools = (servers: ReadonlyArray<string>, disabledSkills: ReadonlyArray<string>) =>
     Effect.gen(function* () {
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       yield* mcpSessions.set({
         environmentId: EnvironmentId.make("environment:opencode2-adapter"),
         threadId,
-        providerSessionId: "mcp:opencode2-adapter",
-        providerInstanceId: instanceId,
+        harnessSessionId: "mcp:opencode2-adapter",
+        harnessInstanceId: instanceId,
         endpoint: "http://127.0.0.1:3773/mcp",
         authorizationHeader: "Bearer thread-credential",
         browserToolsAvailable: false,
@@ -6052,7 +6043,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
 
   it.effect("keeps a thread's own MCP servers and skill switches in step with settings", () =>
     Effect.gen(function* () {
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       yield* Effect.addFinalizer(() => mcpSessions.clear(threadId));
       yield* setUserTools(["docs", "docs_wiki"], ["grill-me"]);
       const prompt = [
@@ -6102,7 +6093,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         { external: true },
       );
       const thread = yield* runtime.resumeThread({
-        providerThread: providerThread(yield* DateTime.now),
+        harnessThread: harnessThread(yield* DateTime.now),
         threadId,
         modelSelection: bigPickle,
         runtimePolicy: policy(),
@@ -6116,13 +6107,13 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         yield* Fiber.join(started);
         assert.equal((yield* Fiber.join(terminal))?.status, "completed");
       }
-      yield* runtime.unloadThread!({ providerThread: thread });
+      yield* runtime.unloadThread!({ harnessThread: thread });
     }),
   );
 
   it.effect("removes a thread's MCP server whose add the session closing cut short", () =>
     Effect.gen(function* () {
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       yield* Effect.addFinalizer(() => mcpSessions.clear(threadId));
       yield* setUserTools(["docs"], []);
       const adding = yield* Deferred.make<void>();
@@ -6155,12 +6146,12 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         "thread:delegated-task:command%3Amcp%3A48bef2bf-6d0e-4f7a-9c3b-2e5d8a1f7c40%3Adelegate-task%3Asubproject-b-round1",
       );
       const server = "xcode-aa73fa1e03099934";
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       yield* mcpSessions.set({
         environmentId: EnvironmentId.make("environment:opencode2-adapter"),
         threadId: child,
-        providerSessionId: "mcp:opencode2-adapter",
-        providerInstanceId: instanceId,
+        harnessSessionId: "mcp:opencode2-adapter",
+        harnessInstanceId: instanceId,
         endpoint: "http://127.0.0.1:3773/mcp",
         authorizationHeader: "Bearer thread-credential",
         browserToolsAvailable: false,
@@ -6199,7 +6190,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         reply("mcp.remove", null),
       ]);
       const thread = yield* runtime.resumeThread({
-        providerThread: { ...providerThread(yield* DateTime.now), appThreadId: child },
+        harnessThread: { ...harnessThread(yield* DateTime.now), appThreadId: child },
         threadId: child,
         modelSelection: bigPickle,
         runtimePolicy: policy(),
@@ -6211,7 +6202,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* TestClock.adjust("250 millis");
       yield* Fiber.join(started);
       assert.equal((yield* Fiber.join(terminal))?.status, "completed");
-      yield* runtime.unloadThread!({ providerThread: thread });
+      yield* runtime.unloadThread!({ harnessThread: thread });
     }),
   );
 
@@ -6309,9 +6300,9 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* runtime.steerTurn({
         threadId,
         runId: input.runId,
-        providerThread: thread,
-        providerTurnId: ids.derive.providerTurn({
-          driver: OPENCODE_PROVIDER,
+        harnessThread: thread,
+        harnessTurnId: ids.derive.harnessTurn({
+          driver: OPENCODE_HARNESS,
           nativeTurnId: `${SESSION}:attempt:attempt:opencode2-adapter`,
         }),
         message: {
@@ -6378,7 +6369,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         yield* fileSystem.writeFileString(path, "data");
         const resolving = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
-        const gate = makeProviderReplayGate(["execution-end", "interrupt-reply"]);
+        const gate = makeHarnessReplayGate(["execution-end", "interrupt-reply"]);
         const executionEnded = yield* Deferred.make<void>();
         const prompts: Array<unknown> = [];
         const { runtime, thread } = yield* resumed(
@@ -6465,8 +6456,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           .steerTurn({
             threadId,
             runId: RunId.make("run:opencode2-adapter"),
-            providerThread: thread,
-            providerTurnId: yield* providerTurnId,
+            harnessThread: thread,
+            harnessTurnId: yield* harnessTurnId,
             message: {
               ...turnInput(thread).message,
               messageId: MessageId.make("message:opencode2-adapter:steer"),
@@ -6487,8 +6478,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           ? undefined
           : yield* runtime
               .interruptTurn({
-                providerThread: thread,
-                providerTurnId: yield* providerTurnId,
+                harnessThread: thread,
+                harnessTurnId: yield* harnessTurnId,
               })
               .pipe(Effect.forkScoped);
         if (!cancel && heldEnd) {
@@ -6505,7 +6496,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           assert.isTrue(Exit.isFailure(result));
           if (Exit.isFailure(result)) {
             assert.deepInclude(Cause.squash(result.cause), {
-              _tag: "ProviderAdapterProtocolError",
+              _tag: "HarnessAdapterProtocolError",
             });
           }
         }
@@ -6527,7 +6518,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         reply("message.list", history),
       ]);
       const snapshot = yield* runtime.readThreadSnapshot({
-        providerThread: providerThread(yield* DateTime.now),
+        harnessThread: harnessThread(yield* DateTime.now),
       });
       assert.deepEqual(
         snapshot.messages.map((message) => [message.role, message.text]),
@@ -6536,10 +6527,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           ["assistant", "391 is not prime: it's the product 17 × 23."],
         ],
       );
-      assert.equal(
-        snapshot.providerThread.nativeConversationHeadRef?.nativeId,
-        history.data[0]!.id,
-      );
+      assert.equal(snapshot.harnessThread.nativeConversationHeadRef?.nativeId, history.data[0]!.id);
     }),
   );
 
@@ -6559,7 +6547,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         reply("model.list", "<hang>"),
       ]);
       const thread = yield* runtime.resumeThread({
-        providerThread: providerThread(yield* DateTime.now),
+        harnessThread: harnessThread(yield* DateTime.now),
         threadId,
         modelSelection: bigPickle,
         runtimePolicy: policy(),
@@ -6591,7 +6579,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       const turn = yield* runtime.events.pipe(
         Stream.filter(
           (event) =>
-            event.type === "provider_turn.updated" && event.providerTurn.completedAt !== null,
+            event.type === "harness_turn.updated" && event.harnessTurn.completedAt !== null,
         ),
         Stream.runHead,
         Effect.forkScoped,
@@ -6599,7 +6587,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* runtime.startTurn(turnInput(thread));
       const settled = Option.getOrUndefined(yield* Fiber.join(turn));
       const usage =
-        settled?.type === "provider_turn.updated" ? settled.providerTurn.turnTokenUsage : undefined;
+        settled?.type === "harness_turn.updated" ? settled.harnessTurn.turnTokenUsage : undefined;
       assert.deepInclude(usage, { usageStatus: "complete", inputTokens: 20, outputTokens: 2 });
       assert.notProperty(usage, "models");
     }),
@@ -6622,7 +6610,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       const turn = yield* runtime.events.pipe(
         Stream.filter(
           (event) =>
-            event.type === "provider_turn.updated" && event.providerTurn.completedAt !== null,
+            event.type === "harness_turn.updated" && event.harnessTurn.completedAt !== null,
         ),
         Stream.runHead,
         Effect.forkScoped,
@@ -6630,7 +6618,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* runtime.startTurn(turnInput(thread));
       const settled = Option.getOrUndefined(yield* Fiber.join(turn));
       assert.deepInclude(
-        settled?.type === "provider_turn.updated" ? settled.providerTurn.turnTokenUsage : undefined,
+        settled?.type === "harness_turn.updated" ? settled.harnessTurn.turnTokenUsage : undefined,
         {
           inputTokens: 1200 + 300 + 2500,
           cachedInputTokens: 300,
@@ -6664,13 +6652,13 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     message: rateLimited.message,
     code: rateLimited.type,
     retryable: true,
-  } satisfies OrchestrationV2ProviderFailure;
+  } satisfies OrchestrationV2HarnessFailure;
   const firstRetry = { attempt: 1, maxAttempts: null, retryDelayMs: 2_000 };
-  const errorRows = (collected: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
+  const errorRows = (collected: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>) =>
     collected.flatMap((event) =>
       event.type === "turn_item.updated" && event.turnItem.type === "error" ? [event.turnItem] : [],
     );
-  const runRetryTurn = (entries: ReadonlyArray<ProviderReplayEntry>, gate?: ProviderReplayGate) =>
+  const runRetryTurn = (entries: ReadonlyArray<HarnessReplayEntry>, gate?: HarnessReplayGate) =>
     Effect.gen(function* () {
       const { runtime, thread } = yield* resumed(
         [
@@ -6751,7 +6739,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     { name: "settles retry recovered during drop", pending: false, streamed: false },
   ])("$name", ({ pending, streamed }) =>
     Effect.gen(function* () {
-      const gate = makeProviderReplayGate(["finish"]);
+      const gate = makeHarnessReplayGate(["finish"]);
       const { runtime, thread } = yield* resumed(
         [
           out("session.prompt", { sessionID: SESSION, id: PROMPT_ID, text: "<any>" }),
@@ -6824,7 +6812,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         model: { providerID: "opencode", id: "big-pickle", variant: "default" },
         started: 1,
       };
-      const gate = makeProviderReplayGate(["second retry"]);
+      const gate = makeHarnessReplayGate(["second retry"]);
       // OpenCode starts the step of each attempt that fails, so a step start is no recovery.
       const seen = yield* runRetryTurn(
         [
@@ -6943,7 +6931,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       const settled = yield* runtime.events.pipe(
         Stream.filter(
           (event) =>
-            event.type === "provider_turn.updated" && event.providerTurn.completedAt !== null,
+            event.type === "harness_turn.updated" && event.harnessTurn.completedAt !== null,
         ),
         Stream.runHead,
         Effect.forkScoped,
@@ -6951,7 +6939,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* runtime.startTurn({ ...turnInput(thread), runtimePolicy: customPolicy });
       const turn = Option.getOrUndefined(yield* Fiber.join(settled));
       assert.equal(
-        turn?.type === "provider_turn.updated" ? turn.providerTurn.tokenUsage?.maxTokens : null,
+        turn?.type === "harness_turn.updated" ? turn.harnessTurn.tokenUsage?.maxTokens : null,
         48000,
       );
     }),
@@ -6980,11 +6968,11 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       ]);
       const now = yield* DateTime.now;
       const turns = ["msg_kept", "msg_dropped"].map((nativeId, index) => ({
-        id: ProviderTurnId.make(`provider-turn:rollback-history:${index}`),
-        providerThreadId: thread.id,
+        id: HarnessTurnId.make(`harness-turn:rollback-history:${index}`),
+        harnessThreadId: thread.id,
         nodeId: NodeId.make(`node:rollback-history:${index}`),
         runAttemptId: RunAttemptId.make(`attempt:rollback-history:${index}`),
-        nativeTurnRef: { driver: OPENCODE_PROVIDER, nativeId, strength: "weak" as const },
+        nativeTurnRef: { driver: OPENCODE_HARNESS, nativeId, strength: "weak" as const },
         ordinal: index + 1,
         status: "completed" as const,
         startedAt: now,
@@ -6992,17 +6980,17 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       }));
       const failure = yield* runtime
         .rollbackThread({
-          providerThread: thread,
+          harnessThread: thread,
           target: {
-            type: "provider_turn",
+            type: "harness_turn",
             checkpointId: CheckpointId.make("checkpoint:rollback-history"),
             appRunOrdinal: 1,
-            providerTurn: turns[0]!,
+            harnessTurn: turns[0]!,
           },
-          providerThreadTurns: turns,
+          harnessThreadTurns: turns,
         })
         .pipe(Effect.flip);
-      assert.equal(failure._tag, "ProviderAdapterRollbackThreadError");
+      assert.equal(failure._tag, "HarnessAdapterRollbackThreadError");
       assert.include(Cause.pretty(Cause.fail(failure)), '["recent"]');
     }),
   );
@@ -7043,12 +7031,12 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       ]);
       const now = yield* DateTime.now;
       const turn = (attempt: string, ordinal: number) => ({
-        id: ProviderTurnId.make(`provider-turn:${attempt}`),
-        providerThreadId: thread.id,
+        id: HarnessTurnId.make(`harness-turn:${attempt}`),
+        harnessThreadId: thread.id,
         nodeId: NodeId.make(`node:${attempt}`),
         runAttemptId: RunAttemptId.make(`run-attempt:${attempt}:1`),
         nativeTurnRef: {
-          driver: OPENCODE_PROVIDER,
+          driver: OPENCODE_HARNESS,
           nativeId: `msg_xcode_turn_run-attempt:${attempt}:1`,
           strength: "weak" as const,
         },
@@ -7059,14 +7047,14 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       });
       const rollback = yield* runtime
         .rollbackThread({
-          providerThread: thread,
+          harnessThread: thread,
           target: {
-            type: "provider_turn",
+            type: "harness_turn",
             checkpointId: CheckpointId.make("checkpoint:kept"),
             appRunOrdinal: 1,
-            providerTurn: turn("kept", 1),
+            harnessTurn: turn("kept", 1),
           },
-          providerThreadTurns: [turn("kept", 1), turn("dropped", 2)],
+          harnessThreadTurns: [turn("kept", 1), turn("dropped", 2)],
         })
         .pipe(Effect.exit);
       assert.isTrue(Exit.isFailure(rollback));
@@ -7079,7 +7067,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     Effect.gen(function* () {
       const kept = "msg_xcode_turn_run-attempt:kept:1";
       const dropped = "msg_xcode_turn_run-attempt:dropped:1";
-      const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
+      const offers: Array<HarnessContinuationRequests.HarnessContinuationRequest> = [];
       const { runtime, thread } = yield* resumed([
         out("message.list", "<any>"),
         reply("message.list", {
@@ -7103,19 +7091,19 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         event("session.execution.started", { sessionID: SESSION }),
         event("session.execution.succeeded", { sessionID: SESSION }),
       ]).pipe(
-        Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: (request) => Effect.sync(() => void offers.push(request)),
           take: Effect.never,
         }),
       );
       const now = yield* DateTime.now;
       const turn = (attempt: string, ordinal: number) => ({
-        id: ProviderTurnId.make(`provider-turn:${attempt}`),
-        providerThreadId: thread.id,
+        id: HarnessTurnId.make(`harness-turn:${attempt}`),
+        harnessThreadId: thread.id,
         nodeId: NodeId.make(`node:${attempt}`),
         runAttemptId: RunAttemptId.make(`run-attempt:${attempt}:1`),
         nativeTurnRef: {
-          driver: OPENCODE_PROVIDER,
+          driver: OPENCODE_HARNESS,
           nativeId: `msg_xcode_turn_run-attempt:${attempt}:1`,
           strength: "weak" as const,
         },
@@ -7126,14 +7114,14 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       });
       const rollback = yield* runtime
         .rollbackThread({
-          providerThread: thread,
+          harnessThread: thread,
           target: {
-            type: "provider_turn",
+            type: "harness_turn",
             checkpointId: CheckpointId.make("checkpoint:kept"),
             appRunOrdinal: 1,
-            providerTurn: turn("kept", 1),
+            harnessTurn: turn("kept", 1),
           },
-          providerThreadTurns: [turn("kept", 1), turn("dropped", 2)],
+          harnessThreadTurns: [turn("kept", 1), turn("dropped", 2)],
         })
         .pipe(Effect.exit);
       assert.isTrue(Exit.isFailure(rollback));
@@ -7146,7 +7134,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     Effect.gen(function* () {
       // Separate databases can repeat prompt ids on one server; OpenCode rejects cross-session duplicates with 409.
       const OTHER = "ses_f148ca2deffeOtherSession000";
-      const steerInto = (session: string, recorded: string): ReadonlyArray<ProviderReplayEntry> => [
+      const steerInto = (session: string, recorded: string): ReadonlyArray<HarnessReplayEntry> => [
         out("session.prompt", {
           sessionID: session,
           id: recorded,
@@ -7164,10 +7152,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         event("session.inbox.delivered", { sessionID: session, inboxID: recorded }),
         event("session.execution.succeeded", { sessionID: session }),
       ];
-      const promptInto = (
-        session: string,
-        recorded: string,
-      ): ReadonlyArray<ProviderReplayEntry> => [
+      const promptInto = (session: string, recorded: string): ReadonlyArray<HarnessReplayEntry> => [
         out("session.prompt", { sessionID: session, id: recorded, text: "<any>" }),
         replyData("session.prompt", {
           id: recorded,
@@ -7195,36 +7180,36 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       ]);
       const other = {
         ...thread,
-        id: ProviderThreadId.make("provider-thread:opencode2-adapter:other"),
+        id: HarnessThreadId.make("harness-thread:opencode2-adapter:other"),
         nativeThreadRef: {
-          driver: OPENCODE_PROVIDER,
+          driver: OPENCODE_HARNESS,
           nativeId: OTHER,
           strength: "strong" as const,
         },
       };
       yield* runtime.resumeThread({
-        providerThread: other,
+        harnessThread: other,
         threadId,
         modelSelection: bigPickle,
         runtimePolicy: policy(),
       });
       const ids = yield* IdAllocator.IdAllocatorV2;
       const ended = yield* terminals(runtime, 2);
-      for (const [session, providerThread] of [
+      for (const [session, harnessThread] of [
         [SESSION, thread],
         [OTHER, other],
       ] as const) {
-        yield* runtime.startTurn(turnInput(providerThread));
+        yield* runtime.startTurn(turnInput(harnessThread));
         yield* runtime.steerTurn({
           threadId,
           runId: RunId.make("run:opencode2-adapter"),
-          providerThread,
-          providerTurnId: ids.derive.providerTurn({
-            driver: OPENCODE_PROVIDER,
+          harnessThread,
+          harnessTurnId: ids.derive.harnessTurn({
+            driver: OPENCODE_HARNESS,
             nativeTurnId: `${session}:attempt:attempt:opencode2-adapter`,
           }),
           message: {
-            ...turnInput(providerThread).message,
+            ...turnInput(harnessThread).message,
             messageId: MessageId.make("message:opencode2-adapter:steer"),
             text: "Also say STEERED.",
           },
@@ -7239,10 +7224,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
   it.effect("reports the shared session's status only when it changes", () =>
     Effect.gen(function* () {
       const OTHER = "ses_f148ca2deffeOtherSession000";
-      const promptInto = (
-        session: string,
-        recorded: string,
-      ): ReadonlyArray<ProviderReplayEntry> => [
+      const promptInto = (session: string, recorded: string): ReadonlyArray<HarnessReplayEntry> => [
         out("session.prompt", { sessionID: session, id: recorded, text: "<any>" }),
         replyData("session.prompt", {
           id: recorded,
@@ -7269,15 +7251,15 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       ]);
       const other = {
         ...thread,
-        id: ProviderThreadId.make("provider-thread:opencode2-adapter:other"),
+        id: HarnessThreadId.make("harness-thread:opencode2-adapter:other"),
         nativeThreadRef: {
-          driver: OPENCODE_PROVIDER,
+          driver: OPENCODE_HARNESS,
           nativeId: OTHER,
           strength: "strong" as const,
         },
       };
       yield* runtime.resumeThread({
-        providerThread: other,
+        harnessThread: other,
         threadId,
         modelSelection: bigPickle,
         runtimePolicy: policy(),
@@ -7292,7 +7274,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* runtime.startTurn(turnInput(other));
       assert.deepEqual(
         [...(yield* Fiber.join(collected))].flatMap((event) =>
-          event.type === "provider_session.updated" ? [event.providerSession.status] : [],
+          event.type === "harness_session.updated" ? [event.harnessSession.status] : [],
         ),
         ["running", "ready"],
       );
@@ -7329,12 +7311,12 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* stopFirstTurn(runtime, thread);
       const now = yield* DateTime.now;
       const first = {
-        id: yield* providerTurnId,
-        providerThreadId: thread.id,
+        id: yield* harnessTurnId,
+        harnessThreadId: thread.id,
         nodeId: NodeId.make("node:opencode2-adapter"),
         runAttemptId: RunAttemptId.make("attempt:opencode2-adapter"),
         nativeTurnRef: {
-          driver: OPENCODE_PROVIDER,
+          driver: OPENCODE_HARNESS,
           nativeId: prompt,
           strength: "weak" as const,
         },
@@ -7345,22 +7327,19 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       };
       const rollback = yield* runtime
         .rollbackThread({
-          providerThread: thread,
+          harnessThread: thread,
           target: {
             type: "thread_start",
             checkpointId: CheckpointId.make("checkpoint:start"),
             appRunOrdinal: 0,
           },
-          providerThreadTurns: [first],
+          harnessThreadTurns: [first],
         })
         .pipe(Effect.exit);
       if (running) {
         assert.isTrue(Exit.isFailure(rollback));
         const error = Exit.isFailure(rollback) ? Cause.squash(rollback.cause) : undefined;
-        assert.equal(
-          (error as { _tag?: string } | undefined)?._tag,
-          "ProviderAdapterProtocolError",
-        );
+        assert.equal((error as { _tag?: string } | undefined)?._tag, "HarnessAdapterProtocolError");
       } else {
         assert.isTrue(Exit.isSuccess(rollback));
       }
@@ -7430,8 +7409,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* runtime.steerTurn({
         threadId,
         runId: RunId.make("run:opencode2-adapter"),
-        providerThread: thread,
-        providerTurnId: yield* providerTurnId,
+        harnessThread: thread,
+        harnessTurnId: yield* harnessTurnId,
         message: {
           ...turnInput(thread).message,
           messageId: MessageId.make("message:opencode2-adapter:steer"),
@@ -7439,8 +7418,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         },
       });
       yield* runtime.interruptTurn({
-        providerThread: thread,
-        providerTurnId: yield* providerTurnId,
+        harnessThread: thread,
+        harnessTurnId: yield* harnessTurnId,
       });
       yield* Deferred.await(ended);
       yield* runtime.startTurn(secondTurn(thread));
@@ -7449,7 +7428,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         ...secondTurn(thread),
         runId: RunId.make("run:opencode2-adapter:3"),
         runOrdinal: 3,
-        providerTurnOrdinal: 3,
+        harnessTurnOrdinal: 3,
         attemptId: RunAttemptId.make("attempt:opencode2-adapter:3"),
       });
       yield* Deferred.await(thirdEnded);
@@ -7487,14 +7466,14 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           cursor: {},
         }),
       ]);
-      const turns: Array<OrchestrationV2ProviderTurn> = [];
+      const turns: Array<OrchestrationV2HarnessTurn> = [];
       const firstEnded = yield* Deferred.make<void>();
       const bothEnded = yield* Deferred.make<void>();
       yield* runtime.events.pipe(
         Stream.tap((event) =>
           Effect.gen(function* () {
-            if (event.type === "provider_turn.updated" && event.providerTurn.status !== "running") {
-              turns.push(event.providerTurn);
+            if (event.type === "harness_turn.updated" && event.harnessTurn.status !== "running") {
+              turns.push(event.harnessTurn);
               if (turns.length === 1) yield* Deferred.succeed(firstEnded, undefined);
               if (turns.length === 2) yield* Deferred.succeed(bothEnded, undefined);
             }
@@ -7509,14 +7488,14 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* Deferred.await(bothEnded);
       const [first, second] = turns;
       yield* runtime.rollbackThread({
-        providerThread: thread,
+        harnessThread: thread,
         target: {
-          type: "provider_turn",
+          type: "harness_turn",
           checkpointId: CheckpointId.make("checkpoint:first"),
           appRunOrdinal: 1,
-          providerTurn: first!,
+          harnessTurn: first!,
         },
-        providerThreadTurns: [first!, second!],
+        harnessThreadTurns: [first!, second!],
       });
     }),
   );
@@ -7543,11 +7522,11 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       ]);
       const now = yield* DateTime.now;
       const earlier = {
-        id: ProviderTurnId.make("provider-turn:earlier"),
-        providerThreadId: thread.id,
+        id: HarnessTurnId.make("harness-turn:earlier"),
+        harnessThreadId: thread.id,
         nodeId: NodeId.make("node:earlier"),
         runAttemptId: RunAttemptId.make("attempt:earlier"),
-        nativeTurnRef: { driver: OPENCODE_PROVIDER, nativeId: prompted, strength: "weak" as const },
+        nativeTurnRef: { driver: OPENCODE_HARNESS, nativeId: prompted, strength: "weak" as const },
         ordinal: 1,
         status: "completed" as const,
         startedAt: now,
@@ -7556,17 +7535,17 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       const terminal = yield* terminalOf(runtime).pipe(Effect.forkScoped);
       const rollback = yield* runtime
         .rollbackThread({
-          providerThread: thread,
+          harnessThread: thread,
           target: {
             type: "thread_start",
             checkpointId: CheckpointId.make("checkpoint:start"),
             appRunOrdinal: 0,
           },
-          providerThreadTurns: [earlier],
+          harnessThreadTurns: [earlier],
         })
         .pipe(Effect.forkScoped);
       yield* Effect.yieldNow;
-      yield* runtime.startTurn({ ...turnInput(thread), providerTurnOrdinal: 1 });
+      yield* runtime.startTurn({ ...turnInput(thread), harnessTurnOrdinal: 1 });
       yield* Fiber.join(rollback);
       assert.equal((yield* Fiber.join(terminal))?.status, "completed");
     }),
@@ -7611,14 +7590,14 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
               }),
             ]),
       ]);
-      const thread = providerThread(yield* DateTime.now);
+      const thread = harnessThread(yield* DateTime.now);
       const now = yield* DateTime.now;
       const recorded = (key: string, ordinal: number, nativeId: string) => ({
-        id: ProviderTurnId.make(`provider-turn:${key}`),
-        providerThreadId: thread.id,
+        id: HarnessTurnId.make(`harness-turn:${key}`),
+        harnessThreadId: thread.id,
         nodeId: NodeId.make(`node:${key}`),
         runAttemptId: RunAttemptId.make(`attempt:${key}`),
-        nativeTurnRef: { driver: OPENCODE_PROVIDER, nativeId, strength: "weak" as const },
+        nativeTurnRef: { driver: OPENCODE_HARNESS, nativeId, strength: "weak" as const },
         ordinal,
         status: "completed" as const,
         startedAt: now,
@@ -7627,22 +7606,19 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       const kept = recorded("first", 1, first);
       const rollback = yield* runtime
         .rollbackThread({
-          providerThread: thread,
+          harnessThread: thread,
           target: {
-            type: "provider_turn",
+            type: "harness_turn",
             checkpointId: CheckpointId.make("checkpoint:first"),
             appRunOrdinal: 1,
-            providerTurn: kept,
+            harnessTurn: kept,
           },
-          providerThreadTurns: [kept, recorded("second", 2, second)],
+          harnessThreadTurns: [kept, recorded("second", 2, second)],
         })
         .pipe(Effect.exit);
       if (running) {
         const error = Exit.isFailure(rollback) ? Cause.squash(rollback.cause) : undefined;
-        assert.equal(
-          (error as { _tag?: string } | undefined)?._tag,
-          "ProviderAdapterProtocolError",
-        );
+        assert.equal((error as { _tag?: string } | undefined)?._tag, "HarnessAdapterProtocolError");
       } else {
         assert.isTrue(Exit.isSuccess(rollback));
       }
@@ -7655,7 +7631,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       const { runtime, thread } = yield* resumed([
         event("session.execution.started", { sessionID: SESSION }),
       ]).pipe(
-        Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: () => Deferred.succeed(offered, undefined).pipe(Effect.asVoid),
           take: Effect.never,
         }),
@@ -7663,11 +7639,11 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* Deferred.await(offered);
       const refused = yield* runtime
         .forkThread({
-          sourceProviderThread: thread,
+          sourceHarnessThread: thread,
           targetThreadId: ThreadId.make("thread:opencode2-adapter:fork"),
         })
         .pipe(Effect.flip);
-      assert.equal(refused._tag, "ProviderAdapterProtocolError");
+      assert.equal(refused._tag, "HarnessAdapterProtocolError");
     }),
   );
 
@@ -7701,11 +7677,11 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       const ended = yield* terminals(runtime, 2);
       yield* runtime.startTurn(turnInput(thread));
       yield* runtime.interruptTurn({
-        providerThread: thread,
-        providerTurnId: yield* providerTurnId,
+        harnessThread: thread,
+        harnessTurnId: yield* harnessTurnId,
       });
       const forked = yield* runtime.forkThread({
-        sourceProviderThread: thread,
+        sourceHarnessThread: thread,
         targetThreadId: ThreadId.make("thread:opencode2-adapter:fork"),
       });
       assert.equal(forked.nativeThreadRef?.nativeId, FORK);
@@ -7730,16 +7706,16 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       ]);
       yield* runtime.startTurn(turnInput(thread));
       yield* runtime.interruptTurn({
-        providerThread: thread,
-        providerTurnId: yield* providerTurnId,
+        harnessThread: thread,
+        harnessTurnId: yield* harnessTurnId,
       });
       const refused = yield* runtime
         .forkThread({
-          sourceProviderThread: thread,
+          sourceHarnessThread: thread,
           targetThreadId: ThreadId.make("thread:opencode2-adapter:fork"),
         })
         .pipe(Effect.flip);
-      assert.equal(refused._tag, "ProviderAdapterProtocolError");
+      assert.equal(refused._tag, "HarnessAdapterProtocolError");
     }),
   );
 
@@ -7765,7 +7741,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         reply("session.move", null),
       ]);
       const forked = yield* runtime.forkThread({
-        sourceProviderThread: thread,
+        sourceHarnessThread: thread,
         targetThreadId: ThreadId.make("thread:opencode2-adapter:fork"),
         runtimePolicy: { ...policy(), cwd: target },
       });
@@ -7773,9 +7749,9 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     }),
   );
 
-  const continued = (after: ReadonlyArray<ProviderReplayEntry>, external?: string) =>
+  const continued = (after: ReadonlyArray<HarnessReplayEntry>, external?: string) =>
     Effect.gen(function* () {
-      const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
+      const offers: Array<HarnessContinuationRequests.HarnessContinuationRequest> = [];
       const offered = yield* Deferred.make<void>();
       const { runtime, thread } = yield* resumed([
         ...backgroundLaunch(CHILD),
@@ -7822,7 +7798,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         event("session.execution.succeeded", { sessionID: SESSION }),
         ...after,
       ]).pipe(
-        Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: (request) =>
             Effect.sync(() => void offers.push(request)).pipe(
               Effect.andThen(Deferred.succeed(offered, undefined)),
@@ -7831,13 +7807,13 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           take: Effect.never,
         }),
       );
-      const turns: Array<OrchestrationV2ProviderTurn> = [];
+      const turns: Array<OrchestrationV2HarnessTurn> = [];
       const bothEnded = yield* Deferred.make<void>();
       yield* runtime.events.pipe(
         Stream.tap((event) =>
           Effect.gen(function* () {
-            if (event.type === "provider_turn.updated" && event.providerTurn.status !== "running") {
-              turns.push(event.providerTurn);
+            if (event.type === "harness_turn.updated" && event.harnessTurn.status !== "running") {
+              turns.push(event.harnessTurn);
               if (turns.length === 2) yield* Deferred.succeed(bothEnded, undefined);
             }
           }),
@@ -7888,10 +7864,10 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         reply("session.update", null),
       ]);
       const forked = yield* runtime.forkThread({
-        sourceProviderThread: thread,
+        sourceHarnessThread: thread,
         targetThreadId: ThreadId.make("thread:opencode2-adapter:fork"),
-        providerTurnId: first.id,
-        sourceProviderTurns: [first, second],
+        harnessTurnId: first.id,
+        sourceHarnessTurns: [first, second],
       });
       assert.equal(forked.nativeThreadRef?.nativeId, FORK);
     }),
@@ -7934,14 +7910,14 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           "msg_external",
         );
         yield* runtime.rollbackThread({
-          providerThread: thread,
+          harnessThread: thread,
           target: {
-            type: "provider_turn",
+            type: "harness_turn",
             checkpointId: CheckpointId.make("checkpoint:first"),
             appRunOrdinal: 1,
-            providerTurn: first,
+            harnessTurn: first,
           },
-          providerThreadTurns: [first, second],
+          harnessThreadTurns: [first, second],
         });
       }),
   );
@@ -7953,8 +7929,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       const NESTED = "ses_f1485c529ffeNNNNNNNNNNNNNN";
       const toolB = { sessionID: SESSION, assistantMessageID: "msg_assistant", id: "call-b" };
       const spawn = { sessionID: SESSION, assistantMessageID: "msg_reply", id: "call-spawn" };
-      const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
-      const gate = makeProviderReplayGate(["settled"]);
+      const offers: Array<HarnessContinuationRequests.HarnessContinuationRequest> = [];
+      const gate = makeHarnessReplayGate(["settled"]);
       const { runtime, thread } = yield* resumed(
         [
           ...backgroundLaunch(CHILD),
@@ -8078,12 +8054,12 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         ],
         { replayGate: gate },
       ).pipe(
-        Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: (request) => Effect.sync(() => void offers.push(request)),
           take: Effect.never,
         }),
       );
-      const collected: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const collected: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
       const replyEnded = yield* Deferred.make<void>();
       const bothEnded = yield* Deferred.make<void>();
       yield* runtime.events.pipe(
@@ -8106,16 +8082,16 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* Deferred.await(replyEnded);
       assert.lengthOf(offers, 1);
       yield* runtime.interruptTurn({
-        providerThread: thread,
-        providerTurnId: yield* providerTurnId,
+        harnessThread: thread,
+        harnessTurnId: yield* harnessTurnId,
         requestRuntimeRestart: true,
       });
       yield* runtime.startTurn({ ...secondTurn(thread), appThread: withLineage(thread).appThread });
       yield* Deferred.await(bothEnded);
       for (let stops = 0; stops < 2; stops++) {
         yield* runtime.interruptTurn({
-          providerThread: thread,
-          providerTurnId: yield* providerTurnId,
+          harnessThread: thread,
+          harnessTurnId: yield* harnessTurnId,
           requestRuntimeRestart: true,
         });
       }
@@ -8159,7 +8135,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
             delivery: "steer",
           },
         });
-      const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
+      const offers: Array<HarnessContinuationRequests.HarnessContinuationRequest> = [];
       const bothOffered = yield* Deferred.make<void>();
       const { runtime, thread } = yield* resumed([
         ...backgroundLaunch(CHILD),
@@ -8201,7 +8177,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         out("session.interrupt", { sessionID: SPAWNED }),
         reply("session.interrupt", "<hang>"),
       ]).pipe(
-        Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: (request) =>
             Effect.suspend(() =>
               offers.push(request) === 2
@@ -8247,7 +8223,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         });
       const reply = (assistantMessageID: string, text: string) =>
         event("session.text.ended", { sessionID: SESSION, assistantMessageID, ordinal: 0, text });
-      const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
+      const offers: Array<HarnessContinuationRequests.HarnessContinuationRequest> = [];
       const bothOffered = yield* Deferred.make<void>();
       const { runtime, thread } = yield* resumed([
         ...backgroundLaunch(CHILD),
@@ -8277,7 +8253,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         reply("msg_reply_b", "REPLY_B"),
         event("session.execution.succeeded", { sessionID: SESSION }),
       ]).pipe(
-        Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: (request) =>
             Effect.suspend(() =>
               offers.push(request) === 2
@@ -8287,7 +8263,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           take: Effect.never,
         }),
       );
-      const collected: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const collected: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
       const ended = yield* Deferred.make<void>();
       yield* runtime.events.pipe(
         Stream.tap((event) =>
@@ -8305,15 +8281,15 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* Deferred.await(bothOffered);
       yield* runtime.startTurn(continuationTurn(thread, offers[1]!, "wake-b"));
       yield* Deferred.await(ended);
-      const continuationId = (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
-        driver: OPENCODE_PROVIDER,
+      const continuationId = (yield* IdAllocator.IdAllocatorV2).derive.harnessTurn({
+        driver: OPENCODE_HARNESS,
         nativeTurnId: `${SESSION}:attempt:attempt:opencode2-adapter:wake-b`,
       });
       assert.deepEqual(
         collected.flatMap((event) =>
           event.type === "turn_item.updated" &&
           event.turnItem.type === "assistant_message" &&
-          event.turnItem.providerTurnId === continuationId
+          event.turnItem.harnessTurnId === continuationId
             ? [event.turnItem.text]
             : [],
         ),
@@ -8328,7 +8304,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     () =>
       Effect.gen(function* () {
         const kept = `msg_xcode_turn_${SESSION}:attempt:opencode2-adapter`;
-        const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
+        const offers: Array<HarnessContinuationRequests.HarnessContinuationRequest> = [];
         const reportOffered = yield* Deferred.make<void>();
         const { runtime, thread } = yield* resumed([
           event("session.inbox.enqueued", {
@@ -8395,7 +8371,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
             cursor: {},
           }),
         ]).pipe(
-          Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+          Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
             offer: (request) =>
               Effect.sync(() => void offers.push(request)).pipe(
                 Effect.andThen(() =>
@@ -8406,23 +8382,20 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
             take: Effect.never,
           }),
         );
-        const turns: Array<OrchestrationV2ProviderTurn> = [];
+        const turns: Array<OrchestrationV2HarnessTurn> = [];
         const buffered = yield* Deferred.make<void>();
         const bothEnded = yield* Deferred.make<void>();
         yield* runtime.events.pipe(
           Stream.tap((event) =>
             Effect.gen(function* () {
               if (
-                event.type === "provider_thread.updated" &&
-                event.providerThread.nativeMetadata?.modelSelection?.model === "opencode/buffered"
+                event.type === "harness_thread.updated" &&
+                event.harnessThread.nativeMetadata?.modelSelection?.model === "opencode/buffered"
               ) {
                 yield* Deferred.succeed(buffered, undefined);
               }
-              if (
-                event.type === "provider_turn.updated" &&
-                event.providerTurn.status !== "running"
-              ) {
-                turns.push(event.providerTurn);
+              if (event.type === "harness_turn.updated" && event.harnessTurn.status !== "running") {
+                turns.push(event.harnessTurn);
                 if (turns.length === 2) yield* Deferred.succeed(bothEnded, undefined);
               }
             }),
@@ -8432,8 +8405,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         );
         yield* Deferred.await(buffered);
         yield* runtime.interruptTurn({
-          providerThread: thread,
-          providerTurnId: yield* providerTurnId,
+          harnessThread: thread,
+          harnessTurnId: yield* harnessTurnId,
           requestRuntimeRestart: true,
         });
         yield* runtime.startTurn(withLineage(thread));
@@ -8442,14 +8415,14 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         yield* Deferred.await(bothEnded);
         const [first, continuation] = turns;
         yield* runtime.rollbackThread({
-          providerThread: thread,
+          harnessThread: thread,
           target: {
-            type: "provider_turn",
+            type: "harness_turn",
             checkpointId: CheckpointId.make("checkpoint:first"),
             appRunOrdinal: 1,
-            providerTurn: first!,
+            harnessTurn: first!,
           },
-          providerThreadTurns: [first!, continuation!],
+          harnessThreadTurns: [first!, continuation!],
         });
       }),
   );
@@ -8460,7 +8433,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       Effect.gen(function* () {
         const kept = `msg_xcode_turn_${SESSION}:attempt:opencode2-adapter`;
         const offered =
-          yield* Deferred.make<ProviderContinuationRequests.ProviderContinuationRequest>();
+          yield* Deferred.make<HarnessContinuationRequests.HarnessContinuationRequest>();
         const { runtime, thread } = yield* resumed([
           event("session.inbox.enqueued", {
             inboxID: "msg_stale",
@@ -8525,28 +8498,25 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
             cursor: {},
           }),
         ]).pipe(
-          Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+          Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
             offer: (request) => Deferred.succeed(offered, request).pipe(Effect.asVoid),
             take: Effect.never,
           }),
         );
-        const turns: Array<OrchestrationV2ProviderTurn> = [];
+        const turns: Array<OrchestrationV2HarnessTurn> = [];
         const reconnected = yield* Deferred.make<void>();
         const bothEnded = yield* Deferred.make<void>();
         yield* runtime.events.pipe(
           Stream.tap((event) =>
             Effect.gen(function* () {
               if (
-                event.type === "provider_thread.updated" &&
-                event.providerThread.nativeMetadata?.modelSelection?.model === "opencode/buffered"
+                event.type === "harness_thread.updated" &&
+                event.harnessThread.nativeMetadata?.modelSelection?.model === "opencode/buffered"
               ) {
                 yield* Deferred.succeed(reconnected, undefined);
               }
-              if (
-                event.type === "provider_turn.updated" &&
-                event.providerTurn.status !== "running"
-              ) {
-                turns.push(event.providerTurn);
+              if (event.type === "harness_turn.updated" && event.harnessTurn.status !== "running") {
+                turns.push(event.harnessTurn);
                 if (turns.length === 2) yield* Deferred.succeed(bothEnded, undefined);
               }
             }),
@@ -8560,21 +8530,21 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         yield* Deferred.await(bothEnded);
         const [first, continuation] = turns;
         yield* runtime.rollbackThread({
-          providerThread: thread,
+          harnessThread: thread,
           target: {
-            type: "provider_turn",
+            type: "harness_turn",
             checkpointId: CheckpointId.make("checkpoint:first"),
             appRunOrdinal: 1,
-            providerTurn: first!,
+            harnessTurn: first!,
           },
-          providerThreadTurns: [first!, continuation!],
+          harnessThreadTurns: [first!, continuation!],
         });
       }),
   );
 
   it.effect("shows a second prompt another client sent while its continuation was pending", () =>
     Effect.gen(function* () {
-      const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
+      const offers: Array<HarnessContinuationRequests.HarnessContinuationRequest> = [];
       const prompt = (inboxID: string, text: string) =>
         event("session.inbox.enqueued", {
           inboxID,
@@ -8604,12 +8574,12 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           model: { id: "buffered", providerID: "opencode" },
         }),
       ]).pipe(
-        Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: (request) => Effect.sync(() => void offers.push(request)),
           take: Effect.never,
         }),
       );
-      const collected: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const collected: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
       const buffered = yield* Deferred.make<void>();
       const ended = yield* Deferred.make<void>();
       yield* runtime.events.pipe(
@@ -8617,8 +8587,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           Effect.gen(function* () {
             collected.push(event);
             if (
-              event.type === "provider_thread.updated" &&
-              event.providerThread.nativeMetadata?.modelSelection?.model === "opencode/buffered"
+              event.type === "harness_thread.updated" &&
+              event.harnessThread.nativeMetadata?.modelSelection?.model === "opencode/buffered"
             ) {
               yield* Deferred.succeed(buffered, undefined);
             }
@@ -8658,9 +8628,9 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
   it.effect("shows a question asked while OpenCode wakes for a background reply", () =>
     Effect.gen(function* () {
       const OTHER = "ses_other00000000000000000000";
-      const gate = makeProviderReplayGate(["continued"]);
+      const gate = makeHarnessReplayGate(["continued"]);
       const offered =
-        yield* Deferred.make<ProviderContinuationRequests.ProviderContinuationRequest>();
+        yield* Deferred.make<HarnessContinuationRequests.HarnessContinuationRequest>();
       const { runtime, thread } = yield* resumed(
         [
           out("session.get", { sessionID: OTHER }),
@@ -8700,29 +8670,29 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         ],
         { replayGate: gate },
       ).pipe(
-        Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: (request) => Deferred.succeed(offered, request).pipe(Effect.asVoid),
           take: Effect.never,
         }),
       );
       yield* runtime.resumeThread({
-        providerThread: {
+        harnessThread: {
           ...thread,
-          id: ProviderThreadId.make("provider-thread:opencode2-adapter:other"),
-          nativeThreadRef: { driver: OPENCODE_PROVIDER, nativeId: OTHER, strength: "strong" },
+          id: HarnessThreadId.make("harness-thread:opencode2-adapter:other"),
+          nativeThreadRef: { driver: OPENCODE_HARNESS, nativeId: OTHER, strength: "strong" },
         },
         threadId,
         modelSelection: bigPickle,
         runtimePolicy: policy(),
       });
-      const collected: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const collected: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
       const formSeen = yield* Deferred.make<void>();
       const replayed = yield* Deferred.make<void>();
       const ended = yield* Deferred.make<void>();
-      const otherVariant = (event: ProviderAdapter.ProviderAdapterV2Event) =>
-        event.type === "provider_thread.updated" &&
-        event.providerThread.nativeThreadRef?.nativeId === OTHER
-          ? event.providerThread.nativeMetadata?.modelSelection?.options?.[0]?.value
+      const otherVariant = (event: HarnessAdapter.HarnessAdapterV2Event) =>
+        event.type === "harness_thread.updated" &&
+        event.harnessThread.nativeThreadRef?.nativeId === OTHER
+          ? event.harnessThread.nativeMetadata?.modelSelection?.options?.[0]?.value
           : undefined;
       yield* runtime.events.pipe(
         Stream.tap((event) =>
@@ -8767,7 +8737,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     Effect.gen(function* () {
       const reportText = `<subagent sessionID="${CHILD}" state="completed" description="Sleep">\nCHILD_OK\n</subagent>`;
       const steerId = `msg_xcode_steer_${SESSION}:message:opencode2-adapter:steer`;
-      const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
+      const offers: Array<HarnessContinuationRequests.HarnessContinuationRequest> = [];
       const offered = yield* Deferred.make<void>();
       const { runtime, thread } = yield* resumed([
         ...backgroundLaunch(CHILD),
@@ -8816,7 +8786,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         }),
         event("session.execution.succeeded", { sessionID: SESSION }),
       ]).pipe(
-        Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Effect.provideService(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: (request) =>
             Effect.sync(() => void offers.push(request)).pipe(
               Effect.andThen(Deferred.succeed(offered, undefined)),
@@ -8842,15 +8812,15 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* Deferred.await(offered);
       const followUp = continuationTurn(thread, offers[0]!);
       yield* runtime.startTurn(followUp);
-      const followUpTurnId = (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
-        driver: OPENCODE_PROVIDER,
+      const followUpTurnId = (yield* IdAllocator.IdAllocatorV2).derive.harnessTurn({
+        driver: OPENCODE_HARNESS,
         nativeTurnId: `${SESSION}:attempt:attempt:opencode2-adapter:wake`,
       });
       yield* runtime.steerTurn({
         threadId,
         runId: followUp.runId,
-        providerThread: thread,
-        providerTurnId: followUpTurnId,
+        harnessThread: thread,
+        harnessTurnId: followUpTurnId,
         message: {
           ...turnInput(thread).message,
           messageId: MessageId.make("message:opencode2-adapter:steer"),
@@ -8887,7 +8857,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           ],
           { goal: { objective: "Saved before downgrade", status: "active" } },
         );
-        assert.isFalse(runtime.providerSession.capabilities.turns.supportsNativeGoals);
+        assert.isFalse(runtime.harnessSession.capabilities.turns.supportsNativeGoals);
         const events = yield* runtime.events.pipe(
           Stream.takeUntil((e) => e.type === "turn.terminal"),
           Stream.runCollect,
@@ -9022,9 +8992,9 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         ],
         { version: "2.2.5" },
       );
-      assert.isTrue(runtime.providerSession.capabilities.turns.supportsNativeGoals);
+      assert.isTrue(runtime.harnessSession.capabilities.turns.supportsNativeGoals);
       const thread = yield* runtime.resumeThread({
-        providerThread: providerThread(yield* DateTime.now),
+        harnessThread: harnessThread(yield* DateTime.now),
         threadId,
         modelSelection: bigPickle,
         runtimePolicy: policy(),
@@ -9108,9 +9078,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         });
         const collected = yield* Fiber.join(events);
         const goals = collected.flatMap((e) =>
-          e.type === "provider_thread.updated" && e.providerThread.goal
-            ? [e.providerThread.goal]
-            : [],
+          e.type === "harness_thread.updated" && e.harnessThread.goal ? [e.harnessThread.goal] : [],
         );
         assert.includeDeepMembers(goals, [
           {
@@ -9141,7 +9109,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
 
   it.effect("does not replace a newer goal event with an older goal RPC response", () =>
     Effect.gen(function* () {
-      const gate = makeProviderReplayGate(["release-goal-read"]);
+      const gate = makeHarnessReplayGate(["release-goal-read"]);
       const { runtime, thread } = yield* resumed(
         [
           out("rpc.call", "<any>"),
@@ -9158,7 +9126,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       const changed = yield* Deferred.make<void>();
       const events = yield* runtime.events.pipe(
         Stream.tap((e) =>
-          e.type === "provider_thread.updated" && e.providerThread.goal?.status === "paused"
+          e.type === "harness_thread.updated" && e.harnessThread.goal?.status === "paused"
             ? Deferred.succeed(changed, undefined)
             : Effect.void,
         ),
@@ -9174,11 +9142,9 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       gate.release("release-goal-read");
       yield* Fiber.join(starting);
       const collected = yield* Fiber.join(events);
-      const updated = collected.findLast((e) => e.type === "provider_thread.updated");
+      const updated = collected.findLast((e) => e.type === "harness_thread.updated");
       assert.equal(
-        updated?.type === "provider_thread.updated"
-          ? updated.providerThread.goal?.status
-          : undefined,
+        updated?.type === "harness_thread.updated" ? updated.harnessThread.goal?.status : undefined,
         "paused",
       );
     }),
@@ -9188,7 +9154,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     "settles a completed execution after reconnect when goal refresh is %s",
     (failure) =>
       Effect.gen(function* () {
-        const gate = makeProviderReplayGate(["goal-refresh-stalled"]);
+        const gate = makeHarnessReplayGate(["goal-refresh-stalled"]);
         const reconnect = reconnected({}, "succeeded");
         const { runtime, thread } = yield* resumed(
           [
@@ -9230,7 +9196,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
 
   it.effect("a goal refresh that reconnect supersedes leaves the turn to reconnect's read", () =>
     Effect.gen(function* () {
-      const gate = makeProviderReplayGate(["before-reconnect", "reconnect-reading"]);
+      const gate = makeHarnessReplayGate(["before-reconnect", "reconnect-reading"]);
       const recovered = reconnected({ [SESSION]: { type: "running" } });
       const elsewhere = { sessionID: "ses_elsewhere", goal: null };
       const { runtime, thread } = yield* resumed(
@@ -9334,10 +9300,10 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         );
         yield* runtime.startTurn(turnInput(thread));
         const collected = yield* Fiber.join(events);
-        const updated = collected.findLast((e) => e.type === "provider_thread.updated");
+        const updated = collected.findLast((e) => e.type === "harness_thread.updated");
         assert.equal(
-          updated?.type === "provider_thread.updated"
-            ? updated.providerThread.goal?.status
+          updated?.type === "harness_thread.updated"
+            ? updated.harnessThread.goal?.status
             : undefined,
           recovered === "active" ? "complete" : recovered === "paused" ? "paused" : "active",
         );
@@ -9409,7 +9375,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         yield* runtime.startTurn({
           ...input,
           attemptId: RunAttemptId.make("replacement"),
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
         });
         yield* Fiber.join(starting);
         const collected = yield* Fiber.join(events);
@@ -9454,10 +9420,10 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           message: { ...input.message, text: control === "show" ? "/goal" : `/goal ${control}` },
         });
         const collected = yield* Fiber.join(events);
-        const updated = collected.findLast((e) => e.type === "provider_thread.updated");
+        const updated = collected.findLast((e) => e.type === "harness_thread.updated");
         assert.equal(
-          updated?.type === "provider_thread.updated"
-            ? (updated.providerThread.goal?.status ?? null)
+          updated?.type === "harness_thread.updated"
+            ? (updated.harnessThread.goal?.status ?? null)
             : undefined,
           goal?.status ?? null,
         );
@@ -9466,10 +9432,10 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
   );
 });
 
-const providerTurnId = Effect.gen(function* () {
+const harnessTurnId = Effect.gen(function* () {
   const ids = yield* IdAllocator.IdAllocatorV2;
-  return ids.derive.providerTurn({
-    driver: OPENCODE_PROVIDER,
+  return ids.derive.harnessTurn({
+    driver: OPENCODE_HARNESS,
     nativeTurnId: `${SESSION}:attempt:attempt:opencode2-adapter`,
   });
 }).pipe(Effect.provide(IdAllocator.layer));

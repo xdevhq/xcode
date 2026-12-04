@@ -1,4 +1,4 @@
-import { EnvironmentId, ProjectId, ProviderInstanceId } from "@xcode/contracts";
+import { EnvironmentId, ProjectId, HarnessInstanceId } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -36,7 +36,7 @@ function makeProject(overrides: Partial<Project> = {}): Project {
     workspaceRoot: "/tmp/shared-repo",
     repositoryIdentity: null,
     defaultModelSelection: {
-      instanceId: ProviderInstanceId.make("codex"),
+      instanceId: HarnessInstanceId.make("codex"),
       model: "gpt-5-codex",
     },
     createdAt: "2026-01-01T00:00:00.000Z",

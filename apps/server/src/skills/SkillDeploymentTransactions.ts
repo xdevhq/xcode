@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
-import type { ManagedSkillKey, ProviderInstanceId } from "@xcode/contracts";
+import type { ManagedSkillKey, HarnessInstanceId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -10,7 +10,7 @@ import { hashSkillPackageSync } from "./SkillPackage.ts";
 
 export const DeploymentMarker = Schema.Struct({
   schemaVersion: Schema.Literal(1),
-  providerInstanceId: Schema.String,
+  harnessInstanceId: Schema.String,
   key: Schema.String,
   targetPath: Schema.String,
   installedHash: Schema.String,
@@ -20,7 +20,7 @@ export const decodeMarker = Schema.decodeUnknownSync(Schema.fromJsonString(Deplo
 export const encodeMarker = Schema.encodeSync(Schema.fromJsonString(DeploymentMarker));
 const Journal = Schema.Struct({
   schemaVersion: Schema.Literal(1),
-  providerInstanceId: Schema.String,
+  harnessInstanceId: Schema.String,
   key: Schema.String,
   targetRoot: Schema.String,
   operation: Schema.Literals(["install", "uninstall"]),
@@ -101,7 +101,7 @@ export const makeSkillDeploymentTransactions = Effect.gen(function* () {
   const recover = Effect.fn("SkillDeploymentTransactions.recover")(function* (
     directory: string,
     expected: {
-      readonly providerInstanceId: ProviderInstanceId;
+      readonly harnessInstanceId: HarnessInstanceId;
       readonly targetRoot: string;
       readonly key: ManagedSkillKey;
     },
@@ -129,7 +129,7 @@ export const makeSkillDeploymentTransactions = Effect.gen(function* () {
         const marker = path.join(expected.targetRoot, `.xcode-managed-${expected.key}.json`);
         if (
           NodeFS.readFileSync(paths.journal, "utf8") !== journalBytes ||
-          journal.providerInstanceId !== expected.providerInstanceId ||
+          journal.harnessInstanceId !== expected.harnessInstanceId ||
           journal.key !== expected.key ||
           journal.targetRoot !== expected.targetRoot
         )
@@ -138,7 +138,7 @@ export const makeSkillDeploymentTransactions = Effect.gen(function* () {
           if (bytes === undefined) continue;
           const owned = decodeMarker(bytes);
           if (
-            owned.providerInstanceId !== expected.providerInstanceId ||
+            owned.harnessInstanceId !== expected.harnessInstanceId ||
             owned.key !== expected.key ||
             owned.targetPath !== target
           )
@@ -248,7 +248,7 @@ export const makeSkillDeploymentTransactions = Effect.gen(function* () {
           }
         }
         // Keep the final moved-byte proof and bounded cleanup in one synchronous boundary.
-        // No provider-root package is deleted, and a failed/partial cleanup stays isolated.
+        // No harness-root package is deleted, and a failed/partial cleanup stays isolated.
         assertArtifacts();
         NodeFS.writeFileSync(
           `${paths.journal}.next`,
@@ -267,7 +267,7 @@ export const makeSkillDeploymentTransactions = Effect.gen(function* () {
     });
   });
   const recoverKey = Effect.fn("SkillDeploymentTransactions.recoverKey")(function* (input: {
-    readonly providerInstanceId: ProviderInstanceId;
+    readonly harnessInstanceId: HarnessInstanceId;
     readonly targetRoot: string;
     readonly key: ManagedSkillKey;
   }) {
@@ -283,7 +283,7 @@ export const makeSkillDeploymentTransactions = Effect.gen(function* () {
         .pipe(Effect.flatMap(parseJournal));
       if (
         journal.key !== input.key ||
-        journal.providerInstanceId !== input.providerInstanceId ||
+        journal.harnessInstanceId !== input.harnessInstanceId ||
         journal.targetRoot !== input.targetRoot
       )
         continue;
@@ -293,7 +293,7 @@ export const makeSkillDeploymentTransactions = Effect.gen(function* () {
     }
   });
   const pendingKeys = Effect.fn("SkillDeploymentTransactions.pendingKeys")(function* (input: {
-    readonly providerInstanceId: ProviderInstanceId;
+    readonly harnessInstanceId: HarnessInstanceId;
     readonly targetRoot: string;
   }) {
     const root = rootFor(input.targetRoot);
@@ -304,7 +304,7 @@ export const makeSkillDeploymentTransactions = Effect.gen(function* () {
       if (!(yield* fs.exists(location))) continue;
       const journal = yield* fs.readFileString(location).pipe(Effect.flatMap(parseJournal));
       if (
-        journal.providerInstanceId === input.providerInstanceId &&
+        journal.harnessInstanceId === input.harnessInstanceId &&
         journal.targetRoot === input.targetRoot &&
         /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(journal.key)
       )

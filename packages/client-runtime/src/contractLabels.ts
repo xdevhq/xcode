@@ -10,8 +10,8 @@ import {
   type ManagedPolicySummary,
   type ProjectCloneSnapshot,
   type ProjectCloneStage,
-  type ProviderRuntimeModeLimit,
-  RUN_STOPPED_BY_PROVIDER_REASON,
+  type HarnessRuntimeModeLimit,
+  RUN_STOPPED_BY_HARNESS_REASON,
   RUN_STOPPED_BY_USER_REASON,
   type RuntimeMode,
   type WorktreeSetupStageId,
@@ -42,7 +42,7 @@ export function worktreeSetupStageLabel(
 // Other stop reasons are an agent's own words and show as written.
 const RUN_STOP_REASON_LABELS: Readonly<Record<string, string>> = {
   [RUN_STOPPED_BY_USER_REASON]: msg("Stopped by user"),
-  [RUN_STOPPED_BY_PROVIDER_REASON]: msg("Stopped by the provider"),
+  [RUN_STOPPED_BY_HARNESS_REASON]: msg("Stopped by the harness"),
 };
 
 export function runStopReasonLabel(reason: string, resolve: MFunctionType = mFallback): string {
@@ -128,8 +128,8 @@ export function managedRuntimeModeDenial(
 }
 
 /** Why a provider cannot run `mode` in the current folder, or undefined when it can. */
-export function providerRuntimeModeLimitMessage(
-  limits: ReadonlyArray<ProviderRuntimeModeLimit> | undefined,
+export function harnessRuntimeModeLimitMessage(
+  limits: ReadonlyArray<HarnessRuntimeModeLimit> | undefined,
   mode: RuntimeMode,
   resolve: MFunctionType = mFallback,
 ): string | undefined {

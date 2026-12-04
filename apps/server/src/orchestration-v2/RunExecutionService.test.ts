@@ -12,18 +12,18 @@ import {
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2PendingBackgroundTask,
-  type OrchestrationV2ProviderThread,
-  type OrchestrationV2ProviderTurn,
+  type OrchestrationV2HarnessThread,
+  type OrchestrationV2HarnessTurn,
   type OrchestrationV2Run,
   type OrchestrationV2RunAttempt,
   type OrchestrationV2StoredEvent,
   type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunAttemptId,
   RunId,
   ServerSettingsError,
@@ -53,12 +53,12 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import * as ProviderCommitBatch from "./ProviderCommitBatch.ts";
-import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
-import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
+import * as HarnessCommitBatch from "./HarnessCommitBatch.ts";
+import * as HarnessEventIngestor from "./HarnessEventIngestor.ts";
+import * as HarnessUsageAnalytics from "../telemetry/HarnessUsageAnalytics.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as RunExecutionService from "./RunExecutionService.ts";
@@ -68,7 +68,7 @@ import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 
 const mockEventSink = (implementation: Partial<EventSink.EventSinkV2["Service"]>) =>
   Layer.mock(EventSink.EventSinkV2)({
-    consumeProviderEvents: (source, process, after) =>
+    consumeHarnessEvents: (source, process, after) =>
       source.pipe(
         Stream.mapEffect((event) => process(event).pipe(Effect.andThen(after))),
         Stream.takeUntil(Boolean),
@@ -77,7 +77,7 @@ const mockEventSink = (implementation: Partial<EventSink.EventSinkV2["Service"]>
     ...implementation,
   });
 
-const driver = ProviderDriverKind.make("codex");
+const driver = HarnessDriverKind.make("codex");
 const rootAppThread = (id: ThreadId) =>
   ({
     id,
@@ -98,7 +98,7 @@ const layerRunExecutionTest = RunExecutionService.layer.pipe(
       mockEventSink({}),
       IdAllocator.layer,
       ThreadCommandExecutor.layer,
-      Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
+      Layer.mock(HarnessEventIngestor.HarnessEventIngestorV2)({
         ingestNormalized: () => Effect.succeed([]),
       }),
       ServerSettings.layerTest(),
@@ -109,26 +109,26 @@ const layerRunExecutionTest = RunExecutionService.layer.pipe(
 it.effect("routes shared-runtime events only to their owning root run", () =>
   Effect.gen(function* () {
     const now = yield* DateTime.now;
-    const first: RunExecutionService.ProviderEventRouteIdentity = {
+    const first: RunExecutionService.HarnessEventRouteIdentity = {
       threadId: ThreadId.make("thread:shared-runtime:first"),
       runId: RunId.make("run:shared-runtime:first"),
       attemptId: RunAttemptId.make("attempt:shared-runtime:first"),
-      providerThreadId: ProviderThreadId.make("provider-thread:shared-runtime:first"),
+      harnessThreadId: HarnessThreadId.make("harness-thread:shared-runtime:first"),
     };
-    const second: RunExecutionService.ProviderEventRouteIdentity = {
+    const second: RunExecutionService.HarnessEventRouteIdentity = {
       threadId: ThreadId.make("thread:shared-runtime:second"),
       runId: RunId.make("run:shared-runtime:second"),
       attemptId: RunAttemptId.make("attempt:shared-runtime:second"),
-      providerThreadId: ProviderThreadId.make("provider-thread:shared-runtime:second"),
+      harnessThreadId: HarnessThreadId.make("harness-thread:shared-runtime:second"),
     };
-    const firstTurnId = ProviderTurnId.make("provider-turn:shared-runtime:first");
-    const turnEvent: ProviderAdapter.ProviderAdapterV2Event = {
-      type: "provider_turn.updated",
+    const firstTurnId = HarnessTurnId.make("harness-turn:shared-runtime:first");
+    const turnEvent: HarnessAdapter.HarnessAdapterV2Event = {
+      type: "harness_turn.updated",
       driver,
       threadId: first.threadId,
-      providerTurn: {
+      harnessTurn: {
         id: firstTurnId,
-        providerThreadId: first.providerThreadId,
+        harnessThreadId: first.harnessThreadId,
         nodeId: NodeId.make("node:shared-runtime:first"),
         runAttemptId: first.attemptId,
         nativeTurnRef: null,
@@ -138,12 +138,12 @@ it.effect("routes shared-runtime events only to their owning root run", () =>
         completedAt: null,
       },
     };
-    const messageEvent: ProviderAdapter.ProviderAdapterV2Event = {
+    const messageEvent: HarnessAdapter.HarnessAdapterV2Event = {
       type: "message.updated",
       driver,
       message: {
         createdBy: "agent",
-        creationSource: "provider",
+        creationSource: "harness",
         id: MessageId.make("message:shared-runtime:first"),
         threadId: first.threadId,
         runId: first.runId,
@@ -156,31 +156,31 @@ it.effect("routes shared-runtime events only to their owning root run", () =>
         updatedAt: now,
       },
     };
-    const terminalEvent: ProviderAdapter.ProviderAdapterV2Event = {
+    const terminalEvent: HarnessAdapter.HarnessAdapterV2Event = {
       type: "turn.terminal",
       driver,
-      providerThreadId: first.providerThreadId,
-      providerTurnId: firstTurnId,
+      harnessThreadId: first.harnessThreadId,
+      harnessTurnId: firstTurnId,
       runOrdinal: 1,
       status: "completed",
       failure: null,
       threadDisposition: "reusable",
     };
 
-    const firstInitial = RunExecutionService.makeProviderEventRoutingState({
+    const firstInitial = RunExecutionService.makeHarnessEventRoutingState({
       identity: first,
-      providerTurnId: null,
+      harnessTurnId: null,
     });
-    const secondInitial = RunExecutionService.makeProviderEventRoutingState({
+    const secondInitial = RunExecutionService.makeHarnessEventRoutingState({
       identity: second,
-      providerTurnId: null,
+      harnessTurnId: null,
     });
-    const [firstTurnAccepted, firstAfterTurn] = RunExecutionService.routeProviderEvent(
+    const [firstTurnAccepted, firstAfterTurn] = RunExecutionService.routeHarnessEvent(
       turnEvent,
       first,
       firstInitial,
     );
-    const [secondTurnAccepted, secondAfterTurn] = RunExecutionService.routeProviderEvent(
+    const [secondTurnAccepted, secondAfterTurn] = RunExecutionService.routeHarnessEvent(
       turnEvent,
       second,
       secondInitial,
@@ -188,30 +188,28 @@ it.effect("routes shared-runtime events only to their owning root run", () =>
 
     assert.isTrue(firstTurnAccepted);
     assert.isFalse(secondTurnAccepted);
-    assert.isTrue(RunExecutionService.routeProviderEvent(messageEvent, first, firstAfterTurn)[0]);
+    assert.isTrue(RunExecutionService.routeHarnessEvent(messageEvent, first, firstAfterTurn)[0]);
+    assert.isFalse(RunExecutionService.routeHarnessEvent(messageEvent, second, secondAfterTurn)[0]);
+    assert.isTrue(RunExecutionService.routeHarnessEvent(terminalEvent, first, firstAfterTurn)[0]);
     assert.isFalse(
-      RunExecutionService.routeProviderEvent(messageEvent, second, secondAfterTurn)[0],
-    );
-    assert.isTrue(RunExecutionService.routeProviderEvent(terminalEvent, first, firstAfterTurn)[0]);
-    assert.isFalse(
-      RunExecutionService.routeProviderEvent(terminalEvent, second, secondAfterTurn)[0],
+      RunExecutionService.routeHarnessEvent(terminalEvent, second, secondAfterTurn)[0],
     );
   }),
 );
 
 it("routes only enrolled workflow members after the root turn ends", () => {
   const threadId = ThreadId.make("thread:late-child");
-  const rootProviderTurnId = ProviderTurnId.make("provider-turn:late-child");
-  const identity: RunExecutionService.ProviderEventRouteIdentity = {
+  const rootHarnessTurnId = HarnessTurnId.make("harness-turn:late-child");
+  const identity: RunExecutionService.HarnessEventRouteIdentity = {
     threadId,
     runId: RunId.make("run:late-child"),
     attemptId: RunAttemptId.make("attempt:late-child"),
-    providerThreadId: ProviderThreadId.make("provider-thread:late-child"),
+    harnessThreadId: HarnessThreadId.make("harness-thread:late-child"),
   };
   const childCreated = (
     childThreadId: ThreadId,
     parentThreadId = threadId,
-  ): ProviderAdapter.ProviderAdapterV2Event =>
+  ): HarnessAdapter.HarnessAdapterV2Event =>
     ({
       type: "app_thread.created",
       driver,
@@ -223,33 +221,33 @@ it("routes only enrolled workflow members after the root turn ends", () => {
           rootThreadId: threadId,
         },
       },
-    }) as ProviderAdapter.ProviderAdapterV2Event;
+    }) as HarnessAdapter.HarnessAdapterV2Event;
   const earlyChild = ThreadId.make("thread:late-child:early");
   const lateChild = ThreadId.make("thread:late-child:late");
 
-  const initial = RunExecutionService.makeProviderEventRoutingState({
+  const initial = RunExecutionService.makeHarnessEventRoutingState({
     identity,
-    providerTurnId: rootProviderTurnId,
+    harnessTurnId: rootHarnessTurnId,
   });
-  const [earlyAccepted, live] = RunExecutionService.routeProviderEvent(
+  const [earlyAccepted, live] = RunExecutionService.routeHarnessEvent(
     childCreated(earlyChild),
     identity,
     initial,
   );
   assert.isTrue(earlyAccepted);
   const existingDescendant = ThreadId.make("thread:late-child:existing-descendant");
-  const [descendantAccepted, withDescendant] = RunExecutionService.routeProviderEvent(
+  const [descendantAccepted, withDescendant] = RunExecutionService.routeHarnessEvent(
     childCreated(existingDescendant, earlyChild),
     identity,
     live,
   );
   assert.isTrue(descendantAccepted);
-  const [terminalAccepted, ended] = RunExecutionService.routeProviderEvent(
+  const [terminalAccepted, ended] = RunExecutionService.routeHarnessEvent(
     {
       type: "turn.terminal",
       driver,
-      providerThreadId: identity.providerThreadId,
-      providerTurnId: rootProviderTurnId,
+      harnessThreadId: identity.harnessThreadId,
+      harnessTurnId: rootHarnessTurnId,
       runOrdinal: 1,
       status: "completed",
       failure: null,
@@ -260,7 +258,7 @@ it("routes only enrolled workflow members after the root turn ends", () => {
   );
   assert.isTrue(terminalAccepted);
   assert.isTrue(ended.ownedThreadIds.has(earlyChild));
-  const [lateAccepted, afterLate] = RunExecutionService.routeProviderEvent(
+  const [lateAccepted, afterLate] = RunExecutionService.routeHarnessEvent(
     childCreated(lateChild),
     identity,
     ended,
@@ -270,18 +268,18 @@ it("routes only enrolled workflow members after the root turn ends", () => {
 
   const memberId = ThreadId.make("thread:late-child:workflow-member");
   assert.isFalse(
-    RunExecutionService.routeProviderEvent(childCreated(memberId, earlyChild), identity, ended)[0],
+    RunExecutionService.routeHarnessEvent(childCreated(memberId, earlyChild), identity, ended)[0],
   );
   const coordinator: OrchestrationV2Subagent = {
     id: NodeId.make("node:late-child:workflow"),
     threadId,
     runId: identity.runId,
     parentNodeId: NodeId.make("node:late-child"),
-    origin: "provider_native",
+    origin: "harness_native",
     createdBy: "agent",
     driver,
-    providerInstanceId: ProviderInstanceId.make("codex"),
-    providerThreadId: null,
+    harnessInstanceId: HarnessInstanceId.make("codex"),
+    harnessThreadId: null,
     childThreadId: earlyChild,
     nativeTaskRef: null,
     prompt: "Review the code",
@@ -297,7 +295,7 @@ it("routes only enrolled workflow members after the root turn ends", () => {
       agents: [{ index: 0, label: "Reviewer", state: "running", childThreadId: memberId }],
     },
   };
-  const [foreignAccepted, afterForeign] = RunExecutionService.routeProviderEvent(
+  const [foreignAccepted, afterForeign] = RunExecutionService.routeHarnessEvent(
     {
       type: "subagent.updated",
       driver,
@@ -313,36 +311,36 @@ it("routes only enrolled workflow members after the root turn ends", () => {
   );
   assert.isTrue(foreignAccepted);
   assert.isFalse(
-    RunExecutionService.routeProviderEvent(
+    RunExecutionService.routeHarnessEvent(
       childCreated(memberId, existingDescendant),
       identity,
       afterForeign,
     )[0],
   );
-  const [workflowAccepted, afterWorkflow] = RunExecutionService.routeProviderEvent(
+  const [workflowAccepted, afterWorkflow] = RunExecutionService.routeHarnessEvent(
     { type: "subagent.updated", driver, subagent: coordinator },
     identity,
     ended,
   );
   assert.isTrue(workflowAccepted);
   assert.isFalse(
-    RunExecutionService.routeProviderEvent(childCreated(memberId), identity, afterWorkflow)[0],
+    RunExecutionService.routeHarnessEvent(childCreated(memberId), identity, afterWorkflow)[0],
   );
-  const [memberAccepted, afterMember] = RunExecutionService.routeProviderEvent(
+  const [memberAccepted, afterMember] = RunExecutionService.routeHarnessEvent(
     childCreated(memberId, earlyChild),
     identity,
     afterWorkflow,
   );
   assert.isTrue(memberAccepted);
   assert.isTrue(afterMember.ownedThreadIds.has(memberId));
-  const [unrelatedAccepted] = RunExecutionService.routeProviderEvent(
+  const [unrelatedAccepted] = RunExecutionService.routeHarnessEvent(
     childCreated(ThreadId.make("thread:late-child:unrelated-member"), lateChild),
     identity,
     ended,
   );
   assert.isFalse(unrelatedAccepted);
   const [unrelatedDescendantAccepted, afterUnrelatedDescendant] =
-    RunExecutionService.routeProviderEvent(
+    RunExecutionService.routeHarnessEvent(
       childCreated(ThreadId.make("thread:late-child:unrelated-descendant"), earlyChild),
       identity,
       afterWorkflow,
@@ -357,27 +355,27 @@ it("routes only enrolled workflow members after the root turn ends", () => {
 
 it("moves a child thread to the run that shows its subagent now", () => {
   const threadId = ThreadId.make("thread:handoff");
-  const rootProviderTurnId = ProviderTurnId.make("provider-turn:handoff");
-  const identity: RunExecutionService.ProviderEventRouteIdentity = {
+  const rootHarnessTurnId = HarnessTurnId.make("harness-turn:handoff");
+  const identity: RunExecutionService.HarnessEventRouteIdentity = {
     threadId,
     runId: RunId.make("run:handoff:1"),
     attemptId: RunAttemptId.make("attempt:handoff:1"),
-    providerThreadId: ProviderThreadId.make("provider-thread:handoff"),
+    harnessThreadId: HarnessThreadId.make("harness-thread:handoff"),
   };
   const resumedChild = ThreadId.make("thread:handoff:resumed");
   const siblingChild = ThreadId.make("thread:handoff:sibling");
-  const providerThreadOf = (childThreadId: ThreadId) =>
-    ProviderThreadId.make(`provider-thread:${childThreadId}`);
+  const harnessThreadOf = (childThreadId: ThreadId) =>
+    HarnessThreadId.make(`harness-thread:${childThreadId}`);
   const subagent = (childThreadId: ThreadId, runId: RunId): OrchestrationV2Subagent => ({
     id: NodeId.make(`node:${childThreadId}`),
     threadId,
     runId,
     parentNodeId: NodeId.make("node:handoff"),
-    origin: "provider_native",
+    origin: "harness_native",
     createdBy: "agent",
     driver,
-    providerInstanceId: ProviderInstanceId.make("codex"),
-    providerThreadId: providerThreadOf(childThreadId),
+    harnessInstanceId: HarnessInstanceId.make("codex"),
+    harnessThreadId: harnessThreadOf(childThreadId),
     childThreadId,
     nativeTaskRef: null,
     prompt: "Work",
@@ -398,44 +396,44 @@ it("moves a child thread to the run that shows its subagent now", () => {
         threadId: childThreadId,
         runId: null,
       },
-    }) as ProviderAdapter.ProviderAdapterV2Event;
+    }) as HarnessAdapter.HarnessAdapterV2Event;
   const childTurn = (childThreadId: ThreadId, ordinal: number) =>
     ({
-      type: "provider_turn.updated",
+      type: "harness_turn.updated",
       driver,
-      providerTurn: {
-        id: ProviderTurnId.make(`provider-turn:${childThreadId}:${ordinal}`),
-        providerThreadId: providerThreadOf(childThreadId),
+      harnessTurn: {
+        id: HarnessTurnId.make(`harness-turn:${childThreadId}:${ordinal}`),
+        harnessThreadId: harnessThreadOf(childThreadId),
         runAttemptId: null,
         status: "running",
       },
-    }) as ProviderAdapter.ProviderAdapterV2Event;
-  const ended = RunExecutionService.routeProviderEvent(
+    }) as HarnessAdapter.HarnessAdapterV2Event;
+  const ended = RunExecutionService.routeHarnessEvent(
     {
       type: "turn.terminal",
       driver,
-      providerThreadId: identity.providerThreadId,
-      providerTurnId: rootProviderTurnId,
+      harnessThreadId: identity.harnessThreadId,
+      harnessTurnId: rootHarnessTurnId,
       runOrdinal: 1,
       status: "completed",
       failure: null,
       threadDisposition: "reusable",
     },
     identity,
-    RunExecutionService.makeProviderEventRoutingState({
+    RunExecutionService.makeHarnessEventRoutingState({
       identity,
-      providerTurnId: rootProviderTurnId,
+      harnessTurnId: rootHarnessTurnId,
       relatedThreadIds: [resumedChild, siblingChild],
-      relatedProviderThreadIds: [providerThreadOf(resumedChild), providerThreadOf(siblingChild)],
+      relatedHarnessThreadIds: [harnessThreadOf(resumedChild), harnessThreadOf(siblingChild)],
     }),
   )[1];
-  const [firstTurnAccepted, withChildTurn] = RunExecutionService.routeProviderEvent(
+  const [firstTurnAccepted, withChildTurn] = RunExecutionService.routeHarnessEvent(
     childTurn(resumedChild, 1),
     identity,
     ended,
   );
   assert.isTrue(firstTurnAccepted);
-  const [movedAccepted, afterMove] = RunExecutionService.routeProviderEvent(
+  const [movedAccepted, afterMove] = RunExecutionService.routeHarnessEvent(
     {
       type: "subagent.updated",
       driver,
@@ -446,70 +444,70 @@ it("moves a child thread to the run that shows its subagent now", () => {
   );
   assert.isFalse(movedAccepted);
   assert.isFalse(
-    RunExecutionService.routeProviderEvent(childMessage(resumedChild), identity, afterMove)[0],
+    RunExecutionService.routeHarnessEvent(childMessage(resumedChild), identity, afterMove)[0],
   );
   assert.isTrue(
-    RunExecutionService.routeProviderEvent(childMessage(siblingChild), identity, afterMove)[0],
+    RunExecutionService.routeHarnessEvent(childMessage(siblingChild), identity, afterMove)[0],
   );
   assert.isFalse(
-    RunExecutionService.routeProviderEvent(childTurn(resumedChild, 1), identity, afterMove)[0],
+    RunExecutionService.routeHarnessEvent(childTurn(resumedChild, 1), identity, afterMove)[0],
   );
   assert.isFalse(
-    RunExecutionService.routeProviderEvent(childTurn(resumedChild, 2), identity, afterMove)[0],
+    RunExecutionService.routeHarnessEvent(childTurn(resumedChild, 2), identity, afterMove)[0],
   );
   assert.isTrue(
-    RunExecutionService.routeProviderEvent(childTurn(siblingChild, 1), identity, afterMove)[0],
+    RunExecutionService.routeHarnessEvent(childTurn(siblingChild, 1), identity, afterMove)[0],
   );
   assert.isTrue(
-    RunExecutionService.routeProviderEvent(
+    RunExecutionService.routeHarnessEvent(
       { type: "subagent.updated", driver, subagent: subagent(siblingChild, identity.runId) },
       identity,
       afterMove,
     )[0],
   );
-  const resuming: RunExecutionService.ProviderEventRouteIdentity = {
+  const resuming: RunExecutionService.HarnessEventRouteIdentity = {
     ...identity,
     runId: RunId.make("run:handoff:2"),
     attemptId: RunAttemptId.make("attempt:handoff:2"),
   };
-  const resumingState = RunExecutionService.makeProviderEventRoutingState({
+  const resumingState = RunExecutionService.makeHarnessEventRoutingState({
     identity: resuming,
-    providerTurnId: ProviderTurnId.make("provider-turn:handoff:2"),
+    harnessTurnId: HarnessTurnId.make("harness-turn:handoff:2"),
   });
   assert.isFalse(
-    RunExecutionService.routeProviderEvent(childMessage(resumedChild), resuming, resumingState)[0],
+    RunExecutionService.routeHarnessEvent(childMessage(resumedChild), resuming, resumingState)[0],
   );
-  const [moveAccepted, afterTake] = RunExecutionService.routeProviderEvent(
+  const [moveAccepted, afterTake] = RunExecutionService.routeHarnessEvent(
     { type: "subagent.updated", driver, subagent: subagent(resumedChild, resuming.runId) },
     resuming,
     resumingState,
   );
   assert.isTrue(moveAccepted);
   assert.isTrue(
-    RunExecutionService.routeProviderEvent(childMessage(resumedChild), resuming, afterTake)[0],
+    RunExecutionService.routeHarnessEvent(childMessage(resumedChild), resuming, afterTake)[0],
   );
 });
 
 it("does not route a superseded attempt through a reused provider thread", () => {
   const threadId = ThreadId.make("thread:shared-runtime:restart");
-  const providerThreadId = ProviderThreadId.make("provider-thread:shared-runtime:restart");
-  const oldAttempt: RunExecutionService.ProviderEventRouteIdentity = {
+  const harnessThreadId = HarnessThreadId.make("harness-thread:shared-runtime:restart");
+  const oldAttempt: RunExecutionService.HarnessEventRouteIdentity = {
     threadId,
     runId: RunId.make("run:shared-runtime:restart"),
     attemptId: RunAttemptId.make("attempt:shared-runtime:restart:old"),
-    providerThreadId,
+    harnessThreadId,
   };
-  const newAttempt: RunExecutionService.ProviderEventRouteIdentity = {
+  const newAttempt: RunExecutionService.HarnessEventRouteIdentity = {
     ...oldAttempt,
     attemptId: RunAttemptId.make("attempt:shared-runtime:restart:new"),
   };
-  const oldTurnEvent: ProviderAdapter.ProviderAdapterV2Event = {
-    type: "provider_turn.updated",
+  const oldTurnEvent: HarnessAdapter.HarnessAdapterV2Event = {
+    type: "harness_turn.updated",
     driver,
     threadId,
-    providerTurn: {
-      id: ProviderTurnId.make("provider-turn:shared-runtime:restart:old"),
-      providerThreadId,
+    harnessTurn: {
+      id: HarnessTurnId.make("harness-turn:shared-runtime:restart:old"),
+      harnessThreadId,
       nodeId: NodeId.make("node:shared-runtime:restart:old"),
       runAttemptId: oldAttempt.attemptId,
       nativeTurnRef: null,
@@ -520,11 +518,11 @@ it("does not route a superseded attempt through a reused provider thread", () =>
     },
   };
 
-  const newState = RunExecutionService.makeProviderEventRoutingState({
+  const newState = RunExecutionService.makeHarnessEventRoutingState({
     identity: newAttempt,
-    providerTurnId: null,
+    harnessTurnId: null,
   });
-  assert.isFalse(RunExecutionService.routeProviderEvent(oldTurnEvent, newAttempt, newState)[0]);
+  assert.isFalse(RunExecutionService.routeHarnessEvent(oldTurnEvent, newAttempt, newState)[0]);
 });
 
 it("routes only exact same-thread background items inherited from settled runs", () => {
@@ -533,16 +531,16 @@ it("routes only exact same-thread background items inherited from settled runs",
   const priorRunId = RunId.make("run:inherited-background-routing:prior");
   const currentRunId = RunId.make("run:inherited-background-routing:current");
   const itemId = TurnItemId.make("turn-item:inherited-background-routing");
-  const identity: RunExecutionService.ProviderEventRouteIdentity = {
+  const identity: RunExecutionService.HarnessEventRouteIdentity = {
     threadId,
     runId: currentRunId,
     attemptId: RunAttemptId.make("attempt:inherited-background-routing:current"),
-    providerThreadId: ProviderThreadId.make("provider-thread:inherited-background-routing:current"),
+    harnessThreadId: HarnessThreadId.make("harness-thread:inherited-background-routing:current"),
   };
-  const initial = RunExecutionService.makeProviderEventRoutingState({
+  const initial = RunExecutionService.makeHarnessEventRoutingState({
     identity,
     inheritedBackgroundTurnItems: [{ id: itemId, runId: priorRunId }],
-    providerTurnId: null,
+    harnessTurnId: null,
   });
   const inheritedRunning = {
     type: "turn_item.updated",
@@ -551,64 +549,64 @@ it("routes only exact same-thread background items inherited from settled runs",
       id: itemId,
       threadId,
       runId: priorRunId,
-      providerTurnId: null,
+      harnessTurnId: null,
       ordinal: 1,
       type: "subagent",
       status: "running",
     },
-  } as Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn_item.updated" }>;
+  } as Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "turn_item.updated" }>;
   const unrelatedRunItem = {
     ...inheritedRunning,
     turnItem: {
       ...inheritedRunning.turnItem,
       runId: RunId.make("run:inherited-background-routing:unrelated"),
     },
-  } as ProviderAdapter.ProviderAdapterV2Event;
+  } as HarnessAdapter.HarnessAdapterV2Event;
   const unlistedPriorItem = {
     ...inheritedRunning,
     turnItem: {
       ...inheritedRunning.turnItem,
       id: TurnItemId.make("turn-item:inherited-background-routing:unrelated"),
     },
-  } as ProviderAdapter.ProviderAdapterV2Event;
+  } as HarnessAdapter.HarnessAdapterV2Event;
   const unrelatedThreadItem = {
     ...inheritedRunning,
     turnItem: { ...inheritedRunning.turnItem, threadId: otherThreadId },
-  } as ProviderAdapter.ProviderAdapterV2Event;
+  } as HarnessAdapter.HarnessAdapterV2Event;
   const ordinaryItem = {
     ...inheritedRunning,
     turnItem: { ...inheritedRunning.turnItem, type: "reasoning" as const },
-  } as ProviderAdapter.ProviderAdapterV2Event;
+  } as HarnessAdapter.HarnessAdapterV2Event;
   const inheritedTerminal = {
     ...inheritedRunning,
     turnItem: { ...inheritedRunning.turnItem, status: "completed" as const },
-  } as ProviderAdapter.ProviderAdapterV2Event;
+  } as HarnessAdapter.HarnessAdapterV2Event;
 
-  const [runningAccepted, afterRunning] = RunExecutionService.routeProviderEvent(
+  const [runningAccepted, afterRunning] = RunExecutionService.routeHarnessEvent(
     inheritedRunning,
     identity,
     initial,
   );
   assert.isTrue(runningAccepted);
   assert.isFalse(
-    RunExecutionService.routeProviderEvent(unrelatedRunItem, identity, afterRunning)[0],
+    RunExecutionService.routeHarnessEvent(unrelatedRunItem, identity, afterRunning)[0],
   );
   assert.isFalse(
-    RunExecutionService.routeProviderEvent(unlistedPriorItem, identity, afterRunning)[0],
+    RunExecutionService.routeHarnessEvent(unlistedPriorItem, identity, afterRunning)[0],
   );
   assert.isFalse(
-    RunExecutionService.routeProviderEvent(unrelatedThreadItem, identity, afterRunning)[0],
+    RunExecutionService.routeHarnessEvent(unrelatedThreadItem, identity, afterRunning)[0],
   );
-  assert.isFalse(RunExecutionService.routeProviderEvent(ordinaryItem, identity, afterRunning)[0]);
+  assert.isFalse(RunExecutionService.routeHarnessEvent(ordinaryItem, identity, afterRunning)[0]);
 
-  const [terminalAccepted, afterTerminal] = RunExecutionService.routeProviderEvent(
+  const [terminalAccepted, afterTerminal] = RunExecutionService.routeHarnessEvent(
     inheritedTerminal,
     identity,
     afterRunning,
   );
   assert.isTrue(terminalAccepted);
   assert.isFalse(
-    RunExecutionService.routeProviderEvent(inheritedRunning, identity, afterTerminal)[0],
+    RunExecutionService.routeHarnessEvent(inheritedRunning, identity, afterTerminal)[0],
     "a nonterminal replay must not resurrect an inherited terminal",
   );
 });
@@ -616,16 +614,16 @@ it("routes only exact same-thread background items inherited from settled runs",
 it("routes an earlier run's plan rows to this thread's active root turn only", () => {
   const threadId = ThreadId.make("thread:earlier-plan-routing");
   const priorRunId = RunId.make("run:earlier-plan-routing:prior");
-  const rootTurnId = ProviderTurnId.make("provider-turn:earlier-plan-routing:current");
-  const identity: RunExecutionService.ProviderEventRouteIdentity = {
+  const rootTurnId = HarnessTurnId.make("harness-turn:earlier-plan-routing:current");
+  const identity: RunExecutionService.HarnessEventRouteIdentity = {
     threadId,
     runId: RunId.make("run:earlier-plan-routing:current"),
     attemptId: RunAttemptId.make("attempt:earlier-plan-routing:current"),
-    providerThreadId: ProviderThreadId.make("provider-thread:earlier-plan-routing"),
+    harnessThreadId: HarnessThreadId.make("harness-thread:earlier-plan-routing"),
   };
-  const active = RunExecutionService.makeProviderEventRoutingState({
+  const active = RunExecutionService.makeHarnessEventRoutingState({
     identity,
-    providerTurnId: rootTurnId,
+    harnessTurnId: rootTurnId,
   });
   const planRow = {
     type: "turn_item.updated",
@@ -636,17 +634,17 @@ it("routes an earlier run's plan rows to this thread's active root turn only", (
       runId: priorRunId,
       type: "todo_list",
     },
-  } as ProviderAdapter.ProviderAdapterV2Event;
+  } as HarnessAdapter.HarnessAdapterV2Event;
   const plan = {
     type: "plan.updated",
     driver,
     plan: { threadId, runId: priorRunId },
-  } as ProviderAdapter.ProviderAdapterV2Event;
+  } as HarnessAdapter.HarnessAdapterV2Event;
   const otherThreadPlan = {
     type: "plan.updated",
     driver,
     plan: { threadId: ThreadId.make("thread:earlier-plan-routing:other"), runId: priorRunId },
-  } as ProviderAdapter.ProviderAdapterV2Event;
+  } as HarnessAdapter.HarnessAdapterV2Event;
   const ordinaryRow = {
     type: "turn_item.updated",
     driver,
@@ -656,13 +654,13 @@ it("routes an earlier run's plan rows to this thread's active root turn only", (
       runId: priorRunId,
       type: "reasoning",
     },
-  } as ProviderAdapter.ProviderAdapterV2Event;
-  const [, ended] = RunExecutionService.routeProviderEvent(
+  } as HarnessAdapter.HarnessAdapterV2Event;
+  const [, ended] = RunExecutionService.routeHarnessEvent(
     {
       type: "turn.terminal",
       driver,
-      providerThreadId: identity.providerThreadId,
-      providerTurnId: rootTurnId,
+      harnessThreadId: identity.harnessThreadId,
+      harnessTurnId: rootTurnId,
       runOrdinal: 2,
       status: "completed",
       failure: null,
@@ -672,22 +670,22 @@ it("routes an earlier run's plan rows to this thread's active root turn only", (
     active,
   );
 
-  assert.isTrue(RunExecutionService.routeProviderEvent(planRow, identity, active)[0]);
-  assert.isTrue(RunExecutionService.routeProviderEvent(plan, identity, active)[0]);
-  assert.isFalse(RunExecutionService.routeProviderEvent(otherThreadPlan, identity, active)[0]);
-  assert.isFalse(RunExecutionService.routeProviderEvent(ordinaryRow, identity, active)[0]);
-  assert.isFalse(RunExecutionService.routeProviderEvent(planRow, identity, ended)[0]);
-  assert.isFalse(RunExecutionService.routeProviderEvent(plan, identity, ended)[0]);
+  assert.isTrue(RunExecutionService.routeHarnessEvent(planRow, identity, active)[0]);
+  assert.isTrue(RunExecutionService.routeHarnessEvent(plan, identity, active)[0]);
+  assert.isFalse(RunExecutionService.routeHarnessEvent(otherThreadPlan, identity, active)[0]);
+  assert.isFalse(RunExecutionService.routeHarnessEvent(ordinaryRow, identity, active)[0]);
+  assert.isFalse(RunExecutionService.routeHarnessEvent(planRow, identity, ended)[0]);
+  assert.isFalse(RunExecutionService.routeHarnessEvent(plan, identity, ended)[0]);
 });
 
 it("selects only live background items from non-completed settled prior runs", () => {
   const threadId = ThreadId.make("thread:inherited-background-selection");
   const otherThreadId = ThreadId.make("thread:inherited-background-selection:other");
-  const currentProviderThreadId = ProviderThreadId.make(
-    "provider-thread:inherited-background-selection:current",
+  const currentHarnessThreadId = HarnessThreadId.make(
+    "harness-thread:inherited-background-selection:current",
   );
-  const foreignProviderThreadId = ProviderThreadId.make(
-    "provider-thread:inherited-background-selection:foreign-session",
+  const foreignHarnessThreadId = HarnessThreadId.make(
+    "harness-thread:inherited-background-selection:foreign-session",
   );
   const interruptedRunId = RunId.make("run:inherited-background-selection:interrupted");
   const failedRunId = RunId.make("run:inherited-background-selection:failed");
@@ -716,20 +714,20 @@ it("selects only live background items from non-completed settled prior runs", (
     status: OrchestrationV2TurnItem["status"],
     type: OrchestrationV2TurnItem["type"] = "subagent",
     itemThreadId = threadId,
-    providerThreadId = currentProviderThreadId,
+    harnessThreadId = currentHarnessThreadId,
   ) =>
     ({
       id,
       threadId: itemThreadId,
       runId,
-      providerThreadId,
+      harnessThreadId,
       type,
       status,
     }) as OrchestrationV2TurnItem;
 
   const selected = RunExecutionService.selectInheritedBackgroundTurnItems({
     threadId,
-    currentProviderThreadId,
+    currentHarnessThreadId,
     currentRunOrdinal: 6,
     runs: [
       makeRun(interruptedRunId, 1, "interrupted"),
@@ -778,12 +776,12 @@ it("selects only live background items from non-completed settled prior runs", (
         otherThreadId,
       ),
       makeItem(
-        TurnItemId.make("turn-item:inherited-background-selection:foreign-provider"),
+        TurnItemId.make("turn-item:inherited-background-selection:foreign-harness"),
         interruptedRunId,
         "running",
         "subagent",
         threadId,
-        foreignProviderThreadId,
+        foreignHarnessThreadId,
       ),
     ],
   });
@@ -804,15 +802,15 @@ it("does not carry interrupted or still-running child ownership into later attem
 
   const threadId = ThreadId.make("thread:related-child:next-attempt");
   const childThreadId = ThreadId.make("thread:related-child:interrupted");
-  const identity: RunExecutionService.ProviderEventRouteIdentity = {
+  const identity: RunExecutionService.HarnessEventRouteIdentity = {
     threadId,
     runId: RunId.make("run:related-child:next-attempt"),
     attemptId: RunAttemptId.make("attempt:related-child:next-attempt"),
-    providerThreadId: ProviderThreadId.make("provider-thread:related-child:next-attempt"),
+    harnessThreadId: HarnessThreadId.make("harness-thread:related-child:next-attempt"),
   };
-  const state = RunExecutionService.makeProviderEventRoutingState({
+  const state = RunExecutionService.makeHarnessEventRoutingState({
     identity,
-    providerTurnId: null,
+    harnessTurnId: null,
     relatedThreadIds: RunExecutionService.canRouteRelatedSubagent("interrupted")
       ? [childThreadId]
       : [],
@@ -830,66 +828,66 @@ it("does not carry interrupted or still-running child ownership into later attem
       kind: "root_turn",
       status: "completed",
       countsForRun: false,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       runtimeRequestId: null,
       checkpointScopeId: null,
       startedAt: null,
       completedAt: null,
     },
-  } satisfies ProviderAdapter.ProviderAdapterV2Event;
+  } satisfies HarnessAdapter.HarnessAdapterV2Event;
 
-  assert.isFalse(RunExecutionService.routeProviderEvent(lateChildNode, identity, state)[0]);
+  assert.isFalse(RunExecutionService.routeHarnessEvent(lateChildNode, identity, state)[0]);
 });
 
 it.effect("rechecks run ownership immediately before calling the provider", () =>
   Effect.gen(function* () {
     const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
     const guardCalls = yield* Ref.make(0);
-    const providerStarts = yield* Ref.make(0);
+    const harnessStarts = yield* Ref.make(0);
     const threadId = ThreadId.make("thread:run-execution-start-guard");
     const runId = RunId.make("run:run-execution-start-guard");
     const attemptId = RunAttemptId.make("attempt:run-execution-start-guard");
-    const providerThreadId = ProviderThreadId.make("provider-thread:run-execution-start-guard");
-    const providerInstanceId = ProviderInstanceId.make("codex");
-    const providerSessionId = ProviderSessionId.make("session:run-execution-start-guard");
+    const harnessThreadId = HarnessThreadId.make("harness-thread:run-execution-start-guard");
+    const harnessInstanceId = HarnessInstanceId.make("codex");
+    const harnessSessionId = HarnessSessionId.make("session:run-execution-start-guard");
     const rootNodeId = NodeId.make("node:run-execution-start-guard");
     const run = {
       id: runId,
       threadId,
       ordinal: 1,
-      providerInstanceId,
+      harnessInstanceId,
     } as OrchestrationV2Run;
     const rootNode = { id: rootNodeId } as OrchestrationV2ExecutionNode;
-    const providerThread = {
-      id: providerThreadId,
+    const harnessThread = {
+      id: harnessThreadId,
       driver,
-    } as OrchestrationV2ProviderThread;
+    } as OrchestrationV2HarnessThread;
     const attempt = {
       id: attemptId,
-      providerTurnId: null,
+      harnessTurnId: null,
     } as OrchestrationV2RunAttempt;
     const session = {
       events: Stream.never,
-      startTurn: () => Ref.update(providerStarts, (count) => count + 1),
-    } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+      startTurn: () => Ref.update(harnessStarts, (count) => count + 1),
+    } as unknown as HarnessAdapter.HarnessAdapterV2SessionRuntime;
 
     yield* runExecution.startRootRun({
       commandId: CommandId.make("command:run-execution-start-guard"),
       appThread: rootAppThread(threadId),
-      providerSessionId,
+      harnessSessionId,
       session,
       run,
       rootNode,
       checkpointScope: {
         id: CheckpointScopeId.make("checkpoint-scope:run-execution-start-guard"),
       } as OrchestrationV2CheckpointScope,
-      providerThread,
+      harnessThread,
       attempt,
       attemptId,
-      providerTurnOrdinal: 1,
-      shouldStartProviderTurn: () =>
+      harnessTurnOrdinal: 1,
+      shouldStartHarnessTurn: () =>
         Ref.modify(guardCalls, (calls) => [calls === 0, calls + 1] as const),
       message: {
         messageId: MessageId.make("message:run-execution-start-guard"),
@@ -898,7 +896,7 @@ it.effect("rechecks run ownership immediately before calling the provider", () =
         createdBy: "user",
         creationSource: "web",
       },
-      modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+      modelSelection: { instanceId: harnessInstanceId, model: "gpt-5.4" },
       runtimePolicy: {
         runtimeMode: "full-access",
         interactionMode: "default",
@@ -913,33 +911,33 @@ it.effect("rechecks run ownership immediately before calling the provider", () =
     });
 
     assert.equal(yield* Ref.get(guardCalls), 2);
-    assert.equal(yield* Ref.get(providerStarts), 0);
+    assert.equal(yield* Ref.get(harnessStarts), 0);
   }).pipe(Effect.provide(layerRunExecutionTest)),
 );
 
 it.effect("passes the thread's MCP app context to the provider under a safe key", () =>
   Effect.gen(function* () {
     const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
-    const started = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2TurnInput>();
+    const started = yield* Deferred.make<HarnessAdapter.HarnessAdapterV2TurnInput>();
     const threadId = ThreadId.make("thread:run-execution-app-context");
-    const providerInstanceId = ProviderInstanceId.make("codex");
+    const harnessInstanceId = HarnessInstanceId.make("codex");
     const attemptId = RunAttemptId.make("attempt:run-execution-app-context");
     const session = {
       events: Stream.never,
-      startTurn: (input: ProviderAdapter.ProviderAdapterV2TurnInput) =>
+      startTurn: (input: HarnessAdapter.HarnessAdapterV2TurnInput) =>
         Deferred.succeed(started, input),
-    } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+    } as unknown as HarnessAdapter.HarnessAdapterV2SessionRuntime;
 
     yield* runExecution.startRootRun({
       commandId: CommandId.make("command:run-execution-app-context"),
       appThread: rootAppThread(threadId),
-      providerSessionId: ProviderSessionId.make("session:run-execution-app-context"),
+      harnessSessionId: HarnessSessionId.make("session:run-execution-app-context"),
       session,
       run: {
         id: RunId.make("run:run-execution-app-context"),
         threadId,
         ordinal: 1,
-        providerInstanceId,
+        harnessInstanceId,
       } as OrchestrationV2Run,
       rootNode: {
         id: NodeId.make("node:run-execution-app-context"),
@@ -947,13 +945,13 @@ it.effect("passes the thread's MCP app context to the provider under a safe key"
       checkpointScope: {
         id: CheckpointScopeId.make("checkpoint-scope:run-execution-app-context"),
       } as OrchestrationV2CheckpointScope,
-      providerThread: {
-        id: ProviderThreadId.make("provider-thread:run-execution-app-context"),
+      harnessThread: {
+        id: HarnessThreadId.make("harness-thread:run-execution-app-context"),
         driver,
-      } as OrchestrationV2ProviderThread,
-      attempt: { id: attemptId, providerTurnId: null } as OrchestrationV2RunAttempt,
+      } as OrchestrationV2HarnessThread,
+      attempt: { id: attemptId, harnessTurnId: null } as OrchestrationV2RunAttempt,
       attemptId,
-      providerTurnOrdinal: 1,
+      harnessTurnOrdinal: 1,
       message: {
         messageId: MessageId.make("message:run-execution-app-context"),
         text: "What is on my list?",
@@ -961,7 +959,7 @@ it.effect("passes the thread's MCP app context to the provider under a safe key"
         createdBy: "user",
         creationSource: "web",
       },
-      modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+      modelSelection: { instanceId: harnessInstanceId, model: "gpt-5.4" },
       runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: process.cwd() },
     });
 
@@ -998,7 +996,7 @@ it.effect("passes the thread's MCP app context to the provider under a safe key"
             mockEventSink({}),
             IdAllocator.layer,
             ThreadCommandExecutor.layer,
-            Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
+            Layer.mock(HarnessEventIngestor.HarnessEventIngestorV2)({
               ingestNormalized: () => Effect.succeed([]),
             }),
             ServerSettings.layerTest(),
@@ -1012,12 +1010,12 @@ it.effect("passes the thread's MCP app context to the provider under a safe key"
 it.effect("fails the run when its ownership check cannot be read before calling the provider", () =>
   Effect.gen(function* () {
     const guardCalls = yield* Ref.make(0);
-    const providerStarts = yield* Ref.make(0);
+    const harnessStarts = yield* Ref.make(0);
     const writes = yield* Ref.make<ReadonlyArray<OrchestrationV2DomainEvent>>([]);
     const threadId = ThreadId.make("thread:run-execution-start-guard-read");
     const runId = RunId.make("run:run-execution-start-guard-read");
     const attemptId = RunAttemptId.make("attempt:run-execution-start-guard-read");
-    const providerInstanceId = ProviderInstanceId.make("codex");
+    const harnessInstanceId = HarnessInstanceId.make("codex");
     const layerTest = RunExecutionService.layer.pipe(
       Layer.provide(
         Layer.mergeAll(
@@ -1033,7 +1031,7 @@ it.effect("fails the run when its ownership check cannot be read before calling 
           }),
           IdAllocator.layer,
           ThreadCommandExecutor.layer,
-          Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
+          Layer.mock(HarnessEventIngestor.HarnessEventIngestorV2)({
             ingestNormalized: () => Effect.succeed([]),
           }),
           ServerSettings.layerTest(),
@@ -1046,26 +1044,26 @@ it.effect("fails the run when its ownership check cannot be read before calling 
       yield* runExecution.startRootRun({
         commandId: CommandId.make("command:run-execution-start-guard-read"),
         appThread: rootAppThread(threadId),
-        providerSessionId: ProviderSessionId.make("session:run-execution-start-guard-read"),
+        harnessSessionId: HarnessSessionId.make("session:run-execution-start-guard-read"),
         session: {
           events: Stream.never,
-          startTurn: () => Ref.update(providerStarts, (count) => count + 1),
-        } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime,
-        run: { id: runId, threadId, ordinal: 1, providerInstanceId } as OrchestrationV2Run,
+          startTurn: () => Ref.update(harnessStarts, (count) => count + 1),
+        } as unknown as HarnessAdapter.HarnessAdapterV2SessionRuntime,
+        run: { id: runId, threadId, ordinal: 1, harnessInstanceId } as OrchestrationV2Run,
         rootNode: {
           id: NodeId.make("node:run-execution-start-guard-read"),
         } as OrchestrationV2ExecutionNode,
         checkpointScope: {
           id: CheckpointScopeId.make("checkpoint-scope:run-execution-start-guard-read"),
         } as OrchestrationV2CheckpointScope,
-        providerThread: {
-          id: ProviderThreadId.make("provider-thread:run-execution-start-guard-read"),
+        harnessThread: {
+          id: HarnessThreadId.make("harness-thread:run-execution-start-guard-read"),
           driver,
-        } as OrchestrationV2ProviderThread,
-        attempt: { id: attemptId, providerTurnId: null } as OrchestrationV2RunAttempt,
+        } as OrchestrationV2HarnessThread,
+        attempt: { id: attemptId, harnessTurnId: null } as OrchestrationV2RunAttempt,
         attemptId,
-        providerTurnOrdinal: 1,
-        shouldStartProviderTurn: () =>
+        harnessTurnOrdinal: 1,
+        shouldStartHarnessTurn: () =>
           Ref.getAndUpdate(guardCalls, (calls) => calls + 1).pipe(
             Effect.flatMap((calls) =>
               calls === 0
@@ -1092,7 +1090,7 @@ it.effect("fails the run when its ownership check cannot be read before calling 
           createdBy: "user",
           creationSource: "web",
         },
-        modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+        modelSelection: { instanceId: harnessInstanceId, model: "gpt-5.4" },
         runtimePolicy: {
           runtimeMode: "full-access",
           interactionMode: "default",
@@ -1108,7 +1106,7 @@ it.effect("fails the run when its ownership check cannot be read before calling 
     }).pipe(Effect.provide(layerTest));
 
     assert.equal(yield* Ref.get(guardCalls), 2);
-    assert.equal(yield* Ref.get(providerStarts), 0);
+    assert.equal(yield* Ref.get(harnessStarts), 0);
     const runUpdate = (yield* Ref.get(writes)).find((event) => event.type === "run.updated");
     assert.equal(
       runUpdate?.type === "run.updated" ? runUpdate.payload.status : undefined,
@@ -1141,7 +1139,7 @@ it.effect(
         yield* runExecution.startRootRun({
           commandId: CommandId.make(`command:compact-routing:${index}`),
           appThread: rootAppThread(threadId),
-          providerSessionId: ProviderSessionId.make(`session:compact-routing:${index}`),
+          harnessSessionId: HarnessSessionId.make(`session:compact-routing:${index}`),
           session: {
             events: Stream.never,
             startTurn: () =>
@@ -1152,12 +1150,12 @@ it.effect(
               Effect.sync(() => {
                 calls.push("compact");
               }),
-          } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime,
+          } as unknown as HarnessAdapter.HarnessAdapterV2SessionRuntime,
           run: {
             id: RunId.make(`run:compact-routing:${index}`),
             threadId,
             ordinal: 1,
-            providerInstanceId: ProviderInstanceId.make("codex"),
+            harnessInstanceId: HarnessInstanceId.make("codex"),
           } as OrchestrationV2Run,
           rootNode: {
             id: NodeId.make(`node:compact-routing:${index}`),
@@ -1165,13 +1163,13 @@ it.effect(
           checkpointScope: {
             id: CheckpointScopeId.make(`checkpoint:compact-routing:${index}`),
           } as OrchestrationV2CheckpointScope,
-          providerThread: {
-            id: ProviderThreadId.make(`provider-thread:compact-routing:${index}`),
+          harnessThread: {
+            id: HarnessThreadId.make(`harness-thread:compact-routing:${index}`),
             driver,
-          } as OrchestrationV2ProviderThread,
-          attempt: { id: attemptId, providerTurnId: null } as OrchestrationV2RunAttempt,
+          } as OrchestrationV2HarnessThread,
+          attempt: { id: attemptId, harnessTurnId: null } as OrchestrationV2RunAttempt,
           attemptId,
-          providerTurnOrdinal: 1,
+          harnessTurnOrdinal: 1,
           message: {
             messageId: MessageId.make(`message:compact-routing:${index}`),
             text: testCase.text,
@@ -1179,7 +1177,7 @@ it.effect(
             createdBy: "user",
             creationSource: "web",
           },
-          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+          modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
           runtimePolicy: {
             runtimeMode: "full-access",
             interactionMode: "default",
@@ -1205,16 +1203,14 @@ it.effect("starts the provider when checkpoint baseline capture fails", () =>
     const threadId = ThreadId.make("thread:run-execution-baseline-failure");
     const runId = RunId.make("run:run-execution-baseline-failure");
     const attemptId = RunAttemptId.make("attempt:run-execution-baseline-failure");
-    const providerThreadId = ProviderThreadId.make(
-      "provider-thread:run-execution-baseline-failure",
-    );
-    const providerInstanceId = ProviderInstanceId.make("codex");
-    const providerSessionId = ProviderSessionId.make("session:run-execution-baseline-failure");
+    const harnessThreadId = HarnessThreadId.make("harness-thread:run-execution-baseline-failure");
+    const harnessInstanceId = HarnessInstanceId.make("codex");
+    const harnessSessionId = HarnessSessionId.make("session:run-execution-baseline-failure");
     const rootNodeId = NodeId.make("node:run-execution-baseline-failure");
     const checkpointScope = {
       id: CheckpointScopeId.make("checkpoint-scope:run-execution-baseline-failure"),
     } as OrchestrationV2CheckpointScope;
-    const providerStarts = yield* Ref.make(0);
+    const harnessStarts = yield* Ref.make(0);
     const warnings: Array<ReadonlyArray<unknown>> = [];
     const logger = Logger.make(({ logLevel, message }) => {
       if (logLevel === "Warn") {
@@ -1252,7 +1248,7 @@ it.effect("starts the provider when checkpoint baseline capture fails", () =>
           }),
           IdAllocator.layer,
           ThreadCommandExecutor.layer,
-          Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
+          Layer.mock(HarnessEventIngestor.HarnessEventIngestorV2)({
             ingestNormalized: () => Effect.succeed([]),
           }),
           ServerSettings.layerTest(),
@@ -1265,29 +1261,29 @@ it.effect("starts the provider when checkpoint baseline capture fails", () =>
       yield* runExecution.startRootRun({
         commandId: CommandId.make("command:run-execution-baseline-failure"),
         appThread: rootAppThread(threadId),
-        providerSessionId,
+        harnessSessionId,
         session: {
           events: Stream.never,
-          startTurn: () => Ref.update(providerStarts, (count) => count + 1),
-        } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime,
+          startTurn: () => Ref.update(harnessStarts, (count) => count + 1),
+        } as unknown as HarnessAdapter.HarnessAdapterV2SessionRuntime,
         run: {
           id: runId,
           threadId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
         } as OrchestrationV2Run,
         rootNode: { id: rootNodeId } as OrchestrationV2ExecutionNode,
         checkpointScope,
-        providerThread: {
-          id: providerThreadId,
+        harnessThread: {
+          id: harnessThreadId,
           driver,
-        } as OrchestrationV2ProviderThread,
+        } as OrchestrationV2HarnessThread,
         attempt: {
           id: attemptId,
-          providerTurnId: null,
+          harnessTurnId: null,
         } as OrchestrationV2RunAttempt,
         attemptId,
-        providerTurnOrdinal: 1,
+        harnessTurnOrdinal: 1,
         message: {
           messageId: MessageId.make("message:run-execution-baseline-failure"),
           text: "Start the provider without a baseline.",
@@ -1295,7 +1291,7 @@ it.effect("starts the provider when checkpoint baseline capture fails", () =>
           createdBy: "user",
           creationSource: "web",
         },
-        modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+        modelSelection: { instanceId: harnessInstanceId, model: "gpt-5.4" },
         runtimePolicy: {
           runtimeMode: "full-access",
           interactionMode: "default",
@@ -1314,7 +1310,7 @@ it.effect("starts the provider when checkpoint baseline capture fails", () =>
       ),
     );
 
-    assert.equal(yield* Ref.get(providerStarts), 1);
+    assert.equal(yield* Ref.get(harnessStarts), 1);
 
     const baselineWarning = warnings.find(
       (entry) =>
@@ -1352,11 +1348,11 @@ it.effect("prompts the provider only after a forked baseline capture finishes", 
     const threadId = ThreadId.make("thread:run-execution-forked-baseline");
     const runId = RunId.make("run:run-execution-forked-baseline");
     const attemptId = RunAttemptId.make("attempt:run-execution-forked-baseline");
-    const providerInstanceId = ProviderInstanceId.make("codex");
+    const harnessInstanceId = HarnessInstanceId.make("codex");
     const checkpointScope = {
       id: CheckpointScopeId.make("checkpoint-scope:run-execution-forked-baseline"),
     } as OrchestrationV2CheckpointScope;
-    const run = { id: runId, threadId, ordinal: 1, providerInstanceId } as OrchestrationV2Run;
+    const run = { id: runId, threadId, ordinal: 1, harnessInstanceId } as OrchestrationV2Run;
     const order = yield* Ref.make<ReadonlyArray<string>>([]);
     const layerTest = RunExecutionService.layer.pipe(
       Layer.provide(
@@ -1373,7 +1369,7 @@ it.effect("prompts the provider only after a forked baseline capture finishes", 
           mockEventSink({}),
           IdAllocator.layer,
           ThreadCommandExecutor.layer,
-          Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
+          Layer.mock(HarnessEventIngestor.HarnessEventIngestorV2)({
             ingestNormalized: () => Effect.succeed([]),
           }),
           ServerSettings.layerTest(),
@@ -1392,24 +1388,24 @@ it.effect("prompts the provider only after a forked baseline capture finishes", 
         .startRootRun({
           commandId: CommandId.make("command:run-execution-forked-baseline"),
           appThread: rootAppThread(threadId),
-          providerSessionId: ProviderSessionId.make("session:run-execution-forked-baseline"),
+          harnessSessionId: HarnessSessionId.make("session:run-execution-forked-baseline"),
           session: {
             events: Stream.never,
             startTurn: () => Ref.update(order, (current) => [...current, "prompt"]),
-          } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime,
+          } as unknown as HarnessAdapter.HarnessAdapterV2SessionRuntime,
           run,
           rootNode: {
             id: NodeId.make("node:run-execution-forked-baseline"),
           } as OrchestrationV2ExecutionNode,
           checkpointScope,
-          providerThread: {
-            id: ProviderThreadId.make("provider-thread:run-execution-forked-baseline"),
+          harnessThread: {
+            id: HarnessThreadId.make("harness-thread:run-execution-forked-baseline"),
             driver,
-          } as OrchestrationV2ProviderThread,
-          attempt: { id: attemptId, providerTurnId: null } as OrchestrationV2RunAttempt,
+          } as OrchestrationV2HarnessThread,
+          attempt: { id: attemptId, harnessTurnId: null } as OrchestrationV2RunAttempt,
           attemptId,
           baseline,
-          providerTurnOrdinal: 1,
+          harnessTurnOrdinal: 1,
           message: {
             messageId: MessageId.make("message:run-execution-forked-baseline"),
             text: "Wait for the baseline.",
@@ -1417,7 +1413,7 @@ it.effect("prompts the provider only after a forked baseline capture finishes", 
             createdBy: "user",
             creationSource: "web",
           },
-          modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+          modelSelection: { instanceId: harnessInstanceId, model: "gpt-5.4" },
           runtimePolicy: {
             runtimeMode: "full-access",
             interactionMode: "default",
@@ -1446,16 +1442,14 @@ it.effect.each(["failure", "interruption", "stale-attempt", "start-guard"] as co
       const threadId = ThreadId.make("thread:run-execution-settings-failure");
       const runId = RunId.make("run:run-execution-settings-failure");
       const attemptId = RunAttemptId.make("attempt:run-execution-settings-failure");
-      const providerInstanceId = ProviderInstanceId.make("codex");
-      const providerSessionId = ProviderSessionId.make("session:run-execution-settings-failure");
-      const providerThreadId = ProviderThreadId.make(
-        "provider-thread:run-execution-settings-failure",
-      );
+      const harnessInstanceId = HarnessInstanceId.make("codex");
+      const harnessSessionId = HarnessSessionId.make("session:run-execution-settings-failure");
+      const harnessThreadId = HarnessThreadId.make("harness-thread:run-execution-settings-failure");
       const rootNodeId = NodeId.make("node:run-execution-settings-failure");
       const checkpointScope = {
         id: CheckpointScopeId.make("checkpoint-scope:run-execution-settings-failure"),
       } as OrchestrationV2CheckpointScope;
-      const providerStarts = yield* Ref.make(0);
+      const harnessStarts = yield* Ref.make(0);
       const refreshes = yield* Ref.make(0);
       const guardedWrites = yield* Ref.make(0);
       const writes = yield* Ref.make<ReadonlyArray<ReadonlyArray<OrchestrationV2DomainEvent>>>([]);
@@ -1486,7 +1480,7 @@ it.effect.each(["failure", "interruption", "stale-attempt", "start-guard"] as co
             }),
             IdAllocator.layer,
             ThreadCommandExecutor.layer,
-            Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
+            Layer.mock(HarnessEventIngestor.HarnessEventIngestorV2)({
               ingestNormalized: () => Effect.succeed([]),
             }),
             scenario === "start-guard"
@@ -1517,33 +1511,33 @@ it.effect.each(["failure", "interruption", "stale-attempt", "start-guard"] as co
         yield* runExecution.startRootRun({
           commandId: CommandId.make("command:run-execution-settings-failure"),
           appThread: rootAppThread(threadId),
-          providerSessionId,
+          harnessSessionId,
           session: {
             events: Stream.never,
-            startTurn: () => Ref.update(providerStarts, (count) => count + 1),
-          } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime,
+            startTurn: () => Ref.update(harnessStarts, (count) => count + 1),
+          } as unknown as HarnessAdapter.HarnessAdapterV2SessionRuntime,
           run: {
             id: runId,
             threadId,
             ordinal: 1,
-            providerInstanceId,
+            harnessInstanceId,
             status: "running",
           } as OrchestrationV2Run,
           rootNode: { id: rootNodeId, status: "running" } as OrchestrationV2ExecutionNode,
           checkpointScope,
-          providerThread: {
-            id: providerThreadId,
+          harnessThread: {
+            id: harnessThreadId,
             driver,
-          } as OrchestrationV2ProviderThread,
+          } as OrchestrationV2HarnessThread,
           attempt: {
             id: attemptId,
-            providerTurnId: null,
+            harnessTurnId: null,
             status: "running",
           } as OrchestrationV2RunAttempt,
           attemptId,
-          providerTurnOrdinal: 1,
+          harnessTurnOrdinal: 1,
           ...(scenario === "start-guard"
-            ? { shouldStartProviderTurn: () => Effect.succeed(false) }
+            ? { shouldStartHarnessTurn: () => Effect.succeed(false) }
             : {}),
           message: {
             messageId: MessageId.make("message:run-execution-settings-failure"),
@@ -1552,7 +1546,7 @@ it.effect.each(["failure", "interruption", "stale-attempt", "start-guard"] as co
             createdBy: "user",
             creationSource: "web",
           },
-          modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+          modelSelection: { instanceId: harnessInstanceId, model: "gpt-5.4" },
           runtimePolicy: {
             runtimeMode: "full-access",
             interactionMode: "default",
@@ -1567,7 +1561,7 @@ it.effect.each(["failure", "interruption", "stale-attempt", "start-guard"] as co
         });
       }).pipe(Effect.provide(layerTest), Effect.exit);
 
-      assert.equal(yield* Ref.get(providerStarts), 0);
+      assert.equal(yield* Ref.get(harnessStarts), 0);
       const events = (yield* Ref.get(writes)).flat();
       if (scenario === "interruption") {
         assert.isTrue(Exit.isFailure(result));
@@ -1619,14 +1613,14 @@ it.effect("ingests new member threads of an owned child after the root turn term
     const memberThreadId = ThreadId.make("thread:run-execution-late-child:member");
     const runId = RunId.make("run:run-execution-late-child");
     const attemptId = RunAttemptId.make("attempt:run-execution-late-child");
-    const providerInstanceId = ProviderInstanceId.make("codex");
-    const providerSessionId = ProviderSessionId.make("session:run-execution-late-child");
-    const providerThreadId = ProviderThreadId.make("provider-thread:run-execution-late-child");
-    const childProviderThreadId = ProviderThreadId.make(
-      "provider-thread:run-execution-late-child:child",
+    const harnessInstanceId = HarnessInstanceId.make("codex");
+    const harnessSessionId = HarnessSessionId.make("session:run-execution-late-child");
+    const harnessThreadId = HarnessThreadId.make("harness-thread:run-execution-late-child");
+    const childHarnessThreadId = HarnessThreadId.make(
+      "harness-thread:run-execution-late-child:child",
     );
-    const rootProviderTurnId = ProviderTurnId.make("provider-turn:run-execution-late-child");
-    const childProviderTurnId = ProviderTurnId.make("provider-turn:run-execution-late-child:child");
+    const rootHarnessTurnId = HarnessTurnId.make("harness-turn:run-execution-late-child");
+    const childHarnessTurnId = HarnessTurnId.make("harness-turn:run-execution-late-child:child");
     const rootNodeId = NodeId.make("node:run-execution-late-child");
     const childNodeId = NodeId.make("node:run-execution-late-child:child");
     const subagentNodeId = NodeId.make("node:run-execution-late-child:subagent");
@@ -1637,7 +1631,7 @@ it.effect("ingests new member threads of an owned child after the root turn term
     const layerTest = RunExecutionService.layer.pipe(
       Layer.provide(
         Layer.mergeAll(
-          Layer.succeed(ProviderUsageAnalytics.ProviderTurnAnalytics, {
+          Layer.succeed(HarnessUsageAnalytics.HarnessTurnAnalytics, {
             runStarted: (input) =>
               Ref.update(requests, (current) => [...current, `started:${input.runId}`]),
             turnCompleted: () => Effect.void,
@@ -1668,7 +1662,7 @@ it.effect("ingests new member threads of an owned child after the root turn term
           }),
           IdAllocator.layer,
           ThreadCommandExecutor.layer,
-          Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
+          Layer.mock(HarnessEventIngestor.HarnessEventIngestorV2)({
             ingestNormalized: (input) =>
               Effect.gen(function* () {
                 const eventType = input.event.type;
@@ -1700,7 +1694,7 @@ it.effect("ingests new member threads of an owned child after the root turn term
         ),
       ),
     );
-    const events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event> = [
+    const events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event> = [
       {
         type: "app_thread.created",
         driver,
@@ -1712,22 +1706,22 @@ it.effect("ingests new member threads of an owned child after the root turn term
             rootThreadId: threadId,
           },
         },
-      } as ProviderAdapter.ProviderAdapterV2Event,
+      } as HarnessAdapter.HarnessAdapterV2Event,
       {
-        type: "provider_thread.updated",
+        type: "harness_thread.updated",
         driver,
-        providerThread: {
-          id: childProviderThreadId,
+        harnessThread: {
+          id: childHarnessThreadId,
           appThreadId: childThreadId,
         },
-      } as ProviderAdapter.ProviderAdapterV2Event,
+      } as HarnessAdapter.HarnessAdapterV2Event,
       {
         type: "subagent.updated",
         driver,
         subagent: {
           ...makeRunOwnedSubagentFixture({
             ids: backgroundScenarioIds("run-execution-late-child"),
-            providerInstanceId,
+            harnessInstanceId,
             childThreadId,
             driver,
             status: "running",
@@ -1741,22 +1735,22 @@ it.effect("ingests new member threads of an owned child after the root turn term
         },
       },
       {
-        type: "provider_turn.updated",
+        type: "harness_turn.updated",
         driver,
         threadId: childThreadId,
-        providerTurn: {
-          id: childProviderTurnId,
-          providerThreadId: childProviderThreadId,
+        harnessTurn: {
+          id: childHarnessTurnId,
+          harnessThreadId: childHarnessThreadId,
           nodeId: childNodeId,
           runAttemptId: null,
           status: "running",
         },
-      } as ProviderAdapter.ProviderAdapterV2Event,
+      } as HarnessAdapter.HarnessAdapterV2Event,
       {
         type: "turn.terminal",
         driver,
-        providerThreadId,
-        providerTurnId: rootProviderTurnId,
+        harnessThreadId,
+        harnessTurnId: rootHarnessTurnId,
         runOrdinal: 1,
         status: "completed",
         failure: null,
@@ -1773,7 +1767,7 @@ it.effect("ingests new member threads of an owned child after the root turn term
             rootThreadId: threadId,
           },
         },
-      } as ProviderAdapter.ProviderAdapterV2Event,
+      } as HarnessAdapter.HarnessAdapterV2Event,
       {
         type: "message.updated",
         driver,
@@ -1786,19 +1780,19 @@ it.effect("ingests new member threads of an owned child after the root turn term
           text: "Hello.",
           streaming: false,
         },
-      } as ProviderAdapter.ProviderAdapterV2Event,
+      } as HarnessAdapter.HarnessAdapterV2Event,
       {
-        type: "provider_turn.updated",
+        type: "harness_turn.updated",
         driver,
         threadId: childThreadId,
-        providerTurn: {
-          id: childProviderTurnId,
-          providerThreadId: childProviderThreadId,
+        harnessTurn: {
+          id: childHarnessTurnId,
+          harnessThreadId: childHarnessThreadId,
           nodeId: childNodeId,
           runAttemptId: null,
           status: "completed",
         },
-      } as ProviderAdapter.ProviderAdapterV2Event,
+      } as HarnessAdapter.HarnessAdapterV2Event,
       {
         type: "subagent.updated",
         driver,
@@ -1808,7 +1802,7 @@ it.effect("ingests new member threads of an owned child after the root turn term
           runId,
           status: "completed",
         },
-      } as ProviderAdapter.ProviderAdapterV2Event,
+      } as HarnessAdapter.HarnessAdapterV2Event,
     ];
 
     yield* Effect.gen(function* () {
@@ -1816,32 +1810,32 @@ it.effect("ingests new member threads of an owned child after the root turn term
       yield* runExecution.startRootRun({
         commandId: CommandId.make("command:run-execution-late-child"),
         appThread: rootAppThread(threadId),
-        providerSessionId,
+        harnessSessionId,
         session: {
           events: Stream.fromIterable(events),
           startTurn: () => Effect.void,
-        } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime,
+        } as unknown as HarnessAdapter.HarnessAdapterV2SessionRuntime,
         run: {
           id: runId,
           threadId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
         } as OrchestrationV2Run,
         rootNode: { id: rootNodeId } as OrchestrationV2ExecutionNode,
         checkpointScope: {
           id: CheckpointScopeId.make("checkpoint-scope:run-execution-late-child"),
         } as OrchestrationV2CheckpointScope,
-        providerThread: {
-          id: providerThreadId,
+        harnessThread: {
+          id: harnessThreadId,
           driver,
-        } as OrchestrationV2ProviderThread,
+        } as OrchestrationV2HarnessThread,
         attempt: {
           id: attemptId,
-          providerTurnId: rootProviderTurnId,
+          harnessTurnId: rootHarnessTurnId,
           reason: "initial",
         } as OrchestrationV2RunAttempt,
         attemptId,
-        providerTurnOrdinal: 1,
+        harnessTurnOrdinal: 1,
         message: {
           messageId: MessageId.make("message:run-execution-late-child:user"),
           text: "Spawn a child and finish.",
@@ -1849,7 +1843,7 @@ it.effect("ingests new member threads of an owned child after the root turn term
           createdBy: "user",
           creationSource: "web",
         },
-        modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+        modelSelection: { instanceId: harnessInstanceId, model: "gpt-5.4" },
         runtimePolicy: {
           runtimeMode: "full-access",
           interactionMode: "default",
@@ -1876,10 +1870,10 @@ it.effect("ingests new member threads of an owned child after the root turn term
       { createdBy: "user", creationSource: "web", scheduled: false, subagent: false },
     ]);
     assert.deepEqual(
-      recorded.find(([type]) => type === "provider_turn.updated"),
+      recorded.find(([type]) => type === "harness_turn.updated"),
       [
-        "provider_turn.updated",
-        { createdBy: "agent", creationSource: "provider", scheduled: false, subagent: true },
+        "harness_turn.updated",
+        { createdBy: "agent", creationSource: "harness", scheduled: false, subagent: true },
         "native_child",
       ],
     );
@@ -1899,9 +1893,9 @@ it.effect("ends a nested native subagent and its thread when the root run is int
     const grandchildThreadId = ThreadId.make(`thread:${key}:grandchild`);
     const runId = RunId.make(`run:${key}`);
     const attemptId = RunAttemptId.make(`attempt:${key}`);
-    const providerInstanceId = ProviderInstanceId.make("codex");
-    const providerThreadId = ProviderThreadId.make(`provider-thread:${key}`);
-    const rootProviderTurnId = ProviderTurnId.make(`provider-turn:${key}`);
+    const harnessInstanceId = HarnessInstanceId.make("codex");
+    const harnessThreadId = HarnessThreadId.make(`harness-thread:${key}`);
+    const rootHarnessTurnId = HarnessTurnId.make(`harness-turn:${key}`);
     const nestedId = NodeId.make(`node:${key}:nested`);
     const grandchildRootId = NodeId.make(`node:${key}:grandchild-root`);
     const finalized = yield* Deferred.make<ReadonlyArray<OrchestrationV2DomainEvent>>();
@@ -1924,7 +1918,7 @@ it.effect("ends a nested native subagent and its thread when the root run is int
           }),
           IdAllocator.layer,
           ThreadCommandExecutor.layer,
-          Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
+          Layer.mock(HarnessEventIngestor.HarnessEventIngestorV2)({
             ingestNormalized: () => Effect.succeed([]),
           }),
           ServerSettings.layerTest(),
@@ -1939,8 +1933,8 @@ it.effect("ends a nested native subagent and its thread when the root run is int
           id,
           lineage: { parentThreadId, relationshipToParent: "subagent", rootThreadId: threadId },
         },
-      }) as ProviderAdapter.ProviderAdapterV2Event;
-    const events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event> = [
+      }) as HarnessAdapter.HarnessAdapterV2Event;
+    const events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event> = [
       subagentThread(childThreadId, threadId),
       subagentThread(grandchildThreadId, childThreadId),
       {
@@ -1950,11 +1944,11 @@ it.effect("ends a nested native subagent and its thread when the root run is int
           id: nestedId,
           threadId: childThreadId,
           runId: null,
-          origin: "provider_native",
+          origin: "harness_native",
           childThreadId: grandchildThreadId,
           status: "running",
         },
-      } as ProviderAdapter.ProviderAdapterV2Event,
+      } as HarnessAdapter.HarnessAdapterV2Event,
       {
         type: "node.updated",
         driver,
@@ -1965,12 +1959,12 @@ it.effect("ends a nested native subagent and its thread when the root run is int
           kind: "root_turn",
           status: "running",
         },
-      } as ProviderAdapter.ProviderAdapterV2Event,
+      } as HarnessAdapter.HarnessAdapterV2Event,
       {
         type: "turn.terminal",
         driver,
-        providerThreadId,
-        providerTurnId: rootProviderTurnId,
+        harnessThreadId,
+        harnessTurnId: rootHarnessTurnId,
         runOrdinal: 1,
         status: "interrupted",
         failure: null,
@@ -1983,20 +1977,20 @@ it.effect("ends a nested native subagent and its thread when the root run is int
       yield* runExecution.startRootRun({
         commandId: CommandId.make(`command:${key}`),
         appThread: rootAppThread(threadId),
-        providerSessionId: ProviderSessionId.make(`session:${key}`),
+        harnessSessionId: HarnessSessionId.make(`session:${key}`),
         session: {
           events: Stream.fromIterable(events),
           startTurn: () => Effect.void,
-        } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime,
-        run: { id: runId, threadId, ordinal: 1, providerInstanceId } as OrchestrationV2Run,
+        } as unknown as HarnessAdapter.HarnessAdapterV2SessionRuntime,
+        run: { id: runId, threadId, ordinal: 1, harnessInstanceId } as OrchestrationV2Run,
         rootNode: { id: NodeId.make(`node:${key}`) } as OrchestrationV2ExecutionNode,
         checkpointScope: {
           id: CheckpointScopeId.make(`checkpoint-scope:${key}`),
         } as OrchestrationV2CheckpointScope,
-        providerThread: { id: providerThreadId, driver } as OrchestrationV2ProviderThread,
-        attempt: { id: attemptId, providerTurnId: rootProviderTurnId } as OrchestrationV2RunAttempt,
+        harnessThread: { id: harnessThreadId, driver } as OrchestrationV2HarnessThread,
+        attempt: { id: attemptId, harnessTurnId: rootHarnessTurnId } as OrchestrationV2RunAttempt,
         attemptId,
-        providerTurnOrdinal: 1,
+        harnessTurnOrdinal: 1,
         message: {
           messageId: MessageId.make(`message:${key}:user`),
           text: "Spawn a nested subagent.",
@@ -2004,7 +1998,7 @@ it.effect("ends a nested native subagent and its thread when the root run is int
           createdBy: "user",
           creationSource: "web",
         },
-        modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+        modelSelection: { instanceId: harnessInstanceId, model: "gpt-5.4" },
         runtimePolicy: {
           runtimeMode: "full-access",
           interactionMode: "default",
@@ -2025,23 +2019,23 @@ it.effect("ends a nested native subagent and its thread when the root run is int
   }),
 );
 
-it.effect("drains queued child output after the root loses provider-thread ownership", () =>
+it.effect("drains queued child output after the root loses harness-thread ownership", () =>
   Effect.gen(function* () {
     const childEvents: Array<string> = [];
     yield* runBackgroundItemScenario(
       "queued-child-output",
       (ids) => {
-        const childProviderThreadId = ProviderThreadId.make(
-          "provider-thread:queued-child-output:child",
+        const childHarnessThreadId = HarnessThreadId.make(
+          "harness-thread:queued-child-output:child",
         );
         const snapshot = (child: boolean, pendingBackgroundWork: boolean) => ({
-          type: "provider_thread.updated" as const,
+          type: "harness_thread.updated" as const,
           driver,
-          providerThread: {
-            id: child ? childProviderThreadId : ids.providerThreadId,
+          harnessThread: {
+            id: child ? childHarnessThreadId : ids.harnessThreadId,
             driver,
-            providerInstanceId: ProviderInstanceId.make("codex"),
-            providerSessionId: null,
+            harnessInstanceId: HarnessInstanceId.make("codex"),
+            harnessSessionId: null,
             appThreadId: child ? ids.childThreadId : ids.threadId,
             ownerNodeId: null,
             nativeThreadRef: null,
@@ -2054,27 +2048,27 @@ it.effect("drains queued child output after the root loses provider-thread owner
             pendingBackgroundTasks: [],
             createdAt: DateTime.makeUnsafe(0),
             updatedAt: DateTime.makeUnsafe(0),
-          } satisfies OrchestrationV2ProviderThread,
+          } satisfies OrchestrationV2HarnessThread,
           pendingBackgroundWork,
         });
         const childTurn = (status: "running" | "completed") => ({
-          type: "provider_turn.updated" as const,
+          type: "harness_turn.updated" as const,
           driver,
           threadId: ids.childThreadId,
-          providerTurn: {
-            id: ProviderTurnId.make("provider-turn:queued-child-output:child"),
-            providerThreadId: childProviderThreadId,
+          harnessTurn: {
+            id: HarnessTurnId.make("harness-turn:queued-child-output:child"),
+            harnessThreadId: childHarnessThreadId,
             runAttemptId: null,
             ordinal: 2,
             status,
-          } as OrchestrationV2ProviderTurn,
+          } as OrchestrationV2HarnessTurn,
         });
         const message = (text: string) =>
           ({
             type: "message.updated",
             driver,
             message: { threadId: ids.childThreadId, runId: null, text },
-          }) as ProviderAdapter.ProviderAdapterV2Event;
+          }) as HarnessAdapter.HarnessAdapterV2Event;
         return [
           childThreadCreatedEvent(ids),
           snapshot(false, true),
@@ -2094,11 +2088,11 @@ it.effect("drains queued child output after the root loses provider-thread owner
       {
         keepEventStreamOpen: true,
         hasPendingBackgroundWorkForThread: () => Effect.succeed(false),
-        providerThreadOwnerLost: true,
+        harnessThreadOwnerLost: true,
         onIngest: (event) =>
           Effect.sync(() => {
-            if (event.type === "provider_turn.updated") {
-              childEvents.push(event.providerTurn.status);
+            if (event.type === "harness_turn.updated") {
+              childEvents.push(event.harnessTurn.status);
             }
             if (event.type === "message.updated") childEvents.push(event.message.text);
           }),
@@ -2118,46 +2112,46 @@ it.effect("keeps ingesting until queued background work clears after the probe g
       runBackgroundItemScenario(
         "queued-background-work",
         (ids) => {
-          const childProviderThreadId = ProviderThreadId.make(`${ids.providerThreadId}:child`);
-          const childProviderTurnId = ProviderTurnId.make(`${ids.rootProviderTurnId}:child`);
+          const childHarnessThreadId = HarnessThreadId.make(`${ids.harnessThreadId}:child`);
+          const childHarnessTurnId = HarnessTurnId.make(`${ids.rootHarnessTurnId}:child`);
           const running = subagentEvent(ids, "running");
           if (running.type !== "subagent.updated") throw new Error("Missing subagent");
           const linked = {
             ...running,
             subagent: {
               ...running.subagent,
-              origin: "provider_native" as const,
+              origin: "harness_native" as const,
               childThreadId: ids.childThreadId,
-              providerThreadId: childProviderThreadId,
+              harnessThreadId: childHarnessThreadId,
             },
           };
-          const backgroundWork = (providerTurnId: ProviderTurnId, pending: boolean) =>
+          const backgroundWork = (harnessTurnId: HarnessTurnId, pending: boolean) =>
             ({
               type: "background_work.updated",
               driver,
-              providerTurnId,
+              harnessTurnId,
               pending,
-            }) satisfies ProviderAdapter.ProviderAdapterV2Event;
+            }) satisfies HarnessAdapter.HarnessAdapterV2Event;
           return [
             childThreadCreatedEvent(ids),
             linked,
             {
-              type: "provider_turn.updated",
+              type: "harness_turn.updated",
               driver,
               threadId: ids.childThreadId,
-              providerTurn: {
-                id: childProviderTurnId,
-                providerThreadId: childProviderThreadId,
+              harnessTurn: {
+                id: childHarnessTurnId,
+                harnessThreadId: childHarnessThreadId,
                 runAttemptId: null,
                 status: "completed",
               },
-            } as ProviderAdapter.ProviderAdapterV2Event,
-            backgroundWork(childProviderTurnId, true),
-            backgroundWork(ids.rootProviderTurnId, true),
+            } as HarnessAdapter.HarnessAdapterV2Event,
+            backgroundWork(childHarnessTurnId, true),
+            backgroundWork(ids.rootHarnessTurnId, true),
             rootTerminalEvent(ids, "completed"),
             { ...linked, subagent: { ...linked.subagent, runId: RunId.make("run:replacement") } },
             backgroundTurnItemEvent(ids, "dynamic_tool", "completed", 1),
-            backgroundWork(ids.rootProviderTurnId, false),
+            backgroundWork(ids.rootHarnessTurnId, false),
           ];
         },
         {
@@ -2186,11 +2180,11 @@ it.effect("keeps ingesting while the last stored root snapshot reports pending w
         (ids) => {
           const snapshot = (pendingBackgroundWork: boolean) =>
             ({
-              type: "provider_thread.updated",
+              type: "harness_thread.updated",
               driver,
-              providerThread: { id: ids.providerThreadId, appThreadId: ids.threadId },
+              harnessThread: { id: ids.harnessThreadId, appThreadId: ids.threadId },
               pendingBackgroundWork,
-            }) as ProviderAdapter.ProviderAdapterV2Event;
+            }) as HarnessAdapter.HarnessAdapterV2Event;
           return [
             snapshot(true),
             rootTerminalEvent(ids, "completed"),
@@ -2245,9 +2239,9 @@ it.effect.each([null, "run:nested-sdk"] as const)(
               ...running,
               subagent: {
                 ...running.subagent,
-                origin: "provider_native" as const,
+                origin: "harness_native" as const,
                 childThreadId: ids.childThreadId,
-                providerThreadId: null,
+                harnessThreadId: null,
               },
             };
             return [
@@ -2298,22 +2292,22 @@ it.effect.each(["none", "sibling", "grandchild"] as const)(
         runBackgroundItemScenario(
           "child-transfer-pending",
           (ids) => {
-            const childProviderThreadId = ProviderThreadId.make(
-              "provider-thread:child-transfer-pending:child",
+            const childHarnessThreadId = HarnessThreadId.make(
+              "harness-thread:child-transfer-pending:child",
             );
             const otherThreadId = ThreadId.make("thread:child-transfer-pending:other");
             const snapshot = (
-              providerThreadId: ProviderThreadId,
+              harnessThreadId: HarnessThreadId,
               appThreadId: ThreadId,
               pendingBackgroundWork: boolean,
             ) => ({
-              type: "provider_thread.updated" as const,
+              type: "harness_thread.updated" as const,
               driver,
-              providerThread: {
-                id: providerThreadId,
+              harnessThread: {
+                id: harnessThreadId,
                 appThreadId,
                 status: "idle",
-              } as OrchestrationV2ProviderThread,
+              } as OrchestrationV2HarnessThread,
               pendingBackgroundWork,
             });
             const running = subagentEvent(ids, "running");
@@ -2322,9 +2316,9 @@ it.effect.each(["none", "sibling", "grandchild"] as const)(
               ...running,
               subagent: {
                 ...running.subagent,
-                origin: "provider_native" as const,
+                origin: "harness_native" as const,
                 childThreadId: ids.childThreadId,
-                providerThreadId: childProviderThreadId,
+                harnessThreadId: childHarnessThreadId,
               },
             };
             // A grandchild stays with this run when its parent moves; a sibling was never the child's.
@@ -2343,9 +2337,9 @@ it.effect.each(["none", "sibling", "grandchild"] as const)(
                           rootThreadId: ids.threadId,
                         },
                       },
-                    } as ProviderAdapter.ProviderAdapterV2Event,
+                    } as HarnessAdapter.HarnessAdapterV2Event,
                     snapshot(
-                      ProviderThreadId.make("provider-thread:child-transfer-pending:other"),
+                      HarnessThreadId.make("harness-thread:child-transfer-pending:other"),
                       otherThreadId,
                       true,
                     ),
@@ -2353,11 +2347,11 @@ it.effect.each(["none", "sibling", "grandchild"] as const)(
             return [
               childThreadCreatedEvent(ids),
               linked,
-              snapshot(childProviderThreadId, ids.childThreadId, true),
+              snapshot(childHarnessThreadId, ids.childThreadId, true),
               ...other,
               rootTerminalEvent(ids, "completed"),
               { ...linked, subagent: { ...linked.subagent, runId: RunId.make("run:replacement") } },
-              snapshot(childProviderThreadId, ids.childThreadId, false),
+              snapshot(childHarnessThreadId, ids.childThreadId, false),
             ];
           },
           {
@@ -2391,9 +2385,9 @@ it.effect(
             ...running,
             subagent: {
               ...running.subagent,
-              origin: "provider_native" as const,
+              origin: "harness_native" as const,
               childThreadId: ids.childThreadId,
-              providerThreadId: null,
+              harnessThreadId: null,
             },
           };
           return [
@@ -2471,7 +2465,7 @@ it.effect("refreshes inherited background items after event subscription", () =>
         Effect.map((status) =>
           RunExecutionService.selectInheritedBackgroundTurnItems({
             threadId: ids.threadId,
-            currentProviderThreadId: ids.providerThreadId,
+            currentHarnessThreadId: ids.harnessThreadId,
             currentRunOrdinal: 2,
             runs: [
               {
@@ -2486,7 +2480,7 @@ it.effect("refreshes inherited background items after event subscription", () =>
                 id: ids.itemId,
                 threadId: ids.threadId,
                 runId: priorRunId,
-                providerThreadId: ids.providerThreadId,
+                harnessThreadId: ids.harnessThreadId,
                 type: "subagent",
                 status,
               } as OrchestrationV2TurnItem,
@@ -2519,9 +2513,9 @@ it.effect(
       const unrelatedChildThreadId = ThreadId.make(
         "thread:subagent-interrupt-cascade:unrelated-child",
       );
-      const providerInstanceId = ProviderInstanceId.make("codex");
+      const harnessInstanceId = HarnessInstanceId.make("codex");
       const written = yield* Ref.make<ReadonlyArray<OrchestrationV2DomainEvent>>([]);
-      const ingested = yield* Ref.make<ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>>([]);
+      const ingested = yield* Ref.make<ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>>([]);
       const ingestionDone = yield* Deferred.make<void>();
       const layerTest = RunExecutionService.layer.pipe(
         Layer.provide(
@@ -2543,7 +2537,7 @@ it.effect(
             }),
             IdAllocator.layer,
             ThreadCommandExecutor.layer,
-            Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
+            Layer.mock(HarnessEventIngestor.HarnessEventIngestorV2)({
               ingestNormalized: (input) =>
                 Ref.update(ingested, (current) => [...current, input.event]).pipe(Effect.as([])),
             }),
@@ -2554,14 +2548,14 @@ it.effect(
 
       const runningSubagent = makeRunOwnedSubagentFixture({
         ids,
-        providerInstanceId,
+        harnessInstanceId,
         childThreadId,
         driver,
         status: "running",
       });
       const runningTurnItem = makeRunOwnedSubagentTurnItemFixture({
         ids,
-        providerInstanceId,
+        harnessInstanceId,
         childThreadId,
         driver,
         status: "running",
@@ -2637,7 +2631,7 @@ it.effect(
         yield* runExecution.startRootRun({
           commandId: CommandId.make("command:subagent-interrupt-cascade"),
           appThread: rootAppThread(ids.threadId),
-          providerSessionId: ProviderSessionId.make("session:subagent-interrupt-cascade"),
+          harnessSessionId: HarnessSessionId.make("session:subagent-interrupt-cascade"),
           session: {
             events: Stream.empty,
             subscribeEvents: Effect.succeed({
@@ -2729,32 +2723,32 @@ it.effect(
                     completedAt: runningChildNode.startedAt,
                   },
                 },
-              ] satisfies ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>),
+              ] satisfies ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>),
               close: Deferred.succeed(ingestionDone, undefined),
             }),
             startTurn: () => Effect.void,
-          } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime,
+          } as unknown as HarnessAdapter.HarnessAdapterV2SessionRuntime,
           run: {
             id: ids.runId,
             threadId: ids.threadId,
             ordinal: 1,
-            providerInstanceId,
+            harnessInstanceId,
           } as OrchestrationV2Run,
           rootNode: { id: ids.rootNodeId } as OrchestrationV2ExecutionNode,
           checkpointScope: {
             id: CheckpointScopeId.make("checkpoint-scope:subagent-interrupt-cascade"),
           } as OrchestrationV2CheckpointScope,
-          providerThread: {
-            id: ids.providerThreadId,
+          harnessThread: {
+            id: ids.harnessThreadId,
             driver,
-          } as OrchestrationV2ProviderThread,
+          } as OrchestrationV2HarnessThread,
           attempt: {
             id: ids.attemptId,
-            providerTurnId: ids.rootProviderTurnId,
+            harnessTurnId: ids.rootHarnessTurnId,
           } as OrchestrationV2RunAttempt,
           attemptId: ids.attemptId,
           relatedThreadIds: [unrelatedChildThreadId, memberThreadId],
-          providerTurnOrdinal: 1,
+          harnessTurnOrdinal: 1,
           message: {
             messageId: MessageId.make("message:subagent-interrupt-cascade:user"),
             text: "Spawn a subagent then stop.",
@@ -2762,7 +2756,7 @@ it.effect(
             createdBy: "user",
             creationSource: "web",
           },
-          modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+          modelSelection: { instanceId: harnessInstanceId, model: "gpt-5.4" },
           runtimePolicy: {
             runtimeMode: "full-access",
             interactionMode: "default",
@@ -2957,7 +2951,7 @@ it.effect(
 it.effect("settles native subagents when a workspace handoff completes the root run", () =>
   Effect.gen(function* () {
     const ids = backgroundScenarioIds("subagent-workspace-handoff");
-    const providerInstanceId = ProviderInstanceId.make("codex");
+    const harnessInstanceId = HarnessInstanceId.make("codex");
     const written = yield* Ref.make<ReadonlyArray<OrchestrationV2DomainEvent>>([]);
     const ingestionDone = yield* Deferred.make<void>();
     const layerTest = RunExecutionService.layer.pipe(
@@ -2980,7 +2974,7 @@ it.effect("settles native subagents when a workspace handoff completes the root 
           }),
           IdAllocator.layer,
           ThreadCommandExecutor.layer,
-          Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
+          Layer.mock(HarnessEventIngestor.HarnessEventIngestorV2)({
             ingestNormalized: () => Effect.succeed([]),
           }),
           ServerSettings.layerTest(),
@@ -2989,7 +2983,7 @@ it.effect("settles native subagents when a workspace handoff completes the root 
     );
     const fixture = {
       ids,
-      providerInstanceId,
+      harnessInstanceId,
       childThreadId: ids.childThreadId,
       driver,
       status: "running",
@@ -3004,7 +2998,7 @@ it.effect("settles native subagents when a workspace handoff completes the root 
       yield* runExecution.startRootRun({
         commandId: CommandId.make("command:subagent-workspace-handoff"),
         appThread: rootAppThread(ids.threadId),
-        providerSessionId: ProviderSessionId.make("session:subagent-workspace-handoff"),
+        harnessSessionId: HarnessSessionId.make("session:subagent-workspace-handoff"),
         session: {
           events: Stream.empty,
           subscribeEvents: Effect.succeed({
@@ -3017,30 +3011,30 @@ it.effect("settles native subagents when a workspace handoff completes the root 
                 { type: "node.updated", driver, node: runningChildNode },
                 { type: "turn_item.updated", driver, turnItem: runningTurnItem },
                 rootTerminalEvent(ids, "interrupted"),
-              ] satisfies ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>),
+              ] satisfies ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>),
               Stream.never,
             ),
             close: Deferred.succeed(ingestionDone, undefined),
           }),
           startTurn: () => Effect.void,
-        } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime,
+        } as unknown as HarnessAdapter.HarnessAdapterV2SessionRuntime,
         run: {
           id: ids.runId,
           threadId: ids.threadId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
         } as OrchestrationV2Run,
         rootNode: { id: ids.rootNodeId } as OrchestrationV2ExecutionNode,
         checkpointScope: {
           id: CheckpointScopeId.make("checkpoint-scope:subagent-workspace-handoff"),
         } as OrchestrationV2CheckpointScope,
-        providerThread: { id: ids.providerThreadId, driver } as OrchestrationV2ProviderThread,
+        harnessThread: { id: ids.harnessThreadId, driver } as OrchestrationV2HarnessThread,
         attempt: {
           id: ids.attemptId,
-          providerTurnId: ids.rootProviderTurnId,
+          harnessTurnId: ids.rootHarnessTurnId,
         } as OrchestrationV2RunAttempt,
         attemptId: ids.attemptId,
-        providerTurnOrdinal: 1,
+        harnessTurnOrdinal: 1,
         shouldFinalizeRun: () => Effect.succeed(true),
         hasWorkspaceMoved: () => Effect.succeed(true),
         message: {
@@ -3050,7 +3044,7 @@ it.effect("settles native subagents when a workspace handoff completes the root 
           createdBy: "user",
           creationSource: "web",
         },
-        modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+        modelSelection: { instanceId: harnessInstanceId, model: "gpt-5.4" },
         runtimePolicy: {
           runtimeMode: "full-access",
           interactionMode: "default",
@@ -3181,27 +3175,27 @@ it.effect("does not overwrite Stop when ownership changes after the finalization
 );
 
 it.effect.each([
-  { providerReason: undefined, requestReason: undefined, expected: "Stopped by the provider" },
+  { harnessReason: undefined, requestReason: undefined, expected: "Stopped by the harness" },
   {
-    providerReason: "preCompact hook (project): Save a checkpoint.",
+    harnessReason: "preCompact hook (project): Save a checkpoint.",
     requestReason: undefined,
     expected: "preCompact hook (project): Save a checkpoint.",
   },
   {
-    providerReason: "preCompact hook (project): Save a checkpoint.",
+    harnessReason: "preCompact hook (project): Save a checkpoint.",
     requestReason: "Stopped by the user",
     expected: "Stopped by the user",
   },
 ])(
   "emits run_interrupt_result with $expected when finalizing the active attempt",
-  ({ providerReason, requestReason, expected }) =>
+  ({ harnessReason, requestReason, expected }) =>
     Effect.gen(function* () {
       const { written, observed, committedEffects } = yield* captureRootRunTermination({
         key: "hard-stop",
         shouldFinalizeRun: () => Effect.succeed(true),
         loadRunInterruptReason: () => Effect.succeed(requestReason),
         events: (ids) =>
-          Stream.make({ ...rootTerminalEvent(ids, "interrupted"), reason: providerReason }),
+          Stream.make({ ...rootTerminalEvent(ids, "interrupted"), reason: harnessReason }),
       });
       assert.deepEqual(
         written.map((item) => item.type),
@@ -3259,11 +3253,11 @@ it.effect("does not refresh pull requests for auxiliary or stale provider termin
       events: (ids) =>
         Stream.fromIterable([
           rootTerminalEvent(
-            { ...ids, rootProviderTurnId: ProviderTurnId.make("turn:child") },
+            { ...ids, rootHarnessTurnId: HarnessTurnId.make("turn:child") },
             "completed",
           ),
           rootTerminalEvent(
-            { ...ids, rootProviderTurnId: ProviderTurnId.make("turn:previous") },
+            { ...ids, rootHarnessTurnId: HarnessTurnId.make("turn:previous") },
             "interrupted",
           ),
           rootTerminalEvent(ids, "cancelled"),
@@ -3280,9 +3274,9 @@ it.effect("refreshes pull requests after a provider stream exits with an error",
       shouldFinalizeRun: () => Effect.succeed(true),
       events: () =>
         Stream.fail(
-          new ProviderAdapter.ProviderAdapterEventStreamError({
+          new HarnessAdapter.HarnessAdapterEventStreamError({
             driver,
-            providerSessionId: ProviderSessionId.make("session:exited"),
+            harnessSessionId: HarnessSessionId.make("session:exited"),
             cause: "provider process exited",
           }),
         ),
@@ -3307,10 +3301,10 @@ it.effect("records a provider's input rejection at turn start in the terminal er
       afterStart: (closed) => Deferred.succeed(closed, undefined),
       startTurn: (turnInput) =>
         Effect.fail(
-          new ProviderAdapter.ProviderAdapterTurnStartError({
+          new HarnessAdapter.HarnessAdapterTurnStartError({
             driver,
             threadId: turnInput.threadId,
-            providerThreadId: turnInput.providerThread.id,
+            harnessThreadId: turnInput.harnessThread.id,
             runId: turnInput.runId,
             cause: new CodexAppServerRequestError({
               code: -32600,
@@ -3350,12 +3344,12 @@ it.effect.each(["failure", "defect", "interrupt-failure", "ownership-lost"] as c
       const backgroundWorkAtFinalization = yield* Ref.make<boolean | null>(null);
       const now = yield* DateTime.now;
       const interrupts = yield* Ref.make<
-        ReadonlyArray<ProviderAdapter.ProviderAdapterV2InterruptInput>
+        ReadonlyArray<HarnessAdapter.HarnessAdapterV2InterruptInput>
       >([]);
       const ids = backgroundScenarioIds(`ingestion:${failureMode}`);
       const { written, observed, finalEvents } = yield* captureRootRunTermination({
         key: `ingestion:${failureMode}`,
-        initialProviderTurnId: null,
+        initialHarnessTurnId: null,
         rejectTerminalWrite: failureMode === "ownership-lost",
         shouldFinalizeRun: () => Effect.succeed(true),
         startTurn: () =>
@@ -3365,11 +3359,11 @@ it.effect.each(["failure", "defect", "interrupt-failure", "ownership-lost"] as c
             Deferred.await(started).pipe(
               Effect.as(
                 Stream.make({
-                  type: "provider_turn.updated" as const,
+                  type: "harness_turn.updated" as const,
                   driver,
-                  providerTurn: {
-                    id: ids.rootProviderTurnId,
-                    providerThreadId: ids.providerThreadId,
+                  harnessTurn: {
+                    id: ids.rootHarnessTurnId,
+                    harnessThreadId: ids.harnessThreadId,
                     nodeId: ids.rootNodeId,
                     runAttemptId: ids.attemptId,
                     nativeTurnRef: null,
@@ -3383,8 +3377,8 @@ it.effect.each(["failure", "defect", "interrupt-failure", "ownership-lost"] as c
             ),
           ),
         ingestNormalized: () => {
-          const error = new ProviderEventIngestor.ProviderEventPublishError({
-            providerSessionId: ProviderSessionId.make(`session:${failureMode}`),
+          const error = new HarnessEventIngestor.HarnessEventPublishError({
+            harnessSessionId: HarnessSessionId.make(`session:${failureMode}`),
             eventCount: 1,
             cause: toPersistenceSqlError("OrchestrationEventStore.appendAgentEvents:insert")(
               new SqlError({
@@ -3407,10 +3401,10 @@ it.effect.each(["failure", "defect", "interrupt-failure", "ownership-lost"] as c
             Effect.andThen(
               failureMode === "interrupt-failure"
                 ? Effect.fail(
-                    new ProviderAdapter.ProviderAdapterInterruptError({
+                    new HarnessAdapter.HarnessAdapterInterruptError({
                       driver,
-                      providerThreadId: input.providerThread.id,
-                      providerTurnId: input.providerTurnId,
+                      harnessThreadId: input.harnessThread.id,
+                      harnessTurnId: input.harnessTurnId,
                       cause: "provider already exited",
                     }),
                   )
@@ -3421,8 +3415,8 @@ it.effect.each(["failure", "defect", "interrupt-failure", "ownership-lost"] as c
           Effect.gen(function* () {
             const calls = yield* Ref.get(interrupts);
             assert.equal(calls.length, 1);
-            assert.equal(calls[0]?.providerTurnId, ids.rootProviderTurnId);
-            assert.equal(calls[0]?.providerThread.id, ids.providerThreadId);
+            assert.equal(calls[0]?.harnessTurnId, ids.rootHarnessTurnId);
+            assert.equal(calls[0]?.harnessThread.id, ids.harnessThreadId);
             yield* Ref.set(backgroundWorkAtFinalization, yield* Ref.get(backgroundWorkRunning));
             return true;
           }),
@@ -3438,11 +3432,11 @@ it.effect.each(["failure", "defect", "interrupt-failure", "ownership-lost"] as c
         assert.deepEqual(observed, ["run:failed", "pull-requests-refreshed"]);
         const error = written.find((item) => item.type === "error");
         assert.include(error?.failure.message ?? "", "(SQLITE_CANTOPEN)");
-        const repaired = finalEvents.find((event) => event.type === "provider-turn.updated");
+        const repaired = finalEvents.find((event) => event.type === "harness-turn.updated");
         if (failureMode === "interrupt-failure") {
           assert.isUndefined(repaired);
         } else {
-          assert.equal(repaired?.payload.id, ids.rootProviderTurnId);
+          assert.equal(repaired?.payload.id, ids.rootHarnessTurnId);
           assert.equal(repaired?.payload.status, "interrupted");
           assert.isNotNull(repaired?.payload.completedAt);
         }
@@ -3462,24 +3456,24 @@ it.effect.each([
       const now = yield* DateTime.now;
       const terminalAt = DateTime.subtract(now, { seconds: 1 });
       const key = `terminal-snapshot:${status}:${failure}:${interrupt}`;
-      const durableTurns = yield* Ref.make<
-        ReadonlyMap<ProviderTurnId, OrchestrationV2ProviderTurn>
-      >(new Map());
-      const persist = (turn: OrchestrationV2ProviderTurn) =>
+      const durableTurns = yield* Ref.make<ReadonlyMap<HarnessTurnId, OrchestrationV2HarnessTurn>>(
+        new Map(),
+      );
+      const persist = (turn: OrchestrationV2HarnessTurn) =>
         Ref.update(durableTurns, (current) => new Map(current).set(turn.id, turn));
       const interrupts = yield* Ref.make<
-        ReadonlyArray<ProviderAdapter.ProviderAdapterV2InterruptInput>
+        ReadonlyArray<HarnessAdapter.HarnessAdapterV2InterruptInput>
       >([]);
       const ids = backgroundScenarioIds(key);
       const rootTurn = (
-        turnStatus: OrchestrationV2ProviderTurn["status"],
+        turnStatus: OrchestrationV2HarnessTurn["status"],
         completedAt: DateTime.Utc | null,
       ) => ({
-        type: "provider_turn.updated" as const,
+        type: "harness_turn.updated" as const,
         driver,
-        providerTurn: {
-          id: ids.rootProviderTurnId,
-          providerThreadId: ids.providerThreadId,
+        harnessTurn: {
+          id: ids.rootHarnessTurnId,
+          harnessThreadId: ids.harnessThreadId,
           nodeId: ids.rootNodeId,
           runAttemptId: ids.attemptId,
           nativeTurnRef: null,
@@ -3497,9 +3491,9 @@ it.effect.each([
             Stream.concat(
               failure === "later-stream"
                 ? Stream.fail(
-                    new ProviderAdapter.ProviderAdapterEventStreamError({
+                    new HarnessAdapter.HarnessAdapterEventStreamError({
                       driver,
-                      providerSessionId: ProviderSessionId.make(`session:${key}`),
+                      harnessSessionId: HarnessSessionId.make(`session:${key}`),
                       cause: "provider process exited",
                     }),
                   )
@@ -3507,26 +3501,26 @@ it.effect.each([
             ),
           ),
         ingestNormalized: ({ event }) =>
-          event.type !== "provider_turn.updated"
+          event.type !== "harness_turn.updated"
             ? Effect.succeed([])
-            : failure === "terminal-ingest" && event.providerTurn.status !== "running"
+            : failure === "terminal-ingest" && event.harnessTurn.status !== "running"
               ? Effect.fail(
-                  new ProviderEventIngestor.ProviderEventPublishError({
-                    providerSessionId: ProviderSessionId.make(`session:${key}`),
+                  new HarnessEventIngestor.HarnessEventPublishError({
+                    harnessSessionId: HarnessSessionId.make(`session:${key}`),
                     eventCount: 1,
                     cause: new Error("SQLITE_FULL: database or disk is full"),
                   }),
                 )
-              : persist(event.providerTurn).pipe(Effect.as([])),
+              : persist(event.harnessTurn).pipe(Effect.as([])),
         interruptTurn: (input) =>
           Ref.update(interrupts, (current) => [...current, input]).pipe(
             Effect.andThen(
               interrupt === "fails"
                 ? Effect.fail(
-                    new ProviderAdapter.ProviderAdapterInterruptError({
+                    new HarnessAdapter.HarnessAdapterInterruptError({
                       driver,
-                      providerThreadId: input.providerThread.id,
-                      providerTurnId: input.providerTurnId,
+                      harnessThreadId: input.harnessThread.id,
+                      harnessTurnId: input.harnessTurnId,
                       cause: "provider already exited",
                     }),
                   )
@@ -3535,7 +3529,7 @@ it.effect.each([
           ),
         beforeTerminalWrite: (request) =>
           Effect.forEach(request.events, (event) =>
-            event.type === "provider-turn.updated" ? persist(event.payload) : Effect.void,
+            event.type === "harness-turn.updated" ? persist(event.payload) : Effect.void,
           ).pipe(Effect.as(true)),
       });
       const calls = yield* Ref.get(interrupts);
@@ -3543,7 +3537,7 @@ it.effect.each([
       assert.isTrue(calls[0]?.requestRuntimeRestart);
       assert.deepEqual(observed, ["run:failed", "pull-requests-refreshed"]);
       assert.isTrue(finalEvents.some((event) => event.type === "run.updated"));
-      const durable = (yield* Ref.get(durableTurns)).get(ids.rootProviderTurnId);
+      const durable = (yield* Ref.get(durableTurns)).get(ids.rootHarnessTurnId);
       // A failed interrupt keeps the stored turn running for the next start to retry.
       assert.equal(durable?.status, interrupt === "fails" ? "running" : status);
       assert.deepEqual(durable?.completedAt, interrupt === "fails" ? null : terminalAt);
@@ -3581,11 +3575,11 @@ it.effect("ends a running root command when the provider stream fails mid-turn",
       events: (ids) =>
         Stream.make(
           {
-            type: "provider_turn.updated" as const,
+            type: "harness_turn.updated" as const,
             driver,
-            providerTurn: {
-              id: ids.rootProviderTurnId,
-              providerThreadId: ids.providerThreadId,
+            harnessTurn: {
+              id: ids.rootHarnessTurnId,
+              harnessThreadId: ids.harnessThreadId,
               nodeId: ids.rootNodeId,
               runAttemptId: ids.attemptId,
               nativeTurnRef: null,
@@ -3599,9 +3593,9 @@ it.effect("ends a running root command when the provider stream fails mid-turn",
         ).pipe(
           Stream.concat(
             Stream.fail(
-              new ProviderAdapter.ProviderAdapterEventStreamError({
+              new HarnessAdapter.HarnessAdapterEventStreamError({
                 driver,
-                providerSessionId: ProviderSessionId.make("session:stream-error-running-command"),
+                harnessSessionId: HarnessSessionId.make("session:stream-error-running-command"),
                 cause: "provider process exited",
               }),
             ),
@@ -3610,10 +3604,10 @@ it.effect("ends a running root command when the provider stream fails mid-turn",
       // The dead process cannot take the interrupt either.
       interruptTurn: (input) =>
         Effect.fail(
-          new ProviderAdapter.ProviderAdapterInterruptError({
+          new HarnessAdapter.HarnessAdapterInterruptError({
             driver,
-            providerThreadId: input.providerThread.id,
-            providerTurnId: input.providerTurnId,
+            harnessThreadId: input.harnessThread.id,
+            harnessTurnId: input.harnessTurnId,
             cause: "provider already exited",
           }),
         ),
@@ -3636,11 +3630,11 @@ it.effect("fails the run when a released session's interrupt exits interrupted",
       shouldFinalizeRun: () => Effect.succeed(true),
       events: (ids) =>
         Stream.make({
-          type: "provider_turn.updated" as const,
+          type: "harness_turn.updated" as const,
           driver,
-          providerTurn: {
-            id: ids.rootProviderTurnId,
-            providerThreadId: ids.providerThreadId,
+          harnessTurn: {
+            id: ids.rootHarnessTurnId,
+            harnessThreadId: ids.harnessThreadId,
             nodeId: ids.rootNodeId,
             runAttemptId: ids.attemptId,
             nativeTurnRef: null,
@@ -3652,9 +3646,9 @@ it.effect("fails the run when a released session's interrupt exits interrupted",
         }).pipe(
           Stream.concat(
             Stream.fail(
-              new ProviderAdapter.ProviderAdapterEventStreamError({
+              new HarnessAdapter.HarnessAdapterEventStreamError({
                 driver,
-                providerSessionId: ProviderSessionId.make(`session:${key}`),
+                harnessSessionId: HarnessSessionId.make(`session:${key}`),
                 raisedByXcode: true,
                 cause: "Provider sign-in changed.",
               }),
@@ -3685,8 +3679,8 @@ it.effect("keeps a running root command open when a write fails under a live pro
       ingestNormalized: ({ event }) =>
         event.type === "turn_item.updated" && event.turnItem.id === secondItemId
           ? Effect.fail(
-              new ProviderEventIngestor.ProviderEventPublishError({
-                providerSessionId: ProviderSessionId.make(`session:${key}`),
+              new HarnessEventIngestor.HarnessEventPublishError({
+                harnessSessionId: HarnessSessionId.make(`session:${key}`),
                 eventCount: 1,
                 cause: new Error("SQLITE_FULL: database or disk is full"),
               }),
@@ -3708,7 +3702,7 @@ it.effect.each([
   "ends a subagent that outlived its root when the provider stream fails (%o)",
   ({ ended, raisedByXcode, stopped }) =>
     Effect.gen(function* () {
-      const providerInstanceId = ProviderInstanceId.make("codex");
+      const harnessInstanceId = HarnessInstanceId.make("codex");
       const { finalEvents } = yield* captureRootRunTermination({
         key: "stream-error-outlived-subagent",
         shouldFinalizeRun: () => Effect.succeed(true),
@@ -3719,7 +3713,7 @@ it.effect.each([
               driver,
               subagent: makeRunOwnedSubagentFixture({
                 ids,
-                providerInstanceId,
+                harnessInstanceId,
                 childThreadId: ids.childThreadId,
                 driver,
                 status: "running",
@@ -3730,7 +3724,7 @@ it.effect.each([
               driver,
               turnItem: makeRunOwnedSubagentTurnItemFixture({
                 ids,
-                providerInstanceId,
+                harnessInstanceId,
                 childThreadId: ids.childThreadId,
                 driver,
                 status: "running",
@@ -3740,11 +3734,9 @@ it.effect.each([
           ).pipe(
             Stream.concat(
               Stream.fail(
-                new ProviderAdapter.ProviderAdapterEventStreamError({
+                new HarnessAdapter.HarnessAdapterEventStreamError({
                   driver,
-                  providerSessionId: ProviderSessionId.make(
-                    "session:stream-error-outlived-subagent",
-                  ),
+                  harnessSessionId: HarnessSessionId.make("session:stream-error-outlived-subagent"),
                   ...(raisedByXcode === undefined ? {} : { raisedByXcode }),
                   cause: "provider process exited",
                 }),
@@ -3787,23 +3779,23 @@ it.effect("restores dropped inline handoffs when ingestion fails before the term
       loadDroppedInlineHandoffs: () => Effect.succeed([handoff]),
       events: () =>
         Stream.make({
-          type: "provider_turn.updated" as const,
+          type: "harness_turn.updated" as const,
           driver,
           threadId: ids.threadId,
-          providerTurn: {
-            id: ids.rootProviderTurnId,
-            providerThreadId: ids.providerThreadId,
+          harnessTurn: {
+            id: ids.rootHarnessTurnId,
+            harnessThreadId: ids.harnessThreadId,
             runAttemptId: ids.attemptId,
             ordinal: 1,
             status: "failed",
             promptDropped: true,
-          } as OrchestrationV2ProviderTurn,
+          } as OrchestrationV2HarnessTurn,
         }),
       ingestNormalized: ({ event }) =>
-        event.type === "provider_turn.updated"
+        event.type === "harness_turn.updated"
           ? Effect.fail(
-              new ProviderEventIngestor.ProviderEventPublishError({
-                providerSessionId: ProviderSessionId.make(`session:${key}`),
+              new HarnessEventIngestor.HarnessEventPublishError({
+                harnessSessionId: HarnessSessionId.make(`session:${key}`),
                 eventCount: 1,
                 cause: new Error("SQLITE_FULL: database or disk is full"),
               }),
@@ -3824,13 +3816,13 @@ it.effect("does not interrupt a provider when ingestion fails before the root tu
     const interrupts = yield* Ref.make(0);
     const { observed } = yield* captureRootRunTermination({
       key: "unknown-turn-stream-error",
-      initialProviderTurnId: null,
+      initialHarnessTurnId: null,
       shouldFinalizeRun: () => Effect.succeed(true),
       events: () =>
         Stream.fail(
-          new ProviderAdapter.ProviderAdapterEventStreamError({
+          new HarnessAdapter.HarnessAdapterEventStreamError({
             driver,
-            providerSessionId: ProviderSessionId.make("session:unknown-turn"),
+            harnessSessionId: HarnessSessionId.make("session:unknown-turn"),
             cause: "provider process exited",
           }),
         ),
@@ -3848,12 +3840,12 @@ it.effect("interrupts a provider turn that starts after Stop settled its attempt
     const ids = backgroundScenarioIds(key);
     const stopped = yield* Ref.make(false);
     const accepted = yield* Deferred.make<void>();
-    const interrupted = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2InterruptInput>();
+    const interrupted = yield* Deferred.make<HarnessAdapter.HarnessAdapterV2InterruptInput>();
     yield* captureRootRunTermination({
       key,
-      initialProviderTurnId: null,
+      initialHarnessTurnId: null,
       shouldFinalizeRun: () => Ref.get(stopped).pipe(Effect.map((value) => !value)),
-      shouldStartProviderTurn: () => Ref.get(stopped).pipe(Effect.map((value) => !value)),
+      shouldStartHarnessTurn: () => Ref.get(stopped).pipe(Effect.map((value) => !value)),
       // Stop commits while the provider accepts the prompt.
       startTurn: () =>
         Ref.set(stopped, true).pipe(Effect.andThen(Deferred.succeed(accepted, undefined))),
@@ -3862,11 +3854,11 @@ it.effect("interrupts a provider turn that starts after Stop settled its attempt
           Deferred.await(accepted).pipe(
             Effect.as(
               Stream.make({
-                type: "provider_turn.updated" as const,
+                type: "harness_turn.updated" as const,
                 driver,
-                providerTurn: {
-                  id: ids.rootProviderTurnId,
-                  providerThreadId: ids.providerThreadId,
+                harnessTurn: {
+                  id: ids.rootHarnessTurnId,
+                  harnessThreadId: ids.harnessThreadId,
                   nodeId: ids.rootNodeId,
                   runAttemptId: ids.attemptId,
                   nativeTurnRef: null,
@@ -3890,8 +3882,8 @@ it.effect("interrupts a provider turn that starts after Stop settled its attempt
       interruptTurn: (input) => Deferred.succeed(interrupted, input).pipe(Effect.asVoid),
     });
     const call = yield* Deferred.await(interrupted);
-    assert.equal(call.providerTurnId, ids.rootProviderTurnId);
-    assert.equal(call.providerThread.id, ids.providerThreadId);
+    assert.equal(call.harnessTurnId, ids.rootHarnessTurnId);
+    assert.equal(call.harnessThread.id, ids.harnessThreadId);
   }),
 );
 
@@ -3910,9 +3902,9 @@ it.effect.each(["completed", "failed"] as const)(
               outcome === "completed"
                 ? Stream.make(rootTerminalEvent(ids, "completed"))
                 : Stream.fail(
-                    new ProviderAdapter.ProviderAdapterEventStreamError({
+                    new HarnessAdapter.HarnessAdapterEventStreamError({
                       driver,
-                      providerSessionId: ProviderSessionId.make("session:exited"),
+                      harnessSessionId: HarnessSessionId.make("session:exited"),
                       cause: "provider process exited",
                     }),
                   ),
@@ -3941,7 +3933,7 @@ it.effect.each([
     const key = `preview-activity:background:${openSubagent}`;
     const consumerWaiting = yield* Deferred.make<void>();
     const release = yield* Deferred.make<void>();
-    const providerInstanceId = ProviderInstanceId.make("codex");
+    const harnessInstanceId = HarnessInstanceId.make("codex");
     yield* captureRootRunTermination({
       key,
       shouldFinalizeRun: () => Effect.succeed(true),
@@ -3956,7 +3948,7 @@ it.effect.each([
                     driver,
                     subagent: makeRunOwnedSubagentFixture({
                       ids,
-                      providerInstanceId,
+                      harnessInstanceId,
                       childThreadId: ids.childThreadId,
                       driver,
                       status: "running",
@@ -3965,7 +3957,7 @@ it.effect.each([
                 ]
               : []),
             rootTerminalEvent(ids, "completed"),
-          ] satisfies ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>),
+          ] satisfies ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>),
           Stream.fromEffect(
             Deferred.succeed(consumerWaiting, undefined).pipe(
               Effect.andThen(Deferred.await(release)),
@@ -3993,7 +3985,7 @@ it.effect("fails the run when its event stream ends without a root terminal", ()
     });
     assert.deepEqual(observed, ["run:failed", "pull-requests-refreshed"]);
     assert.equal(
-      finalEvents.find((event) => event.type === "provider-thread.updated")?.payload.status,
+      finalEvents.find((event) => event.type === "harness-thread.updated")?.payload.status,
       "idle",
     );
   }),
@@ -4019,7 +4011,7 @@ it.effect("does not start a turn whose run settled during the app context read",
     const providerCalls = yield* Ref.make(0);
     const { observed } = yield* captureRootRunTermination({
       key: "stream-end:context-read",
-      shouldStartProviderTurn: () => Ref.get(current),
+      shouldStartHarnessTurn: () => Ref.get(current),
       shouldFinalizeRun: () => Ref.get(current),
       events: () => Stream.unwrap(Deferred.await(contextReadStarted).pipe(Effect.as(Stream.empty))),
       appContext: Deferred.succeed(contextReadStarted, undefined).pipe(
@@ -4053,7 +4045,7 @@ it.effect.each(["completed", "failed"] as const)(
   (status) =>
     Effect.gen(function* () {
       const pending = yield* Ref.make(true);
-      const ingested = yield* Ref.make<Array<ProviderAdapter.ProviderAdapterV2Event>>([]);
+      const ingested = yield* Ref.make<Array<HarnessAdapter.HarnessAdapterV2Event>>([]);
       yield* captureRootRunTermination({
         key: `roster-clear-${status}`,
         shouldFinalizeRun: () => Effect.succeed(true),
@@ -4063,18 +4055,18 @@ it.effect.each(["completed", "failed"] as const)(
             taskId: "running-build",
             kind: "command",
           };
-          const roster = (hasTask: boolean): ProviderAdapter.ProviderAdapterV2Event => {
+          const roster = (hasTask: boolean): HarnessAdapter.HarnessAdapterV2Event => {
             const pendingBackgroundTasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask> =
               hasTask ? [runningBuild] : [];
             return {
-              type: "provider_thread.updated",
+              type: "harness_thread.updated",
               driver,
-              providerThread: {
-                id: ids.providerThreadId,
+              harnessThread: {
+                id: ids.harnessThreadId,
                 driver,
                 appThreadId: ids.threadId,
                 pendingBackgroundTasks,
-              } as OrchestrationV2ProviderThread,
+              } as OrchestrationV2HarnessThread,
             };
           };
           return Stream.fromIterable([roster(true), rootTerminalEvent(ids, status), roster(false)]);
@@ -4084,16 +4076,14 @@ it.effect.each(["completed", "failed"] as const)(
         ingestNormalized: (input) =>
           Ref.update(ingested, (all) => [...all, input.event]).pipe(
             Effect.as(
-              input.event.type === "provider_thread.updated"
+              input.event.type === "harness_thread.updated"
                 ? [{} as OrchestrationV2StoredEvent]
                 : [],
             ),
           ),
       });
       const rosters = (yield* Ref.get(ingested)).flatMap((event) =>
-        event.type === "provider_thread.updated"
-          ? [event.providerThread.pendingBackgroundTasks]
-          : [],
+        event.type === "harness_thread.updated" ? [event.harnessThread.pendingBackgroundTasks] : [],
       );
       assert.deepEqual(rosters.at(-1), [], "an ended task must leave the persisted roster");
     }),
@@ -4107,26 +4097,23 @@ function captureRootRunTermination(input: {
   readonly hasWorkspaceMoved?: () => Effect.Effect<boolean, never>;
   readonly loadRunInterruptReason?: () => Effect.Effect<string | undefined, never>;
   readonly loadDroppedInlineHandoffs?: RunExecutionService.RunExecutionServiceV2StartRootRunInput["loadDroppedInlineHandoffs"];
-  readonly hasPendingBackgroundWorkForThread?: ProviderAdapter.ProviderAdapterV2SessionRuntime["hasPendingBackgroundWorkForThread"];
+  readonly hasPendingBackgroundWorkForThread?: HarnessAdapter.HarnessAdapterV2SessionRuntime["hasPendingBackgroundWorkForThread"];
   readonly seedOpenSubagent?: boolean;
   readonly events?: (
     ids: BackgroundScenarioIds,
-  ) => Stream.Stream<
-    ProviderAdapter.ProviderAdapterV2Event,
-    ProviderAdapter.ProviderAdapterV2Error
-  >;
-  readonly startTurn?: ProviderAdapter.ProviderAdapterV2SessionRuntime["startTurn"];
-  readonly interruptTurn?: ProviderAdapter.ProviderAdapterV2SessionRuntime["interruptTurn"];
+  ) => Stream.Stream<HarnessAdapter.HarnessAdapterV2Event, HarnessAdapter.HarnessAdapterV2Error>;
+  readonly startTurn?: HarnessAdapter.HarnessAdapterV2SessionRuntime["startTurn"];
+  readonly interruptTurn?: HarnessAdapter.HarnessAdapterV2SessionRuntime["interruptTurn"];
   readonly messageText?: string;
-  readonly initialProviderTurnId?: ProviderTurnId | null;
+  readonly initialHarnessTurnId?: HarnessTurnId | null;
   readonly onStartFailure?: (
     error: RunExecutionService.RunExecutionServiceV2Error,
   ) => Effect.Effect<void>;
   readonly refreshAfterTurn?: Effect.Effect<void>;
   readonly onSubscriptionClose?: Effect.Effect<void>;
-  readonly shouldStartProviderTurn?: RunExecutionService.RunExecutionServiceV2StartRootRunInput["shouldStartProviderTurn"];
+  readonly shouldStartHarnessTurn?: RunExecutionService.RunExecutionServiceV2StartRootRunInput["shouldStartHarnessTurn"];
   readonly appContext?: ReturnType<McpAppModelContext.McpAppModelContext["Service"]["forThread"]>;
-  readonly ingestNormalized?: ProviderEventIngestor.ProviderEventIngestorV2["Service"]["ingestNormalized"];
+  readonly ingestNormalized?: HarnessEventIngestor.HarnessEventIngestorV2["Service"]["ingestNormalized"];
   readonly beforeTerminalWrite?: (
     request: Parameters<EventSink.EventSinkV2["Service"]["writeIfRunCurrent"]>[0],
   ) => Effect.Effect<boolean, EventSink.EventSinkV2Error>;
@@ -4146,7 +4133,7 @@ function captureRootRunTermination(input: {
       nodes: new Map<string, OrchestrationV2ExecutionNode>(),
       turnItems: new Map<string, OrchestrationV2TurnItem>(),
     };
-    const store = (event: ProviderAdapter.ProviderAdapterV2Event) =>
+    const store = (event: HarnessAdapter.HarnessAdapterV2Event) =>
       Effect.sync(() => {
         if (event.type === "subagent.updated")
           stored.subagents.set(event.subagent.id, event.subagent);
@@ -4163,10 +4150,10 @@ function captureRootRunTermination(input: {
         };
         return input.settleStored?.(work) ?? work;
       });
-    const providerInstanceId = ProviderInstanceId.make("codex");
+    const harnessInstanceId = HarnessInstanceId.make("codex");
     const runningSubagent = makeRunOwnedSubagentFixture({
       ids,
-      providerInstanceId,
+      harnessInstanceId,
       childThreadId: ids.childThreadId,
       driver,
       status: "running",
@@ -4247,7 +4234,7 @@ function captureRootRunTermination(input: {
           }),
           IdAllocator.layer,
           ThreadCommandExecutor.layer,
-          Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
+          Layer.mock(HarnessEventIngestor.HarnessEventIngestorV2)({
             ingestNormalized: (request) =>
               store(request.event).pipe(
                 Effect.andThen(input.ingestNormalized?.(request) ?? Effect.succeed([])),
@@ -4272,7 +4259,7 @@ function captureRootRunTermination(input: {
       const start = runExecution.startRootRun({
         commandId: CommandId.make(`command:${input.key}`),
         appThread: rootAppThread(ids.threadId),
-        providerSessionId: ProviderSessionId.make(`session:${input.key}`),
+        harnessSessionId: HarnessSessionId.make(`session:${input.key}`),
         session: {
           driver,
           events: Stream.empty,
@@ -4293,7 +4280,7 @@ function captureRootRunTermination(input: {
                         driver,
                         turnItem: makeRunOwnedSubagentTurnItemFixture({
                           ids,
-                          providerInstanceId,
+                          harnessInstanceId,
                           childThreadId: ids.childThreadId,
                           driver,
                           status: "running",
@@ -4302,7 +4289,7 @@ function captureRootRunTermination(input: {
                     ]
                   : []),
                 rootTerminalEvent(ids, "interrupted"),
-              ] satisfies ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>),
+              ] satisfies ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>),
             close: Deferred.succeed(ingestionDone, undefined).pipe(
               Effect.andThen(input.onSubscriptionClose ?? Effect.void),
             ),
@@ -4310,41 +4297,41 @@ function captureRootRunTermination(input: {
           startTurn: input.startTurn ?? (() => Effect.void),
           interruptTurn: input.interruptTurn ?? (() => Effect.void),
           hasPendingBackgroundWorkForThread: input.hasPendingBackgroundWorkForThread,
-        } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime,
+        } as unknown as HarnessAdapter.HarnessAdapterV2SessionRuntime,
         run: {
           id: ids.runId,
           threadId: ids.threadId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
         } as OrchestrationV2Run,
         rootNode: {
           id: ids.rootNodeId,
-          providerTurnId: ids.rootProviderTurnId,
+          harnessTurnId: ids.rootHarnessTurnId,
         } as OrchestrationV2ExecutionNode,
         checkpointScope: {
           id: CheckpointScopeId.make(`checkpoint-scope:${input.key}`),
         } as OrchestrationV2CheckpointScope,
-        providerThread: {
-          id: ids.providerThreadId,
+        harnessThread: {
+          id: ids.harnessThreadId,
           driver,
-        } as OrchestrationV2ProviderThread,
+        } as OrchestrationV2HarnessThread,
         attempt: {
           id: ids.attemptId,
-          providerTurnId:
-            input.initialProviderTurnId === undefined
-              ? ids.rootProviderTurnId
-              : input.initialProviderTurnId,
+          harnessTurnId:
+            input.initialHarnessTurnId === undefined
+              ? ids.rootHarnessTurnId
+              : input.initialHarnessTurnId,
         } as OrchestrationV2RunAttempt,
         attemptId: ids.attemptId,
-        providerTurnOrdinal: 1,
+        harnessTurnOrdinal: 1,
         shouldFinalizeRun: input.shouldFinalizeRun,
         loadUnsettledWork,
         ...(input.loadRunInterruptReason === undefined
           ? {}
           : { loadRunInterruptReason: input.loadRunInterruptReason }),
-        ...(input.shouldStartProviderTurn === undefined
+        ...(input.shouldStartHarnessTurn === undefined
           ? {}
-          : { shouldStartProviderTurn: input.shouldStartProviderTurn }),
+          : { shouldStartHarnessTurn: input.shouldStartHarnessTurn }),
         ...(input.hasUnpairedRunInterruptRequest === undefined
           ? {}
           : {
@@ -4363,7 +4350,7 @@ function captureRootRunTermination(input: {
           createdBy: "user",
           creationSource: "web",
         },
-        modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+        modelSelection: { instanceId: harnessInstanceId, model: "gpt-5.4" },
         runtimePolicy: {
           runtimeMode: "full-access",
           interactionMode: "default",
@@ -4401,8 +4388,8 @@ interface BackgroundScenarioIds {
   readonly childThreadId: ThreadId;
   readonly runId: RunId;
   readonly attemptId: RunAttemptId;
-  readonly providerThreadId: ProviderThreadId;
-  readonly rootProviderTurnId: ProviderTurnId;
+  readonly harnessThreadId: HarnessThreadId;
+  readonly rootHarnessTurnId: HarnessTurnId;
   readonly rootNodeId: NodeId;
   readonly itemId: TurnItemId;
   readonly childItemId: TurnItemId;
@@ -4415,8 +4402,8 @@ function backgroundScenarioIds(key: string): BackgroundScenarioIds {
     childThreadId: ThreadId.make(`thread:${key}:child`),
     runId: RunId.make(`run:${key}`),
     attemptId: RunAttemptId.make(`attempt:${key}`),
-    providerThreadId: ProviderThreadId.make(`provider-thread:${key}`),
-    rootProviderTurnId: ProviderTurnId.make(`provider-turn:${key}`),
+    harnessThreadId: HarnessThreadId.make(`harness-thread:${key}`),
+    rootHarnessTurnId: HarnessTurnId.make(`harness-turn:${key}`),
     rootNodeId: NodeId.make(`node:${key}`),
     itemId: TurnItemId.make(`turn-item:${key}`),
     childItemId: TurnItemId.make(`turn-item:${key}:child`),
@@ -4424,9 +4411,7 @@ function backgroundScenarioIds(key: string): BackgroundScenarioIds {
   };
 }
 
-function childThreadCreatedEvent(
-  ids: BackgroundScenarioIds,
-): ProviderAdapter.ProviderAdapterV2Event {
+function childThreadCreatedEvent(ids: BackgroundScenarioIds): HarnessAdapter.HarnessAdapterV2Event {
   return {
     type: "app_thread.created",
     driver,
@@ -4438,14 +4423,14 @@ function childThreadCreatedEvent(
         rootThreadId: ids.threadId,
       },
     },
-  } as ProviderAdapter.ProviderAdapterV2Event;
+  } as HarnessAdapter.HarnessAdapterV2Event;
 }
 
 function childBackgroundTurnItemEvent(
   ids: BackgroundScenarioIds,
   status: "running" | "completed" | "idle",
   ordinal: number,
-): ProviderAdapter.ProviderAdapterV2Event {
+): HarnessAdapter.HarnessAdapterV2Event {
   return {
     type: "turn_item.updated",
     driver,
@@ -4453,12 +4438,12 @@ function childBackgroundTurnItemEvent(
       id: ids.childItemId,
       threadId: ids.childThreadId,
       runId: null,
-      providerTurnId: null,
+      harnessTurnId: null,
       ordinal,
       type: "command_execution",
       status,
     },
-  } as ProviderAdapter.ProviderAdapterV2Event;
+  } as HarnessAdapter.HarnessAdapterV2Event;
 }
 
 function backgroundTurnItemEvent(
@@ -4467,7 +4452,7 @@ function backgroundTurnItemEvent(
   status: "running" | "completed" | "idle",
   ordinal: number,
   itemId?: TurnItemId,
-): ProviderAdapter.ProviderAdapterV2Event {
+): HarnessAdapter.HarnessAdapterV2Event {
   return {
     type: "turn_item.updated",
     driver,
@@ -4475,12 +4460,12 @@ function backgroundTurnItemEvent(
       id: itemId ?? ids.itemId,
       threadId: ids.threadId,
       runId: ids.runId,
-      providerTurnId: ids.rootProviderTurnId,
+      harnessTurnId: ids.rootHarnessTurnId,
       ordinal,
       type,
       status,
     },
-  } as ProviderAdapter.ProviderAdapterV2Event;
+  } as HarnessAdapter.HarnessAdapterV2Event;
 }
 
 function backgroundTurnItemEventForRun(
@@ -4489,7 +4474,7 @@ function backgroundTurnItemEventForRun(
   type: "command_execution" | "dynamic_tool" | "subagent",
   status: "running" | "completed" | "idle",
   ordinal: number,
-): ProviderAdapter.ProviderAdapterV2Event {
+): HarnessAdapter.HarnessAdapterV2Event {
   const event = backgroundTurnItemEvent(ids, type, status, ordinal);
   if (event.type !== "turn_item.updated") {
     return event;
@@ -4500,7 +4485,7 @@ function backgroundTurnItemEventForRun(
 function subagentEvent(
   ids: BackgroundScenarioIds,
   status: "running" | "completed" | "idle",
-): ProviderAdapter.ProviderAdapterV2Event {
+): HarnessAdapter.HarnessAdapterV2Event {
   return {
     type: "subagent.updated",
     driver,
@@ -4510,12 +4495,12 @@ function subagentEvent(
       runId: ids.runId,
       status,
     },
-  } as ProviderAdapter.ProviderAdapterV2Event;
+  } as HarnessAdapter.HarnessAdapterV2Event;
 }
 
 function makeRunOwnedSubagentFixture(input: {
   readonly ids: BackgroundScenarioIds;
-  readonly providerInstanceId: ProviderInstanceId;
+  readonly harnessInstanceId: HarnessInstanceId;
   readonly childThreadId: ThreadId;
   readonly driver: typeof driver;
   readonly status: "running" | "interrupted";
@@ -4526,11 +4511,11 @@ function makeRunOwnedSubagentFixture(input: {
     threadId: input.ids.threadId,
     runId: input.ids.runId,
     parentNodeId: input.ids.rootNodeId,
-    origin: "provider_native",
+    origin: "harness_native",
     createdBy: "agent",
     driver: input.driver,
-    providerInstanceId: input.providerInstanceId,
-    providerThreadId: null,
+    harnessInstanceId: input.harnessInstanceId,
+    harnessThreadId: null,
     childThreadId: input.childThreadId,
     nativeTaskRef: {
       driver: input.driver,
@@ -4550,7 +4535,7 @@ function makeRunOwnedSubagentFixture(input: {
 
 function makeRunOwnedSubagentTurnItemFixture(input: {
   readonly ids: BackgroundScenarioIds;
-  readonly providerInstanceId: ProviderInstanceId;
+  readonly harnessInstanceId: HarnessInstanceId;
   readonly childThreadId: ThreadId;
   readonly driver: typeof driver;
   readonly status: "running" | "interrupted";
@@ -4561,8 +4546,8 @@ function makeRunOwnedSubagentTurnItemFixture(input: {
     threadId: input.ids.threadId,
     runId: input.ids.runId,
     nodeId: input.ids.subagentNodeId,
-    providerThreadId: input.ids.providerThreadId,
-    providerTurnId: input.ids.rootProviderTurnId,
+    harnessThreadId: input.ids.harnessThreadId,
+    harnessTurnId: input.ids.rootHarnessTurnId,
     nativeItemRef: {
       driver: input.driver,
       nativeId: `task:${input.ids.subagentNodeId}`,
@@ -4577,9 +4562,9 @@ function makeRunOwnedSubagentTurnItemFixture(input: {
     updatedAt: now,
     type: "subagent",
     subagentId: input.ids.subagentNodeId,
-    origin: "provider_native",
+    origin: "harness_native",
     driver: input.driver,
-    providerInstanceId: input.providerInstanceId,
+    harnessInstanceId: input.harnessInstanceId,
     childThreadId: input.childThreadId,
     prompt: "hold",
     result: null,
@@ -4597,8 +4582,8 @@ function makeLinkedChildTurnItemFixture(input: {
     threadId: input.ids.childThreadId,
     runId: null,
     nodeId: NodeId.make(`${input.ids.subagentNodeId}:child-root`),
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: 1,
@@ -4646,8 +4631,8 @@ function makeRunOwnedSubagentNodeFixture(input: {
     kind: "subagent",
     status: input.status,
     countsForRun: false,
-    providerThreadId: input.ids.providerThreadId,
-    providerTurnId: input.ids.rootProviderTurnId,
+    harnessThreadId: input.ids.harnessThreadId,
+    harnessTurnId: input.ids.rootHarnessTurnId,
     nativeItemRef: {
       driver,
       nativeId: `task:${input.ids.subagentNodeId}`,
@@ -4674,8 +4659,8 @@ function makeRunOwnedSubagentChildNodeFixture(input: {
     kind: "root_turn",
     status: input.status,
     countsForRun: false,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     runtimeRequestId: null,
     checkpointScopeId: null,
@@ -4687,12 +4672,12 @@ function makeRunOwnedSubagentChildNodeFixture(input: {
 function rootTerminalEvent(
   ids: BackgroundScenarioIds,
   status: "completed" | "interrupted" | "cancelled" | "failed",
-): ProviderAdapter.ProviderAdapterV2Event {
+): HarnessAdapter.HarnessAdapterV2Event {
   const common = {
     type: "turn.terminal" as const,
     driver,
-    providerThreadId: ids.providerThreadId,
-    providerTurnId: ids.rootProviderTurnId,
+    harnessThreadId: ids.harnessThreadId,
+    harnessTurnId: ids.rootHarnessTurnId,
     runOrdinal: 1,
     threadDisposition: "reusable" as const,
   };
@@ -4702,7 +4687,7 @@ function rootTerminalEvent(
         status,
         failureItemOrdinal: 101,
         failure: {
-          class: "provider_error",
+          class: "harness_error",
           message: "Provider failed",
           code: null,
           retryable: null,
@@ -4716,18 +4701,18 @@ function runBackgroundItemScenario(
   makeEvents: (
     ids: BackgroundScenarioIds,
   ) =>
-    | ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>
-    | Stream.Stream<ProviderAdapter.ProviderAdapterV2Event>,
+    | ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>
+    | Stream.Stream<HarnessAdapter.HarnessAdapterV2Event>,
   options?: {
     readonly onIngest?: (
-      event: ProviderAdapter.ProviderAdapterV2Event,
+      event: HarnessAdapter.HarnessAdapterV2Event,
       write: { readonly inSharedCommit: boolean },
     ) => Effect.Effect<void>;
     // Consumes through the real commit coordinator, as the event sink does.
     readonly batched?: boolean;
     readonly keepEventStreamOpen?: boolean;
     readonly hasPendingBackgroundWorkForThread?: (
-      providerThread: OrchestrationV2ProviderThread,
+      harnessThread: OrchestrationV2HarnessThread,
     ) => Effect.Effect<boolean>;
     readonly loadInheritedBackgroundTurnItems?: () => Effect.Effect<
       ReadonlyArray<{ readonly id: TurnItemId; readonly runId: RunId }>
@@ -4735,7 +4720,7 @@ function runBackgroundItemScenario(
     readonly onSubscribe?: Effect.Effect<void>;
     readonly onEventsConsumed?: Effect.Effect<void>;
     // Owner-gated root snapshots store nothing, as after a newer run claims the thread.
-    readonly providerThreadOwnerLost?: boolean;
+    readonly harnessThreadOwnerLost?: boolean;
     readonly afterEvents?: (
       activity: PreviewAgentActivity.PreviewAgentActivity["Service"],
     ) => Effect.Effect<void>;
@@ -4746,7 +4731,7 @@ function runBackgroundItemScenario(
 ) {
   return Effect.gen(function* () {
     const ids = backgroundScenarioIds(key);
-    const providerInstanceId = ProviderInstanceId.make("codex");
+    const harnessInstanceId = HarnessInstanceId.make("codex");
     const observed = yield* Ref.make<ReadonlyArray<string>>([]);
     const ingestionDone = yield* Deferred.make<void>();
     const previewActivity = yield* PreviewAgentActivity.PreviewAgentActivity.pipe(
@@ -4755,7 +4740,7 @@ function runBackgroundItemScenario(
     let inSharedCommit = false;
     const coordinator =
       options?.batched === true
-        ? yield* ProviderCommitBatch.make(
+        ? yield* HarnessCommitBatch.make(
             (work) =>
               Effect.suspend(() => {
                 inSharedCommit = true;
@@ -4778,7 +4763,7 @@ function runBackgroundItemScenario(
           Layer.mock(CheckpointService.CheckpointServiceV2)({ captureBaseline: () => Effect.void }),
           layerTurnItemPositionsTest,
           mockEventSink({
-            ...(coordinator === undefined ? {} : { consumeProviderEvents: coordinator.consume }),
+            ...(coordinator === undefined ? {} : { consumeHarnessEvents: coordinator.consume }),
             write: () => Effect.succeed([]),
             writeWithEffects: (input) =>
               Effect.gen(function* () {
@@ -4796,7 +4781,7 @@ function runBackgroundItemScenario(
           }),
           IdAllocator.layer,
           ThreadCommandExecutor.layer,
-          Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
+          Layer.mock(HarnessEventIngestor.HarnessEventIngestorV2)({
             ingestNormalized: (input) => {
               const write = Effect.gen(function* () {
                 const event = input.event;
@@ -4814,10 +4799,10 @@ function runBackgroundItemScenario(
                   ]);
                 }
                 // Only the count of stored events matters to the run.
-                return event.type === "provider_thread.updated" &&
+                return event.type === "harness_thread.updated" &&
                   !(
-                    options?.providerThreadOwnerLost === true &&
-                    input.writeIfProviderThreadOwner !== undefined
+                    options?.harnessThreadOwnerLost === true &&
+                    input.writeIfHarnessThreadOwner !== undefined
                   )
                   ? [{} as OrchestrationV2StoredEvent]
                   : [];
@@ -4836,7 +4821,7 @@ function runBackgroundItemScenario(
       yield* runExecution.startRootRun({
         commandId: CommandId.make(`command:${key}`),
         appThread: rootAppThread(ids.threadId),
-        providerSessionId: ProviderSessionId.make(`session:${key}`),
+        harnessSessionId: HarnessSessionId.make(`session:${key}`),
         session: {
           events: Stream.empty,
           ...(options?.hasPendingBackgroundWorkForThread === undefined
@@ -4864,24 +4849,24 @@ function runBackgroundItemScenario(
             };
           }),
           startTurn: () => Effect.void,
-        } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime,
+        } as unknown as HarnessAdapter.HarnessAdapterV2SessionRuntime,
         run: {
           id: ids.runId,
           threadId: ids.threadId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
         } as OrchestrationV2Run,
         rootNode: { id: ids.rootNodeId } as OrchestrationV2ExecutionNode,
         checkpointScope: {
           id: CheckpointScopeId.make(`checkpoint-scope:${key}`),
         } as OrchestrationV2CheckpointScope,
-        providerThread: {
-          id: ids.providerThreadId,
+        harnessThread: {
+          id: ids.harnessThreadId,
           driver,
-        } as OrchestrationV2ProviderThread,
+        } as OrchestrationV2HarnessThread,
         attempt: {
           id: ids.attemptId,
-          providerTurnId: ids.rootProviderTurnId,
+          harnessTurnId: ids.rootHarnessTurnId,
         } as OrchestrationV2RunAttempt,
         attemptId: ids.attemptId,
         ...(options?.loadInheritedBackgroundTurnItems === undefined
@@ -4889,7 +4874,7 @@ function runBackgroundItemScenario(
           : {
               loadInheritedBackgroundTurnItems: options.loadInheritedBackgroundTurnItems,
             }),
-        providerTurnOrdinal: 1,
+        harnessTurnOrdinal: 1,
         message: {
           messageId: MessageId.make(`message:${key}:user`),
           text: "Start a background item and finish.",
@@ -4897,7 +4882,7 @@ function runBackgroundItemScenario(
           createdBy: "user",
           creationSource: "web",
         },
-        modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+        modelSelection: { instanceId: harnessInstanceId, model: "gpt-5.4" },
         runtimePolicy: {
           runtimeMode: "full-access",
           interactionMode: "default",
@@ -4925,19 +4910,19 @@ it.effect("keeps a failed root's still-running native children live while the ru
     const childTurn = (
       ids: BackgroundScenarioIds,
       status: "running" | "completed",
-    ): ProviderAdapter.ProviderAdapterV2Event =>
+    ): HarnessAdapter.HarnessAdapterV2Event =>
       ({
-        type: "provider_turn.updated",
+        type: "harness_turn.updated",
         driver,
         threadId: ids.childThreadId,
-        providerTurn: {
-          id: ProviderTurnId.make(`${ids.rootProviderTurnId}:child`),
-          providerThreadId: ProviderThreadId.make(`${ids.providerThreadId}:child`),
+        harnessTurn: {
+          id: HarnessTurnId.make(`${ids.rootHarnessTurnId}:child`),
+          harnessThreadId: HarnessThreadId.make(`${ids.harnessThreadId}:child`),
           nodeId: NodeId.make(`${ids.subagentNodeId}:child-root`),
           runAttemptId: null,
           status,
         },
-      }) as ProviderAdapter.ProviderAdapterV2Event;
+      }) as HarnessAdapter.HarnessAdapterV2Event;
     const observed = yield* runBackgroundItemScenario(
       "failed-root-live-child",
       (ids) => [
@@ -4977,7 +4962,7 @@ it.effect.each([
     const key = `idle-paragraph-${wakesEarly}`;
     const ids = backgroundScenarioIds(key);
     const now = yield* DateTime.now;
-    const providerEvents = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+    const harnessEvents = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
     const delivered = yield* Ref.make<ReadonlyArray<string>>([]);
     const paragraphDelivered = yield* Deferred.make<void>();
     const nextParagraphDelivered = yield* Deferred.make<void>();
@@ -4989,7 +4974,7 @@ it.effect.each([
           driver,
           message: {
             createdBy: "agent",
-            creationSource: "provider",
+            creationSource: "harness",
             id: MessageId.make(`message:${key}`),
             threadId: ids.threadId,
             runId: ids.runId,
@@ -5011,12 +4996,12 @@ it.effect.each([
             threadId: ids.threadId,
             runId: ids.runId,
             nodeId: ids.rootNodeId,
-            providerTurnId: ids.rootProviderTurnId,
+            harnessTurnId: ids.rootHarnessTurnId,
             text,
             streaming,
           },
         },
-      ] as ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>;
+      ] as ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>;
 
     const blockerStarted = yield* Deferred.make<void>();
     const releaseBlocker = yield* Deferred.make<void>();
@@ -5028,7 +5013,7 @@ it.effect.each([
       text: "Other",
       streaming: false,
     });
-    const scenario = yield* runBackgroundItemScenario(key, () => Stream.fromQueue(providerEvents), {
+    const scenario = yield* runBackgroundItemScenario(key, () => Stream.fromQueue(harnessEvents), {
       batched: true,
       onIngest: (event, write) =>
         event.type === "message.updated" && event.message.text === "Other"
@@ -5064,7 +5049,7 @@ it.effect.each([
     // Waking a sleep runs ingestion until it suspends, so an idle write has landed by now.
     const lastShown = Ref.get(delivered).pipe(Effect.map((shown) => shown.at(-1)));
 
-    yield* Queue.offerAll(providerEvents, assistantText("First.\n\nWaiting on the build", true));
+    yield* Queue.offerAll(harnessEvents, assistantText("First.\n\nWaiting on the build", true));
     yield* Deferred.await(paragraphDelivered);
     // The provider keeps its prompt open while a backgrounded command runs.
     yield* TestClock.adjust("2 seconds");
@@ -5074,7 +5059,7 @@ it.effect.each([
     );
     // The next paragraph's tail still flushes on a later pause.
     yield* Queue.offerAll(
-      providerEvents,
+      harnessEvents,
       assistantText("First.\n\nWaiting on the build.\n\nRunning", true),
     );
     yield* Deferred.await(nextParagraphDelivered);
@@ -5083,7 +5068,7 @@ it.effect.each([
       yield* lastShown,
       'turn_item.updated:streaming:"First.\\n\\nWaiting on the build.\\n\\nRunning"',
     );
-    yield* Queue.offerAll(providerEvents, [
+    yield* Queue.offerAll(harnessEvents, [
       ...assistantText("First.\n\nWaiting on the build.\n\nRunning tests", true),
       blocker,
       ...assistantText("First.\n\nWaiting on the build.\n\nRunning tests passed.", false),
@@ -5092,7 +5077,7 @@ it.effect.each([
     // The appended text comes due while its final snapshots wait behind the blocked write.
     yield* TestClock.adjust("1 second");
     yield* Deferred.succeed(releaseBlocker, undefined);
-    yield* Queue.offer(providerEvents, rootTerminalEvent(ids, "completed"));
+    yield* Queue.offer(harnessEvents, rootTerminalEvent(ids, "completed"));
     yield* Fiber.join(scenario);
 
     // Snapshots share the batch commit; the idle write commits alone, before it counts as shown.
@@ -5114,9 +5099,7 @@ it.effect.each([
 
 const heldChildText = "partial response";
 
-function childAssistantSnapshot(
-  ids: BackgroundScenarioIds,
-): ProviderAdapter.ProviderAdapterV2Event {
+function childAssistantSnapshot(ids: BackgroundScenarioIds): HarnessAdapter.HarnessAdapterV2Event {
   return {
     type: "turn_item.updated",
     driver,
@@ -5124,20 +5107,20 @@ function childAssistantSnapshot(
       ...makeLinkedChildTurnItemFixture({ ids, driver, type: "assistant_message" }),
       text: heldChildText,
     },
-  } as ProviderAdapter.ProviderAdapterV2Event;
+  } as HarnessAdapter.HarnessAdapterV2Event;
 }
 
 function linkedSubagentEvent(
   ids: BackgroundScenarioIds,
   status: "running" | "completed",
-): ProviderAdapter.ProviderAdapterV2Event {
+): HarnessAdapter.HarnessAdapterV2Event {
   return {
     type: "subagent.updated",
     driver,
     subagent: {
       ...makeRunOwnedSubagentFixture({
         ids,
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        harnessInstanceId: HarnessInstanceId.make("codex"),
         childThreadId: ids.childThreadId,
         driver,
         status: "running",
@@ -5147,7 +5130,7 @@ function linkedSubagentEvent(
   };
 }
 
-const isHeldChildSnapshot = (event: ProviderAdapter.ProviderAdapterV2Event) =>
+const isHeldChildSnapshot = (event: HarnessAdapter.HarnessAdapterV2Event) =>
   event.type === "turn_item.updated" &&
   "text" in event.turnItem &&
   event.turnItem.text === heldChildText;
@@ -5155,7 +5138,7 @@ const isHeldChildSnapshot = (event: ProviderAdapter.ProviderAdapterV2Event) =>
 // Feeds a held child snapshot, then waits until ingestion has read past it.
 const holdChildSnapshot = Effect.fn(function* (
   ids: BackgroundScenarioIds,
-  events: Queue.Enqueue<ProviderAdapter.ProviderAdapterV2Event, Cause.Done>,
+  events: Queue.Enqueue<HarnessAdapter.HarnessAdapterV2Event, Cause.Done>,
   subagentIngested: Deferred.Deferred<void>,
 ) {
   yield* Queue.offerAll(events, [
@@ -5169,7 +5152,7 @@ const holdChildSnapshot = Effect.fn(function* (
 it.effect("settles a child message only an idle flush wrote when the root is interrupted", () =>
   Effect.gen(function* () {
     const ids = backgroundScenarioIds("idle-child-interrupt");
-    const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event, Cause.Done>();
+    const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event, Cause.Done>();
     const subagentIngested = yield* Deferred.make<void>();
     const flushed = yield* Deferred.make<void>();
     const finalized = yield* Ref.make<ReadonlyArray<OrchestrationV2DomainEvent>>([]);
@@ -5212,7 +5195,7 @@ it.effect.each([
   Effect.gen(function* () {
     const key = `idle-child-after-${terminalStatus}`;
     const ids = backgroundScenarioIds(key);
-    const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event, Cause.Done>();
+    const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event, Cause.Done>();
     const subagentIngested = yield* Deferred.make<void>();
     const rootFinalized = yield* Deferred.make<void>();
     const flushed = yield* Deferred.make<void>();
@@ -5246,7 +5229,7 @@ it.effect.each([
     yield* Queue.offer(
       events,
       terminalStatus === "failed"
-        ? ({ ...terminal, childTurnsContinue: true } as ProviderAdapter.ProviderAdapterV2Event)
+        ? ({ ...terminal, childTurnsContinue: true } as HarnessAdapter.HarnessAdapterV2Event)
         : terminal,
     );
     yield* Deferred.await(rootFinalized);
@@ -5272,14 +5255,14 @@ function streamedMessageEvent(input: {
   readonly role: "assistant" | "user";
   readonly text: string;
   readonly streaming: boolean;
-}): ProviderAdapter.ProviderAdapterV2Event {
+}): HarnessAdapter.HarnessAdapterV2Event {
   const now = DateTime.makeUnsafe("2026-07-21T12:00:00.000Z");
   return {
     type: "message.updated",
     driver,
     message: {
       createdBy: input.role === "user" ? "user" : "agent",
-      creationSource: "provider",
+      creationSource: "harness",
       id: MessageId.make(input.id),
       threadId: input.threadId,
       runId: input.runId,
@@ -5291,14 +5274,14 @@ function streamedMessageEvent(input: {
       createdAt: now,
       updatedAt: now,
     },
-  } as ProviderAdapter.ProviderAdapterV2Event;
+  } as HarnessAdapter.HarnessAdapterV2Event;
 }
 
 it.effect("drops a child's held text once the child is handed to another run", () =>
   Effect.gen(function* () {
     const key = "idle-child-handoff";
     const ids = backgroundScenarioIds(key);
-    const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event, Cause.Done>();
+    const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event, Cause.Done>();
     const subagentIngested = yield* Deferred.make<void>();
     const handoffRead = yield* Deferred.make<void>();
     const rootFlushed = yield* Deferred.make<void>();

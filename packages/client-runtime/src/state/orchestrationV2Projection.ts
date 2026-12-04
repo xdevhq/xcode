@@ -1,7 +1,7 @@
 import { applyThreadPullRequestLinkUpdate } from "../threadPullRequests.ts";
 import {
   applyOrchestrationV2ThreadVisit,
-  isQueuedProviderThreadPlaceholder,
+  isQueuedHarnessThreadPlaceholder,
 } from "@xcode/contracts";
 import type {
   OrchestrationV2DomainEvent,
@@ -333,7 +333,7 @@ export function applyOrchestrationV2ProjectionEvent(
     case "thread.runtime-mode-updated":
     case "thread.interaction-mode-updated":
     case "thread.model-selection-updated":
-    case "thread.provider-switched":
+    case "thread.harness-switched":
     case "thread.guest-share-updated":
       return { ...base, thread: event.payload };
     // Reordering and PR refreshes keep the orchestrator's activity time, as the server does.
@@ -405,42 +405,42 @@ export function applyOrchestrationV2ProjectionEvent(
           ),
         ),
       };
-    case "provider-session.attached":
-    case "provider-session.updated":
+    case "harness-session.attached":
+    case "harness-session.updated":
       return {
         ...base,
-        providerSessions: upsertEntity(base.providerSessions, event.payload),
+        harnessSessions: upsertEntity(base.harnessSessions, event.payload),
       };
-    case "provider-session.detached":
+    case "harness-session.detached":
       return {
         ...base,
-        providerSessions: base.providerSessions.filter(
-          (session) => session.id !== event.payload.providerSessionId,
+        harnessSessions: base.harnessSessions.filter(
+          (session) => session.id !== event.payload.harnessSessionId,
         ),
       };
-    case "provider-thread.updated":
+    case "harness-thread.updated":
       return {
         ...base,
         thread:
           event.payload.appThreadId === base.thread.id &&
-          !isQueuedProviderThreadPlaceholder(event.payload)
-            ? { ...base.thread, activeProviderThreadId: event.payload.id }
+          !isQueuedHarnessThreadPlaceholder(event.payload)
+            ? { ...base.thread, activeHarnessThreadId: event.payload.id }
             : base.thread,
-        providerThreads: upsertEntity(base.providerThreads, event.payload),
+        harnessThreads: upsertEntity(base.harnessThreads, event.payload),
       };
-    case "provider-turn.updated":
+    case "harness-turn.updated":
       return {
         ...base,
-        providerTurns: upsertEntity(base.providerTurns, {
+        harnessTurns: upsertEntity(base.harnessTurns, {
           ...event.payload,
           ...((event.payload.tokenUsage ??
-            base.providerTurns.find((turn) => turn.id === event.payload.id)?.tokenUsage) ===
+            base.harnessTurns.find((turn) => turn.id === event.payload.id)?.tokenUsage) ===
           undefined
             ? {}
             : {
                 tokenUsage:
                   event.payload.tokenUsage ??
-                  base.providerTurns.find((turn) => turn.id === event.payload.id)?.tokenUsage,
+                  base.harnessTurns.find((turn) => turn.id === event.payload.id)?.tokenUsage,
               }),
         }),
       };

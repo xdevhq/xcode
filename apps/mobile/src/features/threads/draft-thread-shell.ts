@@ -5,7 +5,7 @@ import type {
   ProjectId,
   ModelSelection,
   RuntimeMode,
-  ProviderInteractionMode,
+  HarnessInteractionMode,
 } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import { msg } from "gt-react-native";
@@ -19,7 +19,7 @@ export function draftThreadShell(
     readonly projectId: ProjectId;
     readonly modelSelection: ModelSelection;
     readonly runtimeMode: RuntimeMode;
-    readonly interactionMode: ProviderInteractionMode;
+    readonly interactionMode: HarnessInteractionMode;
     readonly branch: string | null;
     readonly worktreePath: string | null;
     readonly createdAt: string;
@@ -31,7 +31,7 @@ export function draftThreadShell(
     id: input.threadId,
     projectId: input.projectId,
     title: resolve(msg("New thread")),
-    providerInstanceId: input.modelSelection.instanceId,
+    harnessInstanceId: input.modelSelection.instanceId,
     modelSelection: input.modelSelection,
     runtimeMode: input.runtimeMode,
     interactionMode: input.interactionMode,
@@ -44,7 +44,7 @@ export function draftThreadShell(
     forkedFrom: null,
     createdBy: "user",
     creationSource: "mobile",
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     latestRunId: null,
     activeRunId: null,
     status: "idle",

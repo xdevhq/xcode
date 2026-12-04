@@ -14,7 +14,7 @@ const INERT = [
 
 // Shared test setup and vendored mobile dependencies affect every package.
 const RUNS_EVERYTHING = [
-  /^packages\/shared\/src\/(HostProcess|testing\/(longTempDir|providerEnv|gitEnv|gitRepositoryEnv))\.ts$/,
+  /^packages\/shared\/src\/(HostProcess|testing\/(longTempDir|harnessEnv|gitEnv|gitRepositoryEnv))\.ts$/,
   /^apps\/mobile\/deps\//,
 ];
 
@@ -34,14 +34,14 @@ const RUST = /^native\/(resource-monitor|kde-snap-shot|hyprland-snap-shot)\//;
 const TEST_ONLY_DEPS = {
   // Evals import the server's source to test its real model-facing text.
   "@xcode/evals": ["xcode"],
-  "@xcode/provider-pi": ["@xcode/client-runtime"],
-  "@xcode/provider-omp": ["@xcode/provider-core", "@xcode/shared", "@xcode/contracts"],
+  "@xcode/harness-pi": ["@xcode/client-runtime"],
+  "@xcode/harness-omp": ["@xcode/harness-core", "@xcode/shared", "@xcode/contracts"],
   "@xcode/scripts": [
     "@xcode/desktop",
     "@xcode/mobile",
     "@xcode/web",
     "xcode",
-    "@xcode/provider-cursor",
+    "@xcode/harness-cursor",
   ],
 };
 // The server bundles the web build without importing it.
@@ -184,7 +184,7 @@ function decide(files, packages, full) {
       test_server: has("xcode"),
       rust: everything || rust,
       release_smoke: scriptsChanged,
-      omp_native_policy: everything || has("@xcode/provider-omp") || scriptsChanged,
+      omp_native_policy: everything || has("@xcode/harness-omp") || scriptsChanged,
       mobile_native: files === null || files.some((file) => MOBILE_NATIVE.test(file)),
     },
   };

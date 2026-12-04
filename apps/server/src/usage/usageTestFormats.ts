@@ -1,12 +1,12 @@
-import type { UsageProviderKind } from "@xcode/contracts";
-import type { TranscriptUsageFormat } from "@xcode/provider-core/server/usage";
-import { ompUsageFormat } from "@xcode/provider-omp/server/usage";
-import { piUsageFormat } from "@xcode/provider-pi/server/usage";
+import type { UsageHarnessKind } from "@xcode/contracts";
+import type { TranscriptUsageFormat } from "@xcode/harness-core/server/usage";
+import { ompUsageFormat } from "@xcode/harness-omp/server/usage";
+import { piUsageFormat } from "@xcode/harness-pi/server/usage";
 import { grokUsageFormat } from "./grokTranscriptUsage.ts";
-import { museUsageFormat } from "@xcode/provider-muse/server/usage";
+import { museUsageFormat } from "@xcode/harness-muse/server/usage";
 
-import { claudeUsageFormat } from "../provider/Drivers/claudeUsage.ts";
-import { codexUsageFormat } from "../provider/Drivers/codexUsage.ts";
+import { claudeUsageFormat } from "../harness/Drivers/claudeUsage.ts";
+import { codexUsageFormat } from "../harness/Drivers/codexUsage.ts";
 
 export const TEST_FORMATS: Record<
   "claude" | "codex" | "grok" | "pi" | "omp" | "muse",
@@ -20,6 +20,6 @@ export const TEST_FORMATS: Record<
   muse: museUsageFormat,
 };
 
-export const TEST_FORMAT_MAP = new Map<UsageProviderKind, TranscriptUsageFormat<unknown>>(
-  Object.entries(TEST_FORMATS) as Array<[UsageProviderKind, TranscriptUsageFormat<unknown>]>,
+export const TEST_FORMAT_MAP = new Map<UsageHarnessKind, TranscriptUsageFormat<unknown>>(
+  Object.entries(TEST_FORMATS) as Array<[UsageHarnessKind, TranscriptUsageFormat<unknown>]>,
 );

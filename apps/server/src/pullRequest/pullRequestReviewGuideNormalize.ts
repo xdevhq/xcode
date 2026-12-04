@@ -1,5 +1,5 @@
 import type { PullRequestReviewGuideExcerpt, PullRequestReviewGuideStop } from "@xcode/contracts";
-import type { ReviewGuideGenerationResult } from "@xcode/provider-core/server/textGeneration";
+import type { ReviewGuideGenerationResult } from "@xcode/harness-core/server/textGeneration";
 import { unquoteGitPatchPath } from "@xcode/shared/gitPatchPath";
 
 const MAX_EXCERPT_LINES = 25;

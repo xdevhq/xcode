@@ -11,7 +11,7 @@ import {
   type BrowserRecordingFrameRate,
   EnvironmentId,
   PreviewTabId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   type PreviewAutomationLoadError,
   type PreviewAutomationResizeResult,
@@ -447,8 +447,8 @@ const desktopConnections: Array<{
 }> = [];
 const testThread = {
   threadId: ThreadId.make("browser-test-thread"),
-  providerSessionId: "agent-a",
-  providerInstanceId: ProviderInstanceId.make("codex"),
+  harnessSessionId: "agent-a",
+  harnessInstanceId: HarnessInstanceId.make("codex"),
 };
 const scope = {
   environmentId: EnvironmentId.make("browser-test-environment"),
@@ -458,9 +458,9 @@ const scope = {
   capabilities: new Set(["preview"] as const),
   issuedAt: 1,
 };
-const asSession = (providerSessionId: string) => ({
+const asSession = (harnessSessionId: string) => ({
   ...scope,
-  thread: { ...testThread, providerSessionId },
+  thread: { ...testThread, harnessSessionId },
 });
 const dependencies = Layer.mergeAll(
   Broker.layer,
@@ -4745,10 +4745,10 @@ it.effect("a full server takes back the slot of the longest idle agent tab nobod
       yield* Effect.yieldNow;
       const now = vi.spyOn(Date, "now").mockReturnValue(0);
       yield* Effect.addFinalizer(() => Effect.sync(() => now.mockRestore()));
-      const open = (providerSessionId: string) => {
+      const open = (harnessSessionId: string) => {
         desktopRendersNext = true;
         return broker.invoke<PreviewAutomationStatus>({
-          scope: asSession(providerSessionId),
+          scope: asSession(harnessSessionId),
           operation: "open",
           input: { reuseExistingTab: false, open: false },
         });

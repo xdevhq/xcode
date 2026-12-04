@@ -72,7 +72,7 @@ export class SourceControlProviderRegistry extends Context.Service<
 function unsupportedProvider(
   kind: SourceControlProviderKind,
 ): SourceControlProvider.SourceControlProvider["Service"] {
-  // Binding context does not create a second provider-operation span.
+  // Binding context does not create a second harness-operation span.
   return SourceControlProvider.SourceControlProvider.of({
     kind,
     // Unknown hosts, and hosts whose forge a feature flag leaves out, have no readable change

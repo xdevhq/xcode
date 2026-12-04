@@ -220,7 +220,7 @@ vi.mock("../lib/chatThreadActions", async (importOriginal) => ({
   hasExplicitComposerModelSelection: () => false,
   resolveNewThreadModelSelectionOverride: () => null,
 }));
-vi.mock("../providerInstances", () => ({ resolveDefaultProviderModelSelection: () => null }));
+vi.mock("../harnessInstances", () => ({ resolveDefaultHarnessModelSelection: () => null }));
 vi.mock("../lib/xcodeProjectFileDefaults", () => ({
   readXcodeProjectFile: () => testState.projectFileRead,
   peekXcodeProjectFile: () => undefined,

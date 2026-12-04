@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -10,7 +10,7 @@ import {
 
 export function assertMuseWorkflowOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   const projection = projectionFor(result, transcript.scenario);
   assertSemanticProjectionIntegrity(projection);
@@ -51,12 +51,12 @@ export function assertMuseWorkflowOutput(
 
   assert.lengthOf(projection.subagents, 2);
   for (const agent of projection.subagents) {
-    assert.equal(agent.origin, "provider_native");
+    assert.equal(agent.origin, "harness_native");
     assert.equal(agent.status, "completed");
     assert.isNull(agent.childThreadId);
   }
   const agentRows = projection.turnItems.filter((item) => item.type === "subagent");
   assert.lengthOf(agentRows, 2);
   assert.isTrue(agentRows.every((row) => row.parentItemId === workflow.id));
-  assert.deepEqual(projection.providerThreads[0]?.pendingBackgroundTasks ?? [], []);
+  assert.deepEqual(projection.harnessThreads[0]?.pendingBackgroundTasks ?? [], []);
 }

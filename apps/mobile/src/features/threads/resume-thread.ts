@@ -9,7 +9,7 @@ import type {
   EnvironmentId,
   MessageId,
   ModelSelection,
-  ProviderInteractionMode,
+  HarnessInteractionMode,
   RunId,
   RuntimeMode,
   ThreadId,
@@ -26,12 +26,12 @@ export async function resumeThread<E>(input: {
     readonly environmentId: EnvironmentId;
     readonly id: ThreadId;
     readonly runtimeMode: RuntimeMode;
-    readonly interactionMode: ProviderInteractionMode;
+    readonly interactionMode: HarnessInteractionMode;
   };
   readonly resumableRunId: RunId | null;
   readonly queueHeld: boolean;
   readonly runtimeMode: RuntimeMode;
-  readonly interactionMode: ProviderInteractionMode;
+  readonly interactionMode: HarnessInteractionMode;
   readonly modelSelection: ModelSelection | null;
   readonly messageId: MessageId;
   readonly createdAt: string;

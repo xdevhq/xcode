@@ -255,12 +255,12 @@ const make = Effect.gen(function* () {
       if (
         run === undefined ||
         run.rootNodeId === null ||
-        run.providerInstanceId !== threadScope.thread.providerInstanceId
+        run.harnessInstanceId !== threadScope.thread.harnessInstanceId
       ) {
         return yield* new OrchestratorMcpFailure({
           code: "parent_not_active",
           message:
-            "Asking to link an environment requires an active run owned by this MCP provider session.",
+            "Asking to link an environment requires an active run owned by this MCP harness session.",
         });
       }
       // Anything can answer at an address as any machine, so a card for an

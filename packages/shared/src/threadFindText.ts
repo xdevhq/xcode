@@ -2,7 +2,7 @@ import { shouldPreserveAssistantLineBreaks } from "./assistantInsights.ts";
 import { THREAD_FIND_BLOCK_TAGS } from "./threadFindBlockTags.ts";
 import {
   matchInlineSkills,
-  formatProviderSkillDisplayName,
+  formatHarnessSkillDisplayName,
   type InlineSkill,
 } from "./inlineSkills.ts";
 import { renderCodexInlineDirectivesAsMarkdown } from "./codexMarkdownDirectives.ts";
@@ -187,7 +187,7 @@ function markdownThreadFindText(
         let cursor = 0;
         let rendered = "";
         for (const { start, end, skill } of matchInlineSkills(value, skills)) {
-          rendered += value.slice(cursor, start) + formatProviderSkillDisplayName(skill);
+          rendered += value.slice(cursor, start) + formatHarnessSkillDisplayName(skill);
           cursor = end;
         }
         value = rendered + value.slice(cursor);

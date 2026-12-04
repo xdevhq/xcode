@@ -3,9 +3,9 @@ import { resolveProjectSettings } from "@xcode/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@xcode/shared/usageLimits";
 
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
-import { resolveProjectDefaultProviderModelSelection } from "../providerInstances";
+import { resolveProjectDefaultHarnessModelSelection } from "../harnessInstances";
 import { readProject } from "../state/entities";
-import { readEnvironment, readEnvironmentProviders } from "../state/environments";
+import { readEnvironment, readEnvironmentHarnesses } from "../state/environments";
 import { hasExplicitComposerModelSelection } from "./chatThreadActions";
 
 /** Gives a draft that moved project or machine the model a new thread there would start with. */
@@ -15,7 +15,7 @@ export function seedDraftModelSelection(draftId: DraftId, projectRef: ScopedProj
   store.applyStickyState(draftId);
   const project = readProject(projectRef);
   const settings = readEnvironment(projectRef.environmentId)?.serverConfig?.settings;
-  const providers = readEnvironmentProviders(projectRef.environmentId) ?? [];
+  const harnesses = readEnvironmentHarnesses(projectRef.environmentId) ?? [];
   const defaultSelection = settings
     ? resolveProjectSettings(settings, projectRef.projectId, project ?? undefined).settings
         .defaultModelSelection
@@ -23,11 +23,11 @@ export function seedDraftModelSelection(draftId: DraftId, projectRef: ScopedProj
   const resolution = resolveNewThreadModelSelection({
     defaultSelection:
       defaultSelection ??
-      (useComposerDraftStore.getState().stickyActiveProvider !== null || !settings
+      (useComposerDraftStore.getState().stickyActiveHarness !== null || !settings
         ? null
-        : resolveProjectDefaultProviderModelSelection(providers, settings, projectRef.projectId)),
+        : resolveProjectDefaultHarnessModelSelection(harnesses, settings, projectRef.projectId)),
     fallbackSelection: settings?.fallbackModelSelection ?? null,
-    providers,
+    harnesses,
     ...(settings ? { settings } : {}),
     projectId: projectRef.projectId,
     now: Date.now(),

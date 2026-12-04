@@ -2,11 +2,11 @@ import {
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
   EnvironmentId,
   MessageId,
-  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  HARNESS_SEND_TURN_MAX_INPUT_CHARS,
   ThreadId,
 } from "@xcode/contracts";
 import {
-  expandAssistantCitationsForProvider,
+  expandAssistantCitationsForHarness,
   serializeAssistantCitation,
 } from "@xcode/shared/assistantCitations";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -27,7 +27,7 @@ const assistantCitation = {
 
 describe("submitComposerDraft", () => {
   it("keeps an oversized draft editable and sends a corrected follow-up", () => {
-    let draft = "x".repeat(PROVIDER_SEND_TURN_MAX_INPUT_CHARS + 1);
+    let draft = "x".repeat(HARNESS_SEND_TURN_MAX_INPUT_CHARS + 1);
     let validationMessage: string | null = null;
     const dispatchedDrafts: string[] = [];
     const preventDefault = vi.fn();
@@ -35,7 +35,7 @@ describe("submitComposerDraft", () => {
     const submit = () => {
       const result = submitComposerDraft({
         prompt: draft,
-        submissionTarget: "provider-turn",
+        submissionTarget: "harness-turn",
         event: { preventDefault },
         onSend: () => {
           dispatchedDrafts.push(draft);
@@ -47,7 +47,7 @@ describe("submitComposerDraft", () => {
     submit();
 
     expect(dispatchedDrafts).toEqual([]);
-    expect(draft).toHaveLength(PROVIDER_SEND_TURN_MAX_INPUT_CHARS + 1);
+    expect(draft).toHaveLength(HARNESS_SEND_TURN_MAX_INPUT_CHARS + 1);
     expect(validationMessage).toBe(
       "Prompt is 1 character over the 120,000-character limit. Shorten or split it before sending.",
     );
@@ -61,13 +61,13 @@ describe("submitComposerDraft", () => {
   });
 
   it("blocks when appended context pushes the provider input over the shared limit", () => {
-    const draft = "x".repeat(PROVIDER_SEND_TURN_MAX_INPUT_CHARS);
+    const draft = "x".repeat(HARNESS_SEND_TURN_MAX_INPUT_CHARS);
     const onSend = vi.fn();
 
     const result = submitComposerDraft({
       prompt: draft,
-      providerInput: `${draft}\n\nTerminal context`,
-      submissionTarget: "provider-turn",
+      harnessInput: `${draft}\n\nTerminal context`,
+      submissionTarget: "harness-turn",
       event: undefined,
       onSend,
     });
@@ -77,13 +77,13 @@ describe("submitComposerDraft", () => {
         "Prompt is 18 characters over the 120,000-character limit. Shorten or split it before sending.",
       didDispatch: false,
     });
-    expect(draft).toHaveLength(PROVIDER_SEND_TURN_MAX_INPUT_CHARS);
+    expect(draft).toHaveLength(HARNESS_SEND_TURN_MAX_INPUT_CHARS);
     expect(onSend).not.toHaveBeenCalled();
 
     const correctedResult = submitComposerDraft({
       prompt: "Corrected prompt",
-      providerInput: "Corrected prompt\n\nShort terminal context",
-      submissionTarget: "provider-turn",
+      harnessInput: "Corrected prompt\n\nShort terminal context",
+      submissionTarget: "harness-turn",
       event: undefined,
       onSend,
     });
@@ -97,7 +97,7 @@ describe("submitComposerDraft", () => {
 
     const result = submitComposerDraft({
       prompt: "Sendable raw draft",
-      submissionTarget: "provider-turn",
+      submissionTarget: "harness-turn",
       event: { preventDefault },
       onSend: () => false,
     });
@@ -111,19 +111,17 @@ describe("submitComposerDraft", () => {
     (source) => {
       const citation = serializeAssistantCitation(assistantCitation);
       const followUp = `Explain ${citation}\n\nTerminal context`;
-      const providerInput = `${"x".repeat(
-        PROVIDER_SEND_TURN_MAX_INPUT_CHARS -
-          expandAssistantCitationsForProvider(followUp).length +
-          1,
+      const harnessInput = `${"x".repeat(
+        HARNESS_SEND_TURN_MAX_INPUT_CHARS - expandAssistantCitationsForHarness(followUp).length + 1,
       )}${followUp}`;
       const onSend = vi.fn();
       const preventDefault = vi.fn();
 
-      expect(providerInput.length).toBeLessThan(PROVIDER_SEND_TURN_MAX_INPUT_CHARS);
+      expect(harnessInput.length).toBeLessThan(HARNESS_SEND_TURN_MAX_INPUT_CHARS);
       const result = submitComposerDraft({
-        prompt: source === "draft" ? providerInput : "Explain the quote",
-        ...(source === "composed provider input" ? { providerInput } : {}),
-        submissionTarget: "provider-turn",
+        prompt: source === "draft" ? harnessInput : "Explain the quote",
+        ...(source === "composed provider input" ? { harnessInput } : {}),
+        submissionTarget: "harness-turn",
         event: { preventDefault },
         onSend,
       });
@@ -145,16 +143,16 @@ describe("submitComposerDraft", () => {
       end: ASSISTANT_CITATION_MAX_TEXT_LENGTH,
     });
     const draft = `${"x".repeat(
-      PROVIDER_SEND_TURN_MAX_INPUT_CHARS - citation.length + 1,
+      HARNESS_SEND_TURN_MAX_INPUT_CHARS - citation.length + 1,
     )}${citation}`;
     const onSend = vi.fn();
 
-    expect(expandAssistantCitationsForProvider(draft).length).toBeLessThan(
-      PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+    expect(expandAssistantCitationsForHarness(draft).length).toBeLessThan(
+      HARNESS_SEND_TURN_MAX_INPUT_CHARS,
     );
     const result = submitComposerDraft({
       prompt: draft,
-      submissionTarget: "provider-turn",
+      submissionTarget: "harness-turn",
       event: undefined,
       onSend,
     });
@@ -170,13 +168,13 @@ describe("submitComposerDraft", () => {
   it("sends canonical citations when expanded input fits exactly after trimming", () => {
     const citation = serializeAssistantCitation(assistantCitation);
     const draft = ` ${"x".repeat(
-      PROVIDER_SEND_TURN_MAX_INPUT_CHARS - expandAssistantCitationsForProvider(citation).length,
+      HARNESS_SEND_TURN_MAX_INPUT_CHARS - expandAssistantCitationsForHarness(citation).length,
     )}${citation} \n`;
     const dispatchedDrafts: string[] = [];
 
     const result = submitComposerDraft({
       prompt: draft,
-      submissionTarget: "provider-turn",
+      submissionTarget: "harness-turn",
       event: undefined,
       onSend: () => {
         dispatchedDrafts.push(draft);
@@ -191,11 +189,11 @@ describe("submitComposerDraft", () => {
 
   it("does not apply citation-expanded prompt limits to pending user input answers", () => {
     const citation = serializeAssistantCitation(assistantCitation);
-    const answer = `${"x".repeat(PROVIDER_SEND_TURN_MAX_INPUT_CHARS - citation.length)}${citation}`;
+    const answer = `${"x".repeat(HARNESS_SEND_TURN_MAX_INPUT_CHARS - citation.length)}${citation}`;
     const onSend = vi.fn();
 
-    expect(expandAssistantCitationsForProvider(answer).length).toBeGreaterThan(
-      PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+    expect(expandAssistantCitationsForHarness(answer).length).toBeGreaterThan(
+      HARNESS_SEND_TURN_MAX_INPUT_CHARS,
     );
     const result = submitComposerDraft({
       prompt: answer,
@@ -211,18 +209,18 @@ describe("submitComposerDraft", () => {
 
 describe("isComposerSubmissionBlocked", () => {
   const sendBlocked = {
-    noProviderAvailable: true,
+    noHarnessAvailable: true,
     sendDisabledReason: "Messages loading",
     attachmentBlockReason: null,
     environmentUnavailable: false,
   };
 
   // regression: #9318
-  it("lets a pending answer through while provider-turn sends are blocked", () => {
+  it("lets a pending answer through while harness-turn sends are blocked", () => {
     expect(
       isComposerSubmissionBlocked({ ...sendBlocked, submissionTarget: "pending-user-input" }),
     ).toBe(false);
-    expect(isComposerSubmissionBlocked({ ...sendBlocked, submissionTarget: "provider-turn" })).toBe(
+    expect(isComposerSubmissionBlocked({ ...sendBlocked, submissionTarget: "harness-turn" })).toBe(
       true,
     );
   });

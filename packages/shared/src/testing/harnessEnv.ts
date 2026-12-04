@@ -1,0 +1,23 @@
+// Agent shells carry real provider credentials (CLIProxy sets ANTHROPIC_AUTH_TOKEN and
+// ANTHROPIC_BASE_URL) and the agent's own X Code state. Tests that read the ambient environment
+// then pass or fail by who runs them. Tests that need one of these variables set it
+// themselves. Set XCODEAPP_TEST_KEEP_HARNESS_ENV=1 to keep them, for example for a live run.
+const HARNESS_ENV_PREFIXES = ["ANTHROPIC_", "CLAUDE_", "CODEX_", "OPENAI_", "XCODEAPP_"];
+
+const KEPT_ENV = new Set([
+  // CI sets these so the transfer budget integration test writes its report for the job summary.
+  "XCODEAPP_TRANSFER_BUDGET_REPORT_PATH",
+  "XCODEAPP_TRANSFER_BUDGET_RESULT_PATH",
+  "XCODEAPP_TRANSFER_BUDGET_SCENARIOS_PATH",
+  // Opt-in: points the HtmlRender tests at a headless browser, which they skip without.
+  "XCODEAPP_TEST_HEADLESS_SHELL",
+]);
+
+if (process.env.XCODEAPP_TEST_KEEP_HARNESS_ENV !== "1") {
+  for (const key of Object.keys(process.env)) {
+    if (KEPT_ENV.has(key)) continue;
+    if (HARNESS_ENV_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+      delete process.env[key];
+    }
+  }
+}

@@ -182,7 +182,7 @@ export function workEntryDisplayLabel(
   if (action === "read" && readPaths[0]) {
     return formatReadToolLabel(readPaths[0], readPaths.length - 1, resolve);
   }
-  const providerRetry =
+  const harnessRetry =
     entry.projectedItem?.item.type === "error" && entry.projectedItem.item.retry !== undefined;
   const item = entry.structuredPayload;
   const title =
@@ -192,7 +192,7 @@ export function workEntryDisplayLabel(
   if (title) return title;
   const compactDetail = entry.detail?.trim();
   const detailIsSearchOutput = isSearch && /[\r\n]/.test(compactDetail ?? "");
-  if (compactDetail && !providerRetry && action !== "read" && !detailIsSearchOutput) {
+  if (compactDetail && !harnessRetry && action !== "read" && !detailIsSearchOutput) {
     return compactDetail;
   }
   const [firstPath] = entry.changedFiles ?? [];
@@ -985,7 +985,7 @@ function liveSubagentCardEntryIds(entries: ReadonlyArray<TimelineEntry>): Readon
     const previous = batch.at(-1)?.projectedItem.item;
     if (
       previous !== undefined &&
-      (previous.runId !== item.runId || previous.providerTurnId !== item.providerTurnId)
+      (previous.runId !== item.runId || previous.harnessTurnId !== item.harnessTurnId)
     ) {
       flush();
     }
@@ -2469,8 +2469,7 @@ export function deriveMessagesTimelineRows(
         previous?.kind === "event" &&
         previous.projectedItem.item.type === "subagent" &&
         previous.projectedItem.item.runId === timelineEntry.projectedItem.item.runId &&
-        previous.projectedItem.item.providerTurnId ===
-          timelineEntry.projectedItem.item.providerTurnId
+        previous.projectedItem.item.harnessTurnId === timelineEntry.projectedItem.item.harnessTurnId
       ) {
         nextRows[nextRows.length - 1] = {
           ...previous,
@@ -3230,7 +3229,7 @@ export function handoffRunsSignature(runs: ReadonlyArray<HandoffTimelineRun>): s
   return runs
     .map(
       (run) =>
-        `${run.id}\0${run.providerInstanceId}\0${run.ordinal}\0${run.modelSelection.instanceId}\0${run.modelSelection.model}`,
+        `${run.id}\0${run.harnessInstanceId}\0${run.ordinal}\0${run.modelSelection.instanceId}\0${run.modelSelection.model}`,
     )
     .join("\n");
 }

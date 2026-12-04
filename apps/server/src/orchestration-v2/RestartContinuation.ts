@@ -3,7 +3,7 @@ import { resolveProjectSettings } from "@xcode/shared/projectSettings";
 import {
   CommandId,
   isOrchestrationV2WorkActive,
-  latestProviderTurnForAttempt,
+  latestHarnessTurnForAttempt,
   MessageId,
   type OrchestrationV2Run,
   type RunId,
@@ -23,7 +23,7 @@ import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import {
   type BackgroundWorkLossCause,
-  awaitingProviderThreadId,
+  awaitingHarnessThreadId,
   cancelledRosterTaskWork,
   cancelledTurnItemWork,
   continuationFailedBeforePrompt,
@@ -45,7 +45,7 @@ const CONTINUATION_LOOP_WINDOW_MS = 5 * 60 * 1_000;
 export function restartContinuationBlocked(
   projection: Pick<
     ProjectionRuntimeRecoveryState,
-    "thread" | "runtimeRequests" | "providerTurns" | "turnItems"
+    "thread" | "runtimeRequests" | "harnessTurns" | "turnItems"
   >,
   source: OrchestrationV2Run,
   now: DateTime.Utc,
@@ -59,7 +59,7 @@ export function restartContinuationBlocked(
     (thread.snoozedUntil != null && DateTime.isGreaterThan(thread.snoozedUntil, now))
   )
     return true;
-  const turn = latestProviderTurnForAttempt(projection.providerTurns, source.activeAttemptId);
+  const turn = latestHarnessTurnForAttempt(projection.harnessTurns, source.activeAttemptId);
   if (
     !settled &&
     turn !== undefined &&
@@ -75,7 +75,7 @@ export function restartContinuationBlocked(
         ((request.status === "expired" || request.status === "cancelled") &&
           request.responseCapability.type === "not_resumable" &&
           turn !== undefined &&
-          turn.id === request.providerTurnId)),
+          turn.id === request.harnessTurnId)),
   );
   if (waitingRequest) return true;
   return projection.turnItems.some(
@@ -141,7 +141,7 @@ export const restartStopRequested = Effect.fn("RestartContinuation.restartStopRe
 /** App-owned delegations continue in their own threads and report back. */
 function hasOpenAwaitedWork(
   projection: Pick<ProjectionRuntimeRecoveryState, "runs" | "turnItems">,
-  providerThread: ProjectionRuntimeRecoveryState["providerThreads"][number],
+  harnessThread: ProjectionRuntimeRecoveryState["harnessThreads"][number],
 ): boolean {
   const openItem = projection.turnItems.some((item) => {
     if (item.status !== "pending" && item.status !== "running" && item.status !== "waiting")
@@ -156,13 +156,13 @@ function hasOpenAwaitedWork(
     return (
       work !== undefined &&
       isAwaitedWork(work) &&
-      awaitingProviderThreadId(item, projection.runs) === providerThread.id
+      awaitingHarnessThreadId(item, projection.runs) === harnessThread.id
     );
   });
   return (
     openItem ||
-    (providerThread.ownerNodeId === null &&
-      (providerThread.pendingBackgroundTasks ?? []).some((task) =>
+    (harnessThread.ownerNodeId === null &&
+      (harnessThread.pendingBackgroundTasks ?? []).some((task) =>
         isAwaitedWork(cancelledRosterTaskWork(task)),
       ))
   );
@@ -174,9 +174,9 @@ export function restartContinuationRun(
     ProjectionRuntimeRecoveryState,
     | "thread"
     | "runs"
-    | "providerThreads"
-    | "providerSessions"
-    | "providerTurns"
+    | "harnessThreads"
+    | "harnessSessions"
+    | "harnessTurns"
     | "runtimeRequests"
     | "turnItems"
   >,
@@ -198,40 +198,40 @@ export function restartContinuationRun(
   if (run.status !== "running" && !preparedContinuation && !settled) return;
   if (restartContinuationBlocked(projection, run, now, settled)) return;
   const liveTurnRequired = !preparedContinuation && !settled;
-  if (projection.thread.providerInstanceId !== run.providerInstanceId) return;
-  const providerThread = projection.providerThreads.find(
-    (thread) => thread.id === run.providerThreadId,
+  if (projection.thread.harnessInstanceId !== run.harnessInstanceId) return;
+  const harnessThread = projection.harnessThreads.find(
+    (thread) => thread.id === run.harnessThreadId,
   );
   if (
-    !providerThread ||
-    providerThread.appThreadId !== projection.thread.id ||
-    providerThread.ownerNodeId !== null ||
-    providerThread.providerInstanceId !== run.providerInstanceId ||
-    providerThread.nativeThreadRef?.nativeId == null ||
-    providerThread.nativeThreadRef.strength !== "strong" ||
-    providerThread.nativeThreadRef.driver !== providerThread.driver ||
-    (liveTurnRequired && providerThread.status !== "active") ||
-    providerThread.status === "closed" ||
-    providerThread.status === "archived"
+    !harnessThread ||
+    harnessThread.appThreadId !== projection.thread.id ||
+    harnessThread.ownerNodeId !== null ||
+    harnessThread.harnessInstanceId !== run.harnessInstanceId ||
+    harnessThread.nativeThreadRef?.nativeId == null ||
+    harnessThread.nativeThreadRef.strength !== "strong" ||
+    harnessThread.nativeThreadRef.driver !== harnessThread.driver ||
+    (liveTurnRequired && harnessThread.status !== "active") ||
+    harnessThread.status === "closed" ||
+    harnessThread.status === "archived"
   )
     return;
-  const session = projection.providerSessions.find(
-    (candidate) => candidate.id === providerThread.providerSessionId,
+  const session = projection.harnessSessions.find(
+    (candidate) => candidate.id === harnessThread.harnessSessionId,
   );
   // Adapters remain ready during turns; only stopped or failed sessions rule out liveness.
   if (
     session === undefined ||
-    session.providerInstanceId !== run.providerInstanceId ||
-    session.driver !== providerThread.driver ||
+    session.harnessInstanceId !== run.harnessInstanceId ||
+    session.driver !== harnessThread.driver ||
     (!preparedContinuation && (session.status === "stopped" || session.status === "error"))
   )
     return;
-  if (settled) return hasOpenAwaitedWork(projection, providerThread) ? run : undefined;
+  if (settled) return hasOpenAwaitedWork(projection, harnessThread) ? run : undefined;
   if (
     liveTurnRequired &&
-    !projection.providerTurns.some(
+    !projection.harnessTurns.some(
       (turn) =>
-        turn.providerThreadId === providerThread.id &&
+        turn.harnessThreadId === harnessThread.id &&
         turn.runAttemptId === run.activeAttemptId &&
         turn.status === "running",
     )
@@ -254,7 +254,7 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     const messageId = MessageId.make(`message:restart-continuation:${input.sourceRunId}`);
     const projection = yield* threads.getThreadRecords(
       input.threadId,
-      ["messages", "runs", "providerTurns", "attempts", "runtimeRequests", "turnItems"],
+      ["messages", "runs", "harnessTurns", "attempts", "runtimeRequests", "turnItems"],
       { messageIds: [messageId], turnItemTypes: ["secret_request"] },
     );
     if (
@@ -267,14 +267,14 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     if (
       !source ||
       !(
-        isRestartContinuationSource(source, projection.providerTurns) ||
-        continuationFailedBeforePrompt(source, projection.providerTurns)
+        isRestartContinuationSource(source, projection.harnessTurns) ||
+        continuationFailedBeforePrompt(source, projection.harnessTurns)
       ) ||
       restartContinuationBlocked(
         projection,
         source,
         yield* DateTime.now,
-        isRestartNoteSource(source, projection.providerTurns),
+        isRestartNoteSource(source, projection.harnessTurns),
       )
     )
       return;
@@ -288,7 +288,7 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       )
     )
       return;
-    if (projection.thread.providerInstanceId !== source.providerInstanceId) return;
+    if (projection.thread.harnessInstanceId !== source.harnessInstanceId) return;
     // A turn that keeps crashing the server would otherwise restart it forever.
     let chainLength = 0;
     const loopWindowStart =
@@ -321,7 +321,7 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     const note = restartContinuationNote(
       source,
       projection.runs,
-      projection.providerTurns,
+      projection.harnessTurns,
       projection.attempts,
     );
     const noteText =
@@ -345,7 +345,7 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
           source: { kind: "system" },
           outcome: "updated",
           summary:
-            input.cause === "provider_exit"
+            input.cause === "harness_exit"
               ? "The agent runtime exited and stopped background work"
               : note.settled
                 ? "X Code restarted and stopped background work"
@@ -363,7 +363,7 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
         // Disabled instances, and threads above a policy ceiling, cannot resume; still run success
         // cleanup so delegated children recover without futile retries.
         Effect.catchTags({
-          ThreadManagementProviderInstanceDisabledError: (error) =>
+          ThreadManagementHarnessInstanceDisabledError: (error) =>
             Effect.logInfo("orchestration-v2.restart-continuation.instance-disabled", {
               threadId: input.threadId,
               sourceRunId: input.sourceRunId,

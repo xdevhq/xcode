@@ -10,7 +10,7 @@ import {
   EnvironmentId,
   MessageId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 import { describe, expect, it } from "@effect/vitest";
@@ -703,7 +703,7 @@ describe("thread outbox recovery rollback", () => {
   it("keeps a late attachment and its reference when recovery fills the context limit", async () => {
     const message: QueuedThreadMessage = {
       ...queuedMessage({ messageId: "failed-full-context", text: "Original prompt" }),
-      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6-sol" },
+      modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.6-sol" },
       creation: {
         projectId: ProjectId.make("project-1"),
         workspaceMode: "local",
@@ -814,7 +814,7 @@ describe("thread outbox recovery rollback", () => {
     Effect.gen(function* () {
       const message: QueuedThreadMessage = {
         ...queuedMessage({ messageId: "message-creation-restore", text: "new task text" }),
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6-sol" },
+        modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.6-sol" },
         creation: {
           projectId: ProjectId.make("project-1"),
           workspaceMode: "local",
@@ -853,7 +853,7 @@ describe("thread outbox recovery rollback", () => {
       const message: QueuedThreadMessage = {
         ...queuedMessage({ messageId: "goal-rejected", text: "/goal clear" }),
         restoreToDraft: false,
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6-sol" },
+        modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.6-sol" },
         runtimeMode: "full-access",
       };
       const threadKey = `${message.environmentId}:${message.threadId}`;

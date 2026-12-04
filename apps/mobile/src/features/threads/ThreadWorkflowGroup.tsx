@@ -8,7 +8,7 @@ import {
   ThreadId,
   type EnvironmentId,
   type OrchestrationV2Subagent,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
 import { deriveSubagentElapsedMs } from "@xcode/shared/orchestrationTiming";
 import { formatDuration } from "@xcode/shared/orchestrationTimingCopy";
@@ -53,8 +53,8 @@ export function ThreadWorkflowGroup(props: {
   const { group } = props;
   const gt = useGT();
   const m = useMessages();
-  const provider = useEnvironmentServerConfig(props.environmentId)?.providers.find(
-    (candidate) => candidate.instanceId === props.subagent.providerInstanceId,
+  const harness = useEnvironmentServerConfig(props.environmentId)?.harnesses.find(
+    (candidate) => candidate.instanceId === props.subagent.harnessInstanceId,
   );
   const [selected, setSelected] = useState<string | null>(null);
   const rail = workflowRail(group, m);
@@ -150,7 +150,7 @@ export function ThreadWorkflowGroup(props: {
               key={member.id}
               environmentId={props.environmentId}
               member={member}
-              provider={provider}
+              harness={harness}
               onOpen={props.onOpen}
             />
           ))
@@ -163,7 +163,7 @@ export function ThreadWorkflowGroup(props: {
 function WorkflowMemberRow(props: {
   readonly environmentId: EnvironmentId;
   readonly member: RuntimeSubagent;
-  readonly provider: ServerProvider | undefined;
+  readonly harness: ServerHarness | undefined;
   readonly onOpen: (threadId: ThreadId) => void;
 }) {
   const { member } = props;
@@ -186,7 +186,7 @@ function WorkflowMemberRow(props: {
     m,
   );
   const { detail, error } = workflowMemberDetail(member);
-  const metadata = workflowMemberMetadata(member, props.provider, m);
+  const metadata = workflowMemberMetadata(member, props.harness, m);
   const labels = [metadata.model, metadata.effort].filter((value) => value !== null);
   return (
     <RowPressable

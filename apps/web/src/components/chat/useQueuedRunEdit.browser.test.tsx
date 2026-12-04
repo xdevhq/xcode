@@ -5,7 +5,7 @@ import {
   ChatAttachmentId,
   ComposerContextId,
   MessageId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -41,7 +41,7 @@ import { readAttachmentUpload, useAttachmentUploadStore } from "../../lib/attach
 interface RunStatus {
   readonly id: RunId;
   readonly status: string;
-  readonly modelSelection?: { readonly instanceId: ProviderInstanceId; readonly model: string };
+  readonly modelSelection?: { readonly instanceId: HarnessInstanceId; readonly model: string };
   readonly activeAttemptId?: string;
 }
 
@@ -94,19 +94,19 @@ vi.mock("../../state/threads", async () => {
           // A Claude-like session whose running turn takes steering.
           return {
             projection: {
-              thread: { id: ref.threadId, activeProviderThreadId: null },
+              thread: { id: ref.threadId, activeHarnessThreadId: null },
               runs,
               messages: [],
               turnItems: [],
-              providerThreads: [],
-              providerSessions: [
+              harnessThreads: [],
+              harnessSessions: [
                 {
                   id: "session",
                   status: "running",
                   capabilities: { turns: { supportsActiveSteering: true } },
                 },
               ],
-              providerTurns: runs.flatMap((run) =>
+              harnessTurns: runs.flatMap((run) =>
                 run.activeAttemptId
                   ? [{ runAttemptId: run.activeAttemptId, status: "running" }]
                   : [],
@@ -133,7 +133,7 @@ function projection(runs: ReadonlyArray<RunStatus>, messages: ReadonlyArray<unkn
     runs,
     messages,
     thread: {
-      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "current-model" },
+      modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "current-model" },
     },
   } as unknown as ThreadStructure;
 }
@@ -254,7 +254,7 @@ async function beginChangedEdit(hook: { current: HookResult | null }) {
 }
 
 const savedContent = (prompt: string) => ({
-  modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+  modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
   prompt,
   images: [],
   files: [],
@@ -923,9 +923,9 @@ it.each([false, true])(
       ]),
     );
     await beginChangedEdit(hook);
-    const selection = { instanceId: ProviderInstanceId.make("codex"), model: "chosen-model" };
+    const selection = { instanceId: HarnessInstanceId.make("codex"), model: "chosen-model" };
     const target = requireHook(hook).draftTarget;
-    expect(useComposerDraftStore.getState().getComposerDraft(target)?.activeProvider).toBeNull();
+    expect(useComposerDraftStore.getState().getComposerDraft(target)?.activeHarness).toBeNull();
     if (pick)
       await act(() =>
         useComposerDraftStore.getState().setModelSelection(target, selection, { explicit: true }),

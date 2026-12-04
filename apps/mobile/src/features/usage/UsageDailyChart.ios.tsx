@@ -4,7 +4,7 @@ import { frame } from "@expo/ui/swift-ui/modifiers";
 import type { DailyTotals } from "@xcode/shared/usageMerge";
 
 import { buildChartDays, type UsageChartMetric } from "./usageChartData";
-import { useProviderColors } from "./usageProviders";
+import { useHarnessColors } from "./usageHarnesses";
 
 export interface UsageDailyChartProps {
   readonly days: readonly string[];
@@ -14,13 +14,13 @@ export interface UsageDailyChartProps {
 }
 
 export function UsageDailyChart({ days, daily, metric, height }: UsageDailyChartProps) {
-  const colors = useProviderColors();
+  const colors = useHarnessColors();
 
   const data: ChartDataPoint[] = buildChartDays(days, daily, metric).flatMap((day) =>
     day.values.map((entry) => ({
       x: day.day,
       y: entry.value,
-      color: colors[entry.provider],
+      color: colors[entry.harness],
     })),
   );
 

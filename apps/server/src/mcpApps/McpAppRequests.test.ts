@@ -1,11 +1,11 @@
 import {
-  ProviderDriverKind,
-  ProviderSessionId,
-  ProviderThreadId,
+  HarnessDriverKind,
+  HarnessSessionId,
+  HarnessThreadId,
   ThreadId,
   TurnItemId,
   type McpAppRequestError,
-  type OrchestrationV2ProviderThread,
+  type OrchestrationV2HarnessThread,
   type OrchestrationV2TurnItem,
 } from "@xcode/contracts";
 import { assert, describe, it } from "@effect/vitest";
@@ -15,16 +15,16 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import * as HarnessSessionManager from "../orchestration-v2/HarnessSessionManager.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as McpAppModelContext from "./McpAppModelContext.ts";
 import * as McpAppRequests from "./McpAppRequests.ts";
 
 const threadId = ThreadId.make("thread-app");
 const itemId = TurnItemId.make("item-app");
-const providerThreadId = ProviderThreadId.make("provider-thread-app");
-const providerSessionId = ProviderSessionId.make("provider-session-app");
+const harnessThreadId = HarnessThreadId.make("harness-thread-app");
+const harnessSessionId = HarnessSessionId.make("harness-session-app");
 const forkId = ThreadId.make("thread-fork");
 const unrelatedId = ThreadId.make("thread-unrelated");
 const deepForkId = (depth: number) => ThreadId.make(`thread-deep-${depth}`);
@@ -40,8 +40,8 @@ const appItem = (output: unknown): OrchestrationV2TurnItem => ({
   threadId,
   runId: null,
   nodeId: null,
-  providerThreadId,
-  providerTurnId: null,
+  harnessThreadId,
+  harnessTurnId: null,
   nativeItemRef: null,
   parentItemId: null,
   ordinal: 0,
@@ -67,7 +67,7 @@ const storedContext = new Map<string, string>();
 
 function makeLayer(input: {
   readonly item: OrchestrationV2TurnItem | null;
-  readonly mcpApps?: ProviderAdapter.ProviderAdapterV2McpApps;
+  readonly mcpApps?: HarnessAdapter.HarnessAdapterV2McpApps;
   readonly live?: boolean;
 }) {
   return McpAppRequests.layer.pipe(
@@ -103,12 +103,12 @@ function makeLayer(input: {
                         }
                       : { parentThreadId: null, relationshipToParent: null, rootThreadId: id },
               },
-              providerThreads: [
-                { id: providerThreadId, providerSessionId } as OrchestrationV2ProviderThread,
+              harnessThreads: [
+                { id: harnessThreadId, harnessSessionId } as OrchestrationV2HarnessThread,
               ],
             } as never),
         }),
-        Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+        Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({
           get: () =>
             Effect.succeed(
               input.live === false
@@ -118,7 +118,7 @@ function makeLayer(input: {
                       ? {}
                       : {
                           mcpApps: input.mcpApps,
-                        }) as ProviderAdapter.ProviderAdapterV2SessionRuntime,
+                        }) as HarnessAdapter.HarnessAdapterV2SessionRuntime,
                   ),
             ),
         }),
@@ -135,7 +135,7 @@ const reason = <A, R>(effect: Effect.Effect<A, McpAppRequestError, R>) =>
 
 describe("McpAppRequests", () => {
   const calls: Array<{ server: string; tool: string }> = [];
-  const mcpApps: ProviderAdapter.ProviderAdapterV2McpApps = {
+  const mcpApps: HarnessAdapter.HarnessAdapterV2McpApps = {
     listTools: () =>
       Effect.succeed([
         { name: "refresh", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
@@ -205,8 +205,8 @@ describe("McpAppRequests", () => {
             ...mcpApps,
             readResource: () =>
               Effect.fail(
-                new ProviderAdapter.ProviderAdapterSessionStoppedError({
-                  driver: ProviderDriverKind.make("claudeAgent"),
+                new HarnessAdapter.HarnessAdapterSessionStoppedError({
+                  driver: HarnessDriverKind.make("claudeAgent"),
                 }),
               ),
           },

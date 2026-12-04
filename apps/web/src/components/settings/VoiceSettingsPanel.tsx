@@ -12,7 +12,7 @@ import {
   updateEnvironmentSpeechModelUnloadTimeout,
 } from "@xcode/client-runtime/voice-input";
 import type { PreparedConnection } from "@xcode/client-runtime/connection";
-import { openRouterIcon, xaiIcon } from "@xcode/client-runtime/provider-clients";
+import { openRouterIcon, xaiIcon } from "@xcode/client-runtime/harness-clients";
 import {
   AuthFilesystemReadScope,
   AuthSettingsWriteScope,
@@ -23,7 +23,7 @@ import {
   type EnvironmentSpeechModel,
   type EnvironmentSpeechStatus,
   type ProjectId,
-  ProviderDriverKind,
+  HarnessDriverKind,
   type SpeechAcceleration,
   type SpeechBenchmarkTier,
   type SpeechCustomWords,
@@ -86,18 +86,18 @@ import {
   resolveAppModelSelectionState,
 } from "../../modelSelection";
 import { useTextGenerationTargets } from "../../textGenerators";
-import { useEnvironmentProviders, useEnvironments } from "../../state/environments";
+import { useEnvironmentHarnesses, useEnvironments } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
-import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
+import { EMPTY_SERVER_HARNESSES } from "../../state/server";
 import {
   useEnvironmentSpeechInput,
   APPLE_SPEECH_LABEL,
   useVoiceTranscriptionDestination,
 } from "../../speech/useEnvironmentSpeechInput";
 import { ComposerSpeechRecordingPill } from "../chat/ComposerSpeechButton";
-import { ProviderModelPicker } from "../chat/ProviderModelPicker";
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { ProviderPackageIcon } from "../chat/ProviderPackageIcon";
+import { HarnessModelPicker } from "../chat/HarnessModelPicker";
+import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
+import { HarnessPackageIcon } from "../chat/HarnessPackageIcon";
 import { TraitsPicker } from "../chat/TraitsPicker";
 import { VoiceInputSetup } from "../chat/VoiceInputSetup";
 import { Badge } from "../ui/badge";
@@ -155,14 +155,14 @@ const DEVICE = "device";
 function CloudSpeechLogo({ provider }: { provider: CloudSpeechProvider }) {
   if (provider === "openai")
     return (
-      <ProviderInstanceIcon
-        driverKind={ProviderDriverKind.make("codex")}
+      <HarnessInstanceIcon
+        driverKind={HarnessDriverKind.make("codex")}
         displayName={CLOUD_SPEECH_LABELS[provider]}
         iconClassName="size-4"
       />
     );
   return (
-    <ProviderPackageIcon
+    <HarnessPackageIcon
       icon={provider === "openrouter" ? openRouterIcon : xaiIcon}
       aria-hidden
       className="size-4 shrink-0"
@@ -567,38 +567,38 @@ function CleanupModelRow() {
   const { environment, connectedEnvironments } = useSettingsScope();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  const providersByEnvironment = useEnvironmentProviders();
-  const providers =
+  const harnessesByEnvironment = useEnvironmentHarnesses();
+  const harnesses =
     (environment?.serverConfig
-      ? providersByEnvironment.get(environment.environmentId)
-      : undefined) ?? EMPTY_SERVER_PROVIDERS;
+      ? harnessesByEnvironment.get(environment.environmentId)
+      : undefined) ?? EMPTY_SERVER_HARNESSES;
   const targets = useTextGenerationTargets({
     environmentId: environment?.environmentId ?? null,
     settings,
-    providers: providers.filter((provider) => provider.supportsTextGeneration !== false),
+    harnesses: harnesses.filter((harness) => harness.supportsTextGeneration !== false),
     projectId: null,
     selections: [
       settings.speechPostProcessingModelSelection,
       settings.textGenerationModelSelection,
     ],
   });
-  const textGenerationProviders = targets.providers;
+  const textGenerationHarnesses = targets.harnesses;
   const instanceEntries = targets.entries;
-  const hasProvider = instanceEntries.some((entry) => entry.enabled && entry.isAvailable);
+  const hasHarness = instanceEntries.some((entry) => entry.enabled && entry.isAvailable);
   const dedicated = settings.speechPostProcessingModelSelection !== null;
   const selection = resolveAppModelSelectionState(
     {
       ...settings,
       textGenerationModelSelection: resolveSpeechPostProcessingModelSelection(
         settings,
-        textGenerationProviders,
+        textGenerationHarnesses,
       ),
     },
-    textGenerationProviders,
+    textGenerationHarnesses,
   );
   const modelOptionsByInstance = getTextGenerationModelOptionsByInstance(
     settings,
-    textGenerationProviders,
+    textGenerationHarnesses,
     selection.instanceId,
     selection.model,
   );
@@ -632,18 +632,18 @@ function CleanupModelRow() {
           </span>
         ) : (
           <div className="flex min-w-0 flex-wrap items-center gap-2 @min-[32rem]/settings-row:justify-end">
-            {dedicated && (!hasProvider || !instanceEntry) ? (
+            {dedicated && (!hasHarness || !instanceEntry) ? (
               <span className="text-sm text-muted-foreground">
-                <T>No text generation providers available.</T>
+                <T>No text generation harnesses available.</T>
               </span>
             ) : null}
-            {dedicated && hasProvider && instanceEntry ? (
+            {dedicated && hasHarness && instanceEntry ? (
               <>
-                <ProviderModelPicker
+                <HarnessModelPicker
                   environmentId={environment?.environmentId ?? null}
                   activeInstanceId={selection.instanceId}
                   model={selection.model}
-                  lockedProvider={null}
+                  lockedHarness={null}
                   instanceEntries={instanceEntries}
                   modelOptionsByInstance={modelOptionsByInstance}
                   triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
@@ -653,7 +653,7 @@ function CleanupModelRow() {
                   }
                 />
                 <TraitsPicker
-                  provider={instanceEntry.driverKind}
+                  harness={instanceEntry.driverKind}
                   models={instanceEntry.models}
                   model={selection.model}
                   modelOptions={selection.options ?? []}
@@ -667,7 +667,7 @@ function CleanupModelRow() {
             ) : null}
             <Switch
               checked={dedicated}
-              disabled={!dedicated && !hasProvider}
+              disabled={!dedicated && !hasHarness}
               onCheckedChange={(checked) =>
                 updateSettings({
                   speechPostProcessingModelSelection: checked

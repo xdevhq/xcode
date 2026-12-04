@@ -3,9 +3,9 @@ import { useGT, useMessages } from "gt-react-native";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import {
-  resolveProviderInstanceDisplayName,
+  resolveHarnessInstanceDisplayName,
   shouldShowInstanceBadge,
-} from "@xcode/client-runtime/state/provider-instance-display";
+} from "@xcode/client-runtime/state/harness-instance-display";
 import { summarizeSubagentStatuses } from "@xcode/client-runtime/state/subagent-display";
 import { isActiveSubagentStatus } from "@xcode/client-runtime/state/subagentRuntime";
 import type {
@@ -18,7 +18,7 @@ import { Pressable, View, type ColorValue } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { ProviderIcon, ProviderInstanceIcon } from "../../components/ProviderIcon";
+import { HarnessIcon, HarnessInstanceIcon } from "../../components/HarnessIcon";
 import { cn } from "../../lib/cn";
 import type { ThreadFeedActivity } from "../../lib/threadActivity";
 import { serverEnvironment } from "../../state/server";
@@ -51,15 +51,15 @@ function SubagentAvatar(props: {
   readonly item: SubagentItem;
   readonly config: ServerConfig | null | undefined;
 }) {
-  const providers = props.config?.providers ?? [];
-  const provider = providers.find(
-    (candidate) => candidate.instanceId === props.item.providerInstanceId,
+  const harnesses = props.config?.harnesses ?? [];
+  const harness = harnesses.find(
+    (candidate) => candidate.instanceId === props.item.harnessInstanceId,
   );
   // A remote task's own driver is only a "remote" label.
   const driver =
-    provider?.driver ?? (props.item.remoteChild === undefined ? props.item.driver : undefined);
-  const badgeEntries = providers.map((candidate) => {
-    const rawConfig = props.config?.settings.providerInstances[candidate.instanceId]?.config;
+    harness?.driver ?? (props.item.remoteChild === undefined ? props.item.driver : undefined);
+  const badgeEntries = harnesses.map((candidate) => {
+    const rawConfig = props.config?.settings.harnessInstances[candidate.instanceId]?.config;
     const instanceConfig =
       rawConfig !== null && typeof rawConfig === "object"
         ? (rawConfig as Readonly<Record<string, unknown>>)
@@ -72,10 +72,10 @@ function SubagentAvatar(props: {
     };
   });
   const badgeEntry = badgeEntries.find(
-    (candidate) => candidate.instanceId === props.item.providerInstanceId,
+    (candidate) => candidate.instanceId === props.item.harnessInstanceId,
   );
   const showBadge =
-    provider !== undefined &&
+    harness !== undefined &&
     badgeEntry !== undefined &&
     shouldShowInstanceBadge(badgeEntry, badgeEntries);
   return (
@@ -84,18 +84,18 @@ function SubagentAvatar(props: {
       className="h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-card"
     >
       {showBadge ? (
-        <ProviderInstanceIcon
-          provider={provider.driver}
-          iconUrl={provider.iconUrl}
+        <HarnessInstanceIcon
+          harness={harness.driver}
+          iconUrl={harness.iconUrl}
           size={15}
-          displayName={resolveProviderInstanceDisplayName(provider)}
-          accentColor={provider.accentColor}
+          displayName={resolveHarnessInstanceDisplayName(harness)}
+          accentColor={harness.accentColor}
           showBadge
         />
       ) : driver === undefined ? (
         <SymbolView name="robot" size={13} tintColorClassName="accent-icon-muted" />
       ) : (
-        <ProviderIcon provider={driver} iconUrl={provider?.iconUrl} size={15} />
+        <HarnessIcon harness={driver} iconUrl={harness?.iconUrl} size={15} />
       )}
     </View>
   );
@@ -214,7 +214,7 @@ export function ThreadSubagentGroup(props: {
                 accessibilityRole={target === null ? undefined : "link"}
                 accessibilityHint={
                   target === null
-                    ? gt("Provider-managed agent")
+                    ? gt("Harness-managed agent")
                     : target.linked === undefined
                       ? gt("Opens this agent's thread")
                       : gt("Opens a read-only view of this agent's thread on {label}", {

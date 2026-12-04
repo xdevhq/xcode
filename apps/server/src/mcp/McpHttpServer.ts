@@ -34,7 +34,7 @@ import {
   DeviceToolError,
   OrchestratorMcpFailure,
   PreviewAutomationError,
-  ProviderInteractionMode,
+  HarnessInteractionMode,
   type RunId,
   RuntimeMode,
   OrchestrationV2LinkedSender,
@@ -55,7 +55,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as PullRequestWatchService from "../pullRequest/PullRequestWatchService.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
 import {
   type AgentThread,
@@ -63,7 +63,7 @@ import {
   handoffSettings,
   MAX_REPORTED_DEPTH,
   toolOutcome,
-} from "../telemetry/ProviderDimensions.ts";
+} from "../telemetry/HarnessDimensions.ts";
 import { advertisedJsonSchema } from "./advertisedJsonSchema.ts";
 import * as McpClientInput from "./McpClientInput.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
@@ -78,11 +78,11 @@ import {
   MAX_TOOL_OUTPUT_IMAGES,
 } from "@xcode/shared/toolOutput";
 import { resolveXcodeMcpToolId } from "@xcode/shared/xcodeMcpToolPresentation";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import {
   MCP_TOOL_EXPOSURE_HEADER,
   parseMcpToolExposureMode,
-} from "@xcode/provider-core/server/mcpSession";
+} from "@xcode/harness-core/server/mcpSession";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 import { PreviewControlsToolkit } from "./toolkits/previewControls/tools.ts";
 import * as PreviewControlsHandlers from "./toolkits/previewControls/handlers.ts";
@@ -247,10 +247,10 @@ const isUndefinedNotification = Effect.fnUntraced(function* (
 });
 
 // Session tokens are `<payload>.<signature>`; registry tokens are a bare base64url secret.
-const looksLikeProviderToken = (token: string) => token.length > 0 && !token.includes(".");
+const looksLikeHarnessToken = (token: string) => token.length > 0 && !token.includes(".");
 
 const decodeModeLimit = Schema.decodeUnknownOption(
-  Schema.Struct({ runtimeMode: RuntimeMode, interactionMode: ProviderInteractionMode }),
+  Schema.Struct({ runtimeMode: RuntimeMode, interactionMode: HarnessInteractionMode }),
 );
 const parseModeLimit = (value: string) => {
   const [runtimeMode, interactionMode, ...rest] = value.trim().split("/");
@@ -334,8 +334,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
           thread !== undefined &&
           // A default instance id is its driver.
           !NATIVE_WEB_SEARCH_DRIVERS.has(
-            settings.providerInstances[thread.providerInstanceId]?.driver ??
-              thread.providerInstanceId,
+            settings.harnessInstances[thread.harnessInstanceId]?.driver ?? thread.harnessInstanceId,
           ),
         agentFeedback: settings.agentFeedback.mode,
         workflows: settings.workflowsEnabled,
@@ -415,7 +414,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       return unauthorized({
         request,
         presentedToken: token.length > 0,
-        offerOAuth: Option.isSome(clients) && !looksLikeProviderToken(token),
+        offerOAuth: Option.isSome(clients) && !looksLikeHarnessToken(token),
       });
     }
     const asked = withModeLimit(withSenderThread(invocation, request), request);
@@ -1143,7 +1142,7 @@ const withToolAnalytics =
     const server = yield* McpServer.McpServer;
     const analytics = yield* Effect.serviceOption(AnalyticsService.AnalyticsService);
     if (Option.isNone(analytics)) return yield* registration;
-    const registry = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
+    const registry = yield* Effect.serviceOption(HarnessRegistry.HarnessRegistry);
     const threads = yield* Effect.serviceOption(ThreadManagementService.ThreadManagementService);
     const failures = yield* ToolFailures.ToolFailures;
     const shellOf = (threadId: string) =>
@@ -1213,7 +1212,7 @@ const withToolAnalytics =
           // Agents call status, read, and preview tools in tight loops, so an
           // event per successful call floods analytics. Only failures count there.
           if (!handoff && outcome.outcome === "ok") return;
-          const providers = Option.isSome(registry) ? yield* registry.value.getProviders : [];
+          const harnesses = Option.isSome(registry) ? yield* registry.value.getHarnesses : [];
           // Only handoff tools pay for thread lookups; the rest report the
           // caller's provider from the credential.
           const caller =
@@ -1228,11 +1227,11 @@ const withToolAnalytics =
           const targets = yield* Effect.forEach(targetIds, shellOf);
           for (const properties of agentToolProperties({
             tool,
-            providers,
+            harnesses,
             caller,
             ...(invocation === undefined
               ? {}
-              : { callerProviderInstanceId: invocation.providerInstanceId }),
+              : { callerHarnessInstanceId: invocation.harnessInstanceId }),
             ...(caller === undefined || invocation === undefined
               ? {}
               : {
@@ -1324,7 +1323,7 @@ const withToolResultCapture = Effect.fn("McpHttpServer.withToolResultCapture")(f
   registration: Effect.Effect<A, E, R>,
 ) {
   const server = yield* McpServer.McpServer;
-  const mcpSessions = yield* Effect.serviceOption(McpProviderSessions.McpProviderSessions);
+  const mcpSessions = yield* Effect.serviceOption(McpHarnessSessions.McpHarnessSessions);
   if (Option.isNone(mcpSessions)) {
     return yield* registration;
   }
@@ -1361,7 +1360,7 @@ const withToolResultCapture = Effect.fn("McpHttpServer.withToolResultCapture")(f
                 const screenshot =
                   exit._tag === "Success" &&
                   SCREENSHOT_TOOLS.has(resolveXcodeMcpToolId(toolName) ?? toolName) &&
-                  (yield* mcpSessions.value.areToolResultImagesRecovered(thread.providerInstanceId))
+                  (yield* mcpSessions.value.areToolResultImagesRecovered(thread.harnessInstanceId))
                     ? screenshotToolOutput(exit.value)
                     : undefined;
                 const output =
@@ -1374,7 +1373,7 @@ const withToolResultCapture = Effect.fn("McpHttpServer.withToolResultCapture")(f
                   toolName,
                   payload,
                   output,
-                  { providerSessionId: thread.providerSessionId, epoch },
+                  { harnessSessionId: thread.harnessSessionId, epoch },
                 );
               }),
             ),
@@ -1425,7 +1424,7 @@ const withClientInput = Effect.fn("McpHttpServer.withClientInput")(function* <A,
 ) {
   const server = yield* McpServer.McpServer;
   const sessions = Option.getOrUndefined(
-    yield* Effect.serviceOption(McpProviderSessions.McpProviderSessions),
+    yield* Effect.serviceOption(McpHarnessSessions.McpHarnessSessions),
   );
   const askingServer = McpServer.McpServer.of({
     ...server,
@@ -1861,12 +1860,12 @@ const layerDeferredListing = McpServer.visibility(
     return Effect.fnUntraced(function* ({ method, target, headers }: McpServer.MiddlewareOptions) {
       if (method !== "tools/list") return true;
       const scope = yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext);
-      const providerSessionId = Option.getOrUndefined(scope)?.thread?.providerSessionId;
+      const harnessSessionId = Option.getOrUndefined(scope)?.thread?.harnessSessionId;
       const mode = parseMcpToolExposureMode(headers[MCP_TOOL_EXPOSURE_HEADER]);
-      if (mode === undefined || providerSessionId === undefined) {
+      if (mode === undefined || harnessSessionId === undefined) {
         return target !== McpToolExposure.TOOL_SEARCH && target !== McpToolExposure.TOOL_CALL;
       }
-      return exposure.isListed(providerSessionId, target, mode);
+      return exposure.isListed(harnessSessionId, target, mode);
     });
   }),
   { global: true },

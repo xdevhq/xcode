@@ -5,8 +5,8 @@ import {
   McpCapabilityUnavailableError,
   OrchestratorMcpFailure,
   PreviewAutomationUnavailableError,
-  type ProviderInstanceId,
-  type ProviderInteractionMode,
+  type HarnessInstanceId,
+  type HarnessInteractionMode,
   type OrchestrationV2LinkedSender,
   type RuntimeMode,
   type ThreadId,
@@ -15,7 +15,7 @@ import * as Context from "effect/Context";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import type { McpToolExposureMode } from "@xcode/provider-core/server/mcpSession";
+import type { McpToolExposureMode } from "@xcode/harness-core/server/mcpSession";
 import { formatThreadLink, threadUrl } from "@xcode/shared/threadLinks";
 
 const ALL_MCP_CAPABILITIES = [
@@ -34,8 +34,8 @@ export type McpCapability = (typeof ALL_MCP_CAPABILITIES)[number];
 
 export interface McpThreadCaller {
   readonly threadId: ThreadId;
-  readonly providerSessionId: string;
-  readonly providerInstanceId: ProviderInstanceId;
+  readonly harnessSessionId: string;
+  readonly harnessInstanceId: HarnessInstanceId;
   /** A delegated child task; its parent owns the work it hands back. */
   readonly subagent?: boolean;
 }
@@ -83,7 +83,7 @@ export const SENDER_THREAD_HEADER = "xcode-sender-thread";
 
 export interface ClientModes {
   readonly runtimeMode: RuntimeMode;
-  readonly interactionMode: ProviderInteractionMode;
+  readonly interactionMode: HarnessInteractionMode;
 }
 
 const runtimeModeRank: Record<RuntimeMode, number> = {
@@ -92,7 +92,7 @@ const runtimeModeRank: Record<RuntimeMode, number> = {
   auto: 2,
   "full-access": 3,
 };
-const interactionModeRank: Record<ProviderInteractionMode, number> = { plan: 0, default: 1 };
+const interactionModeRank: Record<HarnessInteractionMode, number> = { plan: 0, default: 1 };
 
 /**
  * The modes a client caller's writes are capped at: what it was approved
@@ -310,8 +310,8 @@ const missingCapability = (
       ? {}
       : {
           threadId: invocation.thread.threadId,
-          providerSessionId: invocation.thread.providerSessionId,
-          providerInstanceId: invocation.thread.providerInstanceId,
+          harnessSessionId: invocation.thread.harnessSessionId,
+          harnessInstanceId: invocation.thread.harnessInstanceId,
         }),
   };
   return capability === "preview"

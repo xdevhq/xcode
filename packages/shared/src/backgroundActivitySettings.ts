@@ -3,7 +3,7 @@ import {
   type BackgroundActivitySettings,
   DEFAULT_BACKGROUND_ACTIVITY_PROFILE,
   DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL,
-  DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL,
+  DEFAULT_HARNESS_HEALTH_REFRESH_INTERVAL,
   type ServerSettings,
 } from "@xcode/contracts";
 import * as Duration from "effect/Duration";
@@ -11,7 +11,7 @@ import * as Duration from "effect/Duration";
 export interface ResolvedBackgroundActivitySettings {
   readonly profile: BackgroundActivityProfile;
   readonly automaticGitFetchInterval: Duration.Duration;
-  readonly providerHealthRefreshInterval: Duration.Duration;
+  readonly harnessHealthRefreshInterval: Duration.Duration;
   readonly hostPowerMonitorActiveInterval: Duration.Duration;
   readonly hostPowerMonitorIdleInterval: Duration.Duration;
   readonly pauseWhenHostLocked: boolean;
@@ -24,7 +24,7 @@ const PRESET_SETTINGS: Record<BackgroundActivityProfile, ResolvedBackgroundActiv
   performance: {
     profile: "performance",
     automaticGitFetchInterval: Duration.seconds(15),
-    providerHealthRefreshInterval: Duration.minutes(1),
+    harnessHealthRefreshInterval: Duration.minutes(1),
     hostPowerMonitorActiveInterval: Duration.seconds(30),
     hostPowerMonitorIdleInterval: Duration.minutes(2),
     pauseWhenHostLocked: true,
@@ -35,7 +35,7 @@ const PRESET_SETTINGS: Record<BackgroundActivityProfile, ResolvedBackgroundActiv
   balanced: {
     profile: "balanced",
     automaticGitFetchInterval: DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL,
-    providerHealthRefreshInterval: DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL,
+    harnessHealthRefreshInterval: DEFAULT_HARNESS_HEALTH_REFRESH_INTERVAL,
     hostPowerMonitorActiveInterval: Duration.seconds(30),
     hostPowerMonitorIdleInterval: Duration.minutes(5),
     pauseWhenHostLocked: true,
@@ -46,7 +46,7 @@ const PRESET_SETTINGS: Record<BackgroundActivityProfile, ResolvedBackgroundActiv
   "battery-saver": {
     profile: "battery-saver",
     automaticGitFetchInterval: Duration.seconds(0),
-    providerHealthRefreshInterval: Duration.minutes(15),
+    harnessHealthRefreshInterval: Duration.minutes(15),
     hostPowerMonitorActiveInterval: Duration.minutes(1),
     hostPowerMonitorIdleInterval: Duration.minutes(10),
     pauseWhenHostLocked: true,
@@ -81,8 +81,8 @@ export function resolveBackgroundActivitySettings(
     profile: baseProfile,
     automaticGitFetchInterval:
       overrides.automaticGitFetchInterval ?? preset.automaticGitFetchInterval,
-    providerHealthRefreshInterval:
-      overrides.providerHealthRefreshInterval ?? preset.providerHealthRefreshInterval,
+    harnessHealthRefreshInterval:
+      overrides.harnessHealthRefreshInterval ?? preset.harnessHealthRefreshInterval,
     hostPowerMonitorActiveInterval:
       overrides.hostPowerMonitorActiveInterval ?? preset.hostPowerMonitorActiveInterval,
     hostPowerMonitorIdleInterval:
@@ -104,7 +104,7 @@ function resolvedSettingsEqual(
 ): boolean {
   return (
     durationsEqual(a.automaticGitFetchInterval, b.automaticGitFetchInterval) &&
-    durationsEqual(a.providerHealthRefreshInterval, b.providerHealthRefreshInterval) &&
+    durationsEqual(a.harnessHealthRefreshInterval, b.harnessHealthRefreshInterval) &&
     durationsEqual(a.hostPowerMonitorActiveInterval, b.hostPowerMonitorActiveInterval) &&
     durationsEqual(a.hostPowerMonitorIdleInterval, b.hostPowerMonitorIdleInterval) &&
     a.pauseWhenHostLocked === b.pauseWhenHostLocked &&
@@ -148,11 +148,8 @@ export function normalizeBackgroundActivitySettings(
     ...(!durationsEqual(resolved.automaticGitFetchInterval, preset.automaticGitFetchInterval)
       ? { automaticGitFetchInterval: resolved.automaticGitFetchInterval }
       : {}),
-    ...(!durationsEqual(
-      resolved.providerHealthRefreshInterval,
-      preset.providerHealthRefreshInterval,
-    )
-      ? { providerHealthRefreshInterval: resolved.providerHealthRefreshInterval }
+    ...(!durationsEqual(resolved.harnessHealthRefreshInterval, preset.harnessHealthRefreshInterval)
+      ? { harnessHealthRefreshInterval: resolved.harnessHealthRefreshInterval }
       : {}),
     ...(!durationsEqual(
       resolved.hostPowerMonitorActiveInterval,
@@ -202,8 +199,8 @@ export function resolveServerBackgroundActivitySettings(
     legacyProfile !== DEFAULT_BACKGROUND_ACTIVITY_PROFILE ||
     Duration.toMillis(settings.automaticGitFetchInterval) !==
       Duration.toMillis(DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL) ||
-    Duration.toMillis(settings.providerHealthRefreshInterval) !==
-      Duration.toMillis(DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL);
+    Duration.toMillis(settings.harnessHealthRefreshInterval) !==
+      Duration.toMillis(DEFAULT_HARNESS_HEALTH_REFRESH_INTERVAL);
   if (backgroundActivityIsDefault && hasLegacyOverrides) {
     return resolveBackgroundActivitySettings({
       schemaVersion: 1,
@@ -212,9 +209,9 @@ export function resolveServerBackgroundActivitySettings(
           Duration.toMillis(
             getBackgroundActivityPresetSettings(legacyProfile).automaticGitFetchInterval,
           ) &&
-        Duration.toMillis(settings.providerHealthRefreshInterval) ===
+        Duration.toMillis(settings.harnessHealthRefreshInterval) ===
           Duration.toMillis(
-            getBackgroundActivityPresetSettings(legacyProfile).providerHealthRefreshInterval,
+            getBackgroundActivityPresetSettings(legacyProfile).harnessHealthRefreshInterval,
           )
           ? legacyProfile
           : "custom",
@@ -226,11 +223,11 @@ export function resolveServerBackgroundActivitySettings(
         )
           ? { automaticGitFetchInterval: settings.automaticGitFetchInterval }
           : {}),
-        ...(Duration.toMillis(settings.providerHealthRefreshInterval) !==
+        ...(Duration.toMillis(settings.harnessHealthRefreshInterval) !==
         Duration.toMillis(
-          getBackgroundActivityPresetSettings(legacyProfile).providerHealthRefreshInterval,
+          getBackgroundActivityPresetSettings(legacyProfile).harnessHealthRefreshInterval,
         )
-          ? { providerHealthRefreshInterval: settings.providerHealthRefreshInterval }
+          ? { harnessHealthRefreshInterval: settings.harnessHealthRefreshInterval }
           : {}),
       },
     });
@@ -248,7 +245,7 @@ export function normalizeServerBackgroundActivitySettings(
     baseProfile: resolved.profile,
     overrides: {
       automaticGitFetchInterval: resolved.automaticGitFetchInterval,
-      providerHealthRefreshInterval: resolved.providerHealthRefreshInterval,
+      harnessHealthRefreshInterval: resolved.harnessHealthRefreshInterval,
       hostPowerMonitorActiveInterval: resolved.hostPowerMonitorActiveInterval,
       hostPowerMonitorIdleInterval: resolved.hostPowerMonitorIdleInterval,
       pauseWhenHostLocked: resolved.pauseWhenHostLocked,

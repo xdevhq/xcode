@@ -9,7 +9,7 @@ import {
   PreviewViewportSetting,
   PreviewViewportSize,
 } from "./preview.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { HarnessInstanceId } from "./harnessInstance.ts";
 import { BrowserProfileId } from "./browserProfile.ts";
 
 const BoundedUrl = Schema.String.check(Schema.isTrimmed())
@@ -669,8 +669,8 @@ export type PreviewAutomationResponse = typeof PreviewAutomationResponse.Type;
 const McpCapabilityErrorFields = {
   environmentId: EnvironmentId,
   threadId: Schema.optional(ThreadId),
-  providerSessionId: Schema.optional(TrimmedNonEmptyString),
-  providerInstanceId: Schema.optional(ProviderInstanceId),
+  harnessSessionId: Schema.optional(TrimmedNonEmptyString),
+  harnessInstanceId: Schema.optional(HarnessInstanceId),
 };
 
 export class PreviewAutomationUnavailableError extends Schema.TaggedError<PreviewAutomationUnavailableError>()(
@@ -701,8 +701,8 @@ const PreviewAutomationScopeErrorFields = {
   operation: PreviewAutomationOperation,
   environmentId: EnvironmentId,
   threadId: ThreadId,
-  providerSessionId: TrimmedNonEmptyString,
-  providerInstanceId: ProviderInstanceId,
+  harnessSessionId: TrimmedNonEmptyString,
+  harnessInstanceId: HarnessInstanceId,
 };
 
 export const SERVER_BROWSER_AUTOMATION_CLIENT_ID = "server-browser";

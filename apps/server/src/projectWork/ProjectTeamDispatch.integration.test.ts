@@ -20,8 +20,8 @@ import {
   EventId,
   MessageId,
   ProjectWorkTaskId,
-  ProviderInstanceId,
-  ProviderDriverKind,
+  HarnessInstanceId,
+  HarnessDriverKind,
   type ProjectTeamDispatchIntent,
   type ProjectTeamRecord,
 } from "@xcode/contracts";
@@ -80,10 +80,10 @@ const setup = (
 ) => {
   const harness = makeHarness({
     ...options,
-    providers: [
+    harnesses: [
       {
         instanceId: modelSelection.instanceId,
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         enabled: true,
         installed: true,
         version: null,
@@ -91,7 +91,13 @@ const setup = (
         auth: { status: "authenticated" },
         checkedAt: at,
         models: [
-          { slug: modelSelection.model, name: "Test model", isCustom: false, capabilities: null },
+          {
+            slug: modelSelection.model,
+            name: "Test model",
+            provider: "test",
+            isCustom: false,
+            capabilities: null,
+          },
         ],
         slashCommands: [],
         skills: [],
@@ -304,12 +310,12 @@ it.effect("dispatch runs the member's own effort when the request names none", (
   return Effect.gen(function* () {
     const effort = [{ id: "effort", value: "high" }] as const;
     const input = yield* seed(undefined, {
-      providerInstanceId: modelSelection.instanceId,
+      harnessInstanceId: modelSelection.instanceId,
       options: effort,
     });
     yield* (yield* Dispatch.ProjectTeamDispatch).dispatch(input, attribution);
     const { binding, projection } = yield* awaitPreparation;
-    assert.equal(binding.providerInstanceId, modelSelection.instanceId);
+    assert.equal(binding.harnessInstanceId, modelSelection.instanceId);
     assert.deepEqual(binding.configuration.options, effort);
     assert.deepEqual(projection.thread.modelSelection.options, effort);
   }).pipe(Effect.provide(Dispatch.layer.pipe(Layer.provideMerge(harness.base))));
@@ -318,7 +324,7 @@ it.effect("dispatch runs the member's own effort when the request names none", (
 it.effect("dispatch refuses a provider other than the member's own", () => {
   const harness = setup();
   return Effect.gen(function* () {
-    const input = yield* seed(undefined, { providerInstanceId: ProviderInstanceId.make("claude") });
+    const input = yield* seed(undefined, { harnessInstanceId: HarnessInstanceId.make("claude") });
     const result = yield* Effect.result(
       (yield* Dispatch.ProjectTeamDispatch).dispatch(input, attribution),
     );

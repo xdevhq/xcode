@@ -50,7 +50,7 @@ function message(
     attachments: [],
     streaming: false,
     createdBy: "agent",
-    creationSource: "provider",
+    creationSource: "harness",
     createdAt: DateTime.makeUnsafe("2026-10-26T00:00:00.000Z"),
     updatedAt: DateTime.makeUnsafe("2026-10-26T00:00:00.000Z"),
     ...overrides,

@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -18,7 +18,7 @@ import {
 
 export function assertMultiTurnOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,

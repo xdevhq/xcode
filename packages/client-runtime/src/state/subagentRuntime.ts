@@ -7,7 +7,7 @@ import type {
   OrchestrationV2SubagentWorkflow,
   OrchestrationV2TurnItem,
 } from "@xcode/contracts";
-import { isOrchestrationV2WorkActive, isProviderNativeSubagentThread } from "@xcode/contracts";
+import { isOrchestrationV2WorkActive, isHarnessNativeSubagentThread } from "@xcode/contracts";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
@@ -349,7 +349,7 @@ const WORKFLOW_SCRIPT_START =
   /^\s*(?:(?:\/\/[^\r\n\u2028\u2029]*(?:[\r\n\u2028\u2029]|$)|\/\*(?:[^*]|\*(?!\/))*\*\/)\s*)*export\s+const\s+meta\b/;
 
 /**
- * Whether a user message is the script a provider-native workflow runs. Servers mark every
+ * Whether a user message is the script a harness-native workflow runs. Servers mark every
  * subagent prompt either way; only threads recorded before the mark fall back to the text.
  */
 export function isWorkflowScriptMessage(message: {
@@ -363,7 +363,7 @@ export function isWorkflowScriptMessage(message: {
 }
 
 type ProjectedSubagent = Parameters<typeof projectedSubagentsToRuntime>[0][number] &
-  Pick<OrchestrationV2Subagent, "driver" | "providerInstanceId">;
+  Pick<OrchestrationV2Subagent, "driver" | "harnessInstanceId">;
 
 export interface WorkflowOpening {
   readonly messageId: string;
@@ -371,7 +371,7 @@ export interface WorkflowOpening {
   readonly name: string | null;
   readonly description: string | null;
   readonly driver: OrchestrationV2Subagent["driver"] | null;
-  readonly providerInstanceId: OrchestrationV2Subagent["providerInstanceId"] | null;
+  readonly harnessInstanceId: OrchestrationV2Subagent["harnessInstanceId"] | null;
   /** Null until the parent thread's coordinator row is loaded. */
   readonly group: SubagentWorkflowGroup | null;
 }
@@ -394,7 +394,7 @@ export function resolveWorkflowOpening(
   },
   resolve: MFunctionType = mFallback,
 ): WorkflowOpening | null {
-  if (!isProviderNativeSubagentThread(input.thread)) return null;
+  if (!isHarnessNativeSubagentThread(input.thread)) return null;
   const first = input.messages.find((message) => message.role === "user");
   if (first === undefined) return null;
   const coordinator = input.parentSubagents?.find(
@@ -408,7 +408,7 @@ export function resolveWorkflowOpening(
     name: coordinator?.workflow?.name ?? null,
     description: coordinator?.title ?? null,
     driver: coordinator?.driver ?? null,
-    providerInstanceId: coordinator?.providerInstanceId ?? null,
+    harnessInstanceId: coordinator?.harnessInstanceId ?? null,
     group:
       coordinator?.workflow === undefined
         ? null
@@ -425,7 +425,7 @@ export function workflowOpeningParentThreadId(input: {
   readonly thread: Pick<OrchestrationV2AppThread, "lineage" | "creationSource">;
   readonly messages: ReadonlyArray<Parameters<typeof isWorkflowScriptMessage>[0]>;
 }): OrchestrationV2AppThread["id"] | null {
-  if (!isProviderNativeSubagentThread(input.thread)) return null;
+  if (!isHarnessNativeSubagentThread(input.thread)) return null;
   const first = input.messages.find((message) => message.role === "user");
   return first !== undefined && isWorkflowScriptMessage(first)
     ? input.thread.lineage.parentThreadId

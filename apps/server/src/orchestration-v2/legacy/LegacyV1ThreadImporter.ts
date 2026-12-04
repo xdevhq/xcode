@@ -15,7 +15,7 @@ import {
   type OrchestrationV2DomainEvent,
   type OrchestrationV2TurnItem,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   ThreadLinkedPullRequest,
   ThreadPullRequestLink,
@@ -33,7 +33,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as EventSink from "../EventSink.ts";
-import { randomUuidV4 } from "@xcode/provider-core/server/randomUuid";
+import { randomUuidV4 } from "@xcode/harness-core/server/randomUuid";
 
 const IMPORT_EVENT_PREFIX = "migration:v1";
 const TRANSCRIPT_EVENT_BATCH_SIZE = 100;
@@ -144,7 +144,7 @@ function modelSelectionFor(row: LegacyThreadRow) {
       ? Option.none()
       : decodeModelSelection(parseJson(row.model_selection_json));
   return Option.getOrElse(decoded, () => ({
-    instanceId: ProviderInstanceId.make("codex"),
+    instanceId: HarnessInstanceId.make("codex"),
     model: DEFAULT_MODEL,
   }));
 }
@@ -220,7 +220,7 @@ function importedThread(row: LegacyThreadRow, importedAt: DateTime.Utc): Orchest
     id: threadId,
     projectId: ProjectId.make(row.project_id),
     title: row.title.trim() === "" ? "Untitled thread" : row.title,
-    providerInstanceId: modelSelection.instanceId,
+    harnessInstanceId: modelSelection.instanceId,
     modelSelection,
     runtimeMode: runtimeModeFor(row.runtime_mode),
     interactionMode: interactionModeFor(row.interaction_mode),
@@ -230,7 +230,7 @@ function importedThread(row: LegacyThreadRow, importedAt: DateTime.Utc): Orchest
     pullRequests: importedPullRequests,
     branchPullRequest: branchPullRequestFor(row),
     activeOrderKey: row.active_order_key?.trim() || null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     historyOrigin: "v1_import",
     lineage: {
       parentThreadId: null,
@@ -284,8 +284,8 @@ function messageEvents(
     threadId,
     runId: null,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: row.ordinal,
@@ -537,7 +537,7 @@ const make = Effect.gen(function* () {
             ),
             type: "thread.metadata-updated",
             threadId: repaired.id,
-            providerInstanceId: repaired.providerInstanceId,
+            harnessInstanceId: repaired.harnessInstanceId,
             occurredAt: now,
             payload: repaired,
           },
@@ -592,7 +592,7 @@ const make = Effect.gen(function* () {
           id: EventId.make(`${IMPORT_EVENT_PREFIX}:thread:${row.thread_id}:created`),
           type: "thread.created",
           threadId: thread.id,
-          providerInstanceId: thread.providerInstanceId,
+          harnessInstanceId: thread.harnessInstanceId,
           occurredAt: thread.createdAt,
           payload: thread,
         },
@@ -601,7 +601,7 @@ const make = Effect.gen(function* () {
           id: EventId.make(`${IMPORT_EVENT_PREFIX}:thread:${row.thread_id}:shell`),
           type: "thread.metadata-updated",
           threadId: thread.id,
-          providerInstanceId: thread.providerInstanceId,
+          harnessInstanceId: thread.harnessInstanceId,
           occurredAt: thread.updatedAt,
           payload: thread,
         },

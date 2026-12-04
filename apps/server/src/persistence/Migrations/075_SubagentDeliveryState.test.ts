@@ -21,7 +21,7 @@ layer("075_SubagentDeliveryState", (it) => {
       for (const [id, payload] of payloads) {
         yield* sql`
           INSERT INTO orchestration_v2_projection_subagents (
-            subagent_id, thread_id, parent_node_id, provider, origin, status, updated_at,
+            subagent_id, thread_id, parent_node_id, harness, origin, status, updated_at,
             payload_json
           ) VALUES (
             ${id}, 'thread-1', 'node-1', 'codex', 'delegated', 'cancelled', ${updatedAt},

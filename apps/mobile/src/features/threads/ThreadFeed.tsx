@@ -29,7 +29,7 @@ import {
   enrichedSkillInstructionsPath,
   enrichedSkillReference,
 } from "../../lib/enrichedLinkPresentation";
-import { formatProviderSkillDisplayName } from "@xcode/shared/inlineSkills";
+import { formatHarnessSkillDisplayName } from "@xcode/shared/inlineSkills";
 import {
   ThreadContextDivider,
   ThreadStatusLine,
@@ -508,7 +508,7 @@ function AssistantForkButton(props: {
   const [busy, setBusy] = useState(false);
   const canFork = canForkProjectedAssistantItem({
     projectedItem: props.projectedItem,
-    capabilities: support.providerSession?.capabilities,
+    capabilities: support.harnessSession?.capabilities,
   });
   const runId = props.projectedItem.item.runId;
 
@@ -2165,8 +2165,8 @@ function renderFeedEntry(
         rowSizing={props.workRowSizing}
         iconSubtleColor={iconSubtleColor}
         label={entry.label}
-        providerStartingLabel={entry.providerStartingLabel}
-        providerStartingDriver={entry.providerStartingDriver}
+        harnessStartingLabel={entry.harnessStartingLabel}
+        harnessStartingDriver={entry.harnessStartingDriver}
       />
     );
   }
@@ -3629,7 +3629,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       const skill = enrichedSkillReference(href, props.skills);
       if (skill) {
         return {
-          title: formatProviderSkillDisplayName(skill),
+          title: formatHarnessSkillDisplayName(skill),
           actions: [
             {
               id: "open-skill",

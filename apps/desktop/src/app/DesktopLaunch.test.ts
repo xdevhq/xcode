@@ -5,7 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodePathLayer from "@effect/platform-node/NodePath";
 import { codexAuthHandoffUrl, readCodexAuthDelivery } from "@xcode/shared/codexAuthHandoff";
-import { EnvironmentId, ProviderInstanceId } from "@xcode/contracts";
+import { EnvironmentId, HarnessInstanceId } from "@xcode/contracts";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -281,11 +281,11 @@ it.effect(
       assert.equal(event.preventDefault.mock.calls.length, 0);
       listeners.get("second-instance")!({}, [
         "xcode",
-        "xcodeapp-dev://app/settings/providers?instanceId=work&code=never-forward",
+        "xcodeapp-dev://app/settings/harnesses?instanceId=work&code=never-forward",
       ]);
       yield* Effect.promise(() => revealed.promise);
       assert.deepEqual(loadURL.mock.calls, [
-        ["xcodeapp-dev://app/settings/providers?instanceId=work"],
+        ["xcodeapp-dev://app/settings/harnesses?instanceId=work"],
       ]);
       listeners.get("open-url")!(event, "xcodeapp-dev://app/welcome#agents:machine-id");
       assert.equal(event.preventDefault.mock.calls.length, 1);
@@ -324,7 +324,7 @@ it.effect.each(["startup", "open-url", "early-second-instance"] as const)(
         authorizationUrl: authorize.toString(),
         returnUrl: "http://localhost:3773/welcome#agents:remote-one",
         environmentId: EnvironmentId.make("remote-one"),
-        instanceId: ProviderInstanceId.make("work"),
+        instanceId: HarnessInstanceId.make("work"),
         flowId: "flow-one",
       };
       const link = codexAuthHandoffUrl(request, true);

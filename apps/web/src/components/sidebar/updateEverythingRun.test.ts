@@ -26,7 +26,7 @@ function relaunchWhileRestarting(environmentId: EnvironmentId, updateId?: string
         savedAt: now,
         localVersion: null,
         updatedServers: 0,
-        updatedProviders: 0,
+        updatedHarnesses: 0,
         failures: [],
         handedOff: [
           {
@@ -168,7 +168,7 @@ describe("retryFailedUpdateRunServers", () => {
     const failedMachine = (environmentId: EnvironmentId) => ({
       environmentId,
       label: environmentId,
-      updatesProviders: false,
+      updatesHarnesses: false,
       server: {
         environmentId,
         serverLabel: environmentId,
@@ -179,7 +179,7 @@ describe("retryFailedUpdateRunServers", () => {
       startedAt: 0,
       result: "failed" as const,
       failure: rejection,
-      providerFailure: null,
+      harnessFailure: null,
     });
     setUpdateEverythingRun(() => ({
       localVersion: null,
@@ -229,35 +229,35 @@ describe("retryFailedUpdateRunServers", () => {
         {
           environmentId,
           label: "restored",
-          updatesProviders: false,
+          updatesHarnesses: false,
           server: null,
           handedOffVersion: "9.9.9",
           startedAt: 0,
           result: "failed",
           failure: "Not back after 32 minutes",
-          providerFailure: null,
+          harnessFailure: null,
         },
         {
           environmentId: currentId,
           label: "restored-current",
-          updatesProviders: false,
+          updatesHarnesses: false,
           server: null,
           handedOffVersion: "9.9.9",
           startedAt: 0,
           result: "failed",
           failure: "Not back after 32 minutes",
-          providerFailure: null,
+          harnessFailure: null,
         },
         {
           environmentId: staleId,
           label: "restored-stale",
-          updatesProviders: false,
+          updatesHarnesses: false,
           server: null,
           handedOffVersion: "9.9.9",
           startedAt: 0,
           result: "failed",
           failure: "Not back after 32 minutes",
-          providerFailure: null,
+          harnessFailure: null,
         },
       ],
     }));

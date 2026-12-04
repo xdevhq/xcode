@@ -3,8 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   DEFAULT_SERVER_SETTINGS,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   type ModelSelection,
   type ServerConfig,
   type ServerSettings,
@@ -13,7 +13,7 @@ import {
 import {
   buildModelOptions,
   describeUnavailableModelSelection,
-  groupByProvider,
+  groupByHarness,
   isModelSelectionUnavailable,
   resolveDefaultableModelSelection,
   resolveNewTaskModelSelection,
@@ -21,7 +21,7 @@ import {
   withStoredThreadModelOptions,
   type ModelOption,
 } from "./modelOptions";
-import { groupModelsBySubProvider } from "@xcode/client-runtime/providerSubProviders";
+import { groupModelsByProvider } from "@xcode/client-runtime/harnessProviders";
 
 describe("mobile model options", () => {
   it("distinguishes same-name OpenCode models without changing their routing", () => {
@@ -31,7 +31,7 @@ describe("mobile model options", () => {
       { id: "opencode", label: "OpenCode Zen" },
     ];
     const config = {
-      providers: [
+      harnesses: [
         {
           instanceId: "opencode_work",
           driver: "opencode",
@@ -42,7 +42,7 @@ describe("mobile model options", () => {
           models: sources.map((source) => ({
             slug: `${source.id}/claude-fable-5`,
             name: "Claude Fable 5",
-            subProvider: source.label,
+            provider: source.label,
             isCustom: false,
             capabilities: null,
           })),
@@ -50,7 +50,7 @@ describe("mobile model options", () => {
       ],
     } as unknown as ServerConfig;
     const selection = {
-      instanceId: ProviderInstanceId.make("opencode_work"),
+      instanceId: HarnessInstanceId.make("opencode_work"),
       model: "github-copilot/claude-fable-5",
     };
 
@@ -61,25 +61,25 @@ describe("mobile model options", () => {
         key: `opencode_work:${source.id}/claude-fable-5`,
         label: "Claude Fable 5",
         subtitle: source.label,
-        providerLabel: "OpenCode Work",
+        harnessLabel: "OpenCode Work",
         selection: {
           instanceId: "opencode_work",
           model: `${source.id}/claude-fable-5`,
         },
       })),
     );
-    expect(groupByProvider(options)).toEqual([
-      { providerKey: "opencode_work", providerLabel: "OpenCode Work", models: options },
+    expect(groupByHarness(options)).toEqual([
+      { harnessKey: "opencode_work", harnessLabel: "OpenCode Work", models: options },
     ]);
   });
 
   it("groups fx's models under its backends, keeping a signed-out backend", () => {
-    const subProviders = [
+    const providers = [
       { name: "Codex subscription" },
       { name: "Grok subscription", unavailableReason: "Signed out." },
     ];
     const config = {
-      providers: [
+      harnesses: [
         {
           instanceId: "fx",
           driver: "fx",
@@ -87,13 +87,19 @@ describe("mobile model options", () => {
           enabled: true,
           installed: true,
           auth: { status: "authenticated" },
-          subProviders,
+          providers,
           models: [
-            { slug: "default", name: "Default (gpt-5.5)", isCustom: false, capabilities: null },
+            {
+              slug: "default",
+              name: "Default (gpt-5.5)",
+              provider: "test",
+              isCustom: false,
+              capabilities: null,
+            },
             {
               slug: "codex:gpt-5.5",
               name: "gpt-5.5",
-              subProvider: "Codex subscription",
+              provider: "Codex subscription",
               isCustom: false,
               capabilities: null,
             },
@@ -102,15 +108,15 @@ describe("mobile model options", () => {
       ],
     } as unknown as ServerConfig;
 
-    const [group] = groupByProvider(buildModelOptions(config, null, undefined, null));
-    expect(group?.subProviders).toEqual(subProviders);
-    const { ungrouped, groups } = groupModelsBySubProvider(
+    const [group] = groupByHarness(buildModelOptions(config, null, undefined, null));
+    expect(group?.providers).toEqual(providers);
+    const { ungrouped, groups } = groupModelsByProvider(
       group?.models ?? [],
-      group?.subProviders ?? [],
+      group?.providers ?? [],
       (option) => option.subtitle,
     );
     expect(ungrouped.map((option) => option.key)).toEqual(["fx:default"]);
-    expect(groups.map(({ subProvider, models }) => [subProvider.name, models.length])).toEqual([
+    expect(groups.map(({ provider, models }) => [provider.name, models.length])).toEqual([
       ["Codex subscription", 1],
       ["Grok subscription", 0],
     ]);
@@ -118,7 +124,7 @@ describe("mobile model options", () => {
 
   it("does not materialize catalog defaults for missing stored options", () => {
     const config = {
-      providers: [
+      harnesses: [
         {
           instanceId: "codex",
           driver: "codex",
@@ -130,6 +136,7 @@ describe("mobile model options", () => {
             {
               slug: "gpt-test",
               name: "GPT Test",
+              provider: "test",
               isCustom: false,
               capabilities: {
                 optionDescriptors: [
@@ -154,7 +161,7 @@ describe("mobile model options", () => {
     const [option] = buildModelOptions(
       config,
       {
-        instanceId: ProviderInstanceId.make("codex"),
+        instanceId: HarnessInstanceId.make("codex"),
         model: "gpt-test",
       },
       undefined,
@@ -167,7 +174,7 @@ describe("mobile model options", () => {
     const [emptyOption] = buildModelOptions(
       config,
       {
-        instanceId: ProviderInstanceId.make("codex"),
+        instanceId: HarnessInstanceId.make("codex"),
         model: "gpt-test",
         options: [],
       },
@@ -179,7 +186,7 @@ describe("mobile model options", () => {
     const [explicitOption] = buildModelOptions(
       config,
       {
-        instanceId: ProviderInstanceId.make("codex"),
+        instanceId: HarnessInstanceId.make("codex"),
         model: "gpt-test",
         options: [{ id: "serviceTier", value: "priority" }],
       },
@@ -190,7 +197,7 @@ describe("mobile model options", () => {
   });
 
   it("carries a thread's stored options onto an optionless pick of its own model", () => {
-    const claude = ProviderInstanceId.make("claudeAgent");
+    const claude = HarnessInstanceId.make("claudeAgent");
     const stored: ModelSelection = {
       instanceId: claude,
       model: "claude-opus-5-5",
@@ -202,7 +209,7 @@ describe("mobile model options", () => {
     const remembered: ModelSelection = { ...stored, options: [{ id: "effort", value: "low" }] };
     expect(withStoredThreadModelOptions(remembered, stored)).toBe(remembered);
     const otherInstance: ModelSelection = {
-      instanceId: ProviderInstanceId.make("claude_work"),
+      instanceId: HarnessInstanceId.make("claude_work"),
       model: stored.model,
     };
     expect(withStoredThreadModelOptions(otherInstance, stored)).toBe(otherInstance);
@@ -211,7 +218,7 @@ describe("mobile model options", () => {
   });
 
   it("limits existing threads to their provider while new tasks keep every provider", () => {
-    const providers = ["codex", "claudeAgent"].map((instanceId) => ({
+    const harnesses = ["codex", "claudeAgent"].map((instanceId) => ({
       instanceId,
       driver: instanceId,
       enabled: true,
@@ -219,28 +226,28 @@ describe("mobile model options", () => {
       auth: { status: "authenticated" },
       models: [{ slug: "test", name: instanceId, capabilities: null }],
     }));
-    const config = { providers } as unknown as ServerConfig;
-    const selection = { instanceId: ProviderInstanceId.make("codex"), model: "test" };
+    const config = { harnesses } as unknown as ServerConfig;
+    const selection = { instanceId: HarnessInstanceId.make("codex"), model: "test" };
 
     expect(
-      buildModelOptions(config, selection, undefined, null).map((option) => option.providerKey),
+      buildModelOptions(config, selection, undefined, null).map((option) => option.harnessKey),
     ).toEqual(["codex", "claudeAgent"]);
     expect(buildModelOptions(config, selection, selection.instanceId, null)).toEqual(
       buildModelOptions(config, selection, undefined, null).filter(
-        (option) => option.providerKey === "codex",
+        (option) => option.harnessKey === "codex",
       ),
     );
   });
 
   it("keeps accounts in the continuation group and excludes other providers", () => {
     const config = {
-      providers: [
+      harnesses: [
         { instanceId: "codex", driver: "codex", continuation: { groupKey: "shared" } },
         { instanceId: "codex_work", driver: "codex", continuation: { groupKey: "shared" } },
         { instanceId: "codex_other", driver: "codex", continuation: { groupKey: "other" } },
         { instanceId: "claude", driver: "claudeAgent", continuation: { groupKey: "shared" } },
-      ].map((provider) => ({
-        ...provider,
+      ].map((harness) => ({
+        ...harness,
         enabled: true,
         installed: true,
         auth: { status: "authenticated" },
@@ -248,21 +255,21 @@ describe("mobile model options", () => {
       })),
     } as unknown as ServerConfig;
     expect(
-      buildModelOptions(config, null, ProviderInstanceId.make("codex"), null).map(
-        (option) => option.providerKey,
+      buildModelOptions(config, null, HarnessInstanceId.make("codex"), null).map(
+        (option) => option.harnessKey,
       ),
     ).toEqual(["codex", "codex_work"]);
   });
 
   it("matches the web driver fallback without moving unknown Antigravity history", () => {
     const config = {
-      providers: [
+      harnesses: [
         { instanceId: "codex", driver: "codex" },
         { instanceId: "codex_work", driver: "codex" },
         { instanceId: "google", driver: "antigravity" },
         { instanceId: "google_work", driver: "antigravity" },
-      ].map((provider) => ({
-        ...provider,
+      ].map((harness) => ({
+        ...harness,
         enabled: true,
         installed: true,
         auth: { status: "authenticated" },
@@ -270,46 +277,46 @@ describe("mobile model options", () => {
       })),
     } as unknown as ServerConfig;
     expect(
-      buildModelOptions(config, null, ProviderInstanceId.make("codex"), null).map(
-        (option) => option.providerKey,
+      buildModelOptions(config, null, HarnessInstanceId.make("codex"), null).map(
+        (option) => option.harnessKey,
       ),
     ).toEqual(["codex", "codex_work"]);
     expect(
-      buildModelOptions(config, null, ProviderInstanceId.make("google"), null).map(
-        (option) => option.providerKey,
+      buildModelOptions(config, null, HarnessInstanceId.make("google"), null).map(
+        (option) => option.harnessKey,
       ),
     ).toEqual(["google"]);
   });
 
   it("carries account badges into catalog and saved fallback models", () => {
     const config = {
-      providers: [
+      harnesses: [
         { instanceId: "codex", driver: "codex", displayName: "Personal" },
         { instanceId: "codex_work", driver: "codex", displayName: "Work", accentColor: "#123456" },
-      ].map((provider) => ({
-        ...provider,
+      ].map((harness) => ({
+        ...harness,
         enabled: true,
         installed: true,
         auth: { status: "authenticated" },
         models: [{ slug: "test", name: "Test", capabilities: null }],
       })),
     } as unknown as ServerConfig;
-    const selection = { instanceId: ProviderInstanceId.make("codex_work"), model: "saved" };
+    const selection = { instanceId: HarnessInstanceId.make("codex_work"), model: "saved" };
     const options = buildModelOptions(config, selection, undefined, null);
-    expect(options[0]?.providerBadge).toEqual({ displayName: "Personal", showBadge: true });
-    expect(options[1]?.providerBadge).toEqual({
+    expect(options[0]?.harnessBadge).toEqual({ displayName: "Personal", showBadge: true });
+    expect(options[1]?.harnessBadge).toEqual({
       displayName: "Work",
       accentColor: "#123456",
       showBadge: true,
     });
-    expect(options[2]?.providerBadge).toEqual(options[1]?.providerBadge);
+    expect(options[2]?.harnessBadge).toEqual(options[1]?.harnessBadge);
     expect(
       buildModelOptions(
-        { ...config, providers: config.providers.slice(0, 1) },
+        { ...config, harnesses: config.harnesses.slice(0, 1) },
         null,
         undefined,
         null,
-      )[0]?.providerBadge?.showBadge,
+      )[0]?.harnessBadge?.showBadge,
     ).toBe(false);
   });
 
@@ -317,12 +324,12 @@ describe("mobile model options", () => {
     const config = {
       settings: {
         ...DEFAULT_SERVER_SETTINGS,
-        providerInstances: {
+        harnessInstances: {
           acp_one: { driver: "acpRegistry", enabled: true, config: { agentId: "one" } },
           acp_two: { driver: "acpRegistry", enabled: true, config: { agentId: "two" } },
         },
       },
-      providers: ["acp_one", "acp_two"].map((instanceId) => ({
+      harnesses: ["acp_one", "acp_two"].map((instanceId) => ({
         instanceId,
         driver: "acpRegistry",
         enabled: true,
@@ -333,22 +340,22 @@ describe("mobile model options", () => {
     } as unknown as ServerConfig;
     expect(
       buildModelOptions(config, null, undefined, null).map(
-        (option) => option.providerBadge?.showBadge,
+        (option) => option.harnessBadge?.showBadge,
       ),
     ).toEqual([false, false]);
     const shared = {
       ...config,
       settings: {
         ...config.settings,
-        providerInstances: {
-          ...config.settings.providerInstances,
-          acp_two: config.settings.providerInstances[ProviderInstanceId.make("acp_one")]!,
+        harnessInstances: {
+          ...config.settings.harnessInstances,
+          acp_two: config.settings.harnessInstances[HarnessInstanceId.make("acp_one")]!,
         },
       },
     };
     expect(
       buildModelOptions(shared, null, undefined, null).map(
-        (option) => option.providerBadge?.showBadge,
+        (option) => option.harnessBadge?.showBadge,
       ),
     ).toEqual([true, true]);
   });
@@ -357,11 +364,11 @@ describe("mobile model options", () => {
     "retains the selected %s provider's fallback in a filtered catalog",
     (state) => {
       const selection = {
-        instanceId: ProviderInstanceId.make("google_work"),
+        instanceId: HarnessInstanceId.make("google_work"),
         model: "saved-model",
         options: [{ id: "native-option", value: "saved-choice" }],
       };
-      const provider = {
+      const harness = {
         instanceId: selection.instanceId,
         driver: "antigravity",
         displayName: "Google Work",
@@ -372,8 +379,8 @@ describe("mobile model options", () => {
         models: [{ slug: selection.model, name: "Saved model", capabilities: null }],
       };
       const config = {
-        providers: state === "missing" ? [] : [provider],
-        settings: { providerInstances: { google_work: { driver: "antigravity" } } },
+        harnesses: state === "missing" ? [] : [harness],
+        settings: { harnessInstances: { google_work: { driver: "antigravity" } } },
       } as unknown as ServerConfig;
       const options = buildModelOptions(config, selection, selection.instanceId, null);
       expect(options).toEqual(buildModelOptions(config, selection, undefined, null));
@@ -384,7 +391,7 @@ describe("mobile model options", () => {
 
   it("rejects stored selections whose provider is not usable", () => {
     const config = {
-      providers: [
+      harnesses: [
         {
           instanceId: "codex",
           driver: "codex",
@@ -405,15 +412,15 @@ describe("mobile model options", () => {
     } as unknown as ServerConfig;
 
     const usable = {
-      instanceId: ProviderInstanceId.make("codex"),
+      instanceId: HarnessInstanceId.make("codex"),
       model: "gpt-5.6-sol",
     };
     const disabled = {
-      instanceId: ProviderInstanceId.make("claudeAgent"),
+      instanceId: HarnessInstanceId.make("claudeAgent"),
       model: "claude-sonnet-5",
     };
     const removed = {
-      instanceId: ProviderInstanceId.make("codex_personal"),
+      instanceId: HarnessInstanceId.make("codex_personal"),
       model: "gpt-5.6-sol",
     };
 
@@ -427,14 +434,14 @@ describe("mobile model options", () => {
 
   describe("Antigravity selections", () => {
     const selection = {
-      instanceId: ProviderInstanceId.make("google_work"),
+      instanceId: HarnessInstanceId.make("google_work"),
       model: "gemini-3.1-pro-high",
       options: [{ id: "native-option", value: "saved/opaque-choice" }],
     };
     const model = {
       slug: selection.model,
       name: "Gemini 3.1 Pro High",
-      subProvider: "Google",
+      provider: "Google",
       isCustom: false,
       isDefault: true,
       isLegacy: true,
@@ -451,7 +458,7 @@ describe("mobile model options", () => {
       },
     };
     const config = {
-      providers: [
+      harnesses: [
         {
           instanceId: selection.instanceId,
           driver: "antigravity",
@@ -470,7 +477,7 @@ describe("mobile model options", () => {
     ] as const)("keeps a %s provider's selection and known model details", (_state, update) => {
       const unavailableConfig = {
         ...config,
-        providers: config.providers.map((provider) => ({ ...provider, ...update })),
+        harnesses: config.harnesses.map((harness) => ({ ...harness, ...update })),
       };
 
       expect(resolveSelectableModelSelection(unavailableConfig, selection, null)).toBe(selection);
@@ -482,9 +489,9 @@ describe("mobile model options", () => {
         key: `google_work:${selection.model}`,
         label: model.name,
         subtitle: "Google",
-        providerKey: "google_work",
-        providerLabel: "Google Work",
-        providerDriver: "antigravity",
+        harnessKey: "google_work",
+        harnessLabel: "Google Work",
+        harnessDriver: "antigravity",
         isDefault: false,
         isLegacy: true,
         isUnavailable: true,
@@ -496,9 +503,9 @@ describe("mobile model options", () => {
     it("keeps an exact selection when its model leaves and returns to the catalog", () => {
       const changedConfig = {
         ...config,
-        providers: config.providers.map((provider) => ({
-          ...provider,
-          models: provider.models.map((model) => ({ ...model, slug: "gemini-3.1-pro-low" })),
+        harnesses: config.harnesses.map((harness) => ({
+          ...harness,
+          models: harness.models.map((model) => ({ ...model, slug: "gemini-3.1-pro-low" })),
         })),
       };
 
@@ -508,8 +515,8 @@ describe("mobile model options", () => {
       const missing = options.find((option) => option.selection.model === selection.model);
       expect(missing).toMatchObject({
         label: selection.model,
-        providerLabel: "Google Work",
-        providerDriver: "antigravity",
+        harnessLabel: "Google Work",
+        harnessDriver: "antigravity",
         isUnavailable: true,
         capabilities: null,
       });
@@ -535,9 +542,9 @@ describe("mobile model options", () => {
 
     it("uses configured instance metadata when provider status is missing", () => {
       const missingStatusConfig = {
-        providers: [],
+        harnesses: [],
         settings: {
-          providerInstances: {
+          harnessInstances: {
             [selection.instanceId]: { driver: "antigravity", displayName: "Google Work" },
           },
         },
@@ -549,8 +556,8 @@ describe("mobile model options", () => {
       expect(isModelSelectionUnavailable(missingStatusConfig, selection, null)).toBe(true);
       expect(buildModelOptions(missingStatusConfig, selection, undefined, null)).toMatchObject([
         {
-          providerDriver: "antigravity",
-          providerLabel: "Google Work",
+          harnessDriver: "antigravity",
+          harnessLabel: "Google Work",
           isUnavailable: true,
           selection,
         },
@@ -558,7 +565,7 @@ describe("mobile model options", () => {
     });
 
     it("keeps offline selections without assuming that an unknown instance is Antigravity", () => {
-      const unknownConfig = { ...config, providers: [] };
+      const unknownConfig = { ...config, harnesses: [] };
 
       expect(resolveDefaultableModelSelection(null, selection, null)).toBe(selection);
       expect(isModelSelectionUnavailable(null, selection, null)).toBe(false);
@@ -571,7 +578,7 @@ describe("mobile model options", () => {
 
   it("keeps legacy models out of implicit defaults", () => {
     const config = {
-      providers: [
+      harnesses: [
         {
           instanceId: "codex",
           driver: "codex",
@@ -580,10 +587,17 @@ describe("mobile model options", () => {
           installed: true,
           auth: { status: "authenticated" },
           models: [
-            { slug: "gpt-5.6-sol", name: "GPT-5.6 Sol", isCustom: false, capabilities: null },
+            {
+              slug: "gpt-5.6-sol",
+              name: "GPT-5.6 Sol",
+              provider: "test",
+              isCustom: false,
+              capabilities: null,
+            },
             {
               slug: "gpt-5.4",
               name: "GPT-5.4",
+              provider: "test",
               isCustom: false,
               isLegacy: true,
               capabilities: null,
@@ -593,8 +607,8 @@ describe("mobile model options", () => {
       ],
     } as unknown as ServerConfig;
 
-    const current = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6-sol" };
-    const legacy = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+    const current = { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.6-sol" };
+    const legacy = { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" };
 
     expect(resolveDefaultableModelSelection(config, current, null)).toBe(current);
     expect(resolveDefaultableModelSelection(config, legacy, null)).toBeNull();
@@ -602,11 +616,11 @@ describe("mobile model options", () => {
   });
 
   it("resolves new tasks from draft, project, sticky, then provider defaults", () => {
-    const draft = { instanceId: ProviderInstanceId.make("codex"), model: "draft" };
-    const project = { instanceId: ProviderInstanceId.make("codex"), model: "project" };
-    const sticky = { instanceId: ProviderInstanceId.make("codex"), model: "sticky" };
-    const providerDefault = {
-      selection: { instanceId: ProviderInstanceId.make("codex"), model: "default" },
+    const draft = { instanceId: HarnessInstanceId.make("codex"), model: "draft" };
+    const project = { instanceId: HarnessInstanceId.make("codex"), model: "project" };
+    const sticky = { instanceId: HarnessInstanceId.make("codex"), model: "sticky" };
+    const harnessDefault = {
+      selection: { instanceId: HarnessInstanceId.make("codex"), model: "default" },
       isDefault: true,
     } as ModelOption;
     const resolve = (
@@ -618,15 +632,15 @@ describe("mobile model options", () => {
         draftSelection,
         projectDefaultSelection,
         stickySelection,
-        modelOptions: [providerDefault],
+        modelOptions: [harnessDefault],
       });
 
     expect(resolve(draft, project, sticky)).toBe(draft);
     expect(resolve(null, project, sticky)).toBe(project);
     expect(resolve(null, null, sticky)).toBe(sticky);
-    expect(resolve(null, null, null)).toBe(providerDefault.selection);
+    expect(resolve(null, null, null)).toBe(harnessDefault.selection);
 
-    const unavailable = { ...providerDefault, isUnavailable: true };
+    const unavailable = { ...harnessDefault, isUnavailable: true };
     expect(
       resolveNewTaskModelSelection({
         draftSelection: null,
@@ -639,11 +653,11 @@ describe("mobile model options", () => {
 
   describe("project-aware enablement", () => {
     const projectId = ProjectId.make("project-a");
-    const instanceId = ProviderInstanceId.make("codex_work");
+    const instanceId = HarnessInstanceId.make("codex_work");
 
     function configWith(settings: ServerSettings): ServerConfig {
       return {
-        providers: [
+        harnesses: [
           {
             instanceId,
             driver: "codex",
@@ -651,7 +665,15 @@ describe("mobile model options", () => {
             enabled: true,
             installed: true,
             auth: { status: "authenticated" },
-            models: [{ slug: "model-a", name: "Model A", isCustom: false, capabilities: null }],
+            models: [
+              {
+                slug: "model-a",
+                name: "Model A",
+                provider: "test",
+                isCustom: false,
+                capabilities: null,
+              },
+            ],
           },
         ],
         settings,
@@ -661,11 +683,11 @@ describe("mobile model options", () => {
     it("refuses to send a non-Antigravity model the project turned off", () => {
       const settings: ServerSettings = {
         ...DEFAULT_SERVER_SETTINGS,
-        providerInstances: {
-          [instanceId]: { driver: ProviderDriverKind.make("codex"), enabled: true },
+        harnessInstances: {
+          [instanceId]: { driver: HarnessDriverKind.make("codex"), enabled: true },
         },
         projectSettingsOverrides: {
-          [projectId]: { providerInstances: { [instanceId]: { enabled: false } } },
+          [projectId]: { harnessInstances: { [instanceId]: { enabled: false } } },
         },
       };
       const selection = { instanceId, model: "model-a" };
@@ -677,11 +699,11 @@ describe("mobile model options", () => {
     it("hides an instance the project disables even though the machine enables it", () => {
       const settings: ServerSettings = {
         ...DEFAULT_SERVER_SETTINGS,
-        providerInstances: {
-          [instanceId]: { driver: ProviderDriverKind.make("codex"), enabled: true },
+        harnessInstances: {
+          [instanceId]: { driver: HarnessDriverKind.make("codex"), enabled: true },
         },
         projectSettingsOverrides: {
-          [projectId]: { providerInstances: { [instanceId]: { enabled: false } } },
+          [projectId]: { harnessInstances: { [instanceId]: { enabled: false } } },
         },
       };
 
@@ -692,11 +714,11 @@ describe("mobile model options", () => {
       const otherProjectId = ProjectId.make("project-b");
       const settings: ServerSettings = {
         ...DEFAULT_SERVER_SETTINGS,
-        providerInstances: {
-          [instanceId]: { driver: ProviderDriverKind.make("codex"), enabled: false },
+        harnessInstances: {
+          [instanceId]: { driver: HarnessDriverKind.make("codex"), enabled: false },
         },
         projectSettingsOverrides: {
-          [otherProjectId]: { providerInstances: { [instanceId]: { enabled: true } } },
+          [otherProjectId]: { harnessInstances: { [instanceId]: { enabled: true } } },
         },
       };
 
@@ -706,8 +728,8 @@ describe("mobile model options", () => {
     it("refuses to send an instance the project merely inherits as disabled, not just an explicit override", () => {
       const settings: ServerSettings = {
         ...DEFAULT_SERVER_SETTINGS,
-        providerInstances: {
-          [instanceId]: { driver: ProviderDriverKind.make("codex"), enabled: false },
+        harnessInstances: {
+          [instanceId]: { driver: HarnessDriverKind.make("codex"), enabled: false },
         },
       };
       const selection = { instanceId, model: "model-a" };
@@ -722,11 +744,11 @@ describe("mobile model options", () => {
     it("marks a project-disabled instance's fallback selection unavailable instead of reviving it", () => {
       const settings: ServerSettings = {
         ...DEFAULT_SERVER_SETTINGS,
-        providerInstances: {
-          [instanceId]: { driver: ProviderDriverKind.make("codex"), enabled: true },
+        harnessInstances: {
+          [instanceId]: { driver: HarnessDriverKind.make("codex"), enabled: true },
         },
         projectSettingsOverrides: {
-          [projectId]: { providerInstances: { [instanceId]: { enabled: false } } },
+          [projectId]: { harnessInstances: { [instanceId]: { enabled: false } } },
         },
       };
       const fallback = { instanceId, model: "model-a" };
@@ -738,9 +760,9 @@ describe("mobile model options", () => {
     });
 
     it("rejects a project-disabled antigravity instance's selection instead of keeping it", () => {
-      const antigravityInstanceId = ProviderInstanceId.make("antigravity_work");
+      const antigravityInstanceId = HarnessInstanceId.make("antigravity_work");
       const config = {
-        providers: [
+        harnesses: [
           {
             instanceId: antigravityInstanceId,
             driver: "antigravity",
@@ -749,19 +771,27 @@ describe("mobile model options", () => {
             installed: true,
             auth: { status: "authenticated" },
             availability: "available",
-            models: [{ slug: "model-a", name: "Model A", isCustom: false, capabilities: null }],
+            models: [
+              {
+                slug: "model-a",
+                name: "Model A",
+                provider: "test",
+                isCustom: false,
+                capabilities: null,
+              },
+            ],
           },
         ],
         settings: {
           ...DEFAULT_SERVER_SETTINGS,
-          providerInstances: {
+          harnessInstances: {
             [antigravityInstanceId]: {
-              driver: ProviderDriverKind.make("antigravity"),
+              driver: HarnessDriverKind.make("antigravity"),
               enabled: true,
             },
           },
           projectSettingsOverrides: {
-            [projectId]: { providerInstances: { [antigravityInstanceId]: { enabled: false } } },
+            [projectId]: { harnessInstances: { [antigravityInstanceId]: { enabled: false } } },
           },
         },
       } as unknown as ServerConfig;
@@ -770,36 +800,36 @@ describe("mobile model options", () => {
       expect(resolveSelectableModelSelection(config, selection, projectId)).toBeNull();
       expect(resolveSelectableModelSelection(config, selection, null)).toBe(selection);
       expect(
-        resolveSelectableModelSelection({ ...config, providers: [] }, selection, projectId),
+        resolveSelectableModelSelection({ ...config, harnesses: [] }, selection, projectId),
       ).toBeNull();
     });
   });
 });
 
 describe("synchronized mobile model visibility", () => {
-  const provider = ProviderInstanceId.make("codex_work");
-  const other = ProviderInstanceId.make("codex_personal");
+  const harness = HarnessInstanceId.make("codex_work");
+  const other = HarnessInstanceId.make("codex_personal");
   const models = [
-    { slug: "hidden", name: "Hidden", isCustom: false, capabilities: null },
-    { slug: "first", name: "First", isCustom: false, capabilities: null },
-    { slug: "second", name: "Second", isCustom: false, capabilities: null },
-    { slug: "custom", name: "Custom", isCustom: true, capabilities: null },
+    { slug: "hidden", name: "Hidden", provider: "test", isCustom: false, capabilities: null },
+    { slug: "first", name: "First", provider: "test", isCustom: false, capabilities: null },
+    { slug: "second", name: "Second", provider: "test", isCustom: false, capabilities: null },
+    { slug: "custom", name: "Custom", provider: "test", isCustom: true, capabilities: null },
   ];
   const config = {
     settings: {
       ...DEFAULT_SERVER_SETTINGS,
-      providerInstances: {
-        [provider]: { driver: ProviderDriverKind.make("codex"), enabled: true },
-        [other]: { driver: ProviderDriverKind.make("codex"), enabled: true },
+      harnessInstances: {
+        [harness]: { driver: HarnessDriverKind.make("codex"), enabled: true },
+        [other]: { driver: HarnessDriverKind.make("codex"), enabled: true },
       },
-      providerModelPreferences: {
-        [provider]: {
+      harnessModelPreferences: {
+        [harness]: {
           hiddenModels: ["hidden", "custom", "missing"],
           modelOrder: ["second", "first"],
         },
       },
     },
-    providers: [provider, other].map((instanceId) => ({
+    harnesses: [harness, other].map((instanceId) => ({
       instanceId,
       continuation: { groupKey: instanceId },
       driver: "codex",
@@ -814,12 +844,12 @@ describe("synchronized mobile model visibility", () => {
     const options = buildModelOptions(config, null, undefined, null);
     expect(
       options
-        .filter((option) => option.providerKey === provider)
+        .filter((option) => option.harnessKey === harness)
         .map((option) => option.selection.model),
     ).toEqual(["second", "first", "custom"]);
     expect(
       options
-        .filter((option) => option.providerKey === other)
+        .filter((option) => option.harnessKey === other)
         .map((option) => option.selection.model),
     ).toEqual(["hidden", "first", "second", "custom"]);
   });
@@ -827,8 +857,8 @@ describe("synchronized mobile model visibility", () => {
   it("exposes hidden built-ins for management without offering custom visibility controls", () => {
     const options = buildModelOptions(
       config,
-      { instanceId: provider, model: "hidden" },
-      provider,
+      { instanceId: harness, model: "hidden" },
+      harness,
       null,
       true,
     );
@@ -850,7 +880,7 @@ describe("synchronized mobile model visibility", () => {
 
   it.each(["hidden", "missing"])("does not resurrect the hidden fallback %s", (model) => {
     expect(
-      buildModelOptions(config, { instanceId: provider, model }, provider, null).map(
+      buildModelOptions(config, { instanceId: harness, model }, harness, null).map(
         (option) => option.selection.model,
       ),
     ).toEqual(["second", "first", "custom"]);
@@ -859,27 +889,27 @@ describe("synchronized mobile model visibility", () => {
   // regression: #16816 sync model favorites and visibility across clients
   it("keeps custom models visible and restores built-in models when the server clears hidden models", () => {
     expect(
-      buildModelOptions(config, { instanceId: provider, model: "custom" }, provider, null).map(
+      buildModelOptions(config, { instanceId: harness, model: "custom" }, harness, null).map(
         (option) => option.selection.model,
       ),
     ).toContain("custom");
-    const cleared = { ...config, settings: { ...config.settings, providerModelPreferences: {} } };
+    const cleared = { ...config, settings: { ...config.settings, harnessModelPreferences: {} } };
     expect(
-      buildModelOptions(cleared, null, provider, null).map((option) => option.selection.model),
+      buildModelOptions(cleared, null, harness, null).map((option) => option.selection.model),
     ).toEqual(["hidden", "first", "second", "custom"]);
   });
 
   it("offers the fallback on an instance named constructor without model preferences", () => {
-    const instanceId = ProviderInstanceId.make("constructor");
+    const instanceId = HarnessInstanceId.make("constructor");
     const named = {
       ...config,
       settings: {
         ...config.settings,
-        providerInstances: {
-          [instanceId]: { driver: ProviderDriverKind.make("codex"), enabled: true },
+        harnessInstances: {
+          [instanceId]: { driver: HarnessDriverKind.make("codex"), enabled: true },
         },
       },
-      providers: [{ ...config.providers[0], instanceId }],
+      harnesses: [{ ...config.harnesses[0], instanceId }],
     } as unknown as ServerConfig;
     expect(
       buildModelOptions(named, { instanceId, model: "fallback" }, instanceId, null).map(
@@ -890,14 +920,22 @@ describe("synchronized mobile model visibility", () => {
 
   describe("managed provider policy", () => {
     const config = {
-      providers: [
+      harnesses: [
         {
           instanceId: "codex",
           driver: "codex",
           enabled: true,
           installed: true,
           auth: { status: "authenticated" },
-          models: [{ slug: "gpt-5.6-sol", name: "GPT", isCustom: false, capabilities: null }],
+          models: [
+            {
+              slug: "gpt-5.6-sol",
+              name: "GPT",
+              provider: "test",
+              isCustom: false,
+              capabilities: null,
+            },
+          ],
         },
         {
           instanceId: "claudeAgent",
@@ -906,37 +944,43 @@ describe("synchronized mobile model visibility", () => {
           installed: true,
           auth: { status: "authenticated" },
           models: [
-            { slug: "claude-sonnet-5", name: "Sonnet", isCustom: false, capabilities: null },
+            {
+              slug: "claude-sonnet-5",
+              name: "Sonnet",
+              provider: "test",
+              isCustom: false,
+              capabilities: null,
+            },
           ],
         },
       ],
       managedPolicy: {
         organization: "Example Corp",
         lockedSettings: [],
-        limits: { providers: { allowedDrivers: [ProviderDriverKind.make("codex")] } },
+        limits: { harnesses: { allowedDrivers: [HarnessDriverKind.make("codex")] } },
       },
     } as unknown as ServerConfig;
     const disallowed = {
-      instanceId: ProviderInstanceId.make("claudeAgent"),
+      instanceId: HarnessInstanceId.make("claudeAgent"),
       model: "claude-sonnet-5",
     };
 
     it("leaves drivers the policy does not allow out of the picker", () => {
       expect(
-        buildModelOptions(config, null, undefined, null).map((option) => option.providerKey),
+        buildModelOptions(config, null, undefined, null).map((option) => option.harnessKey),
       ).toEqual(["codex"]);
     });
 
     it("marks a thread's selection on a disallowed driver unavailable with the policy reason", () => {
       expect(
         buildModelOptions(config, disallowed, undefined, null).find(
-          (option) => option.providerKey === "claudeAgent",
+          (option) => option.harnessKey === "claudeAgent",
         )?.isUnavailable,
       ).toBe(true);
       expect(isModelSelectionUnavailable(config, disallowed, null)).toBe(true);
       expect(describeUnavailableModelSelection(config, disallowed, null)).toEqual({
-        title: "Provider not allowed",
-        detail: "Example Corp's policy does not allow the Claude provider. Choose another model.",
+        title: "Harness not allowed",
+        detail: "Example Corp's policy does not allow the Claude harness. Choose another model.",
       });
     });
   });

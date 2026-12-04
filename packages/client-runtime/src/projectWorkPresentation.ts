@@ -205,7 +205,7 @@ const ROLE_FOR_DELIVERABLE: Record<string, WorkRoleRecord["role"]> = {
 export interface WorkStartPlan {
   readonly gate: WorkGate;
   /** The task's recorded team provider; members recorded with their own provider use that. */
-  readonly providerInstanceId: string | null;
+  readonly harnessInstanceId: string | null;
   readonly role: WorkRoleRecord["role"] | null;
   /** Assignment and investigation grants only run under the role they were created for. */
   readonly exactRole: boolean;
@@ -242,7 +242,7 @@ export function startAvailability(input: {
   return {
     plan: {
       gate,
-      providerInstanceId: membership.rootConstraints?.providerInstanceId ?? null,
+      harnessInstanceId: membership.rootConstraints?.harnessInstanceId ?? null,
       role: ROLE_FOR_DELIVERABLE[membership.deliverableKind] ?? null,
       exactRole:
         gate.gate === "assignment" ||
@@ -269,15 +269,15 @@ export interface WorkStartCandidate {
 
 /** Every active member, with the ones that can't run this grant marked and listed last. */
 /** The provider a member runs on: its own, else the one recorded for the task's team. */
-export const memberProviderInstanceId = (
-  role: Pick<WorkRoleRecord, "providerInstanceId">,
-  plan: Pick<WorkStartPlan, "providerInstanceId">,
-): string | null => role.providerInstanceId ?? plan.providerInstanceId;
+export const memberHarnessInstanceId = (
+  role: Pick<WorkRoleRecord, "harnessInstanceId">,
+  plan: Pick<WorkStartPlan, "harnessInstanceId">,
+): string | null => role.harnessInstanceId ?? plan.harnessInstanceId;
 
 export function startCandidates(
   members: ReadonlyArray<WorkMemberRecord>,
   roles: ReadonlyArray<WorkRoleRecord>,
-  plan: Pick<WorkStartPlan, "role" | "exactRole" | "successorId" | "providerInstanceId">,
+  plan: Pick<WorkStartPlan, "role" | "exactRole" | "successorId" | "harnessInstanceId">,
 ): WorkStartCandidate[] {
   return members
     .filter((member) => member.status === "active")
@@ -289,7 +289,7 @@ export function startCandidates(
           ? "Another member was requested to take over this task."
           : plan.exactRole && plan.role !== null && revision.role !== plan.role
             ? `This assignment needs a ${plan.role}.`
-            : memberProviderInstanceId(revision, plan) === null
+            : memberHarnessInstanceId(revision, plan) === null
               ? "This member has no provider. Edit the team to choose one."
               : null;
       return [{ member, role: revision, preferred: revision.role === plan.role, ineligible }];
@@ -504,7 +504,7 @@ export function makeDispatchIntent(
     authorizationGateId: input.plan.gate.recordId,
     expectedGateRevision: input.plan.gate.revision,
     modelSelection: {
-      instanceId: memberProviderInstanceId(input.role, input.plan) ?? "",
+      instanceId: memberHarnessInstanceId(input.role, input.plan) ?? "",
       model: input.role.model,
       ...(input.role.options === undefined ? {} : { options: input.role.options }),
     },

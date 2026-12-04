@@ -1,4 +1,4 @@
-import { ProjectId, ProviderInstanceId } from "@xcode/contracts";
+import { ProjectId, HarnessInstanceId } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { serializeComposerMessageForServer } from "./composerContext";
@@ -45,7 +45,7 @@ describe("project thread title", () => {
       ...wire,
       titleText: text,
       uploadedAttachments,
-      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6-sol" },
+      modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.6-sol" },
       runtimeMode: "full-access",
       interactionMode: "default",
       workspaceMode: "local",
@@ -81,7 +81,7 @@ describe("project thread title", () => {
       createdAt: "2026-09-04T00:00:00Z",
       text: "Fix the build",
       uploadedAttachments: [],
-      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6-sol" },
+      modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.6-sol" },
       runtimeMode: "full-access",
       interactionMode: "default",
       workspaceMode: "worktree",

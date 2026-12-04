@@ -20,40 +20,40 @@ import { DEFAULT_UNIFIED_SETTINGS } from "@xcode/contracts/settings";
 import {
   defaultInstanceIdForDriver,
   DEFAULT_MODEL,
-  DEFAULT_MODEL_BY_PROVIDER,
+  DEFAULT_MODEL_BY_HARNESS,
   EnvironmentId,
   PluginId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
   RunId,
   ThreadId,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ShellSnapshot,
   type ModelSelection,
   type PreviewAnnotationPayload,
-  type ProviderOptionSelection,
+  type HarnessOptionSelection,
   type ScopedThreadRef,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
 import { createModelSelection } from "@xcode/shared/model";
 
-const CODEX_INSTANCE = ProviderInstanceId.make("codex");
-const CODEX_SECONDARY_INSTANCE = ProviderInstanceId.make("codex_secondary");
-const CLAUDE_AGENT_INSTANCE = ProviderInstanceId.make("claudeAgent");
-const CURSOR_INSTANCE = ProviderInstanceId.make("cursor");
-const CODEX_DRIVER = ProviderDriverKind.make("codex");
-const CLAUDE_AGENT_DRIVER = ProviderDriverKind.make("claudeAgent");
-const CURSOR_DRIVER = ProviderDriverKind.make("cursor");
+const CODEX_INSTANCE = HarnessInstanceId.make("codex");
+const CODEX_SECONDARY_INSTANCE = HarnessInstanceId.make("codex_secondary");
+const CLAUDE_AGENT_INSTANCE = HarnessInstanceId.make("claudeAgent");
+const CURSOR_INSTANCE = HarnessInstanceId.make("cursor");
+const CODEX_DRIVER = HarnessDriverKind.make("codex");
+const CLAUDE_AGENT_DRIVER = HarnessDriverKind.make("claudeAgent");
+const CURSOR_DRIVER = HarnessDriverKind.make("cursor");
 
-type ProviderOptionSelectionBag = ReadonlyArray<ProviderOptionSelection>;
-type ProviderOptionSelectionsByProvider = Partial<Record<string, ProviderOptionSelectionBag>>;
+type HarnessOptionSelectionBag = ReadonlyArray<HarnessOptionSelection>;
+type HarnessOptionSelectionsByHarness = Partial<Record<string, HarnessOptionSelectionBag>>;
 
 function toSelections(
   options: Record<string, string | boolean | undefined> | undefined,
-): ReadonlyArray<ProviderOptionSelection> {
-  const result: Array<ProviderOptionSelection> = [];
+): ReadonlyArray<HarnessOptionSelection> {
+  const result: Array<HarnessOptionSelection> = [];
   if (!options) return result;
   for (const [id, value] of Object.entries(options)) {
     if (typeof value === "string" || typeof value === "boolean") {
@@ -63,14 +63,14 @@ function toSelections(
   return result;
 }
 
-function selectionsByProvider(
-  options: Partial<Record<ProviderDriverKind, Record<string, string | boolean | undefined>>>,
-): ProviderOptionSelectionsByProvider {
-  const result: ProviderOptionSelectionsByProvider = {};
-  for (const [provider, bag] of Object.entries(options) as Array<
-    [ProviderDriverKind, Record<string, string | boolean | undefined>]
+function selectionsByHarness(
+  options: Partial<Record<HarnessDriverKind, Record<string, string | boolean | undefined>>>,
+): HarnessOptionSelectionsByHarness {
+  const result: HarnessOptionSelectionsByHarness = {};
+  for (const [harness, bag] of Object.entries(options) as Array<
+    [HarnessDriverKind, Record<string, string | boolean | undefined>]
   >) {
-    result[provider] = toSelections(bag);
+    result[harness] = toSelections(bag);
   }
   return result;
 }
@@ -182,24 +182,24 @@ function resetComposerDraftStore() {
     logicalProjectDraftThreadKeyByLogicalProjectKey: {},
     backgroundSubmissionThreadKeys: {},
     promotedDraftRedirects: {},
-    stickyModelSelectionByProvider: {},
-    stickyOptionsByModelByProvider: {},
-    stickyActiveProvider: null,
+    stickyModelSelectionByHarness: {},
+    stickyOptionsByModelByHarness: {},
+    stickyActiveHarness: null,
   });
 }
 
 function modelSelection(
-  provider: ProviderDriverKind,
+  harness: HarnessDriverKind,
   model: string,
   options?: Record<string, string | boolean | undefined>,
 ): ModelSelection {
-  return createModelSelection(defaultInstanceIdForDriver(provider), model, toSelections(options));
+  return createModelSelection(defaultInstanceIdForDriver(harness), model, toSelections(options));
 }
 
-function providerModelOptions(
+function harnessModelOptions(
   options: Partial<Record<string, Record<string, string | boolean | undefined>>>,
-): ProviderOptionSelectionsByProvider {
-  return selectionsByProvider(options);
+): HarnessOptionSelectionsByHarness {
+  return selectionsByHarness(options);
 }
 
 const TEST_ENVIRONMENT_ID = EnvironmentId.make("environment-local");
@@ -549,7 +549,7 @@ describe("composerDraftStore file attachments", () => {
 
   it("enforces the combined file and image limit across separate updates", () => {
     const store = useComposerDraftStore.getState();
-    const images = Array.from({ length: PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1 }, (_, index) =>
+    const images = Array.from({ length: HARNESS_SEND_TURN_MAX_ATTACHMENTS - 1 }, (_, index) =>
       makeImage({
         id: `image-${index}`,
         name: `image-${index}.png`,
@@ -569,7 +569,7 @@ describe("composerDraftStore file attachments", () => {
     ).toBe(false);
 
     const draft = store.getComposerDraft(threadRef);
-    expect(draft?.images).toHaveLength(PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1);
+    expect(draft?.images).toHaveLength(HARNESS_SEND_TURN_MAX_ATTACHMENTS - 1);
     expect(draft?.files.map((file) => file.id)).toEqual(["file-accepted"]);
   });
 
@@ -587,7 +587,7 @@ describe("composerDraftStore file attachments", () => {
     store.addFiles(threadRef, [marker]);
     store.addImages(
       threadRef,
-      Array.from({ length: PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1 }, (_, index) =>
+      Array.from({ length: HARNESS_SEND_TURN_MAX_ATTACHMENTS - 1 }, (_, index) =>
         makeImage({
           id: `image-${index}`,
           name: `image-${index}.png`,
@@ -634,8 +634,8 @@ describe("composerDraftStore terminal contexts", () => {
       draftsByThreadKey: {},
       draftThreadsByThreadKey: {},
       logicalProjectDraftThreadKeyByLogicalProjectKey: {},
-      stickyModelSelectionByProvider: {},
-      stickyActiveProvider: null,
+      stickyModelSelectionByHarness: {},
+      stickyActiveHarness: null,
     });
   });
 
@@ -702,7 +702,7 @@ describe("composerDraftStore terminal contexts", () => {
             prompt: "",
             attachments: "not-an-array",
             terminalContexts: "not-an-array",
-            provider: "bogus-provider",
+            harness: "bogus-harness",
             modelOptions: "not-an-object",
           },
         },
@@ -1687,7 +1687,7 @@ describe("composerDraftStore modelSelection", () => {
     useComposerDraftStore.getState().setModelSelection(threadRef, pick, { explicit: true });
     h.flush();
     const before = draftFor(threadId, TEST_ENVIRONMENT_ID);
-    expect(before?.modelSelectionByProvider[pick.instanceId]).toEqual(pick);
+    expect(before?.modelSelectionByHarness[pick.instanceId]).toEqual(pick);
 
     for (const status of ["empty", "synchronizing", "cached"] as const) {
       h.setStatus(status);
@@ -1711,7 +1711,7 @@ describe("composerDraftStore modelSelection", () => {
     store.setModelSelection(threadRef, original, { explicit: true });
     h.showInFlightPick(original);
     const latest = draftFor(threadId, TEST_ENVIRONMENT_ID);
-    expect(latest?.modelSelectionByProvider[original.instanceId]).toEqual(original);
+    expect(latest?.modelSelectionByHarness[original.instanceId]).toEqual(original);
 
     // The earlier pick lands, then the latest one is rejected.
     h.update({ modelSelection: other });
@@ -1727,7 +1727,7 @@ describe("composerDraftStore modelSelection", () => {
       store.setPrompt(threadRef, "keep this follow-up");
       const select = () => {
         if (kind === "consecutive options") {
-          store.setProviderModelOptions(
+          store.setHarnessModelOptions(
             threadRef,
             CODEX_DRIVER,
             toSelections({ reasoningEffort: "high" }),
@@ -1740,7 +1740,7 @@ describe("composerDraftStore modelSelection", () => {
         }
       };
       select();
-      const first = draftFor(threadId, TEST_ENVIRONMENT_ID)!.modelSelectionByProvider[
+      const first = draftFor(threadId, TEST_ENVIRONMENT_ID)!.modelSelectionByHarness[
         CODEX_INSTANCE
       ]!;
       if (kind === "returning model") {
@@ -1753,9 +1753,9 @@ describe("composerDraftStore modelSelection", () => {
 
       store.releaseModelSelection(threadRef, first);
       expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toBe(latest);
-      store.releaseModelSelection(threadRef, latest.modelSelectionByProvider[CODEX_INSTANCE]!);
+      store.releaseModelSelection(threadRef, latest.modelSelectionByHarness[CODEX_INSTANCE]!);
       expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.modelSelectionExplicit).toBeUndefined();
-      expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.modelSelectionByProvider).toEqual({});
+      expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.modelSelectionByHarness).toEqual({});
       expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe("keep this follow-up");
     },
   );
@@ -1780,18 +1780,18 @@ describe("composerDraftStore modelSelection", () => {
     h.update({ status: "running", modelSelection: modelSelection(CODEX_DRIVER, "gpt-5.5") });
     expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toEqual({
       ...before,
-      activeProvider: null,
-      modelSelectionByProvider: {},
+      activeHarness: null,
+      modelSelectionByHarness: {},
       modelSelectionExplicit: undefined,
     });
     expect(draftFor(threadId, OTHER_TEST_ENVIRONMENT_ID)).toEqual(remoteBefore);
 
-    const remoteModel = DEFAULT_MODEL_BY_PROVIDER[CLAUDE_AGENT_DRIVER]!;
+    const remoteModel = DEFAULT_MODEL_BY_HARNESS[CLAUDE_AGENT_DRIVER]!;
     h.update({ modelSelection: modelSelection(CLAUDE_AGENT_DRIVER, remoteModel) });
     const effective = deriveEffectiveComposerModelState({
       threadStarted: false,
       draft: draftFor(threadId, TEST_ENVIRONMENT_ID),
-      providers: [
+      harnesses: [
         {
           instanceId: CLAUDE_AGENT_INSTANCE,
           driver: CLAUDE_AGENT_DRIVER,
@@ -1801,19 +1801,27 @@ describe("composerDraftStore modelSelection", () => {
           status: "ready",
           auth: { status: "authenticated" },
           checkedAt: "2026-01-01T00:00:00.000Z",
-          models: [{ slug: remoteModel, name: remoteModel, isCustom: false, capabilities: {} }],
+          models: [
+            {
+              slug: remoteModel,
+              name: remoteModel,
+              provider: "test",
+              isCustom: false,
+              capabilities: {},
+            },
+          ],
           slashCommands: [],
           skills: [],
         },
       ],
-      selectedProvider: CLAUDE_AGENT_DRIVER,
+      selectedHarness: CLAUDE_AGENT_DRIVER,
       selectedInstanceId: CLAUDE_AGENT_INSTANCE,
       threadModelSelection: h.model(),
       projectModelSelection: null,
       settings: DEFAULT_UNIFIED_SETTINGS,
     });
     expect(effective.selectedModel).toBe(remoteModel);
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.modelSelectionByProvider).toEqual({});
+    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.modelSelectionByHarness).toEqual({});
   });
 
   it("retains an unavailable provider pick through differing durable model updates", () => {
@@ -1832,8 +1840,8 @@ describe("composerDraftStore modelSelection", () => {
     const fallback = deriveEffectiveComposerModelState({
       threadStarted: false,
       draft: before,
-      providers: [],
-      selectedProvider: CODEX_DRIVER,
+      harnesses: [],
+      selectedHarness: CODEX_DRIVER,
       selectedInstanceId: CODEX_INSTANCE,
       threadModelSelection: h.model(),
       projectModelSelection: null,
@@ -1894,7 +1902,7 @@ describe("composerDraftStore modelSelection", () => {
       }),
     );
 
-    store.setProviderModelOptions(
+    store.setHarnessModelOptions(
       threadRef,
       CLAUDE_AGENT_DRIVER,
       toSelections({ thinking: false }),
@@ -1904,14 +1912,14 @@ describe("composerDraftStore modelSelection", () => {
     );
 
     expect(
-      draftFor(threadId, TEST_ENVIRONMENT_ID)?.modelSelectionByProvider[CLAUDE_AGENT_INSTANCE],
+      draftFor(threadId, TEST_ENVIRONMENT_ID)?.modelSelectionByHarness[CLAUDE_AGENT_INSTANCE],
     ).toEqual(
       modelSelection(CLAUDE_AGENT_DRIVER, "claude-opus-4-6", {
         thinking: false,
       }),
     );
     expect(
-      useComposerDraftStore.getState().stickyModelSelectionByProvider[CLAUDE_AGENT_INSTANCE],
+      useComposerDraftStore.getState().stickyModelSelectionByHarness[CLAUDE_AGENT_INSTANCE],
     ).toEqual(
       modelSelection(CLAUDE_AGENT_DRIVER, "claude-opus-4-6", {
         thinking: false,
@@ -1925,7 +1933,7 @@ describe("composerDraftStore modelSelection", () => {
     store.setModelSelection(threadRef, modelSelection(CODEX_DRIVER, "gpt-5.4"));
     expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.modelSelectionExplicit).toBeUndefined();
 
-    store.setProviderModelOptions(
+    store.setHarnessModelOptions(
       threadRef,
       CODEX_DRIVER,
       toSelections({ reasoningEffort: "xhigh" }),
@@ -1933,12 +1941,12 @@ describe("composerDraftStore modelSelection", () => {
 
     expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.modelSelectionExplicit).toBe(true);
     expect(
-      draftFor(threadId, TEST_ENVIRONMENT_ID)?.modelSelectionByProvider[CODEX_INSTANCE],
+      draftFor(threadId, TEST_ENVIRONMENT_ID)?.modelSelectionByHarness[CODEX_INSTANCE],
     ).toEqual(modelSelection(CODEX_DRIVER, "gpt-5.4", { reasoningEffort: "xhigh" }));
   });
 
   describe("seeded draft model on a started thread", () => {
-    const providers: ReadonlyArray<ServerProvider> = [
+    const harnesses: ReadonlyArray<ServerHarness> = [
       {
         instanceId: CODEX_INSTANCE,
         driver: CODEX_DRIVER,
@@ -1951,6 +1959,7 @@ describe("composerDraftStore modelSelection", () => {
         models: ["gpt-5.4", "gpt-5.3-codex"].map((slug) => ({
           slug,
           name: slug,
+          provider: "test",
           isCustom: false,
           capabilities: {},
         })),
@@ -1965,8 +1974,8 @@ describe("composerDraftStore modelSelection", () => {
       const state = deriveEffectiveComposerModelState({
         draft: useComposerDraftStore.getState().getComposerDraft(threadRef),
         threadStarted,
-        providers,
-        selectedProvider: CODEX_DRIVER,
+        harnesses,
+        selectedHarness: CODEX_DRIVER,
         selectedInstanceId: CODEX_INSTANCE,
         threadModelSelection: baseSelection,
         projectModelSelection: null,
@@ -2032,7 +2041,7 @@ describe("composerDraftStore modelSelection", () => {
     it("keeps the thread's model when traits change over a seed", () => {
       const store = useComposerDraftStore.getState();
       store.setModelSelection(threadRef, modelSelection(CODEX_DRIVER, "gpt-5.4"));
-      store.setProviderModelOptions(
+      store.setHarnessModelOptions(
         threadRef,
         CODEX_DRIVER,
         toSelections({ reasoningEffort: "high" }),
@@ -2049,7 +2058,7 @@ describe("composerDraftStore modelSelection", () => {
   it("stores provider option changes on a selected custom instance", () => {
     const store = useComposerDraftStore.getState();
 
-    store.setProviderModelOptions(
+    store.setHarnessModelOptions(
       threadRef,
       CODEX_DRIVER,
       toSelections({ reasoningEffort: "low" }),
@@ -2061,7 +2070,7 @@ describe("composerDraftStore modelSelection", () => {
     );
 
     expect(
-      draftFor(threadId, TEST_ENVIRONMENT_ID)?.modelSelectionByProvider[CODEX_SECONDARY_INSTANCE],
+      draftFor(threadId, TEST_ENVIRONMENT_ID)?.modelSelectionByHarness[CODEX_SECONDARY_INSTANCE],
     ).toEqual(
       expect.objectContaining({
         instanceId: CODEX_SECONDARY_INSTANCE,
@@ -2069,13 +2078,13 @@ describe("composerDraftStore modelSelection", () => {
         options: [{ id: "reasoningEffort", value: "low" }],
       }),
     );
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.activeProvider).toBe(CODEX_SECONDARY_INSTANCE);
-    expect(useComposerDraftStore.getState().stickyActiveProvider).toBe(CODEX_SECONDARY_INSTANCE);
-    expect(useComposerDraftStore.getState().stickyModelSelectionByProvider[CODEX_INSTANCE]).toBe(
+    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.activeHarness).toBe(CODEX_SECONDARY_INSTANCE);
+    expect(useComposerDraftStore.getState().stickyActiveHarness).toBe(CODEX_SECONDARY_INSTANCE);
+    expect(useComposerDraftStore.getState().stickyModelSelectionByHarness[CODEX_INSTANCE]).toBe(
       undefined,
     );
     expect(
-      useComposerDraftStore.getState().stickyModelSelectionByProvider[CODEX_SECONDARY_INSTANCE],
+      useComposerDraftStore.getState().stickyModelSelectionByHarness[CODEX_SECONDARY_INSTANCE],
     ).toEqual(
       expect.objectContaining({
         instanceId: CODEX_SECONDARY_INSTANCE,
@@ -2083,7 +2092,7 @@ describe("composerDraftStore modelSelection", () => {
       }),
     );
     expect(
-      useComposerDraftStore.getState().stickyOptionsByModelByProvider[CODEX_SECONDARY_INSTANCE],
+      useComposerDraftStore.getState().stickyOptionsByModelByHarness[CODEX_SECONDARY_INSTANCE],
     ).toEqual({ "gpt-5-codex": [{ id: "reasoningEffort", value: "low" }] });
 
     // A custom slug that matches a Codex alias stays exact; the picker already resolved it.
@@ -2092,7 +2101,7 @@ describe("composerDraftStore modelSelection", () => {
       replaceOptions: true,
     });
     expect(
-      draftFor(threadId, TEST_ENVIRONMENT_ID)?.modelSelectionByProvider[CODEX_SECONDARY_INSTANCE]
+      draftFor(threadId, TEST_ENVIRONMENT_ID)?.modelSelectionByHarness[CODEX_SECONDARY_INSTANCE]
         ?.model,
     ).toBe("gpt-5.3");
   });
@@ -2109,25 +2118,23 @@ describe("composerDraftStore per-model sticky options", () => {
   it("remembers sticky options per model and restores them on model switch", () => {
     const store = useComposerDraftStore.getState();
 
-    store.setProviderModelOptions(
+    store.setHarnessModelOptions(
       threadRef,
       CODEX_DRIVER,
       toSelections({ reasoningEffort: "xhigh" }),
       { instanceId: CODEX_INSTANCE, model: "gpt-5.3-codex", persistSticky: true },
     );
-    store.setProviderModelOptions(
+    store.setHarnessModelOptions(
       threadRef,
       CODEX_DRIVER,
       toSelections({ reasoningEffort: "high" }),
       { instanceId: CODEX_INSTANCE, model: "gpt-5.4", persistSticky: true },
     );
 
-    expect(useComposerDraftStore.getState().stickyOptionsByModelByProvider[CODEX_INSTANCE]).toEqual(
-      {
-        "gpt-5.3-codex": toSelections({ reasoningEffort: "xhigh" }),
-        "gpt-5.4": toSelections({ reasoningEffort: "high" }),
-      },
-    );
+    expect(useComposerDraftStore.getState().stickyOptionsByModelByHarness[CODEX_INSTANCE]).toEqual({
+      "gpt-5.3-codex": toSelections({ reasoningEffort: "xhigh" }),
+      "gpt-5.4": toSelections({ reasoningEffort: "high" }),
+    });
   });
 
   it("keeps the sticky model's own traits when traits change on another shown model", () => {
@@ -2136,30 +2143,30 @@ describe("composerDraftStore per-model sticky options", () => {
       modelSelection(CODEX_DRIVER, "gpt-5.3-codex", { reasoningEffort: "xhigh" }),
     );
 
-    store.setProviderModelOptions(
+    store.setHarnessModelOptions(
       threadRef,
       CODEX_DRIVER,
       toSelections({ reasoningEffort: "low" }),
       { instanceId: CODEX_INSTANCE, model: "gpt-5.4", persistSticky: true },
     );
-    expect(useComposerDraftStore.getState().stickyModelSelectionByProvider[CODEX_INSTANCE]).toEqual(
+    expect(useComposerDraftStore.getState().stickyModelSelectionByHarness[CODEX_INSTANCE]).toEqual(
       modelSelection(CODEX_DRIVER, "gpt-5.3-codex", { reasoningEffort: "xhigh" }),
     );
     expect(
-      useComposerDraftStore.getState().stickyOptionsByModelByProvider[CODEX_INSTANCE]?.["gpt-5.4"],
+      useComposerDraftStore.getState().stickyOptionsByModelByHarness[CODEX_INSTANCE]?.["gpt-5.4"],
     ).toEqual(toSelections({ reasoningEffort: "low" }));
 
-    store.setProviderModelOptions(threadRef, CODEX_DRIVER, null, {
+    store.setHarnessModelOptions(threadRef, CODEX_DRIVER, null, {
       instanceId: CODEX_INSTANCE,
       model: "gpt-5.4",
       persistSticky: true,
     });
 
     const state = useComposerDraftStore.getState();
-    expect(state.stickyModelSelectionByProvider[CODEX_INSTANCE]).toEqual(
+    expect(state.stickyModelSelectionByHarness[CODEX_INSTANCE]).toEqual(
       modelSelection(CODEX_DRIVER, "gpt-5.3-codex", { reasoningEffort: "xhigh" }),
     );
-    expect(state.stickyOptionsByModelByProvider[CODEX_INSTANCE]?.["gpt-5.4"]).toBeUndefined();
+    expect(state.stickyOptionsByModelByHarness[CODEX_INSTANCE]?.["gpt-5.4"]).toBeUndefined();
   });
 
   it("seeds per-model memory from a persisted sticky selection on upgrade", () => {
@@ -2170,13 +2177,13 @@ describe("composerDraftStore per-model sticky options", () => {
           currentState: ReturnType<typeof useComposerDraftStore.getState>,
         ) => Pick<
           ReturnType<typeof useComposerDraftStore.getState>,
-          "stickyModelSelectionByProvider" | "stickyOptionsByModelByProvider"
+          "stickyModelSelectionByHarness" | "stickyOptionsByModelByHarness"
         >;
       };
     };
     const mergedState = persistApi.getOptions().merge(
       {
-        stickyModelSelectionByProvider: {
+        stickyModelSelectionByHarness: {
           [CODEX_INSTANCE]: {
             instanceId: CODEX_INSTANCE,
             model: "gpt-5.3-codex",
@@ -2187,7 +2194,7 @@ describe("composerDraftStore per-model sticky options", () => {
       useComposerDraftStore.getInitialState(),
     );
 
-    expect(mergedState.stickyOptionsByModelByProvider).toEqual({
+    expect(mergedState.stickyOptionsByModelByHarness).toEqual({
       [CODEX_INSTANCE]: { "gpt-5.3-codex": [{ id: "reasoningEffort", value: "low" }] },
     });
   });
@@ -2208,28 +2215,26 @@ describe("composerDraftStore sticky composer settings", () => {
     );
     store.setStickyModelSelection(modelSelection(CURSOR_DRIVER, "composer-2.5"));
 
-    expect(
-      useComposerDraftStore.getState().stickyModelSelectionByProvider[CURSOR_INSTANCE],
-    ).toEqual(
+    expect(useComposerDraftStore.getState().stickyModelSelectionByHarness[CURSOR_INSTANCE]).toEqual(
       modelSelection(CURSOR_DRIVER, "composer-2.5", {
         fastMode: false,
       }),
     );
   });
 
-  it("applies sticky activeProvider to new drafts", () => {
+  it("applies sticky activeHarness to new drafts", () => {
     const store = useComposerDraftStore.getState();
-    const threadId = ThreadId.make("thread-sticky-active-provider");
+    const threadId = ThreadId.make("thread-sticky-active-harness");
     const threadRef = scopeThreadRef(TEST_ENVIRONMENT_ID, threadId);
 
     store.setStickyModelSelection(modelSelection(CLAUDE_AGENT_DRIVER, "claude-opus-4-6"));
     store.applyStickyState(threadRef);
 
     expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toMatchObject({
-      modelSelectionByProvider: {
+      modelSelectionByHarness: {
         claudeAgent: modelSelection(CLAUDE_AGENT_DRIVER, "claude-opus-4-6"),
       },
-      activeProvider: "claudeAgent",
+      activeHarness: "claudeAgent",
     });
   });
 
@@ -2247,8 +2252,8 @@ describe("composerDraftStore sticky composer settings", () => {
     store.applyStickyState(draftId);
 
     expect(draftByKey(draftId)).toMatchObject({
-      activeProvider: CODEX_INSTANCE,
-      modelSelectionByProvider: {
+      activeHarness: CODEX_INSTANCE,
+      modelSelectionByHarness: {
         [CODEX_INSTANCE]: modelSelection(CODEX_DRIVER, "sticky-model", {
           reasoningEffort: "xhigh",
         }),
@@ -2321,7 +2326,7 @@ describe("composerDraftStore model seed migration", () => {
             draftThreadsByThreadId: {},
             projectDraftThreadIdByProjectId: {},
             stickyModel: stickySelection.model,
-            stickyModelOptions: providerModelOptions({
+            stickyModelOptions: harnessModelOptions({
               [CODEX_DRIVER]: { reasoningEffort: "xhigh" },
             }),
           },
@@ -2331,8 +2336,8 @@ describe("composerDraftStore model seed migration", () => {
         await useComposerDraftStore.persist.rehydrate();
 
         expect(useComposerDraftStore.getState()).toMatchObject({
-          stickyModelSelectionByProvider: { [CODEX_INSTANCE]: stickySelection },
-          stickyActiveProvider: null,
+          stickyModelSelectionByHarness: { [CODEX_INSTANCE]: stickySelection },
+          stickyActiveHarness: null,
         });
       } finally {
         vi.useRealTimers();
@@ -2356,28 +2361,28 @@ describe("composerDraftStore model seed migration", () => {
             [staleDraftId]: {
               prompt: "",
               attachments: [],
-              modelSelectionByProvider: { [CODEX_INSTANCE]: staleSelection },
-              activeProvider: CODEX_INSTANCE,
+              modelSelectionByHarness: { [CODEX_INSTANCE]: staleSelection },
+              activeHarness: CODEX_INSTANCE,
               runtimeMode: "approval-required",
             },
             [typedDraftId]: {
               prompt: "keep this prompt",
               attachments: [],
-              modelSelectionByProvider: { [CODEX_INSTANCE]: staleSelection },
-              activeProvider: CODEX_INSTANCE,
+              modelSelectionByHarness: { [CODEX_INSTANCE]: staleSelection },
+              activeHarness: CODEX_INSTANCE,
             },
             [explicitDraftId]: {
               prompt: "",
               attachments: [],
-              modelSelectionByProvider: { [CODEX_INSTANCE]: staleSelection },
-              activeProvider: CODEX_INSTANCE,
+              modelSelectionByHarness: { [CODEX_INSTANCE]: staleSelection },
+              activeHarness: CODEX_INSTANCE,
               modelSelectionExplicit: true,
             },
             [serverThreadKey]: {
               prompt: "",
               attachments: [],
-              modelSelectionByProvider: { [CODEX_INSTANCE]: staleSelection },
-              activeProvider: CODEX_INSTANCE,
+              modelSelectionByHarness: { [CODEX_INSTANCE]: staleSelection },
+              activeHarness: CODEX_INSTANCE,
             },
           },
           draftThreadsByThreadKey: {
@@ -2388,8 +2393,8 @@ describe("composerDraftStore model seed migration", () => {
           logicalProjectDraftThreadKeyByLogicalProjectKey: {
             [logicalProjectKey]: staleDraftId,
           },
-          stickyModelSelectionByProvider: { [CODEX_INSTANCE]: stickySelection },
-          stickyActiveProvider: CODEX_INSTANCE,
+          stickyModelSelectionByHarness: { [CODEX_INSTANCE]: stickySelection },
+          stickyActiveHarness: CODEX_INSTANCE,
         },
       } as never);
       await vi.advanceTimersByTimeAsync(300);
@@ -2397,23 +2402,23 @@ describe("composerDraftStore model seed migration", () => {
       await useComposerDraftStore.persist.rehydrate();
 
       expect(draftByKey(staleDraftId)).toMatchObject({
-        modelSelectionByProvider: {},
-        activeProvider: null,
+        modelSelectionByHarness: {},
+        activeHarness: null,
         runtimeMode: "approval-required",
       });
       expect(draftByKey(typedDraftId)).toMatchObject({
         prompt: "keep this prompt",
-        modelSelectionByProvider: { [CODEX_INSTANCE]: staleSelection },
-        activeProvider: CODEX_INSTANCE,
+        modelSelectionByHarness: { [CODEX_INSTANCE]: staleSelection },
+        activeHarness: CODEX_INSTANCE,
       });
       expect(draftByKey(explicitDraftId)).toMatchObject({
-        modelSelectionByProvider: { [CODEX_INSTANCE]: staleSelection },
-        activeProvider: CODEX_INSTANCE,
+        modelSelectionByHarness: { [CODEX_INSTANCE]: staleSelection },
+        activeHarness: CODEX_INSTANCE,
         modelSelectionExplicit: true,
       });
       expect(draftByKey(serverThreadKey)).toMatchObject({
-        modelSelectionByProvider: { [CODEX_INSTANCE]: staleSelection },
-        activeProvider: CODEX_INSTANCE,
+        modelSelectionByHarness: { [CODEX_INSTANCE]: staleSelection },
+        activeHarness: CODEX_INSTANCE,
       });
       expect(useComposerDraftStore.getState().draftThreadsByThreadKey[staleDraftId]).toMatchObject({
         environmentId: TEST_ENVIRONMENT_ID,
@@ -2421,8 +2426,8 @@ describe("composerDraftStore model seed migration", () => {
         logicalProjectKey,
       });
       expect(useComposerDraftStore.getState()).toMatchObject({
-        stickyModelSelectionByProvider: { [CODEX_INSTANCE]: stickySelection },
-        stickyActiveProvider: CODEX_INSTANCE,
+        stickyModelSelectionByHarness: { [CODEX_INSTANCE]: stickySelection },
+        stickyActiveHarness: CODEX_INSTANCE,
       });
     } finally {
       vi.useRealTimers();
@@ -2456,8 +2461,8 @@ describe("composerDraftStore model seed migration", () => {
                   environmentId: TEST_ENVIRONMENT_ID,
                 },
               ],
-              modelSelectionByProvider: { [CODEX_INSTANCE]: staleSelection },
-              activeProvider: CODEX_INSTANCE,
+              modelSelectionByHarness: { [CODEX_INSTANCE]: staleSelection },
+              activeHarness: CODEX_INSTANCE,
             },
             [markerDraftId]: {
               prompt: "",
@@ -2470,8 +2475,8 @@ describe("composerDraftStore model seed migration", () => {
                   sizeBytes: 64,
                 },
               ],
-              modelSelectionByProvider: { [CODEX_INSTANCE]: staleSelection },
-              activeProvider: CODEX_INSTANCE,
+              modelSelectionByHarness: { [CODEX_INSTANCE]: staleSelection },
+              activeHarness: CODEX_INSTANCE,
               runtimeMode: "approval-required",
             },
           },
@@ -2480,8 +2485,8 @@ describe("composerDraftStore model seed migration", () => {
             [markerDraftId]: draftThread(markerThreadId),
           },
           logicalProjectDraftThreadKeyByLogicalProjectKey: {},
-          stickyModelSelectionByProvider: {},
-          stickyActiveProvider: null,
+          stickyModelSelectionByHarness: {},
+          stickyActiveHarness: null,
         },
       } as never);
       await vi.advanceTimersByTimeAsync(300);
@@ -2497,8 +2502,8 @@ describe("composerDraftStore model seed migration", () => {
             uploadEnvironmentId: TEST_ENVIRONMENT_ID,
           },
         ],
-        modelSelectionByProvider: { [CODEX_INSTANCE]: staleSelection },
-        activeProvider: CODEX_INSTANCE,
+        modelSelectionByHarness: { [CODEX_INSTANCE]: staleSelection },
+        activeHarness: CODEX_INSTANCE,
       });
       expect(draftByKey(markerDraftId)).toMatchObject({
         files: [
@@ -2508,8 +2513,8 @@ describe("composerDraftStore model seed migration", () => {
             file: null,
           },
         ],
-        modelSelectionByProvider: { [CODEX_INSTANCE]: staleSelection },
-        activeProvider: CODEX_INSTANCE,
+        modelSelectionByHarness: { [CODEX_INSTANCE]: staleSelection },
+        activeHarness: CODEX_INSTANCE,
         runtimeMode: "approval-required",
       });
       expect(draftByKey(markerDraftId)?.files.every(composerFileNeedsReattach)).toBe(true);
@@ -2522,7 +2527,7 @@ describe("composerDraftStore model seed migration", () => {
     vi.useFakeTimers();
     try {
       const legacySelection = {
-        provider: "codex",
+        harness: "codex",
         model: "gpt-5.4",
         options: { reasoningEffort: "high", fastMode: true },
       };
@@ -2535,13 +2540,13 @@ describe("composerDraftStore model seed migration", () => {
             [serverThreadKey]: {
               prompt: "keep this draft",
               attachments: [],
-              modelSelectionByProvider: { codex: legacySelection },
-              activeProvider: "codex",
+              modelSelectionByHarness: { codex: legacySelection },
+              activeHarness: "codex",
             },
           },
           draftThreadsByThreadKey: {},
-          stickyModelSelectionByProvider: { codex: legacySelection },
-          stickyActiveProvider: "codex",
+          stickyModelSelectionByHarness: { codex: legacySelection },
+          stickyActiveHarness: "codex",
         },
       } as never);
       await vi.advanceTimersByTimeAsync(300);
@@ -2554,9 +2559,9 @@ describe("composerDraftStore model seed migration", () => {
       });
       expect(draftByKey(serverThreadKey)).toMatchObject({
         prompt: "keep this draft",
-        modelSelectionByProvider: { [CODEX_INSTANCE]: upgraded },
+        modelSelectionByHarness: { [CODEX_INSTANCE]: upgraded },
       });
-      expect(useComposerDraftStore.getState().stickyModelSelectionByProvider).toEqual({
+      expect(useComposerDraftStore.getState().stickyModelSelectionByHarness).toEqual({
         [CODEX_INSTANCE]: upgraded,
       });
     } finally {

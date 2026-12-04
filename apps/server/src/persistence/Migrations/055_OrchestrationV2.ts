@@ -6,7 +6,7 @@ import ApplicationEventSource from "./OrchestrationV2/ApplicationEventSource.ts"
 import OrchestrationV2EffectCancellation from "./OrchestrationV2/EffectCancellation.ts";
 import OrchestrationV2Foundation from "./OrchestrationV2/Foundation.ts";
 import LegacyV1ImportState from "./OrchestrationV2/LegacyV1ImportState.ts";
-import OrchestrationV2ProviderSessionBindings from "./OrchestrationV2/ProviderSessionBindings.ts";
+import OrchestrationV2HarnessSessionBindings from "./OrchestrationV2/HarnessSessionBindings.ts";
 import OrchestrationV2RecoveryIndexes from "./OrchestrationV2/RecoveryIndexes.ts";
 import ScheduledTasks from "./OrchestrationV2/ScheduledTasks.ts";
 import OrchestrationV2ShellIndexes from "./OrchestrationV2/ShellIndexes.ts";
@@ -24,7 +24,7 @@ const OrchestrationV2Base = Effect.gen(function* () {
       thread_id TEXT NOT NULL,
       run_id TEXT,
       node_id TEXT,
-      provider TEXT,
+      harness TEXT,
       raw_event_id TEXT,
       event_type TEXT NOT NULL,
       occurred_at TEXT NOT NULL,
@@ -56,10 +56,10 @@ const OrchestrationV2Base = Effect.gen(function* () {
       thread_id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL,
       title TEXT NOT NULL,
-      default_provider TEXT NOT NULL,
+      default_harness TEXT NOT NULL,
       runtime_mode TEXT NOT NULL,
       interaction_mode TEXT NOT NULL,
-      active_provider_thread_id TEXT,
+      active_harness_thread_id TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       archived_at TEXT,
@@ -74,8 +74,8 @@ const OrchestrationV2Base = Effect.gen(function* () {
       run_id TEXT PRIMARY KEY,
       thread_id TEXT NOT NULL,
       ordinal INTEGER NOT NULL,
-      provider TEXT NOT NULL,
-      provider_thread_id TEXT,
+      harness TEXT NOT NULL,
+      harness_thread_id TEXT,
       status TEXT NOT NULL,
       requested_at TEXT NOT NULL,
       completed_at TEXT,
@@ -83,7 +83,7 @@ const OrchestrationV2Base = Effect.gen(function* () {
     )
   `;
   yield* sql`CREATE UNIQUE INDEX orchestration_v2_projection_runs_thread_ordinal_idx ON orchestration_v2_projection_runs(thread_id, ordinal)`;
-  yield* sql`CREATE INDEX orchestration_v2_projection_runs_provider_thread_idx ON orchestration_v2_projection_runs(provider_thread_id)`;
+  yield* sql`CREATE INDEX orchestration_v2_projection_runs_harness_thread_idx ON orchestration_v2_projection_runs(harness_thread_id)`;
   yield* sql`CREATE INDEX orchestration_v2_projection_runs_thread_status_idx ON orchestration_v2_projection_runs(thread_id, status)`;
 
   yield* sql`
@@ -93,9 +93,9 @@ const OrchestrationV2Base = Effect.gen(function* () {
       run_id TEXT NOT NULL,
       attempt_ordinal INTEGER NOT NULL,
       root_node_id TEXT NOT NULL,
-      provider TEXT NOT NULL,
-      provider_thread_id TEXT NOT NULL,
-      provider_turn_id TEXT,
+      harness TEXT NOT NULL,
+      harness_thread_id TEXT NOT NULL,
+      harness_turn_id TEXT,
       status TEXT NOT NULL,
       payload_json TEXT NOT NULL
     )
@@ -112,8 +112,8 @@ const OrchestrationV2Base = Effect.gen(function* () {
       root_node_id TEXT NOT NULL,
       kind TEXT NOT NULL,
       status TEXT NOT NULL,
-      provider_thread_id TEXT,
-      provider_turn_id TEXT,
+      harness_thread_id TEXT,
+      harness_turn_id TEXT,
       runtime_request_id TEXT,
       checkpoint_scope_id TEXT,
       started_at TEXT,
@@ -123,29 +123,29 @@ const OrchestrationV2Base = Effect.gen(function* () {
   `;
   yield* sql`CREATE INDEX orchestration_v2_projection_nodes_thread_run_idx ON orchestration_v2_projection_nodes(thread_id, run_id)`;
   yield* sql`CREATE INDEX orchestration_v2_projection_nodes_parent_idx ON orchestration_v2_projection_nodes(parent_node_id)`;
-  yield* sql`CREATE INDEX orchestration_v2_projection_nodes_provider_turn_idx ON orchestration_v2_projection_nodes(provider_turn_id)`;
+  yield* sql`CREATE INDEX orchestration_v2_projection_nodes_harness_turn_idx ON orchestration_v2_projection_nodes(harness_turn_id)`;
 
   yield* sql`
-    CREATE TABLE orchestration_v2_projection_provider_sessions (
-      provider_session_id TEXT PRIMARY KEY,
+    CREATE TABLE orchestration_v2_projection_harness_sessions (
+      harness_session_id TEXT PRIMARY KEY,
       thread_id TEXT,
-      provider TEXT NOT NULL,
+      harness TEXT NOT NULL,
       status TEXT NOT NULL,
       model TEXT,
       updated_at TEXT NOT NULL,
       payload_json TEXT NOT NULL
     )
   `;
-  yield* sql`CREATE INDEX orchestration_v2_projection_provider_sessions_thread_idx ON orchestration_v2_projection_provider_sessions(thread_id)`;
-  yield* sql`CREATE INDEX orchestration_v2_projection_provider_sessions_provider_status_idx ON orchestration_v2_projection_provider_sessions(provider, status)`;
+  yield* sql`CREATE INDEX orchestration_v2_projection_harness_sessions_thread_idx ON orchestration_v2_projection_harness_sessions(thread_id)`;
+  yield* sql`CREATE INDEX orchestration_v2_projection_harness_sessions_harness_status_idx ON orchestration_v2_projection_harness_sessions(harness, status)`;
 
   yield* sql`
-    CREATE TABLE orchestration_v2_projection_provider_threads (
-      provider_thread_id TEXT PRIMARY KEY,
+    CREATE TABLE orchestration_v2_projection_harness_threads (
+      harness_thread_id TEXT PRIMARY KEY,
       thread_id TEXT,
       owner_node_id TEXT,
-      provider TEXT NOT NULL,
-      provider_session_id TEXT,
+      harness TEXT NOT NULL,
+      harness_session_id TEXT,
       status TEXT NOT NULL,
       first_run_ordinal INTEGER,
       last_run_ordinal INTEGER,
@@ -153,15 +153,15 @@ const OrchestrationV2Base = Effect.gen(function* () {
       payload_json TEXT NOT NULL
     )
   `;
-  yield* sql`CREATE INDEX orchestration_v2_projection_provider_threads_thread_idx ON orchestration_v2_projection_provider_threads(thread_id)`;
-  yield* sql`CREATE INDEX orchestration_v2_projection_provider_threads_session_idx ON orchestration_v2_projection_provider_threads(provider_session_id)`;
-  yield* sql`CREATE INDEX orchestration_v2_projection_provider_threads_owner_idx ON orchestration_v2_projection_provider_threads(owner_node_id)`;
+  yield* sql`CREATE INDEX orchestration_v2_projection_harness_threads_thread_idx ON orchestration_v2_projection_harness_threads(thread_id)`;
+  yield* sql`CREATE INDEX orchestration_v2_projection_harness_threads_session_idx ON orchestration_v2_projection_harness_threads(harness_session_id)`;
+  yield* sql`CREATE INDEX orchestration_v2_projection_harness_threads_owner_idx ON orchestration_v2_projection_harness_threads(owner_node_id)`;
 
   yield* sql`
-    CREATE TABLE orchestration_v2_projection_provider_turns (
-      provider_turn_id TEXT PRIMARY KEY,
+    CREATE TABLE orchestration_v2_projection_harness_turns (
+      harness_turn_id TEXT PRIMARY KEY,
       thread_id TEXT NOT NULL,
-      provider_thread_id TEXT NOT NULL,
+      harness_thread_id TEXT NOT NULL,
       node_id TEXT NOT NULL,
       run_attempt_id TEXT,
       ordinal INTEGER NOT NULL,
@@ -171,15 +171,15 @@ const OrchestrationV2Base = Effect.gen(function* () {
       payload_json TEXT NOT NULL
     )
   `;
-  yield* sql`CREATE INDEX orchestration_v2_projection_provider_turns_thread_idx ON orchestration_v2_projection_provider_turns(thread_id)`;
-  yield* sql`CREATE UNIQUE INDEX orchestration_v2_projection_provider_turns_thread_ordinal_idx ON orchestration_v2_projection_provider_turns(provider_thread_id, ordinal)`;
+  yield* sql`CREATE INDEX orchestration_v2_projection_harness_turns_thread_idx ON orchestration_v2_projection_harness_turns(thread_id)`;
+  yield* sql`CREATE UNIQUE INDEX orchestration_v2_projection_harness_turns_thread_ordinal_idx ON orchestration_v2_projection_harness_turns(harness_thread_id, ordinal)`;
 
   yield* sql`
     CREATE TABLE orchestration_v2_projection_runtime_requests (
       runtime_request_id TEXT PRIMARY KEY,
       thread_id TEXT NOT NULL,
       node_id TEXT NOT NULL,
-      provider_turn_id TEXT,
+      harness_turn_id TEXT,
       kind TEXT NOT NULL,
       status TEXT NOT NULL,
       created_at TEXT NOT NULL,
@@ -188,7 +188,7 @@ const OrchestrationV2Base = Effect.gen(function* () {
     )
   `;
   yield* sql`CREATE INDEX orchestration_v2_projection_runtime_requests_thread_status_idx ON orchestration_v2_projection_runtime_requests(thread_id, status)`;
-  yield* sql`CREATE INDEX orchestration_v2_projection_runtime_requests_provider_turn_idx ON orchestration_v2_projection_runtime_requests(provider_turn_id)`;
+  yield* sql`CREATE INDEX orchestration_v2_projection_runtime_requests_harness_turn_idx ON orchestration_v2_projection_runtime_requests(harness_turn_id)`;
 
   yield* sql`
     CREATE TABLE orchestration_v2_projection_messages (
@@ -227,8 +227,8 @@ const OrchestrationV2Base = Effect.gen(function* () {
       thread_id TEXT NOT NULL,
       run_id TEXT,
       node_id TEXT,
-      provider_thread_id TEXT,
-      provider_turn_id TEXT,
+      harness_thread_id TEXT,
+      harness_turn_id TEXT,
       parent_item_id TEXT,
       ordinal INTEGER NOT NULL,
       type TEXT NOT NULL,
@@ -240,7 +240,7 @@ const OrchestrationV2Base = Effect.gen(function* () {
   yield* sql`CREATE INDEX orchestration_v2_projection_turn_items_thread_ordinal_idx ON orchestration_v2_projection_turn_items(thread_id, ordinal, turn_item_id)`;
   yield* sql`CREATE INDEX orchestration_v2_projection_turn_items_run_ordinal_idx ON orchestration_v2_projection_turn_items(run_id, ordinal)`;
   yield* sql`CREATE INDEX orchestration_v2_projection_turn_items_node_ordinal_idx ON orchestration_v2_projection_turn_items(node_id, ordinal)`;
-  yield* sql`CREATE INDEX orchestration_v2_projection_turn_items_provider_turn_idx ON orchestration_v2_projection_turn_items(provider_turn_id)`;
+  yield* sql`CREATE INDEX orchestration_v2_projection_turn_items_harness_turn_idx ON orchestration_v2_projection_turn_items(harness_turn_id)`;
 
   yield* sql`
     CREATE TABLE orchestration_v2_projection_checkpoint_scopes (
@@ -249,7 +249,7 @@ const OrchestrationV2Base = Effect.gen(function* () {
       run_id TEXT,
       node_id TEXT NOT NULL,
       parent_scope_id TEXT,
-      provider_thread_id TEXT,
+      harness_thread_id TEXT,
       kind TEXT NOT NULL,
       ordinal_within_parent INTEGER NOT NULL,
       advances_app_run_count INTEGER NOT NULL,
@@ -284,7 +284,7 @@ const OrchestrationV2Base = Effect.gen(function* () {
       context_handoff_id TEXT PRIMARY KEY,
       thread_id TEXT NOT NULL,
       target_run_id TEXT NOT NULL,
-      to_provider_thread_id TEXT NOT NULL,
+      to_harness_thread_id TEXT NOT NULL,
       strategy TEXT NOT NULL,
       status TEXT NOT NULL,
       updated_at TEXT NOT NULL,
@@ -302,8 +302,8 @@ const OrchestrationV2Base = Effect.gen(function* () {
       target_run_id TEXT,
       type TEXT NOT NULL,
       status TEXT NOT NULL,
-      source_provider TEXT,
-      target_provider TEXT,
+      source_harness TEXT,
+      target_harness TEXT,
       updated_at TEXT NOT NULL,
       payload_json TEXT NOT NULL
     )
@@ -317,7 +317,7 @@ export default Effect.gen(function* () {
   yield* OrchestrationV2Base;
   yield* OrchestrationV2Subagents;
   yield* OrchestrationV2Foundation;
-  yield* OrchestrationV2ProviderSessionBindings;
+  yield* OrchestrationV2HarnessSessionBindings;
   yield* OrchestrationV2ThreadLaunchWorkflows;
   yield* ApplicationEventSource;
   yield* OrchestrationV2EffectCancellation;

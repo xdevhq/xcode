@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -19,7 +19,7 @@ function field(value: unknown, key: string): unknown {
   return typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
 }
 
-function outboundOfType(transcript: ProviderReplayTranscript, type: string) {
+function outboundOfType(transcript: HarnessReplayTranscript, type: string) {
   return transcript.entries.flatMap((entry) =>
     entry.type === "expect_outbound" && field(entry.frame, "type") === type ? [entry.frame] : [],
   );
@@ -28,7 +28,7 @@ function outboundOfType(transcript: ProviderReplayTranscript, type: string) {
 /** Stop kills Pi; read the stopped turn's session-tree user entry first. */
 export function assertPiThreadRollbackAfterStopOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({ result, transcript, runCount: 4 });
   const projection = projectionFor(result, transcript.scenario);
@@ -41,7 +41,7 @@ export function assertPiThreadRollbackAfterStopOutput(
   assert.equal(runStatus(3), "rolled_back");
   assert.equal(runStatus(4), "completed");
 
-  const stoppedTurn = projection.providerTurns.find((providerTurn) => providerTurn.ordinal === 2);
+  const stoppedTurn = projection.harnessTurns.find((harnessTurn) => harnessTurn.ordinal === 2);
   assert.equal(stoppedTurn?.status, "interrupted");
   assert.equal(stoppedTurn?.nativeTurnRef?.strength, "strong");
 

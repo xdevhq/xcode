@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ProviderInstanceId } from "@xcode/contracts";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import type { HarnessInstanceId } from "@xcode/contracts";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -9,8 +9,8 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 
 import { OpenCode2OrchestratorReplayHarness } from "../Adapters/OpenCode2AdapterV2.testkit.ts";
-import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
-import { findReplayFixture, runReplayFixture } from "./ProviderReplayFixtures.ts";
+import * as HarnessAdapterRegistry from "../HarnessAdapterRegistry.ts";
+import { findReplayFixture, runReplayFixture } from "./HarnessReplayFixtures.ts";
 
 // Evidence driver: replays recorded OpenCode 2 fixtures through
 // OrchestratorV2 and records the adapter's own event stream, because the
@@ -36,12 +36,12 @@ const ROWS: ReadonlyArray<Row> = [
 const tasksOf = (tasks: ReadonlyArray<{ readonly taskId: string }> | undefined) =>
   `[${(tasks ?? []).map((task) => task.taskId).join(",")}]`;
 
-const describeEvent = (event: ProviderAdapter.ProviderAdapterV2Event): string | undefined => {
+const describeEvent = (event: HarnessAdapter.HarnessAdapterV2Event): string | undefined => {
   switch (event.type) {
-    case "provider_thread.updated":
-      return `provider_thread.updated native=${event.providerThread.nativeThreadRef?.nativeId ?? "?"} pendingBackgroundWork=${String(event.pendingBackgroundWork)} pendingBackgroundTasks=${tasksOf(event.providerThread.pendingBackgroundTasks)}`;
-    case "provider_turn.updated":
-      return `provider_turn.updated native=${event.providerTurn.nativeTurnRef?.nativeId ?? "?"} status=${event.providerTurn.status}`;
+    case "harness_thread.updated":
+      return `harness_thread.updated native=${event.harnessThread.nativeThreadRef?.nativeId ?? "?"} pendingBackgroundWork=${String(event.pendingBackgroundWork)} pendingBackgroundTasks=${tasksOf(event.harnessThread.pendingBackgroundTasks)}`;
+    case "harness_turn.updated":
+      return `harness_turn.updated native=${event.harnessTurn.nativeTurnRef?.nativeId ?? "?"} status=${event.harnessTurn.status}`;
     case "subagent.updated":
       return `subagent.updated title=${event.subagent.title ?? "?"} status=${event.subagent.status}`;
     case "turn.terminal":
@@ -52,22 +52,22 @@ const describeEvent = (event: ProviderAdapter.ProviderAdapterV2Event): string | 
 };
 
 const tappedHarness = (
-  record: (event: ProviderAdapter.ProviderAdapterV2Event) => void,
+  record: (event: HarnessAdapter.HarnessAdapterV2Event) => void,
 ): typeof OpenCode2OrchestratorReplayHarness => ({
   ...OpenCode2OrchestratorReplayHarness,
-  makeProviderAdapterRegistryLayer: (
-    ...args: Parameters<typeof OpenCode2OrchestratorReplayHarness.makeProviderAdapterRegistryLayer>
+  makeHarnessAdapterRegistryLayer: (
+    ...args: Parameters<typeof OpenCode2OrchestratorReplayHarness.makeHarnessAdapterRegistryLayer>
   ) =>
     Layer.effect(
-      ProviderAdapterRegistry.ProviderAdapterRegistryV2,
+      HarnessAdapterRegistry.HarnessAdapterRegistryV2,
       Effect.gen(function* () {
-        const registry = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
-        return ProviderAdapterRegistry.ProviderAdapterRegistryV2.of({
+        const registry = yield* HarnessAdapterRegistry.HarnessAdapterRegistryV2;
+        return HarnessAdapterRegistry.HarnessAdapterRegistryV2.of({
           ...registry,
-          get: (instanceId: ProviderInstanceId) =>
+          get: (instanceId: HarnessInstanceId) =>
             registry.get(instanceId).pipe(
               Effect.map((adapter) =>
-                ProviderAdapter.ProviderAdapterV2.of({
+                HarnessAdapter.HarnessAdapterV2.of({
                   ...adapter,
                   openSession: (input) =>
                     adapter.openSession(input).pipe(
@@ -84,17 +84,17 @@ const tappedHarness = (
         });
       }),
     ).pipe(
-      Layer.provide(OpenCode2OrchestratorReplayHarness.makeProviderAdapterRegistryLayer(...args)),
+      Layer.provide(OpenCode2OrchestratorReplayHarness.makeHarnessAdapterRegistryLayer(...args)),
     ),
 });
 
 const runRow = (row: Row) =>
   Effect.gen(function* () {
     const fixture = findReplayFixture(row.fixture);
-    const driver = fixture?.providers.find((provider) => provider.driver === "opencode");
+    const driver = fixture?.harnesses.find((harness) => harness.driver === "opencode");
     assert.isDefined(fixture);
     assert.isDefined(driver);
-    const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+    const events: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
     const lines: Array<string> = [];
     const emit = (line: string) => lines.push(line);
     emit(`== ${row.id} ${row.fixture} (recorded fixture) ==`);
@@ -113,8 +113,8 @@ const runRow = (row: Row) =>
     const lastSnapshot = new Map<string, boolean | undefined>();
     let everPending = false;
     for (const event of events) {
-      if (event.type !== "provider_thread.updated") continue;
-      const nativeId = event.providerThread.nativeThreadRef?.nativeId ?? "?";
+      if (event.type !== "harness_thread.updated") continue;
+      const nativeId = event.harnessThread.nativeThreadRef?.nativeId ?? "?";
       lastSnapshot.set(nativeId, event.pendingBackgroundWork);
       if (event.pendingBackgroundWork === true) everPending = true;
     }
@@ -122,9 +122,9 @@ const runRow = (row: Row) =>
     emit(`  final snapshot per native thread: ${finals}`);
     if (exit._tag === "Success") {
       for (const domain of exit.value.domainEvents) {
-        if (domain.type !== "provider-thread.updated") continue;
+        if (domain.type !== "harness-thread.updated") continue;
         emit(
-          `  domain provider-thread.updated native=${domain.payload.nativeThreadRef?.nativeId ?? "?"} pendingBackgroundTasks=${tasksOf(domain.payload.pendingBackgroundTasks)}`,
+          `  domain harness-thread.updated native=${domain.payload.nativeThreadRef?.nativeId ?? "?"} pendingBackgroundTasks=${tasksOf(domain.payload.pendingBackgroundTasks)}`,
         );
       }
     }

@@ -73,7 +73,7 @@ export class ThreadArchiveBlockedError extends Schema.TaggedError<ThreadArchiveB
   },
 ) {
   override get message(): string {
-    return m(msg("Cannot archive while the provider is active."));
+    return m(msg("Cannot archive while the harness is active."));
   }
 }
 

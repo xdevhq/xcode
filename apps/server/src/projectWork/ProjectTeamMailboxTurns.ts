@@ -291,7 +291,7 @@ export const planMailboxClaim = (
   ];
 };
 
-/** The caller supplies only an exact V2 receipt, never provider-authored prose. */
+/** The caller supplies only an exact V2 receipt, never harness-authored prose. */
 export const planMailboxReflection = (
   state: ProjectWorkReducerState,
   input: ProjectTeamMailboxFence & {

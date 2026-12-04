@@ -4,7 +4,7 @@ import {
   EnvironmentId,
   EventId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -23,7 +23,7 @@ it.layer(ProjectStore.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemor
         const projects = yield* ProjectStore.ProjectStoreV2;
         const sql = yield* SqlClient.SqlClient;
         const projectId = ProjectId.make("project-null-options");
-        const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+        const modelSelection = { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" };
         yield* projects.apply({
           sequence: 1,
           eventId: EventId.make("event-null-options"),

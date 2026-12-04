@@ -9,7 +9,7 @@ import * as Stream from "effect/Stream";
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
 import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
 import { EventSinkV2 } from "../orchestration-v2/EventSink.ts";
-import { ControlledProviderTranscript, controlledResponse } from "./upgradeControlledProviders.ts";
+import { ControlledHarnessTranscript, controlledResponse } from "./upgradeControlledHarnesses.ts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -20,7 +20,7 @@ import * as AuthSessions from "../persistence/AuthSessions.ts";
 import * as Environment from "../environment/ServerEnvironment.ts";
 import * as AssistantRepository from "../assistants/AssistantRepository.ts";
 import { configuration } from "../assistants/AssistantTestHelpers.ts";
-import { controlledProviderId, controlledProviderModel } from "./upgradeControlledProviders.ts";
+import { controlledHarnessId, controlledHarnessModel } from "./upgradeControlledHarnesses.ts";
 import { EnvironmentId, CommandId } from "@xcode/contracts";
 import { runMigrations } from "../persistence/Migrations.ts";
 import { prepareUpgradeSnapshot } from "./prepareUpgradeSnapshot.ts";
@@ -138,7 +138,7 @@ it.live("runs and recovers real assistant routines without mutating copied sched
           commandId: CommandId.make("routine-assistant-create"),
           configuration: {
             ...configuration,
-            modelSelection: { instanceId: controlledProviderId, model: controlledProviderModel },
+            modelSelection: { instanceId: controlledHarnessId, model: controlledHarnessModel },
             memory: { ...configuration.memory, automaticCapture: false },
           },
         },
@@ -153,7 +153,7 @@ it.live("runs and recovers real assistant routines without mutating copied sched
       const gateway = yield* AssistantRoutineGateway;
       const routines = yield* AssistantRoutines;
       const owned = yield* RoutineRepository.AssistantRoutineRepository;
-      const transcript = yield* ControlledProviderTranscript;
+      const transcript = yield* ControlledHarnessTranscript;
       assert.equal((yield* transcript.turns).length, 0);
       const made = yield* gateway.write(
         {

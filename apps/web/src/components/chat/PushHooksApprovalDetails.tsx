@@ -1,9 +1,9 @@
 import { pushHooksApprovalRows } from "@xcode/client-runtime/state/thread-requests";
-import type { ProviderApprovalPushHooks } from "@xcode/contracts";
+import type { HarnessApprovalPushHooks } from "@xcode/contracts";
 import { useMessages } from "gt-react";
 
 /** The branch and hooks a push hooks approval names, under its question. */
-export function PushHooksApprovalDetails({ pushHooks }: { pushHooks: ProviderApprovalPushHooks }) {
+export function PushHooksApprovalDetails({ pushHooks }: { pushHooks: HarnessApprovalPushHooks }) {
   const m = useMessages();
   return (
     <dl

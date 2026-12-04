@@ -255,10 +255,10 @@ contextBridge.exposeInMainWorld("desktopBridge", {
       ...(position === undefined ? {} : { position }),
       ...(source === undefined ? {} : { source }),
     }),
-  receiveProviderAuthCallback: (url: string) =>
-    ipcRenderer.invoke(IpcChannels.RECEIVE_PROVIDER_AUTH_CALLBACK_CHANNEL, url),
-  cancelProviderAuthCallback: (url: string) =>
-    ipcRenderer.invoke(IpcChannels.CANCEL_PROVIDER_AUTH_CALLBACK_CHANNEL, url),
+  receiveHarnessAuthCallback: (url: string) =>
+    ipcRenderer.invoke(IpcChannels.RECEIVE_HARNESS_AUTH_CALLBACK_CHANNEL, url),
+  cancelHarnessAuthCallback: (url: string) =>
+    ipcRenderer.invoke(IpcChannels.CANCEL_HARNESS_AUTH_CALLBACK_CHANNEL, url),
   startFileDrag: (input) => ipcRenderer.invoke(IpcChannels.START_FILE_DRAG_CHANNEL, input),
   openExternal: (url: string) => ipcRenderer.invoke(IpcChannels.OPEN_EXTERNAL_CHANNEL, url),
   getVerifiedRouteBinding: (httpsOrigin) =>

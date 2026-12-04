@@ -4,11 +4,11 @@ import {
   MessageId,
   NodeId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunAttemptId,
   RunId,
   RuntimeRequestId,
@@ -29,23 +29,23 @@ import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import * as ProviderSessionManager from "./ProviderSessionManager.ts";
-import * as ProviderTurnControlService from "./ProviderTurnControlService.ts";
+import * as HarnessSessionManager from "./HarnessSessionManager.ts";
+import * as HarnessTurnControlService from "./HarnessTurnControlService.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import * as RunAdmission from "./RunAdmission.ts";
 
 const threadId = ThreadId.make("thread:control-reads");
-const providerThreadId = ProviderThreadId.make("provider-thread:control-reads");
-const providerTurnId = ProviderTurnId.make("provider-turn:control-reads");
-const providerSessionId = ProviderSessionId.make("session:control-reads");
+const harnessThreadId = HarnessThreadId.make("harness-thread:control-reads");
+const harnessTurnId = HarnessTurnId.make("harness-turn:control-reads");
+const harnessSessionId = HarnessSessionId.make("session:control-reads");
 const attemptId = RunAttemptId.make("attempt:control-reads");
 const runId = RunId.make("run:control-reads");
 const messageId = MessageId.make("message:control-reads");
 const requestId = RuntimeRequestId.make("request:control-reads");
 const nodeId = NodeId.make("node:control-reads");
-const providerInstanceId = ProviderInstanceId.make("codex");
-const driver = ProviderDriverKind.make("codex");
-const modelSelection = { instanceId: providerInstanceId, model: "gpt-6" };
+const harnessInstanceId = HarnessInstanceId.make("codex");
+const driver = HarnessDriverKind.make("codex");
+const modelSelection = { instanceId: harnessInstanceId, model: "gpt-6" };
 
 function fixtureEvents(now: DateTime.Utc): ReadonlyArray<OrchestrationV2DomainEvent> {
   const common = { threadId, occurredAt: now };
@@ -58,7 +58,7 @@ function fixtureEvents(now: DateTime.Utc): ReadonlyArray<OrchestrationV2DomainEv
         id: threadId,
         projectId: ProjectId.make("project:control-reads"),
         title: "Control reads",
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
         createdBy: "user",
         creationSource: "web",
@@ -66,7 +66,7 @@ function fixtureEvents(now: DateTime.Utc): ReadonlyArray<OrchestrationV2DomainEv
         interactionMode: "default",
         branch: null,
         worktreePath: "/workspace",
-        activeProviderThreadId: providerThreadId,
+        activeHarnessThreadId: harnessThreadId,
         lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
         forkedFrom: null,
         createdAt: now,
@@ -80,13 +80,13 @@ function fixtureEvents(now: DateTime.Utc): ReadonlyArray<OrchestrationV2DomainEv
     },
     {
       ...common,
-      id: EventId.make("control:provider-thread"),
-      type: "provider-thread.updated",
+      id: EventId.make("control:harness-thread"),
+      type: "harness-thread.updated",
       payload: {
-        id: providerThreadId,
+        id: harnessThreadId,
         driver,
-        providerInstanceId,
-        providerSessionId,
+        harnessInstanceId,
+        harnessSessionId,
         appThreadId: threadId,
         ownerNodeId: null,
         nativeThreadRef: { driver, nativeId: "native-control-thread", strength: "strong" },
@@ -108,9 +108,9 @@ function fixtureEvents(now: DateTime.Utc): ReadonlyArray<OrchestrationV2DomainEv
         id: runId,
         threadId,
         ordinal: 1,
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
-        providerThreadId,
+        harnessThreadId,
         userMessageId: messageId,
         rootNodeId: nodeId,
         activeAttemptId: attemptId,
@@ -131,9 +131,9 @@ function fixtureEvents(now: DateTime.Utc): ReadonlyArray<OrchestrationV2DomainEv
         runId,
         attemptOrdinal: 1,
         rootNodeId: nodeId,
-        providerInstanceId,
-        providerThreadId,
-        providerTurnId,
+        harnessInstanceId,
+        harnessThreadId,
+        harnessTurnId,
         reason: "initial",
         status: "running",
         startedAt: now,
@@ -143,10 +143,10 @@ function fixtureEvents(now: DateTime.Utc): ReadonlyArray<OrchestrationV2DomainEv
     {
       ...common,
       id: EventId.make("control:turn"),
-      type: "provider-turn.updated",
+      type: "harness-turn.updated",
       payload: {
-        id: providerTurnId,
-        providerThreadId,
+        id: harnessTurnId,
+        harnessThreadId,
         nodeId,
         runAttemptId: attemptId,
         nativeTurnRef: { driver, nativeId: "native-control-turn", strength: "strong" },
@@ -182,11 +182,11 @@ function fixtureEvents(now: DateTime.Utc): ReadonlyArray<OrchestrationV2DomainEv
       payload: {
         id: requestId,
         nodeId,
-        providerTurnId,
+        harnessTurnId,
         nativeRequestRef: null,
         kind: "command",
         status: "resolved",
-        responseCapability: { type: "live", providerSessionId },
+        responseCapability: { type: "live", harnessSessionId },
         createdAt: now,
         resolvedAt: now,
       },
@@ -212,18 +212,18 @@ it.effect.each(storageCases)(
       const now = yield* DateTime.now;
       const events = fixtureEvents(now).map((event) =>
         event.type === "run-attempt.created"
-          ? { ...event, payload: { ...event.payload, providerTurnId: null } }
+          ? { ...event, payload: { ...event.payload, harnessTurnId: null } }
           : event,
       );
       yield* Effect.forEach(events, (event) => store.apply(event), { discard: true });
       const running = yield* store.getRunningTurnContext(threadId);
-      assert.equal(running.providerTurn?.id, providerTurnId);
-      const turnEvent = events.find((event) => event.type === "provider-turn.updated")!;
+      assert.equal(running.harnessTurn?.id, harnessTurnId);
+      const turnEvent = events.find((event) => event.type === "harness-turn.updated")!;
       yield* store.apply({
         ...turnEvent,
         payload: { ...turnEvent.payload, status: "completed", completedAt: now },
       });
-      assert.isUndefined((yield* store.getRunningTurnContext(threadId)).providerTurn);
+      assert.isUndefined((yield* store.getRunningTurnContext(threadId)).harnessTurn);
     }).pipe(Effect.provide(storeLayer)),
 );
 it.effect.each(storageCases)(
@@ -251,20 +251,20 @@ it.effect.each(storageCases)(
       }
       const running = yield* store.getRunningTurnContext(threadId);
       assert.equal(running.run?.id, runId);
-      assert.equal(running.providerThread?.id, providerThreadId);
-      assert.equal(running.providerTurn?.id, providerTurnId);
-      const providerContext = yield* store.getThreadProviderContext(threadId, providerInstanceId);
-      assert.equal(providerContext.thread.id, threadId);
+      assert.equal(running.harnessThread?.id, harnessThreadId);
+      assert.equal(running.harnessTurn?.id, harnessTurnId);
+      const harnessContext = yield* store.getThreadHarnessContext(threadId, harnessInstanceId);
+      assert.equal(harnessContext.thread.id, threadId);
       assert.deepEqual(
-        providerContext.providerThreads.map((thread) => thread.id),
-        [providerThreadId],
+        harnessContext.harnessThreads.map((thread) => thread.id),
+        [harnessThreadId],
       );
       const responseContext = yield* store.getRuntimeResponseContext(threadId, requestId);
       assert.equal(responseContext.request?.id, requestId);
-      const target = { providerThreadId, providerTurnId, attemptId, messageId };
-      const context = yield* store.getProviderControlContext(threadId, target);
-      assert.equal(context.providerThread?.id, providerThreadId);
-      assert.equal(context.providerTurn?.id, providerTurnId);
+      const target = { harnessThreadId, harnessTurnId, attemptId, messageId };
+      const context = yield* store.getHarnessControlContext(threadId, target);
+      assert.equal(context.harnessThread?.id, harnessThreadId);
+      assert.equal(context.harnessTurn?.id, harnessTurnId);
       assert.equal(context.attempt?.id, attemptId);
       assert.equal(context.message?.text, "Use the smaller fix.");
       assert.equal(context.run?.id, runId);
@@ -272,19 +272,19 @@ it.effect.each(storageCases)(
       assert.isUndefined(
         yield* store.getRuntimeRequest(threadId, RuntimeRequestId.make("request:missing")),
       );
-      const absent = yield* store.getProviderControlContext(threadId, {
-        providerThreadId: ProviderThreadId.make("provider-thread:missing"),
-        providerTurnId: ProviderTurnId.make("provider-turn:missing"),
+      const absent = yield* store.getHarnessControlContext(threadId, {
+        harnessThreadId: HarnessThreadId.make("harness-thread:missing"),
+        harnessTurnId: HarnessTurnId.make("harness-turn:missing"),
       });
-      assert.isUndefined(absent.providerThread);
-      assert.isUndefined(absent.providerTurn);
+      assert.isUndefined(absent.harnessThread);
+      assert.isUndefined(absent.harnessTurn);
       const missingThread = yield* store
         .getRuntimeRequest(ThreadId.make("thread:missing"), requestId)
         .pipe(Effect.flip);
       assert.instanceOf(missingThread, ProjectionStore.ProjectionStoreThreadNotFoundError);
 
       const calls: string[] = [];
-      const layerSessions = Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+      const layerSessions = Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({
         get: () =>
           Effect.succeedSome({
             interruptTurn: () =>
@@ -318,13 +318,13 @@ it.effect.each(storageCases)(
           ),
       });
       yield* Effect.gen(function* () {
-        const control = yield* ProviderTurnControlService.ProviderTurnControlServiceV2;
+        const control = yield* HarnessTurnControlService.HarnessTurnControlServiceV2;
         const reply = yield* RuntimeRequestService.RuntimeRequestServiceV2;
         const interrupt = control.interrupt({
           threadId,
-          providerThreadId,
-          providerTurnId,
-          providerSessionId,
+          harnessThreadId,
+          harnessTurnId,
+          harnessSessionId,
         });
         // The provider never reports the turn settled, so Stop returns at the bound.
         const unconfirmed = yield* Effect.forkChild(interrupt);
@@ -333,21 +333,21 @@ it.effect.each(storageCases)(
         yield* Fiber.join(unconfirmed);
         yield* control.steer({
           threadId,
-          providerThreadId,
-          providerTurnId,
-          providerSessionId,
+          harnessThreadId,
+          harnessTurnId,
+          harnessSessionId,
           messageId,
         });
-        yield* reply.respond({ threadId, providerSessionId, requestId, decision: "accept" });
+        yield* reply.respond({ threadId, harnessSessionId, requestId, decision: "accept" });
         assert.deepEqual(calls, ["interrupt", "Use the smaller fix.", "reply"]);
-        const wrongSession = ProviderSessionId.make("session:wrong");
+        const wrongSession = HarnessSessionId.make("session:wrong");
         assert.equal(
           (yield* Effect.exit(
             control.interrupt({
               threadId,
-              providerThreadId,
-              providerTurnId,
-              providerSessionId: wrongSession,
+              harnessThreadId,
+              harnessTurnId,
+              harnessSessionId: wrongSession,
             }),
           ))._tag,
           "Failure",
@@ -356,7 +356,7 @@ it.effect.each(storageCases)(
           (yield* Effect.exit(
             reply.respond({
               threadId,
-              providerSessionId: wrongSession,
+              harnessSessionId: wrongSession,
               requestId,
               decision: "accept",
             }),
@@ -372,10 +372,10 @@ it.effect.each(storageCases)(
             .pipe(Effect.andThen(Queue.offer(committed, { sequence, commandId: null, event })));
         yield* ingest(1, {
           id: EventId.make("control:turn-completed"),
-          type: "provider-turn.updated",
+          type: "harness-turn.updated",
           threadId,
           occurredAt: now,
-          payload: { ...context.providerTurn!, status: "completed", completedAt: now },
+          payload: { ...context.harnessTurn!, status: "completed", completedAt: now },
         });
         // A settled provider turn is not enough; Stop waits for its attempt to finalize.
         yield* Queue.take(pulls);
@@ -398,7 +398,7 @@ it.effect.each(storageCases)(
         ]);
       }).pipe(
         Effect.provide(
-          Layer.merge(ProviderTurnControlService.layer, RuntimeRequestService.layer).pipe(
+          Layer.merge(HarnessTurnControlService.layer, RuntimeRequestService.layer).pipe(
             Layer.provide(RunAdmission.layerOrdinary),
             Layer.provide(
               Layer.mergeAll(layerSessions, layerEvents, McpAppModelContext.layerEmpty),

@@ -7,7 +7,7 @@ import {
   type OrchestrationV2LinkOrigin,
   type ProjectId,
   type ProjectTrackedFolder,
-  type ProviderInteractionMode,
+  type HarnessInteractionMode,
   type RuntimeMode,
   TASK_FOLDER_DEFAULT_REPOSITORIES_MAX,
   type TaskFolder,
@@ -288,7 +288,7 @@ export const projectCommandsForAgent = (
   origin: OrchestrationV2LinkOrigin | undefined,
   modes: {
     readonly runtimeMode: RuntimeMode;
-    readonly interactionMode: ProviderInteractionMode;
+    readonly interactionMode: HarnessInteractionMode;
   },
   maxRuntimeMode: RuntimeMode | undefined,
 ): ProjectCommands => {

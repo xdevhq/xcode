@@ -190,13 +190,13 @@ const startSeededApp = Effect.fn("clientMetrics.startSeededApp")(function* (
   yield* fs.symlink(path.join(root, "tools"), path.join(baseDir, "tools"));
   const settingsFile = path.join(baseDir, "userdata/settings.json");
   const settings = yield* fs.readFileString(settingsFile).pipe(Effect.flatMap(decodeSettings));
-  const providerInstances = yield* decodeObject(settings.providerInstances);
+  const harnessInstances = yield* decodeObject(settings.harnessInstances);
   yield* fs.writeFileString(
     settingsFile,
     encodeJson({
       ...settings,
-      providerInstances: {
-        ...providerInstances,
+      harnessInstances: {
+        ...harnessInstances,
         devReplay: {
           displayName: "Replay (dev)",
           driver: "acpRegistry",
@@ -344,7 +344,7 @@ const startSeededApp = Effect.fn("clientMetrics.startSeededApp")(function* (
         "Start",
         "--title",
         title,
-        "--provider",
+        "--harness",
         "devReplay",
         "--model",
         model,
@@ -386,7 +386,7 @@ const startSeededApp = Effect.fn("clientMetrics.startSeededApp")(function* (
     "Start",
     "--title",
     "Bench working",
-    "--provider",
+    "--harness",
     "devReplay",
     "--model",
     "bench-stream",

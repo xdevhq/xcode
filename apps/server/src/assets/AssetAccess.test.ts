@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - tests inject swaps at the native open boundary.
-import { ownedOmpSessionDirectory } from "@xcode/provider-omp/server";
+import { ownedOmpSessionDirectory } from "@xcode/harness-omp/server";
 import { liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import { makeOmpEvalEnvelope } from "@xcode/shared/ompEval";
 import * as EffectNodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -32,10 +32,10 @@ import {
   SOURCE_CONTROL_MEDIA_ASSET,
   ThreadId,
   TurnItemId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-  ProviderSessionId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
+  HarnessSessionId,
   type OrchestrationV2ThreadProjection,
 } from "@xcode/contracts";
 import { PROJECT_FAVICON_FALLBACK_MARKER } from "@xcode/shared/projectFavicon";
@@ -113,8 +113,8 @@ const screenshotItem = {
   threadId: ThreadId.make("thread-1"),
   runId: null,
   nodeId: null,
-  providerThreadId: null,
-  providerTurnId: null,
+  harnessThreadId: null,
+  harnessTurnId: null,
   nativeItemRef: null,
   parentItemId: null,
   ordinal: 1,
@@ -295,7 +295,7 @@ const decodeAssetResource = Schema.decodeUnknownOption(AssetCreateUrlInput);
 describe("AssetAccess", () => {
   it("validates provider artifact IDs without URI paths or selectors", () => {
     const resource = {
-      _tag: "provider-output-artifact",
+      _tag: "harness-output-artifact",
       threadId: "thread-1",
       turnItemId: "tool-1",
     };
@@ -393,11 +393,11 @@ describe("AssetAccess", () => {
       const config = yield* ServerConfig.ServerConfig;
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const instanceId = ProviderInstanceId.make("omp-test"),
-        driver = ProviderDriverKind.make("omp"),
+      const instanceId = HarnessInstanceId.make("omp-test"),
+        driver = HarnessDriverKind.make("omp"),
         threadId = screenshotItem.threadId;
-      const providerThreadId = ProviderThreadId.make("omp-provider-thread"),
-        providerSessionId = ProviderSessionId.make("omp-session");
+      const harnessThreadId = HarnessThreadId.make("omp-harness-thread"),
+        harnessSessionId = HarnessSessionId.make("omp-session");
       const root = ownedOmpSessionDirectory(config.stateDir, instanceId);
       const journal = path.join(root, "owned.jsonl"),
         directory = path.join(root, "owned"),
@@ -414,33 +414,33 @@ describe("AssetAccess", () => {
           settledAt: null,
           archivedAt: null,
           deletedAt: null,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           modelSelection: { instanceId, model: "default" },
         },
         runs: [],
         attempts: [],
         nodes: [],
         subagents: [],
-        providerSessions: [
+        harnessSessions: [
           {
-            id: providerSessionId,
+            id: harnessSessionId,
             driver,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             status: "stopped",
             cwd: config.cwd,
             model: null,
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: CodexHarnessCapabilitiesV2,
             createdAt: now,
             updatedAt: now,
             lastError: null,
           },
         ],
-        providerThreads: [
+        harnessThreads: [
           {
-            id: providerThreadId,
+            id: harnessThreadId,
             driver,
-            providerInstanceId: instanceId,
-            providerSessionId,
+            harnessInstanceId: instanceId,
+            harnessSessionId,
             appThreadId: threadId,
             ownerNodeId: null,
             nativeThreadRef: { driver, nativeId: journal, strength: "strong" },
@@ -458,7 +458,7 @@ describe("AssetAccess", () => {
             updatedAt: now,
           },
         ],
-        providerTurns: [],
+        harnessTurns: [],
         runtimeRequests: [],
         messages: [],
         plans: [],
@@ -473,16 +473,16 @@ describe("AssetAccess", () => {
       let item = {
         ...screenshotItem,
         id: TurnItemId.make("omp-artifact"),
-        providerThreadId,
+        harnessThreadId,
         nativeItemRef: { driver, nativeId: "native-tool", strength: "strong" as const },
         toolName: "eval",
         output: { content: [], details: { meta: { truncation: { artifactId: "0" } } } },
       };
-      const owner = projection.providerThreads[0]!;
+      const owner = projection.harnessThreads[0]!;
       const outsider = path.join(config.baseDir, "outside.log");
       yield* fs.writeFileString(outsider, "Private outside data");
       if (scenario === "detached")
-        projection = { ...projection, providerThreads: [{ ...owner, providerSessionId: null }] };
+        projection = { ...projection, harnessThreads: [{ ...owner, harnessSessionId: null }] };
       if (scenario === "unreferenced")
         item = {
           ...item,
@@ -493,20 +493,20 @@ describe("AssetAccess", () => {
       if (scenario === "foreign-session")
         projection = {
           ...projection,
-          providerThreads: [{ ...owner, appThreadId: ThreadId.make("another-thread") }],
+          harnessThreads: [{ ...owner, appThreadId: ThreadId.make("another-thread") }],
         };
       if (scenario === "wrong-instance")
         projection = {
           ...projection,
-          providerThreads: [
-            { ...owner, providerInstanceId: ProviderInstanceId.make("other-instance") },
+          harnessThreads: [
+            { ...owner, harnessInstanceId: HarnessInstanceId.make("other-instance") },
           ],
         };
       if (scenario === "wrong-session")
         projection = {
           ...projection,
-          providerThreads: [
-            { ...owner, providerSessionId: ProviderSessionId.make("foreign-session") },
+          harnessThreads: [
+            { ...owner, harnessSessionId: HarnessSessionId.make("foreign-session") },
           ],
         };
       if (scenario === "foreign-journal") {
@@ -514,7 +514,7 @@ describe("AssetAccess", () => {
         yield* fs.writeFileString(foreign, '{"type":"session","id":"foreign"}');
         projection = {
           ...projection,
-          providerThreads: [
+          harnessThreads: [
             { ...owner, nativeThreadRef: { driver, nativeId: foreign, strength: "strong" } },
           ],
         };
@@ -522,7 +522,7 @@ describe("AssetAccess", () => {
       if (scenario === "wrong-driver")
         item = {
           ...item,
-          nativeItemRef: { ...item.nativeItemRef, driver: ProviderDriverKind.make("codex") },
+          nativeItemRef: { ...item.nativeItemRef, driver: HarnessDriverKind.make("codex") },
         };
       if (scenario === "missing") yield* fs.remove(file);
       if (scenario === "ambiguous")
@@ -545,7 +545,7 @@ describe("AssetAccess", () => {
         getThreadRecords: () => Effect.succeed(projection),
       });
       const resource = {
-        _tag: "provider-output-artifact" as const,
+        _tag: "harness-output-artifact" as const,
         threadId,
         turnItemId: item.id,
         artifactId: "0",

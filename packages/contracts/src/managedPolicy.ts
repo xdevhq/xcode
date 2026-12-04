@@ -2,8 +2,8 @@ import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { ProviderDriverKind, ProviderInstanceEnvironmentVariableName } from "./providerInstance.ts";
-import { isRuntimeModeAbove, RuntimeMode } from "./providerPolicy.ts";
+import { HarnessDriverKind, HarnessInstanceEnvironmentVariableName } from "./harnessInstance.ts";
+import { isRuntimeModeAbove, RuntimeMode } from "./harnessPolicy.ts";
 
 /**
  * One server setting an administrator manages, keyed in the policy by its dot path in the
@@ -21,24 +21,24 @@ export type ManagedPolicySetting = typeof ManagedPolicySetting.Type;
  * when settings are read. `binaryPath` and `launchArgs` land in the driver's `config`, so a driver
  * without that config field rejects the policy. `locked: false` fills only what the user left empty.
  */
-export const ManagedProviderInstance = Schema.Struct({
+export const ManagedHarnessInstance = Schema.Struct({
   locked: Schema.Boolean,
   environment: Schema.optionalKey(
     Schema.Array(
-      Schema.Struct({ name: ProviderInstanceEnvironmentVariableName, value: Schema.String }),
+      Schema.Struct({ name: HarnessInstanceEnvironmentVariableName, value: Schema.String }),
     ),
   ),
   binaryPath: Schema.optionalKey(TrimmedNonEmptyString),
   launchArgs: Schema.optionalKey(TrimmedNonEmptyString),
 });
-export type ManagedProviderInstance = typeof ManagedProviderInstance.Type;
+export type ManagedHarnessInstance = typeof ManagedHarnessInstance.Type;
 
-export const ManagedProviderLimits = Schema.Struct({
+export const ManagedHarnessLimits = Schema.Struct({
   /** Only these drivers run; instances of any other driver show as unavailable. */
-  allowedDrivers: Schema.optionalKey(Schema.NonEmptyArray(ProviderDriverKind)),
-  instances: Schema.optionalKey(Schema.Record(ProviderDriverKind, ManagedProviderInstance)),
+  allowedDrivers: Schema.optionalKey(Schema.NonEmptyArray(HarnessDriverKind)),
+  instances: Schema.optionalKey(Schema.Record(HarnessDriverKind, ManagedHarnessInstance)),
 });
-export type ManagedProviderLimits = typeof ManagedProviderLimits.Type;
+export type ManagedHarnessLimits = typeof ManagedHarnessLimits.Type;
 
 /**
  * How X Code updates itself. `auto` is the default: it checks, and installs only when a user
@@ -81,7 +81,7 @@ export const ManagedPolicyLimits = Schema.Struct({
   previewTunnel: Schema.optionalKey(Schema.Boolean),
   /** `false` turns a project's `worktreeLayout` commands off: none runs, approved or not. */
   worktreeLayoutCommands: Schema.optionalKey(Schema.Boolean),
-  providers: Schema.optionalKey(ManagedProviderLimits),
+  harnesses: Schema.optionalKey(ManagedHarnessLimits),
   updates: Schema.optionalKey(ManagedUpdatesPolicy),
 });
 export type ManagedPolicyLimits = typeof ManagedPolicyLimits.Type;
@@ -95,10 +95,10 @@ export const ManagedPolicySummaryLimits = Schema.Struct({
   browserCookieImport: Schema.optionalKey(Schema.Boolean),
   previewTunnel: Schema.optionalKey(Schema.Boolean),
   worktreeLayoutCommands: Schema.optionalKey(Schema.Boolean),
-  providers: Schema.optionalKey(
+  harnesses: Schema.optionalKey(
     Schema.Struct({
       /** Absent means every driver is allowed. */
-      allowedDrivers: Schema.optionalKey(Schema.NonEmptyArray(ProviderDriverKind)),
+      allowedDrivers: Schema.optionalKey(Schema.NonEmptyArray(HarnessDriverKind)),
       /**
        * Per driver, the instance fields users cannot change, as dot paths into the instance
        * envelope: `config.binaryPath`, `config.launchArgs`, `environment.<NAME>`. A bare
@@ -106,7 +106,7 @@ export const ManagedPolicySummaryLimits = Schema.Struct({
        * launch configuration belongs to the administrator.
        */
       lockedInstanceFields: Schema.optionalKey(
-        Schema.Record(ProviderDriverKind, Schema.Array(Schema.String)),
+        Schema.Record(HarnessDriverKind, Schema.Array(Schema.String)),
       ),
     }),
   ),
@@ -236,9 +236,9 @@ export function allowsPreviewTunnel(config: {
 /** Whether the policy lets `driver` run; clients name it with their own provider label. */
 export function isManagedDriverAllowed(
   summary: ManagedPolicySummary | undefined,
-  driver: ProviderDriverKind,
+  driver: HarnessDriverKind,
 ): boolean {
-  const allowed = summary?.limits?.providers?.allowedDrivers;
+  const allowed = summary?.limits?.harnesses?.allowedDrivers;
   return allowed === undefined || allowed.includes(driver);
 }
 

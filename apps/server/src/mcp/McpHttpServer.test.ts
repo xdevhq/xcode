@@ -15,10 +15,10 @@ import {
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
   PreviewTabId,
-  ProviderDriverKind,
+  HarnessDriverKind,
   ProjectId,
-  ProviderInstanceId,
-  ProviderInteractionMode,
+  HarnessInstanceId,
+  HarnessInteractionMode,
   RuntimeMode,
   ThreadId,
 } from "@xcode/contracts";
@@ -41,8 +41,8 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as AssetSigner from "../assets/AssetSigner.ts";
-import * as DocumentText from "../provider/DocumentText.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as DocumentText from "../harness/DocumentText.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as McpOAuth from "../auth/McpOAuth.ts";
@@ -65,7 +65,7 @@ import * as McpToolAccess from "./McpToolAccess.ts";
 import * as McpToolAccessTestkit from "./McpToolAccess.testkit.ts";
 import * as McpClientInput from "./McpClientInput.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
@@ -95,11 +95,11 @@ const alternateTabId = PreviewTabId.make("tab-mcp-alternate");
 const decodeJsonText = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 const invocation = {
   environmentId,
-  requestNamespace: "provider-session-mcp-test",
+  requestNamespace: "harness-session-mcp-test",
   thread: {
     threadId,
-    providerSessionId: "provider-session-mcp-test",
-    providerInstanceId: ProviderInstanceId.make("codex"),
+    harnessSessionId: "harness-session-mcp-test",
+    harnessInstanceId: HarnessInstanceId.make("codex"),
   },
   client: undefined,
   capabilities: new Set(["preview"] as const),
@@ -375,7 +375,7 @@ const layerRecordingTools = (calls: Array<unknown>) => {
         Layer.mock(GitVcsDriver.GitVcsDriver)({}),
         Layer.mock(ServerSettings.ServerSettingsService)({}),
         Layer.mock(DocumentText.DocumentText)({}),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({}),
         ServerConfig.layerTest(process.cwd(), { prefix: "xcode-mcp-http-server-test-" }),
         NodeCrypto.layer,
       ),
@@ -596,7 +596,7 @@ it.effect("saves the uncapped screenshot while the agent sees the capped one", (
 it.effect("keeps screenshot results only for provider instances that recover them", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const sessions = yield* McpProviderSessions.McpProviderSessions;
+      const sessions = yield* McpHarnessSessions.McpHarnessSessions;
       const png =
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
       yield* serveSnapshots("mcp-capture-client", {
@@ -608,7 +608,7 @@ it.effect("keeps screenshot results only for provider instances that recover the
       yield* callSnapshot(args);
       expect(yield* sessions.takeToolResult(threadId, "preview_snapshot", args)).toBeUndefined();
 
-      yield* sessions.recoversToolResultImages(invocation.thread.providerInstanceId);
+      yield* sessions.recoversToolResultImages(invocation.thread.harnessInstanceId);
       yield* callSnapshot(args);
       expect(yield* sessions.takeToolResult(threadId, "preview_snapshot", args)).toMatchObject({
         content: [{ type: "image", mimeType: "image/png", data: png }],
@@ -618,7 +618,7 @@ it.effect("keeps screenshot results only for provider instances that recover the
         },
       });
     }),
-  ).pipe(Effect.provide(layerTest.pipe(Layer.provideMerge(McpProviderSessions.layer)))),
+  ).pipe(Effect.provide(layerTest.pipe(Layer.provideMerge(McpHarnessSessions.layer)))),
 );
 
 it.effect("names the screenshot destination when saving it fails", () =>
@@ -735,7 +735,7 @@ it.effect("decodes a JSON-stringified delegate target as the same object", () =>
   return Effect.gen(function* () {
     const task = "Inspect";
     const target = {
-      providerInstanceId: "codex",
+      harnessInstanceId: "codex",
       model: "gpt-6.2-sol",
       options: { reasoningEffort: "medium" },
     };
@@ -1088,14 +1088,14 @@ it.effect("bounds page text made of wide characters before dropping locators", (
 it.effect("terminates HTTP MCP sessions with DELETE", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const token = "providerTokenWithoutDots";
+      const token = "harnessTokenWithoutDots";
       const scope: McpInvocationContext.McpInvocationScope = {
         environmentId,
-        requestNamespace: "provider-session",
+        requestNamespace: "harness-session",
         thread: {
-          threadId: ThreadId.make("thread-provider"),
-          providerSessionId: "provider-session",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          threadId: ThreadId.make("thread-harness"),
+          harnessSessionId: "harness-session",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -1166,14 +1166,14 @@ it.effect(
   () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const token = "providerTokenWithoutDots";
+        const token = "harnessTokenWithoutDots";
         const scope: McpInvocationContext.McpInvocationScope = {
           environmentId,
-          requestNamespace: "provider-session",
+          requestNamespace: "harness-session",
           thread: {
-            threadId: ThreadId.make("thread-provider"),
-            providerSessionId: "provider-session",
-            providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+            threadId: ThreadId.make("thread-harness"),
+            harnessSessionId: "harness-session",
+            harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
           },
           client: undefined,
           capabilities: new Set(["orchestration"]),
@@ -1296,14 +1296,14 @@ it.effect(
 it.effect("answers 2026-07-28 discovery and keeps 2025-06-18 as the initialize fallback", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const token = "providerTokenWithoutDots";
+      const token = "harnessTokenWithoutDots";
       const scope: McpInvocationContext.McpInvocationScope = {
         environmentId,
-        requestNamespace: "provider-session",
+        requestNamespace: "harness-session",
         thread: {
-          threadId: ThreadId.make("thread-provider"),
-          providerSessionId: "provider-session",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          threadId: ThreadId.make("thread-harness"),
+          harnessSessionId: "harness-session",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -1445,15 +1445,15 @@ it.effect("answers 2026-07-28 discovery and keeps 2025-06-18 as the initialize f
 it.effect("admits provider and OAuth client credentials and points only clients at OAuth", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const providerToken = "providerTokenWithoutDots";
+      const providerToken = "harnessTokenWithoutDots";
       const clientToken = "client-payload.client-signature";
-      const providerScope: McpInvocationContext.McpInvocationScope = {
+      const harnessScope: McpInvocationContext.McpInvocationScope = {
         environmentId,
-        requestNamespace: "provider-session",
+        requestNamespace: "harness-session",
         thread: {
-          threadId: ThreadId.make("thread-provider"),
-          providerSessionId: "provider-session",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          threadId: ThreadId.make("thread-harness"),
+          harnessSessionId: "harness-session",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -1496,7 +1496,7 @@ it.effect("admits provider and OAuth client credentials and points only clients 
             resolve: (token) =>
               Effect.succeed(
                 token === providerToken
-                  ? (providerScope as McpInvocationContext.McpThreadInvocationScope)
+                  ? (harnessScope as McpInvocationContext.McpThreadInvocationScope)
                   : undefined,
               ),
           }),
@@ -1567,7 +1567,7 @@ it.effect("admits provider and OAuth client credentials and points only clients 
       );
       expect((yield* call(clientToken)).status).toBe(200);
       expect(seen.map((scope) => scope.requestNamespace)).toEqual([
-        "provider-session",
+        "harness-session",
         "client:session-1",
       ]);
 
@@ -1582,9 +1582,9 @@ it.effect("admits provider and OAuth client credentials and points only clients 
       expect(expiredClient.headers["www-authenticate"]).toContain('error="invalid_token"');
 
       const spansBeforeRejection = traced.spans.length;
-      const deadProvider = yield* call("deadProviderToken");
-      expect(deadProvider.status).toBe(401);
-      expect(deadProvider.headers["www-authenticate"]).toBe('Bearer error="invalid_token"');
+      const deadHarness = yield* call("deadHarnessToken");
+      expect(deadHarness.status).toBe(401);
+      expect(deadHarness.headers["www-authenticate"]).toBe('Bearer error="invalid_token"');
       // A rejected credential is recorded on the auth span, and nothing is handled.
       const rejectedSpans = traced.spans.slice(spansBeforeRejection);
       expect(
@@ -1636,8 +1636,8 @@ it.effect("lists X Code's checklist tool only to sessions issued the checklist c
         requestNamespace: token,
         thread: {
           threadId: ThreadId.make(`thread-${token}`),
-          providerSessionId: token,
-          providerInstanceId: ProviderInstanceId.make(checklist ? "pi" : "claudeAgent"),
+          harnessSessionId: token,
+          harnessInstanceId: HarnessInstanceId.make(checklist ? "pi" : "claudeAgent"),
         },
         client: undefined,
         capabilities: new Set(checklist ? ["orchestration", "checklist"] : ["orchestration"]),
@@ -1658,9 +1658,9 @@ it.effect("lists X Code's checklist tool only to sessions issued the checklist c
         Layer.provide(
           ServerSettings.layerTest({
             viewImageToolEnabled: true,
-            visionModelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "m" },
+            visionModelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "m" },
             webSearchToolEnabled: true,
-            webSearchModelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "m" },
+            webSearchModelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "m" },
           }),
         ),
         Layer.provide(Layer.mock(ProjectTerminalService.ProjectTerminalService)({})),
@@ -1765,7 +1765,7 @@ it.effect("accepts case-insensitive MCP bearer schemes and diagnoses rejected cr
       const registry = yield* McpSessionRegistry.McpSessionRegistry;
       const issued = yield* registry.issue({
         threadId,
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        harnessInstanceId: HarnessInstanceId.make("codex"),
       });
       const providerToken = issued.config.authorizationHeader.slice("Bearer ".length);
       const { address } = yield* HttpServer.HttpServer;
@@ -1958,8 +1958,8 @@ it.effect("hides tools for links and refuses another environment while the beta 
         requestNamespace: token,
         thread: {
           threadId: ThreadId.make("thread-links"),
-          providerSessionId: token,
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessSessionId: token,
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -2082,8 +2082,8 @@ it.effect(
           requestNamespace: token,
           thread: {
             threadId: ThreadId.make("thread-view-image"),
-            providerSessionId: token,
-            providerInstanceId: ProviderInstanceId.make("opencode"),
+            harnessSessionId: token,
+            harnessInstanceId: HarnessInstanceId.make("opencode"),
           },
           client: undefined,
           capabilities: new Set(["orchestration"]),
@@ -2158,7 +2158,7 @@ it.effect(
               ),
             ),
           );
-        const visionModelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "m" };
+        const visionModelSelection = { instanceId: HarnessInstanceId.make("codex"), model: "m" };
 
         expect(yield* listed()).toEqual([]);
         yield* settings.updateSettings({ viewImageToolEnabled: true });
@@ -2188,14 +2188,14 @@ it.effect(
       Effect.gen(function* () {
         const scopeFor = (
           token: string,
-          providerInstanceId: string,
+          harnessInstanceId: string,
         ): McpInvocationContext.McpThreadInvocationScope => ({
           environmentId,
           requestNamespace: token,
           thread: {
             threadId: ThreadId.make(`thread-${token}`),
-            providerSessionId: token,
-            providerInstanceId: ProviderInstanceId.make(providerInstanceId),
+            harnessSessionId: token,
+            harnessInstanceId: HarnessInstanceId.make(harnessInstanceId),
           },
           client: undefined,
           capabilities: new Set(["orchestration"]),
@@ -2219,9 +2219,9 @@ it.effect(
         const queries: Array<string> = [];
         const settingsContext = yield* Layer.build(
           ServerSettings.layerTest({
-            providerInstances: {
-              [ProviderInstanceId.make("codex_work")]: {
-                driver: ProviderDriverKind.make("codex"),
+            harnessInstances: {
+              [HarnessInstanceId.make("codex_work")]: {
+                driver: HarnessDriverKind.make("codex"),
                 config: {},
               },
             },
@@ -2306,7 +2306,7 @@ it.effect(
         expect(yield* listedFor()).toEqual(nobody);
         yield* settings.updateSettings({
           webSearchModelSelection: {
-            instanceId: ProviderInstanceId.make("claudeAgent"),
+            instanceId: HarnessInstanceId.make("claudeAgent"),
             model: "m",
           },
         });
@@ -2340,8 +2340,8 @@ it.effect("offers agent feedback tools only while the setting is on, to every cl
         requestNamespace: "agentToken",
         thread: {
           threadId: ThreadId.make("thread-feedback"),
-          providerSessionId: "agentToken",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessSessionId: "agentToken",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -2474,8 +2474,8 @@ it.effect(
           requestNamespace: token,
           thread: {
             threadId: ThreadId.make(`thread-${token}`),
-            providerSessionId: token,
-            providerInstanceId: ProviderInstanceId.make("codex"),
+            harnessSessionId: token,
+            harnessInstanceId: HarnessInstanceId.make("codex"),
             subagent,
           },
           client: undefined,
@@ -2593,8 +2593,8 @@ it.effect("admits an MCP request while the thread's forge lookup has not answere
         requestNamespace: "hungForgeToken",
         thread: {
           threadId: ThreadId.make("thread-hungForge"),
-          providerSessionId: "hungForgeToken",
-          providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+          harnessSessionId: "hungForgeToken",
+          harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
           subagent: false,
         },
         client: undefined,
@@ -2675,7 +2675,7 @@ it.effect(
             description: "Reports the modes a started thread would run with.",
             parameters: Schema.Struct({
               runtimeMode: Schema.optional(RuntimeMode),
-              interactionMode: Schema.optional(ProviderInteractionMode),
+              interactionMode: Schema.optional(HarnessInteractionMode),
             }),
             success: Schema.Struct({ modes: Schema.String }),
             failure: OrchestratorMcpFailure,
@@ -2808,8 +2808,8 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         requestNamespace: token,
         thread: {
           threadId: ThreadId.make(`thread-${token}`),
-          providerSessionId: token,
-          providerInstanceId: ProviderInstanceId.make("copilot"),
+          harnessSessionId: token,
+          harnessInstanceId: HarnessInstanceId.make("copilot"),
         },
         client: undefined,
         capabilities: new Set(["orchestration", "device"]),

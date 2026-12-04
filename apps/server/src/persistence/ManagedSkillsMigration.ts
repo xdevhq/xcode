@@ -14,10 +14,10 @@ const objects = [
     name: "xcode_workflow_v2_skill_session_overlays",
     sql: `CREATE TABLE xcode_workflow_v2_skill_session_overlays (
     thread_id TEXT NOT NULL,
-    provider_instance_id TEXT NOT NULL,
+    harness_instance_id TEXT NOT NULL,
     skill_key TEXT NOT NULL,
     enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
-    PRIMARY KEY(thread_id,provider_instance_id,skill_key)
+    PRIMARY KEY(thread_id,harness_instance_id,skill_key)
   )`,
   },
   {

@@ -751,7 +751,7 @@ function Configuration({
       </ListSection>
       <AgentResourceBindings
         binding={detail.summary.binding}
-        providerInstanceId={configuration.modelSelection.instanceId}
+        harnessInstanceId={configuration.modelSelection.instanceId}
         value={configuration.resources}
         disabled={locked}
         onChange={(resources) => update({ resources })}

@@ -2,7 +2,7 @@
 import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
 
-import { ProviderDriverKind, ProviderInstanceId } from "@xcode/contracts";
+import { HarnessDriverKind, HarnessInstanceId } from "@xcode/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 
@@ -54,7 +54,7 @@ test(
   "Refreshing native ACP sessions does not bring back a session deleted during the refresh",
   WEB,
   async ({ xcode, app, screen }) => {
-    const instanceId = ProviderInstanceId.make("scenario-session-agent");
+    const instanceId = HarnessInstanceId.make("scenario-session-agent");
     const snapshotTaken = Promise.withResolvers<void>();
     const releaseSnapshot = Promise.withResolvers<void>();
     let present = true;
@@ -89,11 +89,11 @@ test(
           const client = yield* rpcClient(XCODEAPP_HOME, app.baseUrl ?? "");
           yield* client["server.updateSettings"]({
             patch: {},
-            providerInstanceMutation: {
+            harnessInstanceMutation: {
               operation: "upsert",
               instanceId,
               instance: {
-                driver: ProviderDriverKind.make("acpRegistry"),
+                driver: HarnessDriverKind.make("acpRegistry"),
                 displayName: "Session scenario agent",
                 enabled: true,
                 config: {
@@ -109,7 +109,7 @@ test(
           });
         }).pipe(Effect.scoped),
       );
-      await xcode.open(`/settings/providers?instanceId=${instanceId}`);
+      await xcode.open(`/settings/harnesses?instanceId=${instanceId}`);
       await screen.getByRole("button", "List sessions", { exact: true }).tap({ timeout: 60_000 });
       const entry = screen.getByText(SESSION_TITLE, { exact: true });
       await entry.waitFor();

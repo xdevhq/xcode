@@ -1,4 +1,4 @@
-import type { ThreadTitleMessage } from "@xcode/provider-core/server/threadTitleContext";
+import type { ThreadTitleMessage } from "@xcode/harness-core/server/threadTitleContext";
 
 export const threadTitleEvaluationCases = [
   {

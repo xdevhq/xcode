@@ -8,11 +8,11 @@ import {
   MessageId,
   NodeId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunAttemptId,
   RunId,
   ScheduledTaskId,
@@ -26,14 +26,14 @@ import * as Statement from "effect/sql/Statement";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
-import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { ClaudeHarnessCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
-import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
+import * as HarnessReplayHarness from "./testkit/HarnessReplayHarness.ts";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 
 const forkCases = (
   [
@@ -41,22 +41,20 @@ const forkCases = (
     ["claudeAgent", "failed"],
   ] as const
 ).map(([driverName, status]) => {
-  const driver = ProviderDriverKind.make(driverName);
-  const instanceId = ProviderInstanceId.make(driver);
+  const driver = HarnessDriverKind.make(driverName);
+  const instanceId = HarnessInstanceId.make(driver);
   const modelSelection = { instanceId, model: "test-model" };
-  const adapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
+  const adapter: HarnessAdapter.HarnessAdapterV2["Service"] = {
     instanceId,
     driver,
     getCapabilities: () =>
-      Effect.succeed(
-        driver === "codex" ? CodexProviderCapabilitiesV2 : ClaudeProviderCapabilitiesV2,
-      ),
+      Effect.succeed(driver === "codex" ? CodexHarnessCapabilitiesV2 : ClaudeHarnessCapabilitiesV2),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: () => Effect.die("Execution is paused after dispatch for handoff inspection"),
   };
-  const layer = ProviderReplayHarness.layerWithRegistry(
+  const layer = HarnessReplayHarness.layerWithRegistry(
     { name: `fork-boundary-${driver}` },
-    ProviderAdapterRegistry.layerFromAdapters([adapter]),
+    HarnessAdapterRegistry.layerFromAdapters([adapter]),
     { runEffectWorker: false },
   );
 
@@ -101,9 +99,9 @@ it.effect("a persisted fork leaves PR watching with its parent until explicitly 
             id: sourceRunId,
             threadId: sourceThreadId,
             ordinal: 1,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             modelSelection,
-            providerThreadId: null,
+            harnessThreadId: null,
             userMessageId: MessageId.make("fork-watch-source-message"),
             rootNodeId: null,
             activeAttemptId: null,
@@ -217,10 +215,10 @@ it.effect.each(forkCases)(
       const now = yield* DateTime.now;
       const sourceThreadId = ThreadId.make("fork-boundary-source");
       const targetThreadId = ThreadId.make("fork-boundary-target");
-      const providerThreadId = ProviderThreadId.make("fork-boundary-native-thread");
+      const harnessThreadId = HarnessThreadId.make("fork-boundary-native-thread");
       const sourceRunId = RunId.make("fork-boundary-source-run");
       const attemptId = RunAttemptId.make("interrupted-source-attempt");
-      const providerTurnId = ProviderTurnId.make("interrupted-source-turn");
+      const harnessTurnId = HarnessTurnId.make("interrupted-source-turn");
       const rootNodeId = NodeId.make("interrupted-source-root");
       const grandparentThreadId = ThreadId.make("fork-boundary-grandparent");
       const grandparentRunId = RunId.make("fork-boundary-grandparent-run");
@@ -265,15 +263,15 @@ it.effect.each(forkCases)(
       yield* eventSink.write({
         events: [
           {
-            id: EventId.make("source-provider-thread"),
-            type: "provider-thread.updated",
+            id: EventId.make("source-harness-thread"),
+            type: "harness-thread.updated",
             threadId: sourceThreadId,
             occurredAt: now,
             payload: {
-              id: providerThreadId,
+              id: harnessThreadId,
               driver,
-              providerInstanceId: instanceId,
-              providerSessionId: null,
+              harnessInstanceId: instanceId,
+              harnessSessionId: null,
               appThreadId: sourceThreadId,
               ownerNodeId: null,
               nativeThreadRef: { driver, nativeId: "native-source", strength: "strong" },
@@ -303,9 +301,9 @@ it.effect.each(forkCases)(
                 runId: sourceRunId,
                 attemptOrdinal: 1,
                 rootNodeId,
-                providerInstanceId: instanceId,
-                providerThreadId,
-                providerTurnId,
+                harnessInstanceId: instanceId,
+                harnessThreadId,
+                harnessTurnId,
                 reason: "initial",
                 status,
                 startedAt: now,
@@ -313,13 +311,13 @@ it.effect.each(forkCases)(
               },
             },
             {
-              id: EventId.make("source-provider-turn"),
-              type: "provider-turn.updated",
+              id: EventId.make("source-harness-turn"),
+              type: "harness-turn.updated",
               threadId: sourceThreadId,
               occurredAt: now,
               payload: {
-                id: providerTurnId,
-                providerThreadId,
+                id: harnessTurnId,
+                harnessThreadId,
                 nodeId: rootNodeId,
                 runAttemptId: attemptId,
                 nativeTurnRef: { driver, nativeId: "turn:synthetic", strength: "weak" },
@@ -354,9 +352,9 @@ it.effect.each(forkCases)(
                 id: runId,
                 threadId: sourceThreadId,
                 ordinal,
-                providerInstanceId: instanceId,
+                harnessInstanceId: instanceId,
                 modelSelection,
-                providerThreadId,
+                harnessThreadId,
                 userMessageId: messageId,
                 rootNodeId: null,
                 activeAttemptId: ordinal === 2 && status === "interrupted" ? attemptId : null,
@@ -380,8 +378,8 @@ it.effect.each(forkCases)(
                 threadId: sourceThreadId,
                 runId,
                 nodeId: null,
-                providerThreadId,
-                providerTurnId: null,
+                harnessThreadId,
+                harnessTurnId: null,
                 nativeItemRef: null,
                 parentItemId: null,
                 ordinal,
@@ -433,7 +431,7 @@ it.effect.each(forkCases)(
       assert.notInclude(`${handoff.summaryText}\n${history}`, "ROLLED_BACK_MARKER");
       assert.include(`${handoff.summaryText}\n${history}`, "INCLUDED_SOURCE_MARKER");
       assert.notInclude(`${handoff.summaryText}\n${history}`, "EXCLUDED_LATER_MARKER");
-      assert.isNull(target.providerThreads[0]?.forkedFrom);
+      assert.isNull(target.harnessThreads[0]?.forkedFrom);
     }).pipe(Effect.provide(layer)),
 );
 
@@ -443,28 +441,28 @@ it.effect.each([
 ] as const)(
   "a $execution fork's first /compact is rejected only when no history reaches it: $rejected",
   ({ execution, rejected }) => {
-    const opened: Array<ProviderInstanceId> = [];
+    const opened: Array<HarnessInstanceId> = [];
     const adapter = (driverName: "claudeAgent" | "codex") => {
-      const driver = ProviderDriverKind.make(driverName);
-      const instanceId = ProviderInstanceId.make(driverName);
+      const driver = HarnessDriverKind.make(driverName);
+      const instanceId = HarnessInstanceId.make(driverName);
       return {
         instanceId,
         driver,
         getCapabilities: () =>
           Effect.succeed(
-            driver === "codex" ? CodexProviderCapabilitiesV2 : ClaudeProviderCapabilitiesV2,
+            driver === "codex" ? CodexHarnessCapabilitiesV2 : ClaudeHarnessCapabilitiesV2,
           ),
         planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
         openSession: (input) =>
           Effect.sync(() => opened.push(instanceId)).pipe(
             Effect.andThen(
-              new ProviderAdapter.ProviderAdapterOpenSessionError({
+              new HarnessAdapter.HarnessAdapterOpenSessionError({
                 driver,
-                providerSessionId: input.providerSessionId,
+                harnessSessionId: input.harnessSessionId,
               }),
             ),
           ),
-      } satisfies ProviderAdapter.ProviderAdapterV2["Service"];
+      } satisfies HarnessAdapter.HarnessAdapterV2["Service"];
     };
     const claude = adapter("claudeAgent");
     const target = execution === "portable_context" ? adapter("codex") : claude;
@@ -475,7 +473,7 @@ it.effect.each([
       const now = yield* DateTime.now;
       const sourceThreadId = ThreadId.make("fork-compact-source");
       const targetThreadId = ThreadId.make("fork-compact-target");
-      const providerThreadId = ProviderThreadId.make("fork-compact-native-thread");
+      const harnessThreadId = HarnessThreadId.make("fork-compact-native-thread");
       const sourceRunId = RunId.make("fork-compact-source-run");
       const userMessageId = MessageId.make("fork-compact-source-message");
       const sourceSelection = { instanceId: claude.instanceId, model: "test-model" };
@@ -498,8 +496,8 @@ it.effect.each([
         threadId: sourceThreadId,
         runId: sourceRunId,
         nodeId: null,
-        providerThreadId,
-        providerTurnId: null,
+        harnessThreadId,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         status: "completed",
@@ -511,15 +509,15 @@ it.effect.each([
       yield* eventSink.write({
         events: [
           {
-            id: EventId.make("fork-compact-provider-thread"),
-            type: "provider-thread.updated",
+            id: EventId.make("fork-compact-harness-thread"),
+            type: "harness-thread.updated",
             threadId: sourceThreadId,
             occurredAt: now,
             payload: {
-              id: providerThreadId,
+              id: harnessThreadId,
               driver: claude.driver,
-              providerInstanceId: claude.instanceId,
-              providerSessionId: null,
+              harnessInstanceId: claude.instanceId,
+              harnessSessionId: null,
               appThreadId: sourceThreadId,
               ownerNodeId: null,
               nativeThreadRef: {
@@ -547,9 +545,9 @@ it.effect.each([
               id: sourceRunId,
               threadId: sourceThreadId,
               ordinal: 1,
-              providerInstanceId: claude.instanceId,
+              harnessInstanceId: claude.instanceId,
               modelSelection: sourceSelection,
-              providerThreadId,
+              harnessThreadId,
               userMessageId,
               rootNodeId: null,
               activeAttemptId: null,
@@ -640,11 +638,9 @@ it.effect.each([
       assert.deepEqual(opened, rejected ? [] : [target.instanceId]);
     }).pipe(
       Effect.provide(
-        ProviderReplayHarness.layerWithRegistry(
+        HarnessReplayHarness.layerWithRegistry(
           { name: `fork-compact-${execution}` },
-          ProviderAdapterRegistry.layerFromAdapters(
-            target === claude ? [claude] : [claude, target],
-          ),
+          HarnessAdapterRegistry.layerFromAdapters(target === claude ? [claude] : [claude, target]),
         ),
       ),
     );
@@ -673,26 +669,26 @@ const writeParentRun = (input: {
     const now = yield* DateTime.now;
     const { driver, instanceId, modelSelection } = forkCases[0]!;
     const messageId = MessageId.make(`${input.runId}:message`);
-    const providerThreadId = input.stable
-      ? ProviderThreadId.make(`${input.runId}:provider-thread`)
+    const harnessThreadId = input.stable
+      ? HarnessThreadId.make(`${input.runId}:harness-thread`)
       : null;
     const setupUnfinished =
       input.status === "preparing" || input.status === "failed" || input.status === "interrupted";
     yield* eventSink.write({
       events: [
-        ...(providerThreadId === null
+        ...(harnessThreadId === null
           ? []
           : [
               {
-                id: EventId.make(`${input.runId}:provider-thread`),
-                type: "provider-thread.updated" as const,
+                id: EventId.make(`${input.runId}:harness-thread`),
+                type: "harness-thread.updated" as const,
                 threadId: input.threadId,
                 occurredAt: now,
                 payload: {
-                  id: providerThreadId,
+                  id: harnessThreadId,
                   driver,
-                  providerInstanceId: instanceId,
-                  providerSessionId: null,
+                  harnessInstanceId: instanceId,
+                  harnessSessionId: null,
                   appThreadId: input.threadId,
                   ownerNodeId: null,
                   nativeThreadRef: {
@@ -721,9 +717,9 @@ const writeParentRun = (input: {
             id: input.runId,
             threadId: input.threadId,
             ordinal: input.ordinal,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             modelSelection,
-            providerThreadId,
+            harnessThreadId,
             userMessageId: messageId,
             rootNodeId: null,
             activeAttemptId: null,
@@ -755,8 +751,8 @@ const writeParentRun = (input: {
             threadId: input.threadId,
             runId: input.runId,
             nodeId: null,
-            providerThreadId,
-            providerTurnId: null,
+            harnessThreadId,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: input.ordinal * 100,
@@ -804,8 +800,8 @@ const writeImportedHistory = (threadId: ThreadId, text: string) =>
             threadId,
             runId: null,
             nodeId: null,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: 1,
@@ -1187,7 +1183,7 @@ it.effect("a side chat of an idle parent still starts with the framing note", ()
       (yield* orchestrator.getThreadProjection(parentId)).thread.runtimeMode,
       "approval-required",
     );
-    assert.isNotNull(started.providerThreads[0]?.forkedFrom);
+    assert.isNotNull(started.harnessThreads[0]?.forkedFrom);
     // The side chat does not show the parent's run, so it is no baseline.
     assert.isFalse(
       started.turnItems.some((item) => item.type === "user_message" && item.modelSwitch),
@@ -1370,19 +1366,19 @@ it.effect(
           events: [
             {
               id: EventId.make(`${threadId}:session`),
-              type: "provider-session.attached",
+              type: "harness-session.attached",
               threadId,
               driver,
-              providerInstanceId: instanceId,
+              harnessInstanceId: instanceId,
               occurredAt: now,
               payload: {
-                id: ProviderSessionId.make(`${threadId}:session`),
+                id: HarnessSessionId.make(`${threadId}:session`),
                 driver,
-                providerInstanceId: instanceId,
+                harnessInstanceId: instanceId,
                 status: "running",
                 cwd: "/workspace",
                 model: "test-model",
-                capabilities: CodexProviderCapabilitiesV2,
+                capabilities: CodexHarnessCapabilitiesV2,
                 createdAt: now,
                 updatedAt: now,
                 lastError: null,
@@ -1415,8 +1411,8 @@ it.effect(
               origin: "app_owned",
               createdBy: "agent",
               driver,
-              providerInstanceId: instanceId,
-              providerThreadId: null,
+              harnessInstanceId: instanceId,
+              harnessThreadId: null,
               childThreadId: ThreadId.make("side-chat-archive-delegated-child"),
               nativeTaskRef: null,
               prompt: "Review the changes",
@@ -1454,7 +1450,7 @@ it.effect(
       const archivedBusy = yield* orchestrator.getThreadProjection(busy);
       assert.isNotNull(archivedBusy.thread.archivedAt);
       assert.equal(archivedBusy.runs.find((run) => run.id === queuedRunId)?.status, "cancelled");
-      assert.isEmpty(archivedBusy.providerSessions);
+      assert.isEmpty(archivedBusy.harnessSessions);
       assert.deepEqual(yield* archivedAt(archivedFirst), childArchivedAt);
       // Archive refuses a thread still waiting on delegated tasks, so the cascade leaves it active.
       assert.isNull(yield* archivedAt(delegating));
@@ -1755,7 +1751,7 @@ it.effect("merge-back rejects a second fork's context until the first is consume
   }).pipe(Effect.provide(forkCases[0]!.layer)),
 );
 
-it.effect("prefers the provider-switch handoff item when a dispatch also consumes merge-back", () =>
+it.effect("prefers the harness-switch handoff item when a dispatch also consumes merge-back", () =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     const parentId = ThreadId.make("merge-back-switch-parent");
@@ -1829,9 +1825,9 @@ it.effect("prefers the provider-switch handoff item when a dispatch also consume
     assert.equal(handoffItem.title, "Provider handoff");
   }).pipe(
     Effect.provide(
-      ProviderReplayHarness.layerWithRegistry(
+      HarnessReplayHarness.layerWithRegistry(
         { name: "merge-back-switch" },
-        ProviderAdapterRegistry.layerFromAdapters(forkCases.map((entry) => entry.adapter)),
+        HarnessAdapterRegistry.layerFromAdapters(forkCases.map((entry) => entry.adapter)),
         { runEffectWorker: false },
       ),
     ),
@@ -1839,15 +1835,15 @@ it.effect("prefers the provider-switch handoff item when a dispatch also consume
 );
 
 const runForkWithFailingNativeSource = (forkFailures: number) => {
-  const driver = ProviderDriverKind.make("claudeAgent");
-  const instanceId = ProviderInstanceId.make("claudeAgent");
+  const driver = HarnessDriverKind.make("claudeAgent");
+  const instanceId = HarnessInstanceId.make("claudeAgent");
   const modelSelection = { instanceId, model: "test-model" };
-  const started = Deferred.makeUnsafe<ProviderAdapter.ProviderAdapterV2TurnInput>();
+  const started = Deferred.makeUnsafe<HarnessAdapter.HarnessAdapterV2TurnInput>();
   let forkCalls = 0;
-  const adapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
+  const adapter: HarnessAdapter.HarnessAdapterV2["Service"] = {
     instanceId,
     driver,
-    getCapabilities: () => Effect.succeed(ClaudeProviderCapabilitiesV2),
+    getCapabilities: () => Effect.succeed(ClaudeHarnessCapabilitiesV2),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: (input) =>
       Effect.gen(function* () {
@@ -1855,52 +1851,52 @@ const runForkWithFailingNativeSource = (forkFailures: number) => {
         return {
           instanceId,
           driver,
-          providerSessionId: input.providerSessionId,
-          providerSession: {
-            id: input.providerSessionId,
+          harnessSessionId: input.harnessSessionId,
+          harnessSession: {
+            id: input.harnessSessionId,
             driver,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             status: "ready",
             cwd: "/tmp/fork-missing-native-source",
             model: modelSelection.model,
-            capabilities: ClaudeProviderCapabilitiesV2,
+            capabilities: ClaudeHarnessCapabilitiesV2,
             createdAt: now,
             updatedAt: now,
             lastError: null,
           },
           events: Stream.never,
-          ensureThread: ({ threadId, existingProviderThread }) =>
+          ensureThread: ({ threadId, existingHarnessThread }) =>
             Effect.succeed({
-              ...existingProviderThread!,
+              ...existingHarnessThread!,
               appThreadId: threadId,
               nativeThreadRef: { driver, nativeId: "native-fresh-fork", strength: "strong" },
               status: "idle",
               updatedAt: now,
             }),
-          resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
+          resumeThread: ({ harnessThread }) => Effect.succeed(harnessThread),
           startTurn: (turn) => Deferred.succeed(started, turn).pipe(Effect.asVoid),
           steerTurn: () => Effect.void,
           interruptTurn: () => Effect.void,
           respondToRuntimeRequest: () => Effect.void,
           readThreadSnapshot: () => Effect.die("unused"),
           rollbackThread: () => Effect.die("unused"),
-          forkThread: ({ sourceProviderThread, targetThreadId }) =>
+          forkThread: ({ sourceHarnessThread, targetThreadId }) =>
             ++forkCalls <= forkFailures
               ? Effect.fail(
-                  new ProviderAdapter.ProviderAdapterForkThreadError({
+                  new HarnessAdapter.HarnessAdapterForkThreadError({
                     driver,
-                    providerThreadId: sourceProviderThread.id,
+                    harnessThreadId: sourceHarnessThread.id,
                     cause:
                       "Session not found: native-deleted-source; authorization=BearerSyntheticSecret",
                   }),
                 )
               : Effect.succeed({
-                  ...sourceProviderThread,
+                  ...sourceHarnessThread,
                   appThreadId: targetThreadId,
                   nativeThreadRef: { driver, nativeId: "native-forked", strength: "strong" },
                   updatedAt: now,
                 }),
-        } satisfies ProviderAdapter.ProviderAdapterV2SessionRuntime;
+        } satisfies HarnessAdapter.HarnessAdapterV2SessionRuntime;
       }),
   };
   return Effect.gen(function* () {
@@ -1910,7 +1906,7 @@ const runForkWithFailingNativeSource = (forkFailures: number) => {
     const now = yield* DateTime.now;
     const sourceThreadId = ThreadId.make("fork-missing-source");
     const targetThreadId = ThreadId.make("fork-missing-target");
-    const providerThreadId = ProviderThreadId.make("fork-missing-native-thread");
+    const harnessThreadId = HarnessThreadId.make("fork-missing-native-thread");
     const sourceRunId = RunId.make("fork-missing-source-run");
     const userMessageId = MessageId.make("fork-missing-source-message");
 
@@ -1931,15 +1927,15 @@ const runForkWithFailingNativeSource = (forkFailures: number) => {
     yield* eventSink.write({
       events: [
         {
-          id: EventId.make("fork-missing-provider-thread"),
-          type: "provider-thread.updated",
+          id: EventId.make("fork-missing-harness-thread"),
+          type: "harness-thread.updated",
           threadId: sourceThreadId,
           occurredAt: now,
           payload: {
-            id: providerThreadId,
+            id: harnessThreadId,
             driver,
-            providerInstanceId: instanceId,
-            providerSessionId: null,
+            harnessInstanceId: instanceId,
+            harnessSessionId: null,
             appThreadId: sourceThreadId,
             ownerNodeId: null,
             nativeThreadRef: { driver, nativeId: "native-deleted-source", strength: "strong" },
@@ -1963,9 +1959,9 @@ const runForkWithFailingNativeSource = (forkFailures: number) => {
             id: sourceRunId,
             threadId: sourceThreadId,
             ordinal: 1,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             modelSelection,
-            providerThreadId,
+            harnessThreadId,
             userMessageId,
             rootNodeId: null,
             activeAttemptId: null,
@@ -1989,8 +1985,8 @@ const runForkWithFailingNativeSource = (forkFailures: number) => {
             threadId: sourceThreadId,
             runId: sourceRunId,
             nodeId: null,
-            providerThreadId,
-            providerTurnId: null,
+            harnessThreadId,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: 1,
@@ -2046,9 +2042,9 @@ const runForkWithFailingNativeSource = (forkFailures: number) => {
     return { projection, turn: yield* Deferred.await(started), forkCalls };
   }).pipe(
     Effect.provide(
-      ProviderReplayHarness.layerWithRegistry(
+      HarnessReplayHarness.layerWithRegistry(
         { name: "fork-missing-native-source" },
-        ProviderAdapterRegistry.layerFromAdapters([adapter]),
+        HarnessAdapterRegistry.layerFromAdapters([adapter]),
         { runEffectWorker: false },
       ),
     ),
@@ -2060,7 +2056,7 @@ it.effect("a native fork whose source session is gone starts fresh with the sour
     const { projection, turn } = yield* runForkWithFailingNativeSource(Number.POSITIVE_INFINITY);
     // Resolving the fork transfer stops later sends from retrying the native fork.
     assert.equal(projection.contextTransfers[0]?.status, "resolved_portable");
-    assert.isNull(projection.providerThreads[0]?.forkedFrom);
+    assert.isNull(projection.harnessThreads[0]?.forkedFrom);
     assert.include(JSON.stringify(turn), "FORKED_SOURCE_MARKER");
     const notices = projection.turnItems.flatMap((item) =>
       item.type === "system_notice" ? [item.message] : [],

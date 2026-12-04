@@ -11,7 +11,7 @@ import {
   RunId,
   RunAttemptId,
   NodeId,
-  ProviderSessionId,
+  HarnessSessionId,
   ProjectTeamReviewFindingIntent,
   ProjectWorkCriterionId,
 } from "@xcode/contracts";
@@ -153,7 +153,7 @@ it.live(
           runId: RunId.make("review-run"),
           runAttemptId: RunAttemptId.make("review-run-attempt"),
           nodeId: NodeId.make("review-node"),
-          sessionId: ProviderSessionId.make("review-session"),
+          sessionId: HarnessSessionId.make("review-session"),
         };
         f.state.foundationRecords = f.state.foundationRecords!.map((r) =>
           r.recordId === reviewer.recordId ? reviewer : r,

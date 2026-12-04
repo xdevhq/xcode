@@ -12,7 +12,7 @@ import {
   type RuntimeSubagent,
 } from "@xcode/client-runtime/state/subagentRuntime";
 import { formatSubagentDisplayTitle } from "@xcode/client-runtime/state/subagent-display";
-import { deriveProviderSubagentStatus } from "@xcode/client-runtime/state/thread-execution";
+import { deriveHarnessSubagentStatus } from "@xcode/client-runtime/state/thread-execution";
 import {
   deriveThreadRelationshipGraph,
   immediateThreadRelationships,
@@ -24,12 +24,12 @@ import {
   type ThreadRelationshipWalkRow,
 } from "@xcode/client-runtime/state/thread-relationships";
 import {
-  canDetachThreadProviderSession,
+  canDetachThreadHarnessSession,
   resolveLatestMergeBackRun,
 } from "@xcode/client-runtime/state/thread-workflows";
 import {
   isOrchestrationV2WorkActive,
-  isProviderNativeSubagentThread,
+  isHarnessNativeSubagentThread,
   NodeId,
   type EnvironmentId,
   type OrchestrationV2DelegatedFrom,
@@ -37,7 +37,7 @@ import {
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadShell,
   type ScopedThreadRef,
-  type ServerProvider,
+  type ServerHarness,
   type ThreadId,
 } from "@xcode/contracts";
 import { deriveSubagentElapsedMs } from "@xcode/shared/orchestrationTiming";
@@ -76,13 +76,13 @@ import {
   useHiddenThreadKeys,
   useAnyEnvironmentHiding,
 } from "../../state/entities";
-import { useEnvironment, useEnvironmentProviders } from "../../state/environments";
+import { useEnvironment, useEnvironmentHarnesses } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import {
-  applyProviderInstanceSettings,
-  deriveProviderInstanceEntries,
+  applyHarnessInstanceSettings,
+  deriveHarnessInstanceEntries,
   hasInstanceBadge,
-} from "../../providerInstances";
+} from "../../harnessInstances";
 import { threadEnvironment } from "../../state/threads";
 import { orchestrationEnvironment, threadTitlesRead } from "../../state/orchestration";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -328,14 +328,14 @@ function LineageSubagentTooltip({
   const child =
     props.childThread ?? family.data?.threads.find((thread) => thread.id === childRef.threadId);
   const selection = props.origin === "app_owned" ? child?.modelSelection : undefined;
-  const providerInstanceId = selection?.instanceId ?? props.providerInstanceId;
+  const harnessInstanceId = selection?.instanceId ?? props.harnessInstanceId;
   return (
     <SubagentTooltipContent
       {...props}
       model={selection?.model ?? props.model}
-      providerInstanceId={providerInstanceId}
+      harnessInstanceId={harnessInstanceId}
       modelSelection={selection ?? props.modelSelection}
-      provider={props.providers?.find((provider) => provider.instanceId === providerInstanceId)}
+      harness={props.harnesses?.find((harness) => harness.instanceId === harnessInstanceId)}
       childThread={child}
     />
   );
@@ -380,7 +380,7 @@ function RemoteSubagentRow(props: {
   readonly agent: RemoteSubagent;
   /** The thread that delegated the task; its environment holds the link and its panel shows the read. */
   readonly parentRef: ScopedThreadRef;
-  readonly provider: ServerProvider | undefined;
+  readonly harness: ServerHarness | undefined;
   readonly anyInstanceBadge: boolean;
   readonly failureSeen: boolean;
 }) {
@@ -428,8 +428,8 @@ function RemoteSubagentRow(props: {
         >
           <ThreadRelationshipIcon
             // The task's own driver here is only a "remote" label.
-            driver={props.provider?.driver}
-            provider={props.provider}
+            driver={props.harness?.driver}
+            harness={props.harness}
             anyInstanceBadge={props.anyInstanceBadge}
             fallbackIcon={BotIcon}
             status={status}
@@ -592,7 +592,7 @@ export function ThreadRelationshipsPanel(props: {
     SeenFailures,
   );
   const projection = useQuietThreadProjection(ref)?.projection ?? null;
-  const providersByEnvironment = useEnvironmentProviders();
+  const harnessesByEnvironment = useEnvironmentHarnesses();
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(props.environmentId));
   const relationshipShells = useThreadRelationshipShells(ref);
   const hiddenKeys = useHiddenThreadKeys();
@@ -615,7 +615,7 @@ export function ThreadRelationshipsPanel(props: {
       archivedShells?.find((thread) => thread.id === parentThreadId))
     : undefined;
   const parentRef =
-    parentShell && isProviderNativeSubagentThread(parentShell)
+    parentShell && isHarnessNativeSubagentThread(parentShell)
       ? scopeThreadRef(props.environmentId, parentShell.id)
       : null;
   const parentProjection = useQuietThreadProjection(parentRef)?.projection;
@@ -633,18 +633,18 @@ export function ThreadRelationshipsPanel(props: {
   const detachErrorToastId = useRef<string | null>(null);
   const [stoppingId, setStoppingId] = useState<string | null>(null);
   // Derive graphs after hooks to preserve their compiler cache.
-  const providers = providersByEnvironment.get(props.environmentId);
-  const derivedProviderEntries = deriveProviderInstanceEntries(providers ?? []);
-  const providerEntries = settings
-    ? applyProviderInstanceSettings(
-        derivedProviderEntries,
+  const harnesses = harnessesByEnvironment.get(props.environmentId);
+  const derivedHarnessEntries = deriveHarnessInstanceEntries(harnesses ?? []);
+  const harnessEntries = settings
+    ? applyHarnessInstanceSettings(
+        derivedHarnessEntries,
         settings,
         currentThread?.projectId ?? null,
       )
-    : derivedProviderEntries;
+    : derivedHarnessEntries;
   const projects = allProjects.filter((project) => project.environmentId === props.environmentId);
   const parentNativeStatus = parentProjection
-    ? deriveProviderSubagentStatus(parentProjection)?.status
+    ? deriveHarnessSubagentStatus(parentProjection)?.status
     : undefined;
   const projected = projection?.subagents ?? [];
   const runtimeSubagents = projectedSubagentsToRuntime(projected);
@@ -662,7 +662,7 @@ export function ThreadRelationshipsPanel(props: {
           nativeTaskRef: subagent.nativeTaskRef,
           nativeStatus: subagent.status,
           driver: subagent.driver,
-          providerInstanceId: subagent.providerInstanceId,
+          harnessInstanceId: subagent.harnessInstanceId,
           origin: subagent.origin,
           modelSelection: subagent.modelSelection,
         },
@@ -731,7 +731,7 @@ export function ThreadRelationshipsPanel(props: {
       threadTitles.isPending ||
       Object.hasOwn(resolvedThreadTitles, threadId),
   );
-  const canDetach = projection ? canDetachThreadProviderSession(projection) : false;
+  const canDetach = projection ? canDetachThreadHarnessSession(projection) : false;
 
   const {
     related = [],
@@ -963,7 +963,7 @@ export function ThreadRelationshipsPanel(props: {
     const canStop =
       agent &&
       (agent.origin === "app_owned" ||
-        (agent.origin === "provider_native" &&
+        (agent.origin === "harness_native" &&
           agent.driver === "claudeAgent" &&
           agent.runId != null &&
           agent.nativeTaskRef?.strength === "strong" &&
@@ -984,15 +984,15 @@ export function ThreadRelationshipsPanel(props: {
       isSubagent,
     });
     const childSelection = agent?.origin === "app_owned" ? node?.thread?.modelSelection : undefined;
-    const providerInstanceId =
-      childSelection?.instanceId ?? agent?.providerInstanceId ?? node?.thread?.providerInstanceId;
-    const provider = providers?.find((entry) => entry.instanceId === providerInstanceId);
-    const providerDriver = provider?.driver ?? agent?.driver;
+    const harnessInstanceId =
+      childSelection?.instanceId ?? agent?.harnessInstanceId ?? node?.thread?.harnessInstanceId;
+    const harness = harnesses?.find((entry) => entry.instanceId === harnessInstanceId);
+    const harnessDriver = harness?.driver ?? agent?.driver;
     const canStopWorkflow =
       canOperateWorkflow &&
       workflowGroup?.workflow.status === "running" &&
-      agent?.origin === "provider_native" &&
-      providerDriver === "claudeAgent";
+      agent?.origin === "harness_native" &&
+      harnessDriver === "claudeAgent";
     const showsElapsed =
       agent !== undefined && (deriveSubagentElapsedMs(agent, 0) !== null || canStopWorkflow);
     const trailingVisibilityClass = (workflowGroup ? canStopWorkflow : canStop)
@@ -1014,11 +1014,11 @@ export function ThreadRelationshipsPanel(props: {
         childRef={scopeThreadRef(props.environmentId, threadId)}
         title={threadTitle}
         model={agent.model}
-        providerInstanceId={agent.providerInstanceId}
+        harnessInstanceId={agent.harnessInstanceId}
         origin={agent.origin}
         modelSelection={agent.modelSelection}
-        providers={providers}
-        driver={providerDriver}
+        harnesses={harnesses}
+        driver={harnessDriver}
         elapsed={<AgentElapsed agent={agent} />}
         status={agent.status}
         result={agent.result}
@@ -1034,9 +1034,9 @@ export function ThreadRelationshipsPanel(props: {
     const relationshipContent = (
       <>
         <ThreadRelationshipIcon
-          driver={isSubagent && !isParent ? providerDriver : undefined}
-          provider={provider}
-          providerEntries={providerEntries}
+          driver={isSubagent && !isParent ? harnessDriver : undefined}
+          harness={harness}
+          harnessEntries={harnessEntries}
           fallbackIcon={RelationshipIcon}
           status={rowStatus}
         />
@@ -1095,11 +1095,11 @@ export function ThreadRelationshipsPanel(props: {
         <ThreadLineageWorkflowRow
           key={threadId}
           group={workflowGroup}
-          providerInstanceId={agent.providerInstanceId}
-          provider={provider}
-          providers={providers}
-          providerEntries={providerEntries}
-          driver={providerDriver}
+          harnessInstanceId={agent.harnessInstanceId}
+          harness={harness}
+          harnesses={harnesses}
+          harnessEntries={harnessEntries}
+          driver={harnessDriver}
           onOpenThread={(memberThreadId, intent) =>
             openSideThreadRow(memberThreadId as ThreadId, intent)
           }
@@ -1250,7 +1250,7 @@ export function ThreadRelationshipsPanel(props: {
               <DelegatedFromRow
                 delegatedFrom={delegatedFrom}
                 fallbackLabel={currentThread?.linkOrigin?.label}
-                anyInstanceBadge={hasInstanceBadge(providerEntries)}
+                anyInstanceBadge={hasInstanceBadge(harnessEntries)}
               />
             </ThreadLineageRowList>
           )}
@@ -1274,10 +1274,10 @@ export function ThreadRelationshipsPanel(props: {
                       failureSeen={!showsFailure(row)}
                       parentRef={ref}
                       // Its provider instance belongs to the environment it runs in.
-                      provider={providersByEnvironment
+                      harness={harnessesByEnvironment
                         .get(row.remote.remoteChild.environmentId)
-                        ?.find((entry) => entry.instanceId === row.remote.providerInstanceId)}
-                      anyInstanceBadge={hasInstanceBadge(providerEntries)}
+                        ?.find((entry) => entry.instanceId === row.remote.harnessInstanceId)}
+                      anyInstanceBadge={hasInstanceBadge(harnessEntries)}
                     />
                   ) : (
                     renderRelationshipRow(row, !showsFailure(row))

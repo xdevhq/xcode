@@ -44,7 +44,7 @@ import {
   type CodexFeedbackSubmission,
 } from "@xcode/client-runtime/state/threads";
 import { useKeyboardScrollToEnd } from "@legendapp/list/keyboard";
-import { resolveProviderSkillsForCwd } from "@xcode/client-runtime/providerSkills";
+import { resolveHarnessSkillsForCwd } from "@xcode/client-runtime/harnessSkills";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { NativeLayoutObserver } from "../../native/NativeLayoutObserver";
 import {
@@ -78,15 +78,15 @@ import {
   isBackgroundWorkStopPending,
   limitRecoveryOwnsSnooze,
   presentPendingBackgroundWork,
-  presentProviderGoal,
+  presentHarnessGoal,
 } from "@xcode/client-runtime/state/thread-execution";
 import { resolveSubagentPillSegment } from "@xcode/client-runtime/state/thread-subagents";
 import {
   formatModelSelectionEffort,
-  type ProviderSubagentStatus,
+  type HarnessSubagentStatus,
 } from "@xcode/client-runtime/state/thread-execution";
 import { formatModelSlugName, resolveSelectableModel } from "@xcode/shared/model";
-import { AuthOrchestrationOperateScope, isProviderNativeSubagentThread } from "@xcode/contracts";
+import { AuthOrchestrationOperateScope, isHarnessNativeSubagentThread } from "@xcode/contracts";
 import type { QueuedRunEdit } from "../../state/queued-run-edit";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
 import type { ActiveTurnComposerAction } from "@xcode/client-runtime/state/composer-dispatch";
@@ -138,7 +138,7 @@ import {
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { collectProviderUsageLimits } from "@xcode/shared/usageLimits";
+import { collectHarnessUsageLimits } from "@xcode/shared/usageLimits";
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import type { StatusTone } from "../../components/StatusPill";
 import {
@@ -199,7 +199,7 @@ import { FreshSessionNotice } from "./FreshSessionNotice";
 import { ComposerFeedback } from "./ComposerFeedback";
 import { ComposerUsageLimits } from "./ComposerUsageLimits";
 import { PendingUserInputCard } from "./PendingUserInputCard";
-import { ProviderSubagentBar } from "./ProviderSubagentBar";
+import { HarnessSubagentBar } from "./HarnessSubagentBar";
 import { ThreadCreationFailedCard } from "./ThreadCreationFailedCard";
 import { LIVE_BAR_PILL_COVERAGE, LiveBar, type LiveBarTime } from "./floating-working-control";
 import {
@@ -246,7 +246,7 @@ import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
-import type { OrchestrationV2ProviderSession } from "@xcode/contracts";
+import type { OrchestrationV2HarnessSession } from "@xcode/contracts";
 import { voiceInputBlocksSubmission } from "@xcode/client-runtime/voice-input";
 
 export interface ThreadDetailScreenProps {
@@ -278,8 +278,8 @@ export interface ThreadDetailScreenProps {
   readonly activityRun: ThreadFeedLatestRun | null;
   readonly activeWorkStartedAt: string | null;
   readonly runlessWorkActive?: boolean;
-  readonly providerSubagentStatus?: ProviderSubagentStatus | null;
-  readonly extensionStatuses?: NonNullable<OrchestrationV2ProviderSession["extensionStatuses"]>;
+  readonly harnessSubagentStatus?: HarnessSubagentStatus | null;
+  readonly extensionStatuses?: NonNullable<OrchestrationV2HarnessSession["extensionStatuses"]>;
   readonly isCompacting: boolean;
   /** Set while the next send compacts the thread first. */
   readonly compactBeforeSend?: ThreadComposerProps["compactBeforeSend"];
@@ -341,7 +341,7 @@ export interface ThreadDetailScreenProps {
   /** Queues a standalone text command, such as `/goal clear`, without touching the draft. */
   readonly onSendCommand: (text: string) => Promise<MessageId | null>;
   readonly onReconnectEnvironment: () => void;
-  readonly canSwitchThreadProvider: boolean;
+  readonly canSwitchThreadHarness: boolean;
   readonly onRespondToApproval: ApprovalResponder;
   readonly onSelectUserInputOption: (
     requestId: RuntimeRequestId,
@@ -605,7 +605,7 @@ function ThreadDetailBody(
   }
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);
   const composerEditorRef = props.draftMode?.editorRef ?? defaultComposerEditorRef;
-  const isProviderSubagent = isProviderNativeSubagentThread(props.selectedThread.source);
+  const isHarnessSubagent = isHarnessNativeSubagentThread(props.selectedThread.source);
   const editingRunId = props.queuedRunEdit?.runId ?? null;
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- focuses the composer editor on the next animation frame when a queued run edit starts
   useEffect(() => {
@@ -974,9 +974,9 @@ function ThreadDetailBody(
       };
     }
     if (props.selectedThread.goal !== null && contentPresentationKind === "ready") {
-      const goal = presentProviderGoal(props.selectedThread.goal, false, messages);
-      const goalDriver = props.serverConfig?.providers.find(
-        (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
+      const goal = presentHarnessGoal(props.selectedThread.goal, false, messages);
+      const goalDriver = props.serverConfig?.harnesses.find(
+        (harness) => harness.instanceId === props.selectedThread.modelSelection.instanceId,
       )?.driver;
       const goalAction = (
         label: string,
@@ -1104,7 +1104,7 @@ function ThreadDetailBody(
   const composerOverlapHeight =
     composerHeight ??
     COMPOSER_COLLAPSED_CHROME +
-      (!isProviderSubagent && (deviceType === "pad" || hasSidebarTabBar) ? 14 : 0) +
+      (!isHarnessSubagent && (deviceType === "pad" || hasSidebarTabBar) ? 14 : 0) +
       composerBottomInset;
   const activeUserInputRequestId = props.activePendingUserInput?.requestId ?? null;
   // An open question keeps the composer: it is the question's free-text field.
@@ -1134,9 +1134,9 @@ function ThreadDetailBody(
   }
   const usageLimitsReport =
     usageLimitsPanel !== null && usageLimitsPanel.key === usageLimitsKey
-      ? collectProviderUsageLimits(
+      ? collectHarnessUsageLimits(
           props.selectedThread.modelSelection.instanceId,
-          props.serverConfig?.providers ?? [],
+          props.serverConfig?.harnesses ?? [],
           props.serverConfig?.usageLimitSources ?? [],
           usageLimitsPanel.now,
           props.selectedThread.modelSelection.model,
@@ -1297,18 +1297,18 @@ function ThreadDetailBody(
       : isSplitLayout
         ? CHAT_CONTENT_MAX_WIDTH
         : undefined;
-  const providerSubagentProvider = props.serverConfig?.providers.find(
-    (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
+  const harnessSubagentHarness = props.serverConfig?.harnesses.find(
+    (harness) => harness.instanceId === props.selectedThread.modelSelection.instanceId,
   );
-  const providerSubagentModelSlug = providerSubagentProvider
+  const harnessSubagentModelSlug = harnessSubagentHarness
     ? resolveSelectableModel(
-        providerSubagentProvider.driver,
+        harnessSubagentHarness.driver,
         props.selectedThread.modelSelection.model,
-        providerSubagentProvider.models,
+        harnessSubagentHarness.models,
       )
     : null;
-  const providerSubagentCatalogModel = providerSubagentProvider?.models.find(
-    (model) => model.slug === providerSubagentModelSlug,
+  const harnessSubagentCatalogModel = harnessSubagentHarness?.models.find(
+    (model) => model.slug === harnessSubagentModelSlug,
   );
   const workspaceContentWidth = useWorkspaceContentWidth();
   // Clearing animated width can retain the unfolded width after Android resumes folded.
@@ -1331,18 +1331,18 @@ function ThreadDetailBody(
       ? null
       : { width: Math.max(0, columnWidth - controlInsets.left - controlInsets.right) };
   const selectedInstanceId = props.selectedThread.modelSelection.instanceId;
-  const selectedProviderSkills = (() => {
-    const provider = props.serverConfig?.providers.find(
+  const selectedHarnessSkills = (() => {
+    const harness = props.serverConfig?.harnesses.find(
       (candidate) => candidate.instanceId === selectedInstanceId,
     );
-    return provider
-      ? resolveProviderSkillsForCwd(provider, props.threadCwd ?? props.projectWorkspaceRoot)
+    return harness
+      ? resolveHarnessSkillsForCwd(harness, props.threadCwd ?? props.projectWorkspaceRoot)
       : [];
   })();
 
   // Only while its request is expanded does the composer answer it.
   const composerAnswerMode =
-    requestExpanded && props.canOperateThread && !isProviderSubagent && !props.draftMode
+    requestExpanded && props.canOperateThread && !isHarnessSubagent && !props.draftMode
       ? resolveComposerAnswerMode(focusedRequest)
       : null;
   const currentPendingApprovals = () =>
@@ -1499,7 +1499,7 @@ function ThreadDetailBody(
 
   const canCiteAssistantText =
     props.composerDraftKey !== null &&
-    !isProviderSubagent &&
+    !isHarnessSubagent &&
     !composerSlotHidden &&
     !props.isSavingQueuedEdit &&
     !props.draftMode?.interactionLocked &&
@@ -1707,9 +1707,7 @@ function ThreadDetailBody(
                   // A native subagent has no composer to edit a pending message in;
                   // Cancel on the edit banner would discard it.
                   onEditPendingMessage={
-                    isProviderSubagent || pendingMessageEditBlocked
-                      ? null
-                      : handleEditPendingMessage
+                    isHarnessSubagent || pendingMessageEditBlocked ? null : handleEditPendingMessage
                   }
                   contentPresentation={props.contentPresentation}
                   threadTitle={props.selectedThread.title}
@@ -1736,7 +1734,7 @@ function ThreadDetailBody(
                   usesAutomaticContentInsets={props.usesAutomaticContentInsets}
                   onHeaderMaterialVisibilityChange={props.onHeaderMaterialVisibilityChange}
                   onIsAtEndChange={setIsAtEnd}
-                  skills={selectedProviderSkills}
+                  skills={selectedHarnessSkills}
                   onCiteAssistantText={canCiteAssistantText ? handleCiteAssistantText : undefined}
                   onUseArtifactTemplate={handleUseArtifactTemplate}
                 />
@@ -1904,10 +1902,9 @@ function ThreadDetailBody(
                         threadKey={selectedThreadKey}
                         threadRuntimeMode={props.selectedThread.runtimeMode}
                         supportedRuntimeModes={
-                          props.serverConfig?.providers.find(
-                            (provider) =>
-                              provider.instanceId ===
-                              props.selectedThread.modelSelection.instanceId,
+                          props.serverConfig?.harnesses.find(
+                            (harness) =>
+                              harness.instanceId === props.selectedThread.modelSelection.instanceId,
                           )?.supportedRuntimeModes
                         }
                         policy={props.serverConfig?.managedPolicy}
@@ -1958,7 +1955,7 @@ function ThreadDetailBody(
                 </View>
 
                 <View style={composerSlotHidden ? { display: "none" } : undefined}>
-                  {isProviderSubagent ? (
+                  {isHarnessSubagent ? (
                     <View
                       className="self-center px-3 pt-1.5"
                       style={{
@@ -1967,20 +1964,20 @@ function ThreadDetailBody(
                         paddingBottom: composerBottomInset + 6,
                       }}
                     >
-                      <ProviderSubagentBar
-                        provider={providerSubagentProvider ?? null}
+                      <HarnessSubagentBar
+                        harness={harnessSubagentHarness ?? null}
                         modelLabel={
-                          providerSubagentCatalogModel?.name ??
+                          harnessSubagentCatalogModel?.name ??
                           formatModelSlugName(props.selectedThread.modelSelection.model)
                         }
                         effortLabel={formatModelSelectionEffort(
                           props.selectedThread.modelSelection,
-                          providerSubagentProvider?.models,
+                          harnessSubagentHarness?.models,
                           reportedModelSelection,
                         )}
-                        status={props.providerSubagentStatus ?? null}
+                        status={props.harnessSubagentStatus ?? null}
                         inspect={
-                          providerSubagentProvider?.driver === "antigravity"
+                          harnessSubagentHarness?.driver === "antigravity"
                             ? {
                                 environmentId: props.environmentId,
                                 threadId: props.selectedThread.id,
@@ -2087,7 +2084,7 @@ function ThreadDetailBody(
                         onResumeQueue={props.onResumeQueue}
                         onSendMessage={handleSendMessage}
                         onShowUsageLimits={showUsageLimits}
-                        canSwitchProvider={props.canSwitchThreadProvider}
+                        canSwitchHarness={props.canSwitchThreadHarness}
                         onHeightChange={handleComposerHeightChange}
                         onEditorFocusChange={handleOwnedInputFocusChange}
                       />

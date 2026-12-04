@@ -13,11 +13,11 @@ import * as IpcChannels from "../channels.ts";
 
 const Request = Schema.String.check(Schema.isMaxLength(16_384));
 
-export const receiveProviderAuthCallback = DesktopIpc.makeIpcMethod({
-  channel: IpcChannels.RECEIVE_PROVIDER_AUTH_CALLBACK_CHANNEL,
+export const receiveHarnessAuthCallback = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.RECEIVE_HARNESS_AUTH_CALLBACK_CHANNEL,
   payload: Request,
   result: Schema.String,
-  handler: Effect.fn("desktop.ipc.providerAuth.receive")(function* (authorizationUrl) {
+  handler: Effect.fn("desktop.ipc.harnessAuth.receive")(function* (authorizationUrl) {
     const shell = yield* ElectronShell.ElectronShell;
     const windows = yield* ElectronWindow.ElectronWindow;
     const context = yield* Effect.context<ElectronShell.ElectronShell>();
@@ -42,8 +42,8 @@ export const receiveProviderAuthCallback = DesktopIpc.makeIpcMethod({
   }),
 });
 
-export const cancelProviderAuthCallback = DesktopIpc.makeIpcMethod({
-  channel: IpcChannels.CANCEL_PROVIDER_AUTH_CALLBACK_CHANNEL,
+export const cancelHarnessAuthCallback = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.CANCEL_HARNESS_AUTH_CALLBACK_CHANNEL,
   payload: Request,
   result: Schema.Void,
   handler: (authorizationUrl) =>

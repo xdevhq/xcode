@@ -10,7 +10,7 @@ import {
   McpServerId,
   McpDefinitionId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   McpCatalogOverrideId,
 } from "@xcode/contracts";
@@ -31,7 +31,7 @@ const encodeScopes = Schema.encodeSync(Schema.fromJsonString(AuthEnvironmentScop
 const environmentId = EnvironmentId.make("environment");
 const projectId = ProjectId.make("project");
 const threadId = ThreadId.make("thread");
-const providerInstanceId = ProviderInstanceId.make("codex");
+const harnessInstanceId = HarnessInstanceId.make("codex");
 const actor: McpCatalogActor = {
   environmentId,
   scopes: [AuthOrchestrationReadScope, AuthSettingsWriteScope],
@@ -39,7 +39,7 @@ const actor: McpCatalogActor = {
 const definition = {
   name: "Docs",
   enabled: true,
-  providerInstanceIds: [providerInstanceId],
+  harnessInstanceIds: [harnessInstanceId],
   transport: {
     type: "streamable-http" as const,
     url: "https://example.test/mcp",
@@ -109,7 +109,7 @@ it.effect(
       const initial = yield* service.materializeSession({
         threadId,
         projectId,
-        providerInstanceId,
+        harnessInstanceId,
       });
       yield* service.recordApplication({
         threadId,
@@ -131,7 +131,7 @@ it.effect(
         actor,
       );
       assert.equal(
-        (yield* service.materializeSession({ threadId, projectId, providerInstanceId })).desired[0]
+        (yield* service.materializeSession({ threadId, projectId, harnessInstanceId })).desired[0]
           ?.name,
         "Docs",
       );
@@ -217,7 +217,7 @@ it.effect(
           service.materializeSession({
             threadId,
             projectId: ProjectId.make("other"),
-            providerInstanceId,
+            harnessInstanceId,
           }),
         ))._tag,
         "Failure",
@@ -225,7 +225,7 @@ it.effect(
       const snapshot = yield* service.materializeSession({
         threadId,
         projectId,
-        providerInstanceId,
+        harnessInstanceId,
       });
       assert.equal(
         (yield* Effect.result(
@@ -291,7 +291,7 @@ it.effect(
       const disabled = yield* service.materializeSession({
         threadId,
         projectId,
-        providerInstanceId,
+        harnessInstanceId,
       });
       assert.equal(disabled.desired[0]?.enabled, false);
       assert.equal(disabled.desired[0]?.logicalServerId, logicalServerId);
@@ -363,7 +363,7 @@ it.effect(
       const snapshot = yield* service.materializeSession({
         threadId,
         projectId,
-        providerInstanceId,
+        harnessInstanceId,
       });
       const pending = yield* service.recordApplication({
         threadId,
@@ -384,7 +384,7 @@ it.effect(
       const session = yield* service.materializeSession({
         threadId,
         projectId,
-        providerInstanceId,
+        harnessInstanceId,
       });
       const created = yield* service.write(
         {
@@ -504,7 +504,7 @@ it.effect(
         (yield* service.read({ scope: "project", scopeId: projectId }, actor)).revision,
         1,
       );
-      const otherProvider = ProviderInstanceId.make("claude");
+      const otherHarness = HarnessInstanceId.make("claude");
       const saved = yield* service.write(
         {
           scope: "global",
@@ -512,7 +512,7 @@ it.effect(
           expectedRevision: 0,
           operation: {
             type: "create",
-            definition: { ...definition, name: "Remote", providerInstanceIds: [otherProvider] },
+            definition: { ...definition, name: "Remote", harnessInstanceIds: [otherHarness] },
           },
         },
         actor,
@@ -526,7 +526,7 @@ it.effect(
           operation: {
             type: "update",
             logicalServerId,
-            definition: { ...definition, name: "Local", providerInstanceIds: [otherProvider] },
+            definition: { ...definition, name: "Local", harnessInstanceIds: [otherHarness] },
           },
         },
         actor,
@@ -585,7 +585,7 @@ it.effect(
       const session = yield* service.materializeSession({
         threadId,
         projectId,
-        providerInstanceId,
+        harnessInstanceId,
       });
       assert.equal(session.desired.filter((entry) => entry.enabled).length, 1);
       assert.equal(
@@ -739,7 +739,7 @@ it.effect(
       );
       assert.equal(overflow._tag, "Failure");
       if (overflow._tag === "Failure")
-        assert.equal(overflow.failure._tag, "McpCatalogProviderLimitExceededError");
+        assert.equal(overflow.failure._tag, "McpCatalogHarnessLimitExceededError");
       const after = yield* service.read({ scope: "global", scopeId: environmentId }, actor);
       assert.equal(after.revision, 2);
       assert.equal(
@@ -753,7 +753,7 @@ it.effect(
       const snapshot = yield* service.materializeSession({
         threadId,
         projectId,
-        providerInstanceId,
+        harnessInstanceId,
       });
       assert.equal(snapshot.desired.filter((entry) => entry.enabled).length, 50);
     }).pipe(Effect.provide(layer)),
@@ -804,7 +804,7 @@ it.effect(
       const snapshot = yield* service.materializeSession({
         threadId,
         projectId,
-        providerInstanceId,
+        harnessInstanceId,
       });
       const request = { threadId, mcpCatalogSessionId: snapshot.catalogSessionId };
       assert.equal(
@@ -826,7 +826,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const service = yield* seed();
-      const otherProvider = ProviderInstanceId.make("claude");
+      const otherHarness = HarnessInstanceId.make("claude");
       const global = yield* service.write(
         {
           scope: "global",
@@ -840,7 +840,7 @@ it.effect(
       const initial = yield* service.materializeSession({
         threadId,
         projectId,
-        providerInstanceId,
+        harnessInstanceId,
       });
       const custom = yield* service.write(
         {
@@ -852,7 +852,7 @@ it.effect(
             definition: {
               ...definition,
               name: "Shared custom",
-              providerInstanceIds: [providerInstanceId, otherProvider],
+              harnessInstanceIds: [harnessInstanceId, otherHarness],
             },
           },
         },
@@ -862,7 +862,7 @@ it.effect(
         (entry) => entry.name === "Shared custom",
       )!.logicalServerId;
       const override = {
-        id: McpCatalogOverrideId.make("provider-switch-override"),
+        id: McpCatalogOverrideId.make("harness-switch-override"),
         scope: "session" as const,
         scopeId: initial.catalogSessionId,
         targetId: customId,
@@ -899,20 +899,20 @@ it.effect(
         actor,
       );
       assert.equal(
-        (yield* service.activeSessionForThread(threadId))?.providerInstanceId,
-        providerInstanceId,
+        (yield* service.activeSessionForThread(threadId))?.harnessInstanceId,
+        harnessInstanceId,
       );
       const rebound = yield* service.materializeSession({
         threadId,
         projectId,
-        providerInstanceId: otherProvider,
+        harnessInstanceId: otherHarness,
       });
       assert.equal(rebound.catalogSessionId, initial.catalogSessionId);
       assert.equal(
-        (yield* service.activeSessionForThread(threadId))?.providerInstanceId,
-        otherProvider,
+        (yield* service.activeSessionForThread(threadId))?.harnessInstanceId,
+        otherHarness,
       );
-      assert.equal(rebound.providerInstanceId, otherProvider);
+      assert.equal(rebound.harnessInstanceId, otherHarness);
       assert.equal(rebound.desiredRevision, 4);
       assert.equal(rebound.appliedRevision, 3);
       assert.equal(rebound.application?.status, "restart-required");
@@ -920,8 +920,8 @@ it.effect(
       assert.deepStrictEqual(rebound.desired, edited.snapshot!.desired);
       const delivered = resolveSessionCatalog({
         desired: rebound.desired,
-        providerInstanceId: otherProvider,
-        providerCapability: "live",
+        harnessInstanceId: otherHarness,
+        harnessCapability: "live",
       });
       assert.deepStrictEqual(
         delivered.map((entry) => entry.logicalServerId),
@@ -959,7 +959,7 @@ it.effect(
         (yield* durable.materializeSession({
           threadId,
           projectId,
-          providerInstanceId: otherProvider,
+          harnessInstanceId: otherHarness,
         })).desiredRevision,
         5,
       );
@@ -980,7 +980,7 @@ it.effect(
       const snapshot = yield* service.materializeSession({
         threadId,
         projectId,
-        providerInstanceId,
+        harnessInstanceId,
       });
       yield* service.recordApplication({
         threadId,
@@ -1038,13 +1038,13 @@ it.effect(
         const first = yield* service.materializeSession({
           threadId,
           projectId,
-          providerInstanceId,
+          harnessInstanceId,
         });
         assert.equal((yield* Queue.take(observed))?.catalogSessionId, first.catalogSessionId);
         const rebound = yield* service.materializeSession({
           threadId,
           projectId,
-          providerInstanceId: ProviderInstanceId.make("claude"),
+          harnessInstanceId: HarnessInstanceId.make("claude"),
         });
         assert.equal((yield* Queue.take(observed))?.application?.status, "restart-required");
         yield* service.recordApplication({

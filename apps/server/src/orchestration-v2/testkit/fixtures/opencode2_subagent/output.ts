@@ -1,12 +1,12 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
   assertAssistantTextIncludes,
   assertBaseProjection,
-  assertNoExtraAppRunsForProviderChildren,
-  assertProviderNativeSubagentRootTurns,
+  assertNoExtraAppRunsForHarnessChildren,
+  assertHarnessNativeSubagentRootTurns,
   assertSemanticProjectionIntegrity,
   assertUserMessagesInclude,
   OPENCODE2_SUBAGENT_PROMPT,
@@ -17,20 +17,20 @@ const CHILD_PROMPT = "List the files in the current directory and report their n
 
 export function assertOpenCode2SubagentOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["completed"] });
   const projection = projectionFor(result, transcript.scenario);
   assertSemanticProjectionIntegrity(projection);
-  assertNoExtraAppRunsForProviderChildren({ projection, expectedAppRuns: 1 });
-  assertProviderNativeSubagentRootTurns(result);
+  assertNoExtraAppRunsForHarnessChildren({ projection, expectedAppRuns: 1 });
+  assertHarnessNativeSubagentRootTurns(result);
   assertUserMessagesInclude(projection, [OPENCODE2_SUBAGENT_PROMPT]);
   assertAssistantTextIncludes(projection, "hello.txt");
 
   assert.lengthOf(projection.subagents, 1);
   const subagent = projection.subagents[0]!;
   assert.deepInclude(subagent, {
-    origin: "provider_native",
+    origin: "harness_native",
     status: "completed",
     prompt: CHILD_PROMPT,
     title: "List files in current directory",
@@ -53,7 +53,7 @@ export function assertOpenCode2SubagentOutput(
   assert.isDefined(child);
   assert.equal(child.thread.lineage.relationshipToParent, "subagent");
   assert.deepEqual(
-    child.providerTurns.map((turn) => turn.status),
+    child.harnessTurns.map((turn) => turn.status),
     ["completed"],
   );
   assertUserMessagesInclude(child, [CHILD_PROMPT]);
@@ -63,5 +63,5 @@ export function assertOpenCode2SubagentOutput(
     2,
   );
   assertAssistantTextIncludes(child, "hello.txt");
-  assert.equal(projection.providerTurns[0]?.turnTokenUsage?.hasSubagents, true);
+  assert.equal(projection.harnessTurns[0]?.turnTokenUsage?.hasSubagents, true);
 }

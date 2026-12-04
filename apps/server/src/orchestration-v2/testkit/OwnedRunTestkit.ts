@@ -119,7 +119,7 @@ export const seedOwnedThreadWork = Effect.fn("OwnedRunTestkit.seedOwnedThreadWor
       attemptId: ProjectWorkAttemptId.make(`${threadId}:attempt`),
       memberId: `${threadId}:member`,
       roleRevisionId: `${threadId}:role`,
-      providerInstanceId: modelSelection.instanceId,
+      harnessInstanceId: modelSelection.instanceId,
       threadId,
       environmentId: EnvironmentId.make("env"),
       model: modelSelection.model,

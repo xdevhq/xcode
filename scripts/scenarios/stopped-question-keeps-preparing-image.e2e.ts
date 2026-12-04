@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off -- The scenario starts a local ACP fixture.
 import * as NodePath from "node:path";
 
-import { ProviderDriverKind, ProviderInstanceId } from "@xcode/contracts";
+import { HarnessDriverKind, HarnessInstanceId } from "@xcode/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 
@@ -60,17 +60,17 @@ test(
   async ({ xcode, app, browser }) => {
     await holdImageCompression(browser);
     const project = await xcode.project("demo", { "question-agent.mjs": ACP });
-    const instanceId = ProviderInstanceId.make("scenario-question-agent");
+    const instanceId = HarnessInstanceId.make("scenario-question-agent");
     await runPromise(
       Effect.gen(function* () {
         const client = yield* rpcClient(XCODEAPP_HOME, app.baseUrl ?? "");
         yield* client["server.updateSettings"]({
           patch: {},
-          providerInstanceMutation: {
+          harnessInstanceMutation: {
             operation: "upsert",
             instanceId,
             instance: {
-              driver: ProviderDriverKind.make("acpRegistry"),
+              driver: HarnessDriverKind.make("acpRegistry"),
               displayName: "Question fixture",
               enabled: true,
               config: {
@@ -93,7 +93,7 @@ test(
           "Ask for a screenshot.",
           "--title",
           "Screenshot question thread",
-          "--provider",
+          "--harness",
           instanceId,
           "--model",
           "default",

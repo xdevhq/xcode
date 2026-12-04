@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -12,7 +12,7 @@ import {
 /** Muse cannot address child sessions; their threads contain only the prompt and one result. */
 export function assertMuseSubagentV2Output(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   const projection = projectionFor(result, transcript.scenario);
   assertSemanticProjectionIntegrity(projection);
@@ -25,7 +25,7 @@ export function assertMuseSubagentV2Output(
   assert.lengthOf(result.shellSnapshot.threads, 2);
 
   const subagent = projection.subagents[0]!;
-  assert.equal(subagent.origin, "provider_native");
+  assert.equal(subagent.origin, "harness_native");
   assert.equal(subagent.driver, "muse");
   assert.equal(subagent.status, "completed");
   assert.isNotEmpty(subagent.prompt);
@@ -50,5 +50,5 @@ export function assertMuseSubagentV2Output(
       ["assistant", subagent.result],
     ],
   );
-  assert.deepEqual(projection.providerThreads[0]?.pendingBackgroundTasks ?? [], []);
+  assert.deepEqual(projection.harnessThreads[0]?.pendingBackgroundTasks ?? [], []);
 }

@@ -3,7 +3,7 @@ import {
   ComposerContextId,
   EventId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   type OrchestrationMessageContext,
   ThreadId,
 } from "@xcode/contracts";
@@ -280,7 +280,7 @@ it.effect("caches the absent legacy transcript for a native V2 thread", () =>
     const eventSink = yield* EventSink.EventSinkV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const threadId = ThreadId.make("thread:v2-born");
-    const providerInstanceId = ProviderInstanceId.make("codex");
+    const harnessInstanceId = HarnessInstanceId.make("codex");
     const now = DateTime.makeUnsafe("2026-01-01T00:00:00.000Z");
     yield* eventSink.write({
       events: [
@@ -293,15 +293,15 @@ it.effect("caches the absent legacy transcript for a native V2 thread", () =>
             id: threadId,
             projectId: ProjectId.make("project:v2-born"),
             title: "Native V2 thread",
-            providerInstanceId,
-            modelSelection: { instanceId: providerInstanceId, model: "gpt-6" },
+            harnessInstanceId,
+            modelSelection: { instanceId: harnessInstanceId, model: "gpt-6" },
             createdBy: "user",
             creationSource: "web",
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
             worktreePath: null,
-            activeProviderThreadId: null,
+            activeHarnessThreadId: null,
             lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
             forkedFrom: null,
             createdAt: now,
@@ -583,7 +583,7 @@ it.layer(layerTest)("LegacyV1ThreadImporter", (it) => {
             id: EventId.make("event:legacy-import:metadata-after-shell"),
             type: "thread.metadata-updated",
             threadId,
-            providerInstanceId: shellProjection.thread.providerInstanceId,
+            harnessInstanceId: shellProjection.thread.harnessInstanceId,
             occurredAt: renamedAt,
             payload: {
               ...shellProjection.thread,
@@ -658,7 +658,7 @@ it.layer(layerTest)("LegacyV1ThreadImporter", (it) => {
             id: EventId.make("event:legacy-import:explicit-unpin"),
             type: "thread.unpinned",
             threadId,
-            providerInstanceId: projection.thread.providerInstanceId,
+            harnessInstanceId: projection.thread.harnessInstanceId,
             occurredAt: renamedAt,
             payload: { ...projection.thread, pinnedAt: null, pinOrderKey: null },
           },
@@ -789,7 +789,7 @@ it.layer(layerTest)("LegacyV1ThreadImporter", (it) => {
             id: previousRepairId,
             type: "thread.metadata-updated",
             threadId,
-            providerInstanceId: previousRepairThread.providerInstanceId,
+            harnessInstanceId: previousRepairThread.harnessInstanceId,
             occurredAt: DateTime.makeUnsafe("2026-01-03T00:00:00.000Z"),
             payload: previousRepairThread,
           },

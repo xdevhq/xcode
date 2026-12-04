@@ -20,9 +20,9 @@ import {
   readThread,
   unavailable,
 } from "../../threadAccess.ts";
-import { providerOptionDescriptors, refuseAgentModePick } from "../../delegatedTaskModes.ts";
+import { harnessOptionDescriptors, refuseAgentModePick } from "../../delegatedTaskModes.ts";
 import { firstLineTitle } from "../../firstLineTitle.ts";
-import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../../../harness/HarnessRegistry.ts";
 import type * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
@@ -242,19 +242,19 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           threads,
           projection: { thread },
         } = yield* readThread(input.threadId);
-        const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
+        const harnesses = yield* (yield* HarnessRegistry.HarnessRegistry).getHarnesses;
         yield* refuseAgentModePick({
           callerRuntimeMode: (yield* readCaller()).limits.runtimeMode,
           picked: modelSelection.options,
-          descriptors: providerOptionDescriptors(
-            providers.find((provider) => provider.instanceId === modelSelection.instanceId),
+          descriptors: harnessOptionDescriptors(
+            harnesses.find((harness) => harness.instanceId === modelSelection.instanceId),
           ),
           held:
             thread.modelSelection.instanceId === modelSelection.instanceId
               ? thread.modelSelection.options
               : undefined,
         });
-        const type = modelSelectionCommandType(thread.providerInstanceId, modelSelection);
+        const type = modelSelectionCommandType(thread.harnessInstanceId, modelSelection);
         const result = yield* threads
           .dispatch({ type, threadId: thread.id, commandId: yield* newCommandId(), modelSelection })
           .pipe(Effect.mapError(dispatchFailure));

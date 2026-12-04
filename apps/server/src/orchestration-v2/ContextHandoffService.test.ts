@@ -3,8 +3,8 @@ import {
   ContextTransferId,
   MessageId,
   ProjectId,
-  ProviderInstanceId,
-  ProviderThreadId,
+  HarnessInstanceId,
+  HarnessThreadId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -16,7 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as ContextHandoffService from "./ContextHandoffService.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import { ProjectionStoreThreadNotFoundError } from "./ProjectionStore.ts";
 
 const layerTest = ContextHandoffService.layer.pipe(Layer.provide(IdAllocator.layer));
@@ -42,8 +42,8 @@ function importedItem(
     threadId: ThreadId.make("thread:legacy-context"),
     runId: null,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: input.ordinal,
@@ -78,8 +78,8 @@ it.layer(layerTest)("ContextHandoffService legacy import", (it) => {
       const handoff = yield* service.prepareLegacyImport({
         threadId: ThreadId.make("thread:legacy-context"),
         targetRunId: RunId.make("run:first-v2"),
-        toProviderThreadId: ProviderThreadId.make("provider-thread:first-v2"),
-        toProviderInstanceId: ProviderInstanceId.make("codex"),
+        toHarnessThreadId: HarnessThreadId.make("harness-thread:first-v2"),
+        toHarnessInstanceId: HarnessInstanceId.make("codex"),
         items: [
           importedItem({ role: "user", id: "one", text: "What did we decide?", ordinal: 1 }),
           importedItem({
@@ -93,7 +93,7 @@ it.layer(layerTest)("ContextHandoffService legacy import", (it) => {
       });
 
       assert.equal(handoff.strategy, "manual_context");
-      assert.deepStrictEqual(handoff.fromProviderThreadIds, []);
+      assert.deepStrictEqual(handoff.fromHarnessThreadIds, []);
       assert.include(handoff.summaryText, "What did we decide?");
       assert.include(handoff.summaryText, "keep the migration lightweight");
     }),
@@ -105,8 +105,8 @@ it.layer(layerTest)("ContextHandoffService legacy import", (it) => {
       const handoff = yield* service.prepareLegacyImport({
         threadId: ThreadId.make("thread:legacy-context"),
         targetRunId: RunId.make("run:first-v2"),
-        toProviderThreadId: ProviderThreadId.make("provider-thread:first-v2"),
-        toProviderInstanceId: ProviderInstanceId.make("codex"),
+        toHarnessThreadId: HarnessThreadId.make("harness-thread:first-v2"),
+        toHarnessInstanceId: HarnessInstanceId.make("codex"),
         items: [
           importedItem({
             role: "user",
@@ -130,8 +130,8 @@ it.layer(layerTest)("ContextHandoffService legacy import", (it) => {
       const handoff = yield* service.prepareLegacyImport({
         threadId: ThreadId.make("thread:legacy-context"),
         targetRunId: RunId.make("run:first-v2"),
-        toProviderThreadId: ProviderThreadId.make("provider-thread:first-v2"),
-        toProviderInstanceId: ProviderInstanceId.make("codex"),
+        toHarnessThreadId: HarnessThreadId.make("harness-thread:first-v2"),
+        toHarnessInstanceId: HarnessInstanceId.make("codex"),
         items: [
           importedItem({
             role: "assistant",
@@ -166,14 +166,14 @@ it.layer(layerTest)("ContextHandoffService token cap", (it) => {
     Effect.gen(function* () {
       const service = yield* ContextHandoffService.ContextHandoffServiceV2;
       const replyText = "Detailed plan.\n".repeat(1_400);
-      const handoff = yield* service.prepareProviderHandoff({
+      const handoff = yield* service.prepareHarnessHandoff({
         threadId: ThreadId.make("thread:legacy-context"),
         targetRunId: RunId.make("run:handoff"),
         transferId: null,
-        fromProviderThreadIds: [ProviderThreadId.make("provider-thread:source")],
-        toProviderThreadId: ProviderThreadId.make("provider-thread:target"),
-        fromProviderInstanceId: ProviderInstanceId.make("codex"),
-        toProviderInstanceId: ProviderInstanceId.make("claude"),
+        fromHarnessThreadIds: [HarnessThreadId.make("harness-thread:source")],
+        toHarnessThreadId: HarnessThreadId.make("harness-thread:target"),
+        fromHarnessInstanceId: HarnessInstanceId.make("codex"),
+        toHarnessInstanceId: HarnessInstanceId.make("claude"),
         coveredRunOrdinals: { from: 1, to: 1 },
         createdAt: DateTime.makeUnsafe("2026-01-02T00:00:00.000Z"),
         strategy: "full_thread_summary",
@@ -213,9 +213,9 @@ it.effect("caps the side chat context block without summarizing discarded parent
       threadId: ThreadId.make("thread:side-chat"),
       targetRunId: RunId.make("run:side-chat"),
       transferId: ContextTransferId.make("transfer:side-chat"),
-      toProviderThreadId: ProviderThreadId.make("provider-thread:side-chat"),
-      fromProviderInstanceId: ProviderInstanceId.make("codex"),
-      toProviderInstanceId: ProviderInstanceId.make("codex"),
+      toHarnessThreadId: HarnessThreadId.make("harness-thread:side-chat"),
+      fromHarnessInstanceId: HarnessInstanceId.make("codex"),
+      toHarnessInstanceId: HarnessInstanceId.make("codex"),
       coveredRunOrdinals: { from: 1, to: 1 },
       parentItems,
       createdAt: DateTime.makeUnsafe(0),
@@ -249,8 +249,8 @@ it.effect("caps the side chat context block without summarizing discarded parent
           threadId: parentThreadId,
           runId: null,
           nodeId: null,
-          providerThreadId: null,
-          providerTurnId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: 60,
@@ -298,13 +298,13 @@ it.effect("inherited history stops at a missing fork ancestor", () =>
       id: threadId,
       projectId: ProjectId.make("project:fork-of-missing"),
       title: "Fork of a missing thread",
-      providerInstanceId: ProviderInstanceId.make("codex"),
-      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+      harnessInstanceId: HarnessInstanceId.make("codex"),
+      modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
       forkedFrom: {
         type: "run",
@@ -343,9 +343,9 @@ function clearRun(id: RunId, threadId: ThreadId, ordinal: number, freshContext?:
     id,
     threadId,
     ordinal,
-    providerInstanceId: ProviderInstanceId.make("codex"),
-    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
-    providerThreadId: ProviderThreadId.make(`pt:${id}`),
+    harnessInstanceId: HarnessInstanceId.make("codex"),
+    modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
+    harnessThreadId: HarnessThreadId.make(`pt:${id}`),
     userMessageId: MessageId.make(`msg:${id}`),
     rootNodeId: null as never,
     activeAttemptId: null,
@@ -386,13 +386,13 @@ function clearThread(
     id,
     projectId: ProjectId.make("project:clear-fork"),
     title: id,
-    providerInstanceId: ProviderInstanceId.make("codex"),
-    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+    harnessInstanceId: HarnessInstanceId.make("codex"),
+    modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: null,
     worktreePath: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: clearAncestorId },
     forkedFrom,
     createdAt: clearNow,

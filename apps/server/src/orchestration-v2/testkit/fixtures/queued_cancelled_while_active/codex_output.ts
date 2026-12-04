@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import { assertBaseProjection, projectionFor } from "../shared.ts";
@@ -7,14 +7,14 @@ import { ACTIVE_RUN_SHELL_SNAPSHOT_KEY } from "./input.ts";
 
 export function assertQueuedCancelledWhileActiveOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
     transcript,
     runCount: 2,
     runStatuses: ["completed", "cancelled"],
-    providerTurnCountAtLeast: 1,
+    harnessTurnCountAtLeast: 1,
   });
 
   const projection = projectionFor(result, transcript.scenario);

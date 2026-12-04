@@ -5,7 +5,7 @@ import {
   CommandId,
   EventId,
   MessageId,
-  ProviderThreadId,
+  HarnessThreadId,
   RunId,
   OrchestrationV2AppThreadJson,
   OrchestrationV2RunJson,
@@ -24,8 +24,8 @@ import { makeAssistantHistoryPolicy } from "../assistants/AssistantHistoryPolicy
 import { makeAssistantMemoryContext } from "../assistants/AssistantMemory.ts";
 import { assistantMemoryContextHash } from "../assistants/AssistantResources.ts";
 import * as Handoffs from "./ContextHandoffService.ts";
-import { layerNoTaskFolders } from "./ProviderTurnStartService.testkit.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import { layerNoTaskFolders } from "./HarnessTurnStartService.testkit.ts";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import {
   sourceTuple,
   type ProjectMemoryError,
@@ -112,13 +112,13 @@ const setup = Effect.fn("test.assistantArchive.setup")(function* () {
     title: "Assistant home",
     createdBy: "system",
     creationSource: "server",
-    providerInstanceId: seeded.evidence.modelSelection.instanceId,
+    harnessInstanceId: seeded.evidence.modelSelection.instanceId,
     modelSelection: seeded.evidence.modelSelection,
     runtimeMode: record.detail.configuration.configuration.runtimeMode,
     interactionMode: record.detail.configuration.configuration.interactionMode,
     branch: null,
     worktreePath: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: {
       parentThreadId: null,
       relationshipToParent: null,
@@ -162,9 +162,9 @@ const setup = Effect.fn("test.assistantArchive.setup")(function* () {
       id: evidence.runId,
       threadId: home.id,
       ordinal: ++ordinal,
-      providerInstanceId: evidence.modelSelection.instanceId,
+      harnessInstanceId: evidence.modelSelection.instanceId,
       modelSelection: evidence.modelSelection,
-      providerThreadId: null,
+      harnessThreadId: null,
       userMessageId: evidence.messageId,
       rootNodeId: null,
       activeAttemptId: null,
@@ -194,8 +194,8 @@ const setup = Effect.fn("test.assistantArchive.setup")(function* () {
         threadId: home.id,
         runId: run.id,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: ordinal * 2 + (type === "user_message" ? 0 : 1),
@@ -244,8 +244,8 @@ const setup = Effect.fn("test.assistantArchive.setup")(function* () {
     threadId: home.id,
     runId: unknownRun.id,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: 99,
@@ -372,8 +372,8 @@ const recoveryWithSqlDelivery = Effect.fn("test.assistantArchive.recovery")(func
               threadId: input.threadId,
               runId: run.id,
               nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: Math.max(...source.turnItems.map((item) => item.ordinal)) + 1,
@@ -500,8 +500,8 @@ it.effect(
       const regenerated = {
         threadId: f.home.id,
         targetRunId: RunId.make("regenerated-history"),
-        toProviderThreadId: ProviderThreadId.make("regenerated-provider"),
-        toProviderInstanceId: f.home.providerInstanceId,
+        toHarnessThreadId: HarnessThreadId.make("regenerated-harness"),
+        toHarnessInstanceId: f.home.harnessInstanceId,
         items: [systemSeed!],
         createdAt: f.at,
       };

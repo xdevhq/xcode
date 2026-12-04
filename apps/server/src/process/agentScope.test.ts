@@ -18,7 +18,7 @@ import { vi } from "vite-plus/test";
 import * as ServerConfig from "../config.ts";
 import { makeCodexAppServerSpawnCommand } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as ProcessRunner from "../processRunner.ts";
-import * as ProviderProcesses from "./providerProcesses.ts";
+import * as HarnessProcesses from "./harnessProcesses.ts";
 import { classifyScope, make, ownedAgentSlice, type ScopeState } from "./agentScope.ts";
 
 const GiB = 1024 ** 3;
@@ -134,7 +134,7 @@ const withFakeSystemd = <A, E>(
       units.set(ownedAgentSlice(stateDir), { activeState: "active", result: "success" });
     }
     const scope = yield* make.pipe(
-      Effect.provideService(ProviderProcesses.ProviderProcesses, { hasOtherLiveOwner: liveOwner }),
+      Effect.provideService(HarnessProcesses.HarnessProcesses, { hasOtherLiveOwner: liveOwner }),
       Effect.provideService(ProcessRunner.ProcessRunner, runner),
       Effect.provideService(HostProcess.Platform, "linux"),
       Effect.provideService(

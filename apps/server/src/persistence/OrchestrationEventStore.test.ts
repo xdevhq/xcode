@@ -3,8 +3,8 @@ import {
   EventId,
   NodeId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   ThreadId,
   TurnItemId,
   type OrchestrationV2DomainEvent,
@@ -55,8 +55,8 @@ layer("OrchestrationEventStore", (it) => {
           threadId,
           runId: null,
           nodeId: null,
-          providerThreadId: null,
-          providerTurnId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: 1,
@@ -109,8 +109,8 @@ layer("OrchestrationEventStore", (it) => {
       const now = yield* DateTime.now;
       const threadId = ThreadId.make("thread:subagent-prompt");
       const id = NodeId.make("node:subagent-prompt");
-      const driver = ProviderDriverKind.make("claudeAgent");
-      const providerInstanceId = ProviderInstanceId.make("claudeAgent");
+      const driver = HarnessDriverKind.make("claudeAgent");
+      const harnessInstanceId = HarnessInstanceId.make("claudeAgent");
       const prompt = "Audit the repository. ".repeat(200);
       const subagent = (index: number, progress: string, nextPrompt = prompt) =>
         ({
@@ -123,11 +123,11 @@ layer("OrchestrationEventStore", (it) => {
             threadId,
             runId: null,
             parentNodeId: NodeId.make("node:subagent-prompt-parent"),
-            origin: "provider_native",
+            origin: "harness_native",
             createdBy: "agent",
             driver,
-            providerInstanceId,
-            providerThreadId: null,
+            harnessInstanceId,
+            harnessThreadId: null,
             childThreadId: null,
             nativeTaskRef: { driver, nativeId: "subagent-prompt", strength: "strong" },
             prompt: nextPrompt,
@@ -153,17 +153,17 @@ layer("OrchestrationEventStore", (it) => {
             threadId,
             runId: null,
             nodeId: null,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: 1,
             status: "running",
             title: "Audit",
             subagentId: id,
-            origin: "provider_native",
+            origin: "harness_native",
             driver,
-            providerInstanceId,
+            harnessInstanceId,
             childThreadId: null,
             prompt: nextPrompt,
             progress,
@@ -232,11 +232,11 @@ layer("OrchestrationEventStore", (it) => {
           threadId,
           runId: null,
           parentNodeId: NodeId.make("node:subagent-rollback-parent"),
-          origin: "provider_native",
+          origin: "harness_native",
           createdBy: "agent",
-          driver: ProviderDriverKind.make("claudeAgent"),
-          providerInstanceId: ProviderInstanceId.make("claudeAgent"),
-          providerThreadId: null,
+          driver: HarnessDriverKind.make("claudeAgent"),
+          harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
+          harnessThreadId: null,
           childThreadId: null,
           nativeTaskRef: null,
           prompt: "Audit the repository. ".repeat(200),
@@ -298,7 +298,7 @@ layer("OrchestrationEventStore", (it) => {
       const eventStore = yield* OrchestrationEventStore.OrchestrationEventStore;
       const projectId = ProjectId.make("project-shared-stream");
       const threadId = ThreadId.make("thread-shared-stream");
-      const providerInstanceId = ProviderInstanceId.make("codex");
+      const harnessInstanceId = HarnessInstanceId.make("codex");
       const occurredAt = DateTime.makeUnsafe("2026-01-02T00:00:00.000Z");
       const now = DateTime.formatIso(occurredAt);
       const baselineSequence = yield* eventStore.latestApplicationSequence;
@@ -330,19 +330,19 @@ layer("OrchestrationEventStore", (it) => {
             id: EventId.make("event-thread-shared-stream"),
             type: "thread.created",
             threadId,
-            providerInstanceId,
+            harnessInstanceId,
             occurredAt,
             payload: {
               id: threadId,
               projectId,
               title: "Thread",
-              providerInstanceId,
-              modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+              harnessInstanceId,
+              modelSelection: { instanceId: harnessInstanceId, model: "gpt-5.4" },
               runtimeMode: "full-access",
               interactionMode: "default",
               branch: null,
               worktreePath: null,
-              activeProviderThreadId: null,
+              activeHarnessThreadId: null,
               lineage: {
                 rootThreadId: threadId,
                 parentThreadId: null,
@@ -517,10 +517,10 @@ layer("OrchestrationEventStore", (it) => {
               );
         };
         const knownType =
-          aggregateKind === "thread" ? "provider-session.detached" : "project.meta-updated";
+          aggregateKind === "thread" ? "harness-session.detached" : "project.meta-updated";
         const knownPayload = JSON.stringify(
           aggregateKind === "thread"
-            ? { providerSessionId: "session:known", detachedAt: now }
+            ? { harnessSessionId: "session:known", detachedAt: now }
             : { projectId: streamId, updatedAt: now },
         );
         const baseline = yield* store.latestApplicationSequence;
@@ -532,7 +532,7 @@ layer("OrchestrationEventStore", (it) => {
         );
         yield* insertRow(
           1_001,
-          aggregateKind === "thread" ? "project.meta-updated" : "provider-session.detached",
+          aggregateKind === "thread" ? "project.meta-updated" : "harness-session.detached",
           "{}",
         );
         const after = yield* insertRow(1_002, knownType, knownPayload);

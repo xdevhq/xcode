@@ -27,7 +27,7 @@ import { useRef, useState } from "react";
 
 import {
   type EnvironmentId,
-  type ProviderApprovalDecision,
+  type HarnessApprovalDecision,
   type RuntimeRequestId,
   type ThreadId,
 } from "@xcode/contracts";
@@ -324,7 +324,7 @@ export function useSelectedThreadRequests() {
 
   const onRespondToApproval = async (
     requestId: RuntimeRequestId,
-    decision: ProviderApprovalDecision,
+    decision: HarnessApprovalDecision,
     feedback?: string,
   ) => {
     if (

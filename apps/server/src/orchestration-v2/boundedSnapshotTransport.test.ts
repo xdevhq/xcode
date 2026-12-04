@@ -18,8 +18,8 @@ import {
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2ThreadStreamItem,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -63,8 +63,8 @@ const decodeStreamItem = Schema.decodeUnknownSync(
 );
 const encodeStreamItem = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2ThreadStreamItem));
 
-const provider = ProviderInstanceId.make("codex");
-const modelSelection = { instanceId: provider, model: "gpt-5.4" };
+const harness = HarnessInstanceId.make("codex");
+const modelSelection = { instanceId: harness, model: "gpt-5.4" };
 const projectId = ProjectId.make("project:compact-transport");
 const PARENT = ThreadId.make("thread:compact-transport:parent");
 const FORK = ThreadId.make("thread:compact-transport:fork");
@@ -125,13 +125,13 @@ function threadCreated(id: ThreadId, at: DateTime.Utc, forkOf?: RunId): Orchestr
       id,
       projectId,
       title: String(id),
-      providerInstanceId: provider,
+      harnessInstanceId: harness,
       modelSelection,
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       lineage:
         forkOf === undefined
           ? { parentThreadId: null, relationshipToParent: null, rootThreadId: id }
@@ -160,15 +160,15 @@ function runCreated(
     threadId,
     runId,
     nodeId: rootNodeId,
-    driver: ProviderDriverKind.make("codex"),
+    driver: HarnessDriverKind.make("codex"),
     occurredAt: at,
     payload: {
       id: runId,
       threadId,
       ordinal: 1,
-      providerInstanceId: provider,
+      harnessInstanceId: harness,
       modelSelection,
-      providerThreadId: null,
+      harnessThreadId: null,
       userMessageId: MessageId.make(`message:${runId}`),
       rootNodeId,
       activeAttemptId: null,
@@ -198,8 +198,8 @@ function itemUpdated(
     threadId,
     runId,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal,
@@ -241,8 +241,8 @@ function bodiesEvents(at: DateTime.Utc): OrchestrationV2DomainEvent[] {
         threadId: BODIES,
         runId: bodiesRun,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal,
@@ -267,7 +267,7 @@ function bodiesEvents(at: DateTime.Utc): OrchestrationV2DomainEvent[] {
         attachments: [],
         streaming: false,
         createdBy: role === "user" ? "user" : "agent",
-        creationSource: role === "user" ? "web" : "provider",
+        creationSource: role === "user" ? "web" : "harness",
         createdAt: at,
         updatedAt: at,
       },
@@ -292,7 +292,7 @@ function bodiesEvents(at: DateTime.Utc): OrchestrationV2DomainEvent[] {
       subagentId: bodiesSubagent(at).id,
       origin: "app_owned",
       driver: "codex",
-      providerInstanceId: provider,
+      harnessInstanceId: harness,
       childThreadId: null,
       prompt: bodiesSubagent(at).prompt,
       result: bodiesSubagent(at).result,
@@ -338,9 +338,9 @@ function bodiesSubagent(at: DateTime.Utc): OrchestrationV2Subagent {
     parentNodeId: NodeId.make(`node:${bodiesRun}`),
     origin: "app_owned",
     createdBy: "agent",
-    driver: ProviderDriverKind.make("codex"),
-    providerInstanceId: provider,
-    providerThreadId: null,
+    driver: HarnessDriverKind.make("codex"),
+    harnessInstanceId: harness,
+    harnessThreadId: null,
     childThreadId: null,
     nativeTaskRef: null,
     prompt: "Find the failing import.",

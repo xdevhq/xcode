@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ProviderDriverKind } from "@xcode/contracts";
+import { HarnessDriverKind } from "@xcode/contracts";
 import {
   WINDOWS_POLICY_GROUPS,
   WINDOWS_POLICY_LISTS,
@@ -43,9 +43,9 @@ it("keeps carriage returns in the macOS profile's provider environment strings",
       schemaVersion: 1,
       organization: "Example Corp",
       limits: {
-        providers: {
+        harnesses: {
           instances: {
-            [ProviderDriverKind.make("claudeAgent")]: {
+            [HarnessDriverKind.make("claudeAgent")]: {
               locked: true,
               environment: [{ name: "EXAMPLE_PAYLOAD", value: "first\r\nsecond\rthird\n<&>" }],
             },

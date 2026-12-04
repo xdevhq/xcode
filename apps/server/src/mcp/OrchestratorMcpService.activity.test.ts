@@ -7,8 +7,8 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   RunAttemptId,
   RunId,
   ScheduledTaskId,
@@ -26,8 +26,8 @@ import * as TestClock from "effect/testing/TestClock";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "vite-plus/test";
 
-import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessAdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -56,18 +56,18 @@ const cancelledRunId = RunId.make("run-mcp-cancelled");
 const childRunId = RunId.make("run-mcp-child");
 const taskId = NodeId.make("node-mcp-task-1");
 const now = DateTime.makeUnsafe("2026-08-04T12:00:00.000Z");
-const codexDriver = ProviderDriverKind.make("codex");
+const codexDriver = HarnessDriverKind.make("codex");
 
-const customCodexInstanceId = ProviderInstanceId.make("codex-custom-workspace");
-const parentInstanceId = ProviderInstanceId.make("codex");
+const customCodexInstanceId = HarnessInstanceId.make("codex-custom-workspace");
+const parentInstanceId = HarnessInstanceId.make("codex");
 
 const makeScope = (): McpInvocationContext.McpInvocationScope => ({
   environmentId,
-  requestNamespace: "provider-session-mcp-orchestrator-detail",
+  requestNamespace: "harness-session-mcp-orchestrator-detail",
   thread: {
     threadId: parentThreadId,
-    providerSessionId: "provider-session-mcp-orchestrator-detail",
-    providerInstanceId: parentInstanceId,
+    harnessSessionId: "harness-session-mcp-orchestrator-detail",
+    harnessInstanceId: parentInstanceId,
   },
   client: undefined,
   capabilities: new Set(["orchestration"]),
@@ -77,7 +77,7 @@ const makeScope = (): McpInvocationContext.McpInvocationScope => ({
 function baseThread(input: {
   readonly threadId: ThreadId;
   readonly title: string;
-  readonly instanceId: ProviderInstanceId;
+  readonly instanceId: HarnessInstanceId;
   readonly model: string;
 }) {
   return {
@@ -101,7 +101,7 @@ function baseThread(input: {
     },
     archivedAt: null,
     deletedAt: null,
-    providerInstanceId: input.instanceId,
+    harnessInstanceId: input.instanceId,
     createdAt: now,
     updatedAt: now,
   };
@@ -111,7 +111,7 @@ function makeRun(input: {
   readonly id: RunId;
   readonly ordinal: number;
   readonly status: "running" | "waiting" | "cancelled" | "queued" | "completed" | "failed";
-  readonly instanceId?: ProviderInstanceId;
+  readonly instanceId?: HarnessInstanceId;
 }) {
   return {
     id: input.id,
@@ -121,7 +121,7 @@ function makeRun(input: {
       instanceId: input.instanceId ?? parentInstanceId,
       model: "gpt-5.4",
     },
-    providerInstanceId: input.instanceId ?? parentInstanceId,
+    harnessInstanceId: input.instanceId ?? parentInstanceId,
     requestedAt: now,
     startedAt: input.status === "cancelled" || input.status === "queued" ? null : now,
     completedAt: input.status === "cancelled" || input.status === "completed" ? now : null,
@@ -144,7 +144,7 @@ it("readThread preserves caller access errors and matches shell status and lates
       taskId: "task-subagent",
       kind: "subagent",
       parentTaskId: "task-parent",
-      providerInstanceId: parentInstanceId,
+      harnessInstanceId: parentInstanceId,
       childThreadId,
     },
   ];
@@ -192,7 +192,7 @@ it("readThread preserves caller access errors and matches shell status and lates
       makeRun({ id: cancelledRunId, ordinal: 2, status: "cancelled" }),
     ],
     visibleTurnItems: [],
-    providerTurns: [],
+    harnessTurns: [],
     runtimeRequests: [],
     messages: [],
     contextTransfers: [],
@@ -238,18 +238,18 @@ it("readThread preserves caller access errors and matches shell status and lates
           getRunCount: () => Effect.succeed(projection.runs.length),
         } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({
-          getProviders: Effect.succeed([]),
-        } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({
+          getHarnesses: Effect.succeed([]),
+        } satisfies Partial<HarnessRegistry.HarnessRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({
           list: () => Effect.succeed({ tasks: [] }),
         } satisfies Partial<ScheduledTaskService.ScheduledTaskService["Service"]>),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
-        } satisfies Partial<ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]>),
+        } satisfies Partial<HarnessAdapterRegistry.HarnessAdapterRegistryV2["Service"]>),
         NodeCrypto.layer,
       ),
     ),
@@ -378,7 +378,7 @@ it("readThread pages cut-off text without splitting an emoji across pages", asyn
     }),
     runs: [makeRun({ id: activeRunId, ordinal: 1, status: "running" })],
     visibleTurnItems: [],
-    providerTurns: [],
+    harnessTurns: [],
     runtimeRequests: [],
     messages: [],
     contextTransfers: [],
@@ -457,18 +457,18 @@ it("readThread pages cut-off text without splitting an emoji across pages", asyn
             Effect.succeed(projection.thread as unknown as OrchestrationV2ThreadShell),
         } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({
-          getProviders: Effect.succeed([]),
-        } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({
+          getHarnesses: Effect.succeed([]),
+        } satisfies Partial<HarnessRegistry.HarnessRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({
           list: () => Effect.succeed({ tasks: [] }),
         } satisfies Partial<ScheduledTaskService.ScheduledTaskService["Service"]>),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
-        } satisfies Partial<ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]>),
+        } satisfies Partial<HarnessAdapterRegistry.HarnessAdapterRegistryV2["Service"]>),
         NodeCrypto.layer,
       ),
     ),
@@ -563,7 +563,7 @@ it("readThread includes completed user input answers in activity text", async ()
     }),
     runs: [makeRun({ id: activeRunId, ordinal: 1, status: "completed" })],
     visibleTurnItems: [],
-    providerTurns: [],
+    harnessTurns: [],
     runtimeRequests: [],
     messages: [],
     contextTransfers: [],
@@ -631,16 +631,16 @@ it("readThread includes completed user input answers in activity text", async ()
             Effect.succeed(projection.thread as unknown as OrchestrationV2ThreadShell),
         } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({
           list: () => Effect.succeed({ tasks: [] }),
         } satisfies Partial<ScheduledTaskService.ScheduledTaskService["Service"]>),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
-        } satisfies Partial<ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]>),
+        } satisfies Partial<HarnessAdapterRegistry.HarnessAdapterRegistryV2["Service"]>),
         NodeCrypto.layer,
       ),
     ),
@@ -711,7 +711,7 @@ it("readThread does not attribute the /compact X Code sends before a stale send 
       makeRun({ id: sendRunId, ordinal: 2, status: "completed" }),
     ],
     visibleTurnItems: [],
-    providerTurns: [],
+    harnessTurns: [],
     runtimeRequests: [],
     messages: [
       {
@@ -793,18 +793,18 @@ it("readThread does not attribute the /compact X Code sends before a stale send 
             Effect.succeed(projection.thread as unknown as OrchestrationV2ThreadShell),
         } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({
-          getProviders: Effect.succeed([]),
-        } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({
+          getHarnesses: Effect.succeed([]),
+        } satisfies Partial<HarnessRegistry.HarnessRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({
           list: () => Effect.succeed({ tasks: [] }),
         } satisfies Partial<ScheduledTaskService.ScheduledTaskService["Service"]>),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
-        } satisfies Partial<ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]>),
+        } satisfies Partial<HarnessAdapterRegistry.HarnessAdapterRegistryV2["Service"]>),
         NodeCrypto.layer,
       ),
     ),
@@ -832,7 +832,7 @@ it("readThread returns the newest items that fit the response budget", async () 
     }),
     runs: [makeRun({ id: activeRunId, ordinal: 1, status: "running" })],
     visibleTurnItems: [],
-    providerTurns: [],
+    harnessTurns: [],
     runtimeRequests: [],
     messages: [],
     contextTransfers: [],
@@ -876,18 +876,18 @@ it("readThread returns the newest items that fit the response budget", async () 
             Effect.succeed(projection.thread as unknown as OrchestrationV2ThreadShell),
         } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({
-          getProviders: Effect.succeed([]),
-        } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({
+          getHarnesses: Effect.succeed([]),
+        } satisfies Partial<HarnessRegistry.HarnessRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({
           list: () => Effect.succeed({ tasks: [] }),
         } satisfies Partial<ScheduledTaskService.ScheduledTaskService["Service"]>),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
-        } satisfies Partial<ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]>),
+        } satisfies Partial<HarnessAdapterRegistry.HarnessAdapterRegistryV2["Service"]>),
         NodeCrypto.layer,
       ),
     ),
@@ -961,7 +961,7 @@ it("readThread keeps an activity page within an MCP client's output limit and pa
     }),
     runs: [makeRun({ id: activeRunId, ordinal: 1, status: "running" })],
     visibleTurnItems: [],
-    providerTurns: [],
+    harnessTurns: [],
     runtimeRequests: [],
     messages: [],
     contextTransfers: [],
@@ -1010,18 +1010,18 @@ it("readThread keeps an activity page within an MCP client's output limit and pa
             Effect.succeed(projection.thread as unknown as OrchestrationV2ThreadShell),
         } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({
-          getProviders: Effect.succeed([]),
-        } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({
+          getHarnesses: Effect.succeed([]),
+        } satisfies Partial<HarnessRegistry.HarnessRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({
           list: () => Effect.succeed({ tasks: [] }),
         } satisfies Partial<ScheduledTaskService.ScheduledTaskService["Service"]>),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
-        } satisfies Partial<ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]>),
+        } satisfies Partial<HarnessAdapterRegistry.HarnessAdapterRegistryV2["Service"]>),
         NodeCrypto.layer,
       ),
     ),
@@ -1079,7 +1079,7 @@ it("readThread keeps an activity page within an MCP client's output limit and pa
   }).pipe(Effect.provide(layer), Effect.runPromise);
 });
 
-it("taskStatus returns task.providerInstanceId rather than the driver kind", async () => {
+it("taskStatus returns task.harnessInstanceId rather than the driver kind", async () => {
   const parentProjection = {
     thread: baseThread({
       threadId: parentThreadId,
@@ -1089,7 +1089,7 @@ it("taskStatus returns task.providerInstanceId rather than the driver kind", asy
     }),
     runs: [makeRun({ id: activeRunId, ordinal: 1, status: "running" })],
     visibleTurnItems: [],
-    providerTurns: [],
+    harnessTurns: [],
     runtimeRequests: [],
     messages: [],
     contextTransfers: [],
@@ -1102,8 +1102,8 @@ it("taskStatus returns task.providerInstanceId rather than the driver kind", asy
         origin: "app_owned",
         createdBy: "agent",
         driver: codexDriver,
-        providerInstanceId: customCodexInstanceId,
-        providerThreadId: null,
+        harnessInstanceId: customCodexInstanceId,
+        harnessThreadId: null,
         childThreadId,
         nativeTaskRef: null,
         prompt: "Inspect the custom instance.",
@@ -1143,7 +1143,7 @@ it("taskStatus returns task.providerInstanceId rather than the driver kind", asy
       }),
     ],
     visibleTurnItems: [],
-    providerTurns: [],
+    harnessTurns: [],
     runtimeRequests: [],
     messages: [],
     contextTransfers: [
@@ -1155,7 +1155,7 @@ it("taskStatus returns task.providerInstanceId rather than the driver kind", asy
       },
     ],
     subagents: [],
-    providerThreads: [],
+    harnessThreads: [],
     updatedAt: now,
   } as unknown as OrchestrationV2ThreadProjection;
 
@@ -1172,18 +1172,18 @@ it("taskStatus returns task.providerInstanceId rather than the driver kind", asy
           },
         } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({
-          getProviders: Effect.succeed([]),
-        } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({
+          getHarnesses: Effect.succeed([]),
+        } satisfies Partial<HarnessRegistry.HarnessRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({
           list: () => Effect.succeed({ tasks: [] }),
         } satisfies Partial<ScheduledTaskService.ScheduledTaskService["Service"]>),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
-        } satisfies Partial<ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]>),
+        } satisfies Partial<HarnessAdapterRegistry.HarnessAdapterRegistryV2["Service"]>),
         NodeCrypto.layer,
       ),
     ),
@@ -1192,8 +1192,8 @@ it("taskStatus returns task.providerInstanceId rather than the driver kind", asy
   await Effect.gen(function* () {
     const service = yield* OrchestratorMcpService.OrchestratorMcpService;
     const result = yield* service.taskStatus(makeScope(), taskId);
-    expect(result.providerInstanceId).toBe(customCodexInstanceId);
-    expect(result.providerInstanceId).not.toBe(ProviderInstanceId.make(String(codexDriver)));
+    expect(result.harnessInstanceId).toBe(customCodexInstanceId);
+    expect(result.harnessInstanceId).not.toBe(HarnessInstanceId.make(String(codexDriver)));
     expect(result.status).toBe("running");
     expect(result.taskId).toBe(taskId);
     expect(result.childThreadId).toBe(childThreadId);
@@ -1218,12 +1218,12 @@ it("readThread and sendToThread reach threads in other projects", async () => {
       return parentRuns;
     },
     visibleTurnItems: [],
-    providerTurns: [],
+    harnessTurns: [],
     runtimeRequests: [],
     messages: [],
     contextTransfers: [],
     subagents: [],
-    providerThreads: [],
+    harnessThreads: [],
     updatedAt: now,
   } as unknown as OrchestrationV2ThreadProjection;
   const foreignProjection = (threadId: ThreadId) =>
@@ -1256,7 +1256,7 @@ it("readThread and sendToThread reach threads in other projects", async () => {
           },
         },
       ],
-      providerTurns: [],
+      harnessTurns: [],
       runtimeRequests: [],
       messages: [],
       contextTransfers: [],
@@ -1305,9 +1305,9 @@ it("readThread and sendToThread reach threads in other projects", async () => {
             } as unknown as ThreadManagementService.ThreadManagementSendResult),
         } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({
-          getProviders: Effect.succeed([]),
-        } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({
+          getHarnesses: Effect.succeed([]),
+        } satisfies Partial<HarnessRegistry.HarnessRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
@@ -1324,9 +1324,9 @@ it("readThread and sendToThread reach threads in other projects", async () => {
               ],
             }),
         } satisfies Partial<ScheduledTaskService.ScheduledTaskService["Service"]>),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
-        } satisfies Partial<ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]>),
+        } satisfies Partial<HarnessAdapterRegistry.HarnessAdapterRegistryV2["Service"]>),
         NodeCrypto.layer,
       ),
     ),
@@ -1380,7 +1380,7 @@ it("readThread and sendToThread reach threads in other projects", async () => {
       {
         taskId: "background-subagent",
         kind: "subagent" as const,
-        providerInstanceId: parentInstanceId,
+        harnessInstanceId: parentInstanceId,
       },
     ];
     parentShell = {
@@ -1405,10 +1405,10 @@ it("readThread and sendToThread reach threads in other projects", async () => {
       .pipe(Effect.flip);
     expect(secret.code).toBe("parent_not_active");
 
-    parentShell = { ...parentShell, providerInstanceId: customCodexInstanceId };
+    parentShell = { ...parentShell, harnessInstanceId: customCodexInstanceId };
     const switchedScope = {
       ...makeScope(),
-      thread: { ...makeScope().thread!, providerInstanceId: customCodexInstanceId },
+      thread: { ...makeScope().thread!, harnessInstanceId: customCodexInstanceId },
     };
     const switched = yield* service
       .sendToThread(switchedScope, { threadId: foreignThreadId, message: "wrong owner" })
@@ -1454,9 +1454,9 @@ it("requestSecret saves a pasted value to a file without opening a card", async 
       model: "gpt-5.4",
     }),
     runs: [{ ...makeRun({ id: activeRunId, ordinal: 1, status: "running" }), rootNodeId: taskId }],
-    providerThreads: [],
+    harnessThreads: [],
     visibleTurnItems: [],
-    providerTurns: [],
+    harnessTurns: [],
     runtimeRequests: [],
     messages: [],
     contextTransfers: [],
@@ -1488,9 +1488,9 @@ it("requestSecret saves a pasted value to a file without opening a card", async 
           dispatch: (command) => Effect.sync(() => void dispatched.push(command) as never),
         } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({
-          getProviders: Effect.succeed([]),
-        } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({
+          getHarnesses: Effect.succeed([]),
+        } satisfies Partial<HarnessRegistry.HarnessRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({
           savePasted: (input) =>
@@ -1505,7 +1505,7 @@ it("requestSecret saves a pasted value to a file without opening a card", async 
         }),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({}),
         NodeCrypto.layer,
       ),
     ),
@@ -1534,7 +1534,7 @@ it("requestSecret saves a pasted value to a file without opening a card", async 
     expect(JSON.stringify(result)).not.toContain("482916");
     expect(saved).toEqual([
       {
-        requestNamespace: "provider-session-mcp-orchestrator-detail",
+        requestNamespace: "harness-session-mcp-orchestrator-detail",
         requestKey: "pin-1",
         value: "482916",
       },
@@ -1577,13 +1577,13 @@ it("requestSecret returns the unsaved note for a declined, cancelled or timed-ou
         runs: [
           { ...makeRun({ id: activeRunId, ordinal: 1, status: "running" }), rootNodeId: taskId },
         ],
-        providerThreads: [],
+        harnessThreads: [],
         visibleTurnItems: [],
         turnItems:
           card === undefined
             ? []
             : [{ type: "secret_request", id: card.turnItemId, secretStatus: outcome }],
-        providerTurns: [],
+        harnessTurns: [],
         runtimeRequests: [],
         messages: [],
         contextTransfers: [],
@@ -1601,14 +1601,14 @@ it("requestSecret returns the unsaved note for a declined, cancelled or timed-ou
             dispatch: (command) => Effect.sync(() => void dispatched.push(command) as never),
           } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
           ServerSettings.layerTest(),
-          Layer.mock(ProviderRegistry.ProviderRegistry)({
-            getProviders: Effect.succeed([]),
-          } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
+          Layer.mock(HarnessRegistry.HarnessRegistry)({
+            getHarnesses: Effect.succeed([]),
+          } satisfies Partial<HarnessRegistry.HarnessRegistry["Service"]>),
           Layer.mock(ProjectService.ProjectService)({}),
           Layer.mock(SecretRequests.SecretRequests)({}),
           Layer.mock(RemoteDelegation.RemoteDelegation)({}),
           Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
-          Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
+          Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({}),
           NodeCrypto.layer,
         ),
       ),
@@ -1678,8 +1678,8 @@ it("requestSecret cancels its card when a steering restart supersedes the reques
         card === undefined
           ? []
           : [{ type: "secret_request", id: card.turnItemId, secretStatus: "pending" }],
-      providerTurns: [],
-      providerThreads: [],
+      harnessTurns: [],
+      harnessThreads: [],
       runtimeRequests: [],
       messages: [],
       contextTransfers: [],
@@ -1705,14 +1705,14 @@ it("requestSecret cancels its card when a steering restart supersedes the reques
             }),
         } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({
-          getProviders: Effect.succeed([]),
-        } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({
+          getHarnesses: Effect.succeed([]),
+        } satisfies Partial<HarnessRegistry.HarnessRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({}),
         NodeCrypto.layer,
       ),
     ),
@@ -1749,8 +1749,8 @@ it("requestSecret closes its card when the call is aborted while the card is bei
       ],
       visibleTurnItems: [],
       turnItems: [],
-      providerTurns: [],
-      providerThreads: [],
+      harnessTurns: [],
+      harnessThreads: [],
       runtimeRequests: [],
       messages: [],
       contextTransfers: [],
@@ -1781,14 +1781,14 @@ it("requestSecret closes its card when the call is aborted while the card is bei
               }),
           } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
           ServerSettings.layerTest(),
-          Layer.mock(ProviderRegistry.ProviderRegistry)({
-            getProviders: Effect.succeed([]),
-          } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
+          Layer.mock(HarnessRegistry.HarnessRegistry)({
+            getHarnesses: Effect.succeed([]),
+          } satisfies Partial<HarnessRegistry.HarnessRegistry["Service"]>),
           Layer.mock(ProjectService.ProjectService)({}),
           Layer.mock(SecretRequests.SecretRequests)({}),
           Layer.mock(RemoteDelegation.RemoteDelegation)({}),
           Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
-          Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
+          Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({}),
           NodeCrypto.layer,
         ),
       ),
@@ -1840,7 +1840,7 @@ it("requestSecret delivers a fields card as one file per field", async () => {
         card === undefined
           ? []
           : [{ type: "secret_request", id: card.turnItemId, secretStatus: "saved" }],
-      providerThreads: [],
+      harnessThreads: [],
       runtimeRequests: [],
       messages: [],
       contextTransfers: [],
@@ -1858,16 +1858,16 @@ it("requestSecret delivers a fields card as one file per field", async () => {
           dispatch: (command) => Effect.sync(() => void dispatched.push(command) as never),
         } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({
-          getProviders: Effect.succeed([]),
-        } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({
+          getHarnesses: Effect.succeed([]),
+        } satisfies Partial<HarnessRegistry.HarnessRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({
           saveToFile: () => Effect.succeed({ files }),
         }),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({}),
         NodeCrypto.layer,
       ),
     ),

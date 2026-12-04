@@ -1,6 +1,6 @@
 import {
-  type ProviderApprovalDecision,
-  type ProviderApprovalOption,
+  type HarnessApprovalDecision,
+  type HarnessApprovalOption,
   type RuntimeRequestId,
 } from "@xcode/contracts";
 import { msg, useGT, useMessages } from "gt-react";
@@ -17,10 +17,10 @@ interface ComposerPendingApprovalActionsProps {
   isResponding: boolean;
   canRespond: boolean;
   disabled?: boolean;
-  options?: ReadonlyArray<ProviderApprovalOption> | undefined;
+  options?: ReadonlyArray<HarnessApprovalOption> | undefined;
   onRespondToApproval: (
     requestId: RuntimeRequestId,
-    decision: ProviderApprovalDecision,
+    decision: HarnessApprovalDecision,
   ) => Promise<unknown>;
 }
 
@@ -38,7 +38,7 @@ const DEFAULT_APPROVAL_OPTIONS = [
     decision: "accept",
     label: msg("Approve", { $context: "verb, response to an approval request" }),
   },
-] satisfies ReadonlyArray<ProviderApprovalOption>;
+] satisfies ReadonlyArray<HarnessApprovalOption>;
 
 export const ComposerPendingApprovalActions = memo(function ComposerPendingApprovalActions({
   presentation = "composer",

@@ -28,7 +28,7 @@ describe("environment maintenance access", () => {
 
   it.each([
     { permissions: ["environment:maintain"], expected: true },
-    { permissions: ["providers:manage"], expected: false },
+    { permissions: ["harnesses:manage"], expected: false },
     { permissions: [], expected: false },
   ] as const)(
     "honors exact permissions over legacy scopes: $permissions",

@@ -6,7 +6,7 @@ import {
   type DiscoveredLocalServer,
   type PreviewStopLocalServerInput,
 } from "@xcode/contracts";
-import { signalProcessGroup } from "@xcode/provider-core/server/processGroup";
+import { signalProcessGroup } from "@xcode/harness-core/server/processGroup";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { windowsSystem32Path } from "@xcode/shared/windowsSystem";
 import { isLoopbackHost, LSOF_LOCAL_HOST_TOKENS } from "@xcode/shared/preview";

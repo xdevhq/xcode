@@ -3,7 +3,7 @@ import {
   EnvironmentId,
   McpCapabilityUnavailableError,
   PreviewAutomationUnavailableError,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
@@ -13,11 +13,11 @@ import * as McpInvocationContext from "./McpInvocationContext.ts";
 it.effect("reports other missing capabilities with the neutral error", () => {
   const invocation: McpInvocationContext.McpInvocationScope = {
     environmentId: EnvironmentId.make("environment-1"),
-    requestNamespace: "provider-session-1",
+    requestNamespace: "harness-session-1",
     thread: {
       threadId: ThreadId.make("thread-1"),
-      providerSessionId: "provider-session-1",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessSessionId: "harness-session-1",
+      harnessInstanceId: HarnessInstanceId.make("codex"),
     },
     client: undefined,
     capabilities: new Set(["preview"]),

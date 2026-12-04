@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 
-import type { ManagedSkillKey, ProviderInstanceId, SkillContentHash } from "@xcode/contracts";
+import type { ManagedSkillKey, HarnessInstanceId, SkillContentHash } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
@@ -50,7 +50,7 @@ const failure = (code: SkillDeploymentError["code"], detail: string, cause?: unk
   new SkillDeploymentError({ code, detail, ...(cause === undefined ? {} : { cause }) });
 
 export interface SkillDeploymentInput {
-  readonly providerInstanceId: ProviderInstanceId;
+  readonly harnessInstanceId: HarnessInstanceId;
   readonly targetRoot: string;
   readonly key: ManagedSkillKey;
   readonly sourcePath: string;
@@ -106,7 +106,7 @@ export const makeSkillDeploymentService = Effect.gen(function* () {
     );
   const assertMarker = (input: SkillDeploymentInput, marker: DeploymentMarker, target: string) =>
     marker.schemaVersion === 1 &&
-    marker.providerInstanceId === input.providerInstanceId &&
+    marker.harnessInstanceId === input.harnessInstanceId &&
     marker.key === input.key &&
     marker.targetPath === target
       ? Effect.void
@@ -149,7 +149,7 @@ export const makeSkillDeploymentService = Effect.gen(function* () {
       throw failure("ownership_mismatch", "Deployment ownership changed before commit.");
     const owned = decodeMarker(markerBytes);
     if (
-      owned.providerInstanceId !== input.providerInstanceId ||
+      owned.harnessInstanceId !== input.harnessInstanceId ||
       owned.key !== input.key ||
       owned.targetPath !== target
     )
@@ -237,7 +237,7 @@ export const makeSkillDeploymentService = Effect.gen(function* () {
         }
         const ownership: DeploymentMarker = {
           schemaVersion: 1,
-          providerInstanceId: input.providerInstanceId,
+          harnessInstanceId: input.harnessInstanceId,
           key: input.key,
           targetPath: target,
           installedHash: sourceHash,
@@ -255,7 +255,7 @@ export const makeSkillDeploymentService = Effect.gen(function* () {
         yield* fs.writeFileString(markerStage, encodeMarker(ownership));
         journal = {
           schemaVersion: 1,
-          providerInstanceId: input.providerInstanceId,
+          harnessInstanceId: input.harnessInstanceId,
           key: input.key,
           targetRoot: input.targetRoot,
           operation: "install",
@@ -331,7 +331,7 @@ export const makeSkillDeploymentService = Effect.gen(function* () {
       const { backup: removedTarget, markerBackup: removedMarker } = transaction;
       const journal: DeploymentJournal = {
         schemaVersion: 1,
-        providerInstanceId: input.providerInstanceId,
+        harnessInstanceId: input.harnessInstanceId,
         key: input.key,
         targetRoot: input.targetRoot,
         operation: "uninstall",
@@ -369,7 +369,7 @@ export const makeSkillDeploymentService = Effect.gen(function* () {
   };
 
   const listOwned = Effect.fn("SkillDeploymentService.listOwned")(
-    function* (input: Pick<SkillDeploymentInput, "providerInstanceId" | "targetRoot">) {
+    function* (input: Pick<SkillDeploymentInput, "harnessInstanceId" | "targetRoot">) {
       for (const key of yield* transactions.pendingKeys(input))
         yield* mutations.withLock(
           path.resolve(input.targetRoot, key),

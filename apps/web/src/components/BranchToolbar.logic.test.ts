@@ -1,7 +1,7 @@
 import {
   EnvironmentId,
   GitCommandError,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   type VcsRef,
 } from "@xcode/contracts";
@@ -328,8 +328,8 @@ describe("isWorktreeChangeBlocked", () => {
   const runtime = (status: "preparing" | "running" | "completed") => ({
     status,
     activeRunId: status === "completed" ? null : RunId.make("run"),
-    providerInstanceId: ProviderInstanceId.make("codex"),
-    providerName: null,
+    harnessInstanceId: HarnessInstanceId.make("codex"),
+    harnessName: null,
     lastError: null,
   });
 

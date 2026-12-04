@@ -18,7 +18,7 @@ test(
           "Ask me something",
           "--worktree",
           "main",
-          "--provider",
+          "--harness",
           "devReplay",
           "--model",
           "question",

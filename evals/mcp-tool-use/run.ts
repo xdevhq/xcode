@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { buildOmpInstructions } from "../../packages/provider-omp/src/server/instructions.ts";
+import { buildOmpInstructions } from "../../packages/harness-omp/src/server/instructions.ts";
 // @effect-diagnostics nodeBuiltinImport:off
 /**
  * Replays small fake threads on a Claude or Codex model to check X Code's MCP tool use. A trimmed
@@ -25,7 +25,7 @@ import {
   PluginRequestErrorReason,
   PreviewAutomationError,
   PreviewAutomationUnavailableError,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RuntimeMode,
 } from "@xcode/contracts";
 import * as Cause from "effect/Cause";
@@ -54,7 +54,7 @@ import {
   PullRequestState,
   ThreadId,
 } from "@xcode/contracts";
-import { projectComposerContextForProvider } from "@xcode/shared/composerContextReferences";
+import { projectComposerContextForHarness } from "@xcode/shared/composerContextReferences";
 import {
   decodePluginManifest,
   parsePluginToolName,
@@ -69,8 +69,8 @@ import {
   REPLAY_DETAILS,
   sensitiveHeaderDetail,
 } from "../../packages/plugin-request-inspector/backend/refusals.ts";
-import { buildCodexAdditionalContext } from "../../apps/server/src/provider/CodexDeveloperInstructions.ts";
-import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@xcode/provider-core/server/runtimeInstructions";
+import { buildCodexAdditionalContext } from "../../apps/server/src/harness/CodexDeveloperInstructions.ts";
+import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@xcode/harness-core/server/runtimeInstructions";
 import { makeSideChatContext } from "../../apps/server/src/orchestration-v2/ContextHandoffService.ts";
 import { withInlineContext } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
@@ -103,7 +103,7 @@ import { ViewImageToolkit } from "../../apps/server/src/mcp/toolkits/viewImage/t
 import { WebSearchToolkit } from "../../apps/server/src/mcp/toolkits/webSearch/tools.ts";
 import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/tools.ts";
 import {
-  CLAUDE_PROVIDER,
+  CLAUDE_HARNESS,
   makeClaudeQueryOptions,
 } from "../../apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import { transportFailure } from "../../apps/server/src/peer/PeerMcpClient.ts";
@@ -775,7 +775,7 @@ const claudeQueryOptions = (
     readonly deviceToolsAvailable?: boolean;
     readonly browserToolsAvailable?: boolean;
   } = {
-    modelSelection: { instanceId: ProviderInstanceId.make(CLAUDE_PROVIDER), model },
+    modelSelection: { instanceId: HarnessInstanceId.make(CLAUDE_HARNESS), model },
     nativeThreadId: "mcp-tool-use-eval",
     resume: false,
     cwd: null,
@@ -794,7 +794,7 @@ export const xcodeSystemAppend = (
   browser = true,
   agentFeedback: Contracts.AgentFeedbackMode = "off",
 ) => {
-  if (process.env.XCODEAPP_EVAL_INSTRUCTIONS_PROVIDER === "omp")
+  if (process.env.XCODEAPP_EVAL_INSTRUCTIONS_HARNESS === "omp")
     return buildOmpInstructions({ model, browser, device });
   const { systemPrompt } = claudeQueryOptions(model, device, browser, agentFeedback);
   if (isRecord(systemPrompt) && systemPrompt.type === "preset" && systemPrompt.append) {
@@ -1039,7 +1039,7 @@ const buildCodexBase = (
   },
 ): Base => {
   const ompSimulation =
-    options.ompSimulation === true || process.env.XCODEAPP_EVAL_INSTRUCTIONS_PROVIDER === "omp";
+    options.ompSimulation === true || process.env.XCODEAPP_EVAL_INSTRUCTIONS_HARNESS === "omp";
   const xcode = visibleXcodeTools({ ...options, ompSimulation });
   const contentText = (item: Block) =>
     Array.isArray(item.content)
@@ -1500,7 +1500,7 @@ export const buildMessages = (sample: Sample) => {
   const userText =
     testCase.promptContext === undefined
       ? testCase.prompt
-      : projectComposerContextForProvider({ text: testCase.prompt, ...testCase.promptContext });
+      : projectComposerContextForHarness({ text: testCase.prompt, ...testCase.promptContext });
   const prompt =
     sideChatContext === undefined ? userText : withInlineContext(sideChatContext, userText);
   const childPrompt = () => taskPrompt({ task: prompt, role: delegateRole });
@@ -1519,17 +1519,17 @@ const codexModel = (id: string) => ({ id, options: [{ id: "reasoningEffort", val
 // Mirrors the real catalog's main models, so a case's named model is not missing by accident.
 const PROVIDERS = [
   {
-    providerInstanceId: "claudeAgent",
+    harnessInstanceId: "claudeAgent",
     models: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-haiku-5-5"].map(
       claudeModel,
     ),
   },
   {
-    providerInstanceId: "codex",
+    harnessInstanceId: "codex",
     models: ["gpt-6.1-sol", "gpt-6-astra", "gpt-6-luna"].map(codexModel),
   },
-  { providerInstanceId: "muse", models: ["muse-wonder-full", "muse-wonder"].map(codexModel) },
-  { providerInstanceId: "grok", models: ["grok-4.7"].map(codexModel) },
+  { harnessInstanceId: "muse", models: ["muse-wonder-full", "muse-wonder"].map(codexModel) },
+  { harnessInstanceId: "grok", models: ["grok-4.7"].map(codexModel) },
 ];
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const DEFAULT_THREAD = {
@@ -1685,17 +1685,17 @@ export const xcodeDefault = (
             ...newThread(request, isRecord(request) ? request.prompt : undefined),
             createdBy: "agent",
             creationSource: "mcp",
-            providerInstanceId:
-              target.providerInstanceId ?? (sample.base.codex ? "codex" : "claudeAgent"),
+            harnessInstanceId:
+              target.harnessInstanceId ?? (sample.base.codex ? "codex" : "claudeAgent"),
             model: target.model ?? sample.base.model,
           };
         }),
       };
     case "orchestrator_capabilities":
       return {
-        inheritedProviderInstanceId: "claudeAgent",
+        inheritedHarnessInstanceId: "claudeAgent",
         inheritedModel: sample.base.model,
-        providers: PROVIDERS,
+        harnesses: PROVIDERS,
       };
     case "delegate_task": {
       const n = sample.nextTask++;
@@ -1707,8 +1707,8 @@ export const xcodeDefault = (
         status: "running",
         workState: "working",
         hasPendingChildRuns: false,
-        providerInstanceId:
-          target.providerInstanceId ??
+        harnessInstanceId:
+          target.harnessInstanceId ??
           (sample.base.ompSimulation ? "omp" : sample.base.codex ? "codex" : "claudeAgent"),
         model: target.model ?? sample.base.model,
         summary: null,
@@ -2128,16 +2128,16 @@ const capabilities = ({ base }: Sample, value: unknown) =>
         inheritedModel: base.model,
         ...(base.ompSimulation
           ? {
-              inheritedProviderInstanceId: "omp",
+              inheritedHarnessInstanceId: "omp",
               inheritedOptions: [],
-              providers: [
-                ...(Array.isArray(value.providers) ? value.providers : []),
-                { providerInstanceId: "omp", models: [{ id: base.model, options: [] }] },
+              harnesses: [
+                ...(Array.isArray(value.harnesses) ? value.harnesses : []),
+                { harnessInstanceId: "omp", models: [{ id: base.model, options: [] }] },
               ],
             }
           : base.codex
             ? {
-                inheritedProviderInstanceId: "codex",
+                inheritedHarnessInstanceId: "codex",
                 inheritedOptions: [{ id: "reasoningEffort", value: base.codex.reasoning.effort }],
               }
             : {}),
@@ -3771,7 +3771,7 @@ const main = Effect.gen(function* () {
   if (ompCases.length && flags.out) {
     const sourcePath = path.resolve(
       import.meta.dirname,
-      "../../packages/provider-omp/src/server/instructions.ts",
+      "../../packages/harness-omp/src/server/instructions.ts",
     );
     const source = yield* fs.readFileString(sourcePath);
     const hash = (text: string) => NodeCrypto.createHash("sha256").update(text).digest("hex");
@@ -3782,7 +3782,7 @@ const main = Effect.gen(function* () {
       effort,
       template: path.basename(templatePath),
       templateSha256: hash(template),
-      instructionSource: "packages/provider-omp/src/server/instructions.ts",
+      instructionSource: "packages/harness-omp/src/server/instructions.ts",
       instructionSourceSha256: hash(source),
       transport,
       cases: ompCases.map((testCase) => {

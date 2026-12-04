@@ -13,7 +13,7 @@ const input = (credential: unknown) => ({
     definition: {
       name: "Docs",
       enabled: true,
-      providerInstanceIds: ["codex"],
+      harnessInstanceIds: ["codex"],
       transport: {
         type: "streamable-http",
         url: "https://example.test/mcp",

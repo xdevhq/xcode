@@ -2,11 +2,11 @@ import * as HostProcess from "@xcode/shared/HostProcess";
 import type { InteractionUpdate, RunResult, SteerAckOutcome } from "@cursor/sdk";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
-  ProviderReplayEntry,
-  ProviderSessionId,
+  HarnessReplayEntry,
+  HarnessSessionId,
   ThreadId,
   type ModelSelection,
-  type ProviderReplayTranscript,
+  type HarnessReplayTranscript,
 } from "@xcode/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -15,28 +15,28 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import { ProviderAdapterDriverCreateError } from "@xcode/provider-core/server/adapterDriver";
-import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
-import type { OrchestratorV2ProviderReplayHarness } from "../testkit/ProviderReplayHarness.ts";
-import * as CursorAgentSdk from "@xcode/provider-cursor/server/CursorAgentSdk";
+import * as TestHarnessHost from "@xcode/harness-testing/TestHarnessHost";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import { HarnessAdapterDriverCreateError } from "@xcode/harness-core/server/adapterDriver";
+import * as HarnessAdapterRegistry from "../HarnessAdapterRegistry.ts";
+import type { OrchestratorV2HarnessReplayHarness } from "../testkit/HarnessReplayHarness.ts";
+import * as CursorAgentSdk from "@xcode/harness-cursor/server/CursorAgentSdk";
 import {
   CURSOR_DEFAULT_INSTANCE_ID,
   cursorSdkModelSelection,
   makeCursorAgentOptions,
   makeCursorAdapterV2,
-} from "@xcode/provider-cursor/testing";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+} from "@xcode/harness-cursor/testing";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import type { RuntimePolicyV2Override } from "../RuntimePolicy.ts";
 
 const CursorAgentSdkReplayTranscript = Schema.Struct({
-  provider: Schema.Literal(CursorAgentSdk.CURSOR_PROVIDER),
+  harness: Schema.Literal(CursorAgentSdk.CURSOR_HARNESS),
   protocol: Schema.Literal(CursorAgentSdk.CURSOR_AGENT_SDK_PROTOCOL),
   version: Schema.String,
   scenario: Schema.String,
   metadata: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
-  entries: Schema.Array(ProviderReplayEntry),
+  entries: Schema.Array(HarnessReplayEntry),
 });
 export type CursorAgentSdkReplayTranscript = typeof CursorAgentSdkReplayTranscript.Type;
 const decodeCursorAgentSdkReplayTranscript = Schema.decodeUnknownEffect(
@@ -123,7 +123,7 @@ const isCursorAgentSdkRunnerError = Schema.is(CursorAgentSdk.CursorAgentSdkRunne
 
 export const CursorOrchestratorReplayHarnessError = Schema.Union([
   CursorAgentSdkReplayError,
-  ProviderAdapterDriverCreateError,
+  HarnessAdapterDriverCreateError,
 ]);
 export type CursorOrchestratorReplayHarnessError = typeof CursorOrchestratorReplayHarnessError.Type;
 
@@ -555,7 +555,7 @@ export function layer(
       return { HOME: home };
     }).pipe(Effect.orDie),
   ).pipe(Layer.provide(NodeServices.layer));
-  return ProviderAdapterRegistry.layerFromAdaptersEffect(
+  return HarnessAdapterRegistry.layerFromAdaptersEffect(
     Effect.gen(function* () {
       const adapter = yield* makeCursorAdapterV2({
         instanceId: CURSOR_DEFAULT_INSTANCE_ID,
@@ -567,7 +567,7 @@ export function layer(
     Layer.provide(
       Layer.mergeAll(
         layerCursorAgentSdkReplay(transcript, options),
-        TestProviderHost.layer().pipe(Layer.provide(NodeServices.layer)),
+        TestHarnessHost.layer().pipe(Layer.provide(NodeServices.layer)),
         layerHostEnvironment,
         NodeServices.layer,
         IdAllocator.layer,
@@ -576,23 +576,23 @@ export function layer(
   );
 }
 
-function metadataFromTranscript(transcript: ProviderReplayTranscript): {
-  readonly provider?: string;
+function metadataFromTranscript(transcript: HarnessReplayTranscript): {
+  readonly harness?: string;
   readonly protocol?: string;
   readonly scenario?: string;
 } {
   return {
-    provider: transcript.provider,
+    harness: transcript.harness,
     protocol: transcript.protocol,
     scenario: transcript.scenario,
   };
 }
 
-export const CursorOrchestratorReplayHarness: OrchestratorV2ProviderReplayHarness<
+export const CursorOrchestratorReplayHarness: OrchestratorV2HarnessReplayHarness<
   CursorAgentSdkReplayTranscript,
   CursorOrchestratorReplayHarnessError
 > = {
-  driver: CursorAgentSdk.CURSOR_PROVIDER,
+  driver: CursorAgentSdk.CURSOR_HARNESS,
   decodeTranscript: (transcript) =>
     decodeCursorAgentSdkReplayTranscript(transcript).pipe(
       Effect.mapError(
@@ -603,7 +603,7 @@ export const CursorOrchestratorReplayHarness: OrchestratorV2ProviderReplayHarnes
           }),
       ),
     ),
-  makeProviderAdapterRegistryLayer: (transcript) => layer(transcript),
+  makeHarnessAdapterRegistryLayer: (transcript) => layer(transcript),
 };
 
 function sanitizeReplayText(
@@ -654,7 +654,7 @@ function recordingRuntimePolicy(input: {
   readonly cwd: string;
   readonly interactionMode: "default" | "plan";
   readonly override?: Pick<RuntimePolicyV2Override, "approvalPolicy" | "sandboxPolicy">;
-}): ProviderAdapter.ProviderAdapterV2RuntimePolicy {
+}): HarnessAdapter.HarnessAdapterV2RuntimePolicy {
   return {
     runtimeMode: "full-access",
     interactionMode: input.interactionMode,
@@ -727,7 +727,7 @@ export const recordCursorAgentSdkReplayTranscript = Effect.fn(
     return yield* invalid("Cursor restart prompt index is outside the prompt list.");
   }
 
-  const entries: Array<ProviderReplayEntry> = [];
+  const entries: Array<HarnessReplayEntry> = [];
   const interactionMode = input.interactionMode ?? "default";
   const threadId = ThreadId.make("thread:cursor-replay");
   const options = makeCursorAgentOptions({
@@ -791,7 +791,7 @@ export const recordCursorAgentSdkReplayTranscript = Effect.fn(
 
   // Hold frames after tool-call-started until run.cancel. Append without waiting because updates can arrive during send.
   let awaitingToolStart = input.interruptAfterToolStart === true;
-  let heldUntilCancel: Array<ProviderReplayEntry> | undefined;
+  let heldUntilCancel: Array<HarnessReplayEntry> | undefined;
 
   const recordFrame = (event: CursorAgentSdk.CursorAgentSdkProtocolLogEvent) =>
     Effect.sync(() => {
@@ -802,7 +802,7 @@ export const recordCursorAgentSdkReplayTranscript = Effect.fn(
       if (frame.type === "run.start") {
         runsStarted += 1;
       }
-      const entry: ProviderReplayEntry = {
+      const entry: HarnessReplayEntry = {
         type: event.direction === "outgoing" ? "expect_outbound" : "emit_inbound",
         label: frameLabel(frame),
         frame: transcriptFrame(frame),
@@ -923,7 +923,7 @@ export const recordCursorAgentSdkReplayTranscript = Effect.fn(
         ...open,
         options,
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session:cursor-replay"),
+        harnessSessionId: HarnessSessionId.make("harness-session:cursor-replay"),
       }),
       use,
       (session) => session.close,
@@ -940,7 +940,7 @@ export const recordCursorAgentSdkReplayTranscript = Effect.fn(
   }
 
   return {
-    provider: CursorAgentSdk.CURSOR_PROVIDER,
+    harness: CursorAgentSdk.CURSOR_HARNESS,
     protocol: CursorAgentSdk.CURSOR_AGENT_SDK_PROTOCOL,
     version: "1",
     scenario: input.scenario,

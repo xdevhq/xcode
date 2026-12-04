@@ -6,7 +6,7 @@ import type {
   UserInputQuestion,
 } from "@xcode/contracts";
 import {
-  projectComposerContextForProvider,
+  projectComposerContextForHarness,
   replaceComposerContextReferences,
 } from "@xcode/shared/composerContextReferences";
 import { formatThreadLink } from "@xcode/shared/threadLinks";
@@ -61,7 +61,7 @@ export function projectPendingUserInputAnswer(
     if (record?.kind !== reference.kind) return reference.source;
     return record.kind === "thread"
       ? formatThreadLink(record, reference.label)
-      : projectComposerContextForProvider({ text: reference.source, records: [record] });
+      : projectComposerContextForHarness({ text: reference.source, records: [record] });
   });
 }
 

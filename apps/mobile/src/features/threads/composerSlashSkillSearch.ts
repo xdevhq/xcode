@@ -1,8 +1,8 @@
-import type { ServerProviderSkill } from "@xcode/contracts";
+import type { ServerHarnessSkill } from "@xcode/contracts";
 import { scoreQueryMatch } from "@xcode/shared/searchRanking";
 
 /** Lower is better; `null` when the skill does not match. */
-export function scoreSlashSkillQuery(skill: ServerProviderSkill, query: string): number | null {
+export function scoreSlashSkillQuery(skill: ServerHarnessSkill, query: string): number | null {
   if (!skill.enabled) return null;
   const normalizedQuery = query.toLowerCase();
   const skillQuery =

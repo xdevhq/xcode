@@ -8,8 +8,8 @@ import {
   EnvironmentId,
   type ManagedPolicySummary,
   type Project,
-  type ProviderInteractionMode,
-  ProviderInstanceId,
+  type HarnessInteractionMode,
+  HarnessInstanceId,
   type RuntimeMode,
   ThreadId,
   type WorktreeMcpHandoffResult,
@@ -46,7 +46,7 @@ const threadId = ThreadId.make("thread:handoff");
 
 interface Modes {
   readonly runtimeMode: RuntimeMode;
-  readonly interactionMode: ProviderInteractionMode;
+  readonly interactionMode: HarnessInteractionMode;
 }
 
 const belowFullAccess: ReadonlyArray<Modes> = [
@@ -86,11 +86,11 @@ const handoffFrom = <A, E>(
   const state: TaskFoldersTestState = { workspaceRoot: "/unset", trackedFolders: [], thread: null };
   const scope: McpInvocationContext.McpInvocationScope = {
     environmentId: EnvironmentId.make("environment:handoff"),
-    requestNamespace: "provider-session:handoff",
+    requestNamespace: "harness-session:handoff",
     thread: {
       threadId,
-      providerSessionId: "provider-session:handoff",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessSessionId: "harness-session:handoff",
+      harnessInstanceId: HarnessInstanceId.make("codex"),
     },
     client: undefined,
     capabilities: new Set(["orchestration", "worktree", "pull-requests", "issues"]),

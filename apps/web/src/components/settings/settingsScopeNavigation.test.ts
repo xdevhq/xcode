@@ -1,4 +1,4 @@
-import { EnvironmentId, ProviderInstanceId, ScheduledTaskId } from "@xcode/contracts";
+import { EnvironmentId, HarnessInstanceId, ScheduledTaskId } from "@xcode/contracts";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -11,7 +11,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { resolveSettingsScope } from "./settingsScope";
 import { retainSettingsScope, validateSettingsRouteSearch } from "./settingsScopeNavigation";
 
-import { Route as ProvidersRoute } from "../../routes/_chat.settings.providers";
+import { Route as HarnessesRoute } from "../../routes/_chat.settings.harnesses";
 import { validateScheduledTasksSearch } from "./scheduledTasksSettings.logic";
 
 const checkoutSearch = {
@@ -37,10 +37,10 @@ function createSettingsRouter(initialEntry = "/settings/general") {
   const projects = createRoute({ getParentRoute: () => settings, path: "projects" });
   const integrations = createRoute({ getParentRoute: () => settings, path: "integrations" });
   const sourceControl = createRoute({ getParentRoute: () => settings, path: "source-control" });
-  const providers = createRoute({
+  const harnesses = createRoute({
     getParentRoute: () => settings,
-    path: "providers",
-    validateSearch: ProvidersRoute.options.validateSearch,
+    path: "harnesses",
+    validateSearch: HarnessesRoute.options.validateSearch,
   });
   const scheduledTasks = createRoute({
     getParentRoute: () => settings,
@@ -65,7 +65,7 @@ function createSettingsRouter(initialEntry = "/settings/general") {
         projects,
         integrations,
         sourceControl,
-        providers,
+        harnesses,
         scheduledTasks,
       ]),
       legacyProject,
@@ -150,28 +150,28 @@ describe("settings scope navigation", () => {
     const router = createSettingsRouter();
     await router.navigate({ to: "/settings/general", search: checkoutSearch });
     await router.navigate({
-      to: "/settings/providers",
+      to: "/settings/harnesses",
       search: {
-        environmentId: EnvironmentId.make("provider-server"),
-        instanceId: ProviderInstanceId.make("codex-work"),
+        environmentId: EnvironmentId.make("harness-server"),
+        instanceId: HarnessInstanceId.make("codex-work"),
       },
     });
     expect(router.state.location.search).toEqual({
-      machine: "provider-server",
-      environmentId: "provider-server",
+      machine: "harness-server",
+      environmentId: "harness-server",
       instanceId: "codex-work",
     });
     await router.navigate({ to: "/settings/general", hash: "" });
-    expect(router.state.location.search).toEqual({ machine: "provider-server" });
+    expect(router.state.location.search).toEqual({ machine: "harness-server" });
   });
 
   it("preserves the environment from an initially loaded legacy provider URL", async () => {
     const router = createSettingsRouter(
-      "/settings/providers?environmentId=provider-server&instanceId=codex-work",
+      "/settings/harnesses?environmentId=harness-server&instanceId=codex-work",
     );
     await router.load();
     await router.navigate({ to: "/settings/general" });
-    expect(router.state.location.search).toEqual({ machine: "provider-server" });
+    expect(router.state.location.search).toEqual({ machine: "harness-server" });
   });
 
   it.each(["my%20codex", "1codex"])(
@@ -179,13 +179,13 @@ describe("settings scope navigation", () => {
     async (instanceId) => {
       const router = createSettingsRouter();
       await router.navigate({
-        href: `/settings/providers?environmentId=provider-server&instanceId=${instanceId}`,
+        href: `/settings/harnesses?environmentId=harness-server&instanceId=${instanceId}`,
       });
       const match = router.state.matches.at(-1);
       expect(match).toMatchObject({ status: "success", error: undefined });
       expect(match?.search).toEqual({
-        machine: "provider-server",
-        environmentId: "provider-server",
+        machine: "harness-server",
+        environmentId: "harness-server",
       });
     },
   );
@@ -252,14 +252,14 @@ describe("settings scope navigation", () => {
       ["/settings/integrations?project=%20&machine=%20&checkout=%20", {}],
       ["/settings/integrations?project=xcode&checkout=true", { project: "xcode" }],
       [
-        "/settings/providers?environmentId=provider-server&machine=123",
-        { machine: "provider-server" },
+        "/settings/harnesses?environmentId=harness-server&machine=123",
+        { machine: "harness-server" },
       ],
       [
-        "/settings/providers?environmentId=provider-server&project=%20",
-        { machine: "provider-server" },
+        "/settings/harnesses?environmentId=harness-server&project=%20",
+        { machine: "harness-server" },
       ],
-      ["/settings/providers?environmentId=%20", {}],
+      ["/settings/harnesses?environmentId=%20", {}],
     ] as const) {
       const router = createSettingsRouter(url);
       const matched = router.matchRoutes(router.latestLocation).at(-1)?.search;

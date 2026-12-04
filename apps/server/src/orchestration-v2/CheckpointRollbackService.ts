@@ -4,9 +4,9 @@ import {
   CheckpointId,
   CheckpointScopeId,
   type CommandId,
-  latestProviderTurnForAttempt,
+  latestHarnessTurnForAttempt,
   type OrchestrationV2DomainEvent,
-  ProviderThreadId,
+  HarnessThreadId,
   repositoryRewindCheckpoint,
   ThreadId,
   VcsProcessExitError,
@@ -35,12 +35,12 @@ import {
 } from "./CheckpointRestoreSafety.ts";
 import { CheckpointRestoreError, CheckpointServiceV2 } from "./CheckpointService.ts";
 import { EventSinkV2 } from "./EventSink.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import { ProjectionStoreV2 } from "./ProjectionStore.ts";
 import { GIT_INDEX_LOCKED_DETAIL } from "../vcs/VcsProcess.ts";
 import * as ProjectStore from "./ProjectStore.ts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import { HarnessSessionManagerV2 } from "./HarnessSessionManager.ts";
 import { RuntimePolicyAboveCeilingError, RuntimePolicyV2 } from "./RuntimePolicy.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadHistoryArchive from "./ThreadHistoryArchiveService.ts";
@@ -55,14 +55,14 @@ export class CheckpointRollbackExecutionError extends Schema.TaggedError<Checkpo
   {
     reason: Schema.Literals([
       "rollback-target-invalid",
-      "active-provider-changed",
-      "provider-turn-unavailable",
+      "active-harness-changed",
+      "harness-turn-unavailable",
       "unexpected-failure",
       "history-reconciliation-required",
       "shared-workspace",
     ]),
     threadId: ThreadId,
-    providerThreadId: ProviderThreadId,
+    harnessThreadId: HarnessThreadId,
     checkpointId: CheckpointId,
     cause: Schema.optional(Schema.Defect()),
   },
@@ -70,11 +70,11 @@ export class CheckpointRollbackExecutionError extends Schema.TaggedError<Checkpo
   override get message(): string {
     switch (this.reason) {
       case "rollback-target-invalid":
-        return `Rollback target ${this.checkpointId} for provider thread ${this.providerThreadId} on thread ${this.threadId} is incomplete or invalid.`;
-      case "active-provider-changed":
+        return `Rollback target ${this.checkpointId} for provider thread ${this.harnessThreadId} on thread ${this.threadId} is incomplete or invalid.`;
+      case "active-harness-changed":
         return `Active provider changed before rollback target ${this.checkpointId} could execute on thread ${this.threadId}.`;
-      case "provider-turn-unavailable":
-        return `Provider turn for rollback target ${this.checkpointId} is unavailable on provider thread ${this.providerThreadId}.`;
+      case "harness-turn-unavailable":
+        return `Provider turn for rollback target ${this.checkpointId} is unavailable on provider thread ${this.harnessThreadId}.`;
       case "shared-workspace":
         return SHARED_WORKSPACE_RESTORE_MESSAGE;
       case "history-reconciliation-required":
@@ -108,7 +108,7 @@ export function rollbackFailureClientMessage(error: CheckpointRollbackExecutionE
 export interface CheckpointRollbackServiceV2Shape {
   readonly execute: (input: {
     readonly threadId: ThreadId;
-    readonly providerThreadId: ProviderThreadId;
+    readonly harnessThreadId: HarnessThreadId;
     readonly checkpointId: CheckpointId;
     readonly scopeId: CheckpointScopeId;
     readonly restoreFiles?: boolean;
@@ -132,7 +132,7 @@ export const layer: Layer.Layer<
   | EventSinkV2
   | IdAllocator.IdAllocatorV2
   | ProjectionStoreV2
-  | ProviderSessionManagerV2
+  | HarnessSessionManagerV2
   | RuntimePolicyV2
   | FileSystem.FileSystem
   | Path.Path
@@ -151,7 +151,7 @@ export const layer: Layer.Layer<
     const eventSink = yield* EventSinkV2;
     const ids = yield* IdAllocator.IdAllocatorV2;
     const projections = yield* ProjectionStoreV2;
-    const sessions = yield* ProviderSessionManagerV2;
+    const sessions = yield* HarnessSessionManagerV2;
     const runtimePolicy = yield* RuntimePolicyV2;
     const fileSystem = yield* FileSystem.FileSystem;
     const projects = yield* ProjectStore.ProjectStoreV2;
@@ -162,7 +162,7 @@ export const layer: Layer.Layer<
 
     const execute = Effect.fn("orchestrationV2.checkpointRollback.execute")(function* (input: {
       readonly threadId: ThreadId;
-      readonly providerThreadId: ProviderThreadId;
+      readonly harnessThreadId: HarnessThreadId;
       readonly checkpointId: CheckpointId;
       readonly scopeId: CheckpointScopeId;
       readonly restoreFiles?: boolean;
@@ -188,7 +188,7 @@ export const layer: Layer.Layer<
       });
       const context = yield* projections.getCheckpointRollbackContext(input.threadId, input);
       if (context.thread.deletedAt !== null) return;
-      const { providerThread, checkpoint, scope, targetAttempt, runsToRollback, staleCheckpoints } =
+      const { harnessThread, checkpoint, scope, targetAttempt, runsToRollback, staleCheckpoints } =
         context;
       const restoreFiles = input.restoreFiles !== false;
       const { worktreePath, branch } = context.thread;
@@ -199,12 +199,12 @@ export const layer: Layer.Layer<
         new CheckpointRollbackExecutionError({
           reason: "rollback-target-invalid",
           threadId: input.threadId,
-          providerThreadId: input.providerThreadId,
+          harnessThreadId: input.harnessThreadId,
           checkpointId: input.checkpointId,
         });
       if (
-        providerThread === undefined ||
-        providerThread.providerSessionId === null ||
+        harnessThread === undefined ||
+        harnessThread.harnessSessionId === null ||
         checkpoint === undefined ||
         scope === undefined ||
         // A repository's checkpoints follow the thread's; they are not a place to rewind to.
@@ -219,19 +219,19 @@ export const layer: Layer.Layer<
         return yield* invalidTarget();
       }
       if (
-        providerThread.id !== context.thread.activeProviderThreadId ||
-        providerThread.providerInstanceId !== context.thread.modelSelection.instanceId
+        harnessThread.id !== context.thread.activeHarnessThreadId ||
+        harnessThread.harnessInstanceId !== context.thread.modelSelection.instanceId
       ) {
         return yield* new CheckpointRollbackExecutionError({
-          reason: "active-provider-changed",
+          reason: "active-harness-changed",
           threadId: input.threadId,
-          providerThreadId: input.providerThreadId,
+          harnessThreadId: input.harnessThreadId,
           checkpointId: input.checkpointId,
         });
       }
 
       const targetOrdinal = checkpoint.appRunOrdinal ?? 0;
-      const rollbackTarget: ProviderAdapter.ProviderAdapterV2RollbackTarget =
+      const rollbackTarget: HarnessAdapter.HarnessAdapterV2RollbackTarget =
         targetOrdinal === 0
           ? {
               type: "thread_start",
@@ -240,23 +240,23 @@ export const layer: Layer.Layer<
             }
           : yield* Effect.gen(function* () {
               const targetTurn =
-                latestProviderTurnForAttempt(context.providerTurns, targetAttempt?.id) ??
-                context.providerTurns.find((turn) => turn.id === targetAttempt?.providerTurnId);
+                latestHarnessTurnForAttempt(context.harnessTurns, targetAttempt?.id) ??
+                context.harnessTurns.find((turn) => turn.id === targetAttempt?.harnessTurnId);
               if (
                 targetAttempt === undefined ||
                 targetTurn === undefined ||
-                targetTurn.providerThreadId !== providerThread.id
+                targetTurn.harnessThreadId !== harnessThread.id
               ) {
                 return yield* new CheckpointRollbackExecutionError({
-                  reason: "provider-turn-unavailable",
+                  reason: "harness-turn-unavailable",
                   threadId: input.threadId,
-                  providerThreadId: input.providerThreadId,
+                  harnessThreadId: input.harnessThreadId,
                   checkpointId: input.checkpointId,
                 });
               }
-              const { attempt } = yield* projections.getProviderControlContext(input.threadId, {
-                providerThreadId: providerThread.id,
-                providerTurnId: targetTurn.id,
+              const { attempt } = yield* projections.getHarnessControlContext(input.threadId, {
+                harnessThreadId: harnessThread.id,
+                harnessTurnId: targetTurn.id,
                 attemptId: targetAttempt.id,
               });
               const message =
@@ -264,10 +264,10 @@ export const layer: Layer.Layer<
                   ? undefined
                   : yield* projections.getRunMessage(input.threadId, attempt.runId);
               return {
-                type: "provider_turn" as const,
+                type: "harness_turn" as const,
                 checkpointId: checkpoint.id,
                 appRunOrdinal: targetOrdinal,
-                providerTurn: targetTurn,
+                harnessTurn: targetTurn,
                 ...(message === undefined ? {} : { message }),
               };
             });
@@ -276,7 +276,7 @@ export const layer: Layer.Layer<
       const operationIdentity = yield* encodeOperationIdentity([
         input.threadId,
         input.checkpointId,
-        providerThread,
+        harnessThread,
         runsToRollback.map((run) => run.id),
         restoreFiles,
       ]);
@@ -291,7 +291,7 @@ export const layer: Layer.Layer<
           type: "rollback" as const,
           checkpointId: input.checkpointId,
           scopeId: input.scopeId,
-          providerThreadId: input.providerThreadId,
+          harnessThreadId: input.harnessThreadId,
           restoreFiles,
         },
       };
@@ -307,21 +307,21 @@ export const layer: Layer.Layer<
         new CheckpointRollbackExecutionError({
           reason: "shared-workspace",
           threadId: input.threadId,
-          providerThreadId: input.providerThreadId,
+          harnessThreadId: input.harnessThreadId,
           checkpointId: input.checkpointId,
         });
 
-      const expectedDriver = providerThread.nativeThreadRef?.driver ?? providerThread.driver;
+      const expectedDriver = harnessThread.nativeThreadRef?.driver ?? harnessThread.driver;
       // Recreating a checkout renames and removes files, so a provider that cannot open
       // this thread (a retired adapter, or its instance id now another driver's) stops first.
-      const ensureProviderCanOpen = sessions.checkCompatible({
-        providerSessionId: providerThread.providerSessionId,
+      const ensureHarnessCanOpen = sessions.checkCompatible({
+        harnessSessionId: harnessThread.harnessSessionId,
         instanceId: context.thread.modelSelection.instanceId,
         expectedDriver,
       });
 
       if (taskFolder !== null && branch != null) {
-        yield* ensureProviderCanOpen;
+        yield* ensureHarnessCanOpen;
         // Cleanup can remove any of the folder's checkouts; the linked project folder has none.
         yield* taskFolders.restore({
           taskFolder,
@@ -349,7 +349,7 @@ export const layer: Layer.Layer<
           (leftover || !(yield* fileSystem.exists(worktreePath))) &&
           (yield* isManagedWorktreePath(worktreePath))
         ) {
-          yield* ensureProviderCanOpen;
+          yield* ensureHarnessCanOpen;
           const project = yield* projects.get(context.thread.projectId);
           if (Option.isSome(project)) {
             const recreate = gitWorkflow
@@ -398,7 +398,7 @@ export const layer: Layer.Layer<
         return yield* new CheckpointRollbackExecutionError({
           reason: "unexpected-failure",
           threadId: input.threadId,
-          providerThreadId: input.providerThreadId,
+          harnessThreadId: input.harnessThreadId,
           checkpointId: input.checkpointId,
           cause: new Error("The thread's repositories could not be read."),
         });
@@ -442,21 +442,21 @@ export const layer: Layer.Layer<
         thread: context.thread,
         modelSelection,
       });
-      const existingSession = context.providerSession;
+      const existingSession = context.harnessSession;
       const session = yield* sessions.open({
         threadId: input.threadId,
-        providerSessionId: providerThread.providerSessionId,
+        harnessSessionId: harnessThread.harnessSessionId,
         modelSelection,
         runtimePolicy: resolvedRuntimePolicy,
         expectedDriver,
         ...(existingSession === undefined ? {} : { resumeFromSession: existingSession }),
-        ...(providerThread.nativeThreadRef?.nativeId == null
+        ...(harnessThread.nativeThreadRef?.nativeId == null
           ? {}
-          : { initialNativeThreadId: providerThread.nativeThreadRef.nativeId }),
-        ...(providerThread.nativeMetadata?.itemIdentityVersion === undefined
+          : { initialNativeThreadId: harnessThread.nativeThreadRef.nativeId }),
+        ...(harnessThread.nativeMetadata?.itemIdentityVersion === undefined
           ? {}
           : {
-              initialProviderItemIdentityVersion: providerThread.nativeMetadata.itemIdentityVersion,
+              initialHarnessItemIdentityVersion: harnessThread.nativeMetadata.itemIdentityVersion,
             }),
       });
       if (setAside !== undefined) {
@@ -475,9 +475,9 @@ export const layer: Layer.Layer<
 
       // Rolled-back turns remain in audit history but no longer exist in the provider conversation.
       const rolledBackAttemptIds = new Set(context.rolledBackAttemptIds);
-      const providerThreadTurns = context.providerTurns.filter(
+      const harnessThreadTurns = context.harnessTurns.filter(
         (turn) =>
-          turn.providerThreadId === providerThread.id &&
+          turn.harnessThreadId === harnessThread.id &&
           (turn.runAttemptId === null || !rolledBackAttemptIds.has(turn.runAttemptId)),
       );
 
@@ -486,11 +486,11 @@ export const layer: Layer.Layer<
       yield* archives.beginExternal(archive);
       const snapshot =
         runsToRollback.length === 0
-          ? { providerThread }
+          ? { harnessThread }
           : yield* session.rollbackThread({
-              providerThread,
+              harnessThread,
               target: rollbackTarget,
-              providerThreadTurns,
+              harnessThreadTurns,
             });
       if (restoreFiles) {
         yield* checkpoints.restore({ targets: restoreTargets, scopes: [scope, ...repositories] });
@@ -527,7 +527,7 @@ export const layer: Layer.Layer<
               yield* makeEvent({
                 type: "thread.metadata-updated",
                 threadId: input.threadId,
-                providerInstanceId: thread.providerInstanceId,
+                harnessInstanceId: thread.harnessInstanceId,
                 occurredAt: now,
                 payload: {
                   ...thread,
@@ -544,13 +544,13 @@ export const layer: Layer.Layer<
           }
           events.push(
             yield* makeEvent({
-              type: "provider-thread.updated",
+              type: "harness-thread.updated",
               threadId: input.threadId,
-              driver: providerThread.driver,
-              providerInstanceId: providerThread.providerInstanceId,
+              driver: harnessThread.driver,
+              harnessInstanceId: harnessThread.harnessInstanceId,
               occurredAt: now,
               payload: {
-                ...snapshot.providerThread,
+                ...snapshot.harnessThread,
                 lastRunOrdinal: targetOrdinal === 0 ? null : targetOrdinal,
                 updatedAt: now,
               },
@@ -563,7 +563,7 @@ export const layer: Layer.Layer<
                 threadId: input.threadId,
                 ...(staleCheckpoint.runId === null ? {} : { runId: staleCheckpoint.runId }),
                 nodeId: staleCheckpoint.nodeId,
-                providerInstanceId: providerThread.providerInstanceId,
+                harnessInstanceId: harnessThread.harnessInstanceId,
                 occurredAt: now,
                 payload: { ...staleCheckpoint, status: "stale" },
               }),
@@ -577,7 +577,7 @@ export const layer: Layer.Layer<
                 threadId: input.threadId,
                 runId: run.id,
                 ...(rootNode === undefined ? {} : { nodeId: rootNode.id }),
-                providerInstanceId: run.providerInstanceId,
+                harnessInstanceId: run.harnessInstanceId,
                 occurredAt: now,
                 payload: { ...run, status: "rolled_back", completedAt: now },
               }),
@@ -589,7 +589,7 @@ export const layer: Layer.Layer<
                   threadId: input.threadId,
                   runId: run.id,
                   nodeId: rootNode.id,
-                  providerInstanceId: run.providerInstanceId,
+                  harnessInstanceId: run.harnessInstanceId,
                   occurredAt: now,
                   payload: { ...rootNode, status: "rolled_back", completedAt: now },
                 }),
@@ -629,7 +629,7 @@ export const layer: Layer.Layer<
                         ? "history-reconciliation-required"
                         : "unexpected-failure",
                     threadId: input.threadId,
-                    providerThreadId: input.providerThreadId,
+                    harnessThreadId: input.harnessThreadId,
                     checkpointId: input.checkpointId,
                     cause,
                   }),

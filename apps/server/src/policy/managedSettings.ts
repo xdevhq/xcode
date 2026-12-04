@@ -325,10 +325,10 @@ export function makeManagedSettings(
     // An instance's fields override each other: a variable replaces launch arguments, a home
     // path rewrites a home variable, and a setup mode brings its own runtime.
     const [head, instanceId] = lock.segments;
-    if (head === "providerInstances" && instanceId !== undefined && lock.segments.length > 2) {
+    if (head === "harnessInstances" && instanceId !== undefined && lock.segments.length > 2) {
       return {
         _tag: "Invalid",
-        reason: `"${lock.path}" is one field of a provider instance whose fields override each other; lock "providerInstances.${instanceId}" as a whole, or pin fields with limits.providers.instances`,
+        reason: `"${lock.path}" is one field of a harness instance whose fields override each other; lock "harnessInstances.${instanceId}" as a whole, or pin fields with limits.harnesses.instances`,
       };
     }
   }
@@ -385,7 +385,7 @@ export function makeManagedSettings(
     };
   }
   // Defaults fill in what the file leaves out, so an entry a default adds to a record such as
-  // `providerInstances` would come back each time the user removed it.
+  // `harnessInstances` would come back each time the user removed it.
   const addsEntry = defaults.find((entry) => {
     const existing = getPath(builtIn, entry.segments);
     return existing === undefined ? entry.segments.length > 1 : addsKeys(existing, entry.value);

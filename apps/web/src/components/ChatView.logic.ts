@@ -4,7 +4,7 @@ import { deriveThreadTitleSeed } from "@xcode/client-runtime/operations";
 import { replaceComposerContextReferences } from "@xcode/shared/composerContextReferences";
 import { msg } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
-import { type OrchestrationV2ProviderTurn, type RunAttemptId } from "@xcode/contracts";
+import { type OrchestrationV2HarnessTurn, type RunAttemptId } from "@xcode/contracts";
 import {
   deriveLatestThreadRun,
   deriveThreadRuntime,
@@ -19,27 +19,27 @@ import {
 import * as Option from "effect/Option";
 import type { SetStateAction } from "react";
 import { applyClaudePromptEffortPrefix, resolvePromptInjectedEffort } from "@xcode/shared/model";
-import { getProviderModelCapabilities } from "../providerModels";
+import { getHarnessModelCapabilities } from "../harnessModels";
 import { sanitizeThreadErrorMessage, thrownErrorMessage } from "@xcode/client-runtime/errors";
 import type { EnvironmentThread, ThreadStructure } from "@xcode/client-runtime/state/shell";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
   type AssetCreateUrlInput,
   type AssetCreateUrlResult,
   type ChatFileAttachment,
   type CommandId,
   type EnvironmentId,
-  isProviderDriverKind,
+  isHarnessDriverKind,
   ProjectId,
   type MessageId,
   type ModelSelection,
   type OrchestrationMessageContext,
   type PreviewAnnotationPayload,
-  ProviderDriverKind,
-  type ProviderInstanceId,
-  type ProviderThreadId,
-  type ServerProvider,
+  HarnessDriverKind,
+  type HarnessInstanceId,
+  type HarnessThreadId,
+  type ServerHarness,
   type ScopedProjectRef,
   type ScopedThreadRef,
   type ThreadContextRecord,
@@ -107,10 +107,10 @@ import type { PreviewMiniPlayerSource } from "../previewMiniPlayerStore";
 import type { DesktopPreviewOverlay } from "../previewStateStore";
 import type { RightPanelSurface } from "../rightPanelStore";
 import {
-  NO_PROVIDER_MODEL_SELECTION,
-  resolveSelectableProviderInstanceEntry,
-  type ProviderInstanceEntry,
-} from "../providerInstances";
+  NO_HARNESS_MODEL_SELECTION,
+  resolveSelectableHarnessInstanceEntry,
+  type HarnessInstanceEntry,
+} from "../harnessInstances";
 
 type ThreadProjection = EnvironmentThread["projection"];
 type ThreadStructureRow = ThreadStructure["visibleTurnItems"][number];
@@ -486,13 +486,13 @@ export function buildLocalDraftThread(
     id: threadId,
     projectId: draftThread.projectId,
     title: resolve(msg("New thread")),
-    providerInstanceId: fallbackModelSelection.instanceId,
+    harnessInstanceId: fallbackModelSelection.instanceId,
     modelSelection: fallbackModelSelection,
     runtimeMode: draftThread.runtimeMode,
     interactionMode: draftThread.interactionMode,
     branch: draftThread.branch,
     worktreePath: draftThread.worktreePath,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: { rootThreadId: threadId, parentThreadId: null, relationshipToParent: null },
     forkedFrom: null,
     createdBy: "user",
@@ -515,36 +515,36 @@ export function buildLocalDraftThread(
   });
 }
 
-export function resolveComposerProviderSelection(input: {
-  entries: ReadonlyArray<ProviderInstanceEntry>;
-  candidateInstanceIds: ReadonlyArray<ProviderInstanceId | null | undefined>;
-  lockedProvider: ProviderDriverKind | null;
-  lockedInstanceId: ProviderInstanceId | null | undefined;
+export function resolveComposerHarnessSelection(input: {
+  entries: ReadonlyArray<HarnessInstanceEntry>;
+  candidateInstanceIds: ReadonlyArray<HarnessInstanceId | null | undefined>;
+  lockedHarness: HarnessDriverKind | null;
+  lockedInstanceId: HarnessInstanceId | null | undefined;
 }) {
   const requestedInstanceId = input.candidateInstanceIds.find(
-    (candidate) => candidate != null && candidate !== NO_PROVIDER_MODEL_SELECTION.instanceId,
+    (candidate) => candidate != null && candidate !== NO_HARNESS_MODEL_SELECTION.instanceId,
   );
   const requestedDriverKind =
-    input.lockedProvider ??
+    input.lockedHarness ??
     input.entries.find((entry) => entry.instanceId === requestedInstanceId)?.driverKind ??
     input.entries[0]?.driverKind ??
-    ProviderDriverKind.make("unconfigured");
-  const lockedContinuationGroupKey = input.lockedProvider
+    HarnessDriverKind.make("unconfigured");
+  const lockedContinuationGroupKey = input.lockedHarness
     ? (input.entries.find((entry) => entry.instanceId === input.lockedInstanceId)
         ?.continuationGroupKey ?? null)
     : null;
   // Missing metadata must not move Antigravity history into another Google profile.
   const requiresExactInstance =
-    input.lockedProvider === "antigravity" &&
+    input.lockedHarness === "antigravity" &&
     input.lockedInstanceId != null &&
     lockedContinuationGroupKey === null;
   const compatibleEntries = input.entries.filter(
     (entry) =>
-      (!input.lockedProvider || entry.driverKind === input.lockedProvider) &&
+      (!input.lockedHarness || entry.driverKind === input.lockedHarness) &&
       (!lockedContinuationGroupKey || entry.continuationGroupKey === lockedContinuationGroupKey) &&
       (!requiresExactInstance || entry.instanceId === input.lockedInstanceId),
   );
-  const selectedProviderEntry =
+  const selectedHarnessEntry =
     input.candidateInstanceIds
       .map((candidate) =>
         compatibleEntries.find(
@@ -552,50 +552,50 @@ export function resolveComposerProviderSelection(input: {
         ),
       )
       .find((entry) => entry !== undefined) ??
-    resolveSelectableProviderInstanceEntry(
+    resolveSelectableHarnessInstanceEntry(
       compatibleEntries.filter((entry) => entry.driverKind === requestedDriverKind),
       undefined,
     ) ??
-    resolveSelectableProviderInstanceEntry(compatibleEntries, undefined);
-  const unavailableProviderInstanceId = selectedProviderEntry
+    resolveSelectableHarnessInstanceEntry(compatibleEntries, undefined);
+  const unavailableHarnessInstanceId = selectedHarnessEntry
     ? undefined
-    : input.lockedProvider
+    : input.lockedHarness
       ? (input.lockedInstanceId ?? requestedInstanceId)
       : requestedInstanceId;
   return {
-    selectedProviderEntry,
+    selectedHarnessEntry,
     requestedInstanceId,
     requestedDriverKind,
     lockedContinuationGroupKey,
-    unavailableProviderInstanceId,
+    unavailableHarnessInstanceId,
   };
 }
 
 export function getAntigravitySendBlockReason(
-  provider:
-    | Pick<ServerProvider, "driver" | "installed" | "auth" | "models" | "status">
+  harness:
+    | Pick<ServerHarness, "driver" | "installed" | "auth" | "models" | "status">
     | null
     | undefined,
   model: string,
   resolve: MessageResolver = m,
 ): string | null {
-  if (provider?.driver !== "antigravity") return null;
-  if (!provider.installed) {
-    return resolve(msg("Install Antigravity in provider settings before sending."));
+  if (harness?.driver !== "antigravity") return null;
+  if (!harness.installed) {
+    return resolve(msg("Install Antigravity in harness settings before sending."));
   }
-  if (provider.auth.status === "unauthenticated") {
-    return resolve(msg("Sign in to Antigravity in provider settings before sending."));
+  if (harness.auth.status === "unauthenticated") {
+    return resolve(msg("Sign in to Antigravity in harness settings before sending."));
   }
   const slug = model.trim();
   if (slug.length === 0) return resolve(msg("Choose an Antigravity model before sending."));
-  if (provider.auth.status === "unknown") return null;
-  if (provider.models.length === 0) {
-    return resolve(msg("Refresh Antigravity models in provider settings before sending."));
+  if (harness.auth.status === "unknown") return null;
+  if (harness.models.length === 0) {
+    return resolve(msg("Refresh Antigravity models in harness settings before sending."));
   }
   if (
-    provider.status === "ready" &&
+    harness.status === "ready" &&
     slug !== ANTIGRAVITY_DEFAULT_MODEL &&
-    !provider.models.some((entry) => entry.slug === slug || entry.aliases?.includes(slug))
+    !harness.models.some((entry) => entry.slug === slug || entry.aliases?.includes(slug))
   ) {
     return resolve(msg("That Antigravity model is no longer available. Choose another model."));
   }
@@ -904,39 +904,39 @@ export function recallCheckoutIsRepo(
 }
 
 // Imported history lacks a session until its first prompt; resolve its instance before locking the driver.
-export function deriveLockedProvider(input: {
+export function deriveLockedHarness(input: {
   thread: Thread | null | undefined;
-  selectedProvider: string | null;
-  threadProvider: string | null;
-  providers: ReadonlyArray<Pick<ServerProvider, "instanceId" | "driver">>;
-}): ProviderDriverKind | null {
+  selectedHarness: string | null;
+  threadHarness: string | null;
+  harnesses: ReadonlyArray<Pick<ServerHarness, "instanceId" | "driver">>;
+}): HarnessDriverKind | null {
   if (!threadHasStarted(input.thread)) {
     return null;
   }
-  const sessionProvider = input.thread?.runtime?.providerName ?? null;
-  if (sessionProvider && isProviderDriverKind(sessionProvider)) {
-    return sessionProvider;
+  const sessionHarness = input.thread?.runtime?.harnessName ?? null;
+  if (sessionHarness && isHarnessDriverKind(sessionHarness)) {
+    return sessionHarness;
   }
   // Missing catalog entries must not switch a started thread's driver.
-  const threadProvider =
-    input.providers.find((provider) => provider.instanceId === input.threadProvider)?.driver ??
-    input.threadProvider;
-  const selectedProvider =
-    input.providers.find((provider) => provider.instanceId === input.selectedProvider)?.driver ??
-    input.selectedProvider;
-  const narrowedThreadProvider =
-    threadProvider && isProviderDriverKind(threadProvider) ? threadProvider : null;
-  const narrowedSelectedProvider =
-    selectedProvider && isProviderDriverKind(selectedProvider) ? selectedProvider : null;
-  return narrowedThreadProvider ?? narrowedSelectedProvider ?? null;
+  const threadHarness =
+    input.harnesses.find((harness) => harness.instanceId === input.threadHarness)?.driver ??
+    input.threadHarness;
+  const selectedHarness =
+    input.harnesses.find((harness) => harness.instanceId === input.selectedHarness)?.driver ??
+    input.selectedHarness;
+  const narrowedThreadHarness =
+    threadHarness && isHarnessDriverKind(threadHarness) ? threadHarness : null;
+  const narrowedSelectedHarness =
+    selectedHarness && isHarnessDriverKind(selectedHarness) ? selectedHarness : null;
+  return narrowedThreadHarness ?? narrowedSelectedHarness ?? null;
 }
 
 export function getStartedThreadModelChangeBlockReason(
   input: {
     hasStartedSession: boolean;
-    supportsProviderSwitchingViaHandoff?: boolean;
+    supportsHarnessSwitchingViaHandoff?: boolean;
     currentModelSelection: ModelSelection;
-    currentProviderInstanceId?: ModelSelection["instanceId"] | null | undefined;
+    currentHarnessInstanceId?: ModelSelection["instanceId"] | null | undefined;
     nextModelSelection: ModelSelection;
   },
   resolve: MessageResolver = m,
@@ -946,18 +946,18 @@ export function getStartedThreadModelChangeBlockReason(
   }
   const currentModelSelection = {
     ...input.currentModelSelection,
-    instanceId: input.currentProviderInstanceId ?? input.currentModelSelection.instanceId,
+    instanceId: input.currentHarnessInstanceId ?? input.currentModelSelection.instanceId,
   };
   if (
     currentModelSelection.instanceId === input.nextModelSelection.instanceId ||
-    input.supportsProviderSwitchingViaHandoff === true
+    input.supportsHarnessSwitchingViaHandoff === true
   ) {
     return null;
   }
   return {
-    title: resolve(msg("Start a new chat to switch providers")),
+    title: resolve(msg("Start a new chat to switch harnesses")),
     description: resolve(
-      msg("This thread does not support switching providers after it has started."),
+      msg("This thread does not support switching harnesses after it has started."),
     ),
   };
 }
@@ -972,11 +972,11 @@ export async function waitForRevertedMessage(
   const threadAtom = environmentThreadDetails.stateAtom(threadRef);
   const readProjection = () => Option.getOrNull(appAtomRegistry.get(threadAtom).data);
   const initial = readProjection();
-  const providerThreadId = initial?.thread.activeProviderThreadId;
-  const initialProviderThread = initial?.providerThreads.find(
-    (providerThread) => providerThread.id === providerThreadId,
+  const harnessThreadId = initial?.thread.activeHarnessThreadId;
+  const initialHarnessThread = initial?.harnessThreads.find(
+    (harnessThread) => harnessThread.id === harnessThreadId,
   );
-  const initialProviderThreadIds = new Set(initial?.providerThreads.map((thread) => thread.id));
+  const initialHarnessThreadIds = new Set(initial?.harnessThreads.map((thread) => thread.id));
   // Paging can omit the source run. Rollback commits the entire settled suffix atomically.
   const witness = initial?.runs.reduce<(typeof initial.runs)[number] | undefined>((latest, run) => {
     if (
@@ -1016,16 +1016,16 @@ export async function waitForRevertedMessage(
       }
       if (
         accepted &&
-        thread.providerThreads.some(
-          (providerThread) =>
-            (providerThread.id === providerThreadId ||
+        thread.harnessThreads.some(
+          (harnessThread) =>
+            (harnessThread.id === harnessThreadId ||
               // Claude resets to a fresh root session when rewinding to thread start.
               (turnCount === 0 &&
-                providerThread.ownerNodeId === null &&
-                providerThread.appThreadId === initial?.thread.id &&
-                providerThread.providerInstanceId === initialProviderThread?.providerInstanceId &&
-                !initialProviderThreadIds.has(providerThread.id))) &&
-            providerThread.lastRunOrdinal === (turnCount === 0 ? null : turnCount),
+                harnessThread.ownerNodeId === null &&
+                harnessThread.appThreadId === initial?.thread.id &&
+                harnessThread.harnessInstanceId === initialHarnessThread?.harnessInstanceId &&
+                !initialHarnessThreadIds.has(harnessThread.id))) &&
+            harnessThread.lastRunOrdinal === (turnCount === 0 ? null : turnCount),
         ) &&
         thread.runs.some((run) => run.id === witness.id && run.status === "rolled_back")
       )
@@ -1049,7 +1049,7 @@ export interface LocalDispatchSnapshot {
   preparingWorktree: boolean;
   submissionIntent: ComposerSubmissionIntent;
   /** The send's provider; the thread still names the previous one until the server switches. */
-  providerInstanceId: ProviderInstanceId | null;
+  harnessInstanceId: HarnessInstanceId | null;
   latestUserMessageId: ChatMessage["id"] | null;
   latestRunId: RunId | null;
   latestRunRequestedAt: string | null;
@@ -1066,7 +1066,7 @@ export function createLocalDispatchSnapshot(
     preparingWorktree?: boolean;
     latestUserMessageId?: ChatMessage["id"] | null;
     submissionIntent?: ComposerSubmissionIntent;
-    providerInstanceId?: ProviderInstanceId;
+    harnessInstanceId?: HarnessInstanceId;
   },
 ): LocalDispatchSnapshot {
   const environmentId = options?.environmentId ?? activeThread?.environmentId;
@@ -1078,7 +1078,7 @@ export function createLocalDispatchSnapshot(
     ).toISOString(),
     preparingWorktree: Boolean(options?.preparingWorktree),
     submissionIntent: options?.submissionIntent ?? "foreground",
-    providerInstanceId: options?.providerInstanceId ?? null,
+    harnessInstanceId: options?.harnessInstanceId ?? null,
     latestUserMessageId: options?.latestUserMessageId ?? null,
     latestRunId: latestRun?.runId ?? null,
     latestRunRequestedAt: latestRun?.requestedAt ?? null,
@@ -1230,7 +1230,7 @@ export function mergeDirectPreviewAnnotation(input: {
   const imageAppended =
     direct.image !== null &&
     !imageAlreadyAttached &&
-    input.images.length + input.fileCount < PROVIDER_SEND_TURN_MAX_ATTACHMENTS;
+    input.images.length + input.fileCount < HARNESS_SEND_TURN_MAX_ATTACHMENTS;
   const images = direct.image && imageAppended ? [...input.images, direct.image] : input.images;
   const previewAnnotations = input.previewAnnotations.some(
     (annotation) => annotation.id === direct.annotation.id,
@@ -1252,13 +1252,13 @@ export function mergeDirectPreviewAnnotation(input: {
 export { isThreadWokeUnseen } from "@xcode/client-runtime/state/thread-settled";
 
 export function formatOutgoingPrompt(params: {
-  provider: ProviderDriverKind;
+  harness: HarnessDriverKind;
   model: string | null;
-  models: ReadonlyArray<ServerProvider["models"][number]>;
+  models: ReadonlyArray<ServerHarness["models"][number]>;
   effort: string | null;
   text: string;
 }): string {
-  const caps = getProviderModelCapabilities(params.models, params.model, params.provider);
+  const caps = getHarnessModelCapabilities(params.models, params.model, params.harness);
   const promptEffort = resolvePromptInjectedEffort(caps, params.effort);
   return applyClaudePromptEffortPrefix(params.text, promptEffort);
 }
@@ -1390,7 +1390,7 @@ export function makeModelDisabledReason(
   > | null,
   resolve: MessageResolver = m,
 ) {
-  return (instanceId: ProviderInstanceId, model: string): string | null => {
+  return (instanceId: HarnessInstanceId, model: string): string | null => {
     if (!context) return null;
     const reason = getStartedThreadModelChangeBlockReason(
       { ...context, nextModelSelection: { instanceId, model } },
@@ -1651,16 +1651,16 @@ export function presentThreadShellFromProjection(
       hasActionableProposedPlan: projection.plans.some(
         (plan) => plan.kind === "proposed_plan" && plan.status === "active",
       ),
-      providerInstanceHistory: [
+      harnessInstanceHistory: [
         ...new Set(
-          projection.providerThreads
+          projection.harnessThreads
             .filter((thread) => thread.appThreadId === threadId && thread.ownerNodeId === null)
-            .map((thread) => thread.providerInstanceId),
+            .map((thread) => thread.harnessInstanceId),
         ),
       ],
       goal:
-        projection.providerThreads.find(
-          (thread) => thread.id === projection.thread.activeProviderThreadId,
+        projection.harnessThreads.find(
+          (thread) => thread.id === projection.thread.activeHarnessThreadId,
         )?.goal ?? null,
       itemCount: projection.turnItems.length,
       visibleItemCount: projection.visibleTurnItems.length,
@@ -1683,8 +1683,8 @@ const LIVE_RUN_STATUSES = new Set(["queued", "preparing", "starting", "running"]
 export function deriveThreadPendingBackgroundTasks(projection: ThreadStructure | null) {
   if (projection === null) return [];
   const sessionError =
-    projection.providerSessions.findLast(
-      (session) => session.providerInstanceId === projection.thread.providerInstanceId,
+    projection.harnessSessions.findLast(
+      (session) => session.harnessInstanceId === projection.thread.harnessInstanceId,
     )?.lastError ?? null;
   const liveRunIds = new Set(
     projection.runs.filter((run) => LIVE_RUN_STATUSES.has(run.status)).map((run) => run.id),
@@ -1700,7 +1700,7 @@ export function deriveThreadPendingBackgroundTasks(projection: ThreadStructure |
   return [
     ...derivePendingBackgroundWork({
       latestRun,
-      providerThreads: projection.providerThreads.map((thread) => ({
+      harnessThreads: projection.harnessThreads.map((thread) => ({
         ...thread,
         pendingBackgroundTasks: thread.pendingBackgroundTasks?.filter(
           (task) => !foregroundTaskIds.has(task.taskId),
@@ -1709,7 +1709,7 @@ export function deriveThreadPendingBackgroundTasks(projection: ThreadStructure |
       turnItems: projection.turnItems.filter(
         (item) => item.runId === null || !liveRunIds.has(item.runId),
       ),
-      activeProviderThreadId: projection.thread.activeProviderThreadId,
+      activeHarnessThreadId: projection.thread.activeHarnessThreadId,
       hasActiveRun: false,
       runs: projection.runs,
       pullRequests: projection.thread.pullRequests,
@@ -1724,23 +1724,20 @@ export function deriveThreadPendingBackgroundTasks(projection: ThreadStructure |
  */
 export function deriveAvailableRevertTurnCounts(projection: ThreadStructure | null) {
   const available = new Set<number>();
-  const providerThread = projection?.providerThreads.find(
-    (candidate) => candidate.id === projection.thread.activeProviderThreadId,
+  const harnessThread = projection?.harnessThreads.find(
+    (candidate) => candidate.id === projection.thread.activeHarnessThreadId,
   );
   if (
-    !providerThread?.providerSessionId ||
-    providerThread.providerInstanceId !== projection?.thread.modelSelection.instanceId
+    !harnessThread?.harnessSessionId ||
+    harnessThread.harnessInstanceId !== projection?.thread.modelSelection.instanceId
   )
     return available;
   available.add(0);
   const attemptsById = new Map(projection.attempts.map((attempt) => [attempt.id, attempt]));
-  const providerTurnsById = new Map<
-    OrchestrationV2ProviderTurn["id"],
-    OrchestrationV2ProviderTurn
-  >();
-  const latestTurnByAttempt = new Map<RunAttemptId, OrchestrationV2ProviderTurn>();
-  for (const turn of projection.providerTurns) {
-    providerTurnsById.set(turn.id, turn);
+  const harnessTurnsById = new Map<OrchestrationV2HarnessTurn["id"], OrchestrationV2HarnessTurn>();
+  const latestTurnByAttempt = new Map<RunAttemptId, OrchestrationV2HarnessTurn>();
+  for (const turn of projection.harnessTurns) {
+    harnessTurnsById.set(turn.id, turn);
     if (turn.runAttemptId === null) continue;
     const latest = latestTurnByAttempt.get(turn.runAttemptId);
     if (latest === undefined || turn.ordinal > latest.ordinal) {
@@ -1750,11 +1747,11 @@ export function deriveAvailableRevertTurnCounts(projection: ThreadStructure | nu
   for (const run of projection.runs) {
     if (run.activeAttemptId === null) continue;
     const attempt = attemptsById.get(run.activeAttemptId);
-    const providerTurn =
+    const harnessTurn =
       latestTurnByAttempt.get(run.activeAttemptId) ??
-      (attempt?.providerTurnId == null ? undefined : providerTurnsById.get(attempt.providerTurnId));
+      (attempt?.harnessTurnId == null ? undefined : harnessTurnsById.get(attempt.harnessTurnId));
     // A ready file checkpoint alone cannot restore the provider conversation.
-    if (providerTurn?.providerThreadId === providerThread.id) available.add(run.ordinal);
+    if (harnessTurn?.harnessThreadId === harnessThread.id) available.add(run.ordinal);
   }
   return available;
 }
@@ -1763,7 +1760,7 @@ export function deriveAvailableRevertTurnCounts(projection: ThreadStructure | nu
 export function isThreadEnvironmentLocked(input: {
   readonly messageCount: number;
   readonly hasRuntime: boolean;
-  readonly activeProviderThreadId: ProviderThreadId | null;
+  readonly activeHarnessThreadId: HarnessThreadId | null;
 }): boolean {
-  return input.messageCount > 0 || input.hasRuntime || input.activeProviderThreadId !== null;
+  return input.messageCount > 0 || input.hasRuntime || input.activeHarnessThreadId !== null;
 }

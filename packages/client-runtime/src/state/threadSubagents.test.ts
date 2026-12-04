@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   NodeId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   RunId,
   ThreadId,
   type OrchestrationV2Subagent,
@@ -24,9 +24,9 @@ function subagent(
     parentNodeId: NodeId.make("node-1"),
     origin: "app_owned",
     createdBy: "agent",
-    driver: ProviderDriverKind.make("codex"),
-    providerInstanceId: ProviderInstanceId.make("codex"),
-    providerThreadId: null,
+    driver: HarnessDriverKind.make("codex"),
+    harnessInstanceId: HarnessInstanceId.make("codex"),
+    harnessThreadId: null,
     childThreadId: ThreadId.make("thread-child"),
     nativeTaskRef: null,
     prompt: "Do the thing",

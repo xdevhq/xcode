@@ -10,7 +10,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
   type CodexSettings,
   DEFAULT_TEXT_GENERATION_REASONING_EFFORT,
-  type ServerProvider,
+  type ServerHarness,
   TextGenerationError,
 } from "@xcode/contracts";
 import { resolveSpawnCommand } from "@xcode/shared/shell";
@@ -18,18 +18,18 @@ import { compareSemverVersions, parseSemver } from "@xcode/shared/semver";
 
 import { resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
-import { expandHomePath } from "@xcode/provider-core/server/pathExpansion";
+import { expandHomePath } from "@xcode/harness-core/server/pathExpansion";
 import {
   codexExecLaunchArgs,
   codexMcpListLaunchArgs,
   resolveCodexLaunchArgs,
-} from "../provider/codexLaunchArgs.ts";
-import { codexAppServerEnvironment } from "../provider/CodexProvider.ts";
-import * as TextGenerationOperations from "@xcode/provider-core/server/textGenerationOperations";
+} from "../harness/codexLaunchArgs.ts";
+import { codexAppServerEnvironment } from "../harness/CodexHarness.ts";
+import * as TextGenerationOperations from "@xcode/harness-core/server/textGenerationOperations";
 import {
   normalizeCliError,
   toJsonSchemaObject,
-} from "@xcode/provider-core/server/textGenerationUtils";
+} from "@xcode/harness-core/server/textGenerationUtils";
 import {
   codexModelFamily,
   getModelSelectionStringOptionValue,
@@ -93,7 +93,7 @@ const codexMcpServerOffFlags = (names: ReadonlyArray<string>) =>
     .filter((name) => !name.includes(".") && !name.includes("="))
     .flatMap((name) => ["--config", `mcp_servers.${name}.enabled=false`]);
 const encodeJsonString = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
-type CodexTextGenerationSnapshot = Pick<ServerProvider, "models" | "version" | "installedVersion">;
+type CodexTextGenerationSnapshot = Pick<ServerHarness, "models" | "version" | "installedVersion">;
 // Codex's own snake_case feature names; Codex special-cases an ephemeral "thread_title".
 const CODEX_THREAD_SOURCE = {
   generateThreadTitle: "thread_title",
@@ -127,8 +127,8 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
     version: null,
   }),
   resolveRuntime?: Effect.Effect<
-    import("../provider/CodexManagedRuntime.ts").CodexEffectiveRuntime,
-    import("@xcode/contracts").ProviderSetupError,
+    import("../harness/CodexManagedRuntime.ts").CodexEffectiveRuntime,
+    import("@xcode/contracts").HarnessSetupError,
     Scope.Scope
   >,
 ) {

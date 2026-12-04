@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -19,7 +19,7 @@ import {
 
 export function assertClaudeThreadRollbackOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -67,5 +67,5 @@ export function assertClaudeThreadRollbackOutput(
     projection.runs.some((run) => run.status === "rolled_back"),
     "rollback must be visible in run state",
   );
-  assert.equal(projection.providerThreads[0]?.nativeConversationHeadRef, null);
+  assert.equal(projection.harnessThreads[0]?.nativeConversationHeadRef, null);
 }

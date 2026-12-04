@@ -77,7 +77,7 @@ export const projectTeamSupervisionSummary = (
         attemptId: r.attemptId,
         memberId: r.memberId,
         roleRevisionId: r.roleRevisionId,
-        providerInstanceId: r.providerInstanceId,
+        harnessInstanceId: r.harnessInstanceId,
         model: r.model,
         workerThreadId: r.threadId,
         ...(r.runId === undefined ? {} : { runId: r.runId }),

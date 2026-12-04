@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -14,7 +14,7 @@ import { OPENCODE_RUNNING_CHILD_APPROVAL_PENDING_SHELL_KEY } from "./input.ts";
 
 export function assertOpenCodeRunningChildApprovalOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["completed"] });
 
@@ -37,7 +37,7 @@ export function assertOpenCodeRunningChildApprovalOutput(
   assert.equal(request.kind, "command");
   assert.equal(request.status, "resolved");
   assert.equal(
-    projection.providerTurns.find((turn) => turn.id === request.providerTurnId)?.runAttemptId,
+    projection.harnessTurns.find((turn) => turn.id === request.harnessTurnId)?.runAttemptId,
     run.activeAttemptId,
     "the request belongs to the parent's root provider turn",
   );

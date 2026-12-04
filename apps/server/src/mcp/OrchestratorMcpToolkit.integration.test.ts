@@ -6,7 +6,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   CommandId,
   EnvironmentId,
-  isProviderNativeSubagentThread,
+  isHarnessNativeSubagentThread,
   MessageId,
   type ModelSelection,
   OrchestratorMcpDelegateTaskResult,
@@ -14,10 +14,10 @@ import {
   OrchestratorMcpThreadSendResult,
   OrchestratorMcpThreadReadResult,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ProviderOptionDescriptor,
-  type ServerProvider,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  type HarnessOptionDescriptor,
+  type ServerHarness,
   ThreadId,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
@@ -38,16 +38,16 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
-import * as ProviderSecretInputs from "@xcode/provider-core/server/ProviderSecretInputs";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
+import * as HarnessSecretInputs from "@xcode/harness-core/server/HarnessSecretInputs";
 import * as SecretResolver from "@xcode/secret-provider-core/server/SecretResolver";
-import { checkpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
-import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
+import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
+import * as HarnessReplayHarness from "../orchestration-v2/testkit/HarnessReplayHarness.ts";
 import {
-  decodeProviderReplayNdjson,
+  decodeHarnessReplayNdjson,
   materializeReplayTranscriptWorkspace,
-} from "@xcode/provider-testing/replayTranscript";
-import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
+} from "@xcode/harness-testing/replayTranscript";
+import * as HarnessRegistryMock from "../harness/testUtils/harnessRegistryMock.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
@@ -75,7 +75,7 @@ const localChild = (childThreadId: ThreadId | null): ThreadId => {
 
 const parentThreadId = ThreadId.make("thread:mcp-orchestrator-parent");
 const projectId = ProjectId.make("project:mcp-orchestrator");
-const codexInstanceId = ProviderInstanceId.make("codex");
+const codexInstanceId = HarnessInstanceId.make("codex");
 const codexModel = "gpt-5.4";
 const parentPrompt = "Keep this parent turn active while orchestration tools are tested.";
 const delegatedPrompt = "Inspect the delegated API boundary and return the result.";
@@ -108,7 +108,7 @@ const readDelegatedTaskStatusTranscript = Effect.fn("readDelegatedTaskStatusTran
     const text = yield* fs.readFileString(NodeURL.fileURLToPath(delegatedTaskStatusTranscriptFile));
     // The recording names the parent, then the child, after the fixture's titles; this test's differ.
     const threadNames = ["MCP replay parent", delegatedPrompt];
-    const transcript = yield* decodeProviderReplayNdjson(
+    const transcript = yield* decodeHarnessReplayNdjson(
       text
         .replaceAll(queuedFollowupResult, followupResult)
         .replace(
@@ -127,12 +127,12 @@ const readDelegatedTaskStatusTranscript = Effect.fn("readDelegatedTaskStatusTran
   Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
-function makeProviderSnapshot(input: {
-  readonly instanceId: ProviderInstanceId;
-  readonly driver: ProviderDriverKind;
+function makeHarnessSnapshot(input: {
+  readonly instanceId: HarnessInstanceId;
+  readonly driver: HarnessDriverKind;
   readonly model: string;
-  readonly optionDescriptors?: ReadonlyArray<ProviderOptionDescriptor>;
-}): ServerProvider {
+  readonly optionDescriptors?: ReadonlyArray<HarnessOptionDescriptor>;
+}): ServerHarness {
   return {
     instanceId: input.instanceId,
     driver: input.driver,
@@ -146,6 +146,7 @@ function makeProviderSnapshot(input: {
       {
         slug: input.model,
         name: input.model,
+        provider: "test",
         isCustom: false,
         capabilities:
           input.optionDescriptors === undefined
@@ -221,7 +222,7 @@ describe("orchestrator MCP toolkit", () => {
       const transcript = yield* CodexOrchestratorReplayHarness.decodeTranscript(
         materializeReplayTranscriptWorkspace(rawTranscript, cwd),
       );
-      const layerOrchestrator = ProviderReplayHarness.layerProviderReplay(
+      const layerOrchestrator = HarnessReplayHarness.layerHarnessReplay(
         {
           name: "delegated-task-status/codex",
           transcript,
@@ -261,10 +262,10 @@ describe("orchestrator MCP toolkit", () => {
           ),
         ),
       );
-      const layerProviderRegistry = ProviderRegistryMock.layer([
-        makeProviderSnapshot({
+      const layerHarnessRegistry = HarnessRegistryMock.layer([
+        makeHarnessSnapshot({
           instanceId: codexInstanceId,
-          driver: ProviderDriverKind.make("codex"),
+          driver: HarnessDriverKind.make("codex"),
           model: codexModel,
         }),
       ]);
@@ -273,11 +274,11 @@ describe("orchestrator MCP toolkit", () => {
         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
         Layer.provideMerge(layerOrchestration),
         Layer.provide(
-          CodexOrchestratorReplayHarness.makeProviderAdapterRegistryLayer(transcript).pipe(
-            Layer.provide(McpProviderSessions.layer),
+          CodexOrchestratorReplayHarness.makeHarnessAdapterRegistryLayer(transcript).pipe(
+            Layer.provide(McpHarnessSessions.layer),
           ),
         ),
-        Layer.provide(layerProviderRegistry),
+        Layer.provide(layerHarnessRegistry),
         Layer.provide(ServerSettings.layerTest()),
         Layer.provide(layerUnusedScheduledTaskStub),
         Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
@@ -289,7 +290,7 @@ describe("orchestrator MCP toolkit", () => {
         Layer.provideMerge(
           SecretRequests.layer.pipe(
             Layer.provide(RunAdmission.layerOrdinary),
-            Layer.provide(ProviderSecretInputs.layer),
+            Layer.provide(HarnessSecretInputs.layer),
             Layer.provide(layerMemorySecretStore),
             Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
             Layer.provide(layerOrchestration),
@@ -341,7 +342,7 @@ describe("orchestrator MCP toolkit", () => {
           .pipe(
             Stream.filter(
               (stored) =>
-                stored.event.type === "provider-turn.updated" &&
+                stored.event.type === "harness-turn.updated" &&
                 stored.event.payload.status === "running",
             ),
             Stream.runHead,
@@ -355,11 +356,11 @@ describe("orchestrator MCP toolkit", () => {
 
         const invocation: McpInvocationContext.McpInvocationScope = {
           environmentId: EnvironmentId.make("environment:mcp-replay"),
-          requestNamespace: "mcp-provider-session-replay-parent",
+          requestNamespace: "mcp-harness-session-replay-parent",
           thread: {
             threadId: parentThreadId,
-            providerSessionId: "mcp-provider-session-replay-parent",
-            providerInstanceId: codexInstanceId,
+            harnessSessionId: "mcp-harness-session-replay-parent",
+            harnessInstanceId: codexInstanceId,
           },
           client: undefined,
           capabilities: new Set(["orchestration"]),
@@ -377,7 +378,7 @@ describe("orchestrator MCP toolkit", () => {
         const delegatedCall = yield* invoke("delegate_task", {
           task: delegatedPrompt,
           target: {
-            providerInstanceId: codexInstanceId,
+            harnessInstanceId: codexInstanceId,
             model: codexModel,
           },
           mode: "async",
@@ -417,7 +418,7 @@ describe("orchestrator MCP toolkit", () => {
         expect(delegated).toMatchObject({
           status: "completed",
           summary: delegatedResult,
-          providerInstanceId: codexInstanceId,
+          harnessInstanceId: codexInstanceId,
           hasPendingChildRuns: false,
           latestTerminalRunId: delegated.childRunId,
           latestTerminalStatus: "completed",
@@ -430,7 +431,7 @@ describe("orchestrator MCP toolkit", () => {
           localChild(delegated.childThreadId),
         );
         expect(delegatedChild.thread.lineage.relationshipToParent).toBe("subagent");
-        expect(isProviderNativeSubagentThread(delegatedChild.thread)).toBe(false);
+        expect(isHarnessNativeSubagentThread(delegatedChild.thread)).toBe(false);
         const followupStartSequence = yield* orchestrator.getThreadEventSequence(
           localChild(delegated.childThreadId),
         );
@@ -450,7 +451,7 @@ describe("orchestrator MCP toolkit", () => {
           .pipe(
             Stream.filter(
               (stored) =>
-                stored.event.type === "provider-turn.updated" &&
+                stored.event.type === "harness-turn.updated" &&
                 stored.event.payload.status === "running",
             ),
             Stream.runHead,

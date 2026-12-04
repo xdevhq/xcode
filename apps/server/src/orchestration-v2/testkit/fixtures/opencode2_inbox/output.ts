@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -18,13 +18,13 @@ import {
 
 export function assertOpenCode2InboxOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
     transcript,
     runCount: 3,
-    providerTurnCountAtLeast: 2,
+    harnessTurnCountAtLeast: 2,
     runStatuses: ["completed", "completed", "cancelled"],
   });
   const projection = projectionFor(result, transcript.scenario);
@@ -45,7 +45,7 @@ export function assertOpenCode2InboxOutput(
 
   const [first, queued] = projection.runs.toSorted((left, right) => left.ordinal - right.ordinal);
   const turnOf = (run: typeof first) =>
-    projection.providerTurns.filter((turn) => turn.runAttemptId === run?.activeAttemptId);
+    projection.harnessTurns.filter((turn) => turn.runAttemptId === run?.activeAttemptId);
   assert.deepEqual(
     [turnOf(first).map((turn) => turn.status), turnOf(queued).map((turn) => turn.status)],
     [["completed"], ["completed"]],

@@ -3,7 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   ManagedSkillKey,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   SkillCatalogRevision,
   type SkillCatalogChanged,
 } from "@xcode/contracts";
@@ -20,7 +20,7 @@ import * as Exit from "effect/Exit";
 
 import * as ServerConfig from "../config.ts";
 import { layerMemory } from "../persistence/Sqlite.ts";
-import { ProviderInstanceRegistry } from "../provider/ProviderInstanceRegistry.ts";
+import { HarnessInstanceRegistry } from "../harness/HarnessInstanceRegistry.ts";
 import * as Repository from "./ManagedSkillRepository.ts";
 import * as Index from "./SkillCatalogIndex.ts";
 import * as Native from "./NativeSkillObservationService.ts";
@@ -36,10 +36,10 @@ const dependencies = Index.layer.pipe(
 );
 
 const registry = Layer.effect(
-  ProviderInstanceRegistry,
+  HarnessInstanceRegistry,
   Effect.gen(function* () {
     const changes = yield* PubSub.unbounded<void>();
-    return ProviderInstanceRegistry.of({
+    return HarnessInstanceRegistry.of({
       getInstance: () => Effect.as(Effect.void, undefined),
       listInstances: Effect.succeed([]),
       listUnavailable: Effect.succeed([]),
@@ -57,7 +57,7 @@ const retainDesiredAdmission = Effect.fn("SkillCatalogServiceTest.retainDesiredA
   }) {
     const sql = yield* SqlClient.SqlClient;
     const json = JSON.stringify({
-      providerInstanceId: "codex",
+      harnessInstanceId: "codex",
       skillIds: snapshot.skillIds,
       instructionSnapshot: snapshot,
     });
@@ -93,7 +93,7 @@ describe("SkillCatalogService", () => {
       });
       const input = {
         threadId: "thread",
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        harnessInstanceId: HarnessInstanceId.make("codex"),
         cwd: process.cwd(),
         desiredRevision: created.catalogRevision,
         appliedRevision: SkillCatalogRevision.make(0),
@@ -114,7 +114,7 @@ describe("SkillCatalogService", () => {
       });
       const sql = yield* SqlClient.SqlClient;
       yield* sql`INSERT INTO orchestration_v2_projection_runs
-        (run_id,thread_id,ordinal,provider,provider_instance_id,status,requested_at,payload_json)
+        (run_id,thread_id,ordinal,harness,harness_instance_id,status,requested_at,payload_json)
         VALUES ('run','thread',1,'codex','codex','running','2026-01-01T00:00:00.000Z','{}')`;
       const snapshotValue = {
         configurationHash: "configuration",
@@ -124,7 +124,7 @@ describe("SkillCatalogService", () => {
       const snapshot = JSON.stringify(snapshotValue);
       const desiredJson = yield* retainDesiredAdmission(snapshotValue);
       yield* sql`INSERT INTO xcode_workflow_v2_instruction_deliveries
-        (run_attempt_id,thread_id,run_id,provider_thread_id,provider_session_id,run_ordinal,requested_snapshot_json,state,created_at)
+        (run_attempt_id,thread_id,run_id,harness_thread_id,harness_session_id,run_ordinal,requested_snapshot_json,state,created_at)
         VALUES ('attempt','thread','run','pt','ps',1,${snapshot},'pending','2026-01-01T00:00:00.000Z')`;
       assert.equal((yield* catalog.describeSession(input)).status, "pending_new_session");
       const pull = yield* Stream.toPull(catalog.subscribe(input));
@@ -149,7 +149,7 @@ describe("SkillCatalogService", () => {
       assert.notEqual(repeated.eventId, acknowledged.eventId);
       assert.equal((yield* catalog.describeSession(input)).status, "applied");
       yield* sql`INSERT INTO xcode_workflow_v2_instruction_deliveries
-        (run_attempt_id,thread_id,run_id,provider_thread_id,provider_session_id,run_ordinal,requested_snapshot_json,state,created_at)
+        (run_attempt_id,thread_id,run_id,harness_thread_id,harness_session_id,run_ordinal,requested_snapshot_json,state,created_at)
         VALUES ('retry','thread','run','pt','ps',1,${snapshot},'pending','2026-01-01T00:00:00.000Z')`;
       assert.equal((yield* catalog.describeSession(input)).status, "pending_new_session");
       yield* sql`UPDATE xcode_workflow_v2_instruction_deliveries SET state='applied',applied_snapshot_json=${snapshot} WHERE run_attempt_id='retry'`;
@@ -166,7 +166,7 @@ describe("SkillCatalogService", () => {
         skillIds: [...snapshotValue.skillIds, added.id],
       };
       const addedDesired = JSON.stringify({
-        providerInstanceId: "codex",
+        harnessInstanceId: "codex",
         skillIds: addedSelection.skillIds,
         instructionSnapshot: addedSelection,
       });
@@ -178,7 +178,7 @@ describe("SkillCatalogService", () => {
         skillIds: [],
       };
       const changedDesired = JSON.stringify({
-        providerInstanceId: "codex",
+        harnessInstanceId: "codex",
         skillIds: [],
         instructionSnapshot: changedSelection,
       });
@@ -225,7 +225,7 @@ describe("SkillCatalogService", () => {
         projectId,
         projectRoot,
         threadId: "thread",
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        harnessInstanceId: HarnessInstanceId.make("codex"),
         cwd: projectRoot,
         desiredRevision: override.catalogRevision,
         appliedRevision: SkillCatalogRevision.make(0),
@@ -244,7 +244,7 @@ describe("SkillCatalogService", () => {
         resources,
       });
       const sql = yield* SqlClient.SqlClient;
-      yield* sql`INSERT INTO orchestration_v2_projection_runs(run_id,thread_id,ordinal,provider,provider_instance_id,status,requested_at,payload_json) VALUES('run','thread',1,'codex','codex','running','2026-01-01T00:00:00.000Z','{}')`;
+      yield* sql`INSERT INTO orchestration_v2_projection_runs(run_id,thread_id,ordinal,harness,harness_instance_id,status,requested_at,payload_json) VALUES('run','thread',1,'codex','codex','running','2026-01-01T00:00:00.000Z','{}')`;
       const snapshotValue = {
         configurationHash: "configuration",
         resourceRevision: "snapshot",
@@ -252,7 +252,7 @@ describe("SkillCatalogService", () => {
       };
       const snapshot = JSON.stringify(snapshotValue);
       yield* retainDesiredAdmission(snapshotValue);
-      yield* sql`INSERT INTO xcode_workflow_v2_instruction_deliveries(run_attempt_id,thread_id,run_id,provider_thread_id,provider_session_id,run_ordinal,requested_snapshot_json,applied_snapshot_json,state,created_at) VALUES('attempt','thread','run','pt','ps',1,${snapshot},${snapshot},'applied','2026-01-01T00:00:00.000Z')`;
+      yield* sql`INSERT INTO xcode_workflow_v2_instruction_deliveries(run_attempt_id,thread_id,run_id,harness_thread_id,harness_session_id,run_ordinal,requested_snapshot_json,applied_snapshot_json,state,created_at) VALUES('attempt','thread','run','pt','ps',1,${snapshot},${snapshot},'applied','2026-01-01T00:00:00.000Z')`;
       const listed = yield* catalog.list(input);
       assert.isUndefined(
         listed.entries.find((entry) => entry.origin === "managed" && entry.scope === "global")!
@@ -326,7 +326,7 @@ describe("SkillCatalogService", () => {
         }),
       );
       const key = ManagedSkillKey.make("deploy");
-      const providerInstanceId = ProviderInstanceId.make("codex");
+      const harnessInstanceId = HarnessInstanceId.make("codex");
       const created = yield* catalog.createGlobal({
         expectedRevision: 0,
         content: { key, name: "Deploy", body: "instructions" },
@@ -335,7 +335,7 @@ describe("SkillCatalogService", () => {
         projectId: ProjectId.make("project"),
         projectRoot: root,
         threadId: "wanted",
-        providerInstanceId,
+        harnessInstanceId,
       };
       const scope = yield* Scope.make();
       yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
@@ -354,7 +354,7 @@ describe("SkillCatalogService", () => {
       for (let index = 0; index < 129; index++) {
         const changed = yield* catalog.setSessionEnabled({
           threadId: "wanted",
-          providerInstanceId,
+          harnessInstanceId,
           key,
           enabled: index % 2 === 0,
           expectedRevision: revision,
@@ -372,7 +372,7 @@ describe("SkillCatalogService", () => {
       for (let index = 0; index < 129; index++) {
         const changed = yield* catalog.setSessionEnabled({
           threadId: "other",
-          providerInstanceId,
+          harnessInstanceId,
           key,
           enabled: false,
           expectedRevision: revision,
@@ -385,15 +385,15 @@ describe("SkillCatalogService", () => {
       const listed = yield* catalog.list(context);
       assert.equal(listed.catalogRevision, revision);
       assert.isTrue(listed.entries.find((entry) => entry.key === key)!.effective);
-      yield* catalog.notifyApplicationChanged({ threadId: "wanted", providerInstanceId });
-      yield* catalog.notifyApplicationChanged({ threadId: "other", providerInstanceId });
+      yield* catalog.notifyApplicationChanged({ threadId: "wanted", harnessInstanceId });
+      yield* catalog.notifyApplicationChanged({ threadId: "other", harnessInstanceId });
       assert.deepEqual(withoutNotificationId(yield* pull), [
         { scope: "session", scopeId: "wanted", catalogRevision: revision, changedKeys: [] },
       ]);
       yield* Scope.close(scope, Exit.void);
       assert.isTrue(Exit.isFailure(yield* pull.pipe(Effect.exit)));
       assert.deepEqual(released, [root]);
-      yield* catalog.notifyApplicationChanged({ threadId: "wanted", providerInstanceId });
+      yield* catalog.notifyApplicationChanged({ threadId: "wanted", harnessInstanceId });
       yield* Effect.scoped(
         Effect.gen(function* () {
           const next = yield* Stream.toPull(catalog.subscribe(context));
@@ -432,7 +432,7 @@ describe("SkillCatalogService", () => {
       });
       const catalog = yield* make.pipe(Effect.provideService(SkillWatchService, watches));
       const discovery = yield* (yield* Native.NativeSkillObservationService).discover({
-        providerInstanceId: ProviderInstanceId.make("remote-opencode"),
+        harnessInstanceId: HarnessInstanceId.make("remote-opencode"),
         scopeId: "/remote",
         discovery: Effect.succeed([
           {
@@ -485,7 +485,7 @@ describe("SkillCatalogService", () => {
         ),
       );
       const discovery = yield* (yield* Native.NativeSkillObservationService).discover({
-        providerInstanceId: ProviderInstanceId.make("claude"),
+        harnessInstanceId: HarnessInstanceId.make("claude"),
         scopeId: root,
         discovery: Effect.succeed([
           {
@@ -522,14 +522,14 @@ describe("SkillCatalogService", () => {
       const build = make.pipe(Effect.provideService(SkillWatchService, watches));
       const catalog = yield* build;
       const key = ManagedSkillKey.make("deploy");
-      const providerInstanceId = ProviderInstanceId.make("codex");
+      const harnessInstanceId = HarnessInstanceId.make("codex");
       const created = yield* catalog.createGlobal({
         expectedRevision: 0,
         content: { key, name: "Deploy", body: "Run the deployment checks." },
       });
       const input = {
         threadId: "thread",
-        providerInstanceId,
+        harnessInstanceId,
         key,
         expectedRevision: created.catalogRevision,
         enabled: false,
@@ -544,7 +544,7 @@ describe("SkillCatalogService", () => {
       assert.equal(attempts.filter(Result.isSuccess).length, 1);
       assert.equal(attempts.filter(Result.isFailure).length, 1);
       const reconstructed = yield* build;
-      const context = { threadId: "thread", providerInstanceId };
+      const context = { threadId: "thread", harnessInstanceId };
       const disabled = yield* reconstructed.list(context);
       assert.isFalse(disabled.entries.find((entry) => entry.key === key)!.effective);
       assert.equal(disabled.catalogRevision, created.catalogRevision + 1);
@@ -583,7 +583,7 @@ describe("SkillCatalogService", () => {
       const key = ManagedSkillKey.make("deploy");
       yield* catalog.describeSession({
         threadId: "thread",
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        harnessInstanceId: HarnessInstanceId.make("codex"),
         projectId,
         projectRoot,
         cwd: projectRoot,

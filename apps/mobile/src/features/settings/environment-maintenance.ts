@@ -3,7 +3,7 @@ import {
   sessionGrantsScope,
   type AuthSessionState,
   type ExecutionEnvironmentCapabilities,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
 import {
   CLI_RELEASES_PAGE_URL,
@@ -33,18 +33,18 @@ export function supportsEnvironmentUpdate(
   );
 }
 
-export function canUpdateEnvironmentProvider(provider: ServerProvider) {
-  const compatibility = provider.compatibilityAdvisory?.latestVersionStatus;
+export function canUpdateEnvironmentHarness(harness: ServerHarness) {
+  const compatibility = harness.compatibilityAdvisory?.latestVersionStatus;
   return (
-    provider.installed &&
-    provider.availability !== "unavailable" &&
-    provider.versionAdvisory?.status === "behind_latest" &&
-    provider.versionAdvisory.canUpdate &&
-    provider.versionAdvisory.latestVersion !== null &&
+    harness.installed &&
+    harness.availability !== "unavailable" &&
+    harness.versionAdvisory?.status === "behind_latest" &&
+    harness.versionAdvisory.canUpdate &&
+    harness.versionAdvisory.latestVersion !== null &&
     compatibility !== "broken" &&
     compatibility !== "unsupported" &&
-    provider.updateState?.status !== "running" &&
-    provider.updateState?.status !== "queued"
+    harness.updateState?.status !== "running" &&
+    harness.updateState?.status !== "queued"
   );
 }
 

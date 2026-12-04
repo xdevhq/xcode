@@ -7,16 +7,16 @@ import {
   ModelSelection,
   ProjectId,
   ProjectScript,
-  PROVIDER_DISPLAY_NAMES,
+  HARNESS_DISPLAY_NAMES,
   keepUnknownOverrideKeys,
   ProjectSettingsOverrides,
-  type ProviderInstanceConfig,
-  type ProviderInstanceMutation,
+  type HarnessInstanceConfig,
+  type HarnessInstanceMutation,
   defaultInstanceIdForDriver,
-  isProviderDriverKind,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  resolveProviderInstanceEnabled,
+  isHarnessDriverKind,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  resolveHarnessInstanceEnabled,
   ResponseStreamingMode,
   ServerSettings,
   ServerSettingsError,
@@ -58,7 +58,7 @@ import {
   applyServerSettingsPatch,
   deriveLegacyProjectOverrides,
   fallbackTextGenerationModelSelection,
-  isModelSelectionProviderEnabled,
+  isModelSelectionHarnessEnabled,
 } from "@xcode/shared/serverSettings";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
@@ -99,15 +99,15 @@ const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
 // Conflicting flags resolve to false to preserve user disables.
-const normalizeProviderInstances = (settings: ServerSettings): ServerSettings => {
+const normalizeHarnessInstances = (settings: ServerSettings): ServerSettings => {
   let changed = false;
-  const providerInstances: Record<string, ProviderInstanceConfig> = {};
-  for (const [instanceId, stored] of Object.entries(settings.providerInstances)) {
+  const harnessInstances: Record<string, HarnessInstanceConfig> = {};
+  for (const [instanceId, stored] of Object.entries(settings.harnessInstances)) {
     const hasOldDefaultName =
       (stored.driver === "cursor" && stored.displayName === "Cursor") ||
       (stored.driver === "grok" && stored.displayName === "Grok");
     const instance = hasOldDefaultName
-      ? { ...stored, displayName: PROVIDER_DISPLAY_NAMES[stored.driver] ?? stored.displayName }
+      ? { ...stored, displayName: HARNESS_DISPLAY_NAMES[stored.driver] ?? stored.displayName }
       : stored;
     changed ||= instance !== stored;
     const config = instance.config;
@@ -118,7 +118,7 @@ const normalizeProviderInstances = (settings: ServerSettings): ServerSettings =>
       Array.isArray(config) ||
       typeof (config as { readonly enabled?: unknown }).enabled !== "boolean"
     ) {
-      providerInstances[instanceId] = instance;
+      harnessInstances[instanceId] = instance;
       continue;
     }
     const { enabled: configEnabled, ...restConfig } = config as Record<string, unknown> & {
@@ -129,18 +129,18 @@ const normalizeProviderInstances = (settings: ServerSettings): ServerSettings =>
         ? false
         : (instance.enabled ?? configEnabled);
     changed = true;
-    providerInstances[instanceId] = {
+    harnessInstances[instanceId] = {
       ...instance,
       enabled: resolved,
       config: restConfig,
-    } satisfies ProviderInstanceConfig;
+    } satisfies HarnessInstanceConfig;
   }
   if (!changed) {
     return settings;
   }
   return {
     ...settings,
-    providerInstances: providerInstances as ServerSettings["providerInstances"],
+    harnessInstances: harnessInstances as ServerSettings["harnessInstances"],
   };
 };
 
@@ -149,7 +149,7 @@ const normalizeServerSettings = (
 ): Effect.Effect<ServerSettings, ServerSettingsError> =>
   encodeServerSettings(settings).pipe(
     Effect.flatMap(decodeServerSettings),
-    Effect.map(normalizeProviderInstances),
+    Effect.map(normalizeHarnessInstances),
     Effect.map((next) => withIdleCompaction(next, globalIdleCompaction(next))),
     Effect.map((next) => ({ ...next, ...deriveLegacyProjectOverrides(next) })),
     Effect.mapError(
@@ -301,17 +301,17 @@ function withoutUnknownSecretProviderConfigs(
   ) as ServerSettings["secretProviders"];
 }
 
-export function applyProviderInstanceMutation(
+export function applyHarnessInstanceMutation(
   settings: ServerSettings,
-  mutation: ProviderInstanceMutation,
+  mutation: HarnessInstanceMutation,
 ): ServerSettings {
-  const providerInstances = { ...settings.providerInstances };
+  const harnessInstances = { ...settings.harnessInstances };
   if (mutation.operation === "upsert" || mutation.operation === "create") {
-    providerInstances[mutation.instanceId] = mutation.instance;
+    harnessInstances[mutation.instanceId] = mutation.instance;
   } else {
-    delete providerInstances[mutation.instanceId];
+    delete harnessInstances[mutation.instanceId];
   }
-  return { ...settings, providerInstances };
+  return { ...settings, harnessInstances };
 }
 
 /** `settings` with one server in a project's overrides set, or removed with `null`; the rest is kept. */
@@ -369,20 +369,20 @@ function ensureSecretProviderWritesAllowed(
   return Effect.void;
 }
 
-function ensureProviderInstanceMutationAllowed(
+function ensureHarnessInstanceMutationAllowed(
   settings: ServerSettings,
-  mutation: ProviderInstanceMutation,
+  mutation: HarnessInstanceMutation,
   settingsPath: string,
 ): Effect.Effect<void, ServerSettingsError> {
   if (
     mutation.operation === "create" &&
-    Object.hasOwn(settings.providerInstances, mutation.instanceId)
+    Object.hasOwn(settings.harnessInstances, mutation.instanceId)
   ) {
     return Effect.fail(
       new ServerSettingsError({
         settingsPath,
-        operation: "create-provider-instance",
-        providerInstanceId: mutation.instanceId,
+        operation: "create-harness-instance",
+        harnessInstanceId: mutation.instanceId,
       }),
     );
   }
@@ -406,8 +406,8 @@ export class ServerSettingsService extends Context.Service<
       client?: SettingsClient,
     ) => Effect.Effect<ServerSettings, ServerSettingsError>;
 
-    readonly updateProviderInstance: (
-      mutation: ProviderInstanceMutation,
+    readonly updateHarnessInstance: (
+      mutation: HarnessInstanceMutation,
       patch?: ServerSettingsPatch,
       client?: SettingsClient,
     ) => Effect.Effect<ServerSettings, ServerSettingsError>;
@@ -439,7 +439,7 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
   overrides: DeepPartial<ServerSettings> = {},
   managedPolicy?: ManagedPolicySummary,
 ) {
-  const { automaticGitFetchInterval, providerHealthRefreshInterval, ...overridesForMerge } =
+  const { automaticGitFetchInterval, harnessHealthRefreshInterval, ...overridesForMerge } =
     overrides;
   const merged = deepMerge(DEFAULT_SERVER_SETTINGS, overridesForMerge);
   const initialSettings = yield* normalizeServerSettings({
@@ -447,13 +447,13 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
     ...(automaticGitFetchInterval !== undefined
       ? { automaticGitFetchInterval: automaticGitFetchInterval as Duration.Duration }
       : {}),
-    ...(providerHealthRefreshInterval !== undefined
-      ? { providerHealthRefreshInterval: providerHealthRefreshInterval as Duration.Duration }
+    ...(harnessHealthRefreshInterval !== undefined
+      ? { harnessHealthRefreshInterval: harnessHealthRefreshInterval as Duration.Duration }
       : {}),
   });
   const currentSettingsRef = yield* Ref.make<ServerSettings>(initialSettings);
   const writeSemaphore = yield* Semaphore.make(1);
-  const getSettings = Ref.get(currentSettingsRef).pipe(Effect.map(resolveTextGenerationProvider));
+  const getSettings = Ref.get(currentSettingsRef).pipe(Effect.map(resolveTextGenerationHarness));
 
   const updateTestSettings = (
     patch: ServerSettingsPatch,
@@ -470,7 +470,7 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
         Effect.flatMap(update),
         Effect.flatMap(normalizeServerSettings),
         Effect.tap((nextSettings) => Ref.set(currentSettingsRef, nextSettings)),
-        Effect.map(resolveTextGenerationProvider),
+        Effect.map(resolveTextGenerationHarness),
       ),
     );
 
@@ -483,12 +483,12 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
       updateTestSettings(patch, (currentSettings) =>
         Effect.succeed(applySettingsPatchForClient(currentSettings, patch, client)),
       ),
-    updateProviderInstance: (mutation, patch = {}, client) =>
+    updateHarnessInstance: (mutation, patch = {}, client) =>
       updateTestSettings(patch, (currentSettings) =>
         Effect.gen(function* () {
-          yield* ensureProviderInstanceMutationAllowed(currentSettings, mutation, "test settings");
+          yield* ensureHarnessInstanceMutationAllowed(currentSettings, mutation, "test settings");
           const patched = applySettingsPatchForClient(currentSettings, patch, client);
-          return applyProviderInstanceMutation(patched, mutation);
+          return applyHarnessInstanceMutation(patched, mutation);
         }),
       ),
     updateProjectMcpServer: (projectId, name, server) =>
@@ -553,14 +553,14 @@ export const readServerSettingsFromDisk = Effect.gen(function* () {
     Option.isNone(raw) ? managed.defaults : decodeSettingsFile(raw.value, managed).settings,
   );
 }).pipe(Effect.withSpan("ServerSettings.readServerSettingsFromDisk"));
-const LegacyProviderSettingsJson = fromLenientJson(
+const LegacyHarnessSettingsJson = fromLenientJson(
   Schema.Struct({
     providers: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
     bitbucket: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
     github: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
   }),
 );
-const decodeLegacyProviderSettingsJsonExit = Schema.decodeUnknownExit(LegacyProviderSettingsJson);
+const decodeLegacyHarnessSettingsJsonExit = Schema.decodeUnknownExit(LegacyHarnessSettingsJson);
 
 /**
  * An MCP server written the way other agents' configs and server docs write one, as
@@ -682,7 +682,7 @@ function decodeSettingsFile(
   const decoded = Exit.isFailure(parsed)
     ? parsed
     : decodePersistedServerSettingsExit(managed.withDefaults(readMcpServerSnippets(parsed.value)));
-  const legacy = decodeLegacyProviderSettingsJsonExit(raw);
+  const legacy = decodeLegacyHarnessSettingsJsonExit(raw);
   const failure = Exit.isFailure(decoded)
     ? decoded.cause
     : Exit.isFailure(legacy)
@@ -747,98 +747,96 @@ function migrateLegacySourceControlSettings(
   return { settings: { ...settings, sourceControlHosts }, secretMoves };
 }
 
-const HISTORY_RESTORED_DRIVERS: ReadonlySet<ProviderDriverKind> = new Set(
-  ["cursor", "opencode"].map((driver) => ProviderDriverKind.make(driver)),
+const HISTORY_RESTORED_DRIVERS: ReadonlySet<HarnessDriverKind> = new Set(
+  ["cursor", "opencode"].map((driver) => HarnessDriverKind.make(driver)),
 );
 
-function migrateLegacyProviderSettings(
+function migrateLegacyHarnessSettings(
   settings: ServerSettings,
-  legacyProviders: Readonly<Record<string, unknown>>,
-  providerHistory: ReadonlyArray<{
-    readonly providerName: string;
-    readonly providerInstanceId: string | null;
+  legacyHarnesses: Readonly<Record<string, unknown>>,
+  harnessHistory: ReadonlyArray<{
+    readonly harnessName: string;
+    readonly harnessInstanceId: string | null;
   }>,
 ): ServerSettings {
-  const usedProviders = new Set<string>(providerHistory.map(({ providerName }) => providerName));
-  const usedProviderInstances = new Set<string>(
-    providerHistory.map(
-      ({ providerName, providerInstanceId }) => providerInstanceId ?? providerName,
-    ),
+  const usedHarnesses = new Set<string>(harnessHistory.map(({ harnessName }) => harnessName));
+  const usedHarnessInstances = new Set<string>(
+    harnessHistory.map(({ harnessName, harnessInstanceId }) => harnessInstanceId ?? harnessName),
   );
 
-  const providerInstances: Record<ProviderInstanceId, ProviderInstanceConfig> = {};
-  for (const [instanceId, instance] of Object.entries(settings.providerInstances) as Array<
-    [ProviderInstanceId, ProviderInstanceConfig]
+  const harnessInstances: Record<HarnessInstanceId, HarnessInstanceConfig> = {};
+  for (const [instanceId, instance] of Object.entries(settings.harnessInstances) as Array<
+    [HarnessInstanceId, HarnessInstanceConfig]
   >) {
-    providerInstances[instanceId] =
+    harnessInstances[instanceId] =
       instance.enabled === undefined &&
       HISTORY_RESTORED_DRIVERS.has(instance.driver) &&
-      usedProviderInstances.has(instanceId)
+      usedHarnessInstances.has(instanceId)
         ? { ...instance, enabled: true }
         : instance;
   }
 
-  const legacyEntries = new Map(Object.entries(legacyProviders));
+  const legacyEntries = new Map(Object.entries(legacyHarnesses));
   for (const driver of HISTORY_RESTORED_DRIVERS) {
     if (!legacyEntries.has(driver)) legacyEntries.set(driver, {});
   }
   for (const [kind, blob] of legacyEntries) {
-    if (!isProviderDriverKind(kind) || blob === null || typeof blob !== "object") continue;
+    if (!isHarnessDriverKind(kind) || blob === null || typeof blob !== "object") continue;
     if (Array.isArray(blob)) continue;
     const driver = kind;
     const instanceId = defaultInstanceIdForDriver(driver);
-    if (Object.hasOwn(providerInstances, instanceId)) continue;
+    if (Object.hasOwn(harnessInstances, instanceId)) continue;
 
     const { enabled: rawEnabled, ...config } = blob as Record<string, unknown>;
     const explicitEnabled = typeof rawEnabled === "boolean" ? rawEnabled : undefined;
     const enabled =
       explicitEnabled ??
-      (HISTORY_RESTORED_DRIVERS.has(driver) && usedProviders.has(driver) ? true : undefined);
-    const driverDefault = resolveProviderInstanceEnabled({ driver, config: {} });
+      (HISTORY_RESTORED_DRIVERS.has(driver) && usedHarnesses.has(driver) ? true : undefined);
+    const driverDefault = resolveHarnessInstanceEnabled({ driver, config: {} });
     if (Object.keys(config).length === 0 && (enabled === undefined || enabled === driverDefault)) {
       continue;
     }
-    providerInstances[instanceId] = {
+    harnessInstances[instanceId] = {
       driver,
       ...(enabled === undefined ? {} : { enabled }),
       config,
-    } satisfies ProviderInstanceConfig;
+    } satisfies HarnessInstanceConfig;
   }
 
   return {
     ...settings,
-    providerInstances,
+    harnessInstances,
   };
 }
 
-type DriverAllowed = (driver: ProviderDriverKind) => boolean;
+type DriverAllowed = (driver: HarnessDriverKind) => boolean;
 const anyDriver: DriverAllowed = () => true;
 
-function resolveTextGenerationProvider(
+function resolveTextGenerationHarness(
   settings: ServerSettings,
   isDriverAllowed: DriverAllowed = anyDriver,
 ): ServerSettings {
   const selection = settings.textGenerationModelSelection;
-  return isModelSelectionProviderEnabled(settings, selection) &&
+  return isModelSelectionHarnessEnabled(settings, selection) &&
     isDriverAllowed(
-      settings.providerInstances[selection.instanceId]?.driver ??
-        ProviderDriverKind.make(selection.instanceId),
+      settings.harnessInstances[selection.instanceId]?.driver ??
+        HarnessDriverKind.make(selection.instanceId),
     )
     ? settings
-    : fallbackTextGenerationProvider(settings, isDriverAllowed);
+    : fallbackTextGenerationHarness(settings, isDriverAllowed);
 }
 
-function fallbackTextGenerationProvider(
+function fallbackTextGenerationHarness(
   settings: ServerSettings,
   isDriverAllowed: DriverAllowed,
 ): ServerSettings {
   const fallback = fallbackTextGenerationModelSelection(
-    settings.providerInstances,
+    settings.harnessInstances,
     (instanceId, driver) =>
       // A default instance id can be configured with another driver.
-      isDriverAllowed(settings.providerInstances[instanceId]?.driver ?? driver) &&
-      resolveProviderInstanceEnabled(
-        settings.providerInstances[instanceId] ?? { driver, config: {} },
+      isDriverAllowed(settings.harnessInstances[instanceId]?.driver ?? driver) &&
+      resolveHarnessInstanceEnabled(
+        settings.harnessInstances[instanceId] ?? { driver, config: {} },
       ),
     { defaultModelSelection: settings.defaultModelSelection },
   );
@@ -848,7 +846,7 @@ function fallbackTextGenerationProvider(
 const ATOMIC_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   "backgroundActivity",
   "automaticGitFetchInterval",
-  "providerHealthRefreshInterval",
+  "harnessHealthRefreshInterval",
   "sourceControlWriterModelSelection",
   "reviewGuideModelSelection",
   "visionModelSelection",
@@ -983,14 +981,14 @@ const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const {
     settings: managed,
-    providers: managedProviders,
+    harnesses: managedHarnesses,
     summary: managedPolicy,
   } = yield* ManagedPolicy.ManagedPolicy;
   // Locks are laid over every settings value that leaves this service, never persisted.
   const toEffective = (settings: ServerSettings) =>
-    resolveTextGenerationProvider(
-      managedProviders.applyLimits(managed.applyLocks(settings)),
-      managedProviders.isDriverAllowed,
+    resolveTextGenerationHarness(
+      managedHarnesses.applyLimits(managed.applyLocks(settings)),
+      managedHarnesses.isDriverAllowed,
     );
   const writeSemaphore = yield* Semaphore.make(1);
   const cacheKey = "settings" as const;
@@ -1109,14 +1107,14 @@ const make = Effect.gen(function* () {
 
   const loadSettingsFromDisk = Effect.gen(function* () {
     let settings = managed.defaults;
-    let legacyProviders: Readonly<Record<string, unknown>> | undefined;
+    let legacyHarnesses: Readonly<Record<string, unknown>> | undefined;
     let legacySourceControl: Parameters<typeof migrateLegacySourceControlSettings>[1] = {};
     let parseFailure = Option.none<unknown>();
 
     if (yield* readConfigExists) {
       const file = decodeSettingsFile(yield* readRawConfig, managed);
       if (file.legacy !== undefined) {
-        legacyProviders = file.legacy.providers;
+        legacyHarnesses = file.legacy.providers;
         legacySourceControl = { bitbucket: file.legacy.bitbucket, github: file.legacy.github };
       }
       settings = file.settings;
@@ -1136,20 +1134,20 @@ const make = Effect.gen(function* () {
 
     // A file that failed to decode must stay on disk for the user to repair.
     const settingsFileTrusted = Option.isNone(parseFailure);
-    const providerHistory = yield* sql<{
-      readonly providerName: string;
-      readonly providerInstanceId: string | null;
+    const harnessHistory = yield* sql<{
+      readonly harnessName: string;
+      readonly harnessInstanceId: string | null;
     }>`
       SELECT DISTINCT
-        provider_name AS "providerName",
-        provider_instance_id AS "providerInstanceId"
+        provider_name AS "harnessName",
+        harness_instance_id AS "harnessInstanceId"
       FROM projection_thread_sessions
       WHERE provider_name IN ('cursor', 'opencode')
       UNION
       SELECT DISTINCT
-        provider_name AS "providerName",
-        provider_instance_id AS "providerInstanceId"
-      FROM provider_session_runtime
+        provider_name AS "harnessName",
+        harness_instance_id AS "harnessInstanceId"
+      FROM harness_session_runtime
       WHERE provider_name IN ('cursor', 'opencode')
     `.pipe(
       NodeSqliteClient.readOnly,
@@ -1157,7 +1155,7 @@ const make = Effect.gen(function* () {
         (cause) =>
           new ServerSettingsError({
             settingsPath,
-            operation: "read-provider-history",
+            operation: "read-harness-history",
             cause,
           }),
       ),
@@ -1187,10 +1185,10 @@ const make = Effect.gen(function* () {
             ),
           );
 
-    const loaded = normalizeProviderInstances(
-      legacyProviders === undefined
+    const loaded = normalizeHarnessInstances(
+      legacyHarnesses === undefined
         ? settings
-        : migrateLegacyProviderSettings(settings, legacyProviders, providerHistory),
+        : migrateLegacyHarnessSettings(settings, legacyHarnesses, harnessHistory),
     );
     const folded = settingsFileTrusted
       ? foldLegacyProjectSettings(loaded, legacyProjectRows)
@@ -1225,7 +1223,7 @@ const make = Effect.gen(function* () {
       : folded;
     if (
       migrated !== loaded ||
-      (settingsFileTrusted && legacyProviders !== undefined) ||
+      (settingsFileTrusted && legacyHarnesses !== undefined) ||
       hasLegacySourceControl
     ) {
       yield* writeSettingsAtomically(migrated);
@@ -1263,7 +1261,7 @@ const make = Effect.gen(function* () {
               new ServerSettingsError({
                 settingsPath,
                 operation: "read-secret",
-                providerInstanceId: secret.providerInstanceId,
+                harnessInstanceId: secret.harnessInstanceId,
                 environmentVariable: secret.environmentVariable,
                 cause,
               }),
@@ -1335,7 +1333,7 @@ const make = Effect.gen(function* () {
 
   type SecretChange = {
     readonly secretName: string;
-    readonly providerInstanceId?: string;
+    readonly harnessInstanceId?: string;
     readonly environmentVariable?: string;
   } & (
     | { readonly kind: "write"; readonly value: Uint8Array }
@@ -1365,8 +1363,8 @@ const make = Effect.gen(function* () {
       const settings = mapSettingsSecrets(withEchoedSecretReferences(current, next), (secret) => {
         const metadata = {
           secretName: secret.secretName,
-          ...(secret.providerInstanceId !== undefined
-            ? { providerInstanceId: secret.providerInstanceId }
+          ...(secret.harnessInstanceId !== undefined
+            ? { harnessInstanceId: secret.harnessInstanceId }
             : {}),
           ...(secret.environmentVariable !== undefined
             ? { environmentVariable: secret.environmentVariable }
@@ -1409,8 +1407,8 @@ const make = Effect.gen(function* () {
           kind: "remove",
           secretName: secret.secretName,
           operation: "remove-stale-secret",
-          ...(secret.providerInstanceId !== undefined
-            ? { providerInstanceId: secret.providerInstanceId }
+          ...(secret.harnessInstanceId !== undefined
+            ? { harnessInstanceId: secret.harnessInstanceId }
             : {}),
           ...(secret.environmentVariable !== undefined
             ? { environmentVariable: secret.environmentVariable }
@@ -1443,7 +1441,7 @@ const make = Effect.gen(function* () {
     writes: ReadonlyArray<{
       readonly secretName: string;
       readonly previousValue: Option.Option<Uint8Array>;
-      readonly providerInstanceId?: string;
+      readonly harnessInstanceId?: string;
       readonly environmentVariable?: string;
     }>,
   ) =>
@@ -1456,7 +1454,7 @@ const make = Effect.gen(function* () {
         ).pipe(
           Effect.catch((cause) =>
             Effect.logWarning("failed to roll back settings secret", {
-              providerInstanceId: write.providerInstanceId,
+              harnessInstanceId: write.harnessInstanceId,
               environmentVariable: write.environmentVariable,
               cause,
             }),
@@ -1469,7 +1467,7 @@ const make = Effect.gen(function* () {
     const applied: Array<{
       readonly secretName: string;
       readonly previousValue: Option.Option<Uint8Array>;
-      readonly providerInstanceId?: string;
+      readonly harnessInstanceId?: string;
       readonly environmentVariable?: string;
     }> = [];
     const rollback = Effect.suspend(() => rollbackSettingsSecretWrites(applied));
@@ -1480,7 +1478,7 @@ const make = Effect.gen(function* () {
             new ServerSettingsError({
               settingsPath,
               operation: "read-secret",
-              providerInstanceId: change.providerInstanceId,
+              harnessInstanceId: change.harnessInstanceId,
               environmentVariable: change.environmentVariable,
               cause,
             }),
@@ -1516,7 +1514,7 @@ const make = Effect.gen(function* () {
                         : value === undefined
                           ? "remove-secret"
                           : "write-secret",
-                    providerInstanceId: change.providerInstanceId,
+                    harnessInstanceId: change.harnessInstanceId,
                     environmentVariable: change.environmentVariable,
                     cause,
                   }),
@@ -1578,28 +1576,28 @@ const make = Effect.gen(function* () {
             managedBy: managedPolicy?.organization,
           });
         }
-        const vettedProviders = managedProviders.vetWrite(current, vetted.settings);
-        if (vettedProviders._tag === "Locked") {
+        const vettedHarnesses = managedHarnesses.vetWrite(current, vetted.settings);
+        if (vettedHarnesses._tag === "Locked") {
           return yield* new ServerSettingsError({
             settingsPath,
             operation: "write-managed-setting",
-            managedSetting: vettedProviders.path,
+            managedSetting: vettedHarnesses.path,
             managedBy: managedPolicy?.organization,
           });
         }
-        if (vettedProviders._tag === "Disallowed") {
+        if (vettedHarnesses._tag === "Disallowed") {
           return yield* new ServerSettingsError({
             settingsPath,
-            operation: "use-disallowed-provider",
-            providerInstanceId: vettedProviders.instanceId,
-            providerLabel: vettedProviders.label,
+            operation: "use-disallowed-harness",
+            harnessInstanceId: vettedHarnesses.instanceId,
+            harnessLabel: vettedHarnesses.label,
             managedBy: managedPolicy?.organization,
           });
         }
         // After vetting, which can keep stored variables a policy hides from clients.
         const persisted = yield* persistSettingsSecrets(
           current,
-          withoutRemovedSecretProviderReferences(current, vettedProviders.settings),
+          withoutRemovedSecretProviderReferences(current, vettedHarnesses.settings),
         );
         const next = yield* normalizeServerSettings(persisted.settings);
         const resolved = yield* Effect.uninterruptibleMask(() =>
@@ -1640,7 +1638,7 @@ const make = Effect.gen(function* () {
         Effect.catch((error) =>
           Effect.logWarning("failed to materialize settings secrets", {
             operation: error.operation,
-            providerInstanceId: error.providerInstanceId,
+            harnessInstanceId: error.harnessInstanceId,
             environmentVariable: error.environmentVariable,
             cause: error.cause,
           }).pipe(Effect.as(toEffective(settings))),
@@ -1792,13 +1790,13 @@ const make = Effect.gen(function* () {
           Effect.as(applySettingsPatchForClient(current, patch, client)),
         ),
       ),
-    updateProviderInstance: (mutation, patch = {}, client) =>
+    updateHarnessInstance: (mutation, patch = {}, client) =>
       updateAndPersistSettings(patch, (current) =>
         Effect.gen(function* () {
           yield* ensureSecretProviderWritesAllowed(patch, settingsPath);
-          yield* ensureProviderInstanceMutationAllowed(current, mutation, settingsPath);
+          yield* ensureHarnessInstanceMutationAllowed(current, mutation, settingsPath);
           const patched = applySettingsPatchForClient(current, patch, client);
-          return applyProviderInstanceMutation(patched, mutation);
+          return applyHarnessInstanceMutation(patched, mutation);
         }),
       ),
     updateProjectMcpServer: (projectId, name, server) =>

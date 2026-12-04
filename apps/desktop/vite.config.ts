@@ -184,7 +184,7 @@ export default defineConfig({
           exclude: ["**/node_modules/**", ...domTests],
           setupFiles: [
             "../../packages/shared/src/testing/longTempDir.ts",
-            "../../packages/shared/src/testing/providerEnv.ts",
+            "../../packages/shared/src/testing/harnessEnv.ts",
             "../../packages/shared/src/testing/gitEnv.ts",
           ],
         },
@@ -197,7 +197,7 @@ export default defineConfig({
           // Guest preloads run in the page; these tests drive them against a DOM.
           environment: "jsdom",
           setupFiles: [
-            "../../packages/shared/src/testing/providerEnv.ts",
+            "../../packages/shared/src/testing/harnessEnv.ts",
             "../../packages/shared/src/testing/gitEnv.ts",
           ],
         },

@@ -284,12 +284,12 @@ deferredEditor.onPasteImagesPending = { pendingDeltas.append($0) }
 
 // Inline provider completion places the attachment callback before this main-queue check.
 DispatchQueue.main.async {
-  check(pastedImages.count == 1, "An accepted provider-based paste must emit exactly one attachment batch")
+  check(pastedImages.count == 1, "An accepted harness-based paste must emit exactly one attachment batch")
   check(pastedImages[0].count == 1, "One pasted image must produce one attachment")
   guard let url = URL(string: pastedImages[0][0]),
         let data = try? Data(contentsOf: url),
         let decoded = UIImage(data: data) else {
-    check(false, "Provider-based paste must create a readable image file")
+    check(false, "Harness-based paste must create a readable image file")
     return
   }
   try? FileManager.default.removeItem(at: url)
@@ -297,7 +297,7 @@ DispatchQueue.main.async {
         decoded.cgImage?.height == image.cgImage?.height && data == image.pngData(),
         "The attachment must contain the pasted image's pixels")
   check(pasteEditor.text == "Keep this draft", "Image paste must preserve the draft text")
-  print("Composer provider-paste checks passed")
+  print("Composer harness-paste checks passed")
   deferredEditor.onPasteImages = { urls in
     urls.compactMap(URL.init(string:)).forEach { try? FileManager.default.removeItem(at: $0) }
     DispatchQueue.main.async {

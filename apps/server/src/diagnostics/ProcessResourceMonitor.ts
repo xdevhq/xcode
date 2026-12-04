@@ -23,7 +23,7 @@ function isLegacyBackendCategory(category: ResourceTelemetryProcessCategory): bo
   return (
     category === "server" ||
     category === "server-child" ||
-    category === "provider-root" ||
+    category === "harness-root" ||
     category === "terminal-root"
   );
 }

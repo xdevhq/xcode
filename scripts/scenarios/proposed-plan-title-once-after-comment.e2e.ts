@@ -57,13 +57,13 @@ test(
             commandArgs: [path.join(project, "plan-agent.mjs")],
           },
         };
-        const providerInstances = {
-          ...(settings.providerInstances as object),
+        const harnessInstances = {
+          ...(settings.harnessInstances as object),
           "plan-agent": planAgent,
         };
         yield* fs.writeFileString(
           settingsPath,
-          yield* encodeSettings({ ...settings, providerInstances }),
+          yield* encodeSettings({ ...settings, harnessInstances }),
         );
         return fs.writeFileString(settingsPath, original);
       }),
@@ -76,11 +76,11 @@ test(
           yield* client.subscribeServerConfig({}).pipe(
             Stream.filter((event) =>
               (event.type === "snapshot"
-                ? event.config.providers
-                : event.type === "providerStatuses"
-                  ? event.payload.providers
+                ? event.config.harnesses
+                : event.type === "harnessStatuses"
+                  ? event.payload.harnesses
                   : []
-              ).some((provider) => provider.instanceId === "plan-agent"),
+              ).some((harness) => harness.instanceId === "plan-agent"),
             ),
             Stream.runHead,
           );
@@ -95,7 +95,7 @@ test(
           "Propose the release plan.",
           "--title",
           "Release",
-          "--provider",
+          "--harness",
           "plan-agent",
           "--model",
           "default",

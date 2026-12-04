@@ -2,29 +2,29 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { ProviderDriverKind } from "./providerInstance.ts";
+import { HarnessDriverKind } from "./harnessInstance.ts";
 
-export const ProviderOptionDescriptorType = Schema.Literals(["select", "boolean"]);
-export type ProviderOptionDescriptorType = typeof ProviderOptionDescriptorType.Type;
+export const HarnessOptionDescriptorType = Schema.Literals(["select", "boolean"]);
+export type HarnessOptionDescriptorType = typeof HarnessOptionDescriptorType.Type;
 
-export const ProviderOptionChoice = Schema.Struct({
+export const HarnessOptionChoice = Schema.Struct({
   id: TrimmedNonEmptyString,
   label: TrimmedNonEmptyString,
   description: Schema.optional(TrimmedNonEmptyString),
   isDefault: Schema.optional(Schema.Boolean),
 });
-export type ProviderOptionChoice = typeof ProviderOptionChoice.Type;
+export type HarnessOptionChoice = typeof HarnessOptionChoice.Type;
 
-const ProviderOptionDescriptorBase = {
+const HarnessOptionDescriptorBase = {
   id: TrimmedNonEmptyString,
   label: TrimmedNonEmptyString,
   description: Schema.optional(TrimmedNonEmptyString),
 } as const;
 
-export const SelectProviderOptionDescriptor = Schema.Struct({
-  ...ProviderOptionDescriptorBase,
+export const SelectHarnessOptionDescriptor = Schema.Struct({
+  ...HarnessOptionDescriptorBase,
   type: Schema.Literal("select"),
-  options: Schema.Array(ProviderOptionChoice),
+  options: Schema.Array(HarnessOptionChoice),
   currentValue: Schema.optional(TrimmedNonEmptyString),
   promptInjectedValues: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
   /**
@@ -33,36 +33,36 @@ export const SelectProviderOptionDescriptor = Schema.Struct({
    */
   role: Schema.optional(Schema.Literals(["reasoning", "mode"])),
 });
-export type SelectProviderOptionDescriptor = typeof SelectProviderOptionDescriptor.Type;
+export type SelectHarnessOptionDescriptor = typeof SelectHarnessOptionDescriptor.Type;
 
-export const BooleanProviderOptionDescriptor = Schema.Struct({
-  ...ProviderOptionDescriptorBase,
+export const BooleanHarnessOptionDescriptor = Schema.Struct({
+  ...HarnessOptionDescriptorBase,
   type: Schema.Literal("boolean"),
   currentValue: Schema.optional(Schema.Boolean),
   role: Schema.optional(Schema.Literal("mode")),
 });
-export type BooleanProviderOptionDescriptor = typeof BooleanProviderOptionDescriptor.Type;
+export type BooleanHarnessOptionDescriptor = typeof BooleanHarnessOptionDescriptor.Type;
 
-export const ProviderOptionDescriptor = Schema.Union([
-  SelectProviderOptionDescriptor,
-  BooleanProviderOptionDescriptor,
+export const HarnessOptionDescriptor = Schema.Union([
+  SelectHarnessOptionDescriptor,
+  BooleanHarnessOptionDescriptor,
 ]);
-export type ProviderOptionDescriptor = typeof ProviderOptionDescriptor.Type;
+export type HarnessOptionDescriptor = typeof HarnessOptionDescriptor.Type;
 
-export const ProviderOptionSelectionValue = Schema.Union([TrimmedNonEmptyString, Schema.Boolean]);
-export type ProviderOptionSelectionValue = typeof ProviderOptionSelectionValue.Type;
+export const HarnessOptionSelectionValue = Schema.Union([TrimmedNonEmptyString, Schema.Boolean]);
+export type HarnessOptionSelectionValue = typeof HarnessOptionSelectionValue.Type;
 
-export const ProviderOptionSelection = Schema.Struct({
+export const HarnessOptionSelection = Schema.Struct({
   id: TrimmedNonEmptyString,
-  value: ProviderOptionSelectionValue,
+  value: HarnessOptionSelectionValue,
 });
-export type ProviderOptionSelection = typeof ProviderOptionSelection.Type;
+export type HarnessOptionSelection = typeof HarnessOptionSelection.Type;
 
-const LegacyProviderOptionSelectionsObject = Schema.Record(Schema.String, Schema.Unknown);
+const LegacyHarnessOptionSelectionsObject = Schema.Record(Schema.String, Schema.Unknown);
 
-const ProviderOptionSelectionsFromLegacyObject = LegacyProviderOptionSelectionsObject.pipe(
+const HarnessOptionSelectionsFromLegacyObject = LegacyHarnessOptionSelectionsObject.pipe(
   Schema.decodeTo(
-    Schema.Array(ProviderOptionSelection),
+    Schema.Array(HarnessOptionSelection),
     SchemaTransformation.transformEffect({
       decode: (record) => Effect.succeed(coerceLegacyOptionsObjectToArray(record)),
       encode: (selections) => Effect.succeed(canonicalSelectionsToLegacyObject(selections)),
@@ -70,16 +70,16 @@ const ProviderOptionSelectionsFromLegacyObject = LegacyProviderOptionSelectionsO
   ),
 );
 
-export const ProviderOptionSelections = Schema.Union([
-  Schema.Array(ProviderOptionSelection),
-  ProviderOptionSelectionsFromLegacyObject,
+export const HarnessOptionSelections = Schema.Union([
+  Schema.Array(HarnessOptionSelection),
+  HarnessOptionSelectionsFromLegacyObject,
 ]);
-export type ProviderOptionSelections = typeof ProviderOptionSelections.Type;
+export type HarnessOptionSelections = typeof HarnessOptionSelections.Type;
 
 function coerceLegacyOptionsObjectToArray(
   record: Record<string, unknown>,
-): ReadonlyArray<ProviderOptionSelection> {
-  const entries: Array<ProviderOptionSelection> = [];
+): ReadonlyArray<HarnessOptionSelection> {
+  const entries: Array<HarnessOptionSelection> = [];
   for (const [rawKey, rawValue] of Object.entries(record)) {
     const id = typeof rawKey === "string" ? rawKey.trim() : "";
     if (id.length === 0) continue;
@@ -94,7 +94,7 @@ function coerceLegacyOptionsObjectToArray(
 }
 
 function canonicalSelectionsToLegacyObject(
-  selections: ReadonlyArray<ProviderOptionSelection>,
+  selections: ReadonlyArray<HarnessOptionSelection>,
 ): Record<string, string | boolean> {
   const out: Record<string, string | boolean> = {};
   for (const { id, value } of selections) {
@@ -104,7 +104,7 @@ function canonicalSelectionsToLegacyObject(
 }
 
 export const ModelCapabilities = Schema.Struct({
-  optionDescriptors: Schema.optional(Schema.Array(ProviderOptionDescriptor)),
+  optionDescriptors: Schema.optional(Schema.Array(HarnessOptionDescriptor)),
 });
 export type ModelCapabilities = typeof ModelCapabilities.Type;
 
@@ -118,16 +118,16 @@ export type CustomModelEntry = typeof CustomModelEntry.Type;
 export const CustomModelSetting = Schema.Union([Schema.String, CustomModelEntry]);
 export type CustomModelSetting = typeof CustomModelSetting.Type;
 
-const CODEX_DRIVER_KIND = ProviderDriverKind.make("codex");
-const CLAUDE_DRIVER_KIND = ProviderDriverKind.make("claudeAgent");
-const CURSOR_DRIVER_KIND = ProviderDriverKind.make("cursor");
-const GROK_DRIVER_KIND = ProviderDriverKind.make("grok");
-const FX_DRIVER_KIND = ProviderDriverKind.make("fx");
-const KIRO_DRIVER_KIND = ProviderDriverKind.make("kiro");
-const MUSE_DRIVER_KIND = ProviderDriverKind.make("muse");
-const PI_DRIVER_KIND = ProviderDriverKind.make("pi");
-const ACP_REGISTRY_DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
-const OPENCODE_DRIVER_KIND = ProviderDriverKind.make("opencode");
+const CODEX_DRIVER_KIND = HarnessDriverKind.make("codex");
+const CLAUDE_DRIVER_KIND = HarnessDriverKind.make("claudeAgent");
+const CURSOR_DRIVER_KIND = HarnessDriverKind.make("cursor");
+const GROK_DRIVER_KIND = HarnessDriverKind.make("grok");
+const FX_DRIVER_KIND = HarnessDriverKind.make("fx");
+const KIRO_DRIVER_KIND = HarnessDriverKind.make("kiro");
+const MUSE_DRIVER_KIND = HarnessDriverKind.make("muse");
+const PI_DRIVER_KIND = HarnessDriverKind.make("pi");
+const ACP_REGISTRY_DRIVER_KIND = HarnessDriverKind.make("acpRegistry");
+const OPENCODE_DRIVER_KIND = HarnessDriverKind.make("opencode");
 
 export const DEFAULT_MODEL = "gpt-6-astra";
 
@@ -145,7 +145,7 @@ export const DEFAULT_TEXT_GENERATION_REASONING_EFFORT = "low";
 /** Let Muse pick the account's default model. Never send this ID to Muse. */
 export const MUSE_DEFAULT_MODEL = "default";
 
-export const DEFAULT_MODEL_BY_PROVIDER: Partial<Record<ProviderDriverKind, string>> = {
+export const DEFAULT_MODEL_BY_HARNESS: Partial<Record<HarnessDriverKind, string>> = {
   [CODEX_DRIVER_KIND]: DEFAULT_MODEL,
   [CLAUDE_DRIVER_KIND]: "claude-opus-5-5",
   [CURSOR_DRIVER_KIND]: "auto",
@@ -157,21 +157,20 @@ export const DEFAULT_MODEL_BY_PROVIDER: Partial<Record<ProviderDriverKind, strin
   // "default" defers to the user's own Pi settings.json model selection.
   [PI_DRIVER_KIND]: "default",
   [OPENCODE_DRIVER_KIND]: "openai/gpt-5",
-  [ProviderDriverKind.make("antigravity")]: ANTIGRAVITY_DEFAULT_MODEL,
+  [HarnessDriverKind.make("antigravity")]: ANTIGRAVITY_DEFAULT_MODEL,
 };
 
-export const DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER: Partial<
-  Record<ProviderDriverKind, string>
-> = {
-  [CODEX_DRIVER_KIND]: DEFAULT_TEXT_GENERATION_MODEL,
-  [ProviderDriverKind.make("antigravity")]: ANTIGRAVITY_DEFAULT_MODEL,
-  [CLAUDE_DRIVER_KIND]: "claude-haiku-5-5",
-  [CURSOR_DRIVER_KIND]: "composer-2",
-  [OPENCODE_DRIVER_KIND]: "opencode/big-pickle",
-};
+export const DEFAULT_TEXT_GENERATION_MODEL_BY_HARNESS: Partial<Record<HarnessDriverKind, string>> =
+  {
+    [CODEX_DRIVER_KIND]: DEFAULT_TEXT_GENERATION_MODEL,
+    [HarnessDriverKind.make("antigravity")]: ANTIGRAVITY_DEFAULT_MODEL,
+    [CLAUDE_DRIVER_KIND]: "claude-haiku-5-5",
+    [CURSOR_DRIVER_KIND]: "composer-2",
+    [OPENCODE_DRIVER_KIND]: "opencode/big-pickle",
+  };
 
-export const MODEL_SLUG_ALIASES_BY_PROVIDER: Partial<
-  Record<ProviderDriverKind, Record<string, string>>
+export const MODEL_SLUG_ALIASES_BY_HARNESS: Partial<
+  Record<HarnessDriverKind, Record<string, string>>
 > = {
   [CODEX_DRIVER_KIND]: {
     "gpt-5-codex": "gpt-5.4",
@@ -196,8 +195,45 @@ export const MODEL_SLUG_ALIASES_BY_PROVIDER: Partial<
   [OPENCODE_DRIVER_KIND]: {},
 };
 
-export const PROVIDER_DISPLAY_NAMES: Partial<Record<ProviderDriverKind, string>> = {
-  [ProviderDriverKind.make("antigravity")]: "Antigravity",
+/**
+ * The service a harness's own sign-in serves models from. A harness missing here (Pi, OMP, fx)
+ * goes by its driver kind, which its default model reports as its provider.
+ */
+const HARNESS_OWN_PROVIDERS: Partial<Record<HarnessDriverKind, string>> = {
+  [HarnessDriverKind.make("acpRegistry")]: "acp",
+  [HarnessDriverKind.make("antigravity")]: "google",
+  [CODEX_DRIVER_KIND]: "openai",
+  [CLAUDE_DRIVER_KIND]: "anthropic",
+  [CURSOR_DRIVER_KIND]: "cursor",
+  [GROK_DRIVER_KIND]: "xai",
+  [KIRO_DRIVER_KIND]: "kiro",
+  [MUSE_DRIVER_KIND]: "meta",
+  [OPENCODE_DRIVER_KIND]: "opencode",
+};
+
+const ownProvider = (driver: HarnessDriverKind): string => HARNESS_OWN_PROVIDERS[driver] ?? driver;
+
+/** A model's provider when its harness did not report one: a `provider/model` slug's prefix first. */
+export const modelProviderFor = (driver: HarnessDriverKind, slug: string): string => {
+  const separator = slug.indexOf("/");
+  if (separator > 0) return slug.slice(0, separator);
+  return ownProvider(driver);
+};
+
+/** Whether the model runs on the harness's own service, as Claude on an Anthropic sign-in does. */
+export const harnessIsProvider = (
+  driver: HarnessDriverKind,
+  model: { readonly provider: string },
+): boolean => ownProvider(driver) === model.provider;
+
+/** The provider worth naming beside a model: none when it is the harness's own service. */
+export const modelProviderLabel = (
+  driver: HarnessDriverKind,
+  model: { readonly provider: string },
+): string | undefined => (harnessIsProvider(driver, model) ? undefined : model.provider);
+
+export const HARNESS_DISPLAY_NAMES: Partial<Record<HarnessDriverKind, string>> = {
+  [HarnessDriverKind.make("antigravity")]: "Antigravity",
   [CODEX_DRIVER_KIND]: "Codex",
   [CLAUDE_DRIVER_KIND]: "Claude",
   [CURSOR_DRIVER_KIND]: "Grok Build",

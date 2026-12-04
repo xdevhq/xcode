@@ -2,7 +2,7 @@ import type { ModelSelection } from "@xcode/contracts";
 import {
   getModelSelectionBooleanOptionValue,
   getModelSelectionStringOptionValue,
-  getProviderOptionDescriptors,
+  getHarnessOptionDescriptors,
   resolvePromptInjectedEffort,
 } from "@xcode/shared/model";
 
@@ -15,7 +15,7 @@ import {
   resolveClaudeCatalogModel,
   resolveClaudeModelSlug,
   type ClaudeModelCatalog,
-} from "./provider/ClaudeModelCatalog.ts";
+} from "./harness/ClaudeModelCatalog.ts";
 
 const CLAUDE_CODE_MODEL_ALIASES = new Set(["opus", "sonnet", "haiku", "fable"]);
 
@@ -34,7 +34,7 @@ export function compileClaudeModelSelection(
   catalog: ClaudeModelCatalog = BUNDLED_CLAUDE_MODEL_CATALOG,
 ): CompiledClaudeModelSelection {
   const capabilities = getClaudeCatalogModelCapabilities(catalog, selection.model);
-  const descriptors = getProviderOptionDescriptors({
+  const descriptors = getHarnessOptionDescriptors({
     caps: capabilities,
     selections: selection.options,
   });

@@ -2,9 +2,9 @@ import type {
   OrchestrationV2ThreadShell,
   OrchestrationV2TurnItemStatus,
   OrchestrationProjectShell,
-  ServerProvider,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  ServerHarness,
+  HarnessDriverKind,
+  HarnessInstanceId,
   OrchestrationV2Subagent,
 } from "@xcode/contracts";
 import {
@@ -27,19 +27,19 @@ import {
 } from "lucide-react";
 import { ThreadHoverCard } from "../ThreadHoverCard";
 import { MiddleTruncate } from "../ui/middle-truncate";
-import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { HarnessInstanceIcon } from "./HarnessInstanceIcon";
 import { cn } from "~/lib/utils";
-import { deriveProviderInstanceEntries, shouldShowInstanceBadge } from "../../providerInstances";
+import { deriveHarnessInstanceEntries, shouldShowInstanceBadge } from "../../harnessInstances";
 
 export function SubagentTooltipContent(props: {
   title: string;
   model: string | null;
-  providerInstanceId: ProviderInstanceId;
+  harnessInstanceId: HarnessInstanceId;
   origin: OrchestrationV2Subagent["origin"];
   modelSelection?: OrchestrationV2Subagent["modelSelection"];
-  provider?: ServerProvider | undefined;
-  providers?: ReadonlyArray<ServerProvider> | undefined;
-  driver?: ProviderDriverKind | undefined;
+  harness?: ServerHarness | undefined;
+  harnesses?: ReadonlyArray<ServerHarness> | undefined;
+  driver?: HarnessDriverKind | undefined;
   elapsed?: ReactNode;
   parentThread?: Pick<OrchestrationV2ThreadShell, "projectId" | "worktreePath"> | undefined;
   childThread?:
@@ -66,25 +66,22 @@ export function SubagentTooltipContent(props: {
     props.childProject !== undefined &&
     props.childProject.id !== props.parentThread.projectId;
   const preview = subagentDetailPreview(props);
-  const providerModel = props.provider?.models.find((candidate) => candidate.slug === modelSlug);
-  const childModel = props.provider
-    ? (resolveSelectableModel(
-        props.provider.driver,
-        childSelection?.model,
-        props.provider.models,
-      ) ?? childSelection?.model.trim())
+  const harnessModel = props.harness?.models.find((candidate) => candidate.slug === modelSlug);
+  const childModel = props.harness
+    ? (resolveSelectableModel(props.harness.driver, childSelection?.model, props.harness.models) ??
+      childSelection?.model.trim())
     : childSelection?.model.trim();
-  const provider = props.provider;
+  const harness = props.harness;
   const matchingSelection =
-    childModel === modelSlug && childSelection?.instanceId === props.providerInstanceId
+    childModel === modelSlug && childSelection?.instanceId === props.harnessInstanceId
       ? childSelection
       : undefined;
   const effort = readSelectedEffortValue(
     matchingSelection,
-    providerModel?.capabilities?.optionDescriptors,
+    harnessModel?.capabilities?.optionDescriptors,
   );
-  const speed = provider
-    ? providerModel?.capabilities?.optionDescriptors
+  const speed = harness
+    ? harnessModel?.capabilities?.optionDescriptors
         ?.map((descriptor) => {
           const saved = matchingSelection?.options?.find((option) => option.id === descriptor.id);
           if (
@@ -118,9 +115,9 @@ export function SubagentTooltipContent(props: {
         })
         .find(Boolean)
     : undefined;
-  const driver = props.provider?.driver ?? props.driver;
-  const entries = deriveProviderInstanceEntries(props.providers ?? []);
-  const entry = entries.find((candidate) => candidate.instanceId === props.provider?.instanceId);
+  const driver = props.harness?.driver ?? props.driver;
+  const entries = deriveHarnessInstanceEntries(props.harnesses ?? []);
+  const entry = entries.find((candidate) => candidate.instanceId === props.harness?.instanceId);
   const showInstanceBadge = entry !== undefined && shouldShowInstanceBadge(entry, entries);
   const working = ["running", "in_progress", "pending", "waiting"].includes(props.status);
   const failed = ["failed", "error"].includes(props.status);
@@ -135,11 +132,11 @@ export function SubagentTooltipContent(props: {
     <ThreadHoverCard title={props.title}>
       <div className="flex min-w-0 items-center gap-2">
         {driver ? (
-          <ProviderInstanceIcon
+          <HarnessInstanceIcon
             driverKind={driver}
-            displayName={entry?.displayName ?? props.provider?.displayName ?? driver}
+            displayName={entry?.displayName ?? props.harness?.displayName ?? driver}
             accentColor={entry?.accentColor}
-            acpRegistryIconUrl={props.provider?.iconUrl}
+            acpRegistryIconUrl={props.harness?.iconUrl}
             showBadge={showInstanceBadge && entry?.accentColor !== undefined}
             badgeContent="none"
             badgeClassName="h-2 min-w-2 px-0"
@@ -155,8 +152,8 @@ export function SubagentTooltipContent(props: {
           {effort || speed?.speedIcon ? (
             <span className="inline-flex shrink-0 items-center gap-1">
               {effort ? " · " : null}
-              {speed?.speedIcon && provider ? (
-                <TraitsSpeedIcon provider={provider.driver} speedIcon={speed.speedIcon} size="xs" />
+              {speed?.speedIcon && harness ? (
+                <TraitsSpeedIcon harness={harness.driver} speedIcon={speed.speedIcon} size="xs" />
               ) : null}
               {effort}
             </span>

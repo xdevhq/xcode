@@ -5,7 +5,7 @@ import type { ThreadStructure } from "@xcode/client-runtime/state/shell";
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
-  type ProviderApprovalDecision,
+  type HarnessApprovalDecision,
   type RuntimeRequestId,
   type ScopedThreadRef,
   type ThreadId,
@@ -353,7 +353,7 @@ export function usePendingThreadRequests(input: {
 
   const onRespondToApproval = async (
     requestId: RuntimeRequestId,
-    decision: ProviderApprovalDecision,
+    decision: HarnessApprovalDecision,
     feedback?: string,
   ) => {
     if (!activeThreadId || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
@@ -406,7 +406,7 @@ export function usePendingThreadRequests(input: {
     );
     const prepareAndRespond = async () => {
       const attachmentsByQuestionId = new Map<string, UserInputAttachments[string]>();
-      const providerAnswers = { ...answers };
+      const harnessAnswers = { ...answers };
       const threadDraft = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
       const questionDrafts = pendingInput.questions.map((question) => {
         const target = questionAttachmentDraftId(
@@ -422,7 +422,7 @@ export function usePendingThreadRequests(input: {
         if ((useQuestionAttachmentPreparation.getState().counts[target] ?? 0) > 0) return;
         // A skipped optional question has no entry and must not gain an undefined one.
         if (Object.hasOwn(answers, question.id)) {
-          providerAnswers[question.id] = projectPendingUserInputAnswer(
+          harnessAnswers[question.id] = projectPendingUserInputAnswer(
             answers[question.id],
             answerContextRecords(draft, threadDraft),
           );
@@ -478,7 +478,7 @@ export function usePendingThreadRequests(input: {
         input: {
           threadId: activeThreadId,
           requestId,
-          answers: providerAnswers,
+          answers: harnessAnswers,
           ...(attachmentsByQuestionId.size > 0
             ? { attachmentsByQuestionId: Object.fromEntries(attachmentsByQuestionId) }
             : {}),

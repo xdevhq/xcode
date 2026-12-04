@@ -1,12 +1,12 @@
 import {
   defaultInstanceIdForDriver,
-  providerInstanceConfigEnabledFlag,
-  ProviderInstanceId,
-  resolveProviderInstanceEnabled,
+  harnessInstanceConfigEnabledFlag,
+  HarnessInstanceId,
+  resolveHarnessInstanceEnabled,
   type UsageAccessRequest,
   USAGE_CONTRACT_VERSION,
   type ServerSettings as ServerSettingsValue,
-  type UsageProviderKind,
+  type UsageHarnessKind,
   type UsageSource,
   type UsagePricing,
   type UsageSummary,
@@ -34,15 +34,15 @@ import { writeFileStringAtomically } from "@xcode/shared/atomicWrite";
 import { formatMalformedUsageWarning } from "@xcode/shared/usageFormat";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { BUILT_IN_USAGE_DRIVERS, type BuiltInUsageReadersEnv } from "../provider/builtInDrivers.ts";
-import type { ProviderDriver } from "@xcode/provider-core/server/driver";
-import { mergeProviderInstanceEnvironment } from "@xcode/provider-core/server/instanceEnvironment";
-import { expandHomePath } from "@xcode/provider-core/server/pathExpansion";
+import { BUILT_IN_USAGE_DRIVERS, type BuiltInUsageReadersEnv } from "../harness/builtInDrivers.ts";
+import type { HarnessDriver } from "@xcode/harness-core/server/driver";
+import { mergeHarnessInstanceEnvironment } from "@xcode/harness-core/server/instanceEnvironment";
+import { expandHomePath } from "@xcode/harness-core/server/pathExpansion";
 import type {
-  ProviderUsageInstance,
+  HarnessUsageInstance,
   TranscriptUsageFormat,
   UsageRecord,
-} from "@xcode/provider-core/server/usage";
+} from "@xcode/harness-core/server/usage";
 import { grokUsageFormat } from "./grokTranscriptUsage.ts";
 import {
   canonicalModelFilter,
@@ -99,19 +99,19 @@ const scanReaders = BUILT_IN_USAGE_DRIVERS.flatMap((driver) =>
   driver.usage?.kind === "scan" ? [{ driver, reader: driver.usage }] : [],
 );
 
-const providerRateModels = new Map(
+const harnessRateModels = new Map(
   BUILT_IN_USAGE_DRIVERS.flatMap(({ usage }) =>
-    usage?.rateModel === undefined ? [] : [[usage.provider, usage.rateModel] as const],
+    usage?.rateModel === undefined ? [] : [[usage.harness, usage.rateModel] as const],
   ),
 );
 
 const transcriptFormats = new Map(
-  transcriptReaders.map(({ reader }) => [reader.provider, reader.format] as const),
+  transcriptReaders.map(({ reader }) => [reader.harness, reader.format] as const),
 );
 transcriptFormats.set("grok", grokUsageFormat);
 
 interface TranscriptSource {
-  readonly provider: UsageProviderKind;
+  readonly harness: UsageHarnessKind;
   readonly format: TranscriptUsageFormat<unknown>;
   readonly dir: string;
   readonly volumeId: string;
@@ -135,9 +135,9 @@ function isLaterRead(a: CachedFile, b: CachedFile): boolean {
   return a.mtimeMs > b.mtimeMs || (a.mtimeMs === b.mtimeMs && a.size > b.size);
 }
 
-const sharedSessionProviders: ReadonlySet<UsageProviderKind> = new Set(
+const sharedSessionHarnesses: ReadonlySet<UsageHarnessKind> = new Set(
   transcriptReaders.flatMap(({ reader }) =>
-    reader.format.sharedSessionsAcrossFiles ? [reader.provider] : [],
+    reader.format.sharedSessionsAcrossFiles ? [reader.harness] : [],
   ),
 );
 
@@ -149,8 +149,8 @@ function sharedSessions(
   const shared = new Set<string>();
   for (const [index, file] of files.entries()) {
     let previous = "";
-    for (const { provider, sessionId } of file.records) {
-      if (!sharedSessionProviders.has(provider) || sessionId === previous || sessionId.length === 0)
+    for (const { harness, sessionId } of file.records) {
+      if (!sharedSessionHarnesses.has(harness) || sessionId === previous || sessionId.length === 0)
         continue;
       previous = sessionId;
       const first = firstFile.get(sessionId);
@@ -212,7 +212,7 @@ export const make = Effect.gen(function* () {
   const sourceCache = new Map<string, typeof CachedSource.Type>();
   // Earliest window start a complete scan read each transcript directory from.
   const coveredSince = new Map<string, number>();
-  const coverageKey = (source: TranscriptSource) => `${source.provider}\0${source.dir}`;
+  const coverageKey = (source: TranscriptSource) => `${source.harness}\0${source.dir}`;
   let cacheDirty = false;
   const cover = (source: TranscriptSource, windowStartMs: number) => {
     if ((coveredSince.get(coverageKey(source)) ?? Infinity) <= windowStartMs) return;
@@ -369,17 +369,17 @@ export const make = Effect.gen(function* () {
 
   // Only enabled instances, and only those the user allowed; the rest are never read.
   const usageInstances = Effect.fn("UsageService.usageInstances")(function* <Config>(
-    driver: ProviderDriver<Config, unknown, unknown>,
+    driver: HarnessDriver<Config, unknown, unknown>,
     settings: ServerSettingsValue,
     access: "allowed" | "unasked" = "allowed",
   ) {
-    const entries = Object.entries(settings.providerInstances).filter(
+    const entries = Object.entries(settings.harnessInstances).filter(
       ([, instance]) => instance.driver === driver.driverKind,
     );
     const defaultId = defaultInstanceIdForDriver(driver.driverKind);
     if (
       driver.metadata.hasDefaultInstance !== false &&
-      !Object.hasOwn(settings.providerInstances, defaultId)
+      !Object.hasOwn(settings.harnessInstances, defaultId)
     ) {
       entries.push([defaultId, { driver: driver.driverKind }]);
     }
@@ -387,20 +387,20 @@ export const make = Effect.gen(function* () {
     return yield* Effect.forEach(
       entries.filter(
         ([, instance]) =>
-          resolveProviderInstanceEnabled(instance) &&
+          resolveHarnessInstanceEnabled(instance) &&
           (access === "allowed"
             ? instance.usageAccess === "allowed"
             : instance.usageAccess === undefined),
       ),
       Effect.fnUntraced(function* ([id, instance]) {
-        const instanceConfig: ProviderUsageInstance<Config> = {
-          instanceId: ProviderInstanceId.make(id),
+        const instanceConfig: HarnessUsageInstance<Config> = {
+          instanceId: HarnessInstanceId.make(id),
           config: Option.getOrUndefined(decodeConfig(instance.config ?? {})),
-          environment: yield* mergeProviderInstanceEnvironment(
+          environment: yield* mergeHarnessInstanceEnvironment(
             instance.environment,
             hostEnvironment,
           ),
-          configured: Object.hasOwn(settings.providerInstances, id),
+          configured: Object.hasOwn(settings.harnessInstances, id),
         };
         return instanceConfig;
       }),
@@ -425,7 +425,7 @@ export const make = Effect.gen(function* () {
         requests.push({
           instanceId: instance.instanceId,
           driver: driver.driverKind,
-          provider: reader.provider,
+          harness: reader.harness,
           paths,
         });
       }
@@ -448,7 +448,7 @@ export const make = Effect.gen(function* () {
           (instance) => reader.directories(instance, { awaitRefresh }),
         );
         return {
-          provider: reader.provider,
+          harness: reader.harness,
           format: reader.format,
           directories: directories.flat(),
         };
@@ -456,18 +456,17 @@ export const make = Effect.gen(function* () {
     );
     // The retired ACP driver still has transcripts on disk. Honor existing usage grants.
     const grokDirectories = yield* Effect.forEach(
-      Object.values(settings.providerInstances).filter(
+      Object.values(settings.harnessInstances).filter(
         (instance) =>
           instance.driver === "grok" &&
           instance.usageAccess === "allowed" &&
           instance.enabled !== false &&
-          providerInstanceConfigEnabledFlag(instance.config) !== false &&
-          (instance.enabled === true ||
-            providerInstanceConfigEnabledFlag(instance.config) === true),
+          harnessInstanceConfigEnabledFlag(instance.config) !== false &&
+          (instance.enabled === true || harnessInstanceConfigEnabledFlag(instance.config) === true),
       ),
       (instance) =>
         Effect.gen(function* () {
-          const environment = yield* mergeProviderInstanceEnvironment(
+          const environment = yield* mergeHarnessInstanceEnvironment(
             instance.environment?.filter(({ name }) => name.toUpperCase() === "GROK_HOME"),
             hostEnvironment,
           );
@@ -481,17 +480,17 @@ export const make = Effect.gen(function* () {
           };
         }),
     );
-    sources.push({ provider: "grok", format: grokUsageFormat, directories: grokDirectories });
-    for (const { provider, format, directories } of sources) {
+    sources.push({ harness: "grok", format: grokUsageFormat, directories: grokDirectories });
+    for (const { harness, format, directories } of sources) {
       for (const { dir: directory, fileName, refreshing } of directories) {
         if (refreshing) {
-          const key = `${provider}\0${directory}`;
+          const key = `${harness}\0${directory}`;
           if (seen.has(key)) continue;
           seen.add(key);
-          pending.push({ provider, dir: directory, volumeId: "", files: [], refreshing });
+          pending.push({ harness, dir: directory, volumeId: "", files: [], refreshing });
           continue;
         }
-        const sourceKey = provider + "\0" + directory;
+        const sourceKey = harness + "\0" + directory;
         const previous = sourceCache.get(sourceKey);
         const dir = yield* fileSystem
           .realPath(directory)
@@ -501,7 +500,7 @@ export const make = Effect.gen(function* () {
           .entries()
           .some(
             ([filePath, entry]) =>
-              entry.provider === provider &&
+              entry.harness === harness &&
               entry.mtimeMs >= retentionCutoffMs &&
               (entry.records.length + entry.tailRecords.length > 0 ||
                 entry.malformedRecords.length > 0) &&
@@ -515,12 +514,12 @@ export const make = Effect.gen(function* () {
           sourceCache.set(sourceKey, { dir, volumeId });
           cacheDirty = true;
         }
-        const key = `${provider}\0${dir}`;
+        const key = `${harness}\0${dir}`;
         if (seen.has(key)) continue;
         seen.add(key);
         const sourceId = yield* physicalSourceId(dir);
         dirs.push({
-          provider,
+          harness,
           format,
           dir,
           volumeId,
@@ -645,7 +644,7 @@ export const make = Effect.gen(function* () {
     filePath: string,
     size: number,
     mtimeMs: number,
-    provider: UsageProviderKind,
+    harness: UsageHarnessKind,
     format: TranscriptUsageFormat<unknown>,
   ): Effect.fn.Return<{
     readonly records: readonly UsageRecord[];
@@ -660,7 +659,7 @@ export const make = Effect.gen(function* () {
       cached &&
       cached.size === size &&
       cached.mtimeMs === mtimeMs &&
-      cached.provider === provider
+      cached.harness === harness
     ) {
       return {
         records:
@@ -674,7 +673,7 @@ export const make = Effect.gen(function* () {
     // Only a strictly grown file may resume. Same size with a new mtime, or
     // a shrunken file, means rewritten content; re-parse it whole.
     const resumeFrom =
-      cached !== undefined && cached.provider === provider && size > cached.size
+      cached !== undefined && cached.harness === harness && size > cached.size
         ? cached.position
         : undefined;
 
@@ -683,14 +682,14 @@ export const make = Effect.gen(function* () {
     // (size, mtime) would silently drop the file's usage until it changes.
     if (parsed === null)
       return {
-        records: cached?.provider === provider ? [...cached.records, ...cached.tailRecords] : [],
-        malformedRecords: cached?.provider === provider ? cached.malformedRecords : [],
+        records: cached?.harness === harness ? [...cached.records, ...cached.tailRecords] : [],
+        malformedRecords: cached?.harness === harness ? cached.malformedRecords : [],
         failed: true,
       };
 
     const identity = (record: UsageRecord) =>
       encodeUsageRecordKey([
-        record.provider,
+        record.harness,
         record.sessionId,
         record.timestampMs,
         record.model,
@@ -699,7 +698,7 @@ export const make = Effect.gen(function* () {
         record.reportedCostUsd,
         record.dedupeKey,
       ]);
-    if (!parsed.resumed && cached !== undefined && cached.provider === provider) {
+    if (!parsed.resumed && cached !== undefined && cached.harness === harness) {
       // A whole-file re-parse re-emits saved requests unresolved. Keep their saved tier
       // corrections, since the history that resolved them may no longer be available.
       // Equal requests keep their own corrections by matching occurrences in order.
@@ -749,7 +748,7 @@ export const make = Effect.gen(function* () {
         entry: {
           size,
           mtimeMs,
-          provider,
+          harness,
           records,
           tailRecords,
           malformedRecords: parsed.malformedRecords,
@@ -761,7 +760,7 @@ export const make = Effect.gen(function* () {
   });
 
   interface ScannedDir {
-    readonly provider: UsageProviderKind;
+    readonly harness: UsageHarnessKind;
     readonly dir: string;
     readonly volumeId: string;
     readonly physicalSourceId?: string;
@@ -785,9 +784,9 @@ export const make = Effect.gen(function* () {
     windowStartMs: number,
     fromMemory: boolean,
   ) {
-    const { provider, format, dir, volumeId, physicalSourceId, fileName } = source;
+    const { harness, format, dir, volumeId, physicalSourceId, fileName } = source;
     const identity = {
-      provider,
+      harness,
       dir,
       volumeId,
       ...(physicalSourceId === undefined ? {} : { physicalSourceId }),
@@ -807,7 +806,7 @@ export const make = Effect.gen(function* () {
     const read = yield* Effect.forEach(
       files,
       (file) =>
-        readFileRecords(file.path, file.size, file.mtimeMs, provider, format).pipe(
+        readFileRecords(file.path, file.size, file.mtimeMs, harness, format).pipe(
           Effect.map((result) => ({ path: file.path, ...result })),
         ),
       { concurrency: TRANSCRIPT_READ_CONCURRENCY },
@@ -886,7 +885,7 @@ export const make = Effect.gen(function* () {
                 ([resolved, sourceId]): ScannedDir => ({
                   ...source,
                   files: source.files?.map((file) => ({ ...file, malformedRecords: [] })) ?? null,
-                  provider: reader.provider,
+                  harness: reader.harness,
                   volumeId: resolved,
                   ...(sourceId === undefined ? {} : { physicalSourceId: sourceId }),
                 }),
@@ -1020,13 +1019,13 @@ export const make = Effect.gen(function* () {
         return within;
       };
     };
-    const filesByDir = scannedDirs.map(({ provider, dir, files }) => {
+    const filesByDir = scannedDirs.map(({ harness, dir, files }) => {
       const retainedFiles = [...(files ?? [])];
       const livePaths = new Set(retainedFiles.map((file) => file.path));
       const isRetained = withinDir(dir);
       for (const [filePath, entry] of fileCache) {
         if (
-          entry.provider !== provider ||
+          entry.harness !== harness ||
           entry.mtimeMs < retainedSinceMs ||
           livePaths.has(filePath) ||
           !isRetained(filePath)
@@ -1054,13 +1053,13 @@ export const make = Effect.gen(function* () {
     });
     // Usage two transcripts share counts in the first one, so saved files take the order an exact
     // scan reads them in: walked files in walk order, then the directory's deleted files.
-    for (const { provider, dir, walked } of fromMemory ? [] : scannedDirs) {
+    for (const { harness, dir, walked } of fromMemory ? [] : scannedDirs) {
       if (walked === undefined) continue;
       const within = withinDir(dir);
       const saved = [...fileCache.keys()];
       const members = new Set(
         saved.filter(
-          (filePath) => fileCache.get(filePath)!.provider === provider && within(filePath),
+          (filePath) => fileCache.get(filePath)!.harness === harness && within(filePath),
         ),
       );
       if (members.size < 2) continue;
@@ -1104,7 +1103,7 @@ export const make = Effect.gen(function* () {
       rates,
       priceOverrides,
       modelAliases,
-      rateModel: (provider, model) => providerRateModels.get(provider)?.(model),
+      rateModel: (harness, model) => harnessRateModels.get(harness)?.(model),
       ...(input.modelFilter === undefined ? {} : { modelFilter: input.modelFilter }),
     });
 
@@ -1113,12 +1112,12 @@ export const make = Effect.gen(function* () {
       if (reader.resolveServiceTiers === undefined || fromMemory) continue;
       const pending = new Set<UsageRecord>();
       for (const [index, files] of filesByDir.entries()) {
-        if (scannedDirs[index]?.provider !== reader.provider) continue;
+        if (scannedDirs[index]?.harness !== reader.harness) continue;
         for (const file of files) {
           for (const raw of file.records) {
             const record = correctedRecord(raw);
             if (
-              record.provider === reader.provider &&
+              record.harness === reader.harness &&
               record.unresolvedServiceTierTurnId !== undefined &&
               record.timestampMs >= windowStartMs &&
               record.timestampMs < windowEndMs
@@ -1153,7 +1152,7 @@ export const make = Effect.gen(function* () {
     for (const [
       index,
       {
-        provider,
+        harness,
         dir,
         volumeId,
         physicalSourceId,
@@ -1184,12 +1183,12 @@ export const make = Effect.gen(function* () {
           const record = correctedRecord(rawRecord);
           let usageRecord = record;
           if (
-            sharedSessionProviders.has(record.provider) &&
+            sharedSessionHarnesses.has(record.harness) &&
             crossFileSessions.has(record.sessionId)
           ) {
             // Dedupe moved copies but retain repeated equal events within a file, including second-precision timestamps.
             const key = encodeUsageRecordKey([
-              record.provider,
+              record.harness,
               record.sessionId,
               record.timestampMs,
               record.model,
@@ -1211,7 +1210,7 @@ export const make = Effect.gen(function* () {
       sources.push({
         fingerprint: {
           hostId: sourceHostId ?? hostId,
-          provider,
+          harness,
           resolvedHomePath: dir,
           volumeId,
           ...(physicalSourceId === undefined ? {} : { physicalSourceId }),
@@ -1236,7 +1235,7 @@ export const make = Effect.gen(function* () {
             : sourceMessage,
         // A saved answer misses what changed since its scan, so the client must ask again. An
         // empty source stays unmarked: it would only flash a loading row.
-        ...(refreshing || (fromMemory && counted && transcriptFormats.has(provider))
+        ...(refreshing || (fromMemory && counted && transcriptFormats.has(harness))
           ? { refreshing: true }
           : {}),
       });

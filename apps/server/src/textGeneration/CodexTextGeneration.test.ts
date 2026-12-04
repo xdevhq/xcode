@@ -1,13 +1,13 @@
 import {
-  DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
+  DEFAULT_TEXT_GENERATION_MODEL_BY_HARNESS,
   ProjectId,
-  ProviderDriverKind,
+  HarnessDriverKind,
   type ModelSelection,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
-import type { ProviderInstance } from "@xcode/provider-core/server/driver";
-import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
-import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import type { HarnessInstance } from "@xcode/harness-core/server/driver";
+import * as HarnessInstallationGate from "../harness/HarnessInstallationGate.ts";
+import * as HarnessInstanceRegistry from "../harness/HarnessInstanceRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -24,18 +24,18 @@ import * as Scope from "effect/Scope";
 import { createModelSelection } from "@xcode/shared/model";
 import { expect } from "vite-plus/test";
 
-import { CodexSettings, ProviderInstanceId } from "@xcode/contracts";
+import { CodexSettings, HarnessInstanceId } from "@xcode/contracts";
 
 import * as ServerConfig from "../config.ts";
 import { makeProcessProbe, processProbeSource } from "../testUtils/processProbe.ts";
 import * as TextGeneration from "./TextGeneration.ts";
 import * as TextGenerators from "./TextGenerators.ts";
 import { makeCodexTextGeneration } from "./CodexTextGeneration.ts";
-import { writeFakeCli } from "@xcode/provider-testing/fakeCli";
+import { writeFakeCli } from "@xcode/harness-testing/fakeCli";
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
 
 const DEFAULT_TEST_MODEL_SELECTION = createModelSelection(
-  ProviderInstanceId.make("codex"),
+  HarnessInstanceId.make("codex"),
   "gpt-5.4-mini",
 );
 
@@ -232,6 +232,7 @@ function withFakeCodexEnv<A, E, R>(
         models: (input.models ?? []).map((slug) => ({
           slug,
           name: slug,
+          provider: "test",
           isCustom: false,
           ...(slug === input.defaultModel ? { isDefault: true } : {}),
           capabilities: null,
@@ -340,7 +341,7 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
             const result = yield* textGeneration.generateThreadTitle({
               cwd: process.cwd(),
               message: "Describe this change",
-              modelSelection: createModelSelection(ProviderInstanceId.make("codex"), selectedModel),
+              modelSelection: createModelSelection(HarnessInstanceId.make("codex"), selectedModel),
             });
             expect(result.title).toBe("Live title");
           }),
@@ -359,7 +360,7 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
         textGeneration.generateThreadTitle({
           cwd: process.cwd(),
           message: "Describe this change",
-          modelSelection: createModelSelection(ProviderInstanceId.make("codex"), "gpt-6-luna", [
+          modelSelection: createModelSelection(HarnessInstanceId.make("codex"), "gpt-6-luna", [
             { id: "reasoningEffort", value: "none" },
             { id: "serviceTier", value: "priority" },
           ]),
@@ -382,7 +383,7 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
           cwd: process.cwd(),
           message: "Describe this change",
           modelSelection: createModelSelection(
-            ProviderInstanceId.make("codex"),
+            HarnessInstanceId.make("codex"),
             "gpt-5.6-luna-preview",
             [{ id: "reasoningEffort", value: "high" }],
           ),
@@ -403,7 +404,7 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
           branch: "feature/chatgpt",
           stagedSummary: "M README.md",
           stagedPatch: "diff --git a/README.md b/README.md",
-          modelSelection: createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.4", [
+          modelSelection: createModelSelection(HarnessInstanceId.make("codex"), "gpt-5.4", [
             { id: "serviceTier", value: "priority" },
           ]),
         }),
@@ -809,8 +810,8 @@ const PREFLIGHT_PRIMARY_STATES = [
 
 it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (primaryState) =>
   Effect.gen(function* () {
-    const primary = ProviderInstanceId.make("codex");
-    const fallback = ProviderInstanceId.make("claude_work");
+    const primary = HarnessInstanceId.make("codex");
+    const fallback = HarnessInstanceId.make("claude_work");
     const projectId = ProjectId.make("project-a");
     const selection = {
       instanceId: primary,
@@ -825,9 +826,9 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
     const calls: ModelSelection[] = [];
     const imageCalls: ModelSelection[] = [];
     const searchCalls: ModelSelection[] = [];
-    const instances: ProviderInstance[] = [primary, fallback].map((instanceId) => {
-      const driver = ProviderDriverKind.make(instanceId === primary ? "codex" : "claudeAgent");
-      const snapshot: ServerProvider = {
+    const instances: HarnessInstance[] = [primary, fallback].map((instanceId) => {
+      const driver = HarnessDriverKind.make(instanceId === primary ? "codex" : "claudeAgent");
+      const snapshot: ServerHarness = {
         instanceId,
         driver,
         enabled: true,
@@ -860,6 +861,7 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
                 {
                   slug: selection.model,
                   name: selection.model,
+                  provider: "test",
                   isCustom: false,
                   supportsTextGeneration: false,
                   capabilities: null,
@@ -875,6 +877,7 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
                 {
                   slug: threadDefault.model,
                   name: threadDefault.model,
+                  provider: "test",
                   isCustom: true,
                   supportsTextGeneration: false,
                   capabilities: null,
@@ -900,8 +903,8 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
         continuationIdentity: { driverKind: driver, continuationKey: instanceId },
         displayName: undefined,
         enabled: true,
-        snapshot: { getSnapshot: Effect.succeed(snapshot) } as ProviderInstance["snapshot"],
-        orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+        snapshot: { getSnapshot: Effect.succeed(snapshot) } as HarnessInstance["snapshot"],
+        orchestrationAdapter: {} as HarnessInstance["orchestrationAdapter"],
         textGeneration: TextGeneration.TextGeneration.of({
           generateCommitMessage: () => Effect.die("unused"),
           generatePrContent: () => Effect.die("unused"),
@@ -930,15 +933,15 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
     const service = yield* TextGeneration.make.pipe(
       Effect.provide(
         Layer.mergeAll(
-          Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+          Layer.mock(HarnessInstanceRegistry.HarnessInstanceRegistry)({
             listInstances: Effect.succeed(instances),
             getInstance: (id) =>
               Effect.succeed(instances.find((instance) => instance.instanceId === id)),
           }),
           ServerSettings.layerTest({
-            providerInstances: {
+            harnessInstances: {
               [fallback]: {
-                driver: ProviderDriverKind.make("claudeAgent"),
+                driver: HarnessDriverKind.make("claudeAgent"),
                 config: { customModels: [threadDefault.model] },
               },
             },
@@ -946,7 +949,7 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
             ...(primaryState.endsWith("fallback disabled for project")
               ? {
                   projectSettingsOverrides: {
-                    [projectId]: { providerInstances: { [fallback]: { enabled: false } } },
+                    [projectId]: { harnessInstances: { [fallback]: { enabled: false } } },
                   },
                 }
               : {}),
@@ -955,7 +958,7 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
           Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
             resolveLink: () => Effect.die("unused"),
           }),
-          ProviderInstallationGate.layer,
+          HarnessInstallationGate.layer,
         ),
       ),
     );
@@ -988,7 +991,7 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
           ? {
               instanceId: fallback,
               model:
-                DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER[ProviderDriverKind.make("claudeAgent")],
+                DEFAULT_TEXT_GENERATION_MODEL_BY_HARNESS[HarnessDriverKind.make("claudeAgent")],
             }
           : threadDefault,
     ]);
@@ -1023,8 +1026,7 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
             primaryState === "model cannot generate text"
               ? {
                   instanceId: primary,
-                  model:
-                    DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER[ProviderDriverKind.make("codex")],
+                  model: DEFAULT_TEXT_GENERATION_MODEL_BY_HARNESS[HarnessDriverKind.make("codex")],
                 }
               : selection,
           ],
@@ -1048,7 +1050,7 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
           ? {
               instanceId: fallback,
               model:
-                DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER[ProviderDriverKind.make("claudeAgent")],
+                DEFAULT_TEXT_GENERATION_MODEL_BY_HARNESS[HarnessDriverKind.make("claudeAgent")],
             }
           : threadDefault,
     ]);
@@ -1059,8 +1061,8 @@ it.effect(
   "agent-only operations aimed at a text generator fall back to an agent that can run them",
   () =>
     Effect.gen(function* () {
-      const claude = ProviderInstanceId.make("claudeAgent");
-      const driver = ProviderDriverKind.make("claudeAgent");
+      const claude = HarnessInstanceId.make("claudeAgent");
+      const driver = HarnessDriverKind.make("claudeAgent");
       const calls: ModelSelection[] = [];
       const instance = {
         instanceId: claude,
@@ -1069,7 +1071,7 @@ it.effect(
         displayName: undefined,
         enabled: true,
         snapshot: {
-          getSnapshot: Effect.succeed<ServerProvider>({
+          getSnapshot: Effect.succeed<ServerHarness>({
             instanceId: claude,
             driver,
             enabled: true,
@@ -1082,8 +1084,8 @@ it.effect(
             slashCommands: [],
             skills: [],
           }),
-        } as ProviderInstance["snapshot"],
-        orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+        } as HarnessInstance["snapshot"],
+        orchestrationAdapter: {} as HarnessInstance["orchestrationAdapter"],
         textGeneration: TextGeneration.TextGeneration.of({
           generateCommitMessage: () => Effect.die("unused"),
           generatePrContent: () => Effect.die("unused"),
@@ -1103,12 +1105,12 @@ it.effect(
               return {} as TextGeneration.ReviewGuideGenerationResult;
             }),
         }),
-      } satisfies ProviderInstance;
-      const serviceWith = (instances: ReadonlyArray<ProviderInstance>) =>
+      } satisfies HarnessInstance;
+      const serviceWith = (instances: ReadonlyArray<HarnessInstance>) =>
         TextGeneration.make.pipe(
           Effect.provide(
             Layer.mergeAll(
-              Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+              Layer.mock(HarnessInstanceRegistry.HarnessInstanceRegistry)({
                 listInstances: Effect.succeed(instances),
                 getInstance: (id) =>
                   Effect.succeed(instances.find((candidate) => candidate.instanceId === id)),
@@ -1125,7 +1127,7 @@ it.effect(
               Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
                 resolveLink: () => Effect.die("unused"),
               }),
-              ProviderInstallationGate.layer,
+              HarnessInstallationGate.layer,
             ),
           ),
         );
@@ -1138,7 +1140,7 @@ it.effect(
         baseBranch: "main",
         baseCommit: "abc",
         settledReview: "",
-        modelSelection: { instanceId: ProviderInstanceId.make("openrouter"), model: "some/model" },
+        modelSelection: { instanceId: HarnessInstanceId.make("openrouter"), model: "some/model" },
       };
       yield* (yield* serviceWith([instance])).generateReviewGuide(input);
       expect(calls.map((selection) => selection.instanceId)).toEqual([claude]);

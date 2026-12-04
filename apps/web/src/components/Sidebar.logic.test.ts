@@ -50,7 +50,7 @@ import {
 } from "@xcode/client-runtime/state/thread-sort";
 import { resolveProjectExpanded } from "../uiStateStore";
 import { threadSearchMatchKey } from "@xcode/client-runtime/state/thread-search";
-import { EnvironmentId, ProjectId, ProviderInstanceId, RunId, ThreadId } from "@xcode/contracts";
+import { EnvironmentId, ProjectId, HarnessInstanceId, RunId, ThreadId } from "@xcode/contracts";
 
 import {
   DEFAULT_INTERACTION_MODE,
@@ -226,8 +226,8 @@ describe("resolveSidebarThreadStatus", () => {
   const runtime = {
     status: "running" as const,
     activeRunId: null,
-    providerInstanceId: ProviderInstanceId.make("codex"),
-    providerName: "Codex",
+    harnessInstanceId: HarnessInstanceId.make("codex"),
+    harnessName: "Codex",
     lastError: null,
     updatedAt: "2026-03-09T10:00:00.000Z",
   };
@@ -342,8 +342,8 @@ describe("resolveSidebarRowStatus", () => {
   const failedRuntime = {
     status: "failed" as const,
     activeRunId: null,
-    providerInstanceId: ProviderInstanceId.make("codex"),
-    providerName: "Codex",
+    harnessInstanceId: HarnessInstanceId.make("codex"),
+    harnessName: "Codex",
     lastError: "Provider turn failed.",
     updatedAt: "2026-03-09T10:05:00.000Z",
   };
@@ -418,8 +418,8 @@ describe("searchSidebarThreads", () => {
 describe("resolveWorkingStartedAt", () => {
   const runtime = {
     status: "running" as const,
-    providerName: "Codex",
-    providerInstanceId: ProviderInstanceId.make("codex"),
+    harnessName: "Codex",
+    harnessInstanceId: HarnessInstanceId.make("codex"),
     activeRunId: RunId.make("turn-1"),
     lastError: null,
     updatedAt: "2026-03-09T10:02:00.000Z",
@@ -475,8 +475,8 @@ describe("resolveThreadStatusPill", () => {
     lastVisitedAt: undefined,
     runtime: {
       status: "running" as const,
-      providerName: "Codex",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessName: "Codex",
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       activeRunId: "turn-1" as never,
       lastError: null,
       updatedAt: "2026-03-09T10:00:00.000Z",
@@ -695,7 +695,7 @@ function makeProject(overrides: Partial<Project> = {}): Project {
     workspaceRoot: "/tmp/project",
     repositoryIdentity: null,
     defaultModelSelection: {
-      instanceId: ProviderInstanceId.make("codex"),
+      instanceId: HarnessInstanceId.make("codex"),
       model: "gpt-5.4",
       ...defaultModelSelection,
     },
@@ -713,7 +713,7 @@ function makeThread(overrides: ThreadFixtureOverrides = {}): Thread {
     projectId: ProjectId.make("project-1"),
     title: "Thread",
     modelSelection: {
-      instanceId: ProviderInstanceId.make("codex"),
+      instanceId: HarnessInstanceId.make("codex"),
       model: "gpt-5.4",
       ...overrides?.modelSelection,
     },
@@ -1121,8 +1121,8 @@ describe("Working shelf (beta)", () => {
   const runtime = {
     status: "running" as const,
     activeRunId: null,
-    providerInstanceId: ProviderInstanceId.make("codex"),
-    providerName: "Codex",
+    harnessInstanceId: HarnessInstanceId.make("codex"),
+    harnessName: "Codex",
     lastError: null,
     updatedAt: "2026-03-09T10:00:00.000Z",
   };
@@ -1786,8 +1786,8 @@ describe("resolveSidebarFolderDot", () => {
     const runtime = {
       status: "running" as const,
       activeRunId: null,
-      providerInstanceId: ProviderInstanceId.make("codex"),
-      providerName: "Codex",
+      harnessInstanceId: HarnessInstanceId.make("codex"),
+      harnessName: "Codex",
       lastError: null,
       updatedAt: "2026-03-09T10:00:00.000Z",
     };

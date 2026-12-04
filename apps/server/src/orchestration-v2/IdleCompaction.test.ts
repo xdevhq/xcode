@@ -6,10 +6,10 @@ import {
   type OrchestrationV2ThreadProjection,
   NodeId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -34,8 +34,8 @@ const MINUTE_MS = 60_000;
 const at = (offset = 0) => DateTime.makeUnsafe(NOW_MS + offset);
 const threadId = ThreadId.make("idle-thread");
 const runId = RunId.make("run-1");
-const instanceId = ProviderInstanceId.make("claudeAgent");
-const providerThreadId = ProviderThreadId.make("provider-thread");
+const instanceId = HarnessInstanceId.make("claudeAgent");
+const harnessThreadId = HarnessThreadId.make("harness-thread");
 const modelSelection = { instanceId, model: "claude-opus-5-5" };
 
 function records(
@@ -50,13 +50,13 @@ function records(
       title: "Idle thread",
       createdBy: "user",
       creationSource: "web",
-      providerInstanceId: instanceId,
+      harnessInstanceId: instanceId,
       modelSelection,
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      activeProviderThreadId: providerThreadId,
+      activeHarnessThreadId: harnessThreadId,
       lineage: { rootThreadId: threadId, parentThreadId: null, relationshipToParent: null },
       forkedFrom: null,
       createdAt: at(-MINUTE_MS),
@@ -72,9 +72,9 @@ function records(
         id: runId,
         threadId,
         ordinal: 1,
-        providerInstanceId: instanceId,
+        harnessInstanceId: instanceId,
         modelSelection,
-        providerThreadId,
+        harnessThreadId,
         userMessageId: messageId,
         rootNodeId: nodeId,
         activeAttemptId: null,
@@ -102,12 +102,12 @@ function records(
         updatedAt: at(-MINUTE_MS),
       },
     ],
-    providerThreads: [
+    harnessThreads: [
       {
-        id: providerThreadId,
-        driver: ProviderDriverKind.make("claudeAgent"),
-        providerInstanceId: instanceId,
-        providerSessionId: null,
+        id: harnessThreadId,
+        driver: HarnessDriverKind.make("claudeAgent"),
+        harnessInstanceId: instanceId,
+        harnessSessionId: null,
         appThreadId: threadId,
         ownerNodeId: nodeId,
         nativeThreadRef: null,
@@ -122,10 +122,10 @@ function records(
         updatedAt: at(),
       },
     ],
-    providerTurns: [
+    harnessTurns: [
       {
-        id: ProviderTurnId.make("provider-turn-1"),
-        providerThreadId,
+        id: HarnessTurnId.make("harness-turn-1"),
+        harnessThreadId,
         nodeId,
         runAttemptId: null,
         nativeTurnRef: null,
@@ -154,12 +154,12 @@ describe("idleCompactionWindow", () => {
     expect(idleCompactionWindow(records({ ...cache, usedTokens: 199_999 }), NOW_MS)).toBeNull();
     expect(idleCompactionWindow(records(), NOW_MS)).toBeNull();
     const codex = records(cache);
-    codex.providerThreads = [
-      { ...codex.providerThreads[0]!, driver: ProviderDriverKind.make("codex") },
+    codex.harnessThreads = [
+      { ...codex.harnessThreads[0]!, driver: HarnessDriverKind.make("codex") },
     ];
     expect(idleCompactionWindow(codex, NOW_MS)).toBeNull();
     const switched = records(cache);
-    switched.thread = { ...switched.thread, providerInstanceId: ProviderInstanceId.make("codex") };
+    switched.thread = { ...switched.thread, harnessInstanceId: HarnessInstanceId.make("codex") };
     expect(idleCompactionWindow(switched, NOW_MS)).toBeNull();
     const compacted = records(cache);
     compacted.messages = [{ ...compacted.messages[0]!, text: "/compact" }];
@@ -200,8 +200,8 @@ describe("idleCompactionWindow", () => {
         threadId,
         runId,
         nodeId: NodeId.make("delegate-node"),
-        providerThreadId,
-        providerTurnId: null,
+        harnessThreadId,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 1,
@@ -213,8 +213,8 @@ describe("idleCompactionWindow", () => {
         type: "subagent",
         subagentId: NodeId.make("delegate-node"),
         origin: "app_owned",
-        driver: ProviderDriverKind.make("codex"),
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
+        harnessInstanceId: HarnessInstanceId.make("codex"),
         childThreadId: ThreadId.make("delegate-child"),
         prompt: "Implement the feature",
         result: null,
@@ -248,32 +248,32 @@ describe("IdleCompactionService", () => {
       } as const;
       return Effect.gen(function* () {
         yield* TestClock.setTime(NOW_MS);
-        const selectedInstance = ProviderInstanceId.make(
+        const selectedInstance = HarnessInstanceId.make(
           "instance" in test ? test.instance : "claudeAgent",
         );
-        const driver = ProviderDriverKind.make("driver" in test ? test.driver : "claudeAgent");
+        const driver = HarnessDriverKind.make("driver" in test ? test.driver : "claudeAgent");
         const base = records({ cacheExpiresInMs: 2 * MINUTE_MS });
         const data: OrchestrationV2ThreadProjection = {
           ...base,
           thread: {
             ...base.thread,
-            providerInstanceId: selectedInstance,
+            harnessInstanceId: selectedInstance,
             modelSelection: { ...base.thread.modelSelection, instanceId: selectedInstance },
           },
           runs: base.runs.map((run) => ({
             ...run,
-            providerInstanceId: selectedInstance,
+            harnessInstanceId: selectedInstance,
             modelSelection: { ...run.modelSelection, instanceId: selectedInstance },
           })),
-          providerThreads: base.providerThreads.map((thread) => ({
+          harnessThreads: base.harnessThreads.map((thread) => ({
             ...thread,
             driver,
-            providerInstanceId: selectedInstance,
+            harnessInstanceId: selectedInstance,
           })),
           attempts: [],
           nodes: [],
           subagents: [],
-          providerSessions: [],
+          harnessSessions: [],
           plans: [],
           checkpointScopes: [],
           checkpoints: [],
@@ -324,7 +324,7 @@ describe("IdleCompactionService", () => {
             getSettings: Effect.succeed({
               ...DEFAULT_SERVER_SETTINGS,
               idleCompaction: test.mode,
-              providerInstances:
+              harnessInstances:
                 "unconfigured" in test
                   ? {}
                   : {
@@ -337,7 +337,7 @@ describe("IdleCompactionService", () => {
               projectSettingsOverrides: test.projectDisabled
                 ? {
                     [data.thread.projectId]: {
-                      providerInstances: { [selectedInstance]: { enabled: false } },
+                      harnessInstances: { [selectedInstance]: { enabled: false } },
                     },
                   }
                 : {},
@@ -383,11 +383,11 @@ describe("IdleCompactionService", () => {
           ...base.messages,
           { ...base.messages[0]!, id: laterMessageId, runId: laterRunId, text: "Keep going" },
         ],
-        providerThreads: [{ ...base.providerThreads[0]!, lastRunOrdinal: 2 }],
+        harnessThreads: [{ ...base.harnessThreads[0]!, lastRunOrdinal: 2 }],
         attempts: [],
         nodes: [],
         subagents: [],
-        providerSessions: [],
+        harnessSessions: [],
         plans: [],
         checkpointScopes: [],
         checkpoints: [],

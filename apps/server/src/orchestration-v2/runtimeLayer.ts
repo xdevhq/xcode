@@ -40,10 +40,10 @@ import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as McpAppRequests from "../mcpApps/McpAppRequests.ts";
 import * as McpSignIn from "../mcpApps/McpSignIn.ts";
-import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.ts";
+import * as HarnessSessionRuntime from "../persistence/HarnessSessionRuntime.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
-import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
-import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
+import * as HarnessAuthService from "../harness/HarnessAuthService.ts";
+import * as HarnessInstallationGate from "../harness/HarnessInstallationGate.ts";
 import * as AgentSessionImporter from "../project/AgentSessionImporter.ts";
 import * as AgentSessionScanner from "../project/AgentSessionScanner.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -64,24 +64,24 @@ import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
 import * as EventStore from "./EventStore.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectionMaintenance from "./ProjectionMaintenance.ts";
 import * as ProjectStore from "./ProjectStore.ts";
-import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
-import * as ProviderContinuationService from "./ProviderContinuationService.ts";
+import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
+import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
+import * as HarnessContinuationService from "./HarnessContinuationService.ts";
 import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationService.ts";
-import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
+import * as HarnessEventIngestor from "./HarnessEventIngestor.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
-import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import * as HarnessSessionManager from "./HarnessSessionManager.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
-import * as ProviderRuntimeRecoveryService from "./ProviderRuntimeRecoveryService.ts";
-import * as ProviderSwitchService from "./ProviderSwitchService.ts";
-import * as ProviderTurnControlService from "./ProviderTurnControlService.ts";
-import * as ProviderTurnStartService from "./ProviderTurnStartService.ts";
+import * as HarnessRuntimeRecoveryService from "./HarnessRuntimeRecoveryService.ts";
+import * as HarnessSwitchService from "./HarnessSwitchService.ts";
+import * as HarnessTurnControlService from "./HarnessTurnControlService.ts";
+import * as HarnessTurnStartService from "./HarnessTurnStartService.ts";
 import {
   layerRestoredWorktreeSetups,
   layerThreadWorktreeRestore,
@@ -182,7 +182,7 @@ export const layerProjectService = ProjectService.layer.pipe(
   ),
 );
 
-const layerProviderEventIngestorProvided = ProviderEventIngestor.layer.pipe(
+const layerHarnessEventIngestorProvided = HarnessEventIngestor.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       layerEventSink,
@@ -202,31 +202,31 @@ const layerContextHandoffServiceProvided = ContextHandoffService.layer.pipe(
   Layer.provide(IdAllocator.layer),
 );
 
-const layerProviderSwitchServiceProvided = ProviderSwitchService.layer.pipe(
-  Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),
+const layerHarnessSwitchServiceProvided = HarnessSwitchService.layer.pipe(
+  Layer.provide(HarnessAdapterRegistry.layerFromHarnessInstanceRegistry),
 );
 
 const layerCommandOutputHubProvided = CommandOutputHub.layer.pipe(
   Layer.provide(Layer.merge(layerEventSink, ProjectionStore.layer)),
 );
 
-const layerProviderSessionManagerProvided = ProviderSessionManager.layer.pipe(
+const layerHarnessSessionManagerProvided = HarnessSessionManager.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       layerCommandOutputHubProvided,
-      ProviderAdapterRegistry.layerFromProviderInstanceRegistry,
+      HarnessAdapterRegistry.layerFromHarnessInstanceRegistry,
       layerEventSink,
       IdAllocator.layer,
-      layerProviderEventIngestorProvided,
+      layerHarnessEventIngestorProvided,
       ProjectionStore.layer,
-      ProviderInstallationGate.layer,
+      HarnessInstallationGate.layer,
     ),
   ),
 );
 
-const layerProviderAuthServiceProvided = ProviderAuthService.layer.pipe(
+const layerHarnessAuthServiceProvided = HarnessAuthService.layer.pipe(
   Layer.provide(
-    Layer.mergeAll(ProjectionStore.layer, layerProviderSessionManagerProvided, layerRunAdmission),
+    Layer.mergeAll(ProjectionStore.layer, layerHarnessSessionManagerProvided, layerRunAdmission),
   ),
 );
 
@@ -238,7 +238,7 @@ const layerRunExecutionServiceProvided = RunExecutionService.layer.pipe(
       layerCheckpointServiceProvided,
       layerEventSink,
       IdAllocator.layer,
-      layerProviderEventIngestorProvided,
+      layerHarnessEventIngestorProvided,
       TurnItemPositionStore.layer,
       ThreadCommandExecutor.layer,
     ),
@@ -249,15 +249,15 @@ const layerInstructionDeliveryProvided = InstructionDelivery.layer.pipe(
   Layer.provide(Layer.mergeAll(layerEventSink, ProjectionStore.layer, IdAllocator.layer)),
 );
 
-const layerProviderTurnStartServiceProvided = ProviderTurnStartService.layer.pipe(
+const layerHarnessTurnStartServiceProvided = HarnessTurnStartService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       layerContextHandoffServiceProvided,
       layerEventSink,
       IdAllocator.layer,
       ProjectionStore.layer,
-      layerProviderSessionManagerProvided,
-      layerProviderAuthServiceProvided,
+      layerHarnessSessionManagerProvided,
+      layerHarnessAuthServiceProvided,
       layerRunExecutionServiceProvided,
       layerInstructionDeliveryProvided,
       layerRunAdmission,
@@ -271,20 +271,20 @@ const layerProviderTurnStartServiceProvided = ProviderTurnStartService.layer.pip
   ),
 );
 
-const layerProviderTurnControlServiceProvided = ProviderTurnControlService.layer.pipe(
+const layerHarnessTurnControlServiceProvided = HarnessTurnControlService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       layerEventSink,
       McpAppModelContext.layer,
       ProjectionStore.layer,
-      layerProviderSessionManagerProvided,
+      layerHarnessSessionManagerProvided,
       layerRunAdmission,
     ),
   ),
 );
 const layerRuntimeRequestServiceProvided = RuntimeRequestService.layer.pipe(
   Layer.provide(
-    Layer.mergeAll(ProjectionStore.layer, layerProviderSessionManagerProvided, layerRunAdmission),
+    Layer.mergeAll(ProjectionStore.layer, layerHarnessSessionManagerProvided, layerRunAdmission),
   ),
 );
 export const layerHistoryArchive = ThreadHistoryArchive.layer.pipe(
@@ -309,7 +309,7 @@ const layerCheckpointRollbackServiceProvided = CheckpointRollbackService.layer.p
       layerEventSink,
       IdAllocator.layer,
       ProjectionStore.layer,
-      layerProviderSessionManagerProvided,
+      layerHarnessSessionManagerProvided,
       ThreadCommandExecutor.layer,
       layerRuntimePolicyProvided,
     ),
@@ -342,13 +342,13 @@ const layerOrchestratorProvided = Orchestrator.layer.pipe(
       IdAllocator.layer,
       ProjectStore.layer,
       TaskFolderStore.layer,
-      ProviderAdapterRegistry.layerFromProviderInstanceRegistry,
+      HarnessAdapterRegistry.layerFromHarnessInstanceRegistry,
       // Reuse the continuation worker's layer reference so memoization shares one request queue.
-      ProviderContinuationRequests.layer,
-      layerProviderEventIngestorProvided,
+      HarnessContinuationRequests.layer,
+      layerHarnessEventIngestorProvided,
       layerRuntimePolicyProvided,
-      layerProviderSessionManagerProvided,
-      layerProviderSwitchServiceProvided,
+      layerHarnessSessionManagerProvided,
+      layerHarnessSwitchServiceProvided,
       layerRunExecutionServiceProvided,
       ThreadForkService.layer,
     ),
@@ -357,7 +357,7 @@ const layerOrchestratorProvided = Orchestrator.layer.pipe(
 
 // One scanner serves the wizard's scan and imports, so imports can reuse its candidates.
 const layerAgentSessionScannerProvided = AgentSessionScanner.layer.pipe(
-  Layer.provide(ProviderSessionRuntime.layer),
+  Layer.provide(HarnessSessionRuntime.layer),
 );
 const layerAgentSessionImporterProvided = AgentSessionImporter.layer.pipe(
   Layer.provide(
@@ -367,8 +367,8 @@ const layerAgentSessionImporterProvided = AgentSessionImporter.layer.pipe(
       layerOrchestratorProvided,
       layerEventSink,
       IdAllocator.layer,
-      ProviderSessionRuntime.layer,
-      ProviderAdapterRegistry.layerFromProviderInstanceRegistry,
+      HarnessSessionRuntime.layer,
+      HarnessAdapterRegistry.layerFromHarnessInstanceRegistry,
       ThreadCommandExecutor.layer,
       layerProjectionMaintenanceProvided,
     ),
@@ -381,7 +381,7 @@ const layerThreadManagementProvided = ThreadManagementService.layerWithLegacyImp
       layerOrchestratorProvided,
       layerLegacyV1ThreadImporterProvided,
       layerCommandReceiptStoreProvided,
-      layerProviderSessionManagerProvided,
+      layerHarnessSessionManagerProvided,
       layerThreadWorktreeRestore,
     ),
   ),
@@ -452,10 +452,10 @@ const layerScratchThreadPromotionProvided = ScratchThreadPromotion.layer.pipe(
     ).pipe(Layer.provideMerge(layerProjectService)),
   ),
 );
-const layerProviderContinuationWorkerProvided = ProviderContinuationService.layer.pipe(
+const layerHarnessContinuationWorkerProvided = HarnessContinuationService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
-      ProviderContinuationRequests.layer,
+      HarnessContinuationRequests.layer,
       layerThreadManagementProvided,
       layerRunAdmission,
       IdAllocator.layer,
@@ -467,7 +467,7 @@ const layerThreadTitleRegenerationProvided = ThreadTitleRegenerationService.laye
     Layer.mergeAll(
       layerThreadManagementProvided,
       ProjectStore.layer,
-      TextGeneration.layer.pipe(Layer.provide(ProviderInstallationGate.layer)),
+      TextGeneration.layer.pipe(Layer.provide(HarnessInstallationGate.layer)),
     ),
   ),
 );
@@ -508,9 +508,9 @@ const layerEffectExecutorProvided = EffectWorker.layerExecutor.pipe(
       layerOwnerDeadlineControlProvided,
       layerRunFinalizationServiceProvided,
       layerCheckpointRollbackServiceProvided,
-      layerProviderSessionManagerProvided,
-      layerProviderTurnControlServiceProvided,
-      layerProviderTurnStartServiceProvided,
+      layerHarnessSessionManagerProvided,
+      layerHarnessTurnControlServiceProvided,
+      layerHarnessTurnStartServiceProvided,
       layerRuntimeRequestServiceProvided,
       layerThreadTitleRegenerationProvided,
       layerThreadManagementProvided,
@@ -522,7 +522,7 @@ const layerEffectExecutorProvided = EffectWorker.layerExecutor.pipe(
 const layerEffectWorkerProvided = EffectWorker.layer.pipe(
   Layer.provide(Layer.merge(layerStores, layerEffectExecutorProvided)),
 );
-const layerProviderRuntimeRecoveryProvided = ProviderRuntimeRecoveryService.layer.pipe(
+const layerHarnessRuntimeRecoveryProvided = HarnessRuntimeRecoveryService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       layerEffectWorkerProvided,
@@ -540,13 +540,13 @@ const layerMcpAppRequestsProvided = McpAppRequests.layer.pipe(
       McpAppModelContext.layer,
       layerOrchestratorProvided,
       layerThreadManagementProvided,
-      layerProviderSessionManagerProvided,
+      layerHarnessSessionManagerProvided,
     ),
   ),
 );
 
 const layerMcpSignInProvided = McpSignIn.layer.pipe(
-  Layer.provide(Layer.merge(layerThreadManagementProvided, layerProviderSessionManagerProvided)),
+  Layer.provide(Layer.merge(layerThreadManagementProvided, layerHarnessSessionManagerProvided)),
 );
 
 export const layer = Layer.mergeAll(
@@ -556,9 +556,9 @@ export const layer = Layer.mergeAll(
   layerMcpSignInProvided,
   layerThreadManagementProvided,
   layerEffectWorkerProvided,
-  layerProviderSessionManagerProvided,
-  layerProviderAuthServiceProvided,
-  layerProviderRuntimeRecoveryProvided,
+  layerHarnessSessionManagerProvided,
+  layerHarnessAuthServiceProvided,
+  layerHarnessRuntimeRecoveryProvided,
   layerProjectionMaintenanceProvided,
   layerLegacyV1ThreadImporterProvided,
 );
@@ -702,7 +702,7 @@ export const layerProduction = Layer.mergeAll(
       ),
     ),
   ),
-  layerProviderContinuationWorkerProvided,
+  layerHarnessContinuationWorkerProvided,
   layerAgentSessionScannerProvided,
   layerAgentSessionImporterProvided,
   EffectOutbox.layerPruneWorker.pipe(Layer.provide(EffectOutbox.layer)),

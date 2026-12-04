@@ -51,8 +51,8 @@ const THREAD_KEYBINDING_COMMANDS = [
 
 const MODEL_PICKER_KEYBINDING_COMMANDS = [
   "modelPicker.toggle",
-  "modelPicker.previousProvider",
-  "modelPicker.nextProvider",
+  "modelPicker.previousHarness",
+  "modelPicker.nextHarness",
   ...MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
 ] as const;
 

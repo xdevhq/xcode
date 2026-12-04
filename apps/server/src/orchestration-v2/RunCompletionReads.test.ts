@@ -3,7 +3,7 @@ import {
   EventId,
   MessageId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   ThreadId,
   type OrchestrationV2AppThread,
@@ -34,18 +34,18 @@ it.effect.each(["sqlite"] as const)(
       const threadId = ThreadId.make("thread:completion-reads");
       const runId = RunId.make("run:completion-reads");
       const messageId = MessageId.make("message:completion-reads");
-      const instanceId = ProviderInstanceId.make("codex");
+      const instanceId = HarnessInstanceId.make("codex");
       const thread: OrchestrationV2AppThread = {
         id: threadId,
         projectId: ProjectId.make("project:completion-reads"),
         title: "Completion controls",
-        providerInstanceId: instanceId,
+        harnessInstanceId: instanceId,
         modelSelection: { instanceId, model: "test" },
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
         forkedFrom: null,
         createdBy: "user",
@@ -62,9 +62,9 @@ it.effect.each(["sqlite"] as const)(
         id: runId,
         threadId,
         ordinal: 1,
-        providerInstanceId: instanceId,
+        harnessInstanceId: instanceId,
         modelSelection: thread.modelSelection,
-        providerThreadId: null,
+        harnessThreadId: null,
         userMessageId: messageId,
         rootNodeId: null,
         activeAttemptId: null,

@@ -76,7 +76,7 @@ test(
     const settings = JSON.parse(originalSettings);
     const signals = await NodeFSP.mkdtemp(NodePath.join(XCODEAPP_HOME, "pending-read-"));
     await NodeFSP.writeFile(script, acp(NodePath.join(project, "later.png"), signals));
-    settings.providerInstances["pending-read-agent"] = {
+    settings.harnessInstances["pending-read-agent"] = {
       driver: "acpRegistry",
       displayName: "Pending read agent",
       enabled: true,
@@ -91,11 +91,11 @@ test(
           yield* client.subscribeServerConfig({}).pipe(
             Stream.filter((event) =>
               (event.type === "snapshot"
-                ? event.config.providers
-                : event.type === "providerStatuses"
-                  ? event.payload.providers
+                ? event.config.harnesses
+                : event.type === "harnessStatuses"
+                  ? event.payload.harnesses
                   : []
-              ).some((provider) => provider.instanceId === "pending-read-agent"),
+              ).some((harness) => harness.instanceId === "pending-read-agent"),
             ),
             Stream.runHead,
           );
@@ -110,7 +110,7 @@ test(
           "Take a screenshot and look at it",
           "--title",
           "Pending read",
-          "--provider",
+          "--harness",
           "pending-read-agent",
           "--model",
           "default",

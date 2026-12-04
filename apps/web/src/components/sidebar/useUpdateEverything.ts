@@ -1,7 +1,7 @@
 import { msg, useMessages } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { connectionErrorText } from "@xcode/client-runtime/connection";
-import { PROVIDER_DISPLAY_NAMES } from "@xcode/contracts";
+import { HARNESS_DISPLAY_NAMES } from "@xcode/contracts";
 
 import { APP_VERSION } from "~/branding";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
@@ -11,8 +11,8 @@ import { environmentIdsKey } from "~/state/environmentAtomList";
 import { environmentUpdateStatesAtom, serverEnvironment } from "~/state/server";
 import { environmentSessionStatesAtom } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { getProviderUpdateRunOutcome } from "../ProviderUpdateLaunchNotification.logic";
-import { useProviderUpdates } from "../ProviderUpdatesAction";
+import { getHarnessUpdateRunOutcome } from "../HarnessUpdateLaunchNotification.logic";
+import { useHarnessUpdates } from "../HarnessUpdatesAction";
 import { canUpdateServer, type ServerUpdateOutcome, useServerUpdate } from "../ServerUpdateAction";
 import {
   closeFinishedUpdateRun,
@@ -72,7 +72,7 @@ export function useUpdateEverything(localUpdateVersion: string | null) {
     resolve,
   );
   const restarts = collectRestartingMachines(machines, servers, localUpdateVersion !== null);
-  const providers = useProviderUpdates();
+  const harnesses = useHarnessUpdates();
   const updateServer = useServerUpdate();
   const stageServerUpdate = useAtomCommand(serverEnvironment.stageServerUpdate, {
     reportFailure: false,
@@ -84,11 +84,11 @@ export function useUpdateEverything(localUpdateVersion: string | null) {
       localMachines: machines.filter((machine) => machine.hostedByThisApp),
       servers,
       skipped,
-      providerMachines: providers.machines.map((machine) => ({
+      harnessMachines: harnesses.machines.map((machine) => ({
         environmentId: machine.environmentId,
         label: machine.label,
-        providers: machine.candidates.map(
-          (candidate) => PROVIDER_DISPLAY_NAMES[candidate.driver] ?? candidate.driver,
+        harnesses: machine.candidates.map(
+          (candidate) => HARNESS_DISPLAY_NAMES[candidate.driver] ?? candidate.driver,
         ),
       })),
     },
@@ -96,7 +96,7 @@ export function useUpdateEverything(localUpdateVersion: string | null) {
   );
 
   return {
-    hasUpdates: servers.length > 0 || providers.machines.length > 0,
+    hasUpdates: servers.length > 0 || harnesses.machines.length > 0,
     machines,
     ...view,
     restarts,
@@ -113,17 +113,17 @@ export function useUpdateEverything(localUpdateVersion: string | null) {
       };
       const startedAt = Date.now();
       const machinesById = new Map<UpdateRunMachine["environmentId"], UpdateRunMachine>();
-      for (const machine of providers.machines) {
+      for (const machine of harnesses.machines) {
         machinesById.set(machine.environmentId, {
           environmentId: machine.environmentId,
           label: machine.label,
-          updatesProviders: true,
+          updatesHarnesses: true,
           server: null,
           handedOffVersion: null,
           startedAt,
           result: null,
           failure: null,
-          providerFailure: null,
+          harnessFailure: null,
         });
       }
       for (const server of servers) {
@@ -131,37 +131,37 @@ export function useUpdateEverything(localUpdateVersion: string | null) {
         machinesById.set(server.environmentId, {
           environmentId: server.environmentId,
           label: server.serverLabel,
-          updatesProviders: existing?.updatesProviders ?? false,
+          updatesHarnesses: existing?.updatesHarnesses ?? false,
           server,
           handedOffVersion: null,
           startedAt,
           result: null,
           failure: null,
-          providerFailure: null,
+          harnessFailure: null,
         });
       }
       const localVersion = installLocal ? localUpdateVersion : null;
       setUpdateEverythingRun(() => ({
         localVersion,
-        phase: "providers",
+        phase: "harnesses",
         restartAt: null,
         machines: Array.from(machinesById.values()),
       }));
-      const providerFailures = new Map<UpdateRunMachine["environmentId"], string>();
+      const harnessFailures = new Map<UpdateRunMachine["environmentId"], string>();
       const finishedServers: Array<{ label: string; outcome: ServerUpdateOutcome }> = [];
       try {
         const outcome = await runUpdateEverything({
           ...(downloadLocal ? { downloadLocal: () => downloadLocal(reportLocalError) } : {}),
-          updateProviders: async () => {
-            const runs = await providers.updateAll({ quiet: true });
+          updateHarnesses: async () => {
+            const runs = await harnesses.updateAll({ quiet: true });
             const outcomes = runs.map((run) => {
-              const runOutcome = getProviderUpdateRunOutcome(run);
+              const runOutcome = getHarnessUpdateRunOutcome(run);
               if (runOutcome.status !== "updated") {
-                providerFailures.set(
+                harnessFailures.set(
                   run.environmentId,
                   runOutcome.status === "failed"
                     ? runOutcome.line
-                    : resolve(msg("Provider update interrupted")),
+                    : resolve(msg("Harness update interrupted")),
                 );
               }
               return runOutcome;
@@ -170,7 +170,7 @@ export function useUpdateEverything(localUpdateVersion: string | null) {
               if (machine.server === null) {
                 settleUpdateRunMachine(
                   machine.environmentId,
-                  providerFailures.get(machine.environmentId) ?? null,
+                  harnessFailures.get(machine.environmentId) ?? null,
                 );
               }
             }
@@ -187,7 +187,7 @@ export function useUpdateEverything(localUpdateVersion: string | null) {
             );
             return outcomes;
           },
-          ...(providers.machines.length > 0
+          ...(harnesses.machines.length > 0
             ? {
                 stageServers: () =>
                   new Map(
@@ -215,10 +215,10 @@ export function useUpdateEverything(localUpdateVersion: string | null) {
                 server.environmentId,
                 serverOutcome.status === "failed"
                   ? serverOutcome.message
-                  : (providerFailures.get(server.environmentId) ?? null),
+                  : (harnessFailures.get(server.environmentId) ?? null),
                 {
                   serverUpdated: serverOutcome.status !== "failed",
-                  providerFailure: providerFailures.get(server.environmentId) ?? null,
+                  harnessFailure: harnessFailures.get(server.environmentId) ?? null,
                 },
               );
               const finished = { label: server.serverLabel, outcome: serverOutcome };
@@ -238,7 +238,7 @@ export function useUpdateEverything(localUpdateVersion: string | null) {
             localVersion: null,
             localFailures,
             servers: finished,
-            providers: outcome.providers,
+            harnesses: outcome.harnesses,
           });
         if (outcome.localReady && installLocal) {
           if (await waitForUpdateRestart(UPDATE_RESTART_DELAY_MS)) {

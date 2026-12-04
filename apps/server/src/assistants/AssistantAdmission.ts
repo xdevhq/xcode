@@ -35,7 +35,7 @@ import {
 import { AssistantLifecycleMutation } from "./AssistantGuards.ts";
 
 const denied = (reason: string): Admission.AdmissionResult => ({ _tag: "denied", reason });
-const providerLocked =
+const harnessLocked =
   "Agent threads stay on the agent's provider. Change the provider in the agent's configuration.";
 const wrap = <A, E, R>(operation: string, effect: Effect.Effect<A, E, R>) =>
   effect.pipe(Effect.mapError((cause) => new Admission.RunAdmissionError({ operation, cause })));
@@ -194,7 +194,7 @@ const make = Effect.gen(function* () {
         ...(input.runAttemptId === undefined ? {} : { runAttemptId: input.runAttemptId }),
         expiresAt: null,
         configuration: {
-          providerInstanceId: configuration.modelSelection.instanceId,
+          harnessInstanceId: configuration.modelSelection.instanceId,
           model: configuration.modelSelection.model,
           ...(configuration.modelSelection.options === undefined
             ? {}
@@ -217,9 +217,9 @@ const make = Effect.gen(function* () {
       return denied("An assistant cannot launch an ordinary workspace.");
     const records = yield* projections.getThreadRecords(input.threadId, [
       "runs",
-      "providerThreads",
-      "providerSessions",
-      "providerTurns",
+      "harnessThreads",
+      "harnessSessions",
+      "harnessTurns",
       "nodes",
     ]);
     const candidates =
@@ -236,43 +236,38 @@ const make = Effect.gen(function* () {
     const run = candidates[0]!;
     if (input.runAttemptId !== undefined && input.runAttemptId !== run.activeAttemptId)
       return denied("Assistant native attempt changed.");
-    const providerThread = records.providerThreads.find(
-      (value) => value.id === run.providerThreadId,
-    );
+    const harnessThread = records.harnessThreads.find((value) => value.id === run.harnessThreadId);
     const target = input.nativeTarget;
     if (target !== undefined) {
-      const session = records.providerSessions.find(
-        (value) => value.id === target.providerSessionId,
-      );
+      const session = records.harnessSessions.find((value) => value.id === target.harnessSessionId);
       if (session === undefined || session.status === "stopped" || session.status === "error")
         return denied("Assistant native session is unavailable.");
     }
     if (
       input.originSessionId !== undefined &&
-      providerThread?.providerSessionId !== input.originSessionId
+      harnessThread?.harnessSessionId !== input.originSessionId
     )
       return denied("Assistant native session changed.");
     if (
       target !== undefined &&
       (run.activeAttemptId !== target.runAttemptId ||
-        run.providerThreadId !== target.providerThreadId ||
-        providerThread?.providerSessionId !== target.providerSessionId ||
+        run.harnessThreadId !== target.harnessThreadId ||
+        harnessThread?.harnessSessionId !== target.harnessSessionId ||
         // Approvals and questions arrive on their own node under the turn, not on its root.
         (target.nodeId !== undefined &&
           !records.nodes.some(
             (node) =>
               node.id === target.nodeId &&
               node.runId === run.id &&
-              node.providerThreadId === target.providerThreadId &&
-              (target.providerTurnId === undefined ||
-                node.providerTurnId === target.providerTurnId),
+              node.harnessThreadId === target.harnessThreadId &&
+              (target.harnessTurnId === undefined || node.harnessTurnId === target.harnessTurnId),
           )) ||
-        (target.providerTurnId !== undefined &&
-          !records.providerTurns.some(
+        (target.harnessTurnId !== undefined &&
+          !records.harnessTurns.some(
             (turn) =>
-              turn.id === target.providerTurnId &&
+              turn.id === target.harnessTurnId &&
               turn.runAttemptId === target.runAttemptId &&
-              turn.providerThreadId === target.providerThreadId,
+              turn.harnessThreadId === target.harnessThreadId,
           )))
     )
       return denied("Assistant native target changed.");
@@ -457,7 +452,7 @@ const make = Effect.gen(function* () {
         event.type === "thread.model-selection-updated" ||
         event.type === "thread.runtime-mode-updated" ||
         event.type === "thread.interaction-mode-updated" ||
-        event.type === "thread.provider-switched"
+        event.type === "thread.harness-switched"
       ) {
         if (!(yield* conversation(record, event.threadId))) return yield* fail();
         // Home and chats keep their own model and modes, on the provider the agent's resources target.
@@ -467,7 +462,7 @@ const make = Effect.gen(function* () {
         )
           return yield* new Admission.RunAdmissionError({
             operation: input.commandType,
-            cause: providerLocked,
+            cause: harnessLocked,
           });
       }
     }
@@ -583,7 +578,7 @@ const make = Effect.gen(function* () {
             input.operation !== "runtime-answer" &&
             effective.modelSelection.instanceId !== configuration.modelSelection.instanceId
           )
-            return denied(providerLocked);
+            return denied(harnessLocked);
           const prior = (yield* sql<{
             configuration_json: string;
             configuration_revision: number;

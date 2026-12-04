@@ -1,10 +1,10 @@
 import {
-  DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL,
+  DEFAULT_HARNESS_HEALTH_REFRESH_INTERVAL,
   HttpQuotaResponse,
   UsageLimitSourceError,
   type UsageLimitSourceConsumeResetCreditInput,
-  type ProviderConsumeResetCreditResult,
-  type ProviderDriverKind,
+  type HarnessConsumeResetCreditResult,
+  type HarnessDriverKind,
   type ServerSettings,
   UsageLimitSourceConfig,
   settingsSecretLiteral,
@@ -32,7 +32,7 @@ import * as SecretResolver from "@xcode/secret-provider-core/server/SecretResolv
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import { resolveSettingsSecrets } from "../secrets/settingsSecretValue.ts";
 import * as Settings from "../serverSettings.ts";
-import { windowLimitsModel } from "../provider/claudeUsageLimits.ts";
+import { windowLimitsModel } from "../harness/claudeUsageLimits.ts";
 import { makeCliproxyApi } from "./cliproxyApi.ts";
 
 const decodeHttpQuotaJson = Schema.decodeUnknownEffect(Schema.fromJsonString(HttpQuotaResponse));
@@ -70,7 +70,7 @@ export class UsageLimitSources extends Context.Service<
     readonly refresh: Effect.Effect<void>;
     readonly consumeResetCredit: (
       input: UsageLimitSourceConsumeResetCreditInput,
-    ) => Effect.Effect<ProviderConsumeResetCreditResult, UsageLimitSourceError>;
+    ) => Effect.Effect<HarnessConsumeResetCreditResult, UsageLimitSourceError>;
   }
 >()("xcode/usage/UsageLimitSources") {}
 
@@ -86,7 +86,7 @@ function sourceLabel(id: string, config: UsageLimitSourceConfig): string {
 
 /**
  * A refused read of one account keeps its last good reading, as provider probes keep their bars
- * (see ServerProviderUsageLimits); a reading with none to keep stays listed as unreadable.
+ * (see ServerHarnessUsageLimits); a reading with none to keep stays listed as unreadable.
  */
 function keepLastGoodReadings(
   previous: ReadonlyArray<UsageLimitSourceSnapshot>,
@@ -274,9 +274,9 @@ export const make = Effect.gen(function* () {
 
   const interval = settingsService.getSettings.pipe(
     Effect.map(
-      (settings) => resolveServerBackgroundActivitySettings(settings).providerHealthRefreshInterval,
+      (settings) => resolveServerBackgroundActivitySettings(settings).harnessHealthRefreshInterval,
     ),
-    Effect.orElseSucceed(() => DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL),
+    Effect.orElseSucceed(() => DEFAULT_HARNESS_HEALTH_REFRESH_INTERVAL),
   );
   yield* Effect.forever(
     interval.pipe(
@@ -284,7 +284,7 @@ export const make = Effect.gen(function* () {
       Effect.andThen(interval),
       Effect.flatMap((current) =>
         Duration.isPositive(current)
-          ? backgroundPolicy.shouldRunScopeWork({ type: "provider-status" })
+          ? backgroundPolicy.shouldRunScopeWork({ type: "harness-status" })
           : Effect.succeed(false),
       ),
       Effect.flatMap((shouldRun) => (shouldRun ? refresh : Effect.void)),
@@ -319,7 +319,7 @@ export const layer = Layer.effect(UsageLimitSources, make).pipe(
 /** A hub returns a usage limit only when every account it routes the model to is spent. */
 export function hubPoolResetAt(
   sources: ReadonlyArray<UsageLimitSourceSnapshot>,
-  driver: ProviderDriverKind,
+  driver: HarnessDriverKind,
   model: string | null,
   now: number,
 ): string | null {
@@ -343,7 +343,7 @@ export function hubPoolResetAt(
 
 export class UsageLimitResetFallback extends Context.Reference<{
   readonly resetAt: (
-    driver: ProviderDriverKind,
+    driver: HarnessDriverKind,
     endpoint: string,
     model: string | null,
   ) => Effect.Effect<string | null>;

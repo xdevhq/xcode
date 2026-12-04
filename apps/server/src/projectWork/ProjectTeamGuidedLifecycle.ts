@@ -235,9 +235,9 @@ export const decideProjectTeamGuidedLifecycle = (
             limitsRecordId: one.recordId,
             limitsRevision: one.revision,
             model: one.model,
-            ...(one.providerInstanceId === undefined
+            ...(one.harnessInstanceId === undefined
               ? {}
-              : { providerInstanceId: one.providerInstanceId }),
+              : { harnessInstanceId: one.harnessInstanceId }),
           }),
     };
     const frozen = { ...m, rootConstraints, revision: m.revision + 1, updatedAt: at };

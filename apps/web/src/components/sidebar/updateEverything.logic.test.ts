@@ -201,28 +201,28 @@ describe("runUpdateEverything", () => {
     const calls: string[] = [];
     const result = await runUpdateEverything({
       downloadLocal: async () => false,
-      updateProviders: async () => {
-        calls.push("providers");
+      updateHarnesses: async () => {
+        calls.push("harnesses");
       },
       updateServers: async () => {
         calls.push("servers");
       },
     });
 
-    expect(calls).toEqual(["providers", "servers"]);
+    expect(calls).toEqual(["harnesses", "servers"]);
     expect(result.localReady).toBe(false);
   });
 
   it("stages servers while providers install and updates each once its own stage settles", async () => {
     const calls: string[] = [];
     const [slow, fast] = [EnvironmentId.make("slow"), EnvironmentId.make("fast")];
-    let finishProviders = () => {};
+    let finishHarnesses = () => {};
     let failSlowStage = () => {};
-    const providers = new Promise<void>((resolve) => (finishProviders = resolve));
+    const harnesses = new Promise<void>((resolve) => (finishHarnesses = resolve));
     const run = runUpdateEverything({
-      updateProviders: () => {
-        calls.push("providers");
-        return providers.then(() => {
+      updateHarnesses: () => {
+        calls.push("harnesses");
+        return harnesses.then(() => {
           calls.push("providers done");
         });
       },
@@ -244,12 +244,12 @@ describe("runUpdateEverything", () => {
         );
       },
     });
-    finishProviders();
+    finishHarnesses();
     await run;
 
     expect(calls).toEqual([
       "stage",
-      "providers",
+      "harnesses",
       "providers done",
       "servers",
       "server fast",
@@ -275,10 +275,10 @@ describe("describeUpdateEverything", () => {
           targetVersion: "1.1.0",
         },
       ],
-      providerMachines: [
-        { environmentId: id("npm"), label: "bb-1", providers: ["Codex", "Claude"] },
-        { environmentId: id("local"), label: "Mainbook", providers: ["Codex"] },
-        { environmentId: id("manual"), label: "alvin", providers: ["Claude"] },
+      harnessMachines: [
+        { environmentId: id("npm"), label: "bb-1", harnesses: ["Codex", "Claude"] },
+        { environmentId: id("local"), label: "Mainbook", harnesses: ["Codex"] },
+        { environmentId: id("manual"), label: "alvin", harnesses: ["Claude"] },
       ],
       skipped: [
         { environmentId: id("manual"), label: "alvin", reason: "needs a manual update" },
@@ -287,7 +287,7 @@ describe("describeUpdateEverything", () => {
     });
 
     expect(
-      rows.map(({ label, app, skipped, providers }) => [label, app, skipped, providers]),
+      rows.map(({ label, app, skipped, harnesses }) => [label, app, skipped, harnesses]),
     ).toEqual([
       ["Mainbook", "this-app", null, ["Codex"]],
       ["Mainbook WSL", "this-app", null, []],
@@ -304,7 +304,7 @@ describe("describeUpdateCapsule", () => {
       machine: {
         environmentId: EnvironmentId.make("remote"),
         label: "remote",
-        updatesProviders: false,
+        updatesHarnesses: false,
         server: {
           environmentId: EnvironmentId.make("remote"),
           serverLabel: "remote",
@@ -315,7 +315,7 @@ describe("describeUpdateCapsule", () => {
         startedAt: 0,
         result: "failed" as const,
         failure: "offline",
-        providerFailure: null,
+        harnessFailure: null,
       },
       status: "failed" as const,
       restoredRetry: null,
@@ -331,13 +331,13 @@ describe("resolveRestoredRetry", () => {
   const restored = (id: string): UpdateRunMachine => ({
     environmentId: EnvironmentId.make(id),
     label: id,
-    updatesProviders: false,
+    updatesHarnesses: false,
     server: null,
     handedOffVersion: "0.1.12",
     startedAt: 0,
     result: "failed",
     failure: "Not back after 32 minutes",
-    providerFailure: null,
+    harnessFailure: null,
   });
 
   it("rebuilds the target from the server as it is now, so the capsule offers Retry", () => {

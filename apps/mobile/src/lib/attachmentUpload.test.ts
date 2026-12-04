@@ -1,4 +1,4 @@
-import { EnvironmentId, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@xcode/contracts";
+import { EnvironmentId, HARNESS_SEND_TURN_MAX_IMAGE_BYTES } from "@xcode/contracts";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "@effect/vitest";
 import { beforeEach, vi } from "vite-plus/test";
@@ -467,7 +467,7 @@ describe("prepareTurnAttachments", () => {
       const largeImage = {
         ...documentPickedImage,
         mimeType: "image/png",
-        sizeBytes: PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1,
+        sizeBytes: HARNESS_SEND_TURN_MAX_IMAGE_BYTES + 1,
       };
       const prepared = yield* prepare({ environmentId, attachments: [largeImage] });
 

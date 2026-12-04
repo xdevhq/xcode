@@ -4,12 +4,12 @@ import {
   type OrchestratorMcpDelegateTaskInput,
   type OrchestratorMcpInteractionMode,
   type OrchestratorMcpRuntimeMode,
-  type ProviderInteractionMode,
-  type ProviderOptionDescriptor,
-  type ProviderOptionSelection,
+  type HarnessInteractionMode,
+  type HarnessOptionDescriptor,
+  type HarnessOptionSelection,
   type RuntimeMode,
 } from "@xcode/contracts";
-import { ACP_SESSION_MODE_OPTION_ID } from "@xcode/provider-acp/server/sessionConfig";
+import { ACP_SESSION_MODE_OPTION_ID } from "@xcode/harness-acp/server/sessionConfig";
 import * as Effect from "effect/Effect";
 
 /** How much a runtime mode allows, narrowest first. */
@@ -27,7 +27,7 @@ export function runtimeModeRank(mode: RuntimeMode): number {
 }
 
 /** How much an interaction mode allows: plan, then default. */
-export function interactionModeRank(mode: ProviderInteractionMode): number {
+export function interactionModeRank(mode: HarnessInteractionMode): number {
   return mode === "plan" ? 0 : 1;
 }
 
@@ -76,9 +76,9 @@ export function resolveRuntimeMode(
 
 /** The same, for interaction modes. */
 export function resolveInteractionMode(
-  parentMode: ProviderInteractionMode,
+  parentMode: HarnessInteractionMode,
   requested: OrchestratorMcpInteractionMode | undefined,
-): Effect.Effect<ProviderInteractionMode, OrchestratorMcpFailure> {
+): Effect.Effect<HarnessInteractionMode, OrchestratorMcpFailure> {
   const resolved = requested === undefined || requested === "inherit" ? parentMode : requested;
   return interactionModeRank(resolved) > interactionModeRank(parentMode)
     ? Effect.fail(
@@ -92,8 +92,8 @@ export function resolveInteractionMode(
 
 /** True for the option that sets an agent's own session mode. */
 const isAgentModePick = (
-  selection: ProviderOptionSelection,
-  descriptors: ReadonlyArray<ProviderOptionDescriptor>,
+  selection: HarnessOptionSelection,
+  descriptors: ReadonlyArray<HarnessOptionDescriptor>,
 ) =>
   // The adapter applies the synthetic mode id whether or not the probe advertised it.
   selection.id === ACP_SESSION_MODE_OPTION_ID ||
@@ -106,9 +106,9 @@ const isAgentModePick = (
  */
 export function refuseAgentModePick(input: {
   readonly callerRuntimeMode: RuntimeMode;
-  readonly picked: ReadonlyArray<ProviderOptionSelection> | undefined;
-  readonly descriptors: ReadonlyArray<ProviderOptionDescriptor>;
-  readonly held: ReadonlyArray<ProviderOptionSelection> | undefined;
+  readonly picked: ReadonlyArray<HarnessOptionSelection> | undefined;
+  readonly descriptors: ReadonlyArray<HarnessOptionDescriptor>;
+  readonly held: ReadonlyArray<HarnessOptionSelection> | undefined;
 }): Effect.Effect<void, OrchestratorMcpFailure> {
   if (input.callerRuntimeMode === "full-access") return Effect.void;
   const pick = input.picked?.find(
@@ -128,25 +128,25 @@ export function refuseAgentModePick(input: {
 
 /** `options` without the agent's own mode, for work that starts where only full access may pick one. */
 export const withoutAgentModePicks = (
-  options: ReadonlyArray<ProviderOptionSelection> | undefined,
-  descriptors: ReadonlyArray<ProviderOptionDescriptor>,
-): ReadonlyArray<ProviderOptionSelection> | undefined =>
+  options: ReadonlyArray<HarnessOptionSelection> | undefined,
+  descriptors: ReadonlyArray<HarnessOptionDescriptor>,
+): ReadonlyArray<HarnessOptionSelection> | undefined =>
   options?.filter((selection) => !isAgentModePick(selection, descriptors));
 
 /** Every option a provider instance advertises, across its models. */
-export const providerOptionDescriptors = (
-  provider:
+export const harnessOptionDescriptors = (
+  harness:
     | {
         readonly models: ReadonlyArray<{
           readonly capabilities?:
-            | { readonly optionDescriptors?: ReadonlyArray<ProviderOptionDescriptor> | undefined }
+            | { readonly optionDescriptors?: ReadonlyArray<HarnessOptionDescriptor> | undefined }
             | null
             | undefined;
         }>;
       }
     | undefined,
-): ReadonlyArray<ProviderOptionDescriptor> =>
-  provider?.models.flatMap((model) => model.capabilities?.optionDescriptors ?? []) ?? [];
+): ReadonlyArray<HarnessOptionDescriptor> =>
+  harness?.models.flatMap((model) => model.capabilities?.optionDescriptors ?? []) ?? [];
 
 /** The task as its child receives it, with the role the caller asked for. */
 export function taskPrompt(input: OrchestratorMcpDelegateTaskInput): string {

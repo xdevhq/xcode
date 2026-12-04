@@ -95,7 +95,7 @@ describe("environment summary subscriptions", () => {
 describe("presentations with providers", () => {
   it("leaves out disabled connections until they are re-enabled", () => {
     const h = harness();
-    const atom = h.full.presentationsWithProvidersAtom;
+    const atom = h.full.presentationsWithHarnessesAtom;
     const withSecond = (enabled: boolean): EnvironmentCatalogState => ({
       isReady: true,
       entries: new Map([
@@ -120,7 +120,7 @@ describe("presentations with providers", () => {
 
   it("leaves out unsupported environments", () => {
     const h = harness();
-    const atom = h.full.presentationsWithProvidersAtom;
+    const atom = h.full.presentationsWithHarnessesAtom;
     const stop = h.registry.subscribe(atom, () => {});
     try {
       h.registry.set(h.catalog, {
@@ -139,7 +139,7 @@ describe("presentations with providers", () => {
 
   it("follows refused routes when nothing else about the connection changes", () => {
     const h = harness();
-    const atom = h.full.presentationsWithProvidersAtom;
+    const atom = h.full.presentationsWithHarnessesAtom;
     const stop = h.registry.subscribe(atom, () => {});
     try {
       h.registry.set(h.state, AsyncResult.success({ ...AVAILABLE_CONNECTION_STATE }));

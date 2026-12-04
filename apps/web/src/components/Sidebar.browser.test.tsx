@@ -14,7 +14,7 @@ import {
   IssueTrackerKind,
   type LocalApi,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   type ScopedThreadRef,
 } from "@xcode/contracts";
@@ -1061,8 +1061,8 @@ describe("sidebar thread card layout", () => {
           runtime: {
             status: "running" as const,
             activeRunId: null,
-            providerInstanceId: ProviderInstanceId.make("codex"),
-            providerName: "Codex",
+            harnessInstanceId: HarnessInstanceId.make("codex"),
+            harnessName: "Codex",
             lastError: null,
             updatedAt: "2026-01-01T00:00:00.000Z",
           },

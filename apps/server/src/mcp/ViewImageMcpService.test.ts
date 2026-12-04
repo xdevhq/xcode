@@ -1,11 +1,11 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
-  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-  ProviderInstanceId,
+  HARNESS_SEND_TURN_MAX_IMAGE_BYTES,
+  HarnessInstanceId,
   type ServerSettings as ServerSettingsSchema,
 } from "@xcode/contracts";
-import type { ImageDescriptionInput } from "@xcode/provider-core/server/textGeneration";
+import type { ImageDescriptionInput } from "@xcode/harness-core/server/textGeneration";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -19,7 +19,7 @@ import * as ViewImageMcpService from "./ViewImageMcpService.ts";
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
 const visionModelSelection = {
-  instanceId: ProviderInstanceId.make("codex"),
+  instanceId: HarnessInstanceId.make("codex"),
   model: "gpt-5.4-mini",
 };
 
@@ -41,7 +41,7 @@ const setup = (settings: Partial<ServerSettingsSchema> = {}) =>
     yield* fs.writeFileString(path.join(root, "notes.txt"), "plain text");
     yield* fs.writeFileString(path.join(root, "renamed.png"), "GIF? no, just text");
     yield* fs.writeFile(path.join(root, "huge.png"), PNG);
-    yield* fs.truncate(path.join(root, "huge.png"), PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1);
+    yield* fs.truncate(path.join(root, "huge.png"), HARNESS_SEND_TURN_MAX_IMAGE_BYTES + 1);
 
     const calls: Array<ImageDescriptionInput> = [];
     const context = yield* Layer.build(

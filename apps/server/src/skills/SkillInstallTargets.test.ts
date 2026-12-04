@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeFSP from "node:fs/promises";
 import { describe, expect, it } from "@effect/vitest";
-import { ProviderDriverKind } from "@xcode/contracts";
+import { HarnessDriverKind } from "@xcode/contracts";
 import { NodeServices } from "@effect/platform-node";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -15,9 +15,9 @@ import {
 
 const projectRoot = "/tmp/example";
 const environment = { HOME: "/tmp/person" };
-const targets = (provider: string, externalOpenCodeUrl?: string) =>
+const targets = (harness: string, externalOpenCodeUrl?: string) =>
   skillInstallTargets({
-    driverKind: ProviderDriverKind.make(provider),
+    driverKind: HarnessDriverKind.make(harness),
     environment,
     projectRoot,
     ...(externalOpenCodeUrl ? { externalOpenCodeUrl } : {}),
@@ -34,7 +34,7 @@ describe("skill install locations", () => {
       yield* fileSystem.makeDirectory(project);
       yield* fileSystem.makeDirectory(user);
       const candidates = skillInstallTargets({
-        driverKind: ProviderDriverKind.make("opencode"),
+        driverKind: HarnessDriverKind.make("opencode"),
         environment: { HOME: user },
         projectRoot: project,
       });
@@ -50,7 +50,7 @@ describe("skill install locations", () => {
             : { type: "text", content: await NodeFSP.readFile(probe, "utf8") };
         },
       });
-      expect(verified.map((target) => target.id)).toEqual(["provider-project", "agents-project"]);
+      expect(verified.map((target) => target.id)).toEqual(["harness-project", "agents-project"]);
       expect(remoteReads).toHaveLength(4);
       expect(remoteReads.every(({ probe, directory }) => directory === path.dirname(probe))).toBe(
         true,
@@ -80,25 +80,25 @@ describe("skill install locations", () => {
     expect(targets("antigravity").some((target) => target.id === "agents-user")).toBe(false);
   });
 
-  it("provides native project and user installs for every provider with native directories", () => {
+  it("provides native project and user installs for every harness with native directories", () => {
     expect(
       targets("claudeAgent")
-        .filter((target) => target.id.startsWith("provider-"))
+        .filter((target) => target.id.startsWith("harness-"))
         .map((target) => target.root),
     ).toEqual(["/tmp/example/.claude/skills", "/tmp/person/.claude/skills"]);
     expect(
       targets("opencode")
-        .filter((target) => target.id.startsWith("provider-"))
+        .filter((target) => target.id.startsWith("harness-"))
         .map((target) => target.root),
     ).toEqual(["/tmp/example/.opencode/skills", "/tmp/person/.config/opencode/skills"]);
     expect(
       targets("cursor")
-        .filter((target) => target.id.startsWith("provider-"))
+        .filter((target) => target.id.startsWith("harness-"))
         .map((target) => target.root),
     ).toEqual(["/tmp/example/.cursor/skills", "/tmp/person/.cursor/skills"]);
     expect(
       targets("antigravity")
-        .filter((target) => target.id.startsWith("provider-"))
+        .filter((target) => target.id.startsWith("harness-"))
         .map((target) => target.root),
     ).toEqual(["/tmp/person/.gemini/config/skills"]);
     expect(targets("antigravity").find((target) => target.id === "agents-project")?.root).toBe(
@@ -119,7 +119,7 @@ describe("skill install locations", () => {
       directory: projectRoot,
       projectRoot,
     });
-    expect(resolved.find((target) => target.id === "provider-user")?.root).toBe(
+    expect(resolved.find((target) => target.id === "harness-user")?.root).toBe(
       "/tmp/remote-user/.config/opencode/skills",
     );
     expect(resolved.find((target) => target.id === "agents-user")?.root).toBe(
@@ -147,6 +147,6 @@ describe("skill install locations", () => {
 
   it("does not advertise install locations for retired or unknown provider drivers", () => {
     expect(targets("grok")).toEqual([]);
-    expect(targets("customProvider")).toEqual([]);
+    expect(targets("customHarness")).toEqual([]);
   });
 });

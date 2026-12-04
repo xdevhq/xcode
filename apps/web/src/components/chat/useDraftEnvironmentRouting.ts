@@ -7,9 +7,9 @@ import { useScratchProject } from "../../hooks/useScratchProject";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   type EnvironmentId,
-  type ProviderDriverKind,
-  ProviderInstanceId,
-  resolveProjectProviderInstanceEnabled,
+  type HarnessDriverKind,
+  HarnessInstanceId,
+  resolveProjectHarnessInstanceEnabled,
   type ScopedProjectRef,
   type ThreadContextRecord,
 } from "@xcode/contracts";
@@ -32,7 +32,7 @@ import {
   selectProjectGroupingSettings,
 } from "@xcode/client-runtime/state/project-grouping";
 import { useComposerDraftStore, DraftId } from "../../composerDraftStore";
-import { type EnvironmentPresentation, useEnvironmentProviders } from "../../state/environments";
+import { type EnvironmentPresentation, useEnvironmentHarnesses } from "../../state/environments";
 import { currentClientMetadata } from "../../connection/platform";
 import { readProject, readProjects, subscribeProjects, useProjects } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
@@ -54,13 +54,13 @@ interface DraftEnvironmentRoutingInput {
   readonly automaticEnvironment: boolean;
   readonly logicalProjectEnvironments: ReturnType<typeof useLogicalProjectEnvironments>;
   readonly environmentById: ReadonlyMap<EnvironmentId, EnvironmentPresentation>;
-  readonly providersByEnvironment: ReturnType<typeof useEnvironmentProviders>;
+  readonly harnessesByEnvironment: ReturnType<typeof useEnvironmentHarnesses>;
   readonly loadBalancingSettings: {
     readonly loadBalancingWeights: Readonly<Record<string, number>>;
   };
   readonly referencedThreadContexts: ReadonlyArray<ThreadContextRecord>;
-  readonly activeProviderInstanceId: ProviderInstanceId | null;
-  readonly selectedProvider: ProviderDriverKind;
+  readonly activeHarnessInstanceId: HarnessInstanceId | null;
+  readonly selectedHarness: HarnessDriverKind;
   readonly composerHasAttachments: boolean;
   readonly activeProjectKey: string | null;
   readonly activeProjectIsScratch: boolean;
@@ -108,11 +108,11 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
     automaticEnvironment,
     logicalProjectEnvironments,
     environmentById,
-    providersByEnvironment,
+    harnessesByEnvironment,
     loadBalancingSettings,
     referencedThreadContexts,
-    activeProviderInstanceId,
-    selectedProvider,
+    activeHarnessInstanceId,
+    selectedHarness,
     composerHasAttachments,
     activeProjectKey,
     activeProjectIsScratch,
@@ -141,24 +141,24 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
             referencedThreadContexts.every(
               (record) => record.environmentId === candidate.environmentId,
             ) &&
-            providersByEnvironment
+            harnessesByEnvironment
               .get(candidate.environmentId)
               ?.some(
-                (provider) =>
-                  (activeProviderInstanceId === null ||
-                    provider.instanceId === activeProviderInstanceId) &&
-                  provider.driver === selectedProvider &&
+                (harness) =>
+                  (activeHarnessInstanceId === null ||
+                    harness.instanceId === activeHarnessInstanceId) &&
+                  harness.driver === selectedHarness &&
                   (environment.serverConfig?.settings
-                    ? resolveProjectProviderInstanceEnabled(
+                    ? resolveProjectHarnessInstanceEnabled(
                         environment.serverConfig.settings,
                         candidate.projectId,
-                        provider.instanceId,
+                        harness.instanceId,
                       )
-                    : provider.enabled) &&
-                  provider.installed &&
-                  provider.status !== "error" &&
-                  provider.auth.status !== "unauthenticated" &&
-                  provider.availability !== "unavailable",
+                    : harness.enabled) &&
+                  harness.installed &&
+                  harness.status !== "error" &&
+                  harness.auth.status !== "unauthenticated" &&
+                  harness.availability !== "unavailable",
               )
           );
         })
@@ -233,8 +233,8 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
         current.input.automaticEnvironment &&
         !current.input.composerHasAttachments &&
         current.input.activeProjectKey === activeProjectKey &&
-        current.input.selectedProvider === selectedProvider &&
-        current.input.activeProviderInstanceId === activeProviderInstanceId &&
+        current.input.selectedHarness === selectedHarness &&
+        current.input.activeHarnessInstanceId === activeHarnessInstanceId &&
         current.input.loadBalancingSettings.loadBalancingWeights ===
           loadBalancingSettings.loadBalancingWeights &&
         current.loadBalancingCandidates.join("\n") === loadBalancingCandidates.join("\n") &&

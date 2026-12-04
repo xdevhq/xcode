@@ -5,7 +5,7 @@ import {
   DesktopPreviewAnnotationVoiceEventSchema,
   DesktopPreviewRecordingInputSchema,
   DESKTOP_PREVIEW_RECORDING_CAPTURE_TRIGGER,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  HARNESS_SEND_TURN_MAX_FILE_BYTES,
 } from "@xcode/contracts";
 import type {
   DesktopPreviewAnnotationTheme,
@@ -3645,7 +3645,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   ) {
     const saved = savedArtifacts.get(artifactId);
     if (saved === undefined) return yield* new PreviewArtifactUnavailableError({ artifactId });
-    const maxReadBytes = Math.min(maxBytes, PROVIDER_SEND_TURN_MAX_FILE_BYTES);
+    const maxReadBytes = Math.min(maxBytes, HARNESS_SEND_TURN_MAX_FILE_BYTES);
     const errorContext = { operation: "readArtifact", artifactPath: saved.path };
     // Windows has no no-follow open, so a symlink at the path is refused here; it can still be
     // swapped in before the open, where the identity check below keeps the read to the saved file.

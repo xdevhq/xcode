@@ -1,9 +1,9 @@
 import {
   ContextHandoffId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   type OrchestrationV2ThreadProjection,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import {
@@ -13,22 +13,22 @@ import {
   type HandoffTimelineRun,
 } from "./handoff.ts";
 
-const from = ProviderInstanceId.make("codex_personal");
-const to = ProviderInstanceId.make("claudeAgent");
+const from = HarnessInstanceId.make("codex_personal");
+const to = HarnessInstanceId.make("claudeAgent");
 const item = {
   runId: RunId.make("target"),
-  fromProviderInstanceIds: [from],
-  toProviderInstanceId: to,
+  fromHarnessInstanceIds: [from],
+  toHarnessInstanceId: to,
 };
 const run = (
   id: string,
   ordinal: number,
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
   model: string,
 ): HandoffTimelineRun => ({
   id: RunId.make(id),
   ordinal,
-  providerInstanceId: instanceId,
+  harnessInstanceId: instanceId,
   modelSelection: { instanceId, model },
 });
 
@@ -90,7 +90,7 @@ const projection = {
 describe("pending context handoff", () => {
   it("removes the preview while the handoff starts", () => {
     const selection = { instanceId: to, model: "destination" };
-    const providers = [{ instanceId: from }] as unknown as ServerProvider[];
+    const harnesses = [{ instanceId: from }] as unknown as ServerHarness[];
     const starting = {
       ...projection,
       runs: [
@@ -105,10 +105,10 @@ describe("pending context handoff", () => {
       ],
     };
 
-    expect(resolvePendingHandoff(projection, selection, providers)).not.toBeNull();
-    expect(resolvePendingHandoff(starting, selection, providers)).toBeNull();
+    expect(resolvePendingHandoff(projection, selection, harnesses)).not.toBeNull();
+    expect(resolvePendingHandoff(starting, selection, harnesses)).toBeNull();
     expect(
-      resolvePendingHandoff(starting, { instanceId: from, model: "source" }, providers),
+      resolvePendingHandoff(starting, { instanceId: from, model: "source" }, harnesses),
     ).toEqual({
       from: [selection],
       to: { instanceId: from, model: "source" },
@@ -164,13 +164,13 @@ describe("pending context handoff", () => {
     ).toBe("first");
   });
   it("resumes compatible account overlays without showing a handoff", () => {
-    const providers = [from, to].map((instanceId) => ({
+    const harnesses = [from, to].map((instanceId) => ({
       instanceId,
       driver: "codex",
       continuation: { groupKey: "shared" },
-    })) as unknown as ServerProvider[];
+    })) as unknown as ServerHarness[];
     expect(
-      resolvePendingHandoff(projection, { instanceId: to, model: "target" }, providers),
+      resolvePendingHandoff(projection, { instanceId: to, model: "target" }, harnesses),
     ).toBeNull();
   });
 });
@@ -183,7 +183,7 @@ describe("model switch change", () => {
       ? {}
       : { options: Object.entries(options).map(([id, value]) => ({ id, value })) }),
   });
-  const providers = [
+  const harnesses = [
     {
       instanceId: from,
       models: ["gpt", "mini"].map((slug) => ({
@@ -204,17 +204,17 @@ describe("model switch change", () => {
         },
       })),
     },
-  ] as unknown as ServerProvider[];
+  ] as unknown as ServerHarness[];
 
   it("shows only what changed, reading an unset effort as the default", () => {
     expect(
       resolveModelSwitchChange(
         { from: selection("gpt"), to: selection("gpt", { thought_level: "high" }) },
-        providers,
+        harnesses,
       ),
     ).toEqual({ modelChanged: false, effort: { from: "Medium", to: "High" } });
     expect(
-      resolveModelSwitchChange({ from: selection("gpt"), to: selection("mini") }, providers),
+      resolveModelSwitchChange({ from: selection("gpt"), to: selection("mini") }, harnesses),
     ).toEqual({ modelChanged: true, effort: null });
   });
 
@@ -222,13 +222,13 @@ describe("model switch change", () => {
     expect(
       resolveModelSwitchChange(
         { from: selection("gpt"), to: selection("gpt", { thought_level: "medium" }) },
-        providers,
+        harnesses,
       ),
     ).toBeNull();
     expect(
       resolveModelSwitchChange(
         { from: selection("gpt"), to: selection("gpt", { serviceTier: "fast" }) },
-        providers,
+        harnesses,
       ),
     ).toBeNull();
     // A cataloged model without an effort control ignores stale effort options.
@@ -238,7 +238,7 @@ describe("model switch change", () => {
           from: selection("plain", { reasoningEffort: "low" }),
           to: selection("plain", { reasoningEffort: "high" }),
         },
-        [{ instanceId: from, models: [{ slug: "plain" }] }] as unknown as ServerProvider[],
+        [{ instanceId: from, models: [{ slug: "plain" }] }] as unknown as ServerHarness[],
       ),
     ).toBeNull();
   });

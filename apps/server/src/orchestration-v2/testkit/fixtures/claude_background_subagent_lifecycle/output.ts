@@ -1,7 +1,7 @@
 import { assert } from "@effect/vitest";
 import type {
   OrchestrationV2ThreadProjection,
-  ProviderReplayTranscript,
+  HarnessReplayTranscript,
   ThreadId,
 } from "@xcode/contracts";
 
@@ -51,7 +51,7 @@ function frameField(frame: unknown, key: string): unknown {
   return typeof frame === "object" && frame !== null ? Reflect.get(frame, key) : undefined;
 }
 
-function sendMessageToolUseIds(transcript: ProviderReplayTranscript): ReadonlyArray<string> {
+function sendMessageToolUseIds(transcript: HarnessReplayTranscript): ReadonlyArray<string> {
   return transcript.entries.flatMap((entry) => {
     const content = frameField(
       frameField(entry.type === "emit_inbound" ? entry.frame : undefined, "message"),
@@ -68,7 +68,7 @@ function sendMessageToolUseIds(transcript: ProviderReplayTranscript): ReadonlyAr
 }
 
 // SendMessage resumes reusing task ids, with task_started under its own tool_use_id.
-function assertRecordedResumeShape(transcript: ProviderReplayTranscript) {
+function assertRecordedResumeShape(transcript: HarnessReplayTranscript) {
   const agentAStarts = transcript.entries.flatMap((entry) =>
     entry.type === "emit_inbound" &&
     frameField(entry.frame, "subtype") === "task_started" &&
@@ -82,7 +82,7 @@ function assertRecordedResumeShape(transcript: ProviderReplayTranscript) {
 
 export function assertClaudeBackgroundSubagentLifecycleOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertRecordedResumeShape(transcript);
   assertBaseProjection({
@@ -106,11 +106,11 @@ export function assertClaudeBackgroundSubagentLifecycleOutput(
   });
   assert.deepEqual(creators, [
     "user:web",
-    "agent:provider",
+    "agent:harness",
     "user:web",
-    "agent:provider",
+    "agent:harness",
     "user:web",
-    "agent:provider",
+    "agent:harness",
     "user:web",
   ]);
   const runTexts = projection.runs.map((run) => assistantTexts(projection, run.id));
@@ -224,7 +224,7 @@ export function assertClaudeBackgroundSubagentLifecycleOutput(
   assert.isFalse(
     result.domainEvents.some(
       (event) =>
-        event.type === "provider-thread.updated" &&
+        event.type === "harness-thread.updated" &&
         (event.payload.pendingBackgroundTasks?.length ?? 0) > 0,
     ),
   );

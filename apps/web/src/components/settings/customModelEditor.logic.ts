@@ -1,7 +1,7 @@
 import {
   type ModelCapabilities,
-  ProviderDriverKind,
-  type ProviderOptionDescriptor,
+  HarnessDriverKind,
+  type HarnessOptionDescriptor,
 } from "@xcode/contracts";
 import { type CustomModelDefinition, createModelCapabilities } from "@xcode/shared/model";
 import { msg } from "gt-react";
@@ -47,9 +47,9 @@ const EFFORT_CHOICES = [
 ] as const;
 
 export const DESCRIPTOR_PRESETS_BY_KIND: Partial<
-  Record<ProviderDriverKind, ReadonlyArray<DescriptorPreset>>
+  Record<HarnessDriverKind, ReadonlyArray<DescriptorPreset>>
 > = {
-  [ProviderDriverKind.make("codex")]: [
+  [HarnessDriverKind.make("codex")]: [
     {
       id: "reasoningEffort",
       label: msg("Reasoning", { $context: "model option name" }),
@@ -66,7 +66,7 @@ export const DESCRIPTOR_PRESETS_BY_KIND: Partial<
       ],
     },
   ],
-  [ProviderDriverKind.make("claudeAgent")]: [
+  [HarnessDriverKind.make("claudeAgent")]: [
     {
       id: "effort",
       label: msg("Reasoning", { $context: "model option name" }),
@@ -82,7 +82,7 @@ export const DESCRIPTOR_PRESETS_BY_KIND: Partial<
     { id: "fastMode", label: msg("Fast Mode", { $context: "model option name" }), type: "boolean" },
     { id: "thinking", label: msg("Thinking", { $context: "model option name" }), type: "boolean" },
   ],
-  [ProviderDriverKind.make("cursor")]: [
+  [HarnessDriverKind.make("cursor")]: [
     {
       id: "reasoning",
       label: msg("Reasoning", { $context: "model option name" }),
@@ -92,7 +92,7 @@ export const DESCRIPTOR_PRESETS_BY_KIND: Partial<
     { id: "fastMode", label: msg("Fast Mode", { $context: "model option name" }), type: "boolean" },
     { id: "thinking", label: msg("Thinking", { $context: "model option name" }), type: "boolean" },
   ],
-  [ProviderDriverKind.make("pi")]: [
+  [HarnessDriverKind.make("pi")]: [
     {
       id: "thinking",
       label: msg("Thinking", { $context: "model option name" }),
@@ -108,7 +108,7 @@ export const DESCRIPTOR_PRESETS_BY_KIND: Partial<
       ],
     },
   ],
-  [ProviderDriverKind.make("opencode")]: [
+  [HarnessDriverKind.make("opencode")]: [
     {
       id: "variant",
       label: msg("Reasoning", { $context: "model option name" }),
@@ -161,7 +161,7 @@ export function emptyEditorChoice(): EditorChoice {
 
 /** Custom entries lack runtime profiles for prompt-injected choices, so do not store them as ordinary
  * options. */
-function descriptorToEditor(descriptor: ProviderOptionDescriptor): EditorDescriptor {
+function descriptorToEditor(descriptor: HarnessOptionDescriptor): EditorDescriptor {
   const promptInjected = new Set(
     descriptor.type === "select" ? (descriptor.promptInjectedValues ?? []) : [],
   );
@@ -202,7 +202,7 @@ export function draftFromDefinition(entry: CustomModelDefinition): CustomModelDr
 /** Claude context choices require runtime suffix mappings that custom entries do not carry. */
 export function descriptorsFromCapabilities(
   capabilities: ModelCapabilities | null | undefined,
-  driverKind: ProviderDriverKind | null,
+  driverKind: HarnessDriverKind | null,
 ): EditorDescriptor[] {
   return (capabilities?.optionDescriptors ?? [])
     .filter((descriptor) => driverKind !== "claudeAgent" || descriptor.id !== "contextWindow")
@@ -243,7 +243,7 @@ export function validateDraft(
 }
 
 export function definitionFromDraft(draft: CustomModelDraft): CustomModelDefinition {
-  const descriptors: ProviderOptionDescriptor[] = draft.descriptors.map((descriptor) => {
+  const descriptors: HarnessOptionDescriptor[] = draft.descriptors.map((descriptor) => {
     const id = descriptor.id.trim();
     const label = descriptor.label.trim();
     if (descriptor.type === "boolean") {

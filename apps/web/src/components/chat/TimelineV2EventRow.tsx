@@ -145,7 +145,7 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
               <EnvironmentSubagentAvatar
                 key={item.id}
                 environmentId={ctx.activeThreadEnvironmentId}
-                providerInstanceId={item.providerInstanceId}
+                harnessInstanceId={item.harnessInstanceId}
                 driver={item.driver}
                 remote={item.remoteChild}
                 status={agents.length === 1 ? status : undefined}

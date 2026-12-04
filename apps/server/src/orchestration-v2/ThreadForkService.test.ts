@@ -9,8 +9,8 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2ThreadProjection,
   ProjectId,
-  ProviderInstanceId,
-  ProviderThreadId,
+  HarnessInstanceId,
+  HarnessThreadId,
   RunId,
   ThreadId,
   type ThreadPullRequestLink,
@@ -23,9 +23,9 @@ import * as ThreadForkService from "./ThreadForkService.ts";
 const sourceThreadId = ThreadId.make("thread:fork-snoozed-source");
 const targetThreadId = ThreadId.make("thread:fork-awake-target");
 const sourceRunId = RunId.make("run:fork-snoozed-source");
-const providerInstanceId = ProviderInstanceId.make("codex");
+const harnessInstanceId = HarnessInstanceId.make("codex");
 const modelSelection = {
-  instanceId: providerInstanceId,
+  instanceId: harnessInstanceId,
   model: "gpt-5.4",
 } satisfies ModelSelection;
 const sourceCreatedAt = DateTime.makeUnsafe("2026-07-24T09:00:00.000Z");
@@ -40,13 +40,13 @@ function makeSourceThread(): OrchestrationV2AppThread {
     id: sourceThreadId,
     projectId: ProjectId.make("project:fork-snooze"),
     title: "Snoozed source",
-    providerInstanceId,
+    harnessInstanceId,
     modelSelection,
     runtimeMode: "full-access",
     interactionMode: "plan",
     branch: "feature/source",
     worktreePath: "/tmp/source-worktree",
-    activeProviderThreadId: ProviderThreadId.make("provider-thread:fork-snoozed-source"),
+    activeHarnessThreadId: HarnessThreadId.make("harness-thread:fork-snoozed-source"),
     lineage: {
       parentThreadId: null,
       relationshipToParent: null,
@@ -70,9 +70,9 @@ function makeSourceRun(status: OrchestrationV2Run["status"]): OrchestrationV2Run
     id: sourceRunId,
     threadId: sourceThreadId,
     ordinal: 1,
-    providerInstanceId,
+    harnessInstanceId,
     modelSelection,
-    providerThreadId: ProviderThreadId.make("provider-thread:fork-snoozed-source"),
+    harnessThreadId: HarnessThreadId.make("harness-thread:fork-snoozed-source"),
     userMessageId: MessageId.make("message:fork-snoozed-source"),
     rootNodeId: null,
     activeAttemptId: null,
@@ -93,9 +93,9 @@ function makeSourceProjection(sourceRun: OrchestrationV2Run): OrchestrationV2Thr
     attempts: [],
     nodes: [],
     subagents: [],
-    providerSessions: [],
-    providerThreads: [],
-    providerTurns: [],
+    harnessSessions: [],
+    harnessThreads: [],
+    harnessTurns: [],
     runtimeRequests: [],
     messages: [],
     plans: [],
@@ -119,7 +119,7 @@ const planFork = (
     return yield* service.plan({
       sourceProjection,
       sourceRun,
-      sourceProviderThread: undefined,
+      sourceHarnessThread: undefined,
       canonicalSourcePoint: {
         threadId: sourceThreadId,
         runId: sourceRunId,
@@ -171,13 +171,13 @@ it.effect("resets a fork's pin, snooze, settle and delegation state but keeps it
     assert.deepEqual(result.targetThread.linkOrigin, linkOrigin);
     assert.deepEqual(result.targetThread.tags, ["private"]);
     assert.equal(result.targetThread.projectId, sourceThread.projectId);
-    assert.equal(result.targetThread.providerInstanceId, sourceThread.providerInstanceId);
+    assert.equal(result.targetThread.harnessInstanceId, sourceThread.harnessInstanceId);
     assert.deepEqual(result.targetThread.modelSelection, sourceThread.modelSelection);
     assert.equal(result.targetThread.runtimeMode, sourceThread.runtimeMode);
     assert.equal(result.targetThread.interactionMode, sourceThread.interactionMode);
     assert.equal(result.targetThread.branch, sourceThread.branch);
     assert.equal(result.targetThread.worktreePath, sourceThread.worktreePath);
-    assert.isNull(result.targetThread.activeProviderThreadId);
+    assert.isNull(result.targetThread.activeHarnessThreadId);
     assert.deepEqual(result.targetThread.lineage, {
       parentThreadId: sourceThreadId,
       relationshipToParent: "fork",
@@ -303,7 +303,7 @@ it.effect(
         archiveSource: { archiveId: "immutable-source" },
         sourceProjection: makeSourceProjection(sourceRun),
         sourceRun,
-        sourceProviderThread: undefined,
+        sourceHarnessThread: undefined,
         canonicalSourcePoint: { threadId: sourceThreadId, runId: sourceRunId },
         transferId: ContextTransferId.make("archive-transfer"),
         targetThreadId,

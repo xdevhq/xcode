@@ -1,7 +1,7 @@
 import {
-  DEFAULT_PROVIDER_INTERACTION_MODE,
+  DEFAULT_HARNESS_INTERACTION_MODE,
   type ModelSelection,
-  type ProviderInteractionMode,
+  type HarnessInteractionMode,
   type RuntimeMode,
 } from "@xcode/contracts";
 import { modelSelectionsEqual } from "@xcode/shared/model";
@@ -11,7 +11,7 @@ import type { AgentThreadOwnerKind } from "../features/assistants/useAgentThread
 interface TurnSettings {
   readonly modelSelection: ModelSelection;
   readonly runtimeMode: RuntimeMode;
-  readonly interactionMode: ProviderInteractionMode;
+  readonly interactionMode: HarnessInteractionMode;
 }
 
 /** Only a chat positively known to be ordinary or an agent's child accepts local setting overrides. */
@@ -33,7 +33,7 @@ export function resolveComposerTurnSettings(input: {
   const settings = {
     modelSelection: draft.modelSelection ?? thread.modelSelection,
     runtimeMode: draft.runtimeMode ?? thread.runtimeMode,
-    interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+    interactionMode: DEFAULT_HARNESS_INTERACTION_MODE,
   };
   if (composerOwnerAcceptsDraftSettings(input.ownerKind)) return settings;
   return modelSelectionsEqual(settings.modelSelection, thread.modelSelection) &&

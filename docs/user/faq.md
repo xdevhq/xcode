@@ -4,7 +4,7 @@
 
 No. A harness turns an LLM into an agent (tools, execution loop, and results)—like Claude Code's Agent SDK or Codex App Server. X Code drives those harnesses through one fast interface; it does not work without at least one installed agent.
 
-Bring your own: Claude Code, Codex, Grok Build, OpenCode, Google Antigravity, Kiro, Pi, Muse Code, fx, or any [ACP agent](./providers-acp.md). See [Provider setup](./install.md#providers).
+Bring your own: Claude Code, Codex, Grok Build, OpenCode, Google Antigravity, Kiro, Pi, Muse Code, fx, or any [ACP agent](./harnesses-acp.md). See [Harness setup](./install.md#harnesses).
 
 ## Why use X Code instead of Claude Code or the Codex app?
 
@@ -37,13 +37,13 @@ Build the iOS or Android app from source (there is no store listing) and connect
 
 No. X Code stays within the TOS of Claude Code, Codex, Google Antigravity, Grok Build, and official ACP bindings.
 
-## Can I add a bunch of accounts for one provider?
+## Can I add a bunch of accounts for one harness?
 
-X Code intentionally does not include an automatic multi-account switcher to avoid risking provider TOS bans. Adding a separate work/personal account is supported ([Codex](./providers-codex.md#use-multiple-accounts), [Claude](./providers-claude.md#multiple-accounts-and-presets)). For larger pools managed externally (e.g. via [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)), X Code can display pooled limits under Usage ([Connect a hub](./usage.md#connect-a-cliproxyapi-hub)).
+X Code intentionally does not include an automatic multi-account switcher to avoid risking harness TOS bans. Adding a separate work/personal account is supported ([Codex](./harnesses-codex.md#use-multiple-accounts), [Claude](./harnesses-claude.md#multiple-accounts-and-presets)). For larger pools managed externally (e.g. via [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)), X Code can display pooled limits under Usage ([Connect a hub](./usage.md#connect-a-cliproxyapi-hub)).
 
 ## Can I use an API key or OpenRouter instead of a subscription?
 
-Yes. Add another provider instance in **Settings → Providers** with its own environment variables and endpoint (your subscription setup stays untouched). See [OpenRouter for Claude](./providers-claude.md#openrouter-and-local-routers) and [Providers](./install.md#providers).
+Yes. Add another harness instance in **Settings → Harnesses** with its own environment variables and endpoint (your subscription setup stays untouched). See [OpenRouter for Claude](./harnesses-claude.md#openrouter-and-local-routers) and [Harnesses](./install.md#harnesses).
 
 ## My model can't see images. Can it still read a screenshot?
 
@@ -59,7 +59,7 @@ No. X Code focuses on frontier coding agents.
 
 ## Does my code go to X Code servers?
 
-No. Code and prompts go directly from your machine to your chosen provider. Remote connections go directly to your machine or through a relay you run yourself.
+No. Code and prompts go directly from your machine to your chosen model provider. Remote connections go directly to your machine or through a relay you run yourself.
 
 X Code sends no product usage events unless whoever runs the server configures an ingest for them. See [Product usage data](./telemetry.md).
 
@@ -75,6 +75,6 @@ Yes—on-device speech on iOS, Android, and macOS 26+ desktop, or via a paired e
 
 Yes, all three (desktop app and CLI). Note: there is no standalone `xcode-cli` binary for Intel Macs (use the desktop app there), and Windows users can also run agents inside WSL. See [Install](./install.md).
 
-## Why is my provider not showing up?
+## Why is my harness not showing up?
 
-Usually the provider CLI is not installed, not signed in, or not on the `PATH` of the **server machine** (especially with version managers). Authenticate on the server machine first (e.g. `codex login` or `claude auth login`) and set **Binary path** in **Settings → Providers** if needed.
+Usually the harness CLI is not installed, not signed in, or not on the `PATH` of the **server machine** (especially with version managers). Authenticate on the server machine first (e.g. `codex login` or `claude auth login`) and set **Binary path** in **Settings → Harnesses** if needed.

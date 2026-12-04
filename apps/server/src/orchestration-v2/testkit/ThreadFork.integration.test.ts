@@ -5,8 +5,8 @@ import {
   MessageId,
   type OrchestrationV2Command,
   type OrchestrationV2ThreadProjection,
-  ProviderInstanceId,
-  type ProviderReplayTranscript,
+  HarnessInstanceId,
+  type HarnessReplayTranscript,
   ThreadId,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
@@ -18,7 +18,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { ClaudeOrchestratorReplayHarness } from "../Adapters/ClaudeAdapterV2.testkit.ts";
 import { CodexOrchestratorReplayHarness } from "../Adapters/CodexAdapterV2.testkit.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import { provideDeterministicTestRuntime } from "./DeterministicRuntime.ts";
 import {
   THREAD_FORK_NATIVE_PRIOR_TURN_ALPHA_PROMPT,
@@ -27,18 +27,18 @@ import {
   THREAD_FORK_NATIVE_SOURCE_PROMPT,
   THREAD_FORK_NATIVE_TARGET_PROMPT,
 } from "./fixtures/shared.ts";
-import { runOrchestratorV2ProviderReplayScenario } from "./ProviderReplayHarness.ts";
+import { runOrchestratorV2HarnessReplayScenario } from "./HarnessReplayHarness.ts";
 import {
-  decodeProviderReplayNdjson,
+  decodeHarnessReplayNdjson,
   materializeReplayTranscriptWorkspace,
-} from "@xcode/provider-testing/replayTranscript";
+} from "@xcode/harness-testing/replayTranscript";
 
 const CODEX_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("codex"),
+  instanceId: HarnessInstanceId.make("codex"),
   model: "gpt-5.4",
 } as const;
 const CLAUDE_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("claudeAgent"),
+  instanceId: HarnessInstanceId.make("claudeAgent"),
   model: "claude-sonnet-4-6",
 } as const;
 const PRIOR_TURN_TRANSCRIPT_PATH = `${import.meta.dirname}/fixtures/thread_fork_native_prior_turn/codex_transcript.ndjson`;
@@ -103,11 +103,11 @@ function readTranscript(transcriptPath: string) {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const text = yield* fs.readFileString(transcriptPath);
-    return yield* decodeProviderReplayNdjson(text);
+    return yield* decodeHarnessReplayNdjson(text);
   });
 }
 
-function metadataString(transcript: ProviderReplayTranscript, key: string): string {
+function metadataString(transcript: HarnessReplayTranscript, key: string): string {
   const value = transcript.metadata?.[key];
   if (typeof value !== "string") {
     throw new Error(`Transcript ${transcript.scenario} is missing metadata string ${key}.`);
@@ -116,7 +116,7 @@ function metadataString(transcript: ProviderReplayTranscript, key: string): stri
 }
 
 function metadataStringArray(
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
   key: string,
 ): ReadonlyArray<string> {
   const value = transcript.metadata?.[key];
@@ -228,7 +228,7 @@ describe("orchestration V2 thread fork", () => {
           };
         }).pipe(Effect.provide(IdAllocator.layer), provideDeterministicTestRuntime);
 
-        const result = yield* runOrchestratorV2ProviderReplayScenario(
+        const result = yield* runOrchestratorV2HarnessReplayScenario(
           {
             name: "thread_fork_native/claude",
             transcript,
@@ -253,12 +253,12 @@ describe("orchestration V2 thread fork", () => {
         assert.isDefined(sourceProjection);
         assert.isDefined(targetProjection);
         assert.equal(
-          targetProjection.providerThreads[0]?.nativeThreadRef?.nativeId,
+          targetProjection.harnessThreads[0]?.nativeThreadRef?.nativeId,
           forkedNativeSessionId,
         );
         assert.equal(
-          targetProjection.providerThreads[0]?.forkedFrom?.providerThreadId,
-          sourceProjection.providerThreads[0]?.id,
+          targetProjection.harnessThreads[0]?.forkedFrom?.harnessThreadId,
+          sourceProjection.harnessThreads[0]?.id,
         );
         assert.include(
           targetProjection.turnItems
@@ -274,7 +274,7 @@ describe("orchestration V2 thread fork", () => {
         assert.lengthOf(transfers, 1);
         assert.equal(transfers[0]?.status, "consumed");
         assert.equal(transfers[0]?.resolution?.strategy, "native_fork");
-        const sourceUsage = sourceProjection.providerTurns[0]?.tokenUsage;
+        const sourceUsage = sourceProjection.harnessTurns[0]?.tokenUsage;
         assert.isDefined(sourceUsage);
         assert.deepEqual(transfers[0]?.sourceTokenUsage, sourceUsage);
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -387,7 +387,7 @@ describe("orchestration V2 thread fork", () => {
         };
       }).pipe(Effect.provide(IdAllocator.layer), provideDeterministicTestRuntime);
 
-      const result = yield* runOrchestratorV2ProviderReplayScenario(
+      const result = yield* runOrchestratorV2HarnessReplayScenario(
         {
           name: "thread_fork_native_prior_turn/codex",
           transcript,
@@ -597,7 +597,7 @@ describe("orchestration V2 thread fork", () => {
         };
       }).pipe(Effect.provide(IdAllocator.layer), provideDeterministicTestRuntime);
 
-      const result = yield* runOrchestratorV2ProviderReplayScenario(
+      const result = yield* runOrchestratorV2HarnessReplayScenario(
         {
           name: "thread_fork_native_prior_turn_source_rollback/claude",
           transcript,
@@ -636,15 +636,15 @@ describe("orchestration V2 thread fork", () => {
         "completed,rolled_back",
       );
       assert.equal(
-        sourceProjection.providerThreads[0]?.nativeConversationHeadRef?.nativeId,
+        sourceProjection.harnessThreads[0]?.nativeConversationHeadRef?.nativeId,
         sourceAssistantMessageUuids[0],
         "source rollback should persist the Claude resume cursor for the first assistant message",
       );
       assert.equal(
-        targetProjection.providerThreads[0]?.nativeThreadRef?.nativeId,
+        targetProjection.harnessThreads[0]?.nativeThreadRef?.nativeId,
         forkedNativeSessionId,
       );
-      assert.equal(targetProjection.providerThreads[0]?.nativeConversationHeadRef, null);
+      assert.equal(targetProjection.harnessThreads[0]?.nativeConversationHeadRef, null);
 
       const sourceVisibleText = userAndAssistantText(sourceProjection);
       assert.include(sourceVisibleText, "fork boundary alpha");
@@ -814,7 +814,7 @@ describe("orchestration V2 thread fork", () => {
         };
       }).pipe(Effect.provide(IdAllocator.layer), provideDeterministicTestRuntime);
 
-      const result = yield* runOrchestratorV2ProviderReplayScenario(
+      const result = yield* runOrchestratorV2HarnessReplayScenario(
         {
           name: "thread_fork_native_fork_local_rollback/claude",
           transcript,
@@ -848,7 +848,7 @@ describe("orchestration V2 thread fork", () => {
       const targetProjection = result.projections.get(materialized.targetThreadId);
       assert.isDefined(targetProjection);
       assert.equal(
-        targetProjection.providerThreads[0]?.nativeThreadRef?.nativeId,
+        targetProjection.harnessThreads[0]?.nativeThreadRef?.nativeId,
         forkedNativeSessionId,
       );
       assert.isString(resumeSessionAt);

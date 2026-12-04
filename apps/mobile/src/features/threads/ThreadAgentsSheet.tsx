@@ -262,7 +262,7 @@ function AgentRow(props: {
       <View
         accessible
         className="min-w-0 flex-1"
-        accessibilityHint={gt("Provider-managed agent. Its work appears in the transcript.")}
+        accessibilityHint={gt("Harness-managed agent. Its work appears in the transcript.")}
       >
         {row}
       </View>

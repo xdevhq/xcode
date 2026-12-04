@@ -5,7 +5,7 @@ import * as Option from "effect/Option";
 import type { VcsListRefsInput, VcsRef } from "@xcode/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import type { EnvironmentPresentation } from "../../state/environments";
-import type { ProjectReadFileResult, ServerProvider } from "@xcode/contracts";
+import type { ProjectReadFileResult, ServerHarness } from "@xcode/contracts";
 import {
   scopedThreadKey,
   scopeProjectRef,
@@ -13,7 +13,7 @@ import {
 } from "@xcode/client-runtime/environment";
 import { createModelSelection } from "@xcode/shared/model";
 import { DEFAULT_UNIFIED_SETTINGS } from "@xcode/contracts/settings";
-import { EnvironmentId, ProjectId, ProviderDriverKind, ProviderInstanceId } from "@xcode/contracts";
+import { EnvironmentId, ProjectId, HarnessDriverKind, HarnessInstanceId } from "@xcode/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";
@@ -156,9 +156,9 @@ function setup() {
     loadBalancedEnvironmentId: a,
   });
   store.setPrompt(draftId, "Keep this prompt");
-  const provider: ServerProvider = {
-    instanceId: ProviderInstanceId.make("codex"),
-    driver: ProviderDriverKind.make("codex"),
+  const harness: ServerHarness = {
+    instanceId: HarnessInstanceId.make("codex"),
+    driver: HarnessDriverKind.make("codex"),
     enabled: true,
     installed: true,
     status: "ready",
@@ -206,11 +206,11 @@ function setup() {
         },
       ]),
     ),
-    providersByEnvironment: new Map([a, b].map((id) => [id, [provider]])),
+    harnessesByEnvironment: new Map([a, b].map((id) => [id, [harness]])),
     loadBalancingSettings: { loadBalancingWeights: {} },
     referencedThreadContexts: [],
-    activeProviderInstanceId: provider.instanceId,
-    selectedProvider: provider.driver,
+    activeHarnessInstanceId: harness.instanceId,
+    selectedHarness: harness.driver,
     composerHasAttachments: false,
     activeProjectKey: "project",
     activeProjectIsScratch: false,
@@ -274,7 +274,7 @@ it("refreshes a stored automatic choice before sending an unsent draft", async (
   const { a, b, draftId, input, store } = fanoutSetup();
   resources.refs = [{ name: "main", current: true, isDefault: true, worktreePath: null }];
   const selections = ["model-a", "model-b"].map((model) =>
-    createModelSelection(ProviderInstanceId.make("codex"), model),
+    createModelSelection(HarnessInstanceId.make("codex"), model),
   );
   const threadId = input.draftThread!.threadId;
   const destinationSelections = draftFanoutSelectionsAtom(
@@ -377,7 +377,7 @@ function fanoutSetup() {
   const selectionsOn = (environmentId: EnvironmentId) =>
     draftFanoutSelectionsAtom(scopedThreadKey(scopeThreadRef(environmentId, threadId)));
   const models = (...names: string[]) =>
-    names.map((model) => createModelSelection(ProviderInstanceId.make("codex"), model));
+    names.map((model) => createModelSelection(HarnessInstanceId.make("codex"), model));
   appAtomRegistry.set(selectionsOn(b), null);
   appAtomRegistry.set(selectionsOn(a), models("gpt-6.1-sol", "gpt-6.1-luna"));
   store.setDraftThreadContext(draftId, {
@@ -585,7 +585,7 @@ it.each([
   },
 ])("$name when the draft switches machine by hand", async ({ explicit, remoteDefault, model }) => {
   const { b, draftId, input, store } = fanoutSetup();
-  const codex = ProviderInstanceId.make("codex");
+  const codex = HarnessInstanceId.make("codex");
   resources.projects = resources.projects.map((project) =>
     project.environmentId === b && remoteDefault
       ? { ...project, defaultModelSelection: createModelSelection(codex, "luna") }
@@ -601,15 +601,15 @@ it.each([
   await screen.getByRole("button", { name: `Switch to ${b}` }).click();
   await expect.element(screen.getByText(b)).toBeInTheDocument();
   const draft = store.getComposerDraft(draftId);
-  expect(draft?.activeProvider).toBe(codex);
-  expect(draft?.modelSelectionByProvider[codex]?.model).toBe(model);
+  expect(draft?.activeHarness).toBe(codex);
+  expect(draft?.modelSelectionByHarness[codex]?.model).toBe(model);
   expect(draft?.modelSelectionExplicit === true).toBe(explicit);
 });
 
 it("keeps the shown model when the draft is moved by hand to the machine it is already on", async () => {
   const { a, draftId, input, store } = fanoutSetup();
-  const claude = ProviderInstanceId.make("claudeAgent");
-  const codex = ProviderInstanceId.make("codex");
+  const claude = HarnessInstanceId.make("claudeAgent");
+  const codex = HarnessInstanceId.make("codex");
   store.setDraftThreadContext(draftId, {
     environmentSelection: "auto",
     loadBalancedEnvironmentId: a,
@@ -626,8 +626,8 @@ it("keeps the shown model when the draft is moved by hand to the machine it is a
   await expect.element(screen.getByRole("button", { name: "Send" })).toBeEnabled();
   expect(store.getDraftSession(draftId)?.environmentSelection).toBe("manual");
   const draft = store.getComposerDraft(draftId);
-  expect(draft?.activeProvider).toBe(claude);
-  expect(draft?.modelSelectionByProvider[claude]?.model).toBe("claude-haiku-5-5");
+  expect(draft?.activeHarness).toBe(claude);
+  expect(draft?.modelSelectionByHarness[claude]?.model).toBe("claude-haiku-5-5");
 });
 
 it("takes the destination's default workspace when the draft switches machine by hand", async () => {

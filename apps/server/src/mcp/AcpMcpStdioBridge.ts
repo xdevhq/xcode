@@ -13,7 +13,7 @@ import {
   MCP_TOOL_EXPOSURE_HEADER,
   type McpToolExposureMode,
   parseMcpToolExposureMode,
-} from "@xcode/provider-core/server/mcpSession";
+} from "@xcode/harness-core/server/mcpSession";
 
 /** ACP mandates stdio MCP support; HTTP/SSE support varies. */
 

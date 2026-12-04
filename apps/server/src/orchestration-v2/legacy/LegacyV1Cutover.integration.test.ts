@@ -4,14 +4,14 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   CommandId,
   MessageId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
+  HarnessTurnId,
   ThreadId,
   TurnItemId,
-  type OrchestrationV2ProviderSession,
-  type OrchestrationV2ProviderThread,
+  type OrchestrationV2HarnessSession,
+  type OrchestrationV2HarnessThread,
   type OrchestrationV2ThreadProjection,
 } from "@xcode/contracts";
 import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
@@ -38,7 +38,7 @@ import Migration0046 from "../../persistence/Migrations/046_RepairAutomaticSettl
 import Migration0047 from "../../persistence/Migrations/047_ProjectionProjectIcon.ts";
 import Migration0048 from "../../persistence/Migrations/048_ProjectionThreadBranchPullRequest.ts";
 import Migration0049 from "../../persistence/Migrations/049_ProjectionThreadsActiveOrderKey.ts";
-import { CodexProviderCapabilitiesV2 } from "../Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "../Adapters/CodexAdapterV2.ts";
 import * as EffectWorker from "../EffectWorker.ts";
 import * as EventSink from "../EventSink.ts";
 import * as EventStore from "../EventStore.ts";
@@ -46,10 +46,10 @@ import * as LegacyV1ThreadImporter from "./LegacyV1ThreadImporter.ts";
 import * as Orchestrator from "../Orchestrator.ts";
 import * as ProjectionReplay from "../testkit/ProjectionReplay.ts";
 import * as ProjectionStore from "../ProjectionStore.ts";
-import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
-import * as ProviderReplayHarness from "../testkit/ProviderReplayHarness.ts";
-import { checkpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import * as HarnessAdapterRegistry from "../HarnessAdapterRegistry.ts";
+import * as HarnessReplayHarness from "../testkit/HarnessReplayHarness.ts";
+import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 
 const PROJECT_ID = "project:cutover";
 const ACTIVE_THREAD = "thread:cutover:active";
@@ -74,8 +74,8 @@ const LATEST_MARKER = "LATEST_IMPORT_MARKER";
 const CONTINUATION_PROMPT = "Continue the migrated thread.";
 const CONTINUATION_RESPONSE = "codex continuation response";
 
-const driver = ProviderDriverKind.make("codex");
-const instanceId = ProviderInstanceId.make("codex");
+const driver = HarnessDriverKind.make("codex");
+const instanceId = HarnessInstanceId.make("codex");
 const modelSelectionJson = '{"instanceId":"codex","model":"gpt-5.4"}';
 const codexModelSelection = {
   instanceId,
@@ -438,31 +438,31 @@ const seedV1Database = (fixturePath: string, workspace: string) =>
 
 interface CapturedTurn {
   readonly threadId: ThreadId;
-  readonly providerThreadId: ProviderThreadId;
+  readonly harnessThreadId: HarnessThreadId;
   readonly text: string;
 }
 
 const unimplemented = (detail: string) =>
-  Effect.fail(new ProviderAdapter.ProviderAdapterProtocolError({ driver, detail }));
+  Effect.fail(new HarnessAdapter.HarnessAdapterProtocolError({ driver, detail }));
 
 const makeCodexAdapter = (capturedTurns: Ref.Ref<ReadonlyArray<CapturedTurn>>) =>
   ({
     instanceId,
     driver,
-    getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+    getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: (sessionInput) =>
       Effect.gen(function* () {
-        const events = yield* PubSub.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const events = yield* PubSub.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
         const now = yield* DateTime.now;
-        const providerSession: OrchestrationV2ProviderSession = {
-          id: sessionInput.providerSessionId,
+        const harnessSession: OrchestrationV2HarnessSession = {
+          id: sessionInput.harnessSessionId,
           driver,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           status: "ready",
           cwd: sessionInput.runtimePolicy.cwd ?? process.cwd(),
           model: codexModelSelection.model,
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexHarnessCapabilitiesV2,
           createdAt: now,
           updatedAt: now,
           lastError: null,
@@ -470,18 +470,18 @@ const makeCodexAdapter = (capturedTurns: Ref.Ref<ReadonlyArray<CapturedTurn>>) =
         return {
           instanceId,
           driver,
-          providerSessionId: sessionInput.providerSessionId,
-          providerSession,
+          harnessSessionId: sessionInput.harnessSessionId,
+          harnessSession,
           events: Stream.fromPubSub(events),
           ensureThread: (threadInput) =>
             Effect.gen(function* () {
               const createdAt = yield* DateTime.now;
               const nativeThreadId = `${driver}:${threadInput.threadId}`;
               return {
-                id: ProviderThreadId.make(`provider-thread:${nativeThreadId}`),
+                id: HarnessThreadId.make(`harness-thread:${nativeThreadId}`),
                 driver,
-                providerInstanceId: instanceId,
-                providerSessionId: sessionInput.providerSessionId,
+                harnessInstanceId: instanceId,
+                harnessSessionId: sessionInput.harnessSessionId,
                 appThreadId: threadInput.threadId,
                 ownerNodeId: null,
                 nativeThreadRef: {
@@ -497,30 +497,30 @@ const makeCodexAdapter = (capturedTurns: Ref.Ref<ReadonlyArray<CapturedTurn>>) =
                 forkedFrom: null,
                 createdAt,
                 updatedAt: createdAt,
-              } satisfies OrchestrationV2ProviderThread;
+              } satisfies OrchestrationV2HarnessThread;
             }),
-          resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
+          resumeThread: ({ harnessThread }) => Effect.succeed(harnessThread),
           startTurn: (turnInput) =>
             Effect.gen(function* () {
               yield* Ref.update(capturedTurns, (turns) => [
                 ...turns,
                 {
                   threadId: turnInput.threadId,
-                  providerThreadId: turnInput.providerThread.id,
+                  harnessThreadId: turnInput.harnessThread.id,
                   text: turnInput.message.text,
                 },
               ]);
               const eventTime = yield* DateTime.now;
-              const providerTurnId = ProviderTurnId.make(
-                `provider-turn:${turnInput.threadId}:${turnInput.runOrdinal}`,
+              const harnessTurnId = HarnessTurnId.make(
+                `harness-turn:${turnInput.threadId}:${turnInput.runOrdinal}`,
               );
               yield* PubSub.publishAll(events, [
                 {
-                  type: "provider_turn.updated",
+                  type: "harness_turn.updated",
                   driver,
-                  providerTurn: {
-                    id: providerTurnId,
-                    providerThreadId: turnInput.providerThread.id,
+                  harnessTurn: {
+                    id: harnessTurnId,
+                    harnessThreadId: turnInput.harnessThread.id,
                     nodeId: turnInput.rootNodeId,
                     runAttemptId: turnInput.attemptId,
                     nativeTurnRef: {
@@ -544,8 +544,8 @@ const makeCodexAdapter = (capturedTurns: Ref.Ref<ReadonlyArray<CapturedTurn>>) =
                     threadId: turnInput.threadId,
                     runId: turnInput.runId,
                     nodeId: turnInput.rootNodeId,
-                    providerThreadId: turnInput.providerThread.id,
-                    providerTurnId,
+                    harnessThreadId: turnInput.harnessThread.id,
+                    harnessTurnId,
                     nativeItemRef: null,
                     parentItemId: null,
                     ordinal: turnInput.runOrdinal * 100 + 1,
@@ -565,14 +565,14 @@ const makeCodexAdapter = (capturedTurns: Ref.Ref<ReadonlyArray<CapturedTurn>>) =
                 {
                   type: "turn.terminal",
                   driver,
-                  providerThreadId: turnInput.providerThread.id,
-                  providerTurnId,
+                  harnessThreadId: turnInput.harnessThread.id,
+                  harnessTurnId,
                   runOrdinal: turnInput.runOrdinal,
                   status: "completed",
                   failure: null,
                   threadDisposition: "reusable",
                 },
-              ] satisfies ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>);
+              ] satisfies ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>);
             }),
           steerTurn: () => Effect.void,
           interruptTurn: () => Effect.void,
@@ -582,7 +582,7 @@ const makeCodexAdapter = (capturedTurns: Ref.Ref<ReadonlyArray<CapturedTurn>>) =
           forkThread: () => unimplemented("forkThread unused in cutover test"),
         };
       }),
-  }) satisfies ProviderAdapter.ProviderAdapterV2["Service"];
+  }) satisfies HarnessAdapter.HarnessAdapterV2["Service"];
 
 // Await the dispatched run's terminal event on the persisted domain-event stream
 // instead of polling the projection, then drain remaining outbox effects.
@@ -665,7 +665,7 @@ const layerBoot = (input: {
     Layer.provide(Layer.mergeAll(layerStoresProvided, layerEventSinkProvided)),
   );
   const layerMaintenanceProvided = ProjectionReplay.layer.pipe(Layer.provide(layerStoresProvided));
-  const layerOrchestratorProvided = ProviderReplayHarness.layerWithRegistry(
+  const layerOrchestratorProvided = HarnessReplayHarness.layerWithRegistry(
     {
       name: input.name,
       runtimePolicyOverride: {
@@ -678,7 +678,7 @@ const layerBoot = (input: {
         },
       },
     },
-    ProviderAdapterRegistry.layerSingle(makeCodexAdapter(input.capturedTurns)),
+    HarnessAdapterRegistry.layerSingle(makeCodexAdapter(input.capturedTurns)),
     { databaseLayer: layerDatabase },
   );
   return Layer.mergeAll(
@@ -789,12 +789,12 @@ describe("orchestration v2 legacy v1 cutover", () => {
               ThreadId.make(ACTIVE_THREAD),
             );
             assert.equal(activeShell.thread.historyOrigin, "v1_import");
-            assert.isNull(activeShell.thread.activeProviderThreadId);
+            assert.isNull(activeShell.thread.activeHarnessThreadId);
             assert.deepStrictEqual(
               activeShell.messages.map((message) => message.id),
               ["message:cutover:active:3", "message:cutover:active:4"],
             );
-            assert.isEmpty(activeShell.providerThreads);
+            assert.isEmpty(activeShell.harnessThreads);
 
             assert.isEmpty(
               activeShell.turnItems.filter(
@@ -918,8 +918,8 @@ describe("orchestration v2 legacy v1 cutover", () => {
 
             const runs = continued.runs.filter((run) => run.ordinal >= 1);
             assert.equal(runs.at(-1)?.status, "completed");
-            assert.equal(continued.providerThreads.length, 1);
-            assert.isNotNull(continued.providerThreads[0]?.nativeThreadRef);
+            assert.equal(continued.harnessThreads.length, 1);
+            assert.isNotNull(continued.harnessThreads[0]?.nativeThreadRef);
             assert.equal(continued.contextHandoffs.length, 1);
             const handoff = continued.contextHandoffs[0]!;
             assert.equal(handoff.strategy, "manual_context");
@@ -1075,7 +1075,7 @@ describe("orchestration v2 legacy v1 cutover", () => {
             const restarted = yield* projections.getThreadProjection(longThreadId);
             assert.equal(restarted.thread.historyOrigin, "v1_import");
             assert.equal(restarted.contextHandoffs.length, 1);
-            assert.isNotNull(restarted.thread.activeProviderThreadId);
+            assert.isNotNull(restarted.thread.activeHarnessThreadId);
             assert.deepStrictEqual(
               restarted.runs.map((run) => run.status),
               firstBoot.longProjection.runs.map((run) => run.status),

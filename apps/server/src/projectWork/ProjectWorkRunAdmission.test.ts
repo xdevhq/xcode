@@ -3,10 +3,10 @@ import {
   CommandId,
   EnvironmentId,
   ProjectWorkAttemptId,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
+  HarnessTurnId,
   NodeId,
   EventId,
   ProjectId,
@@ -84,7 +84,7 @@ const seed = Effect.fn("AdmissionTest.seed")(function* (workParent = false, sele
       updatedAt: now,
     },
   });
-  yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_provider,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${threadId},${projectId},'Owned','codex','full-access','default',${now},${now},'{}')`;
+  yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_harness,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${threadId},${projectId},'Owned','codex','full-access','default',${now},${now},'{}')`;
   yield* (yield* ProjectWorkRepository).execute({
     type: "project-work.task.create",
     commandId: CommandId.make("task-create"),
@@ -197,7 +197,7 @@ const seed = Effect.fn("AdmissionTest.seed")(function* (workParent = false, sele
     attemptId: ProjectWorkAttemptId.make("attempt"),
     memberId: "member",
     roleRevisionId: "role",
-    providerInstanceId: ProviderInstanceId.make("codex"),
+    harnessInstanceId: HarnessInstanceId.make("codex"),
     threadId,
     environmentId: EnvironmentId.make("env"),
     model: "model",
@@ -332,7 +332,7 @@ it.effect("reserves inherited depth and model concurrency atomically", () =>
     const child = ThreadId.make("child"),
       grandchild = ThreadId.make("grandchild");
     for (const target of [child, grandchild, ThreadId.make("too-deep"), ThreadId.make("parallel")])
-      yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_provider,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${target},${projectId},'Child','codex','full-access','default',${now},${now},${JSON.stringify({ lineage: { parentThreadId: target === grandchild ? child : target === ThreadId.make("too-deep") ? grandchild : threadId } })})`;
+      yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_harness,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${target},${projectId},'Child','codex','full-access','default',${now},${now},${JSON.stringify({ lineage: { parentThreadId: target === grandchild ? child : target === ThreadId.make("too-deep") ? grandchild : threadId } })})`;
     assert.equal(
       (yield* admit("child", child, RunId.make("child-run"), threadId))._tag,
       "admitted",
@@ -535,7 +535,7 @@ it.effect("root expiry selects descendants and child expiry never stops sibling 
     const controls: RunAdmission.OwnerDeadlineControl[] = [];
     for (const name of ["left", "right"]) {
       const target = ThreadId.make(name);
-      yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_provider,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${target},${projectId},'Child','codex','full-access','default',${now},${now},${JSON.stringify({ lineage: { parentThreadId: threadId } })})`;
+      yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_harness,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${target},${projectId},'Child','codex','full-access','default',${now},${now},${JSON.stringify({ lineage: { parentThreadId: threadId } })})`;
       const child = yield* admit(name, target, RunId.make(`${name}-run`), threadId);
       if (child._tag === "admitted" && child.control) controls.push(child.control);
     }
@@ -655,7 +655,7 @@ it.effect(
       const child = ThreadId.make("durable-child"),
         firstRun = RunId.make("first-child"),
         secondRun = RunId.make("second-child");
-      yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_provider,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${child},${projectId},'Child','codex','full-access','default',${now},${now},${JSON.stringify({ lineage: { parentThreadId: threadId } })})`;
+      yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_harness,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${child},${projectId},'Child','codex','full-access','default',${now},${now},${JSON.stringify({ lineage: { parentThreadId: threadId } })})`;
       const first = yield* admit("child-first", child, firstRun, threadId);
       assert.equal(first._tag, "admitted");
       yield* admission.settle({ threadId: child, runId: firstRun, now });
@@ -766,7 +766,7 @@ it.effect(
       const sql = yield* SqlClient.SqlClient;
       const admission = yield* RunAdmission.RunAdmission;
       const child = ThreadId.make("unadmitted-child");
-      yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_provider,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${child},${projectId},'Child','codex','full-access','default',${now},${now},${JSON.stringify({ lineage: { parentThreadId: threadId } })})`;
+      yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_harness,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${child},${projectId},'Child','codex','full-access','default',${now},${now},${JSON.stringify({ lineage: { parentThreadId: threadId } })})`;
       assert.deepStrictEqual(
         yield* admission.check({ threadId: child, runId: RunId.make("new-child"), now }),
         { _tag: "denied", reason: "run-not-admitted" },
@@ -798,9 +798,9 @@ it.effect(
       const sql = yield* SqlClient.SqlClient;
       const admission = yield* RunAdmission.RunAdmission;
       const runAttemptId = RunAttemptId.make("native-attempt"),
-        providerThreadId = ProviderThreadId.make("native-thread"),
-        providerSessionId = ProviderSessionId.make("session-1"),
-        providerTurnId = ProviderTurnId.make("native-turn"),
+        harnessThreadId = HarnessThreadId.make("native-thread"),
+        harnessSessionId = HarnessSessionId.make("session-1"),
+        harnessTurnId = HarnessTurnId.make("native-turn"),
         nodeId = NodeId.make("native-node");
       yield* sql.withTransaction(
         admission.commit({
@@ -812,18 +812,18 @@ it.effect(
           operation: "create",
         }),
       );
-      yield* sql`INSERT INTO orchestration_v2_projection_runs(run_id,thread_id,ordinal,provider,provider_thread_id,status,requested_at,payload_json) VALUES (${runId},${threadId},0,'codex',${providerThreadId},'running',${now},${JSON.stringify({ activeAttemptId: runAttemptId })})`;
-      yield* sql`INSERT INTO orchestration_v2_projection_run_attempts(attempt_id,thread_id,run_id,attempt_ordinal,root_node_id,provider,provider_thread_id,provider_turn_id,status,payload_json) VALUES (${runAttemptId},${threadId},${runId},0,${nodeId},'codex',${providerThreadId},${providerTurnId},'running','{}')`;
-      for (const session of [providerSessionId, ProviderSessionId.make("session-2")])
-        yield* sql`INSERT INTO orchestration_v2_projection_provider_sessions(provider_session_id,thread_id,provider,status,updated_at,payload_json) VALUES (${session},${threadId},'codex','running',${now},'{}')`;
-      yield* sql`INSERT INTO orchestration_v2_projection_provider_threads(provider_thread_id,thread_id,provider,provider_session_id,status,updated_at,payload_json) VALUES (${providerThreadId},${threadId},'codex',${providerSessionId},'active',${now},'{}')`;
-      yield* sql`INSERT INTO orchestration_v2_projection_provider_turns(provider_turn_id,thread_id,provider_thread_id,node_id,run_attempt_id,ordinal,status,payload_json) VALUES (${providerTurnId},${threadId},${providerThreadId},${nodeId},${runAttemptId},0,'running','{}')`;
-      yield* sql`INSERT INTO orchestration_v2_projection_nodes(node_id,thread_id,run_id,root_node_id,kind,status,provider_thread_id,provider_turn_id,payload_json) VALUES (${nodeId},${threadId},${runId},${nodeId},'root_turn','running',${providerThreadId},${providerTurnId},'{}')`;
+      yield* sql`INSERT INTO orchestration_v2_projection_runs(run_id,thread_id,ordinal,harness,harness_thread_id,status,requested_at,payload_json) VALUES (${runId},${threadId},0,'codex',${harnessThreadId},'running',${now},${JSON.stringify({ activeAttemptId: runAttemptId })})`;
+      yield* sql`INSERT INTO orchestration_v2_projection_run_attempts(attempt_id,thread_id,run_id,attempt_ordinal,root_node_id,harness,harness_thread_id,harness_turn_id,status,payload_json) VALUES (${runAttemptId},${threadId},${runId},0,${nodeId},'codex',${harnessThreadId},${harnessTurnId},'running','{}')`;
+      for (const session of [harnessSessionId, HarnessSessionId.make("session-2")])
+        yield* sql`INSERT INTO orchestration_v2_projection_harness_sessions(harness_session_id,thread_id,harness,status,updated_at,payload_json) VALUES (${session},${threadId},'codex','running',${now},'{}')`;
+      yield* sql`INSERT INTO orchestration_v2_projection_harness_threads(harness_thread_id,thread_id,harness,harness_session_id,status,updated_at,payload_json) VALUES (${harnessThreadId},${threadId},'codex',${harnessSessionId},'active',${now},'{}')`;
+      yield* sql`INSERT INTO orchestration_v2_projection_harness_turns(harness_turn_id,thread_id,harness_thread_id,node_id,run_attempt_id,ordinal,status,payload_json) VALUES (${harnessTurnId},${threadId},${harnessThreadId},${nodeId},${runAttemptId},0,'running','{}')`;
+      yield* sql`INSERT INTO orchestration_v2_projection_nodes(node_id,thread_id,run_id,root_node_id,kind,status,harness_thread_id,harness_turn_id,payload_json) VALUES (${nodeId},${threadId},${runId},${nodeId},'root_turn','running',${harnessThreadId},${harnessTurnId},'{}')`;
       const nativeTarget = {
         runAttemptId,
-        providerThreadId,
-        providerSessionId,
-        providerTurnId,
+        harnessThreadId,
+        harnessSessionId,
+        harnessTurnId,
         nodeId,
       };
       assert.equal(
@@ -832,21 +832,21 @@ it.effect(
         "admitted",
       );
       for (const status of ["stopped", "error"]) {
-        yield* sql`UPDATE orchestration_v2_projection_provider_sessions SET status=${status} WHERE provider_session_id=${providerSessionId}`;
+        yield* sql`UPDATE orchestration_v2_projection_harness_sessions SET status=${status} WHERE harness_session_id=${harnessSessionId}`;
         assert.deepStrictEqual(yield* admission.check({ threadId, runId, now, nativeTarget }), {
           _tag: "denied",
           reason: "native-target-stale",
         });
       }
-      yield* sql`UPDATE orchestration_v2_projection_provider_sessions SET status='waiting' WHERE provider_session_id=${providerSessionId}`;
+      yield* sql`UPDATE orchestration_v2_projection_harness_sessions SET status='waiting' WHERE harness_session_id=${harnessSessionId}`;
       for (const status of ["not_loaded", "archived", "closed", "error"]) {
-        yield* sql`UPDATE orchestration_v2_projection_provider_threads SET status=${status} WHERE provider_thread_id=${providerThreadId}`;
+        yield* sql`UPDATE orchestration_v2_projection_harness_threads SET status=${status} WHERE harness_thread_id=${harnessThreadId}`;
         assert.deepStrictEqual(yield* admission.check({ threadId, runId, now, nativeTarget }), {
           _tag: "denied",
           reason: "native-target-stale",
         });
       }
-      yield* sql`UPDATE orchestration_v2_projection_provider_threads SET status='idle' WHERE provider_thread_id=${providerThreadId}`;
+      yield* sql`UPDATE orchestration_v2_projection_harness_threads SET status='idle' WHERE harness_thread_id=${harnessThreadId}`;
       for (const status of ["completed", "interrupted", "failed", "cancelled", "superseded"]) {
         yield* sql`UPDATE orchestration_v2_projection_run_attempts SET status=${status} WHERE attempt_id=${runAttemptId}`;
         assert.deepStrictEqual(yield* admission.check({ threadId, runId, now, nativeTarget }), {
@@ -856,34 +856,34 @@ it.effect(
       }
       yield* sql`UPDATE orchestration_v2_projection_run_attempts SET status='pending' WHERE attempt_id=${runAttemptId}`;
       yield* sql`UPDATE orchestration_v2_projection_runs SET status='waiting' WHERE run_id=${runId}`;
-      yield* sql`UPDATE orchestration_v2_projection_provider_turns SET status='pending' WHERE provider_turn_id=${providerTurnId}`;
+      yield* sql`UPDATE orchestration_v2_projection_harness_turns SET status='pending' WHERE harness_turn_id=${harnessTurnId}`;
       assert.equal(
         (yield* admission.check({ threadId, runId, now, nativeTarget }))._tag,
         "admitted",
       );
       for (const status of ["completed", "interrupted", "failed", "cancelled"]) {
-        yield* sql`UPDATE orchestration_v2_projection_provider_turns SET status=${status} WHERE provider_turn_id=${providerTurnId}`;
+        yield* sql`UPDATE orchestration_v2_projection_harness_turns SET status=${status} WHERE harness_turn_id=${harnessTurnId}`;
         assert.deepStrictEqual(yield* admission.check({ threadId, runId, now, nativeTarget }), {
           _tag: "denied",
           reason: "native-target-stale",
         });
       }
-      yield* sql`UPDATE orchestration_v2_projection_provider_turns SET status='running' WHERE provider_turn_id=${providerTurnId}`;
+      yield* sql`UPDATE orchestration_v2_projection_harness_turns SET status='running' WHERE harness_turn_id=${harnessTurnId}`;
       const requestNode = NodeId.make("resolved-request-node");
       const requestId = "resolved-request";
       const requestPayload = {
         id: requestId,
         nodeId: requestNode,
-        providerTurnId,
+        harnessTurnId,
         nativeRequestRef: null,
         kind: "user_input",
         status: "resolved",
-        responseCapability: { type: "live", providerSessionId },
+        responseCapability: { type: "live", harnessSessionId },
         createdAt: now,
         resolvedAt: now,
       };
-      yield* sql`INSERT INTO orchestration_v2_projection_nodes(node_id,thread_id,run_id,root_node_id,kind,status,provider_thread_id,provider_turn_id,runtime_request_id,completed_at,payload_json) VALUES (${requestNode},${threadId},${runId},${nodeId},'user_input_request','completed',${providerThreadId},${providerTurnId},${requestId},${now},'{}')`;
-      yield* sql`INSERT INTO orchestration_v2_projection_runtime_requests(runtime_request_id,thread_id,node_id,provider_turn_id,kind,status,created_at,resolved_at,payload_json) VALUES (${requestId},${threadId},${requestNode},${providerTurnId},'user_input','resolved',${now},${now},${JSON.stringify(requestPayload)})`;
+      yield* sql`INSERT INTO orchestration_v2_projection_nodes(node_id,thread_id,run_id,root_node_id,kind,status,harness_thread_id,harness_turn_id,runtime_request_id,completed_at,payload_json) VALUES (${requestNode},${threadId},${runId},${nodeId},'user_input_request','completed',${harnessThreadId},${harnessTurnId},${requestId},${now},'{}')`;
+      yield* sql`INSERT INTO orchestration_v2_projection_runtime_requests(runtime_request_id,thread_id,node_id,harness_turn_id,kind,status,created_at,resolved_at,payload_json) VALUES (${requestId},${threadId},${requestNode},${harnessTurnId},'user_input','resolved',${now},${now},${JSON.stringify(requestPayload)})`;
       const requestTarget = { ...nativeTarget, nodeId: requestNode };
       assert.equal(
         (yield* admission.check({ threadId, runId, now, nativeTarget: requestTarget }))._tag,
@@ -907,16 +907,16 @@ it.effect(
       );
       for (const stale of [
         { ...nativeTarget, runAttemptId: RunAttemptId.make("old-attempt") },
-        { ...nativeTarget, providerThreadId: ProviderThreadId.make("old-thread") },
-        { ...nativeTarget, providerSessionId: ProviderSessionId.make("old-session") },
-        { ...nativeTarget, providerTurnId: ProviderTurnId.make("old-turn") },
+        { ...nativeTarget, harnessThreadId: HarnessThreadId.make("old-thread") },
+        { ...nativeTarget, harnessSessionId: HarnessSessionId.make("old-session") },
+        { ...nativeTarget, harnessTurnId: HarnessTurnId.make("old-turn") },
         { ...nativeTarget, nodeId: NodeId.make("old-node") },
       ])
         assert.deepStrictEqual(
           yield* admission.check({ threadId, runId, now, nativeTarget: stale }),
           { _tag: "denied", reason: "native-target-stale" },
         );
-      yield* sql`UPDATE orchestration_v2_projection_provider_threads SET provider_session_id='session-2' WHERE provider_thread_id=${providerThreadId}`;
+      yield* sql`UPDATE orchestration_v2_projection_harness_threads SET harness_session_id='session-2' WHERE harness_thread_id=${harnessThreadId}`;
       assert.deepStrictEqual(yield* admission.check({ threadId, runId, now, nativeTarget }), {
         _tag: "denied",
         reason: "native-target-stale",
@@ -926,7 +926,7 @@ it.effect(
           threadId,
           runId,
           now,
-          nativeTarget: { ...nativeTarget, providerSessionId: ProviderSessionId.make("session-2") },
+          nativeTarget: { ...nativeTarget, harnessSessionId: HarnessSessionId.make("session-2") },
         }))._tag,
         "admitted",
       );
@@ -936,7 +936,7 @@ it.effect(
           threadId,
           runId,
           now,
-          nativeTarget: { ...nativeTarget, providerSessionId: ProviderSessionId.make("session-2") },
+          nativeTarget: { ...nativeTarget, harnessSessionId: HarnessSessionId.make("session-2") },
         }),
         { _tag: "denied", reason: "native-target-stale" },
       );
@@ -999,7 +999,7 @@ it.effect(
       yield* admit();
       const child = ThreadId.make("changed-parent"),
         childRun = RunId.make("changed-parent-run");
-      yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_provider,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${child},${projectId},'Child','codex','full-access','default',${now},${now},${JSON.stringify({ lineage: { parentThreadId: threadId } })})`;
+      yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_harness,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${child},${projectId},'Child','codex','full-access','default',${now},${now},${JSON.stringify({ lineage: { parentThreadId: threadId } })})`;
       assert.equal(
         (yield* admit("changed-parent-first", child, childRun, threadId))._tag,
         "admitted",
@@ -1076,7 +1076,7 @@ it.effect.each([
         [middle, threadId],
         [leaf, middle],
       ] as const) {
-        yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_provider,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${target},${projectId},'Child','codex','full-access','default',${now},${now},${JSON.stringify({ lineage: { parentThreadId: parent } })})`;
+        yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_harness,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${target},${projectId},'Child','codex','full-access','default',${now},${now},${JSON.stringify({ lineage: { parentThreadId: parent } })})`;
         assert.equal(
           (yield* admit(
             `chain-${target}`,
@@ -1127,7 +1127,7 @@ it.effect(
       const admission = yield* RunAdmission.RunAdmission;
       const child = ThreadId.make("historical-child"),
         childRun = RunId.make("historical-child-run");
-      yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_provider,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${child},${projectId},'Child','codex','full-access','default',${now},${now},${JSON.stringify({ lineage: { parentThreadId: threadId } })})`;
+      yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_harness,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${child},${projectId},'Child','codex','full-access','default',${now},${now},${JSON.stringify({ lineage: { parentThreadId: threadId } })})`;
       yield* admit("historical-child", child, childRun, threadId);
       yield* admission.settle({ threadId, runId, now });
       assert.equal(
@@ -1183,7 +1183,7 @@ it.effect(
         [child, threadId],
         [tooDeep, child],
       ] as const)
-        yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_provider,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${target},${projectId},'Child','codex','full-access','default',${now},${now},${JSON.stringify({ lineage: { parentThreadId: parent } })})`;
+        yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_harness,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES (${target},${projectId},'Child','codex','full-access','default',${now},${now},${JSON.stringify({ lineage: { parentThreadId: parent } })})`;
       const descendant = yield* admit(
         "work-child-delegate",
         child,
@@ -1736,7 +1736,7 @@ it.effect(
             ],
             application: {
               threadId: ThreadId.make(input.threadId),
-              providerInstanceId: input.providerInstanceId,
+              harnessInstanceId: input.harnessInstanceId,
               desiredRevision: input.desiredRevision,
               appliedRevision: input.appliedRevision,
               status: "pending_new_session",
@@ -1878,8 +1878,8 @@ it.effect(
         operation: "completion",
         nativeTarget: {
           runAttemptId: originalAttempt,
-          providerThreadId: ProviderThreadId.make("ended-thread"),
-          providerSessionId: ProviderSessionId.make("ended-session"),
+          harnessThreadId: HarnessThreadId.make("ended-thread"),
+          harnessSessionId: HarnessSessionId.make("ended-session"),
         },
       };
       const completion = yield* admission.check(input);
@@ -2091,10 +2091,10 @@ it.effect(
       const sql = yield* SqlClient.SqlClient;
       const admission = yield* RunAdmission.RunAdmission;
       const attempt = RunAttemptId.make("usage-attempt");
-      const providerThread = ProviderThreadId.make("usage-provider-thread");
-      const session = ProviderSessionId.make("usage-session");
+      const harnessThread = HarnessThreadId.make("usage-harness-thread");
+      const session = HarnessSessionId.make("usage-session");
       yield* sql`UPDATE xcode_workflow_v2_run_admissions SET run_attempt_id=${attempt} WHERE run_id=${runId}`;
-      yield* sql`INSERT INTO orchestration_v2_projection_run_attempts(attempt_id,thread_id,run_id,attempt_ordinal,root_node_id,provider,provider_thread_id,status,payload_json) VALUES (${attempt},${threadId},${runId},1,'usage-node','codex',${providerThread},'completed','{}')`;
+      yield* sql`INSERT INTO orchestration_v2_projection_run_attempts(attempt_id,thread_id,run_id,attempt_ordinal,root_node_id,harness,harness_thread_id,status,payload_json) VALUES (${attempt},${threadId},${runId},1,'usage-node','codex',${harnessThread},'completed','{}')`;
       const complete = JSON.stringify({
         turnTokenUsage: {
           usageStatus: "complete",
@@ -2104,7 +2104,7 @@ it.effect(
           hasSubagents: false,
         },
       });
-      yield* sql`INSERT INTO orchestration_v2_projection_provider_turns(provider_turn_id,thread_id,provider_thread_id,node_id,run_attempt_id,ordinal,status,payload_json) VALUES ('usage-turn',${threadId},${providerThread},'usage-node',${attempt},1,'completed',${complete})`;
+      yield* sql`INSERT INTO orchestration_v2_projection_harness_turns(harness_turn_id,thread_id,harness_thread_id,node_id,run_attempt_id,ordinal,status,payload_json) VALUES ('usage-turn',${threadId},${harnessThread},'usage-node',${attempt},1,'completed',${complete})`;
       assert.deepEqual(yield* admission.check({ threadId, runId, now, operation: "start" }), {
         _tag: "denied",
         reason: "threshold-reached",
@@ -2129,8 +2129,8 @@ it.effect(
         operation: "completion",
         nativeTarget: {
           runAttemptId: attempt,
-          providerThreadId: providerThread,
-          providerSessionId: session,
+          harnessThreadId: harnessThread,
+          harnessSessionId: session,
         },
       });
       assert.equal(completion._tag, "admitted");

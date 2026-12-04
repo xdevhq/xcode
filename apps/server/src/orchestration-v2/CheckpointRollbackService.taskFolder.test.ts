@@ -7,11 +7,11 @@ import {
   MessageId,
   NodeId,
   type OrchestrationV2DomainEvent,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunAttemptId,
   RunId,
   ThreadId,
@@ -42,19 +42,19 @@ import * as CheckpointCaptureService from "./CheckpointCaptureService.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as EventSink from "./EventSink.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
-import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import * as HarnessSessionManager from "./HarnessSessionManager.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadHistoryArchive from "./ThreadHistoryArchiveService.ts";
 
 const threadId = ThreadId.make("thread:task-folder-rewind");
-const providerThreadId = ProviderThreadId.make("provider-thread:task-folder-rewind");
-const providerInstanceId = ProviderInstanceId.make("codex");
-const driver = ProviderDriverKind.make("codex");
-const modelSelection = { instanceId: providerInstanceId, model: "test" };
+const harnessThreadId = HarnessThreadId.make("harness-thread:task-folder-rewind");
+const harnessInstanceId = HarnessInstanceId.make("codex");
+const driver = HarnessDriverKind.make("codex");
+const modelSelection = { instanceId: harnessInstanceId, model: "test" };
 const branch = "feature/rewind";
 
 interface Options {
@@ -184,14 +184,14 @@ const layerFor = (state: State, options: Options) => {
           layerNode,
           ServerSettings.layerTest(),
           ThreadCommandExecutor.layer,
-          Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+          Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({
             checkCompatible: () => Effect.void,
             open: () =>
               options.sessionOpenFails === true
                 ? Effect.die("provider session unavailable")
                 : Effect.succeed({
-                    rollbackThread: (input: { readonly providerThread: unknown }) =>
-                      Effect.succeed({ providerThread: input.providerThread }),
+                    rollbackThread: (input: { readonly harnessThread: unknown }) =>
+                      Effect.succeed({ harnessThread: input.harnessThread }),
                   } as never),
           }),
           Layer.mock(RuntimePolicy.RuntimePolicyV2)({ resolve: () => Effect.succeed({} as never) }),
@@ -292,7 +292,7 @@ const taskFolderThread = Effect.fn(function* (state: State, options: Options) {
     threadId,
     runId: RunId.make("run:rewind:1"),
     rootNodeId: NodeId.make("node:rewind:1"),
-    providerThreadId,
+    harnessThreadId,
     cwd: worktreePath,
     createdAt: now,
   });
@@ -317,13 +317,13 @@ const taskFolderThread = Effect.fn(function* (state: State, options: Options) {
       creationSource: "web",
       projectId,
       title: "Rewind",
-      providerInstanceId,
+      harnessInstanceId,
       modelSelection,
       runtimeMode: "full-access",
       interactionMode: "default",
       branch,
       worktreePath,
-      activeProviderThreadId: providerThreadId,
+      activeHarnessThreadId: harnessThreadId,
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
       forkedFrom: null,
       createdAt: now,
@@ -336,12 +336,12 @@ const taskFolderThread = Effect.fn(function* (state: State, options: Options) {
     },
   });
   yield* apply({
-    type: "provider-thread.updated",
+    type: "harness-thread.updated",
     payload: {
-      id: providerThreadId,
+      id: harnessThreadId,
       driver,
-      providerInstanceId,
-      providerSessionId: ProviderSessionId.make("provider-session:rewind"),
+      harnessInstanceId,
+      harnessSessionId: HarnessSessionId.make("harness-session:rewind"),
       appThreadId: threadId,
       ownerNodeId: null,
       nativeThreadRef: null,
@@ -363,16 +363,16 @@ const taskFolderThread = Effect.fn(function* (state: State, options: Options) {
     const runId = RunId.make(`run:rewind:${key}`);
     const nodeId = NodeId.make(`node:rewind:${key}`);
     const attemptId = RunAttemptId.make(`attempt:rewind:${key}`);
-    const turnId = ProviderTurnId.make(`turn:rewind:${key}`);
+    const turnId = HarnessTurnId.make(`turn:rewind:${key}`);
     yield* apply({
       type: "run.created",
       payload: {
         id: runId,
         threadId,
         ordinal,
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
-        providerThreadId,
+        harnessThreadId,
         userMessageId: MessageId.make(`message:rewind:${key}`),
         rootNodeId: nodeId,
         activeAttemptId: attemptId,
@@ -395,8 +395,8 @@ const taskFolderThread = Effect.fn(function* (state: State, options: Options) {
         kind: "root_turn",
         status: "waiting",
         countsForRun: true,
-        providerThreadId,
-        providerTurnId: turnId,
+        harnessThreadId,
+        harnessTurnId: turnId,
         nativeItemRef: null,
         runtimeRequestId: null,
         checkpointScopeId: rootScope.id,
@@ -412,9 +412,9 @@ const taskFolderThread = Effect.fn(function* (state: State, options: Options) {
         runId,
         attemptOrdinal: 1,
         rootNodeId: nodeId,
-        providerInstanceId,
-        providerThreadId,
-        providerTurnId: turnId,
+        harnessInstanceId,
+        harnessThreadId,
+        harnessTurnId: turnId,
         reason: "initial",
         status: "completed",
         startedAt: now,
@@ -422,10 +422,10 @@ const taskFolderThread = Effect.fn(function* (state: State, options: Options) {
       },
     });
     yield* apply({
-      type: "provider-turn.updated",
+      type: "harness-turn.updated",
       payload: {
         id: turnId,
-        providerThreadId,
+        harnessThreadId,
         nodeId,
         runAttemptId: attemptId,
         nativeTurnRef: { driver, nativeId: `native-turn:${key}`, strength: "strong" },
@@ -482,7 +482,7 @@ const taskFolderThread = Effect.fn(function* (state: State, options: Options) {
       .pipe(Effect.orDie);
     yield* rollbacks.execute({
       threadId,
-      providerThreadId,
+      harnessThreadId,
       checkpointId,
       scopeId: rootScope.id,
       ...(requestId === undefined ? {} : { requestId }),

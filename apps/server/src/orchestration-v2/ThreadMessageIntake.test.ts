@@ -1,4 +1,4 @@
-import * as DocumentText from "../provider/DocumentText.ts";
+import * as DocumentText from "../harness/DocumentText.ts";
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -36,7 +36,7 @@ import {
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ThreadMessageIntake from "./ThreadMessageIntake.ts";
 
-const dispatchCommand = (command: OrchestrationV2Command, sender = { managesProviders: true }) =>
+const dispatchCommand = (command: OrchestrationV2Command, sender = { managesHarnesses: true }) =>
   ThreadMessageIntake.dispatchCommand(command, sender);
 
 const layerIntakeTest = ServerConfig.layerTest(process.cwd(), {
@@ -91,8 +91,8 @@ const answeredRespondEvents = (input: {
         threadId: input.threadId,
         runId: null,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 1,
@@ -181,7 +181,7 @@ it.effect("leaves an async answer's text alone so its files travel as message at
                 {
                   id: requestId,
                   nodeId: null,
-                  providerTurnId: null,
+                  harnessTurnId: null,
                   nativeRequestRef: null,
                   kind: "user_input",
                   status: "pending",
@@ -560,16 +560,16 @@ it.effect("a queued /logout edit without provider management must keep an attach
     );
     const captured: OrchestrationV2ServerCommand[] = [];
     // The edit omits `attachments`, as an older client's does, so the queued ones stay.
-    const edit = (run: string, managesProviders: boolean) =>
+    const edit = (run: string, managesHarnesses: boolean) =>
       dispatchCommand(
         {
           type: "queued-run.edit",
-          commandId: CommandId.make(`edit-${run}-${managesProviders}`),
+          commandId: CommandId.make(`edit-${run}-${managesHarnesses}`),
           threadId,
           runId: RunId.make(run),
           text: " /LOGOUT ",
         },
-        { managesProviders },
+        { managesHarnesses },
       ).pipe(
         Effect.provide(
           Layer.mock(ThreadManagementService.ThreadManagementService)({

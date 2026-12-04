@@ -75,7 +75,7 @@ const membership = record<WorkMembership>({
   assignment: { authorizationGateId: "grant", outputDescriptions: ["Patch"] },
   rootConstraints: {
     rootTaskId: taskId,
-    providerInstanceId: "codex",
+    harnessInstanceId: "codex",
     maximumDelegationDepth: 1,
     repairAllowance: 1,
     environmentModelCalls: 4,
@@ -263,7 +263,7 @@ it("runs each member on its own provider and effort, over the task's team provid
   const effort = [{ id: "effort", value: "high" }];
   const own = record<WorkRoleRecord>({
     ...role("planner-role", "planner"),
-    providerInstanceId: "claude",
+    harnessInstanceId: "claude",
     options: effort,
   });
   const intent = makeDispatchIntent(
@@ -288,7 +288,7 @@ it("starts a mixed team's task without a recorded team provider, but not a membe
   const mixed = startAvailability({
     membership: {
       ...membership,
-      rootConstraints: (({ providerInstanceId: _team, ...rest }) => rest)(
+      rootConstraints: (({ harnessInstanceId: _team, ...rest }) => rest)(
         membership.rootConstraints!,
       ),
     },
@@ -296,16 +296,16 @@ it("starts a mixed team's task without a recorded team provider, but not a membe
     records: [gate("approved")],
   });
   if (!("plan" in mixed)) throw new Error("expected a start plan");
-  expect(mixed.plan.providerInstanceId).toBeNull();
-  const [withProvider, withoutProvider] = startCandidates(
+  expect(mixed.plan.harnessInstanceId).toBeNull();
+  const [withHarness, withoutProvider] = startCandidates(
     [member("coder", "impl"), member("legacy", "legacy-impl")],
     [
-      record<WorkRoleRecord>({ ...role("impl", "implementer"), providerInstanceId: "codex" }),
+      record<WorkRoleRecord>({ ...role("impl", "implementer"), harnessInstanceId: "codex" }),
       role("legacy-impl", "implementer"),
     ],
     mixed.plan,
   );
-  expect(withProvider?.ineligible).toBeNull();
+  expect(withHarness?.ineligible).toBeNull();
   expect(withoutProvider?.ineligible).toBe(
     "This member has no provider. Edit the team to choose one.",
   );
@@ -318,7 +318,7 @@ it("only offers members and workspaces the server can start for this grant", () 
     role: "implementer",
     exactRole: true,
     successorId: null,
-    providerInstanceId: "codex",
+    harnessInstanceId: "codex",
   });
   expect(exact.map((entry) => [entry.member.recordId, entry.ineligible === null])).toEqual([
     ["coder", true],
@@ -335,7 +335,7 @@ it("only offers members and workspaces the server can start for this grant", () 
     role: "implementer",
     exactRole: false,
     successorId: "reviewer",
-    providerInstanceId: "codex",
+    harnessInstanceId: "codex",
   });
   expect(successor.find((entry) => entry.member.recordId === "coder")?.ineligible).toMatch(
     /requested/,

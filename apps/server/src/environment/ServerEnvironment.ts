@@ -1,7 +1,7 @@
 import {
   EnvironmentId,
   ORCHESTRATION_PROTOCOL_VERSION,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  HARNESS_SEND_TURN_MAX_FILE_BYTES,
   type ExecutionEnvironmentDescriptor,
 } from "@xcode/contracts";
 import * as HostProcess from "@xcode/shared/HostProcess";
@@ -223,7 +223,7 @@ export const make = Effect.gen(function* () {
       attachmentUploads: true,
       accessTokenRenewal: true,
       questionAttachments: true,
-      fileAttachments: { maxUploadBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES },
+      fileAttachments: { maxUploadBytes: HARNESS_SEND_TURN_MAX_FILE_BYTES },
       pullRequests: true,
       pullRequestChecks: true,
       issues: true,
@@ -249,13 +249,13 @@ export const make = Effect.gen(function* () {
       threadAutoSettlementScope: true,
       threadRestartContinuation: true,
       projectSettingsOverrides: true,
-      projectProviderInstanceOverrides: true,
+      projectHarnessInstanceOverrides: true,
       threadSnooze: true,
       threadForceStop: true,
       hostPressure: true,
       environmentThemes: true,
       usageLimitSources: true,
-      providerWorkspaceSnapshotsOnDemand: true,
+      harnessWorkspaceSnapshotsOnDemand: true,
       modelCatalogRefresh: true,
       usagePriceOverrides: true,
       usageModelAliases: true,

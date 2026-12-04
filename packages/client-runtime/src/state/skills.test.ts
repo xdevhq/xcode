@@ -19,7 +19,7 @@ import {
   EnvironmentId,
   EventId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   SkillCatalogRevision,
   ManagedSkillKey,
   ThreadId,
@@ -38,7 +38,7 @@ describe("skill query invalidation signals", () => {
     const environmentId = EnvironmentId.make("environment");
     const query = signals.refresh(WS_METHODS.skillsDeploymentList, {
       environmentId,
-      input: { providerInstanceId: ProviderInstanceId.make("codex") },
+      input: { harnessInstanceId: HarnessInstanceId.make("codex") },
     });
     registry.mount(query);
     try {
@@ -46,8 +46,8 @@ describe("skill query invalidation signals", () => {
       signals.publish(
         { environmentId, input: {} },
         {
-          scope: "provider",
-          scopeId: ProviderInstanceId.make("codex"),
+          scope: "harness",
+          scopeId: HarnessInstanceId.make("codex"),
           catalogRevision: SkillCatalogRevision.make(9),
           changedKeys: [ManagedSkillKey.make("review")],
         },
@@ -63,8 +63,8 @@ describe("skill query invalidation signals", () => {
     const signals = makeSkillInvalidationSignals();
     const environmentId = EnvironmentId.make("environment");
     const threadId = ThreadId.make("thread-a");
-    const providerInstanceId = ProviderInstanceId.make("codex");
-    const target = { environmentId, input: { threadId, providerInstanceId } };
+    const harnessInstanceId = HarnessInstanceId.make("codex");
+    const target = { environmentId, input: { threadId, harnessInstanceId } };
     const application = signals.refresh(WS_METHODS.skillsApplicationGet, target);
     registry.mount(application);
     try {
@@ -145,7 +145,7 @@ describe("skill query invalidation signals", () => {
     const registry = AtomRegistry.make();
     const signals = makeSkillInvalidationSignals();
     const environmentId = EnvironmentId.make("environment");
-    const providerInstanceId = ProviderInstanceId.make("claude");
+    const harnessInstanceId = HarnessInstanceId.make("claude");
     const query = (input: SkillCatalogListInput, environment = environmentId) => {
       const atom = signals.refresh(WS_METHODS.skillsCatalogList, {
         environmentId: environment,
@@ -156,13 +156,13 @@ describe("skill query invalidation signals", () => {
     };
     try {
       const all = query({});
-      const matching = query({ providerInstanceId });
-      const other = query({ providerInstanceId: ProviderInstanceId.make("codex") });
+      const matching = query({ harnessInstanceId });
+      const other = query({ harnessInstanceId: HarnessInstanceId.make("codex") });
       const remote = query({}, EnvironmentId.make("other-environment"));
       const before = [all, matching, other, remote].map((atom) => registry.get(atom));
       const change: SkillCatalogChanged = {
-        scope: "provider",
-        scopeId: providerInstanceId,
+        scope: "harness",
+        scopeId: harnessInstanceId,
         catalogRevision: SkillCatalogRevision.make(3),
         changedKeys: [ManagedSkillKey.make("review")],
       };
@@ -172,7 +172,7 @@ describe("skill query invalidation signals", () => {
       expect(registry.get(other)).toBe(before[2]);
       expect(registry.get(remote)).toBe(before[3]);
       const after = registry.get(all);
-      signals.publish({ environmentId, input: { providerInstanceId } }, change, registry);
+      signals.publish({ environmentId, input: { harnessInstanceId } }, change, registry);
       expect(registry.get(all)).toBe(after);
     } finally {
       registry.dispose();
@@ -186,8 +186,8 @@ it("refreshes application dependencies for authored changes while isolating othe
   const environmentId = EnvironmentId.make("local");
   const projectId = ProjectId.make("project-a");
   const threadId = ThreadId.make("thread-a");
-  const providerInstanceId = ProviderInstanceId.make("codex");
-  const target = { environmentId, input: { threadId, providerInstanceId } };
+  const harnessInstanceId = HarnessInstanceId.make("codex");
+  const target = { environmentId, input: { threadId, harnessInstanceId } };
   const query = (input: object, environment = environmentId) => {
     const atom = signals.refresh(WS_METHODS.skillsApplicationGet, {
       environmentId: environment,
@@ -198,12 +198,12 @@ it("refreshes application dependencies for authored changes while isolating othe
   };
   try {
     const application = query(target.input);
-    const projectApplication = query({ projectId, providerInstanceId });
-    const otherProject = query({ projectId: ProjectId.make("project-b"), providerInstanceId });
-    const otherThread = query({ threadId: ThreadId.make("thread-b"), providerInstanceId });
-    const otherProvider = query({
+    const projectApplication = query({ projectId, harnessInstanceId });
+    const otherProject = query({ projectId: ProjectId.make("project-b"), harnessInstanceId });
+    const otherThread = query({ threadId: ThreadId.make("thread-b"), harnessInstanceId });
+    const otherHarness = query({
       threadId,
-      providerInstanceId: ProviderInstanceId.make("claude"),
+      harnessInstanceId: HarnessInstanceId.make("claude"),
     });
     const remote = query(target.input, EnvironmentId.make("remote"));
     const atoms = [
@@ -211,7 +211,7 @@ it("refreshes application dependencies for authored changes while isolating othe
       projectApplication,
       otherProject,
       otherThread,
-      otherProvider,
+      otherHarness,
       remote,
     ];
     const before = atoms.map((atom) => registry.get(atom));
@@ -256,8 +256,8 @@ it("refreshes application dependencies for authored changes while isolating othe
     signals.publish(
       target,
       {
-        scope: "provider",
-        scopeId: providerInstanceId,
+        scope: "harness",
+        scopeId: harnessInstanceId,
         catalogRevision: SkillCatalogRevision.make(4),
         changedKeys: [ManagedSkillKey.make("review")],
       },
@@ -281,8 +281,8 @@ it("full destination notices refresh all applicable query tags and preserve dest
   const signals = makeSkillInvalidationSignals();
   const environmentId = EnvironmentId.make("local");
   const threadId = ThreadId.make("thread-a");
-  const providerInstanceId = ProviderInstanceId.make("codex");
-  const target = { environmentId, input: { threadId, providerInstanceId } };
+  const harnessInstanceId = HarnessInstanceId.make("codex");
+  const target = { environmentId, input: { threadId, harnessInstanceId } };
   const tags = [
     WS_METHODS.skillsCatalogList,
     WS_METHODS.skillsApplicationGet,
@@ -313,7 +313,7 @@ it("full destination notices refresh all applicable query tags and preserve dest
       query(WS_METHODS.skillsCatalogList, { ...target.input, threadId: ThreadId.make("thread-b") }),
       query(WS_METHODS.skillsDeploymentList, {
         ...target.input,
-        providerInstanceId: ProviderInstanceId.make("claude"),
+        harnessInstanceId: HarnessInstanceId.make("claude"),
       }),
       query(WS_METHODS.skillsContentGet, { projectId: ProjectId.make("project-b") }),
       query(WS_METHODS.skillsHistoryList, {}, EnvironmentId.make("remote")),
@@ -460,7 +460,7 @@ it.effect("closes the last mounted catalog stream and remounts with current dest
       const atoms = createSkillsEnvironmentAtoms(runtime);
       const input = {
         threadId: ThreadId.make("thread-a"),
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        harnessInstanceId: HarnessInstanceId.make("codex"),
       };
       const atom = atoms.changes({ environmentId, input });
       const subscribe = (value: typeof atom) =>
@@ -490,7 +490,7 @@ it.effect("closes the last mounted catalog stream and remounts with current dest
       expect((yield* Queue.take(observed)).catalogRevision).toBe(2);
       const nextInput = {
         threadId: ThreadId.make("thread-b"),
-        providerInstanceId: ProviderInstanceId.make("claude"),
+        harnessInstanceId: HarnessInstanceId.make("claude"),
       };
       const nextEnvironment = EnvironmentId.make("remote");
       const next = atoms.changes({ environmentId: nextEnvironment, input: nextInput });

@@ -2,7 +2,7 @@ import { SourceControlProviderKind } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { randomUuidV4 } from "@xcode/provider-core/server/randomUuid";
+import { randomUuidV4 } from "@xcode/harness-core/server/randomUuid";
 import {
   IsoDateTime,
   NonNegativeInt,

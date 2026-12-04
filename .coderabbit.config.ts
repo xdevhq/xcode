@@ -17,11 +17,11 @@ const DOC_RULES = [
     instructions: "Hold changed code to the rules in docs/internals/02_effect-services.md.",
   },
   {
-    files: "docs/internals/03_providers.md",
+    files: "docs/internals/03_harnesses.md",
     applyTo:
-      "{packages/provider-*,apps/server/src/provider,apps/server/src/orchestration-v2/Adapters}/**/*.{ts,json}",
+      "{packages/harness-*,apps/server/src/harness,apps/server/src/orchestration-v2/Adapters}/**/*.{ts,json}",
     instructions:
-      "Hold provider changes to docs/internals/03_providers.md, including strict ACP spec compliance for non-first-party agents and bumping updatedAt on model-manifest.json edits.",
+      "Hold harness changes to docs/internals/03_harnesses.md, including strict ACP spec compliance for non-first-party agents and bumping updatedAt on model-manifest.json edits.",
   },
   {
     files: "docs/internals/04_environment-auth.md",
@@ -52,7 +52,7 @@ const DOC_RULES = [
   {
     files: "docs/internals/07_server-updates.md",
     applyTo:
-      "apps/server/src/{serviceLauncher.ts,desktopUpdate/**,cloud/serviceSelectionLock.ts,orchestration-v2/ProviderRuntimeRecoveryService.ts,orchestration-v2/RestartContinuation.ts}",
+      "apps/server/src/{serviceLauncher.ts,desktopUpdate/**,cloud/serviceSelectionLock.ts,orchestration-v2/HarnessRuntimeRecoveryService.ts,orchestration-v2/RestartContinuation.ts}",
     instructions:
       "Hold update, rollback, and restart-recovery changes to docs/internals/07_server-updates.md.",
   },

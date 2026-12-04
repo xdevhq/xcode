@@ -23,7 +23,7 @@ const SECTIONS = [
   {
     title: "Server settings",
     rows: [
-      { id: "SettingsProviderAccounts", label: "Provider accounts" },
+      { id: "SettingsHarnessAccounts", label: "Provider accounts" },
       { id: "SettingsEnvironmentSourceControl", label: "Source control & issues" },
     ],
   },

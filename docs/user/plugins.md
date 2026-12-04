@@ -36,7 +36,7 @@ on web.
 Assistants can call a plugin's tools only if you select them. In the assistant's resource
 bindings, choose the operations under **Plugin tools**. Plugin resources are not available to
 assistants. In an ordinary thread, tools that change state need the thread to have full access and
-the default mode. Provider support varies, and not every provider can call plugin tools.
+the default mode. Harness support varies, and not every harness can call plugin tools.
 
 ## Request Inspector
 

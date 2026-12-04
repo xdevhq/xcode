@@ -1,12 +1,12 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
   assertBaseProjection,
   assertExecutionNodeKinds,
-  assertNoExtraAppRunsForProviderChildren,
-  assertRunProviderTurnCardinality,
+  assertNoExtraAppRunsForHarnessChildren,
+  assertRunHarnessTurnCardinality,
   assertSemanticProjectionIntegrity,
   assertTurnItemTypes,
   assertUserMessagesInclude,
@@ -16,7 +16,7 @@ import {
 
 export function assertSubagentOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -29,8 +29,8 @@ export function assertSubagentOutput(
   assertSemanticProjectionIntegrity(projection);
   assertTurnItemTypes(projection, ["user_message", "subagent", "assistant_message"]);
   assertExecutionNodeKinds(projection, ["root_turn", "subagent"]);
-  assertRunProviderTurnCardinality({ projection, rootRunCount: 1 });
-  assertNoExtraAppRunsForProviderChildren({ projection, expectedAppRuns: 1 });
+  assertRunHarnessTurnCardinality({ projection, rootRunCount: 1 });
+  assertNoExtraAppRunsForHarnessChildren({ projection, expectedAppRuns: 1 });
   assertUserMessagesInclude(projection, [SUBAGENT_PROMPT]);
   assert.equal(projection.runs.length, 1, "subagent provider turns must not become app runs");
   assert.lengthOf(
@@ -63,11 +63,11 @@ export function assertSubagentOutput(
   );
 
   for (const subagent of projection.subagents) {
-    assert.equal(subagent.origin, "provider_native");
+    assert.equal(subagent.origin, "harness_native");
     assert.equal(subagent.createdBy, "agent");
     assert.equal(subagent.driver, "codex");
     assert.isNotNull(subagent.childThreadId);
-    assert.isNotNull(subagent.providerThreadId);
+    assert.isNotNull(subagent.harnessThreadId);
     assert.isNotNull(subagent.nativeTaskRef);
     assert.isNotNull(subagent.completedAt);
     const parentItem = projection.turnItems.find(
@@ -82,21 +82,21 @@ export function assertSubagentOutput(
       throw new Error(`Subagent ${subagent.id} is missing its child thread`);
     }
 
-    const providerThread = projection.providerThreads.find(
-      (thread) => thread.id === subagent.providerThreadId,
+    const harnessThread = projection.harnessThreads.find(
+      (thread) => thread.id === subagent.harnessThreadId,
     );
-    assert.isDefined(providerThread);
-    assert.equal(providerThread.appThreadId, subagent.childThreadId);
-    assert.isNull(providerThread.ownerNodeId);
+    assert.isDefined(harnessThread);
+    assert.equal(harnessThread.appThreadId, subagent.childThreadId);
+    assert.isNull(harnessThread.ownerNodeId);
 
     const childProjection = result.projections.get(subagent.childThreadId);
     assert.isDefined(childProjection);
     assert.equal(childProjection.thread.lineage.parentThreadId, projection.thread.id);
     assert.equal(childProjection.thread.lineage.relationshipToParent, "subagent");
-    assert.equal(childProjection.thread.activeProviderThreadId, providerThread.id);
+    assert.equal(childProjection.thread.activeHarnessThreadId, harnessThread.id);
     assert.lengthOf(childProjection.runs, 0);
-    assert.lengthOf(childProjection.providerThreads, 1);
-    assert.lengthOf(childProjection.providerTurns, 1);
+    assert.lengthOf(childProjection.harnessThreads, 1);
+    assert.lengthOf(childProjection.harnessTurns, 1);
     assertTurnItemTypes(childProjection, [
       "user_message",
       "command_execution",
@@ -114,10 +114,10 @@ export function assertSubagentOutput(
     );
   }
 
-  const rootProviderThread = projection.providerThreads.find(
+  const rootHarnessThread = projection.harnessThreads.find(
     (thread) => thread.ownerNodeId === null && thread.appThreadId === projection.thread.id,
   );
-  assert.isDefined(rootProviderThread);
-  assert.equal(rootProviderThread.appThreadId, projection.thread.id);
-  assert.equal(projection.thread.activeProviderThreadId, rootProviderThread.id);
+  assert.isDefined(rootHarnessThread);
+  assert.equal(rootHarnessThread.appThreadId, projection.thread.id);
+  assert.equal(projection.thread.activeHarnessThreadId, rootHarnessThread.id);
 }

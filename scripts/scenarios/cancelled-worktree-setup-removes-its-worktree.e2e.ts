@@ -64,7 +64,7 @@ test(
           "hello",
           "--worktree",
           "main",
-          "--provider",
+          "--harness",
           "devReplay",
           "--model",
           "showcase",

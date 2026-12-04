@@ -1,4 +1,4 @@
-import type { ServerProviderUsageWindow } from "@xcode/contracts";
+import type { ServerHarnessUsageWindow } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -65,7 +65,7 @@ describe("shortPlanLabel", () => {
 
 describe("usageSummaryWindows", () => {
   const window = (id: string, usedPercent: number) =>
-    ({ id, kind: "other", label: id, usedPercent }) as unknown as ServerProviderUsageWindow;
+    ({ id, kind: "other", label: id, usedPercent }) as unknown as ServerHarnessUsageWindow;
 
   it("keeps the two tightest windows in the provider's order", () => {
     const windows = [window("session", 20), window("weekly", 90), window("opus", 60)];

@@ -42,7 +42,7 @@ import {
   type TimelineWorkEntry,
   type TimelineRow,
 } from "./timelineRowContext";
-import { ProviderStartingIcon } from "./ProviderStartingIcon";
+import { HarnessStartingIcon } from "./HarnessStartingIcon";
 import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
 import {
   failedToolIconClassName,
@@ -441,8 +441,8 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
     isCompacting,
     isPreparingWorktree,
     liveAnswerPreview,
-    providerStartingLabel,
-    providerStarting,
+    harnessStartingLabel,
+    harnessStarting,
   } = use(TimelineRowActivityCtx);
   if (isPreparingWorktree || isCompacting) return <WorkLogRow label="" />;
   // A failed group keeps this disclosure while an approval waits, but nothing is thinking then.
@@ -450,18 +450,18 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
   const activity = (
     <LiveActivityRow
       label={
-        (providerStartingLabel === null ? null : m(providerStartingLabel)) ??
+        (harnessStartingLabel === null ? null : m(harnessStartingLabel)) ??
         row.label ??
         liveAnswerPreview ??
         gt("Thinking")
       }
       iconName="brain"
       iconNode={
-        providerStarting === null ? undefined : (
-          <ProviderStartingIcon
+        harnessStarting === null ? undefined : (
+          <HarnessStartingIcon
             environmentId={ctx.activeThreadEnvironmentId ?? null}
-            instanceId={providerStarting.instanceId}
-            driver={providerStarting.driver}
+            instanceId={harnessStarting.instanceId}
+            driver={harnessStarting.driver}
           />
         )
       }

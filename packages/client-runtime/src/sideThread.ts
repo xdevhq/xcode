@@ -4,7 +4,7 @@ import type { OrchestrationV2AppThread, SideThreadOpenTarget } from "@xcode/cont
  * A thread that opens beside the one you are in. `linked` lives on a linked environment this client
  * has no connection to; the others are threads of a connected environment.
  */
-export type SideThreadKind = "side-chat" | "subagent" | "provider-subagent" | "linked";
+export type SideThreadKind = "side-chat" | "subagent" | "harness-subagent" | "linked";
 
 /**
  * Which side thread `thread` is, or null for a thread that opens like any other. A row that does
@@ -22,7 +22,7 @@ export function sideThreadKindOf(
     return "side-chat";
   }
   if (thread.lineage.relationshipToParent !== "subagent") return null;
-  return thread.creationSource === "provider" ? "provider-subagent" : "subagent";
+  return thread.creationSource === "harness" ? "harness-subagent" : "subagent";
 }
 
 export type SideThreadComposer =
@@ -38,7 +38,7 @@ export function sideThreadComposer(kind: SideThreadKind): SideThreadComposer {
   switch (kind) {
     case "linked":
       return "read-only-connect";
-    case "provider-subagent":
+    case "harness-subagent":
       return "read-only";
     case "side-chat":
     case "subagent":

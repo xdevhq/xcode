@@ -1,12 +1,8 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { FxSettings } from "@xcode/provider-fx/settings";
-import {
-  FX_ACP_CANCEL_BEHAVIOR,
-  FX_DRIVER_KIND,
-  makeFxAdapterV2,
-} from "@xcode/provider-fx/testing";
-import { ProviderInstanceId } from "@xcode/contracts";
+import { FxSettings } from "@xcode/harness-fx/settings";
+import { FX_ACP_CANCEL_BEHAVIOR, FX_DRIVER_KIND, makeFxAdapterV2 } from "@xcode/harness-fx/testing";
+import { HarnessInstanceId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -15,11 +11,11 @@ import * as Schema from "effect/Schema";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { resolveSelfInvocation } from "@xcode/shared/nodeRuntime";
 
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
-import type { ProviderReplayGate } from "@xcode/provider-testing/replayGate";
-import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
-import type { OrchestratorV2ProviderReplayHarness } from "../testkit/ProviderReplayHarness.ts";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as TestHarnessHost from "@xcode/harness-testing/TestHarnessHost";
+import type { HarnessReplayGate } from "@xcode/harness-testing/replayGate";
+import * as HarnessAdapterRegistry from "../HarnessAdapterRegistry.ts";
+import type { OrchestratorV2HarnessReplayHarness } from "../testkit/HarnessReplayHarness.ts";
 import {
   type AcpReplayTranscript,
   AcpReplayTranscriptDecodeError,
@@ -29,17 +25,17 @@ import {
 } from "./AcpAdapterV2.testkit.ts";
 
 const DEFAULT_FX_SETTINGS = Schema.decodeSync(FxSettings)({});
-const FX_INSTANCE_ID = ProviderInstanceId.make("fx");
+const FX_INSTANCE_ID = HarnessInstanceId.make("fx");
 
-function layerFxProviderAdapterRegistryReplay(
+function layerFxHarnessAdapterRegistryReplay(
   transcript: AcpReplayTranscript,
-  options: { readonly replayGate?: ProviderReplayGate } = {},
+  options: { readonly replayGate?: HarnessReplayGate } = {},
 ) {
-  const layerHost = TestProviderHost.layer().pipe(
+  const layerHost = TestHarnessHost.layer().pipe(
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
 
-  return ProviderAdapterRegistry.layerFromAdaptersEffect(
+  return HarnessAdapterRegistry.layerFromAdaptersEffect(
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -93,11 +89,11 @@ function layerFxProviderAdapterRegistryReplay(
   );
 }
 
-export const FxOrchestratorReplayHarness: OrchestratorV2ProviderReplayHarness<
+export const FxOrchestratorReplayHarness: OrchestratorV2HarnessReplayHarness<
   AcpReplayTranscript,
   AcpReplayTranscriptDecodeError
 > = {
   driver: FX_DRIVER_KIND,
   decodeTranscript: (transcript) => decodeAcpReplayTranscript(transcript, FX_DRIVER_KIND),
-  makeProviderAdapterRegistryLayer: layerFxProviderAdapterRegistryReplay,
+  makeHarnessAdapterRegistryLayer: layerFxHarnessAdapterRegistryReplay,
 };

@@ -4,7 +4,7 @@ import {
   AuthOrchestrationOperateScope,
   CommandId,
   EnvironmentId,
-  ProviderDriverKind,
+  HarnessDriverKind,
   NodeId,
   RunAttemptId,
   ProjectVerificationJobManifest,
@@ -79,10 +79,10 @@ const scenario = Effect.fn("WorkflowIntegration.scenario")(function* (
   const f = yield* gitFixture();
   f.git(["tag", "base"]);
   const harness = makeHarness({
-    providers: [
+    harnesses: [
       {
         instanceId: modelSelection.instanceId,
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         enabled: true,
         installed: true,
         version: null,
@@ -90,7 +90,13 @@ const scenario = Effect.fn("WorkflowIntegration.scenario")(function* (
         auth: { status: "authenticated" },
         checkedAt: at,
         models: [
-          { slug: modelSelection.model, name: "Fixture", isCustom: false, capabilities: null },
+          {
+            slug: modelSelection.model,
+            name: "Fixture",
+            provider: "test",
+            isCustom: false,
+            capabilities: null,
+          },
         ],
         slashCommands: [],
         skills: [],
@@ -177,15 +183,15 @@ const scenario = Effect.fn("WorkflowIntegration.scenario")(function* (
       kind: "root_turn",
       status: "completed",
       countsForRun: true,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       runtimeRequestId: null,
       checkpointScopeId: "fixture-checkpoint",
       startedAt: at,
       completedAt: at,
     };
-    yield* sql`INSERT INTO orchestration_v2_projection_nodes ${sql.insert({ node_id: nodeId, thread_id: binding.threadId, run_id: binding.runId, parent_node_id: null, root_node_id: nodeId, kind: "root_turn", status: "completed", provider_thread_id: null, provider_turn_id: null, runtime_request_id: null, checkpoint_scope_id: "fixture-checkpoint", started_at: at, completed_at: at, payload_json: JSON.stringify(node) })}`;
+    yield* sql`INSERT INTO orchestration_v2_projection_nodes ${sql.insert({ node_id: nodeId, thread_id: binding.threadId, run_id: binding.runId, parent_node_id: null, root_node_id: nodeId, kind: "root_turn", status: "completed", harness_thread_id: null, harness_turn_id: null, runtime_request_id: null, checkpoint_scope_id: "fixture-checkpoint", started_at: at, completed_at: at, payload_json: JSON.stringify(node) })}`;
     const task = state.tasks.find((t) => t.taskId === binding.taskId)!;
     const plan = state.foundationRecords!.find(
       (r) => r.kind === "plan-revision" && r.taskId === task.taskId,

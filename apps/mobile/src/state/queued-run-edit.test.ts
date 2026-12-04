@@ -11,7 +11,7 @@ import {
   MessageId,
   EnvironmentId,
   ThreadId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   type ChatAttachment,
   type ComposerContextRecord,
@@ -369,7 +369,7 @@ it("blocks model and option picks while a queued edit save is in flight", () => 
     threadId: ThreadId.make("thread"),
   };
   const threadKey = scopedThreadKey(ref.environmentId, ref.threadId);
-  const originalSelection = { instanceId: ProviderInstanceId.make("codex"), model: "original" };
+  const originalSelection = { instanceId: HarnessInstanceId.make("codex"), model: "original" };
   const edited = { ...edit([]), modelSelection: originalSelection };
   const draftKey = queuedEditDraftKey(threadKey, edited.runId);
   const runs = Atom.make([{ id: edited.runId, status: "queued" }]);

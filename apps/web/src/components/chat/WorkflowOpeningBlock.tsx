@@ -11,15 +11,15 @@ import {
 } from "@xcode/client-runtime/state/subagentRuntime";
 import type {
   EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ServerProvider,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  ServerHarness,
 } from "@xcode/contracts";
 import { ChevronRightIcon, WorkflowIcon } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "../../lib/utils";
-import { providersIgnoringCheckedAtAtom } from "../../state/server";
+import { harnessesIgnoringCheckedAtAtom } from "../../state/server";
 import ChatMarkdown from "../ChatMarkdown";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { Button } from "../ui/button";
@@ -46,17 +46,17 @@ export function WorkflowOpeningBlock(props: {
   const gt = useGT();
   const { opening } = props;
   const m = useMessages();
-  const providers = useAtomValue(providersIgnoringCheckedAtAtom(props.environmentId));
+  const harnesses = useAtomValue(harnessesIgnoringCheckedAtAtom(props.environmentId));
   const headline = workflowOpeningHeadline(opening, m);
   const phases = opening.group?.phases.filter((phase) => phase.members.length > 0) ?? [];
   const memberRow = (member: RuntimeSubagent) =>
-    opening.providerInstanceId === null ? null : (
+    opening.harnessInstanceId === null ? null : (
       <WorkflowMemberRow
         key={member.id}
         member={member}
         environmentId={props.environmentId}
-        providerInstanceId={opening.providerInstanceId}
-        providers={providers}
+        harnessInstanceId={opening.harnessInstanceId}
+        harnesses={harnesses}
         driver={opening.driver ?? undefined}
         onOpenThread={props.onOpenThread}
       />
@@ -112,9 +112,9 @@ export function WorkflowOpeningBlock(props: {
 function WorkflowMemberRow(props: {
   readonly member: RuntimeSubagent;
   readonly environmentId: EnvironmentId;
-  readonly providerInstanceId: ProviderInstanceId;
-  readonly providers: ReadonlyArray<ServerProvider>;
-  readonly driver: ProviderDriverKind | undefined;
+  readonly harnessInstanceId: HarnessInstanceId;
+  readonly harnesses: ReadonlyArray<ServerHarness>;
+  readonly driver: HarnessDriverKind | undefined;
   readonly onOpenThread: (threadId: string, intent?: SideThreadOpenIntent) => void;
 }) {
   const gt = useGT();
@@ -156,7 +156,7 @@ function WorkflowMemberRow(props: {
         >
           <EnvironmentSubagentAvatar
             environmentId={props.environmentId}
-            providerInstanceId={props.providerInstanceId}
+            harnessInstanceId={props.harnessInstanceId}
             driver={props.driver}
             status={member.status}
           />
@@ -191,13 +191,13 @@ function WorkflowMemberRow(props: {
           <SubagentTooltipContent
             title={member.title}
             model={member.model}
-            providerInstanceId={props.providerInstanceId}
-            origin="provider_native"
-            modelSelection={workflowMemberModelSelection(member, props.providerInstanceId)}
-            provider={props.providers.find(
-              (provider) => provider.instanceId === props.providerInstanceId,
+            harnessInstanceId={props.harnessInstanceId}
+            origin="harness_native"
+            modelSelection={workflowMemberModelSelection(member, props.harnessInstanceId)}
+            harness={props.harnesses.find(
+              (harness) => harness.instanceId === props.harnessInstanceId,
             )}
-            providers={props.providers}
+            harnesses={props.harnesses}
             driver={props.driver}
             elapsed={<AgentElapsed agent={member} />}
             status={member.status}

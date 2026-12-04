@@ -878,16 +878,16 @@ const launchWorkspaceStrategy = (input: {
  * a boolean.
  */
 export const launchModelSelection = Effect.fn("cli.thread.launchModelSelection")(function* (input: {
-  readonly provider: Option.Option<string>;
+  readonly harness: Option.Option<string>;
   readonly model: Option.Option<string>;
   readonly option: ReadonlyArray<string>;
 }) {
-  if (Option.isSome(input.provider) !== Option.isSome(input.model)) {
-    return yield* new ThreadUsageError({ detail: "--provider and --model go together." });
+  if (Option.isSome(input.harness) !== Option.isSome(input.model)) {
+    return yield* new ThreadUsageError({ detail: "--harness and --model go together." });
   }
-  if (Option.isNone(input.provider) || Option.isNone(input.model)) {
+  if (Option.isNone(input.harness) || Option.isNone(input.model)) {
     if (input.option.length > 0) {
-      return yield* new ThreadUsageError({ detail: "--option needs --provider and --model." });
+      return yield* new ThreadUsageError({ detail: "--option needs --harness and --model." });
     }
     return undefined;
   }
@@ -905,7 +905,7 @@ export const launchModelSelection = Effect.fn("cli.thread.launchModelSelection")
     options.push({ id, value: value === "true" ? true : value === "false" ? false : value });
   }
   return {
-    instanceId: input.provider.value,
+    instanceId: input.harness.value,
     model: input.model.value,
     ...(options.length === 0 ? {} : { options }),
   };
@@ -1008,8 +1008,8 @@ const threadStartCommand = Command.make("start", {
     ),
     Flag.withDefault(false),
   ),
-  provider: Flag.String("provider").pipe(
-    Flag.withDescription("Provider instance id. Pass with --model."),
+  harness: Flag.String("harness").pipe(
+    Flag.withDescription("Harness instance id. Pass with --model."),
     Flag.optional,
   ),
   model: Flag.String("model").pipe(
@@ -1018,7 +1018,7 @@ const threadStartCommand = Command.make("start", {
   ),
   option: Flag.String("option").pipe(
     Flag.withDescription(
-      "Model option as id=value (Codex: reasoningEffort=high; Claude: effort=high). Ids depend on the model. Repeat for more. Needs --provider and --model.",
+      "Model option as id=value (Codex: reasoningEffort=high; Claude: effort=high). Ids depend on the model. Repeat for more. Needs --harness and --model.",
     ),
     Flag.atLeast(0),
   ),
@@ -1164,7 +1164,7 @@ const threadShowCommand = Command.make("show", {
           }
           yield* Console.log(thread.title);
           yield* Console.log(
-            [thread.threadId, thread.status, `${thread.providerInstanceId}/${thread.model}`].join(
+            [thread.threadId, thread.status, `${thread.harnessInstanceId}/${thread.model}`].join(
               "  ",
             ),
           );

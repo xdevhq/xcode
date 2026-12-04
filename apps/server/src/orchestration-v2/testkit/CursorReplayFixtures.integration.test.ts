@@ -6,23 +6,23 @@ import {
   findReplayFixture,
   itRunsReplayFixtures,
   runReplayFixture,
-} from "./ProviderReplayFixtures.ts";
+} from "./HarnessReplayFixtures.ts";
 
 describe("Cursor replay fixtures", () => {
   itRunsReplayFixtures("cursor", (input) =>
     runReplayFixture({ ...input, harness: CursorOrchestratorReplayHarness }),
   );
 
-  const cursorSteeringProvider = findReplayFixture("message_steering")?.providers.find(
-    (provider) => provider.driver === "cursor",
+  const cursorSteeringHarness = findReplayFixture("message_steering")?.harnesses.find(
+    (harness) => harness.driver === "cursor",
   );
-  if (cursorSteeringProvider !== undefined) {
+  if (cursorSteeringHarness !== undefined) {
     it.effect("executes explicit Cursor restart_active through the recorded SDK boundary", () =>
       runReplayFixture({
         fixtureName: "message_steering",
         buildInput: messageRestartInput,
         driver: {
-          ...cursorSteeringProvider,
+          ...cursorSteeringHarness,
           transcriptFile: new URL(
             "./fixtures/message_steering/cursor_restart_transcript.ndjson",
             import.meta.url,

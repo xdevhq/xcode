@@ -59,8 +59,8 @@ export function settleUpdateRunMachine(
   failure: string | null,
   {
     serverUpdated = false,
-    providerFailure,
-  }: { readonly serverUpdated?: boolean; readonly providerFailure?: string | null } = {},
+    harnessFailure,
+  }: { readonly serverUpdated?: boolean; readonly harnessFailure?: string | null } = {},
 ): void {
   updateRunMachines((machine) =>
     machine.environmentId === environmentId
@@ -69,7 +69,7 @@ export function settleUpdateRunMachine(
           result: failure === null ? "done" : "failed",
           failure,
           ...(serverUpdated ? { server: null } : {}),
-          ...(providerFailure === undefined ? {} : { providerFailure }),
+          ...(harnessFailure === undefined ? {} : { harnessFailure }),
         }
       : machine,
   );
@@ -99,14 +99,14 @@ export function retryFailedUpdateRunServers(
               environmentId: machine.environmentId,
               target,
               targetVersion,
-              providerFailure: machine.providerFailure,
+              harnessFailure: machine.harnessFailure,
             },
           ]
         : [];
     },
   );
-  const pending: Array<{ target: ServerUpdateTarget; providerFailure: string | null }> = [];
-  for (const { environmentId, target, targetVersion, providerFailure } of failed) {
+  const pending: Array<{ target: ServerUpdateTarget; harnessFailure: string | null }> = [];
+  for (const { environmentId, target, targetVersion, harnessFailure } of failed) {
     // The host rejects a same-version update; a server that came back on the target is done.
     if (
       runsVersion(
@@ -114,9 +114,9 @@ export function retryFailedUpdateRunServers(
         targetVersion,
       )
     ) {
-      settleUpdateRunMachine(environmentId, providerFailure, { serverUpdated: true });
+      settleUpdateRunMachine(environmentId, harnessFailure, { serverUpdated: true });
     } else if (target !== "current") {
-      pending.push({ target, providerFailure });
+      pending.push({ target, harnessFailure });
     }
   }
   const retried = new Map(pending.map(({ target }) => [target.environmentId, target]));
@@ -134,12 +134,12 @@ export function retryFailedUpdateRunServers(
           startedAt,
         };
   });
-  for (const { target, providerFailure } of pending) {
+  for (const { target, harnessFailure } of pending) {
     void update(target, { quiet: true }).then((outcome) =>
       settleUpdateRunMachine(
         target.environmentId,
         outcome.status === "updated"
-          ? providerFailure
+          ? harnessFailure
           : outcome.status === "failed"
             ? outcome.message
             : m(msg("Could not start the update")),
@@ -222,7 +222,7 @@ const SavedResult = Schema.Struct({
   savedAt: Schema.Number,
   localVersion: Schema.NullOr(Schema.String),
   updatedServers: Schema.Number,
-  updatedProviders: Schema.Number,
+  updatedHarnesses: Schema.Number,
   failures: Schema.Array(Schema.String),
   handedOff: Schema.optional(Schema.Array(HandedOffServer)),
 });
@@ -256,7 +256,7 @@ export function saveUpdateEverythingResult(result: UpdateEverythingResult): void
         savedAt: Date.now(),
         localVersion: result.localVersion,
         updatedServers: result.updatedServers,
-        updatedProviders: result.updatedProviders,
+        updatedHarnesses: result.updatedHarnesses,
         failures: result.failures,
         handedOff,
       } satisfies typeof SavedResult.Type),
@@ -309,13 +309,13 @@ function followHandedOffServers(servers: ReadonlyArray<HandedOffServer>): void {
     machines: servers.map((server) => ({
       environmentId: server.environmentId,
       label: server.label,
-      updatesProviders: false,
+      updatesHarnesses: false,
       server: null,
       handedOffVersion: server.targetVersion,
       startedAt: server.startedAt,
       result: null,
       failure: null,
-      providerFailure: null,
+      harnessFailure: null,
     })),
   }));
   let remaining = servers.length;
@@ -355,7 +355,7 @@ function followHandedOffServers(servers: ReadonlyArray<HandedOffServer>): void {
         showUpdateEverythingResult({
           localVersion: null,
           updatedServers,
-          updatedProviders: 0,
+          updatedHarnesses: 0,
           failures,
           restarting: [],
         });

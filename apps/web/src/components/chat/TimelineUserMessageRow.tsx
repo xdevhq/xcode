@@ -9,7 +9,7 @@ import {
   isThreadMoveMessage,
   type MessageId,
   type ScheduledTaskId,
-  type ServerProviderSkill,
+  type ServerHarnessSkill,
   ThreadId,
 } from "@xcode/contracts";
 import { scopeThreadRef } from "@xcode/client-runtime/environment";
@@ -1286,7 +1286,7 @@ const COLLAPSED_USER_MESSAGE_FADE_MASK = `linear-gradient(to bottom, black calc(
 const CollapsibleUserMessageBody = memo(function CollapsibleUserMessageBody(props: {
   text: string;
   renderContextReference: (reference: ChatMarkdownContextReference) => ReactNode;
-  skills: ReadonlyArray<ServerProviderSkill>;
+  skills: ReadonlyArray<ServerHarnessSkill>;
   markdownCwd: string | undefined;
   collapsible?: boolean;
 }) {
@@ -1357,7 +1357,7 @@ const USER_MESSAGE_MARKDOWN: MarkdownExtensions = { userMessage: true, leadingWh
 const UserMessageBody = memo(function UserMessageBody(props: {
   text: string;
   renderContextReference?: (reference: ChatMarkdownContextReference) => ReactNode;
-  skills: ReadonlyArray<ServerProviderSkill>;
+  skills: ReadonlyArray<ServerHarnessSkill>;
   markdownCwd: string | undefined;
 }) {
   const ctx = use(TimelineRowCtx);

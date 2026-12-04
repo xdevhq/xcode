@@ -13,7 +13,7 @@ import {
   ProjectId,
   ProjectWorkBoundedReadEnvelope,
   ProjectTeamRecord,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ProjectWorkTaskId,
   ProjectWorkCriterionId,
   ProjectTeamConfigurationIntent,
@@ -107,7 +107,7 @@ const configuration: ProjectTeamConfigurationIntent = {
   expectedRevision: 0,
   expectedConfigurationGeneration: 0,
   enabled: true,
-  providerInstanceId: ProviderInstanceId.make("codex"),
+  harnessInstanceId: HarnessInstanceId.make("codex"),
   projectPriority: 3,
   taskPriorities: [],
   profiles: (
@@ -165,13 +165,13 @@ it.effect("members keep their own provider, model and effort, with one policy pe
   Effect.gen(function* () {
     const gateway = yield* seed;
     const sql = yield* SqlClient.SqlClient;
-    const claude = ProviderInstanceId.make("claude");
+    const claude = HarnessInstanceId.make("claude");
     const effort = [{ id: "effort", value: "high" }] as const;
     const mixed = yield* decodeConfiguration({
       ...configuration,
       profiles: configuration.profiles.map((profile) =>
         profile.role === "planner" || profile.role === "reviewer"
-          ? { ...profile, providerInstanceId: claude, options: effort }
+          ? { ...profile, harnessInstanceId: claude, options: effort }
           : profile,
       ),
       // The same model slug on two providers is two routes with separate budgets.
@@ -179,7 +179,7 @@ it.effect("members keep their own provider, model and effort, with one policy pe
         { model: "model", tokenLimit: 8192, durationLimitMs: 60000, modelCalls: 2 },
         {
           model: "model",
-          providerInstanceId: claude,
+          harnessInstanceId: claude,
           tokenLimit: 4096,
           durationLimitMs: 60000,
           modelCalls: 1,
@@ -191,7 +191,7 @@ it.effect("members keep their own provider, model and effort, with one policy pe
     const roles = records.filter((record) => record.kind === "role-revision");
     assert.deepStrictEqual(
       Object.fromEntries(
-        roles.map((role) => [role.role, [role.providerInstanceId, role.options ?? null]]),
+        roles.map((role) => [role.role, [role.harnessInstanceId, role.options ?? null]]),
       ) as Record<string, unknown>,
       {
         coordinator: ["codex", null],
@@ -204,7 +204,7 @@ it.effect("members keep their own provider, model and effort, with one policy pe
     );
     const limits = records.filter((record) => record.kind === "limits");
     assert.deepStrictEqual(
-      limits.map((record) => [record.providerInstanceId, record.model, record.modelCalls]).sort(),
+      limits.map((record) => [record.harnessInstanceId, record.model, record.modelCalls]).sort(),
       [
         ["claude", "model", 1],
         ["codex", "model", 2],

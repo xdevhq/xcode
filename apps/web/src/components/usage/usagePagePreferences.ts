@@ -1,4 +1,4 @@
-import { UsageProviderKind } from "@xcode/contracts";
+import { UsageHarnessKind } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 
 import { getLocalStorageItem, setLocalStorageItem } from "../../hooks/useLocalStorage";
@@ -7,7 +7,7 @@ const STORAGE_KEY = "xcode:usage-page-preferences:v1";
 const UsagePagePreferencesSchema = Schema.Struct({
   metric: Schema.Literals(["cost", "tokens", "limits"]),
   windowDays: Schema.Literals([1, 7, 30, 90]),
-  hiddenProviders: Schema.optional(Schema.Array(UsageProviderKind)),
+  hiddenHarnesses: Schema.optional(Schema.Array(UsageHarnessKind)),
 });
 export type UsagePagePreferences = typeof UsagePagePreferencesSchema.Type;
 

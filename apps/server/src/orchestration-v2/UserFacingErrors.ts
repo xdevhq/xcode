@@ -1,4 +1,4 @@
-import { PROVIDER_DISPLAY_NAMES, type ProviderDriverKind } from "@xcode/contracts";
+import { HARNESS_DISPLAY_NAMES, type HarnessDriverKind } from "@xcode/contracts";
 import * as Predicate from "effect/Predicate";
 import * as SqlError from "effect/sql/SqlError";
 
@@ -49,7 +49,7 @@ export function userFacingDatabaseErrorMessage(cause: unknown): string | undefin
   return undefined;
 }
 
-const CAPABILITY_REJECTION_MESSAGES: Record<string, (provider: string) => string> = {
+const CAPABILITY_REJECTION_MESSAGES: Record<string, (harness: string) => string> = {
   queued_messages: (p) => `${p} cannot queue messages behind an active run.`,
   active_steering: (p) =>
     `${p} cannot redirect an active run. Stop it first, then send the message.`,
@@ -67,8 +67,8 @@ const CAPABILITY_REJECTION_MESSAGES: Record<string, (provider: string) => string
     `${p} cannot confirm when its runs finish reliably enough for this.`,
 };
 
-function providerDisplayName(instanceId: string): string {
-  const known = PROVIDER_DISPLAY_NAMES[instanceId as ProviderDriverKind];
+function harnessDisplayName(instanceId: string): string {
+  const known = HARNESS_DISPLAY_NAMES[instanceId as HarnessDriverKind];
   if (known !== undefined) return known;
   const trimmed = instanceId.replace(/Agent$/i, "").trim();
   if (trimmed.length === 0) return instanceId;
@@ -76,11 +76,11 @@ function providerDisplayName(instanceId: string): string {
 }
 
 function policyRejectionMessage(value: unknown): string | undefined {
-  if (!Predicate.isObject(value) || typeof value.providerInstanceId !== "string") return undefined;
-  const provider = providerDisplayName(value.providerInstanceId);
+  if (!Predicate.isObject(value) || typeof value.harnessInstanceId !== "string") return undefined;
+  const harness = harnessDisplayName(value.harnessInstanceId);
   if (value._tag === "CommandPolicyCapabilityUnsupportedError") {
     const capability = typeof value.capability === "string" ? value.capability : "";
-    return CAPABILITY_REJECTION_MESSAGES[capability]?.(provider);
+    return CAPABILITY_REJECTION_MESSAGES[capability]?.(harness);
   }
   return undefined;
 }

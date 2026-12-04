@@ -10,14 +10,14 @@ import {
   MessageId,
   NodeId,
   ProjectId,
-  ProviderInstanceId,
-  ProviderThreadId,
+  HarnessInstanceId,
+  HarnessThreadId,
   RunId,
   ThreadId,
 } from "@xcode/contracts";
 import * as CheckpointDiffQuery from "../checkpointing/CheckpointDiffQuery.ts";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import { checkpointRefForScopeOrdinal } from "./CheckpointService.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
@@ -42,8 +42,8 @@ it.effect("resolves the thread baseline after a second root run replaces scope o
     const secondRunId = RunId.make("run:audit-root-scope:2");
     const firstNodeId = NodeId.make("node:audit-root-scope:1");
     const secondNodeId = NodeId.make("node:audit-root-scope:2");
-    const providerThreadId = ProviderThreadId.make("provider-thread:audit-root-scope");
-    const providerInstanceId = ProviderInstanceId.make("codex");
+    const harnessThreadId = HarnessThreadId.make("harness-thread:audit-root-scope");
+    const harnessInstanceId = HarnessInstanceId.make("codex");
     const scopeId = yield* ids.allocate.checkpointScope({ threadId, name: "root" });
     const checkpointRefs = [
       yield* checkpointRefForScopeOrdinal({ scopeId, ordinalWithinScope: 0 }),
@@ -53,13 +53,13 @@ it.effect("resolves the thread baseline after a second root run replaces scope o
     const baselineId = CheckpointId.make("checkpoint:audit-root-scope:0");
     const firstCheckpointId = CheckpointId.make("checkpoint:audit-root-scope:1");
     const secondCheckpointId = CheckpointId.make("checkpoint:audit-root-scope:2");
-    const modelSelection = { instanceId: providerInstanceId, model: "gpt-5.4" } as const;
+    const modelSelection = { instanceId: harnessInstanceId, model: "gpt-5.4" } as const;
 
     yield* projections.apply({
       id: EventId.make("event:audit-root-scope:thread"),
       type: "thread.created",
       threadId,
-      providerInstanceId,
+      harnessInstanceId,
       occurredAt: now,
       payload: {
         createdBy: "user",
@@ -67,13 +67,13 @@ it.effect("resolves the thread baseline after a second root run replaces scope o
         id: threadId,
         projectId: ProjectId.make("project:audit-root-scope"),
         title: "Checkpoint scope probe",
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: providerThreadId,
+        activeHarnessThreadId: harnessThreadId,
         lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
         forkedFrom: null,
         createdAt: now,
@@ -98,15 +98,15 @@ it.effect("resolves the thread baseline after a second root run replaces scope o
         threadId,
         runId: input.runId,
         nodeId: input.nodeId,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           id: input.runId,
           threadId,
           ordinal: input.ordinal,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId,
+          harnessThreadId,
           userMessageId: MessageId.make(`message:audit-root-scope:${input.ordinal}`),
           rootNodeId: input.nodeId,
           activeAttemptId: null,
@@ -125,7 +125,7 @@ it.effect("resolves the thread baseline after a second root run replaces scope o
         threadId,
         runId,
         nodeId,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           id: scopeId,
@@ -133,7 +133,7 @@ it.effect("resolves the thread baseline after a second root run replaces scope o
           runId,
           nodeId,
           parentScopeId: null,
-          providerThreadId,
+          harnessThreadId,
           kind: "root_run" as const,
           ordinalWithinParent: 0,
           advancesAppRunCount: true,
@@ -154,7 +154,7 @@ it.effect("resolves the thread baseline after a second root run replaces scope o
         threadId,
         ...(input.runId === null ? {} : { runId: input.runId }),
         nodeId: input.nodeId,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           id: input.id,

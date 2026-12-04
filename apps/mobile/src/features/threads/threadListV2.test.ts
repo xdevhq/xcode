@@ -21,7 +21,7 @@ import {
   MessageId,
   OrchestrationV2ThreadShell,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   RuntimeRequestId,
   ThreadId,
@@ -227,8 +227,8 @@ describe("resolveThreadListV2Status", () => {
         runtime: {
           status: "running",
           activeRunId: RunId.make("run-disconnected"),
-          providerInstanceId: ProviderInstanceId.make("codex"),
-          providerName: "Codex",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
+          harnessName: "Codex",
           lastError: null,
           updatedAt: NOW,
         },
@@ -351,7 +351,7 @@ describe("threadListV2RowAccessibilityLabel", () => {
     statusLabel: undefined,
     timeLabel: "5m",
     snoozeWakeLabel: undefined,
-    providerNameLabel: "Codex",
+    harnessNameLabel: "Codex",
     hasQueuedMessages: false,
     regeneratingTitle: false,
   } as const;
@@ -1665,8 +1665,8 @@ describe("thread list Woke marker", () => {
       runtime: {
         status: "failed",
         activeRunId: null,
-        providerInstanceId: ProviderInstanceId.make("codex"),
-        providerName: "Codex",
+        harnessInstanceId: HarnessInstanceId.make("codex"),
+        harnessName: "Codex",
         lastError: "Run failed",
         updatedAt: completedAt,
       },
@@ -1803,8 +1803,8 @@ describe("Working section beta", () => {
   const running = {
     status: "running" as const,
     activeRunId: null,
-    providerInstanceId: ProviderInstanceId.make("codex"),
-    providerName: "Codex",
+    harnessInstanceId: HarnessInstanceId.make("codex"),
+    harnessName: "Codex",
     lastError: null,
     updatedAt: NOW,
   };

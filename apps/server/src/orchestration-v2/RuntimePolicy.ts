@@ -4,7 +4,7 @@ import {
   ModelSelection,
   OrchestrationV2AppThread,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RuntimeMode,
   ThreadId,
 } from "@xcode/contracts";
@@ -14,8 +14,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import * as HarnessInstanceRegistry from "../harness/HarnessInstanceRegistry.ts";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as ProjectStore from "./ProjectStore.ts";
@@ -24,12 +24,12 @@ export class RuntimePolicyResolveError extends Schema.TaggedError<RuntimePolicyR
   "RuntimePolicyResolveError",
   {
     projectId: ProjectId,
-    providerInstanceId: ProviderInstanceId,
+    harnessInstanceId: HarnessInstanceId,
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
   override get message(): string {
-    return `Failed to resolve runtime policy for provider instance ${this.providerInstanceId} in project ${this.projectId}.`;
+    return `Failed to resolve runtime policy for provider instance ${this.harnessInstanceId} in project ${this.projectId}.`;
   }
 }
 
@@ -72,14 +72,14 @@ export interface RuntimePolicyV2Shape {
   readonly resolve: (input: {
     readonly thread: OrchestrationV2AppThread;
     readonly modelSelection: ModelSelection;
-  }) => Effect.Effect<ProviderAdapter.ProviderAdapterV2RuntimePolicy, RuntimePolicyV2Error>;
+  }) => Effect.Effect<HarnessAdapter.HarnessAdapterV2RuntimePolicy, RuntimePolicyV2Error>;
 }
 
 export class RuntimePolicyV2 extends Context.Service<RuntimePolicyV2, RuntimePolicyV2Shape>()(
   "xcode/orchestration-v2/RuntimePolicy/RuntimePolicyV2",
 ) {}
 
-export function providerRuntimeMode(
+export function harnessRuntimeMode(
   runtimeMode: RuntimeMode,
   supportedRuntimeModes: ReadonlyArray<RuntimeMode> | undefined,
 ): RuntimeMode {
@@ -132,7 +132,7 @@ export const layerFromProjectStore: Layer.Layer<
   RuntimePolicyV2,
   never,
   | ProjectStore.ProjectStoreV2
-  | ProviderInstanceRegistry.ProviderInstanceRegistry
+  | HarnessInstanceRegistry.HarnessInstanceRegistry
   | ServerSettings.ServerSettingsService
   | WorkspaceFolders.WorkspaceFolders
 > = Layer.effect(
@@ -140,14 +140,14 @@ export const layerFromProjectStore: Layer.Layer<
   Effect.gen(function* () {
     const projects = yield* ProjectStore.ProjectStoreV2;
     const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
-    const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
+    const harnessInstances = yield* HarnessInstanceRegistry.HarnessInstanceRegistry;
     // The same ceiling the orchestrator enforces, fixed for the server's life.
     const { managedPolicy } = yield* ServerSettings.ServerSettingsService;
     const maxRuntimeMode = managedPolicy?.limits?.maxRuntimeMode;
     return RuntimePolicyV2.of({
       resolve: Effect.fn("RuntimePolicyV2.resolve")(function* (input) {
         yield* refuseAboveCeiling(managedPolicy, input.thread);
-        const instance = yield* providerInstances.getInstance(input.modelSelection.instanceId);
+        const instance = yield* harnessInstances.getInstance(input.modelSelection.instanceId);
         const supportedRuntimeModes =
           instance === undefined
             ? undefined
@@ -159,7 +159,7 @@ export const layerFromProjectStore: Layer.Layer<
               (cause) =>
                 new RuntimePolicyResolveError({
                   projectId: input.thread.projectId,
-                  providerInstanceId: input.modelSelection.instanceId,
+                  harnessInstanceId: input.modelSelection.instanceId,
                   cause,
                 }),
             ),
@@ -169,7 +169,7 @@ export const layerFromProjectStore: Layer.Layer<
                   Effect.fail(
                     new RuntimePolicyResolveError({
                       projectId: input.thread.projectId,
-                      providerInstanceId: input.modelSelection.instanceId,
+                      harnessInstanceId: input.modelSelection.instanceId,
                       cause: "Project not found.",
                     }),
                   ),
@@ -190,8 +190,8 @@ export const layerFromProjectStore: Layer.Layer<
               ),
             ),
           );
-        return ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
-          runtimeMode: providerRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes),
+        return HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
+          runtimeMode: harnessRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes),
           interactionMode: input.thread.interactionMode,
           cwd,
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
@@ -213,7 +213,7 @@ export function layerWithOverride(
         resolve: (input) =>
           base.resolve(input).pipe(
             Effect.map((policy) =>
-              ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+              HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
                 ...policy,
                 ...(override.cwd === undefined ? {} : { cwd: override.cwd }),
                 ...(override.approvalPolicy === undefined

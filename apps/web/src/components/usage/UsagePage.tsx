@@ -7,7 +7,7 @@ import { Atom } from "effect/reactivity";
 import {
   USAGE_CONTRACT_VERSION,
   type EnvironmentId,
-  type UsageProviderKind,
+  type UsageHarnessKind,
   type UsageSummaryInput,
 } from "@xcode/contracts";
 import { CircleAlertIcon, ChevronDownIcon, InfoIcon, SlidersHorizontalIcon } from "lucide-react";
@@ -18,7 +18,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
 import { environmentIdsKey, refreshUsageLimits } from "@xcode/client-runtime/state/usage";
 import {
-  updatingProvidersLabel,
+  updatingHarnessesLabel,
   usageEnvironmentProgress,
   usageLoadingState,
 } from "@xcode/client-runtime/state/usage-progress";
@@ -55,7 +55,7 @@ import {
 } from "@xcode/shared/usageFormat";
 import { formatUsageContractMismatch, usageSourceMessages } from "@xcode/shared/usageFormatCopy";
 import { Button, InlineButton } from "../ui/button";
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
+import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
 import {
   Menu,
   MenuCheckboxItem,
@@ -80,7 +80,7 @@ import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { UsageAccessQuestion, type UsageAccessPrompt } from "./UsageAccessDialog";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
-import { UsageProviderChart } from "./UsageProviderChart";
+import { UsageHarnessChart } from "./UsageHarnessChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
 import { UsageShareBar } from "./UsageShareBar";
 import {
@@ -98,11 +98,11 @@ import {
   type UsageMetric,
 } from "./usageShortcuts";
 import {
-  PROVIDER_ORDER,
-  PROVIDER_PRESENTATION,
-  providersWithUsage,
-  rankProvidersByMetric,
-} from "./usageProviders";
+  HARNESS_ORDER,
+  HARNESS_PRESENTATION,
+  harnessesWithUsage,
+  rankHarnessesByMetric,
+} from "./usageHarnesses";
 import {
   readUsagePagePreferences,
   saveUsagePagePreferences,
@@ -117,23 +117,23 @@ function isUsageWindowDays(value: number): value is UsagePagePreferences["window
   return WINDOW_OPTIONS.some((option) => option.days === value);
 }
 
-const providerLabel = (provider: UsageProviderKind) => PROVIDER_PRESENTATION[provider].label;
+const harnessLabel = (harness: UsageHarnessKind) => HARNESS_PRESENTATION[harness].label;
 
 function usageLoading(
   showingKept: boolean,
   selectedEnvironments: Parameters<typeof usageLoadingState>[0],
   refreshingUsage: boolean,
-  hiddenProviders: ReadonlySet<UsageProviderKind>,
+  hiddenHarnesses: ReadonlySet<UsageHarnessKind>,
 ) {
   if (showingKept) {
-    return { partial: true, everyProvider: true, providers: new Set<UsageProviderKind>() };
+    return { partial: true, everyHarness: true, harnesses: new Set<UsageHarnessKind>() };
   }
   const state = usageLoadingState(selectedEnvironments, refreshingUsage);
-  const providers = new Set([...state.providers].filter((p) => !hiddenProviders.has(p)));
+  const harnesses = new Set([...state.harnesses].filter((p) => !hiddenHarnesses.has(p)));
   return {
-    partial: state.everyProvider || providers.size > 0,
-    everyProvider: state.everyProvider,
-    providers,
+    partial: state.everyHarness || harnesses.size > 0,
+    everyHarness: state.everyHarness,
+    harnesses,
   };
 }
 
@@ -161,7 +161,7 @@ function UsageModelDialogHost({
   const model =
     selectedKey === null
       ? undefined
-      : models.find((candidate) => `${candidate.provider}:${candidate.model}` === selectedKey);
+      : models.find((candidate) => `${candidate.harness}:${candidate.model}` === selectedKey);
   if (model === undefined) return null;
   return (
     <UsageModelDialog
@@ -210,7 +210,7 @@ export function UsagePage() {
   const [priceDialog, setPriceDialog] = useState<{ readonly model?: string } | null>(null);
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
     useState<ReadonlySet<EnvironmentId> | null>(null);
-  const hiddenProviders = new Set(preferences.hiddenProviders);
+  const hiddenHarnesses = new Set(preferences.hiddenHarnesses);
   const { days: windowDays, window } = windowSelection;
   const isPast24Hours = windowDays === 1;
   const {
@@ -220,17 +220,17 @@ export function UsagePage() {
     shown,
     isPartial,
     refresh,
-  } = useUsage(window, selectedEnvironmentIds, hiddenProviders);
+  } = useUsage(window, selectedEnvironmentIds, hiddenHarnesses);
   const merged = shown?.merged ?? answeredUsage;
   const shownWindow = shown?.window ?? window;
   const shownHourly = shownWindow.resolution === "hour";
   const refreshingUsage = isRefreshing && !showingLimits;
   const showingKept = shown !== null && shown.window !== window;
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
-  const presentationsWithProviders = useAtomValue(
-    environmentPresentations.presentationsWithProvidersAtom,
+  const presentationsWithHarnesses = useAtomValue(
+    environmentPresentations.presentationsWithHarnessesAtom,
   );
-  const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
+  const refreshHarnesses = useAtomCommand(serverEnvironment.refreshHarnesses, {
     reportFailure: false,
   });
 
@@ -273,7 +273,7 @@ export function UsagePage() {
           if (presentation.connection.phase === "connected" && presentation.serverConfig !== null) {
             return refreshUsageLimits(
               environmentId,
-              () => refreshProviders({ environmentId, input: { limitsOnly: true } }),
+              () => refreshHarnesses({ environmentId, input: { limitsOnly: true } }),
               automatic,
             );
           }
@@ -368,11 +368,11 @@ export function UsagePage() {
       ? []
       : enumerateHourStarts(shownWindow.sinceTime, shownWindow.untilTime);
   const showChatGptSharing =
-    !hiddenProviders.has("codex") &&
-    [...presentationsWithProviders].some(
+    !hiddenHarnesses.has("codex") &&
+    [...presentationsWithHarnesses].some(
       ([id, presentation]) =>
         (selectedEnvironmentIds === null || selectedEnvironmentIds.has(id)) &&
-        (presentation.serverConfig?.providers ?? []).some(usesChatGptSharing),
+        (presentation.serverConfig?.harnesses ?? []).some(usesChatGptSharing),
     );
 
   const windowLabel =
@@ -412,9 +412,9 @@ export function UsagePage() {
         </WorkspaceBreadcrumbItem>
         <WorkspaceBreadcrumbSeparator />
         <WorkspaceBreadcrumbItem current className="min-w-10">
-          <UsageProviderFilter
-            hiddenProviders={hiddenProviders}
-            onChange={(next) => updatePreferences({ hiddenProviders: next })}
+          <UsageHarnessFilter
+            hiddenHarnesses={hiddenHarnesses}
+            onChange={(next) => updatePreferences({ hiddenHarnesses: next })}
           />
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
@@ -554,7 +554,7 @@ export function UsagePage() {
             ) : showingLimits ? (
               <UsageLimitsSection
                 selectedEnvironmentIds={selectedEnvironmentIds}
-                hiddenProviders={hiddenProviders}
+                hiddenHarnesses={hiddenHarnesses}
                 now={limitsNow}
               />
             ) : shown === null ? (
@@ -582,7 +582,7 @@ export function UsagePage() {
                 showingKept={showingKept}
                 metric={metric === "tokens" ? "tokens" : "cost"}
                 selectedEnvironments={selectedEnvironments}
-                hiddenProviders={hiddenProviders}
+                hiddenHarnesses={hiddenHarnesses}
                 refreshingUsage={refreshingUsage}
                 showChatGptSharing={showChatGptSharing}
                 onSelectModel={selectUsageModel}
@@ -630,7 +630,7 @@ function UsageOverview({
   showingKept,
   metric,
   selectedEnvironments,
-  hiddenProviders,
+  hiddenHarnesses,
   refreshingUsage,
   showChatGptSharing,
   onSelectModel,
@@ -643,7 +643,7 @@ function UsageOverview({
   readonly showingKept: boolean;
   readonly metric: "tokens" | "cost";
   readonly selectedEnvironments: readonly EnvironmentUsageStatus[];
-  readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
+  readonly hiddenHarnesses: ReadonlySet<UsageHarnessKind>;
   readonly refreshingUsage: boolean;
   readonly showChatGptSharing: boolean;
   readonly onSelectModel: (key: string) => void;
@@ -653,27 +653,27 @@ function UsageOverview({
   const m = useMessages();
   const [breakdown, setBreakdown] = useState<"model" | "time">("model");
   const shownHourly = shownWindow.resolution === "hour";
-  const loading = usageLoading(showingKept, selectedEnvironments, refreshingUsage, hiddenProviders);
+  const loading = usageLoading(showingKept, selectedEnvironments, refreshingUsage, hiddenHarnesses);
   // Copy the primitive; JSX reads of loading.partial would merge all derivations into one compiler cache
   // scope.
   const loadingPartial = loading.partial === true;
-  const loadingProviders = new Set(
-    PROVIDER_ORDER.filter((provider) => loading.everyProvider || loading.providers.has(provider)),
+  const loadingHarnesses = new Set(
+    HARNESS_ORDER.filter((harness) => loading.everyHarness || loading.harnesses.has(harness)),
   );
-  const providersWithData = new Set(providersWithUsage(merged.providers));
+  const harnessesWithData = new Set(harnessesWithUsage(merged.harnesses));
   // Only loading.providers excludes hidden providers without data. Filter a fresh array so the compiler can
   // cache independently.
-  const activeProviders = [...PROVIDER_ORDER].filter(
-    (provider) => providersWithData.has(provider) || loading.providers.has(provider),
+  const activeHarnesses = [...HARNESS_ORDER].filter(
+    (harness) => harnessesWithData.has(harness) || loading.harnesses.has(harness),
   );
-  const chartLoadingProviders = new Set(
-    activeProviders.filter((provider) => loadingProviders.has(provider)),
+  const chartLoadingHarnesses = new Set(
+    activeHarnesses.filter((harness) => loadingHarnesses.has(harness)),
   );
   const sourceMessages = usageSourceMessages(
     selectedEnvironments.flatMap(
       (environment) =>
         environment.summary?.sources.filter(
-          (source) => !hiddenProviders.has(source.fingerprint.provider),
+          (source) => !hiddenHarnesses.has(source.fingerprint.harness),
         ) ?? [],
     ),
     m,
@@ -689,7 +689,7 @@ function UsageOverview({
     (peak, model) => Math.max(peak, metric === "tokens" ? model.totalTokens : model.costUsd),
     0,
   );
-  const rankedProviders = rankProvidersByMetric(activeProviders, merged.providers, metric);
+  const rankedHarnesses = rankHarnessesByMetric(activeHarnesses, merged.harnesses, metric);
 
   return (
     <div aria-busy={loadingPartial} className="flex flex-col gap-6">
@@ -750,34 +750,34 @@ function UsageOverview({
             </div>
           ) : null}
 
-          {rankedProviders.map((provider) => {
-            const totals = merged.providers.find((entry) => entry.provider === provider);
+          {rankedHarnesses.map((harness) => {
+            const totals = merged.harnesses.find((entry) => entry.harness === harness);
             const share = metric === "cost" ? (totals?.costShare ?? 0) : (totals?.tokenShare ?? 0);
-            const providerSessions = totals?.sessions ?? 0;
+            const harnessSessions = totals?.sessions ?? 0;
             const sessionLabel = gt(
               "{count, plural, one {{formatted} session} other {{formatted} sessions}}",
-              { count: providerSessions, formatted: formatCount(providerSessions, locale) },
+              { count: harnessSessions, formatted: formatCount(harnessSessions, locale) },
             );
-            const providerLoading = loadingProviders.has(provider);
-            const awaitingData = providerLoading && !providersWithData.has(provider);
+            const harnessLoading = loadingHarnesses.has(harness);
+            const awaitingData = harnessLoading && !harnessesWithData.has(harness);
             return (
-              <div key={provider} className="flex flex-col gap-1">
+              <div key={harness} className="flex flex-col gap-1">
                 <dl className="flex items-baseline justify-between gap-4">
                   <dt className="flex min-w-0 items-center gap-2 text-sm text-foreground">
                     <span
                       aria-hidden
                       className="size-2 shrink-0 rounded-full"
                       style={{
-                        backgroundColor: PROVIDER_PRESENTATION[provider].color,
+                        backgroundColor: HARNESS_PRESENTATION[harness].color,
                       }}
                     />
-                    <ProviderMark provider={provider} className="size-4" />
+                    <HarnessMark harness={harness} className="size-4" />
                     <span className="flex min-w-0 items-baseline gap-1.5">
-                      <span className="truncate">{PROVIDER_PRESENTATION[provider].label}</span>
+                      <span className="truncate">{HARNESS_PRESENTATION[harness].label}</span>
                       <span
                         className={cn(
                           "shrink-0 whitespace-nowrap text-2xs text-muted-foreground tabular-nums",
-                          figureClass(providerLoading),
+                          figureClass(harnessLoading),
                           awaitingData && "invisible",
                         )}
                       >
@@ -788,7 +788,7 @@ function UsageOverview({
                   <dd
                     className={cn(
                       "shrink-0 text-sm font-medium text-foreground tabular-nums",
-                      figureClass(providerLoading),
+                      figureClass(harnessLoading),
                     )}
                   >
                     {awaitingData
@@ -801,7 +801,7 @@ function UsageOverview({
                 <p
                   className={cn(
                     "text-xs text-muted-foreground",
-                    figureClass(providerLoading),
+                    figureClass(harnessLoading),
                     awaitingData && "invisible",
                   )}
                 >
@@ -831,9 +831,9 @@ function UsageOverview({
                 ? gt("Daily processed tokens")
                 : gt("Daily cost")}
           </h2>
-          <UsageProviderChart
-            providers={activeProviders}
-            loadingProviders={chartLoadingProviders}
+          <UsageHarnessChart
+            harnesses={activeHarnesses}
+            loadingHarnesses={chartLoadingHarnesses}
             days={days}
             daily={merged.daily}
             hours={hours}
@@ -965,11 +965,11 @@ function UsageOverview({
                 </tr>
               ) : (
                 breakdownModels.map((model, index) => {
-                  const key = `${model.provider}:${model.model}`;
+                  const key = `${model.harness}:${model.model}`;
                   const value = metric === "tokens" ? model.totalTokens : model.costUsd;
                   const hasBar = value > 0 && breakdownPeak > 0;
                   const share = modelShare(model, metric === "tokens" ? "tokens" : "cost");
-                  const rowFigures = figureClass(loadingProviders.has(model.provider));
+                  const rowFigures = figureClass(loadingHarnesses.has(model.harness));
                   return (
                     <tr
                       key={key}
@@ -985,7 +985,7 @@ function UsageOverview({
                             !hasBar && "py-1",
                           )}
                         >
-                          <ProviderMark provider={model.provider} className="size-3.5" />
+                          <HarnessMark harness={model.harness} className="size-3.5" />
                           {model.model}
                         </button>
                         {hasBar ? (
@@ -994,7 +994,7 @@ function UsageOverview({
                               className="h-full rounded-full"
                               style={{
                                 width: `max(0.5rem, ${(value / breakdownPeak) * 100}%)`,
-                                backgroundColor: PROVIDER_PRESENTATION[model.provider].color,
+                                backgroundColor: HARNESS_PRESENTATION[model.harness].color,
                               }}
                             />
                           </div>
@@ -1035,9 +1035,9 @@ function UsageOverview({
               <thead>
                 <tr className="border-b border-border text-left text-xs text-muted-foreground">
                   <th className="py-2 pl-2 font-normal">{shownHourly ? gt("Hour") : gt("Day")}</th>
-                  {activeProviders.map((provider) => (
-                    <th key={provider} className="py-2 pl-4 text-right font-normal">
-                      {PROVIDER_PRESENTATION[provider].label}
+                  {activeHarnesses.map((harness) => (
+                    <th key={harness} className="py-2 pl-4 text-right font-normal">
+                      {HARNESS_PRESENTATION[harness].label}
                     </th>
                   ))}
                   <th className="py-2 pl-4 text-right font-normal">
@@ -1052,7 +1052,7 @@ function UsageOverview({
                 {breakdownPeriods.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={activeProviders.length + 3}
+                      colSpan={activeHarnesses.length + 3}
                       className="py-6 text-center text-muted-foreground"
                     >
                       <T>No activity in this window.</T>
@@ -1075,15 +1075,15 @@ function UsageOverview({
                             )
                           : formatDayShort(period.day, locale)}
                       </td>
-                      {activeProviders.map((provider) => (
+                      {activeHarnesses.map((harness) => (
                         <td
-                          key={provider}
+                          key={harness}
                           className={cn(
                             "py-2 pl-4 text-right text-muted-foreground tabular-nums",
-                            figureClass(loadingProviders.has(provider)),
+                            figureClass(loadingHarnesses.has(harness)),
                           )}
                         >
-                          {formatUsd(period.byProvider.get(provider)?.costUsd ?? 0, locale)}
+                          {formatUsd(period.byHarness.get(harness)?.costUsd ?? 0, locale)}
                         </td>
                       ))}
                       <td
@@ -1114,16 +1114,16 @@ function UsageOverview({
   );
 }
 
-function ProviderMark({
-  provider,
+function HarnessMark({
+  harness,
   className,
 }: {
-  readonly provider: UsageProviderKind;
+  readonly harness: UsageHarnessKind;
   readonly className: string;
 }) {
-  const presentation = PROVIDER_PRESENTATION[provider];
+  const presentation = HARNESS_PRESENTATION[harness];
   return (
-    <ProviderInstanceIcon
+    <HarnessInstanceIcon
       driverKind={presentation.driverKind}
       displayName={presentation.label}
       iconClassName={className}
@@ -1290,7 +1290,7 @@ function UsageEnvironmentFilter({
                     : progress.phase === "stale"
                       ? gt("Refreshing…")
                       : progress.phase === "partway"
-                        ? updatingProvidersLabel(progress.providers, providerLabel, m)
+                        ? updatingHarnessesLabel(progress.harnesses, harnessLabel, m)
                         : gt("Ready", { $context: "environment usage status" });
           return (
             <MenuCheckboxItem
@@ -1347,60 +1347,60 @@ function UsageEnvironmentFilter({
   );
 }
 
-function UsageProviderFilter({
-  hiddenProviders,
+function UsageHarnessFilter({
+  hiddenHarnesses,
   onChange,
 }: {
-  readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
-  readonly onChange: (hiddenProviders: readonly UsageProviderKind[]) => void;
+  readonly hiddenHarnesses: ReadonlySet<UsageHarnessKind>;
+  readonly onChange: (hiddenHarnesses: readonly UsageHarnessKind[]) => void;
 }) {
   const gt = useGT();
-  const visible = PROVIDER_ORDER.filter((provider) => !hiddenProviders.has(provider));
+  const visible = HARNESS_ORDER.filter((harness) => !hiddenHarnesses.has(harness));
   const label =
-    visible.length === PROVIDER_ORDER.length
-      ? gt("All providers")
+    visible.length === HARNESS_ORDER.length
+      ? gt("All harnesses")
       : visible.length === 0
-        ? gt("No providers")
+        ? gt("No harnesses")
         : visible.length === 1
-          ? PROVIDER_PRESENTATION[visible[0]!].label
+          ? HARNESS_PRESENTATION[visible[0]!].label
           : gt("{count, plural, one {{count} providers} other {{count} providers}}", {
               count: visible.length,
             });
 
   return (
     <Menu>
-      <MenuTrigger render={<InlineButton />} className="group/usage-provider min-w-0 max-w-full">
+      <MenuTrigger render={<InlineButton />} className="group/usage-harness min-w-0 max-w-full">
         <span className="min-w-0 truncate">{label}</span>
         <ChevronDownIcon
-          className="size-3.5 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/usage-provider:opacity-100 group-focus-visible/usage-provider:opacity-100 group-data-popup-open/usage-provider:opacity-100"
+          className="size-3.5 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/usage-harness:opacity-100 group-focus-visible/usage-harness:opacity-100 group-data-popup-open/usage-harness:opacity-100"
           aria-hidden
         />
       </MenuTrigger>
       <MenuPopup align="start">
         <MenuCheckboxItem
-          checked={hiddenProviders.size === 0}
+          checked={hiddenHarnesses.size === 0}
           closeOnClick={false}
-          onCheckedChange={(checked) => onChange(checked ? [] : PROVIDER_ORDER)}
+          onCheckedChange={(checked) => onChange(checked ? [] : HARNESS_ORDER)}
         >
-          <T>All providers</T>
+          <T>All harnesses</T>
         </MenuCheckboxItem>
         <MenuSeparator />
-        {PROVIDER_ORDER.map((provider) => (
+        {HARNESS_ORDER.map((harness) => (
           <MenuCheckboxItem
-            key={provider}
-            checked={!hiddenProviders.has(provider)}
+            key={harness}
+            checked={!hiddenHarnesses.has(harness)}
             closeOnClick={false}
             onCheckedChange={(checked) =>
               onChange(
-                PROVIDER_ORDER.filter((entry) =>
-                  entry === provider ? !checked : hiddenProviders.has(entry),
+                HARNESS_ORDER.filter((entry) =>
+                  entry === harness ? !checked : hiddenHarnesses.has(entry),
                 ),
               )
             }
           >
             <span className="flex min-w-0 items-center gap-2">
-              <ProviderMark provider={provider} className="size-3.5" />
-              <span className="truncate">{PROVIDER_PRESENTATION[provider].label}</span>
+              <HarnessMark harness={harness} className="size-3.5" />
+              <span className="truncate">{HARNESS_PRESENTATION[harness].label}</span>
             </span>
           </MenuCheckboxItem>
         ))}
@@ -1419,8 +1419,8 @@ function UsageSkeleton() {
             <Skeleton className="h-10 w-36" />
             <Skeleton className="h-4 w-32" />
           </div>
-          {PROVIDER_ORDER.map((provider) => (
-            <div key={provider} className="flex flex-col gap-1">
+          {HARNESS_ORDER.map((harness) => (
+            <div key={harness} className="flex flex-col gap-1">
               <div className="flex min-h-5 items-center justify-between gap-4">
                 <span className="flex items-center gap-2">
                   <Skeleton shape="pill" className="size-2 shrink-0" />

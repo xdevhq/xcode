@@ -117,7 +117,7 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
             </>
           ) : (
             <span className="text-warning">
-              <T>Provider process is gone. Interrupt or restart the run to respond.</T>
+              <T>Harness process is gone. Interrupt or restart the run to respond.</T>
             </span>
           )}
           {approval.fullAccessOverride ? (

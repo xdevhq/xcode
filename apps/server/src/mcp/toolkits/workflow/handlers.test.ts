@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId, ProviderInstanceId, ThreadId } from "@xcode/contracts";
+import { EnvironmentId, HarnessInstanceId, ThreadId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -294,8 +294,8 @@ it.effect(
       };
       const thread = {
         threadId: ThreadId.make("thread:triage"),
-        providerSessionId: "provider:triage",
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        harnessSessionId: "provider:triage",
+        harnessInstanceId: HarnessInstanceId.make("codex"),
       };
       const result = yield* Effect.gen(function* () {
         const server = yield* McpServer.McpServer;

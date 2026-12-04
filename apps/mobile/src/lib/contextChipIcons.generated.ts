@@ -18,7 +18,7 @@ export const CONTEXT_CHIP_ICON_SOURCES = {
   terminal: require("../../assets/context-chip-icons/terminal.png"),
 } as const satisfies Readonly<Record<string, ImageSourcePropType>>;
 
-export const PROVIDER_CHIP_ICONS: Readonly<
+export const HARNESS_CHIP_ICONS: Readonly<
   Record<
     string,
     {
@@ -29,38 +29,38 @@ export const PROVIDER_CHIP_ICONS: Readonly<
   >
 > = {
   claudeAgent: {
-    source: require("../../assets/context-chip-icons/provider-claudeAgent.png"),
+    source: require("../../assets/context-chip-icons/harness-claudeAgent.png"),
     tintsIcon: false,
     accent: "#D97757",
   },
   codex: {
-    source: require("../../assets/context-chip-icons/provider-codex.png"),
+    source: require("../../assets/context-chip-icons/harness-codex.png"),
     tintsIcon: true,
   },
   cursor: {
-    source: require("../../assets/context-chip-icons/provider-cursor.png"),
+    source: require("../../assets/context-chip-icons/harness-cursor.png"),
     tintsIcon: true,
   },
   fx: {
-    source: require("../../assets/context-chip-icons/provider-fx.png"),
+    source: require("../../assets/context-chip-icons/harness-fx.png"),
     tintsIcon: true,
   },
   kiro: {
-    source: require("../../assets/context-chip-icons/provider-kiro.png"),
+    source: require("../../assets/context-chip-icons/harness-kiro.png"),
     tintsIcon: false,
     accent: "#9046FF",
   },
   muse: {
-    source: require("../../assets/context-chip-icons/provider-muse.png"),
+    source: require("../../assets/context-chip-icons/harness-muse.png"),
     tintsIcon: false,
     accent: "#0081fb",
   },
   opencode: {
-    source: require("../../assets/context-chip-icons/provider-opencode.png"),
+    source: require("../../assets/context-chip-icons/harness-opencode.png"),
     tintsIcon: true,
   },
   pi: {
-    source: require("../../assets/context-chip-icons/provider-pi.png"),
+    source: require("../../assets/context-chip-icons/harness-pi.png"),
     tintsIcon: true,
   },
   antigravity: {

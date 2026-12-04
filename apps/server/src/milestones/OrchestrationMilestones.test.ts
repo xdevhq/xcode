@@ -10,8 +10,8 @@ import {
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   RuntimeRequestId,
   ThreadId,
   type ThreadGuestMessage,
@@ -20,27 +20,27 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as EffectOutbox from "../orchestration-v2/EffectOutbox.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
-import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
-import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
+import * as HarnessAdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
+import * as HarnessReplayHarness from "../orchestration-v2/testkit/HarnessReplayHarness.ts";
 import * as MilestoneHub from "./MilestoneHub.ts";
 import * as OrchestrationMilestones from "./OrchestrationMilestones.ts";
 
-const instanceId = ProviderInstanceId.make("codex");
+const instanceId = HarnessInstanceId.make("codex");
 const modelSelection = { instanceId, model: "gpt-5.1-codex" };
 const adapter = {
   instanceId,
-  driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  driver: HarnessDriverKind.make("codex"),
+  getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("No provider process needed for milestones"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
+} as HarnessAdapter.HarnessAdapterV2["Service"];
 const layerDatabase = SqlitePersistence.layerMemory;
 const layerTest = OrchestrationMilestones.layer.pipe(
   Layer.provideMerge(MilestoneHub.layer),
@@ -52,9 +52,9 @@ const layerTest = OrchestrationMilestones.layer.pipe(
         Layer.provide(layerDatabase),
       ),
       EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
-      ProviderReplayHarness.layerWithRegistry(
+      HarnessReplayHarness.layerWithRegistry(
         { name: "milestones" },
-        ProviderAdapterRegistry.layerFromAdapters([adapter]),
+        HarnessAdapterRegistry.layerFromAdapters([adapter]),
         { databaseLayer: layerDatabase, runEffectWorker: false },
       ),
     ),
@@ -166,7 +166,7 @@ it.effect("tells each thread transition once, with its lineage", () =>
         payload: {
           id: RuntimeRequestId.make("request:milestone"),
           nodeId: parentRun.rootNodeId!,
-          providerTurnId: null,
+          harnessTurnId: null,
           nativeRequestRef: null,
           kind: "command",
           status,

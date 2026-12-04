@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vite-plus/test";
-import { formatProviderSkillDisplayName, matchInlineSkills } from "./inlineSkills.ts";
+import { formatHarnessSkillDisplayName, matchInlineSkills } from "./inlineSkills.ts";
 
-describe("formatProviderSkillDisplayName", () => {
+describe("formatHarnessSkillDisplayName", () => {
   it.each([
     ["mca_lab_status", "mca_lab_status"],
     ["frontend-design:frontend-design", "frontend-design:frontend-design"],
     ["superpowers:brainstorming", "superpowers:brainstorming"],
     ["DesignSync", "DesignSync"],
   ])("shows %s as its skill name when the provider sets no display name", (name, label) => {
-    expect(formatProviderSkillDisplayName({ name })).toBe(label);
+    expect(formatHarnessSkillDisplayName({ name })).toBe(label);
   });
 
   it("prefers the provider display name", () => {
-    expect(formatProviderSkillDisplayName({ name: "gh-fix-ci", displayName: " Fix CI " })).toBe(
+    expect(formatHarnessSkillDisplayName({ name: "gh-fix-ci", displayName: " Fix CI " })).toBe(
       "Fix CI",
     );
   });

@@ -6,7 +6,7 @@ import {
   EventId,
   type OrchestrationV2AppThread,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   TerminalToolError,
 } from "@xcode/contracts";
@@ -23,7 +23,7 @@ import * as ServerConfig from "../config.ts";
 import { OrchestrationEffectRequestV2 } from "../orchestration-v2/EffectOutbox.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as EventStore from "../orchestration-v2/EventStore.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as LegacyV1ThreadImporter from "../orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
 import * as ProjectionReplay from "../orchestration-v2/testkit/ProjectionReplay.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
@@ -31,7 +31,7 @@ import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import { planThreadDeletion } from "../orchestration-v2/ThreadDeletion.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as ProjectSettingsOverrideSweep from "../provider/ProjectSettingsOverrideSweep.ts";
+import * as ProjectSettingsOverrideSweep from "../harness/ProjectSettingsOverrideSweep.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as ProjectEnrichmentService from "./ProjectEnrichmentService.ts";
@@ -99,20 +99,20 @@ const seedProject = Effect.fn("ProjectDeletionTest.seedProject")(function* (proj
 
 function nativeThreadCreated(projectId: ProjectId, threadId: ThreadId) {
   const createdAt = DateTime.makeUnsafe("2026-01-01T00:00:00.000Z");
-  const providerInstanceId = ProviderInstanceId.make("codex");
+  const harnessInstanceId = HarnessInstanceId.make("codex");
   const payload: OrchestrationV2AppThread = {
     createdBy: "user",
     creationSource: "web",
     id: threadId,
     projectId,
     title: threadId,
-    providerInstanceId,
-    modelSelection: { instanceId: providerInstanceId, model: "gpt-5" },
+    harnessInstanceId,
+    modelSelection: { instanceId: harnessInstanceId, model: "gpt-5" },
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: null,
     worktreePath: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
     forkedFrom: null,
     createdAt,
@@ -127,7 +127,7 @@ function nativeThreadCreated(projectId: ProjectId, threadId: ThreadId) {
     id: EventId.make(`created:${threadId}`),
     type: "thread.created" as const,
     threadId,
-    providerInstanceId,
+    harnessInstanceId,
     occurredAt: createdAt,
     payload,
   };
@@ -488,7 +488,7 @@ it.effect("deletes a project without force once its imported threads were delete
           "nodes",
           "runtimeRequests",
           "subagents",
-          "providerSessions",
+          "harnessSessions",
         ]),
         attachmentIds: [],
         now,
@@ -526,7 +526,7 @@ it.effect.each([
   ({ worktreeCleanup }) =>
     Effect.gen(function* () {
       const projectId = ProjectId.make("project:overrides-cleanup");
-      const instanceId = ProviderInstanceId.make("codex_work");
+      const instanceId = HarnessInstanceId.make("codex_work");
       yield* seedProject(projectId);
 
       yield* Effect.gen(function* () {
@@ -535,7 +535,7 @@ it.effect.each([
         yield* serverSettings.updateSettings({
           projectSettingsOverrides: {
             [projectId]: {
-              providerInstances: { [instanceId]: { enabled: true } },
+              harnessInstances: { [instanceId]: { enabled: true } },
               defaultAutoPull: true,
               ...(worktreeCleanup === undefined ? {} : { worktreeCleanup }),
             },
@@ -551,7 +551,7 @@ it.effect.each([
         if (worktreeCleanup === undefined) {
           assert.isUndefined(entry);
         } else {
-          assert.deepStrictEqual(entry, { worktreeCleanup, providerInstances: {} });
+          assert.deepStrictEqual(entry, { worktreeCleanup, harnessInstances: {} });
         }
 
         const liveProjectId = ProjectId.make("project:still-live");
@@ -561,7 +561,7 @@ it.effect.each([
         yield* serverSettings.updateSettings({
           projectSettingsOverrides: {
             [projectId]: {
-              providerInstances: { [instanceId]: { enabled: true } },
+              harnessInstances: { [instanceId]: { enabled: true } },
               defaultAutoPull: true,
               ...(worktreeCleanup === undefined ? {} : { worktreeCleanup }),
             },
@@ -574,7 +574,7 @@ it.effect.each([
           [liveProjectId]: { defaultAutoPull: true },
           ...(worktreeCleanup === undefined
             ? {}
-            : { [projectId]: { worktreeCleanup, providerInstances: {} } }),
+            : { [projectId]: { worktreeCleanup, harnessInstances: {} } }),
         });
       }).pipe(Effect.provide(layerServices));
     }).pipe(Effect.provide(layerDatabase)),
@@ -583,7 +583,7 @@ it.effect.each([
 it.effect("retries project-owned terminal cleanup after the project deletion receipt commits", () =>
   Effect.gen(function* () {
     const projectId = ProjectId.make("project:terminal-cleanup");
-    const instanceId = ProviderInstanceId.make("codex_work");
+    const instanceId = HarnessInstanceId.make("codex_work");
     const input = { projectId, commandId: CommandId.make("command:terminal-cleanup") };
     yield* seedProject(projectId);
     const closed: ProjectId[] = [];
@@ -592,7 +592,7 @@ it.effect("retries project-owned terminal cleanup after the project deletion rec
       const settings = yield* ServerSettings.ServerSettingsService;
       yield* settings.updateSettings({
         projectSettingsOverrides: {
-          [projectId]: { providerInstances: { [instanceId]: { enabled: true } } },
+          [projectId]: { harnessInstances: { [instanceId]: { enabled: true } } },
         },
       });
       let settingsAttempts = 0;

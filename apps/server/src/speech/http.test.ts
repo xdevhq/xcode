@@ -7,7 +7,7 @@ import { expect, vi } from "vite-plus/test";
 import {
   AuthSessionId,
   AuthOrchestrationOperateScope,
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   AuthSettingsWriteScope,
   type AuthEnvironmentScope,
   CloudSpeechError,
@@ -33,7 +33,7 @@ import * as SpeechService from "./SpeechService.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import { speechHttpApiLayer } from "./http.ts";
 
 const decodeSessionId = Schema.decodeUnknownSync(AuthSessionId);
@@ -53,7 +53,7 @@ const principal = (...scopes: AuthEnvironmentScope[]) => principalWith(new Set(s
 
 const dependencies = Layer.mergeAll(
   Layer.mock(CloudSpeech.CloudSpeech)({}),
-  Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+  Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
   Layer.mock(ServerSettings.ServerSettingsService)({
     getSettings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
   }),
@@ -233,10 +233,10 @@ effectIt.effect(
       const refused = yield* setReference(reference);
       expect(refused.status).toBe(403);
       expect(yield* Effect.promise(() => refused.json())).toMatchObject({
-        requiredPermission: AuthProvidersManageScope,
+        requiredPermission: AuthHarnessesManageScope,
       });
       expect(save).toHaveBeenCalledTimes(1);
-      scopes.add(AuthProvidersManageScope);
+      scopes.add(AuthHarnessesManageScope);
       expect((yield* setReference(reference)).status).toBe(204);
       expect(save).toHaveBeenLastCalledWith("xai", reference);
       expect((yield* setReference(reference.reference)).status).toBe(400);

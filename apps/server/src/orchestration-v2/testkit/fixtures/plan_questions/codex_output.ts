@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -20,7 +20,7 @@ import {
 
 export function assertPlanQuestionsOutputBase(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["completed"] });
 
@@ -39,7 +39,7 @@ export function assertPlanQuestionsOutputBase(
 
 function assertPlanQuestionId(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
   questionId: string,
 ) {
   const projection = projectionFor(result, transcript.scenario);
@@ -50,7 +50,7 @@ function assertPlanQuestionId(
 
 export function assertPlanQuestionsOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertPlanQuestionsOutputBase(result, transcript);
   assertPlanQuestionId(result, transcript, "schema_vs_ui_flexibility");
@@ -58,7 +58,7 @@ export function assertPlanQuestionsOutput(
 
 export function assertCodexPlanQuestionsOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertPlanQuestionsOutputBase(result, transcript);
   assertPlanQuestionId(result, transcript, "schema_preference");

@@ -26,8 +26,8 @@ export default Effect.gen(function* () {
     WHERE deleted_at IS NULL AND archived_at IS NULL
   `;
   yield* sql`
-    CREATE INDEX IF NOT EXISTS orchestration_v2_projection_provider_threads_pending_tasks_idx
-    ON orchestration_v2_projection_provider_threads(thread_id)
+    CREATE INDEX IF NOT EXISTS orchestration_v2_projection_harness_threads_pending_tasks_idx
+    ON orchestration_v2_projection_harness_threads(thread_id)
     WHERE CASE WHEN json_valid(payload_json)
       THEN json_array_length(payload_json, '$.pendingBackgroundTasks') > 0
       ELSE 0 END

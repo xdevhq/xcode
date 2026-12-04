@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_IMAGE_BYTES,
 } from "@xcode/contracts";
 import type { ResolvedSharePayload, SharePayload } from "expo-sharing";
 
@@ -199,7 +199,7 @@ describe("incoming native shares", () => {
           contentUri: image.value,
           contentType: "image",
           contentMimeType: "image/png",
-          contentSize: PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1,
+          contentSize: HARNESS_SEND_TURN_MAX_IMAGE_BYTES + 1,
           originalName: "huge.png",
         },
       ],
@@ -491,7 +491,7 @@ describe("incoming native shares", () => {
   });
 
   it("releases every temporary file when a share exceeds the attachment limit", async () => {
-    const payloads = Array.from({ length: PROVIDER_SEND_TURN_MAX_ATTACHMENTS + 1 }, (_, index) => ({
+    const payloads = Array.from({ length: HARNESS_SEND_TURN_MAX_ATTACHMENTS + 1 }, (_, index) => ({
       shareType: "image" as const,
       value: `file:///shared/${index}.png`,
       mimeType: "image/png",
@@ -507,11 +507,11 @@ describe("incoming native shares", () => {
       fileReader: { readBase64, removeOwnedFile },
     });
 
-    expect(result.attachments).toHaveLength(PROVIDER_SEND_TURN_MAX_ATTACHMENTS);
+    expect(result.attachments).toHaveLength(HARNESS_SEND_TURN_MAX_ATTACHMENTS);
     expect(result.warnings).toEqual([
-      `Only the first ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} shared images were attached.`,
+      `Only the first ${HARNESS_SEND_TURN_MAX_ATTACHMENTS} shared images were attached.`,
     ]);
-    expect(readBase64).toHaveBeenCalledTimes(PROVIDER_SEND_TURN_MAX_ATTACHMENTS);
+    expect(readBase64).toHaveBeenCalledTimes(HARNESS_SEND_TURN_MAX_ATTACHMENTS);
     expect(removeOwnedFile).toHaveBeenCalledTimes(payloads.length);
   });
 

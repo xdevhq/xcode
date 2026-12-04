@@ -3,7 +3,7 @@ import {
   ContextTransferId,
   EventId,
   OrchestrationV2ThreadStreamItem,
-  ProviderThreadId,
+  HarnessThreadId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -31,7 +31,7 @@ import { projectDomainEventForWire } from "./WireProjection.ts";
 const NOW = DateTime.makeUnsafe("2026-09-08T00:00:00.000Z");
 const THREAD_ID = ThreadId.make("thread-stream-test");
 const LARGE_PROJECTABLE_OUTPUT_BYTES = 10 * 1_048_576;
-const LARGE_PROJECTABLE_RAW_PAYLOAD_BYTES = 10_486_214;
+const LARGE_PROJECTABLE_RAW_PAYLOAD_BYTES = 10_486_212;
 const MAX_PROJECTED_DYNAMIC_REPLAY_BYTES = 2_048;
 
 function timelineProjection(itemCount: number): OrchestrationV2ThreadProjection {
@@ -45,8 +45,8 @@ function timelineProjection(itemCount: number): OrchestrationV2ThreadProjection 
         threadId: THREAD_ID,
         runId: null,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: index + 1,
@@ -73,13 +73,13 @@ function timelineProjection(itemCount: number): OrchestrationV2ThreadProjection 
       id: THREAD_ID,
       projectId: "project-stream-test",
       title: "Thread stream test",
-      providerInstanceId: "codex",
+      harnessInstanceId: "codex",
       modelSelection: null,
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       lineage: {
         parentThreadId: null,
         relationshipToParent: null,
@@ -99,9 +99,9 @@ function timelineProjection(itemCount: number): OrchestrationV2ThreadProjection 
     attempts: [],
     nodes: [],
     subagents: [],
-    providerSessions: [],
-    providerThreads: [],
-    providerTurns: [],
+    harnessSessions: [],
+    harnessThreads: [],
+    harnessTurns: [],
     runtimeRequests: [],
     messages: [],
     plans: [],
@@ -161,15 +161,15 @@ describe("decideThreadResume", () => {
       transferId: ContextTransferId.make("side-chat-transfer"),
       threadId: THREAD_ID,
       targetRunId: RunId.make("side-chat-run"),
-      fromProviderThreadIds: [],
-      toProviderThreadId: ProviderThreadId.make("side-chat-provider-thread"),
+      fromHarnessThreadIds: [],
+      toHarnessThreadId: HarnessThreadId.make("side-chat-harness-thread"),
       coveredRunOrdinals: { from: 1, to: 1 },
       strategy: "manual_context",
       status: "ready",
       summaryMessageId: null,
       summaryText: "x".repeat(8_000),
       delivery: { nativeThreadId: "native", status: "inline", itemIds: [] },
-      createdByProviderInstanceId: null,
+      createdByHarnessInstanceId: null,
       createdAt: NOW,
       updatedAt: NOW,
     } satisfies OrchestrationV2ContextHandoff;
@@ -195,8 +195,8 @@ describe("decideThreadResume", () => {
       threadId: THREAD_ID,
       runId: null,
       nodeId: null,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 1,

@@ -1,4 +1,4 @@
-import type { McpToolExposureMode } from "@xcode/provider-core/server/mcpSession";
+import type { McpToolExposureMode } from "@xcode/harness-core/server/mcpSession";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
@@ -39,12 +39,12 @@ export class McpToolExposure extends Context.Service<
   {
     /** Finds tools for the query and, in dynamic mode, lists them to the session from now on. */
     readonly search: (
-      providerSessionId: string,
+      harnessSessionId: string,
       query: string,
       options?: { readonly mode?: McpToolExposureMode | undefined },
     ) => Effect.Effect<ReadonlyArray<ListedTool>>;
     readonly isListed: (
-      providerSessionId: string,
+      harnessSessionId: string,
       tool: string,
       mode?: McpToolExposureMode,
     ) => boolean;
@@ -79,10 +79,10 @@ export const make = (
   announceListChanged: () => Effect.Effect<void>,
 ) => {
   const loaded = new Map<string, Set<string>>();
-  const load = (providerSessionId: string, names: ReadonlyArray<string>) => {
-    const listed = loaded.get(providerSessionId) ?? new Set<string>();
-    loaded.delete(providerSessionId);
-    loaded.set(providerSessionId, listed);
+  const load = (harnessSessionId: string, names: ReadonlyArray<string>) => {
+    const listed = loaded.get(harnessSessionId) ?? new Set<string>();
+    loaded.delete(harnessSessionId);
+    loaded.set(harnessSessionId, listed);
     for (const name of names) listed.add(name);
     for (const oldest of loaded.keys()) {
       if (loaded.size <= MAX_SESSIONS) break;
@@ -90,7 +90,7 @@ export const make = (
     }
   };
   return McpToolExposure.of({
-    search: Effect.fn("McpToolExposure.search")(function* (providerSessionId, query, options) {
+    search: Effect.fn("McpToolExposure.search")(function* (harnessSessionId, query, options) {
       const terms = query
         .toLowerCase()
         .split(/[^a-z0-9_]+/u)
@@ -142,16 +142,16 @@ export const make = (
       }
       if (found.length > 0) {
         load(
-          providerSessionId,
+          harnessSessionId,
           found.map((tool) => tool.name),
         );
         yield* announceListChanged();
       }
       return found.map(({ name, description }) => ({ name, description }));
     }),
-    isListed: (providerSessionId, tool, mode = "deferred") =>
+    isListed: (harnessSessionId, tool, mode = "deferred") =>
       mode === "deferred-proxy"
         ? PROXY_DIRECT_TOOLS.has(tool)
-        : DIRECT_TOOLS.has(tool) || loaded.get(providerSessionId)?.has(tool) === true,
+        : DIRECT_TOOLS.has(tool) || loaded.get(harnessSessionId)?.has(tool) === true,
   });
 };

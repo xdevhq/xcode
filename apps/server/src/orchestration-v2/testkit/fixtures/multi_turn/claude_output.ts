@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import { assertMultiTurnOutput } from "./codex_output.ts";
@@ -19,18 +19,18 @@ function isReplayFrameWithType(
 
 export function assertMultiTurnClaudeOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertMultiTurnOutput(result, transcript);
 
   const projection = projectionFor(result, transcript.scenario);
-  assert.lengthOf(projection.providerThreads, 1);
-  const providerThread = projection.providerThreads[0];
-  assert.isDefined(providerThread);
-  assert.isNotNull(providerThread.nativeThreadRef);
+  assert.lengthOf(projection.harnessThreads, 1);
+  const harnessThread = projection.harnessThreads[0];
+  assert.isDefined(harnessThread);
+  assert.isNotNull(harnessThread.nativeThreadRef);
   assert.deepEqual(
-    projection.runs.map((run) => run.providerThreadId),
-    projection.runs.map(() => providerThread.id),
+    projection.runs.map((run) => run.harnessThreadId),
+    projection.runs.map(() => harnessThread.id),
   );
 
   const outboundFrames = transcript.entries.flatMap((entry) =>

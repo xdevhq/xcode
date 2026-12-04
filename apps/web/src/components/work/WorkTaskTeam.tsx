@@ -31,7 +31,7 @@ import {
   bindingPhase,
   makeAssignmentStartIntent,
   makeDispatchIntent,
-  memberProviderInstanceId,
+  memberHarnessInstanceId,
   makeExecutionStartIntent,
   makeInvestigationStartIntent,
   makeMessageAttentionIntent,
@@ -52,7 +52,7 @@ import {
   type WorkQuestionRecord,
 } from "@xcode/client-runtime/project-work-presentation";
 import { guidedFields, teamFields, useWorkReview, type WorkTaskSurface } from "./workTaskSurface";
-import { useWorkProviderCatalog } from "./useWorkProviderCatalog";
+import { useWorkHarnessCatalog } from "./useWorkHarnessCatalog";
 import { workRouteLabel } from "@xcode/client-runtime/project-work-logic";
 
 /**
@@ -66,7 +66,7 @@ export function WorkTaskTeam({ surface }: { surface: WorkTaskSurface }) {
 
 function GuidedTaskTeam({ surface }: { surface: WorkTaskSurface }) {
   const { roster } = useWorkTeamRoster(surface.scope);
-  const catalog = useWorkProviderCatalog(surface.scope.environmentId);
+  const catalog = useWorkHarnessCatalog(surface.scope.environmentId);
   const bindings = recordsOfKind(surface.records, "run-binding").toSorted((a, b) =>
     b.updatedAt.localeCompare(a.updatedAt),
   );
@@ -87,7 +87,7 @@ function GuidedTaskTeam({ surface }: { surface: WorkTaskSurface }) {
               <WorkStatus state={binding.status} label={phase.label} tone={phase.tone} />
               <span className="min-w-0 truncate text-xs text-muted-foreground">
                 {workRouteLabel(catalog, {
-                  providerInstanceId: binding.providerInstanceId,
+                  harnessInstanceId: binding.harnessInstanceId,
                   model: binding.model,
                   options: binding.configuration?.options,
                 })}
@@ -131,7 +131,7 @@ function teamRecordsOf(values: ReadonlyArray<unknown>) {
 
 function StartWorker({ surface }: { surface: WorkTaskSurface }) {
   const { scope, writer, model } = surface;
-  const catalog = useWorkProviderCatalog(scope.environmentId);
+  const catalog = useWorkHarnessCatalog(scope.environmentId);
   const availability = startAvailability({
     membership: model.membership,
     records: surface.records,
@@ -256,7 +256,7 @@ function StartWorker({ surface }: { surface: WorkTaskSurface }) {
                 >
                   {entry.member.name} · {entry.role.role} ·{" "}
                   {workRouteLabel(catalog, {
-                    providerInstanceId: memberProviderInstanceId(entry.role, plan),
+                    harnessInstanceId: memberHarnessInstanceId(entry.role, plan),
                     model: entry.role.model,
                     options: entry.role.options,
                   })}
@@ -320,7 +320,7 @@ function StartWorker({ surface }: { surface: WorkTaskSurface }) {
         Runs{" "}
         {chosen
           ? workRouteLabel(catalog, {
-              providerInstanceId: memberProviderInstanceId(chosen.role, plan),
+              harnessInstanceId: memberHarnessInstanceId(chosen.role, plan),
               model: chosen.role.model,
               options: chosen.role.options,
             })

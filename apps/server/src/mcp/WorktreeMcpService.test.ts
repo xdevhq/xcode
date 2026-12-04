@@ -7,7 +7,7 @@ import {
   type OrchestrationV2ThreadProjection,
   type Project,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   WorktreeMcpHandoffInput,
 } from "@xcode/contracts";
@@ -47,11 +47,11 @@ const makeScope = (
   capabilities: ReadonlySet<McpInvocationContext.McpCapability>,
 ): McpInvocationContext.McpInvocationScope => ({
   environmentId,
-  requestNamespace: "provider-session-worktree-test",
+  requestNamespace: "harness-session-worktree-test",
   thread: {
     threadId,
-    providerSessionId: "provider-session-worktree-test",
-    providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+    harnessSessionId: "harness-session-worktree-test",
+    harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
   },
   client: undefined,
   capabilities,

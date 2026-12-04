@@ -5,7 +5,7 @@ import type {
   OrchestrationV2ShellStreamItem,
   OrchestrationV2ThreadShell,
 } from "@xcode/contracts";
-import { ProjectId, ProviderInstanceId, ThreadId } from "@xcode/contracts";
+import { ProjectId, HarnessInstanceId, ThreadId } from "@xcode/contracts";
 import type * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -651,12 +651,12 @@ describe("skipUnchangedThreadShells", () => {
     id: ThreadId.make(id),
     projectId: ProjectId.make("project-a"),
     title: "Thread",
-    providerInstanceId: ProviderInstanceId.make("codex"),
-    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+    harnessInstanceId: HarnessInstanceId.make("codex"),
+    modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
     runtimeMode: "full-access",
     interactionMode: "default",
     worktreePath: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: { rootThreadId: ThreadId.make(id), parentThreadId: null, relationshipToParent: null },
     forkedFrom: null,
     createdBy: "user",

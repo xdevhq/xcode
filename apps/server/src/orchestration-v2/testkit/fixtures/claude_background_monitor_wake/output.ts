@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -16,7 +16,7 @@ const MONITOR_TASK_ID = "b1htjkjev";
 // Claude reports Monitors as local_bash; only the launching tool call distinguishes them from background Bash.
 export function assertClaudeBackgroundMonitorWakeOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -34,7 +34,7 @@ export function assertClaudeBackgroundMonitorWakeOutput(
 
   const rosterTasks = result.domainEvents
     .flatMap((event) =>
-      event.type === "provider-thread.updated" ? (event.payload.pendingBackgroundTasks ?? []) : [],
+      event.type === "harness-thread.updated" ? (event.payload.pendingBackgroundTasks ?? []) : [],
     )
     .filter((task) => task.taskId === MONITOR_TASK_ID);
   // The first roster precedes task_started linking the Monitor call, so that entry reads command.
@@ -53,7 +53,7 @@ export function assertClaudeBackgroundMonitorWakeOutput(
       sourceThreadId: monitorItem?.threadId,
     });
   }
-  assert.deepEqual(projection.providerThreads[0]?.pendingBackgroundTasks ?? [], []);
+  assert.deepEqual(projection.harnessThreads[0]?.pendingBackgroundTasks ?? [], []);
 
   assert.deepEqual(backgroundNotifications(projection), [
     {

@@ -1,12 +1,12 @@
 import {
-  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  HARNESS_SEND_TURN_MAX_INPUT_CHARS,
   ComposerContextId,
   EnvironmentId,
   MessageId,
   PluginId,
   ThreadId,
   type OrchestrationMessageContext,
-  type ServerProviderSkill,
+  type ServerHarnessSkill,
 } from "@xcode/contracts";
 import { collectComposerInlineTokens } from "@xcode/shared/composerInlineTokens";
 import { markdownMathRanges } from "@xcode/shared/markdownMath";
@@ -15,7 +15,7 @@ import {
   ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
   collectComposerContextReferences,
   formatComposerContextReference,
-  projectComposerContextForProvider,
+  projectComposerContextForHarness,
 } from "@xcode/shared/composerContextReferences";
 import { describe, expect, it } from "vite-plus/test";
 import {
@@ -230,8 +230,8 @@ describe("mobile composer context", () => {
       ),
     ).toBe(false);
     const short = quote("x");
-    const expandedOverflow = "a".repeat(PROVIDER_SEND_TURN_MAX_INPUT_CHARS - short.length) + short;
-    expect(expandedOverflow.length).toBe(PROVIDER_SEND_TURN_MAX_INPUT_CHARS);
+    const expandedOverflow = "a".repeat(HARNESS_SEND_TURN_MAX_INPUT_CHARS - short.length) + short;
+    expect(expandedOverflow.length).toBe(HARNESS_SEND_TURN_MAX_INPUT_CHARS);
     expect(assistantCitationDraftWithinLimit(expandedOverflow)).toBe(false);
   });
 
@@ -249,7 +249,7 @@ describe("mobile composer context", () => {
       suffix: "",
     });
     const text = `Use $babysit with $disabled $agentOnly $HOME $PATH $anything $notaskill $20 $20k and [app.ts](src/app.ts) with ${reference} then ${reference} (${citation}),${citation}!`;
-    const babysit: ServerProviderSkill = {
+    const babysit: ServerHarnessSkill = {
       name: "babysit",
       path: "/skills/babysit",
       enabled: true,
@@ -345,7 +345,7 @@ describe("mobile composer context", () => {
       [{ id: "uploaded-image" }],
     );
     expect(context?.records).toEqual([terminal, { ...image, attachmentId: "uploaded-image" }]);
-    const prompt = projectComposerContextForProvider({
+    const prompt = projectComposerContextForHarness({
       text: formatComposerContextReference(terminal),
       records: context!.records,
     });
@@ -417,7 +417,7 @@ describe("host context compatibility", () => {
     };
     const record = pullRequestComposerContext(metadata, "pr-42", "src/checkout.ts");
     expect(record.filePath).toBe("src/checkout.ts");
-    const prompt = projectComposerContextForProvider({
+    const prompt = projectComposerContextForHarness({
       text: formatComposerContextReference(record),
       records: [record],
     });

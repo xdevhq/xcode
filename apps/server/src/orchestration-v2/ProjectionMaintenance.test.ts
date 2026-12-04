@@ -8,8 +8,8 @@ import {
   type OrchestrationV2DomainEvent,
   type OrchestrationV2TurnItem,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -46,22 +46,22 @@ const layerTest = Layer.mergeAll(
   ProjectionMaintenance.layer.pipe(Layer.provide(stores)),
 );
 
-const providerInstanceId = ProviderInstanceId.make("codex");
-const providerDriver = ProviderDriverKind.make("codex");
-const modelSelection = { instanceId: providerInstanceId, model: "gpt-5.4" };
+const harnessInstanceId = HarnessInstanceId.make("codex");
+const harnessDriver = HarnessDriverKind.make("codex");
+const modelSelection = { instanceId: harnessInstanceId, model: "gpt-5.4" };
 
 function makeThread(threadId: ThreadId, now: DateTime.Utc): OrchestrationV2AppThread {
   return {
     id: threadId,
     projectId: ProjectId.make(`project:${threadId}`),
     title: "Turn item compaction",
-    providerInstanceId,
+    harnessInstanceId,
     modelSelection,
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: null,
     worktreePath: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: { rootThreadId: threadId, parentThreadId: null, relationshipToParent: null },
     forkedFrom: null,
     createdBy: "user",
@@ -81,7 +81,7 @@ function threadCreated(thread: OrchestrationV2AppThread, now: DateTime.Utc) {
     id: EventId.make("event:turn-item-compaction:thread"),
     type: "thread.created",
     threadId: thread.id,
-    providerInstanceId,
+    harnessInstanceId,
     occurredAt: now,
     payload: thread,
   } satisfies OrchestrationV2DomainEvent;
@@ -109,8 +109,8 @@ function itemEvent(
     threadId,
     runId: null,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: spec.ordinal,
@@ -172,14 +172,14 @@ function subagentEvents(
         threadId,
         runId: null,
         parentNodeId: NodeId.make("node:turn-item-compaction-parent"),
-        origin: "provider_native",
+        origin: "harness_native",
         createdBy: "agent",
-        driver: providerDriver,
-        providerInstanceId,
-        providerThreadId: null,
+        driver: harnessDriver,
+        harnessInstanceId,
+        harnessThreadId: null,
         childThreadId: null,
         nativeTaskRef: {
-          driver: providerDriver,
+          driver: harnessDriver,
           nativeId: "compaction-review",
           strength: "strong",
         },
@@ -204,8 +204,8 @@ function subagentEvents(
         threadId,
         runId: null,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 50,
@@ -216,9 +216,9 @@ function subagentEvents(
         updatedAt: now,
         type: "subagent",
         subagentId: id,
-        origin: "provider_native",
-        driver: providerDriver,
-        providerInstanceId,
+        origin: "harness_native",
+        driver: harnessDriver,
+        harnessInstanceId,
         childThreadId: null,
         prompt,
         progress,
@@ -434,7 +434,7 @@ const deleteThread = (thread: OrchestrationV2AppThread, now: DateTime.Utc) =>
           id: EventId.make(`event:purge:${thread.id}:deleted`),
           type: "thread.deleted",
           threadId: thread.id,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: now,
           payload: { ...thread, deletedAt: now, updatedAt: now },
         },
@@ -619,8 +619,8 @@ it.effect("a deleted thread's leftover settled request is purged", () =>
         available_at, created_at, updated_at
       ) VALUES (
         'effect:purge-placeholder', 'command:purge-placeholder', ${thread.id},
-        'provider-session.apply-thread-title',
-        '{"type":"provider-session.apply-thread-title","title":"private rename"}', 'succeeded',
+        'harness-session.apply-thread-title',
+        '{"type":"harness-session.apply-thread-title","title":"private rename"}', 'succeeded',
         '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'
       )
     `;

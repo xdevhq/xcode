@@ -26,8 +26,8 @@ import {
   TerminalHistoryError,
   TerminalNotRunningError,
   TerminalProcessChangedError,
-  TerminalProviderInstanceNotFoundError,
-  TerminalProviderEnvironmentError,
+  TerminalHarnessInstanceNotFoundError,
+  TerminalHarnessEnvironmentError,
   TerminalResizeError,
   TerminalSessionLookupError,
   TerminalWriteError,
@@ -48,7 +48,7 @@ import {
   type TerminalWriteInput,
   ClaudeSettings,
   CodexSettings,
-  ProviderInstanceId,
+  HarnessInstanceId,
 } from "@xcode/contracts";
 import { makeKeyedCoalescingWorker } from "@xcode/shared/KeyedCoalescingWorker";
 import * as KeyedLock from "@xcode/shared/KeyedLock";
@@ -57,7 +57,7 @@ import { stripAppImageRuntimeEnv } from "@xcode/shared/appImageRuntimeEnv";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { SpawnExecutableResolution, mergePathEntries } from "@xcode/shared/shell";
 
-import { acpRegistryManagedBinaryDirectories } from "@xcode/provider-acp-registry/server";
+import { acpRegistryManagedBinaryDirectories } from "@xcode/harness-acp-registry/server";
 import { getTerminalLabel } from "@xcode/shared/terminalLabels";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -83,13 +83,13 @@ import * as SynchronizedRef from "effect/SynchronizedRef";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as ServerConfig from "../config.ts";
-import { mergeProviderInstanceEnvironment } from "@xcode/provider-core/server/instanceEnvironment";
-import { resolveCodexHomeLayout } from "../provider/Drivers/CodexHomeLayout.ts";
-import { makeClaudeEnvironment } from "../provider/Drivers/ClaudeHome.ts";
-import type { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
+import { mergeHarnessInstanceEnvironment } from "@xcode/harness-core/server/instanceEnvironment";
+import { resolveCodexHomeLayout } from "../harness/Drivers/CodexHomeLayout.ts";
+import { makeClaudeEnvironment } from "../harness/Drivers/ClaudeHome.ts";
+import type { deriveHarnessInstanceConfigMap } from "../harness/HarnessInstanceRegistryHydration.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { increment, terminalSessionsTotal } from "../observability/Metrics.ts";
-import { expandHomeVariable } from "@xcode/provider-core/server/pathExpansion";
+import { expandHomeVariable } from "@xcode/harness-core/server/pathExpansion";
 import * as ProcessRunner from "../processRunner.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as NativeTelemetryClient from "../resourceTelemetry/NativeTelemetryClient.ts";
@@ -104,8 +104,8 @@ export {
   TerminalError,
   TerminalHistoryError,
   TerminalNotRunningError,
-  TerminalProviderInstanceNotFoundError,
-  TerminalProviderEnvironmentError,
+  TerminalHarnessInstanceNotFoundError,
+  TerminalHarnessEnvironmentError,
   TerminalResizeError,
   TerminalSessionLookupError,
   TerminalWriteError,
@@ -1886,34 +1886,34 @@ interface TerminalManagerOptions {
     readonly threadId: string;
     readonly terminalId: string;
   }) => Effect.Effect<void>;
-  resolveProviderInstanceEnvironment?: (
-    providerInstanceId: string,
+  resolveHarnessInstanceEnvironment?: (
+    harnessInstanceId: string,
     env: Record<string, string> | undefined,
   ) => Effect.Effect<
     Record<string, string>,
-    TerminalProviderInstanceNotFoundError | TerminalProviderEnvironmentError
+    TerminalHarnessInstanceNotFoundError | TerminalHarnessEnvironmentError
   >;
 }
 
-export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
-  "terminal.resolveProviderInstanceTerminalEnvironment",
+export const resolveHarnessInstanceTerminalEnvironment = Effect.fn(
+  "terminal.resolveHarnessInstanceTerminalEnvironment",
 )(function* (input: {
-  readonly deriveProviderInstanceConfigMap: typeof deriveProviderInstanceConfigMap;
+  readonly deriveHarnessInstanceConfigMap: typeof deriveHarnessInstanceConfigMap;
   readonly serverSettings: ServerSettings.ServerSettingsService["Service"];
   readonly path: Path.Path;
-  readonly rawProviderInstanceId: string;
+  readonly rawHarnessInstanceId: string;
   readonly env: Record<string, string> | undefined;
 }) {
-  const providerInstanceId = ProviderInstanceId.make(input.rawProviderInstanceId);
+  const harnessInstanceId = HarnessInstanceId.make(input.rawHarnessInstanceId);
   const settings = yield* input.serverSettings.getSettings.pipe(
-    Effect.mapError((cause) => new TerminalProviderEnvironmentError({ providerInstanceId, cause })),
+    Effect.mapError((cause) => new TerminalHarnessEnvironmentError({ harnessInstanceId, cause })),
   );
-  const instance = input.deriveProviderInstanceConfigMap(settings)[providerInstanceId];
+  const instance = input.deriveHarnessInstanceConfigMap(settings)[harnessInstanceId];
   if (instance === undefined) {
-    return yield* new TerminalProviderInstanceNotFoundError({ providerInstanceId });
+    return yield* new TerminalHarnessInstanceNotFoundError({ harnessInstanceId });
   }
 
-  let resolved = yield* mergeProviderInstanceEnvironment(instance.environment, input.env ?? {});
+  let resolved = yield* mergeHarnessInstanceEnvironment(instance.environment, input.env ?? {});
   if (instance.driver === "codex") {
     const config = decodeCodexSettings(instance.config ?? {});
     if (Option.isSome(config)) {
@@ -1939,25 +1939,24 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
 
 /** @public */
 export const make = Effect.fn("TerminalManager.make")(function* (
-  deriveConfigMap: typeof deriveProviderInstanceConfigMap,
+  deriveConfigMap: typeof deriveHarnessInstanceConfigMap,
 ) {
-  const { terminalLogsDir, providerStatusCacheDir, baseDir } = yield* ServerConfig.ServerConfig;
+  const { terminalLogsDir, harnessStatusCacheDir, baseDir } = yield* ServerConfig.ServerConfig;
   const ptyAdapter = yield* PtyAdapter.PtyAdapter;
   const projectPersistence = yield* makeSqlPersistence();
   const portDiscovery = yield* PortScanner.PortDiscovery;
   const nativeTelemetry = yield* NativeTelemetryClient.NativeTelemetryClient;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const path = yield* Path.Path;
-  const resolveProviderInstanceEnvironment = Effect.fn(
-    "terminal.resolveProviderInstanceEnvironment",
-  )((rawProviderInstanceId: string, env: Record<string, string> | undefined) =>
-    resolveProviderInstanceTerminalEnvironment({
-      deriveProviderInstanceConfigMap: deriveConfigMap,
-      serverSettings,
-      path,
-      rawProviderInstanceId,
-      env,
-    }),
+  const resolveHarnessInstanceEnvironment = Effect.fn("terminal.resolveHarnessInstanceEnvironment")(
+    (rawHarnessInstanceId: string, env: Record<string, string> | undefined) =>
+      resolveHarnessInstanceTerminalEnvironment({
+        deriveHarnessInstanceConfigMap: deriveConfigMap,
+        serverSettings,
+        path,
+        rawHarnessInstanceId,
+        env,
+      }),
   );
   return yield* makeWithOptions({
     logsDir: terminalLogsDir,
@@ -1968,11 +1967,11 @@ export const make = Effect.fn("TerminalManager.make")(function* (
         (cause) => new TerminalSubprocessCheckError({ cause, command: "resource-monitor" }),
       ),
     ),
-    managedBinaryCacheDir: providerStatusCacheDir,
+    managedBinaryCacheDir: harnessStatusCacheDir,
     managedBinaryToolsDir: path.join(baseDir, "tools"),
     registerTerminalProcesses: portDiscovery.registerTerminalProcesses,
     unregisterTerminal: portDiscovery.unregisterTerminal,
-    resolveProviderInstanceEnvironment,
+    resolveHarnessInstanceEnvironment,
   });
 });
 
@@ -2001,16 +2000,16 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       input: Input,
     ): Effect.fn.Return<
       Input,
-      TerminalProviderInstanceNotFoundError | TerminalProviderEnvironmentError
+      TerminalHarnessInstanceNotFoundError | TerminalHarnessEnvironmentError
     > {
-      if (input.providerInstanceId === undefined) return input;
-      const resolver = options.resolveProviderInstanceEnvironment;
+      if (input.harnessInstanceId === undefined) return input;
+      const resolver = options.resolveHarnessInstanceEnvironment;
       if (resolver === undefined) {
-        return yield* new TerminalProviderInstanceNotFoundError({
-          providerInstanceId: ProviderInstanceId.make(input.providerInstanceId),
+        return yield* new TerminalHarnessInstanceNotFoundError({
+          harnessInstanceId: HarnessInstanceId.make(input.harnessInstanceId),
         });
       }
-      const env = yield* resolver(input.providerInstanceId, input.env);
+      const env = yield* resolver(input.harnessInstanceId, input.env);
       return { ...input, env };
     },
   );
@@ -4555,9 +4554,9 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       input: ProjectTerminalCreateInput,
     ) {
       const runtimeEnv =
-        input.providerInstanceId && options.resolveProviderInstanceEnvironment
-          ? yield* options.resolveProviderInstanceEnvironment(
-              input.providerInstanceId,
+        input.harnessInstanceId && options.resolveHarnessInstanceEnvironment
+          ? yield* options.resolveHarnessInstanceEnvironment(
+              input.harnessInstanceId,
               input.env ? { ...input.env } : undefined,
             )
           : input.env;
@@ -4618,5 +4617,5 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
   });
 });
 
-export const layer = (deriveConfigMap: typeof deriveProviderInstanceConfigMap) =>
+export const layer = (deriveConfigMap: typeof deriveHarnessInstanceConfigMap) =>
   Layer.effect(TerminalManager, make(deriveConfigMap)).pipe(Layer.provide(ProcessRunner.layer));

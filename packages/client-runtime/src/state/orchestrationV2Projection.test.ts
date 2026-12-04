@@ -3,15 +3,15 @@ import {
   type ThreadPullRequestLink,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
-  type OrchestrationV2ProviderThread,
+  type OrchestrationV2HarnessThread,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
   MessageId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   NodeId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -27,9 +27,9 @@ const run = {
   id: runId,
   threadId,
   ordinal: 1,
-  providerInstanceId: ProviderInstanceId.make("codex"),
-  modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
-  providerThreadId: null,
+  harnessInstanceId: HarnessInstanceId.make("codex"),
+  modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
+  harnessThreadId: null,
   userMessageId: MessageId.make("message-reducer"),
   rootNodeId: null,
   activeAttemptId: null,
@@ -47,8 +47,8 @@ function commandItem(id: string, output = "done", ordinal = 1): OrchestrationV2T
     threadId,
     runId,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal,
@@ -68,13 +68,13 @@ const emptyProjection = {
     id: threadId,
     projectId: ProjectId.make("project-reducer"),
     title: "Reducer",
-    providerInstanceId: ProviderInstanceId.make("codex"),
-    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+    harnessInstanceId: HarnessInstanceId.make("codex"),
+    modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: null,
     worktreePath: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: { rootThreadId: threadId, parentThreadId: null, relationshipToParent: null },
     forkedFrom: null,
     createdBy: "user",
@@ -91,9 +91,9 @@ const emptyProjection = {
   attempts: [],
   nodes: [],
   subagents: [],
-  providerSessions: [],
-  providerThreads: [],
-  providerTurns: [],
+  harnessSessions: [],
+  harnessThreads: [],
+  harnessTurns: [],
   runtimeRequests: [],
   messages: [],
   plans: [],
@@ -154,11 +154,11 @@ describe("applyOrchestrationV2ProjectionEvent", () => {
   });
 
   it("keeps live token usage when the terminal provider turn omits it", () => {
-    const providerTurnId = ProviderTurnId.make("provider-turn-reducer");
+    const harnessTurnId = HarnessTurnId.make("harness-turn-reducer");
     const running = {
-      id: providerTurnId,
-      providerThreadId: ProviderThreadId.make("provider-thread-reducer"),
-      nodeId: NodeId.make("provider-node-reducer"),
+      id: harnessTurnId,
+      harnessThreadId: HarnessThreadId.make("harness-thread-reducer"),
+      nodeId: NodeId.make("harness-node-reducer"),
       runAttemptId: null,
       nativeTurnRef: null,
       ordinal: 1,
@@ -171,10 +171,10 @@ describe("applyOrchestrationV2ProjectionEvent", () => {
         updatedAt: "2026-08-29T00:00:00.000Z",
       },
     };
-    const projection = { ...emptyProjection, providerTurns: [running] };
+    const projection = { ...emptyProjection, harnessTurns: [running] };
     const event = {
-      id: "event-provider-turn-terminal",
-      type: "provider-turn.updated",
+      id: "event-harness-turn-terminal",
+      type: "harness-turn.updated",
       threadId,
       driver: "codex",
       occurredAt: now,
@@ -188,8 +188,8 @@ describe("applyOrchestrationV2ProjectionEvent", () => {
 
     const next = applyOrchestrationV2ProjectionEvent(projection, event);
 
-    expect(next?.providerTurns[0]?.status).toBe("completed");
-    expect(next?.providerTurns[0]?.tokenUsage).toEqual(running.tokenUsage);
+    expect(next?.harnessTurns[0]?.status).toBe("completed");
+    expect(next?.harnessTurns[0]?.tokenUsage).toEqual(running.tokenUsage);
   });
 
   it("applies thread lifecycle payloads instead of leaving stale metadata", () => {
@@ -517,8 +517,8 @@ describe("applyOrchestrationV2ProjectionEvent", () => {
       threadId,
       runId,
       nodeId: null,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 101,
@@ -783,8 +783,8 @@ it("restores deduped bodies from the records it already holds, also in a partial
     origin: "app_owned",
     createdBy: "agent",
     driver: "codex",
-    providerInstanceId: ProviderInstanceId.make("codex"),
-    providerThreadId: null,
+    harnessInstanceId: HarnessInstanceId.make("codex"),
+    harnessThreadId: null,
     childThreadId: null,
     nativeTaskRef: null,
     prompt: "the task brief",
@@ -810,7 +810,7 @@ it("restores deduped bodies from the records it already holds, also in a partial
         attachments: [],
         streaming: false,
         createdBy: "agent",
-        creationSource: "provider",
+        creationSource: "harness",
         createdAt: now,
         updatedAt: now,
       },
@@ -843,16 +843,16 @@ it("restores deduped bodies from the records it already holds, also in a partial
   expect(progressed?.subagents).toEqual([{ ...subagent, progress: "step 2" }]);
 });
 
-describe("provider-thread.updated", () => {
-  const providerThread = (
+describe("harness-thread.updated", () => {
+  const harnessThread = (
     id: string,
-    overrides: Partial<OrchestrationV2ProviderThread> = {},
-  ): OrchestrationV2ProviderThread =>
+    overrides: Partial<OrchestrationV2HarnessThread> = {},
+  ): OrchestrationV2HarnessThread =>
     ({
-      id: ProviderThreadId.make(id),
+      id: HarnessThreadId.make(id),
       driver: "codex",
-      providerInstanceId: ProviderInstanceId.make("codex"),
-      providerSessionId: null,
+      harnessInstanceId: HarnessInstanceId.make("codex"),
+      harnessSessionId: null,
       appThreadId: threadId,
       ownerNodeId: null,
       nativeThreadRef: null,
@@ -865,11 +865,11 @@ describe("provider-thread.updated", () => {
       createdAt: now,
       updatedAt: now,
       ...overrides,
-    }) as OrchestrationV2ProviderThread;
+    }) as OrchestrationV2HarnessThread;
   const apply = (payload: unknown) =>
     applyOrchestrationV2ProjectionEvent(emptyProjection, {
-      id: "event-provider-thread",
-      type: "provider-thread.updated",
+      id: "event-harness-thread",
+      type: "harness-thread.updated",
       threadId,
       occurredAt: now,
       payload,
@@ -879,41 +879,41 @@ describe("provider-thread.updated", () => {
     // The shell already knows the old thread, as it would after a provider switch.
     const projection = applyOrchestrationV2ProjectionEvent(emptyProjection, {
       id: "event-previous-thread",
-      type: "provider-thread.updated",
+      type: "harness-thread.updated",
       threadId,
       occurredAt: now,
-      payload: providerThread("provider-thread-previous"),
+      payload: harnessThread("harness-thread-previous"),
     } as OrchestrationV2DomainEvent);
-    expect(projection?.thread.activeProviderThreadId).toBe(
-      ProviderThreadId.make("provider-thread-previous"),
+    expect(projection?.thread.activeHarnessThreadId).toBe(
+      HarnessThreadId.make("harness-thread-previous"),
     );
 
     const next = applyOrchestrationV2ProjectionEvent(projection, {
       id: "event-next-thread",
-      type: "provider-thread.updated",
+      type: "harness-thread.updated",
       threadId,
       occurredAt: now,
-      payload: providerThread("provider-thread-next"),
+      payload: harnessThread("harness-thread-next"),
     } as OrchestrationV2DomainEvent);
-    expect(next?.thread.activeProviderThreadId).toBe(ProviderThreadId.make("provider-thread-next"));
+    expect(next?.thread.activeHarnessThreadId).toBe(HarnessThreadId.make("harness-thread-next"));
   });
 
   it("keeps the active provider thread for queued placeholders and other threads", () => {
     const queued = apply(
-      providerThread("provider-thread-queued", {
+      harnessThread("harness-thread-queued", {
         status: "not_loaded",
         firstRunOrdinal: null,
-        providerSessionId: null,
+        harnessSessionId: null,
       }),
     );
-    expect(queued?.thread.activeProviderThreadId).toBeNull();
+    expect(queued?.thread.activeHarnessThreadId).toBeNull();
 
     const foreign = apply(
-      providerThread("provider-thread-foreign", { appThreadId: ThreadId.make("other-thread") }),
+      harnessThread("harness-thread-foreign", { appThreadId: ThreadId.make("other-thread") }),
     );
-    expect(foreign?.thread.activeProviderThreadId).toBeNull();
-    expect(foreign?.providerThreads.map((thread) => thread.id)).toEqual([
-      ProviderThreadId.make("provider-thread-foreign"),
+    expect(foreign?.thread.activeHarnessThreadId).toBeNull();
+    expect(foreign?.harnessThreads.map((thread) => thread.id)).toEqual([
+      HarnessThreadId.make("harness-thread-foreign"),
     ]);
   });
 });

@@ -2,7 +2,7 @@ import * as NodeOS from "node:os";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
-import { ClaudeSettings, ProviderInstanceId } from "@xcode/contracts";
+import { ClaudeSettings, HarnessInstanceId } from "@xcode/contracts";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { createModelSelection } from "@xcode/shared/model";
 import * as Effect from "effect/Effect";
@@ -19,11 +19,11 @@ import {
   SYNTHETIC_CLAUDE_COLLIDING_ALIAS,
   SYNTHETIC_CLAUDE_MODEL_CATALOG,
   SYNTHETIC_CLAUDE_STANDARD_MODEL,
-} from "../provider/ClaudeModelCatalog.testFixtures.ts";
+} from "../harness/ClaudeModelCatalog.testFixtures.ts";
 import * as TextGeneration from "./TextGeneration.ts";
-import { sanitizeThreadTitle } from "@xcode/provider-core/server/textGenerationUtils";
+import { sanitizeThreadTitle } from "@xcode/harness-core/server/textGenerationUtils";
 import { makeClaudeTextGeneration } from "./ClaudeTextGeneration.ts";
-import { writeFakeCli } from "@xcode/provider-testing/fakeCli";
+import { writeFakeCli } from "@xcode/harness-testing/fakeCli";
 const decodeClaudeSettings = Schema.decodeSync(ClaudeSettings);
 
 const layerClaudeTextGenerationTest = ServerConfig.ServerConfig.layerTest(process.cwd(), {
@@ -128,7 +128,7 @@ const reviewGuideInput = {
   baseCommit: "base",
   settledReview: "",
   modelSelection: createModelSelection(
-    ProviderInstanceId.make("claudeAgent"),
+    HarnessInstanceId.make("claudeAgent"),
     SYNTHETIC_CLAUDE_CAPABLE_MODEL,
   ),
 };
@@ -158,7 +158,7 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
             cwd: process.cwd(),
             sourceText: "SQLite is authoritative.",
             modelSelection: {
-              instanceId: ProviderInstanceId.make("claudeAgent"),
+              instanceId: HarnessInstanceId.make("claudeAgent"),
               model: SYNTHETIC_CLAUDE_STANDARD_MODEL,
             },
           });
@@ -189,7 +189,7 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
             query: "Is Effect 4 released?",
             instructions: "Focus on release status.",
             modelSelection: {
-              instanceId: ProviderInstanceId.make("claudeAgent"),
+              instanceId: HarnessInstanceId.make("claudeAgent"),
               model: SYNTHETIC_CLAUDE_STANDARD_MODEL,
             },
           });
@@ -308,7 +308,7 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
               diffPatch: "diff --git a/README.md b/README.md",
               modelSelection: {
                 ...createModelSelection(
-                  ProviderInstanceId.make("claudeAgent"),
+                  HarnessInstanceId.make("claudeAgent"),
                   SYNTHETIC_CLAUDE_CAPABLE_MODEL,
                   [
                     { id: "effort", value: "max" },
@@ -343,7 +343,7 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
               cwd: process.cwd(),
               message: "/call-script",
               modelSelection: {
-                instanceId: ProviderInstanceId.make("claudeAgent"),
+                instanceId: HarnessInstanceId.make("claudeAgent"),
                 model: SYNTHETIC_CLAUDE_STANDARD_MODEL,
               },
             });
@@ -369,7 +369,7 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
           message: "Investigate reconnect failures",
           instructions: "Use two to four words.",
           modelSelection: {
-            instanceId: ProviderInstanceId.make("claudeAgent"),
+            instanceId: HarnessInstanceId.make("claudeAgent"),
             model: SYNTHETIC_CLAUDE_STANDARD_MODEL,
           },
         }),
@@ -406,7 +406,7 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
                 },
               ],
               modelSelection: {
-                instanceId: ProviderInstanceId.make("claudeAgent"),
+                instanceId: HarnessInstanceId.make("claudeAgent"),
                 model: SYNTHETIC_CLAUDE_STANDARD_MODEL,
               },
             })
@@ -456,7 +456,7 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
                 },
               ],
               modelSelection: {
-                instanceId: ProviderInstanceId.make("claudeAgent"),
+                instanceId: HarnessInstanceId.make("claudeAgent"),
                 model: SYNTHETIC_CLAUDE_STANDARD_MODEL,
               },
             });
@@ -494,7 +494,7 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
               cwd: process.cwd(),
               message: "thread title",
               modelSelection: {
-                instanceId: ProviderInstanceId.make("claudeAgent"),
+                instanceId: HarnessInstanceId.make("claudeAgent"),
                 model: SYNTHETIC_CLAUDE_STANDARD_MODEL,
               },
             });
@@ -524,7 +524,7 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
             cwd: process.cwd(),
             message: "thread title",
             modelSelection: {
-              instanceId: ProviderInstanceId.make("claudeAgent"),
+              instanceId: HarnessInstanceId.make("claudeAgent"),
               model: SYNTHETIC_CLAUDE_STANDARD_MODEL,
             },
           });
@@ -546,7 +546,7 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
             cwd: process.cwd(),
             message: "Investigate reconnect failures",
             modelSelection: {
-              instanceId: ProviderInstanceId.make("claudeAgent"),
+              instanceId: HarnessInstanceId.make("claudeAgent"),
               model: SYNTHETIC_CLAUDE_STANDARD_MODEL,
             },
           });
@@ -572,7 +572,7 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
             cwd: process.cwd(),
             message: "Refresh ev-stg APP ASG instances",
             modelSelection: {
-              instanceId: ProviderInstanceId.make("claudeAgent"),
+              instanceId: HarnessInstanceId.make("claudeAgent"),
               model: SYNTHETIC_CLAUDE_STANDARD_MODEL,
             },
           });
@@ -608,7 +608,7 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
             message: "Refresh ev-stg APP ASG instances",
             previousTitle,
             modelSelection: {
-              instanceId: ProviderInstanceId.make("claudeAgent"),
+              instanceId: HarnessInstanceId.make("claudeAgent"),
               model: SYNTHETIC_CLAUDE_STANDARD_MODEL,
             },
           });
@@ -637,7 +637,7 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
             cwd: process.cwd(),
             message: "Name this thread",
             modelSelection: {
-              instanceId: ProviderInstanceId.make("claudeAgent"),
+              instanceId: HarnessInstanceId.make("claudeAgent"),
               model: SYNTHETIC_CLAUDE_STANDARD_MODEL,
             },
           }),
@@ -708,7 +708,7 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
             cwd: process.cwd(),
             message: "Name this thread",
             modelSelection: {
-              instanceId: ProviderInstanceId.make("claudeAgent"),
+              instanceId: HarnessInstanceId.make("claudeAgent"),
               model: SYNTHETIC_CLAUDE_STANDARD_MODEL,
             },
           }),
@@ -729,7 +729,7 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
               cwd: process.cwd(),
               message: "Name this thread",
               modelSelection: {
-                instanceId: ProviderInstanceId.make("claudeAgent"),
+                instanceId: HarnessInstanceId.make("claudeAgent"),
                 model: SYNTHETIC_CLAUDE_STANDARD_MODEL,
               },
             }),

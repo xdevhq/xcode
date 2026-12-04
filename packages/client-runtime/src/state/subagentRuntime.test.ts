@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   ThreadId,
   type OrchestrationV2Subagent,
   type OrchestrationV2SubagentWorkflow,
@@ -85,7 +85,7 @@ describe("projectedSubagentsToRuntime workflow expansion", () => {
     expect(settled?.speed).toBe("standard");
     expect(settled?.progress).toBe("Reply with exactly: A1");
     expect(settled?.usage).toEqual({ totalTokens: 71_141, toolUses: 3, durationMs: 1500 });
-    const instanceId = ProviderInstanceId.make("claudeAgent");
+    const instanceId = HarnessInstanceId.make("claudeAgent");
     expect(workflowMemberModelSelection(settled!, instanceId)).toEqual({
       instanceId,
       model: "claude-opus-5[1m]",
@@ -97,19 +97,25 @@ describe("projectedSubagentsToRuntime workflow expansion", () => {
     expect(workflowMemberModelSelection({ model: null, effort: "xhigh" }, instanceId)).toBe(
       undefined,
     );
-    const provider = {
-      driver: ProviderDriverKind.make("claudeAgent"),
+    const harness = {
+      driver: HarnessDriverKind.make("claudeAgent"),
       models: [
-        { slug: "claude-opus-5", name: "Claude Opus 5", isCustom: false, capabilities: null },
+        {
+          slug: "claude-opus-5",
+          name: "Claude Opus 5",
+          provider: "test",
+          isCustom: false,
+          capabilities: null,
+        },
       ],
     };
     const modelSelection = workflowMemberModelSelection(settled!, instanceId);
     const { modelSlug } = resolveSubagentMetadata({
       model: settled!.model,
       modelSelection,
-      provider,
+      harness,
     });
-    expect(formatSubagentEffort({ modelSlug, modelSelection, provider })).toBe("xhigh");
+    expect(formatSubagentEffort({ modelSlug, modelSelection, harness })).toBe("xhigh");
   });
 
   it("names a workflow by the model it runs on when the provider reports none", () => {
@@ -241,7 +247,7 @@ describe("resolveWorkflowOpening", () => {
       relationshipToParent: "subagent" as const,
       rootThreadId: ThreadId.make("parent"),
     },
-    creationSource: "provider" as const,
+    creationSource: "harness" as const,
   };
   const coordinator = (workflow?: OrchestrationV2SubagentWorkflow) => ({
     ...subagent({
@@ -249,8 +255,8 @@ describe("resolveWorkflowOpening", () => {
       childThreadId: "child",
       ...(workflow === undefined ? {} : { workflow }),
     }),
-    driver: ProviderDriverKind.make("claudeAgent"),
-    providerInstanceId: ProviderInstanceId.make("claude"),
+    driver: HarnessDriverKind.make("claudeAgent"),
+    harnessInstanceId: HarnessInstanceId.make("claude"),
   });
   const brief = (text: string, workflowScript?: boolean) => ({
     id: "message-1",
@@ -336,7 +342,7 @@ it("uses saved subagent model and effort without borrowing the coordinator's eff
     subagent({
       model: "stale-label",
       modelSelection: {
-        instanceId: ProviderInstanceId.make("codex"),
+        instanceId: HarnessInstanceId.make("codex"),
         model: "saved-model",
         options: [{ id: "reasoningEffort", value: "high" }],
       },

@@ -21,10 +21,10 @@ import { useState } from "react";
 import type {
   EnvironmentId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   PullRequestListInput,
-  ServerProvider,
+  ServerHarness,
   ThreadId,
   ThreadPullRequestLink,
 } from "@xcode/contracts";
@@ -33,16 +33,16 @@ import {
   filterComposerPullRequestMatches,
   withLinkedComposerPullRequestsFirst,
 } from "@xcode/shared/composerPullRequestMatches";
-import { formatProviderSkillDisplayName } from "@xcode/shared/inlineSkills";
+import { formatHarnessSkillDisplayName } from "@xcode/shared/inlineSkills";
 
 import type { ComposerTrigger } from "../../composer-logic";
 import type { DraftId } from "../../composerDraftStore";
 import { basenameOfPath } from "../../pierre-icons";
 import {
-  getProviderSkillsForSlashMenu,
-  getProviderSlashCommandsForSlashMenu,
-} from "@xcode/client-runtime/providerSkills";
-import { searchProviderSkills } from "../../providerSkillSearch";
+  getHarnessSkillsForSlashMenu,
+  getHarnessSlashCommandsForSlashMenu,
+} from "@xcode/client-runtime/harnessSkills";
+import { searchHarnessSkills } from "../../harnessSkillSearch";
 import { useVisibleThreadShells } from "~/state/entities";
 import { useEnvironmentIdentities, useEnvironmentMachines } from "~/state/environments";
 import { offersLinkedEnvironmentsAtom } from "~/state/peerLinks";
@@ -59,8 +59,8 @@ import {
 } from "../pullRequest/pullRequestList.logic";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
 import { matchComposerModelItems } from "./composerModelMentions";
-import type { ModelEsque } from "./providerIconUtils";
-import type { ProviderInstanceEntry } from "../../providerInstances";
+import type { ModelEsque } from "./harnessIconUtils";
+import type { HarnessInstanceEntry } from "../../harnessInstances";
 import {
   searchSlashCommandItems,
   slashCommandItemsForPromptPosition,
@@ -76,7 +76,7 @@ export function useComposerMenuItems({
   composerTrigger,
   resourceProjectId,
   resourceThreadId,
-  providerInstanceId,
+  harnessInstanceId,
   environmentId,
   linkedEnvironments,
   gitCwd,
@@ -88,9 +88,9 @@ export function useComposerMenuItems({
   sideChatDisabledReason,
   freshSessionAvailable,
   compactSlashCommandAvailable,
-  selectedProvider,
-  selectedProviderSkills,
-  selectedProviderSlashCommands,
+  selectedHarness,
+  selectedHarnessSkills,
+  selectedHarnessSlashCommands,
   showSkillsInSlashMenu,
   workspaceSkillsScanning,
   questionAttachmentTarget,
@@ -98,7 +98,7 @@ export function useComposerMenuItems({
 }: {
   readonly resourceProjectId: ProjectId | null;
   readonly resourceThreadId: ThreadId | null;
-  readonly providerInstanceId: ProviderInstanceId | null;
+  readonly harnessInstanceId: HarnessInstanceId | null;
   readonly composerTrigger: ComposerTrigger | null;
   readonly environmentId: EnvironmentId;
   readonly linkedEnvironments: ReadonlyMap<EnvironmentId, string>;
@@ -111,15 +111,15 @@ export function useComposerMenuItems({
   readonly sideChatDisabledReason: string | null;
   readonly freshSessionAvailable: boolean;
   readonly compactSlashCommandAvailable: boolean;
-  readonly selectedProvider: ProviderDriverKind;
-  readonly selectedProviderSkills: ServerProvider["skills"];
-  readonly selectedProviderSlashCommands: ServerProvider["slashCommands"];
+  readonly selectedHarness: HarnessDriverKind;
+  readonly selectedHarnessSkills: ServerHarness["skills"];
+  readonly selectedHarnessSlashCommands: ServerHarness["slashCommands"];
   readonly showSkillsInSlashMenu: boolean;
   readonly workspaceSkillsScanning: boolean;
   readonly questionAttachmentTarget: DraftId | null;
   readonly modelMentions: {
-    readonly instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
-    readonly modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>>;
+    readonly instanceEntries: ReadonlyArray<HarnessInstanceEntry>;
+    readonly modelOptionsByInstance: ReadonlyMap<HarnessInstanceId, ReadonlyArray<ModelEsque>>;
   };
 }) {
   const gt = useGT();
@@ -235,8 +235,8 @@ export function useComposerMenuItems({
       ? {
           target: resourceTarget,
           kind: composerTriggerKind === "skill" ? "skills" : "text",
-          ...(composerTriggerKind === "skill" && providerInstanceId
-            ? { providerInstanceId: providerInstanceId }
+          ...(composerTriggerKind === "skill" && harnessInstanceId
+            ? { harnessInstanceId: harnessInstanceId }
             : {}),
         }
       : null,
@@ -252,7 +252,7 @@ export function useComposerMenuItems({
           environmentId,
           input: {
             ...resourceCatalogScope,
-            ...(providerInstanceId ? { providerInstanceId: providerInstanceId } : {}),
+            ...(harnessInstanceId ? { harnessInstanceId: harnessInstanceId } : {}),
           },
         })
       : null,
@@ -353,26 +353,26 @@ export function useComposerMenuItems({
             ] as const)
           : []),
       ] satisfies ReadonlyArray<Extract<ComposerCommandItem, { type: "slash-command" }>>;
-      const slashMenuSkills = getProviderSkillsForSlashMenu(
-        selectedProviderSkills,
+      const slashMenuSkills = getHarnessSkillsForSlashMenu(
+        selectedHarnessSkills,
         showSkillsInSlashMenu,
       );
-      const providerSlashCommandItems = getProviderSlashCommandsForSlashMenu(
-        selectedProviderSlashCommands,
+      const harnessSlashCommandItems = getHarnessSlashCommandsForSlashMenu(
+        selectedHarnessSlashCommands,
         slashMenuSkills,
       ).map((command) => ({
-        id: `provider-slash-command:${selectedProvider}:${command.name}`,
-        type: "provider-slash-command" as const,
-        provider: selectedProvider,
+        id: `harness-slash-command:${selectedHarness}:${command.name}`,
+        type: "harness-slash-command" as const,
+        harness: selectedHarness,
         command,
         label: `/${command.name}`,
-        description: command.description ?? command.input?.hint ?? gt("Run provider command"),
+        description: command.description ?? command.input?.hint ?? gt("Run harness command"),
       }));
       const query = composerTrigger.query.trim().toLowerCase();
       const skillItems = slashMenuSkills.map((skill) => ({
-        id: `skill:${selectedProvider}:${skill.name}`,
+        id: `skill:${selectedHarness}:${skill.name}`,
         type: "skill" as const,
-        provider: selectedProvider,
+        harness: selectedHarness,
         skill,
         label: `/skill:${skill.name}`,
         description:
@@ -381,19 +381,19 @@ export function useComposerMenuItems({
           (skill.scope ? gt("{scope} skill", { scope: skill.scope }) : ""),
       }));
       // X Code's `/clear` replaces the provider's, which would clear a session X Code still treats as live.
-      const visibleProviderSlashCommandItems = providerSlashCommandItems.filter(
+      const visibleHarnessSlashCommandItems = harnessSlashCommandItems.filter(
         (item) =>
           (item.command.name !== "compact" || compactSlashCommandAvailable) &&
           (item.command.name !== "clear" || !freshSessionAvailable),
       );
       const slashCommandItems = slashCommandItemsForPromptPosition(
-        [...builtInSlashCommandItems, ...visibleProviderSlashCommandItems, ...skillItems],
+        [...builtInSlashCommandItems, ...visibleHarnessSlashCommandItems, ...skillItems],
         composerTrigger.rangeStart === 0,
       );
       const managedItems = managedTextMenuItems({
         entries: managedTextCatalog.data?.entries ?? [],
         query: composerTrigger.query,
-        nativeCommandNames: selectedProviderSlashCommands.map((command) => command.name),
+        nativeCommandNames: selectedHarnessSlashCommands.map((command) => command.name),
       }).map((item) => ({
         id: item.id,
         type: "managed-text" as const,
@@ -421,7 +421,7 @@ export function useComposerMenuItems({
       const managedSkills = managedSkillMenuItems({
         entries: managedSkillCatalog.data?.entries ?? [],
         query: composerTrigger.query,
-        nativeSkillNames: selectedProviderSkills.map((skill) => skill.name),
+        nativeSkillNames: selectedHarnessSkills.map((skill) => skill.name),
       }).map((item) => ({
         id: item.id,
         type: "managed-skill" as const,
@@ -433,16 +433,16 @@ export function useComposerMenuItems({
         }),
       }));
       return [
-        ...searchProviderSkills(selectedProviderSkills, composerTrigger.query).map((skill) => ({
-          id: `skill:${selectedProvider}:${skill.name}`,
+        ...searchHarnessSkills(selectedHarnessSkills, composerTrigger.query).map((skill) => ({
+          id: `skill:${selectedHarness}:${skill.name}`,
           type: "skill" as const,
-          provider: selectedProvider,
+          harness: selectedHarness,
           skill,
-          label: formatProviderSkillDisplayName(skill),
+          label: formatHarnessSkillDisplayName(skill),
           description:
             skill.shortDescription ??
             skill.description ??
-            (skill.scope ? gt("{scope} skill", { scope: skill.scope }) : gt("Run provider skill")),
+            (skill.scope ? gt("{scope} skill", { scope: skill.scope }) : gt("Run harness skill")),
         })),
         ...managedSkills,
       ];
@@ -546,7 +546,7 @@ export function useComposerMenuItems({
         return gt("Managed skills couldn't be loaded. {error}", {
           error: String(managedSkillCatalog.error),
         });
-      return gt("No skills found. Try / to browse provider commands.");
+      return gt("No skills found. Try / to browse harness commands.");
     }
     if (composerTriggerKind === "slash-command" && managedTextCatalog.error !== null) {
       return gt("Managed commands couldn't be loaded. {error}", {

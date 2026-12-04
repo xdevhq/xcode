@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { EnvironmentId, ProviderInstanceId } from "@xcode/contracts";
+import { EnvironmentId, HarnessInstanceId } from "@xcode/contracts";
 import {
   codexAuthorizationRequest,
   codexAuthDeliveryUrl,
@@ -25,7 +25,7 @@ const input = {
   authorizationUrl: authorizationUrl(),
   returnUrl: "http://localhost:3773/welcome#agents:remote-environment",
   environmentId: EnvironmentId.make("remote-environment"),
-  instanceId: ProviderInstanceId.make("work-codex"),
+  instanceId: HarnessInstanceId.make("work-codex"),
   flowId: "flow-one",
 };
 const callbackUrl = `http://127.0.0.1:54213/auth/callback?state=${"a".repeat(43)}&code=one-time-code&client_id=oaiapp_test`;

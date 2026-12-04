@@ -6,7 +6,7 @@ import {
   CheckpointScopeId,
   NodeId,
   ProjectId,
-  ProviderThreadId,
+  HarnessThreadId,
   RunId,
   ThreadId,
   type OrchestrationV2CheckpointScope,
@@ -27,7 +27,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as CheckpointService from "./CheckpointService.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 
 const layerNoTrackedFolders = Layer.merge(
@@ -48,7 +48,7 @@ it.effect(
         runId: RunId.make("run:capture-failure:1"),
         nodeId: NodeId.make("node:capture-failure:1"),
         parentScopeId: null,
-        providerThreadId: ProviderThreadId.make("provider-thread:capture-failure"),
+        harnessThreadId: HarnessThreadId.make("harness-thread:capture-failure"),
         kind: "root_run",
         ordinalWithinParent: 0,
         advancesAppRunCount: true,
@@ -128,7 +128,7 @@ it.effect(
         runId: RunId.make("run:slow-baseline:1"),
         nodeId: NodeId.make("node:slow-baseline:1"),
         parentScopeId: null,
-        providerThreadId: ProviderThreadId.make("provider-thread:slow-baseline"),
+        harnessThreadId: HarnessThreadId.make("harness-thread:slow-baseline"),
         kind: "root_run",
         ordinalWithinParent: 0,
         advancesAppRunCount: true,
@@ -216,7 +216,7 @@ it.effect.each([
       runId: RunId.make("run:queue-gap:1"),
       nodeId: NodeId.make("node:queue-gap:1"),
       parentScopeId: null,
-      providerThreadId: ProviderThreadId.make("provider-thread:queue-gap"),
+      harnessThreadId: HarnessThreadId.make("harness-thread:queue-gap"),
       kind: "root_run",
       ordinalWithinParent: 0,
       advancesAppRunCount: true,
@@ -266,7 +266,7 @@ it.effect(
         runId: RunId.make("run:repositories:1"),
         nodeId: NodeId.make("node:repositories:1"),
         parentScopeId: null,
-        providerThreadId: ProviderThreadId.make("provider-thread:repositories"),
+        harnessThreadId: HarnessThreadId.make("harness-thread:repositories"),
         kind: "root_run",
         ordinalWithinParent: 0,
         advancesAppRunCount: true,
@@ -441,7 +441,7 @@ it.effect("records a repository probe failure as an error checkpoint, not a miss
       runId: RunId.make("run:probe-failure:1"),
       nodeId: NodeId.make("node:probe-failure:1"),
       parentScopeId: null,
-      providerThreadId: ProviderThreadId.make("provider-thread:probe-failure"),
+      harnessThreadId: HarnessThreadId.make("harness-thread:probe-failure"),
       kind: "root_run",
       ordinalWithinParent: 0,
       advancesAppRunCount: true,
@@ -501,7 +501,7 @@ it.effect("backs off only baseline retries after repeated workspace capture time
       runId: RunId.make("run:slow-capture:1"),
       nodeId: NodeId.make("node:slow-capture:1"),
       parentScopeId: null,
-      providerThreadId: ProviderThreadId.make("provider-thread:slow-capture"),
+      harnessThreadId: HarnessThreadId.make("harness-thread:slow-capture"),
       kind: "root_run",
       ordinalWithinParent: 0,
       advancesAppRunCount: true,
@@ -614,7 +614,7 @@ it.effect("skips post-turn captures that waited out another capture's timeout in
       runId: RunId.make(`run:shared-folder:${name}:1`),
       nodeId: NodeId.make(`node:shared-folder:${name}:1`),
       parentScopeId: null,
-      providerThreadId: ProviderThreadId.make(`provider-thread:shared-folder:${name}`),
+      harnessThreadId: HarnessThreadId.make(`harness-thread:shared-folder:${name}`),
       kind: "root_run",
       ordinalWithinParent: 0,
       advancesAppRunCount: true,

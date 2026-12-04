@@ -11,9 +11,9 @@ import {
 } from "../src/orchestration-v2/Adapters/ClaudeAdapterV2.testkit.ts";
 import { claudeRuntimeQueryPolicyForRuntimePolicy } from "../src/orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import type { RuntimeMode } from "@xcode/contracts";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import type { RuntimePolicyV2Override } from "../src/orchestration-v2/RuntimePolicy.ts";
-import { makeCheckpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
+import { makeCheckpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
 import { CLAUDE_MODEL_SELECTION } from "../src/orchestration-v2/testkit/fixtures/shared.ts";
 import {
   MESSAGE_STEERING_INITIAL_PROMPT,
@@ -424,8 +424,8 @@ function runtimePolicyForRecording(input: {
   readonly cwd: string;
   readonly runtimeMode?: RuntimeMode;
   readonly override?: RuntimePolicyV2Override;
-}): ProviderAdapter.ProviderAdapterV2RuntimePolicy {
-  return ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+}): HarnessAdapter.HarnessAdapterV2RuntimePolicy {
+  return HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
     runtimeMode: input.runtimeMode ?? "full-access",
     interactionMode: "default",
     cwd: input.override?.cwd ?? input.cwd,

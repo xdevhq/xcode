@@ -20,18 +20,18 @@ import { createContext, use, useState } from "react";
 import { useGT, useMessages } from "gt-react";
 
 import {
-  applyProviderInstanceSettings,
-  deriveProviderInstanceEntries,
-  type ProviderInstanceEntry,
-} from "../providerInstances";
+  applyHarnessInstanceSettings,
+  deriveHarnessInstanceEntries,
+  type HarnessInstanceEntry,
+} from "../harnessInstances";
 import { useDelegatedUnderParent, useVisibleThreadShells } from "../state/entities";
 import {
-  useEnvironmentProviders,
+  useEnvironmentHarnesses,
   useEnvironments,
   usePrimaryEnvironmentId,
 } from "../state/environments";
 import { useThreadSearch } from "../state/queries";
-import { primaryServerProvidersAtom } from "../state/server";
+import { primaryServerHarnessesAtom } from "../state/server";
 import { threadEnvironment } from "../state/threads";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { useAtomCommand } from "../state/use-atom-command";
@@ -47,20 +47,20 @@ import {
   ThreadSearchPullRequestNumber,
 } from "./ThreadStatusIndicators";
 
-function useProviderEntryByEnvironmentAndInstanceId() {
+function useHarnessEntryByEnvironmentAndInstanceId() {
   const { environments } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const providers = useAtomValue(primaryServerProvidersAtom);
-  const providersByEnvironment = useEnvironmentProviders();
-  return new Map<string, ProviderInstanceEntry>(
+  const harnesses = useAtomValue(primaryServerHarnessesAtom);
+  const harnessesByEnvironment = useEnvironmentHarnesses();
+  return new Map<string, HarnessInstanceEntry>(
     environments.flatMap((environment) => {
       const serverConfig = environment.serverConfig;
-      const derived = deriveProviderInstanceEntries(
-        providersByEnvironment.get(environment.environmentId) ??
-          (environment.environmentId === primaryEnvironmentId ? providers : []),
+      const derived = deriveHarnessInstanceEntries(
+        harnessesByEnvironment.get(environment.environmentId) ??
+          (environment.environmentId === primaryEnvironmentId ? harnesses : []),
       );
       const entries = serverConfig
-        ? applyProviderInstanceSettings(derived, serverConfig.settings, null)
+        ? applyHarnessInstanceSettings(derived, serverConfig.settings, null)
         : derived;
       return entries.map(
         (entry) => [`${environment.environmentId}:${entry.instanceId}`, entry] as const,
@@ -125,7 +125,7 @@ function useThreadActionItems(input: {
   const delegatedUnderParent = useDelegatedUnderParent();
   const { environments } = useEnvironments();
   const { projectEnvironmentLocationById } = useEnvironmentLookups();
-  const providerEntryByEnvironmentAndInstanceId = useProviderEntryByEnvironmentAndInstanceId();
+  const harnessEntryByEnvironmentAndInstanceId = useHarnessEntryByEnvironmentAndInstanceId();
   const { projectByKey } = useProjectLookups();
   return buildThreadActionItems(
     {
@@ -149,9 +149,9 @@ function useThreadActionItems(input: {
       ),
       renderDescription: (thread, { projectTitle }) => {
         const modelInstanceId =
-          thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
-        const providerEntry =
-          providerEntryByEnvironmentAndInstanceId.get(
+          thread.runtime?.harnessInstanceId ?? thread.modelSelection.instanceId;
+        const harnessEntry =
+          harnessEntryByEnvironmentAndInstanceId.get(
             `${thread.environmentId}:${modelInstanceId}`,
           ) ?? null;
         return (
@@ -167,12 +167,12 @@ function useThreadActionItems(input: {
             isCurrent={
               thread.id === activeThread?.id && thread.environmentId === activeThread.environmentId
             }
-            driverKind={providerEntry?.driverKind ?? null}
-            providerDisplayName={
-              thread.runtime?.providerName ?? providerEntry?.displayName ?? modelInstanceId
+            driverKind={harnessEntry?.driverKind ?? null}
+            harnessDisplayName={
+              thread.runtime?.harnessName ?? harnessEntry?.displayName ?? modelInstanceId
             }
-            acpRegistryAgentId={providerEntry?.acpRegistryAgentId}
-            acpRegistryIconUrl={providerEntry?.acpRegistryIconUrl}
+            acpRegistryAgentId={harnessEntry?.acpRegistryAgentId}
+            acpRegistryIconUrl={harnessEntry?.acpRegistryIconUrl}
           />
         );
       },

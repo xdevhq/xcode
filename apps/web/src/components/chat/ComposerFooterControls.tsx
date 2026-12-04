@@ -1,4 +1,4 @@
-import type { ModelSelection, ProviderInstanceId, RuntimeMode } from "@xcode/contracts";
+import type { ModelSelection, HarnessInstanceId, RuntimeMode } from "@xcode/contracts";
 import { createModelSelection } from "@xcode/shared/model";
 import { T, useGT, useMessages } from "gt-react";
 import { type ComponentProps, memo, use, useId, useRef, useState } from "react";
@@ -10,12 +10,12 @@ import { ComposerControl, ComposerControlIcon } from "./ComposerControl";
 import { focusRequestedPermission, useComposerMenuProps } from "./composerEventScope";
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { resolveModelPickerSelectedModel } from "./ModelPickerContent";
-import { ProviderModelPicker } from "./ProviderModelPicker";
+import { HarnessModelPicker } from "./HarnessModelPicker";
 import { resolveRuntimeModeOption, runtimeModeConfig } from "./runtimeModeConfig";
 import { useComposerMenuState } from "./useComposerMenuState";
 import {
   RuntimeModeLimitsTargetContext,
-  useProviderRuntimeModeLimits,
+  useHarnessRuntimeModeLimits,
 } from "../../state/runtimeModeLimits";
 
 export type RuntimeModeOption = {
@@ -123,7 +123,7 @@ export function ComposerPermissionsSection(props: {
     resolveRuntimeModeOption("approval-required", messages);
   const descriptionId = useId();
   // Mounted only while a picker is open, so this asks the server again each time one opens.
-  useProviderRuntimeModeLimits(use(RuntimeModeLimitsTargetContext), "picker");
+  useHarnessRuntimeModeLimits(use(RuntimeModeLimitsTargetContext), "picker");
   return (
     <div data-composer-permissions className="grid w-72 gap-1.5 px-2 py-1.5">
       <div className="font-medium text-muted-foreground text-xs">
@@ -280,10 +280,10 @@ export function ComposerModelPicker({
   multipleModelSelections,
   onMultipleModelSelectionsChange,
   selectedModelSelection,
-  onProviderModelSelect,
+  onHarnessModelSelect,
   ...pickerProps
 }: Omit<
-  ComponentProps<typeof ProviderModelPicker>,
+  ComponentProps<typeof HarnessModelPicker>,
   "selectedModels" | "onToggleModel" | "onInstanceModelChange"
 > & {
   readonly multipleModelsEnabled: boolean;
@@ -292,14 +292,14 @@ export function ComposerModelPicker({
     selections: ReadonlyArray<ModelSelection> | null,
   ) => void;
   readonly selectedModelSelection: ModelSelection;
-  readonly onProviderModelSelect: (
-    instanceId: ProviderInstanceId,
+  readonly onHarnessModelSelect: (
+    instanceId: HarnessInstanceId,
     model: string,
     options?: { focusComposer?: boolean },
   ) => void;
 }) {
   const { instanceEntries, modelOptionsByInstance } = pickerProps;
-  const toggleModel = (instanceId: ProviderInstanceId, model: string) => {
+  const toggleModel = (instanceId: HarnessInstanceId, model: string) => {
     const current = multipleModelSelections ?? [selectedModelSelection];
     const matchesModel = (selection: ModelSelection) => {
       if (selection.instanceId !== instanceId) return false;
@@ -320,13 +320,13 @@ export function ComposerModelPicker({
     } else {
       onMultipleModelSelectionsChange(null);
       const remaining = next[0] ?? selectedModelSelection;
-      onProviderModelSelect(remaining.instanceId, remaining.model, {
+      onHarnessModelSelect(remaining.instanceId, remaining.model, {
         focusComposer: false,
       });
     }
   };
   return (
-    <ProviderModelPicker
+    <HarnessModelPicker
       {...pickerProps}
       {...(multipleModelsEnabled
         ? {
@@ -338,7 +338,7 @@ export function ComposerModelPicker({
         : {})}
       onInstanceModelChange={(instanceId, model) => {
         onMultipleModelSelectionsChange(null);
-        onProviderModelSelect(instanceId, model);
+        onHarnessModelSelect(instanceId, model);
       }}
     />
   );

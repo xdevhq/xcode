@@ -6,8 +6,8 @@
  */
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { ProviderReplayEntry } from "@xcode/contracts";
-import { KiroSettings } from "@xcode/provider-kiro/settings";
+import type { HarnessReplayEntry } from "@xcode/contracts";
+import { KiroSettings } from "@xcode/harness-kiro/settings";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { resolveSelfInvocation } from "@xcode/shared/nodeRuntime";
 import * as Clock from "effect/Clock";
@@ -21,20 +21,20 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import type * as EffectAcpProtocol from "effect-acp/protocol";
 
-import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
-import { KIRO_PROVIDER, makeKiroAdapterV2 } from "@xcode/provider-kiro/testing";
-import { ACP_PROTOCOL } from "@xcode/provider-acp/server/adapter";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import * as ProviderAdapterRegistry from "../src/orchestration-v2/ProviderAdapterRegistry.ts";
+import * as TestHarnessHost from "@xcode/harness-testing/TestHarnessHost";
+import { KIRO_HARNESS, makeKiroAdapterV2 } from "@xcode/harness-kiro/testing";
+import { ACP_PROTOCOL } from "@xcode/harness-acp/server/adapter";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import * as HarnessAdapterRegistry from "../src/orchestration-v2/HarnessAdapterRegistry.ts";
 import { provideDeterministicTestRuntime } from "../src/orchestration-v2/testkit/DeterministicRuntime.ts";
 import { ORCHESTRATOR_REPLAY_FIXTURES } from "../src/orchestration-v2/testkit/fixtures/index.ts";
 import { materializeFixtureInput } from "../src/orchestration-v2/testkit/fixtures/shared.ts";
 import { runOrchestratorV2Scenario } from "../src/orchestration-v2/testkit/OrchestratorScenario.ts";
-import * as ProviderReplayHarness from "../src/orchestration-v2/testkit/ProviderReplayHarness.ts";
-import { checkpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
-import { makeKiroAcpRuntime } from "@xcode/provider-kiro/testing";
-import { buildRuntimeInstructions } from "@xcode/provider-core/server/runtimeInstructions";
+import * as HarnessReplayHarness from "../src/orchestration-v2/testkit/HarnessReplayHarness.ts";
+import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
+import { makeKiroAcpRuntime } from "@xcode/harness-kiro/testing";
+import { buildRuntimeInstructions } from "@xcode/harness-core/server/runtimeInstructions";
 
 const wallClock = Clock.Clock.defaultValue();
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
@@ -150,10 +150,10 @@ function frameLabel(kind: string, method: string, params: unknown): string {
 
 /** Pairs JSON-RPC ids with their methods and emits the logical frames acp-replay-agent reads. */
 function wireToEntries(wire: ReadonlyArray<WireMessage>): {
-  readonly entries: Array<ProviderReplayEntry>;
+  readonly entries: Array<HarnessReplayEntry>;
   readonly droppedFrames: number;
 } {
-  const entries: Array<ProviderReplayEntry> = [];
+  const entries: Array<HarnessReplayEntry> = [];
   const xcodeRequests = new Map<string, string>();
   const agentRequests = new Map<string, string>();
   let droppedFrames = 0;
@@ -325,7 +325,7 @@ function normalizeInboundFrame(frame: Record<string, unknown>): Record<string, u
 const OTHER_UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/giu;
 
 /** Collects Kiro session ids in first-seen order. */
-function collectSessionIds(entries: ReadonlyArray<ProviderReplayEntry>): ReadonlyArray<string> {
+function collectSessionIds(entries: ReadonlyArray<HarnessReplayEntry>): ReadonlyArray<string> {
   const ids: Array<string> = [];
   const add = (value: unknown) => {
     if (typeof value === "string" && value.length > 0 && !ids.includes(value)) ids.push(value);
@@ -342,12 +342,12 @@ function collectSessionIds(entries: ReadonlyArray<ProviderReplayEntry>): Readonl
 }
 
 function normalizeEntries(input: {
-  readonly entries: ReadonlyArray<ProviderReplayEntry>;
+  readonly entries: ReadonlyArray<HarnessReplayEntry>;
   readonly workspace: string;
   readonly home: string;
   readonly user: string;
   readonly runtimeInstructions: string;
-}): Array<ProviderReplayEntry> {
+}): Array<HarnessReplayEntry> {
   const sessionIds = collectSessionIds(input.entries);
   const replacements: Array<readonly [string, string]> = [
     ...sessionIds.map(
@@ -421,7 +421,7 @@ const RecorderEnv = Config.all({
 const recordScenario = Effect.fn("recordKiroScenario")(function* (fixtureName: string) {
   const recorderEnv = yield* RecorderEnv;
   const fixture = ORCHESTRATOR_REPLAY_FIXTURES.find((candidate) => candidate.name === fixtureName);
-  const variant = fixture?.providers.find((provider) => provider.driver === KIRO_PROVIDER);
+  const variant = fixture?.harnesses.find((harness) => harness.driver === KIRO_HARNESS);
   if (fixture === undefined || variant === undefined) {
     return yield* Effect.die(new Error(`No Kiro replay fixture named '${fixtureName}'.`));
   }
@@ -435,7 +435,7 @@ const recordScenario = Effect.fn("recordKiroScenario")(function* (fixtureName: s
   const materialized = yield* materializeFixtureInput({
     scenario: fixtureName,
     fixtureInput,
-    driver: KIRO_PROVIDER,
+    driver: KIRO_HARNESS,
     modelSelection: variant.modelSelection,
   }).pipe(Effect.provide(IdAllocator.layer), provideDeterministicTestRuntime);
   const scenario = {
@@ -457,7 +457,7 @@ const recordScenario = Effect.fn("recordKiroScenario")(function* (fixtureName: s
   };
 
   const tee = makeWireTee();
-  const layerRegistry = ProviderAdapterRegistry.layerFromAdaptersEffect(
+  const layerRegistry = HarnessAdapterRegistry.layerFromAdaptersEffect(
     Effect.gen(function* () {
       const environment = yield* HostProcess.Environment;
       const adapter = yield* makeKiroAdapterV2({
@@ -484,7 +484,7 @@ const recordScenario = Effect.fn("recordKiroScenario")(function* (fixtureName: s
           ...adapter,
           openSession: (input) =>
             adapter.openSession(input).pipe(
-              Effect.map((session): ProviderAdapter.ProviderAdapterV2SessionRuntime => ({
+              Effect.map((session): HarnessAdapter.HarnessAdapterV2SessionRuntime => ({
                 ...session,
                 startTurn: (turnInput) => onWallClock(session.startTurn(turnInput)),
                 steerTurn: (turnInput) => onWallClock(session.steerTurn(turnInput)),
@@ -500,7 +500,7 @@ const recordScenario = Effect.fn("recordKiroScenario")(function* (fixtureName: s
   ).pipe(
     Layer.provide(
       Layer.mergeAll(
-        TestProviderHost.layer().pipe(
+        TestHarnessHost.layer().pipe(
           Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
         ),
         NodeServices.layer,
@@ -532,7 +532,7 @@ const recordScenario = Effect.fn("recordKiroScenario")(function* (fixtureName: s
   );
   const result = yield* runOrchestratorV2Scenario(scenario, { afterSteps: waitForKiroIdle }).pipe(
     Effect.provide(
-      ProviderReplayHarness.layerWithRegistry(
+      HarnessReplayHarness.layerWithRegistry(
         scenario,
         layerRegistry,
         variant.runContinuationWorker === true ? { runContinuationWorker: true } : {},
@@ -550,7 +550,7 @@ const recordScenario = Effect.fn("recordKiroScenario")(function* (fixtureName: s
       entry.frame.method === "session/close",
   );
   const transcript = {
-    provider: KIRO_PROVIDER,
+    harness: KIRO_HARNESS,
     protocol: ACP_PROTOCOL,
     version: "1",
     scenario: fixtureName,

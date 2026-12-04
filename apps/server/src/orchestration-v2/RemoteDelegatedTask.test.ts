@@ -6,9 +6,9 @@ import {
   MessageId,
   NodeId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
   RunId,
   ThreadId,
 } from "@xcode/contracts";
@@ -19,56 +19,56 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
+import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
+import * as HarnessReplayHarness from "./testkit/HarnessReplayHarness.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 
 // A delegated task whose child runs in a linked environment is recorded on
 // its parent without a child thread here, and completing it wakes the parent
 // the way a local child's result does.
 
-const instanceId = ProviderInstanceId.make("codex");
-const driver = ProviderDriverKind.make("codex");
+const instanceId = HarnessInstanceId.make("codex");
+const driver = HarnessDriverKind.make("codex");
 const modelSelection = { instanceId, model: "gpt-5.4" };
 const adapter = {
   instanceId,
   driver,
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("No provider process needed for delegated task records"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
+} as HarnessAdapter.HarnessAdapterV2["Service"];
 
 /** Every parent wake the orchestrator offers, for the tests to read. */
 class Offers extends Context.Service<
   Offers,
-  Ref.Ref<ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>>
+  Ref.Ref<ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>>
 >()("xcode/orchestration-v2/RemoteDelegatedTask.test/Offers") {}
 const layerOffers = Layer.effect(
   Offers,
-  Ref.make<ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>>([]),
+  Ref.make<ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>>([]),
 );
 const layerDatabase = SqlitePersistence.layerMemory;
 const layerTest = Layer.mergeAll(
   layerDatabase,
   ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest), Layer.provide(layerDatabase)),
-  ProviderReplayHarness.layerWithRegistry(
+  HarnessReplayHarness.layerWithRegistry(
     { name: "remote-delegated-task" },
-    ProviderAdapterRegistry.layerFromAdapters([adapter]),
+    HarnessAdapterRegistry.layerFromAdapters([adapter]),
     { databaseLayer: layerDatabase, runEffectWorker: false },
   ),
 ).pipe(
   Layer.provide(
     Layer.effect(
-      ProviderContinuationRequests.ProviderContinuationRequests,
+      HarnessContinuationRequests.HarnessContinuationRequests,
       Offers.pipe(
         Effect.map((offers) => ({
-          offer: (request: ProviderContinuationRequests.ProviderContinuationRequest) =>
+          offer: (request: HarnessContinuationRequests.HarnessContinuationRequest) =>
             Ref.update(offers, (seen) => [...seen, request]),
           take: Effect.never,
         })),
@@ -87,7 +87,7 @@ const seedLiveParent = (name: string) =>
     const threadId = ThreadId.make(`thread:${name}`);
     const runId = RunId.make(`run:${name}`);
     const rootNodeId = NodeId.make(`node:${name}:root`);
-    const providerThreadId = ProviderThreadId.make(`provider-thread:${name}`);
+    const harnessThreadId = HarnessThreadId.make(`harness-thread:${name}`);
     yield* orchestrator.dispatch({
       type: "thread.create",
       createdBy: "user",
@@ -106,17 +106,17 @@ const seedLiveParent = (name: string) =>
       commandId: CommandId.make(`command:seed:${name}`),
       events: [
         {
-          id: EventId.make(`event:seed-provider-thread:${name}`),
-          type: "provider-thread.updated",
+          id: EventId.make(`event:seed-harness-thread:${name}`),
+          type: "harness-thread.updated",
           threadId,
           driver,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           occurredAt: now,
           payload: {
-            id: providerThreadId,
+            id: harnessThreadId,
             driver,
-            providerInstanceId: instanceId,
-            providerSessionId: null,
+            harnessInstanceId: instanceId,
+            harnessSessionId: null,
             appThreadId: threadId,
             ownerNodeId: rootNodeId,
             nativeThreadRef: { driver, nativeId: `native:${name}`, strength: "strong" },
@@ -137,7 +137,7 @@ const seedLiveParent = (name: string) =>
           runId,
           nodeId: rootNodeId,
           driver,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           occurredAt: now,
           payload: {
             id: rootNodeId,
@@ -148,8 +148,8 @@ const seedLiveParent = (name: string) =>
             kind: "root_turn",
             status: "running",
             countsForRun: true,
-            providerThreadId,
-            providerTurnId: null,
+            harnessThreadId,
+            harnessTurnId: null,
             nativeItemRef: null,
             runtimeRequestId: null,
             checkpointScopeId: null,
@@ -163,15 +163,15 @@ const seedLiveParent = (name: string) =>
           threadId,
           runId,
           nodeId: rootNodeId,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           occurredAt: now,
           payload: {
             id: runId,
             threadId,
             ordinal: 1,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             modelSelection,
-            providerThreadId,
+            harnessThreadId,
             userMessageId: MessageId.make(`message:seed-user:${name}`),
             rootNodeId,
             activeAttemptId: null,
@@ -206,7 +206,7 @@ it.layer(layerTest)("a delegated task in a linked environment", (it) => {
         parentRunId: parent.runId,
         parentNodeId: parent.rootNodeId,
         task: "Run the suite there.",
-        driver: ProviderDriverKind.make("remote"),
+        driver: HarnessDriverKind.make("remote"),
         modelSelection,
         remoteChild,
         completionWake: "always" as const,
@@ -250,7 +250,7 @@ it.layer(layerTest)("a delegated task in a linked environment", (it) => {
         parentRunId: parent.runId,
         parentNodeId: parent.rootNodeId,
         task: "Run a check.",
-        driver: ProviderDriverKind.make("remote"),
+        driver: HarnessDriverKind.make("remote"),
         modelSelection,
         remoteChild,
       });
@@ -317,7 +317,7 @@ it.layer(layerTest)("a delegated task in a linked environment", (it) => {
         parentRunId: parent.runId,
         parentNodeId: parent.rootNodeId,
         task: "Run a check.",
-        driver: ProviderDriverKind.make("remote"),
+        driver: HarnessDriverKind.make("remote"),
         modelSelection,
         remoteChild,
       });
@@ -366,7 +366,7 @@ it.layer(layerTest)("a delegated task in a linked environment", (it) => {
         parentRunId: parent.runId,
         parentNodeId: parent.rootNodeId,
         task: "Run the suite there.",
-        driver: ProviderDriverKind.make("remote"),
+        driver: HarnessDriverKind.make("remote"),
         modelSelection,
         remoteChild,
         completionWake: "always",

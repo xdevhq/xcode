@@ -9,9 +9,9 @@ import {
   OrchestratorMcpFailure,
   type PeerLinkCreateInput,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
   type RuntimeMode,
   RunId,
   ThreadId,
@@ -38,19 +38,19 @@ import * as ServerConfig from "../config.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as McpToolAccess from "../mcp/McpToolAccess.ts";
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as RunAdmission from "../orchestration-v2/RunAdmission.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
-import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import * as HarnessAdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
+import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
-import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
+import * as HarnessReplayHarness from "../orchestration-v2/testkit/HarnessReplayHarness.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectService from "../project/ProjectService.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -75,8 +75,8 @@ import * as RemoteDelegation from "./RemoteDelegation.ts";
 
 const laptop = descriptorOf("environment-laptop", "Laptop");
 const box = descriptorOf("environment-box", "Box");
-const instanceId = ProviderInstanceId.make("codex");
-const driver = ProviderDriverKind.make("codex");
+const instanceId = HarnessInstanceId.make("codex");
+const driver = HarnessDriverKind.make("codex");
 const modelSelection = { instanceId, model: "gpt-5.4" };
 const threadId = ThreadId.make("thread:laptop");
 const runId = RunId.make("run:laptop");
@@ -97,10 +97,10 @@ const serveBox = servePeer(
 const adapter = {
   instanceId,
   driver,
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("No provider process needed"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
+} as HarnessAdapter.HarnessAdapterV2["Service"];
 
 const mcpClient = McpSchema.McpServerClient.of({
   clientId: 1,
@@ -117,11 +117,11 @@ const mcpClient = McpSchema.McpServerClient.of({
 
 const scope: McpInvocationContext.McpInvocationScope = {
   environmentId: laptop.environmentId,
-  requestNamespace: "provider-session:laptop",
+  requestNamespace: "harness-session:laptop",
   thread: {
     threadId,
-    providerSessionId: "provider-session:laptop",
-    providerInstanceId: instanceId,
+    harnessSessionId: "harness-session:laptop",
+    harnessInstanceId: instanceId,
   },
   client: undefined,
   capabilities: new Set(["orchestration"]),
@@ -148,14 +148,14 @@ const makeLaptopWith = (
     const layerOrchestrator = Layer.mergeAll(
       layerDatabase,
       ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layer), Layer.provide(layerDatabase)),
-      ProviderReplayHarness.layerWithRegistry(
+      HarnessReplayHarness.layerWithRegistry(
         { name: "peer-link-requests" },
-        ProviderAdapterRegistry.layerFromAdapters([adapter]),
+        HarnessAdapterRegistry.layerFromAdapters([adapter]),
         { databaseLayer: layerDatabase, runEffectWorker: false },
       ),
     ).pipe(
       Layer.provide(
-        Layer.succeed(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Layer.succeed(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: () => Effect.void,
           take: Effect.never,
         }),
@@ -175,8 +175,8 @@ const makeLaptopWith = (
       Layer.provide(Layer.succeedContext(answering)),
       Layer.provide(Layer.merge(NodeCrypto.layer, RunAdmission.layerOrdinary)),
       Layer.provideMerge(layerThreads),
-      Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
-      Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),
+      Layer.provide(Layer.mock(HarnessRegistry.HarnessRegistry)({})),
+      Layer.provide(Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({})),
       Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
       Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
       Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
@@ -220,7 +220,7 @@ const seedThread = (
 ) =>
   Effect.gen(function* () {
     const now = yield* DateTime.now;
-    const providerThreadId = ProviderThreadId.make("provider-thread:laptop");
+    const harnessThreadId = HarnessThreadId.make("harness-thread:laptop");
     yield* a.orchestrator.dispatch({
       type: "thread.create",
       createdBy: "user",
@@ -240,17 +240,17 @@ const seedThread = (
       commandId: CommandId.make("command:seed:laptop"),
       events: [
         {
-          id: EventId.make("event:seed-provider-thread"),
-          type: "provider-thread.updated",
+          id: EventId.make("event:seed-harness-thread"),
+          type: "harness-thread.updated",
           threadId,
           driver,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           occurredAt: now,
           payload: {
-            id: providerThreadId,
+            id: harnessThreadId,
             driver,
-            providerInstanceId: instanceId,
-            providerSessionId: null,
+            harnessInstanceId: instanceId,
+            harnessSessionId: null,
             appThreadId: threadId,
             ownerNodeId: rootNode,
             nativeThreadRef: { driver, nativeId: "native:laptop", strength: "strong" },
@@ -271,7 +271,7 @@ const seedThread = (
           runId,
           nodeId: rootNode,
           driver,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           occurredAt: now,
           payload: {
             id: rootNode,
@@ -282,8 +282,8 @@ const seedThread = (
             kind: "root_turn",
             status: "running",
             countsForRun: true,
-            providerThreadId,
-            providerTurnId: null,
+            harnessThreadId,
+            harnessTurnId: null,
             nativeItemRef: null,
             runtimeRequestId: null,
             checkpointScopeId: null,
@@ -297,15 +297,15 @@ const seedThread = (
           threadId,
           runId,
           nodeId: rootNode,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           occurredAt: now,
           payload: {
             id: runId,
             threadId,
             ordinal: 1,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             modelSelection,
-            providerThreadId,
+            harnessThreadId,
             userMessageId: MessageId.make("message:seed-user"),
             rootNodeId: rootNode,
             activeAttemptId: null,
@@ -360,7 +360,7 @@ const endRun = (a: Laptop) =>
           threadId,
           runId,
           nodeId: rootNode,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           occurredAt: now,
           payload: { ...run, status: "completed", completedAt: now },
         },
@@ -386,7 +386,7 @@ const restartRun = (a: Laptop) =>
           runId,
           nodeId: restarted,
           driver,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           occurredAt: now,
           payload: { ...node, id: restarted, rootNodeId: restarted, startedAt: now },
         },
@@ -396,7 +396,7 @@ const restartRun = (a: Laptop) =>
           threadId,
           runId,
           nodeId: restarted,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           occurredAt: now,
           payload: { ...run, rootNodeId: restarted },
         },
@@ -666,8 +666,8 @@ it.live("a new MCP credential reusing a clientRequestId gets a card of its own",
         { environmentId: box.environmentId, clientRequestId: "link" },
         {
           ...scope,
-          requestNamespace: "provider-session:laptop-2",
-          thread: { ...scope.thread!, providerSessionId: "provider-session:laptop-2" },
+          requestNamespace: "harness-session:laptop-2",
+          thread: { ...scope.thread!, harnessSessionId: "harness-session:laptop-2" },
         },
       );
       expect(later.structuredContent).toMatchObject({ status: "pending" });
@@ -954,7 +954,7 @@ it.live("a later run that completes, started by another agent, stops the card as
             threadId,
             runId: laterRunId,
             nodeId: laterNode,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             occurredAt: at,
             payload: {
               ...firstRun,

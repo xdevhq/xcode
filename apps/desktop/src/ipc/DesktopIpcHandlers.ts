@@ -5,7 +5,7 @@ import type { DesktopRelayMediaReader } from "./methods/window.ts";
 import type { VerifiedRouteEnrollment } from "../electron/VerifiedRoute.ts";
 
 import { startFileDrag } from "./methods/fileDrag.ts";
-import { receiveProviderAuthCallback, cancelProviderAuthCallback } from "./methods/providerAuth.ts";
+import { receiveHarnessAuthCallback, cancelHarnessAuthCallback } from "./methods/providerAuth.ts";
 import {
   appleSpeechAvailable,
   appleSpeechPrepare,
@@ -185,8 +185,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
     );
   }
   yield* ipc.handle(makeReadMedia(verifiedRoutes, relayReader));
-  yield* ipc.handle(receiveProviderAuthCallback);
-  yield* ipc.handle(cancelProviderAuthCallback);
+  yield* ipc.handle(receiveHarnessAuthCallback);
+  yield* ipc.handle(cancelHarnessAuthCallback);
   yield* ipc.handle(openSystemSettings);
   yield* ipc.handle(checkSystemPermission);
   yield* ipc.handle(appleSpeechAvailable);

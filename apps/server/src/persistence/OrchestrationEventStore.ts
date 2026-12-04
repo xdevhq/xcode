@@ -133,7 +133,7 @@ const ProjectEventType = Schema.Literals([
   "project.meta-updated",
   "project.deleted",
 ]);
-const ActorKind = Schema.Literals(["client", "server", "provider"]);
+const ActorKind = Schema.Literals(["client", "server", "harness"]);
 
 const AppendProjectEventRequestSchema = Schema.Struct({
   eventId: EventId,
@@ -204,9 +204,9 @@ function metadataForV2Event(event: OrchestrationV2DomainEvent): Record<string, u
     ...(event.runId === undefined ? {} : { runId: event.runId }),
     ...(event.nodeId === undefined ? {} : { nodeId: event.nodeId }),
     ...(event.driver === undefined ? {} : { driver: event.driver }),
-    ...(event.providerInstanceId === undefined
+    ...(event.harnessInstanceId === undefined
       ? {}
-      : { providerInstanceId: event.providerInstanceId }),
+      : { harnessInstanceId: event.harnessInstanceId }),
     ...(event.rawEventId === undefined ? {} : { rawEventId: event.rawEventId }),
   };
 }
@@ -227,9 +227,9 @@ const rowToV2StoredEvent = Effect.fnUntraced(function* (row: ApplicationEventRow
     ...(values.runId === undefined ? {} : { runId: values.runId }),
     ...(values.nodeId === undefined ? {} : { nodeId: values.nodeId }),
     ...(values.driver === undefined ? {} : { driver: values.driver }),
-    ...(values.providerInstanceId === undefined
+    ...(values.harnessInstanceId === undefined
       ? {}
-      : { providerInstanceId: values.providerInstanceId }),
+      : { harnessInstanceId: values.harnessInstanceId }),
     ...(values.rawEventId === undefined ? {} : { rawEventId: values.rawEventId }),
   });
   const { sequence, commandId } = yield* decodeV2StoredEventHeader({
@@ -278,17 +278,17 @@ const keepKnownEventTypeRow = (row: ApplicationEventRow) =>
 
 function inferActorKind(event: UnsequencedProjectEvent): typeof ActorKind.Type {
   if (event.commandId !== null && event.commandId.startsWith("provider:")) {
-    return "provider";
+    return "harness";
   }
   if (event.commandId !== null && event.commandId.startsWith("server:")) {
     return "server";
   }
   if (
-    event.metadata.providerTurnId !== undefined ||
-    event.metadata.providerItemId !== undefined ||
+    event.metadata.harnessTurnId !== undefined ||
+    event.metadata.harnessItemId !== undefined ||
     event.metadata.adapterKey !== undefined
   ) {
-    return "provider";
+    return "harness";
   }
   if (event.commandId === null) {
     return "server";
@@ -518,7 +518,7 @@ const makeEventStore = Effect.gen(function* () {
               ${input.commandId ?? null},
               NULL,
               ${input.commandId ?? null},
-              ${event.rawEventId === undefined ? "server" : "provider"},
+              ${event.rawEventId === undefined ? "server" : "harness"},
               ${storedPayload},
               ${yield* encodeJson(metadataForV2Event(event))},
               2

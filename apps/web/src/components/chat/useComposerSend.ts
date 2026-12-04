@@ -21,7 +21,7 @@ import {
   makeThreadErrorSetter,
 } from "../ChatView.logic";
 import { isUsageLimitsCommand } from "@xcode/shared/usageLimits";
-import { isSkillReloadCommand } from "@xcode/client-runtime/providerSkills";
+import { isSkillReloadCommand } from "@xcode/client-runtime/harnessSkills";
 import {
   AuthOrchestrationOperateScope,
   DEFAULT_MODEL,
@@ -32,7 +32,7 @@ import {
   type ScopedThreadRef,
   type ThreadContextRecord,
   type ThreadId,
-  ProviderInteractionMode,
+  HarnessInteractionMode,
   RuntimeMode,
 } from "@xcode/contracts";
 import { wasBootstrapThreadDeleted } from "@xcode/client-runtime/errors";
@@ -148,7 +148,7 @@ import {
 import type { EnvironmentProject, EnvironmentThreadShell } from "@xcode/client-runtime/state/shell";
 import type { Dispatch } from "react";
 import type { ComposerThreadTarget } from "../../composerDraftStore";
-import type { ProviderInstanceEntry } from "../../providerInstances";
+import type { HarnessInstanceEntry } from "../../harnessInstances";
 import type { SessionPhase } from "../../types";
 import type { DraftSessionState } from "../../composerDraftStore";
 import type { ComposerHandleRef } from "../../composerHandleContext";
@@ -233,7 +233,7 @@ interface ComposerSendInput {
     readonly currentBranch: string;
   } | null;
   readonly logicalProjectEnvironments: ReturnType<typeof useLogicalProjectEnvironments>;
-  readonly providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry>;
+  readonly harnessInstanceEntries: ReadonlyArray<HarnessInstanceEntry>;
   readonly composerRef: ComposerHandleRef;
   readonly composerDraftTarget: ComposerThreadTarget;
   readonly promptRef: { current: string };
@@ -296,7 +296,7 @@ interface ComposerSendInput {
     createdAt: string;
     branch?: string;
     runtimeMode: RuntimeMode;
-    interactionMode: ProviderInteractionMode;
+    interactionMode: HarnessInteractionMode;
   }) => Promise<AtomCommandResult<void, unknown>>;
   /** Links a checked-out pull request to its thread; best effort, failures only logged. */
   readonly linkCheckoutPullRequest: (threadRef: ScopedThreadRef, url: string) => void;
@@ -333,7 +333,7 @@ export function useComposerSend(input: ComposerSendInput) {
     startFromOrigin,
     localCheckoutBranchMismatch,
     logicalProjectEnvironments,
-    providerInstanceEntries,
+    harnessInstanceEntries,
     composerRef,
     composerDraftTarget,
     promptRef,
@@ -395,7 +395,7 @@ export function useComposerSend(input: ComposerSendInput) {
   const uploadThreadFeedback = useOrchestrationCommand(threadEnvironment.uploadFeedback, {
     reportFailure: false,
   });
-  const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
+  const refreshHarnesses = useAtomCommand(serverEnvironment.refreshHarnesses, {
     reportFailure: false,
   });
   const refreshLocalStatus = useAtomCommand(vcsEnvironment.refreshLocalStatusForPicker, {
@@ -766,7 +766,7 @@ export function useComposerSend(input: ComposerSendInput) {
       onAdvanceActivePendingUserInput();
       return;
     }
-    if (!sendCtx?.providerAvailable) {
+    if (!sendCtx?.harnessAvailable) {
       notifyDirectAnnotationAttached();
       return;
     }
@@ -815,9 +815,9 @@ export function useComposerSend(input: ComposerSendInput) {
       threadContexts: composerThreadContexts,
       environmentContexts: composerEnvironmentContexts,
       pluginReferences: composerPluginReferences,
-      selectedProvider: ctxSelectedProvider,
+      selectedHarness: ctxSelectedHarness,
       selectedModel: ctxSelectedModel,
-      selectedProviderModels: ctxSelectedProviderModels,
+      selectedHarnessModels: ctxSelectedHarnessModels,
       selectedPromptEffort: ctxSelectedPromptEffort,
       selectedModelSelection: ctxSelectedModelSelection,
     } = sendCtx;
@@ -891,7 +891,7 @@ export function useComposerSend(input: ComposerSendInput) {
         composerPluginReferences.length,
     });
     const feedbackCommand =
-      ctxSelectedProvider === "codex" &&
+      ctxSelectedHarness === "codex" &&
       composerImages.length === 0 &&
       composerFiles.length === 0 &&
       sendableComposerTerminalContexts.length === 0 &&
@@ -903,7 +903,7 @@ export function useComposerSend(input: ComposerSendInput) {
         ? parseCodexFeedbackCommand(trimmed)
         : null;
     if (feedbackCommand && multipleModelSelections === null) {
-      if (!isServerThread || activeThread.activeProviderThreadId === null) {
+      if (!isServerThread || activeThread.activeHarnessThreadId === null) {
         toastManager.add(
           stackedThreadToast({
             type: "warning",
@@ -1159,15 +1159,15 @@ export function useComposerSend(input: ComposerSendInput) {
     const messageIdForSend = newMessageId();
     const messageCreatedAt = new Date().toISOString();
     const outgoingMessageText = formatOutgoingPrompt({
-      provider: ctxSelectedProvider,
+      harness: ctxSelectedHarness,
       model: ctxSelectedModel,
-      models: ctxSelectedProviderModels,
+      models: ctxSelectedHarnessModels,
       effort: ctxSelectedPromptEffort,
       text: messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
     });
     if (
       isCurrentRouteThread() &&
-      composerRef.current?.validateProviderInput(outgoingMessageText) === false
+      composerRef.current?.validateHarnessInput(outgoingMessageText) === false
     ) {
       return;
     }
@@ -1178,7 +1178,7 @@ export function useComposerSend(input: ComposerSendInput) {
     const multipleTargets: MultipleModelTarget[] = [];
     for (const resolved of resolveMultipleModelTargets({
       selections: multipleModelSelections ?? [],
-      providerInstanceEntries,
+      harnessInstanceEntries,
       messageText: messageTextForSend,
     })) {
       if ("error" in resolved) {
@@ -1187,7 +1187,7 @@ export function useComposerSend(input: ComposerSendInput) {
       }
       if (
         isCurrentRouteThread() &&
-        composerRef.current?.validateProviderInput(resolved.text) === false
+        composerRef.current?.validateHarnessInput(resolved.text) === false
       )
         return;
       multipleTargets.push(resolved);
@@ -1436,7 +1436,7 @@ export function useComposerSend(input: ComposerSendInput) {
       setSetupQueueSendThreadKey(activeThreadKey);
     } else if (isCurrentRouteThread()) {
       beginLocalDispatch({
-        providerInstanceId: ctxSelectedModelSelection.instanceId,
+        harnessInstanceId: ctxSelectedModelSelection.instanceId,
         preparingWorktree: multipleModelSelections !== null || Boolean(baseBranchForWorktree),
         submissionIntent:
           submissionIntent === "background" && !isLocalDraftThread
@@ -1688,7 +1688,7 @@ export function useComposerSend(input: ComposerSendInput) {
       } else {
         turnStartSucceeded = true;
         if (isSkillReloadCommand(trimmed)) {
-          void refreshProviders({
+          void refreshHarnesses({
             environmentId,
             input: {
               instanceId: ctxSelectedModelSelection.instanceId,

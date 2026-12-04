@@ -188,7 +188,7 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
       [
         "set -eu",
         `mkdir -p ${sh(nodeBin)}`,
-        `printf '%s' ${sh('#!/bin/sh\nprintf "linux-node-provider\\n"\n')} > ${sh(`${nodeBin}/node`)}`,
+        `printf '%s' ${sh('#!/bin/sh\nprintf "linux-node-harness\\n"\n')} > ${sh(`${nodeBin}/node`)}`,
         `chmod +x ${sh(`${nodeBin}/node`)}`,
       ].join("\n"),
     );
@@ -199,9 +199,9 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
     expect(probe.status, probe.stderr).toBe(0);
     const resolvedPath = parseResolvedPath(probe.stdout);
     expect(resolvedPath?.split(":")).toContain(nodeBin);
-    const provider = runShell(`export PATH=${sh(resolvedPath ?? "")}\nnode provider.js`);
-    expect(provider.status, provider.stderr).toBe(0);
-    expect(provider.stdout).toBe("linux-node-provider\n");
+    const harness = runShell(`export PATH=${sh(resolvedPath ?? "")}\nnode provider.js`);
+    expect(harness.status, harness.stderr).toBe(0);
+    expect(harness.stdout).toBe("linux-node-harness\n");
   });
 
   it("stages the runtime under the login shell's XCODEAPP_HOME and reports it to the launcher", () => {

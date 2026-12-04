@@ -5,8 +5,8 @@ import {
   OrchestrationV2ContextSourcePoint,
   OrchestrationV2ContextTransfer,
   OrchestrationV2CreationSource,
-  OrchestrationV2ProviderThread,
-  OrchestrationV2ProviderTurnTokenUsage,
+  OrchestrationV2HarnessThread,
+  OrchestrationV2HarnessTurnTokenUsage,
   OrchestrationV2Run,
   OrchestrationV2ThreadProjection,
   ThreadId,
@@ -31,7 +31,7 @@ export class ThreadForkPlanError extends Schema.TaggedError<ThreadForkPlanError>
   },
 ) {}
 
-/** waiting means provider-finished with checkpoint capture pending. */
+/** waiting means harness-finished with checkpoint capture pending. */
 export function isForkableSourceRunStatus(status: OrchestrationV2Run["status"]): boolean {
   return (
     status === "completed" ||
@@ -54,8 +54,8 @@ export interface ThreadForkServiceV2Shape {
     readonly sourceProjection: Pick<OrchestrationV2ThreadProjection, "thread">;
     /** Null only for a side chat whose parent has no stable run yet. */
     readonly sourceRun: OrchestrationV2Run | null;
-    readonly sourceProviderThread: OrchestrationV2ProviderThread | undefined;
-    readonly sourceTokenUsage?: OrchestrationV2ProviderTurnTokenUsage | undefined;
+    readonly sourceHarnessThread: OrchestrationV2HarnessThread | undefined;
+    readonly sourceTokenUsage?: OrchestrationV2HarnessTurnTokenUsage | undefined;
     readonly canonicalSourcePoint: OrchestrationV2ContextSourcePoint;
     readonly transferId: ContextTransferId;
     readonly targetThreadId: ThreadId;
@@ -104,8 +104,8 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
           cause: forkableSourceRunStatusError(sourceRun),
         });
       }
-      const sourceProviderThread =
-        input.archiveSource === undefined ? input.sourceProviderThread : undefined;
+      const sourceHarnessThread =
+        input.archiveSource === undefined ? input.sourceHarnessThread : undefined;
       // The remote parent delegated the source thread, not its forks.
       // Nor is a fork a step of the run its source was one of.
       const {
@@ -126,7 +126,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         // The source's title job and rename stay with the source thread.
         titleRegeneration: null,
         titleRenamed: false,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: {
           parentThreadId: input.sourceProjection.thread.id,
           relationshipToParent: "fork",
@@ -163,15 +163,15 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         targetThreadId: input.targetThreadId,
         sourcePoint: input.canonicalSourcePoint,
         basePoint: null,
-        sourceProviderInstanceId:
-          sourceRun?.providerInstanceId ?? input.sourceProjection.thread.providerInstanceId,
+        sourceHarnessInstanceId:
+          sourceRun?.harnessInstanceId ?? input.sourceProjection.thread.harnessInstanceId,
         // Only native forks retain this context; portable handoffs rebuild it.
         sourceTokenUsage:
           (sourceRun?.status === "completed" || sourceRun?.status === "waiting") &&
-          sourceProviderThread?.nativeThreadRef?.strength === "strong"
+          sourceHarnessThread?.nativeThreadRef?.strength === "strong"
             ? input.sourceTokenUsage
             : undefined,
-        targetProviderInstanceId: null,
+        targetHarnessInstanceId: null,
         targetRunId: null,
         // Archive context is delivered explicitly; never resolve it against the mutable native source.
         status: input.archiveSource === undefined ? "pending" : "superseded",
@@ -180,7 +180,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         error:
           input.archiveSource !== undefined
             ? "Archive recovery provides conversation context; native provider history is not restored."
-            : sourceProviderThread?.nativeThreadRef?.strength === "strong"
+            : sourceHarnessThread?.nativeThreadRef?.strength === "strong"
               ? null
               : "Source provider thread does not expose a strong native thread ref.",
         createdAt: input.createdAt,

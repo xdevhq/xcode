@@ -33,7 +33,7 @@ import {
   normalizeBitbucketPullRequestRecord,
   type NormalizedBitbucketPullRequestRecord,
 } from "./bitbucketPullRequests.ts";
-import { collectUint8StreamText } from "@xcode/provider-core/server/collectStreamText";
+import { collectUint8StreamText } from "@xcode/harness-core/server/collectStreamText";
 import * as SourceControlProvider from "@xcode/source-control-core/server/SourceControlProvider";
 import * as SourceControlHost from "@xcode/source-control-core/server/SourceControlHost";
 import { readSourceControlHostSettings } from "@xcode/source-control-core/shared/definition";

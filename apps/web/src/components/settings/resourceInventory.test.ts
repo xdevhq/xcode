@@ -6,7 +6,7 @@ import {
   ManagedTextResourceKey,
   ManagedTextResourceRevision,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   SkillContentHash,
   SkillNativeObservationId,
   ThreadId,
@@ -26,7 +26,7 @@ import {
   textResourceActions,
 } from "./resourceInventory";
 
-const codex = ProviderInstanceId.make("codex");
+const codex = HarnessInstanceId.make("codex");
 
 describe("resourceEditorConflict", () => {
   it("keeps an editor on its own baseline and names what moved", () => {
@@ -82,10 +82,10 @@ const managedSkill = (
 const nativeSkill: SkillCatalogSummary = {
   origin: "native",
   id: SkillNativeObservationId.make("observation-1"),
-  providerInstanceId: codex,
+  harnessInstanceId: codex,
   key: "review",
   name: "Review",
-  scope: "provider",
+  scope: "harness",
   scopeId: "codex",
   projectState: "inherit",
   revision: { revision: 0, hash: SkillContentHash.make("native-hash") },

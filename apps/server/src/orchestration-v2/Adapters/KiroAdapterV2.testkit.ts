@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ProviderInstanceId } from "@xcode/contracts";
-import { KiroSettings } from "@xcode/provider-kiro/settings";
+import { HarnessInstanceId } from "@xcode/contracts";
+import { KiroSettings } from "@xcode/harness-kiro/settings";
 import { resolveSelfInvocation } from "@xcode/shared/nodeRuntime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -10,11 +10,11 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
-import type { ProviderReplayGate } from "@xcode/provider-testing/replayGate";
-import type { OrchestratorV2ProviderReplayHarness } from "../testkit/ProviderReplayHarness.ts";
+import * as TestHarnessHost from "@xcode/harness-testing/TestHarnessHost";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessAdapterRegistry from "../HarnessAdapterRegistry.ts";
+import type { HarnessReplayGate } from "@xcode/harness-testing/replayGate";
+import type { OrchestratorV2HarnessReplayHarness } from "../testkit/HarnessReplayHarness.ts";
 import {
   type AcpReplayTranscript,
   AcpReplayTranscriptDecodeError,
@@ -22,19 +22,19 @@ import {
   makeAcpReplayCompletenessAssertion,
   makeAcpReplayRuntime,
 } from "./AcpAdapterV2.testkit.ts";
-import { KIRO_PROVIDER, makeKiroAdapterV2 } from "@xcode/provider-kiro/testing";
+import { KIRO_HARNESS, makeKiroAdapterV2 } from "@xcode/harness-kiro/testing";
 
 const KIRO_REPLAY_SETTINGS = Schema.decodeSync(KiroSettings)({ enabled: true });
 
-function layerKiroProviderAdapterRegistryReplay(
+function layerKiroHarnessAdapterRegistryReplay(
   transcript: AcpReplayTranscript,
-  options: { readonly replayGate?: ProviderReplayGate } = {},
+  options: { readonly replayGate?: HarnessReplayGate } = {},
 ) {
-  const layerHost = TestProviderHost.layer().pipe(
+  const layerHost = TestHarnessHost.layer().pipe(
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
 
-  return ProviderAdapterRegistry.layerFromAdaptersEffect(
+  return HarnessAdapterRegistry.layerFromAdaptersEffect(
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -47,7 +47,7 @@ function layerKiroProviderAdapterRegistryReplay(
         .fromFileUrl(new URL("../../../scripts/acp-replay-agent.ts", import.meta.url))
         .pipe(Effect.orDie);
       const adapter = yield* makeKiroAdapterV2({
-        instanceId: ProviderInstanceId.make("kiro"),
+        instanceId: HarnessInstanceId.make("kiro"),
         settings: KIRO_REPLAY_SETTINGS,
         environment: {},
         selfInvocation: yield* resolveSelfInvocation(),
@@ -76,11 +76,11 @@ function layerKiroProviderAdapterRegistryReplay(
   );
 }
 
-export const KiroOrchestratorReplayHarness: OrchestratorV2ProviderReplayHarness<
+export const KiroOrchestratorReplayHarness: OrchestratorV2HarnessReplayHarness<
   AcpReplayTranscript,
   AcpReplayTranscriptDecodeError
 > = {
-  driver: KIRO_PROVIDER,
-  decodeTranscript: (transcript) => decodeAcpReplayTranscript(transcript, KIRO_PROVIDER),
-  makeProviderAdapterRegistryLayer: layerKiroProviderAdapterRegistryReplay,
+  driver: KIRO_HARNESS,
+  decodeTranscript: (transcript) => decodeAcpReplayTranscript(transcript, KIRO_HARNESS),
+  makeHarnessAdapterRegistryLayer: layerKiroHarnessAdapterRegistryReplay,
 };

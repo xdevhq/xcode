@@ -5,7 +5,7 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/shell";
 import { settlePromise, squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
-import { isSkillReloadCommand } from "@xcode/client-runtime/providerSkills";
+import { isSkillReloadCommand } from "@xcode/client-runtime/harnessSkills";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomValue } from "@effect/atom-react";
@@ -13,8 +13,8 @@ import { clampFileAttachmentUploadBytes } from "@xcode/client-runtime/state/atta
 import { pastedTextDisposition, replaceTextSelection } from "@xcode/client-runtime/text-paste";
 import {
   AuthOrchestrationOperateScope,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_INPUT_CHARS,
   type EnvironmentId,
   type MessageId,
   type ModelSelection,
@@ -22,8 +22,8 @@ import {
   type UsageLimitsReport,
 } from "@xcode/contracts";
 import {
-  collectProviderUsageLimits,
-  hasProviderUsageLimits,
+  collectHarnessUsageLimits,
+  hasHarnessUsageLimits,
   isUsageLimitsCommand,
 } from "@xcode/shared/usageLimits";
 import { StackActions, useFocusEffect, useNavigation } from "@react-navigation/native";
@@ -199,7 +199,7 @@ export interface ThreadComposerProps {
     stillSendable?: () => boolean,
   ) => Promise<MessageId | null>;
   readonly onShowUsageLimits: (report: UsageLimitsReport | null) => void;
-  readonly canSwitchProvider: boolean;
+  readonly canSwitchHarness: boolean;
   readonly onHeightChange?: (height: number) => void;
   readonly onEditorFocusChange?: (focused: boolean) => void;
 }
@@ -368,10 +368,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       currentModelSelection,
       props.selectedThread.projectId,
     );
-  const selectedProviderStatus = (() => {
+  const selectedHarnessStatus = (() => {
     if (!props.serverConfig) return null;
     return (
-      props.serverConfig.providers.find(
+      props.serverConfig.harnesses.find(
         (p) => p.instanceId === props.selectedThread.modelSelection.instanceId,
       ) ?? null
     );
@@ -389,16 +389,16 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     });
   };
   const { onSendMessage, onChangeDraftMessage, onShowUsageLimits } = props;
-  const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
+  const refreshHarnesses = useAtomCommand(serverEnvironment.refreshHarnesses, {
     reportFailure: false,
   });
   // Updating a queued message saves `/usage-limits` as its text.
   const usageLimitsOffered =
     queuedEdit === null &&
-    selectedProviderStatus !== null &&
-    hasProviderUsageLimits(
-      selectedProviderStatus.driver,
-      props.serverConfig?.providers ?? [],
+    selectedHarnessStatus !== null &&
+    hasHarnessUsageLimits(
+      selectedHarnessStatus.driver,
+      props.serverConfig?.harnesses ?? [],
       props.serverConfig?.usageLimitSources ?? [],
     );
   const draftRunsLocally = composerRunsDraftLocally({
@@ -407,7 +407,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     // A redirect's text answers its approval, so `/side` there is that text.
     sideChat: !props.redirectsApproval,
     usageLimits: usageLimitsOffered,
-    codexFeedback: selectedProviderStatus?.driver === "codex",
+    codexFeedback: selectedHarnessStatus?.driver === "codex",
     freshSession: props.onFreshSession !== undefined && draftContext === undefined,
   });
   const sendPresentation = resolveComposerSendPresentation(
@@ -424,9 +424,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   );
   const sendLabel = sendPresentation.label;
   const openUsageLimits = () => {
-    const report = collectProviderUsageLimits(
+    const report = collectHarnessUsageLimits(
       currentModelSelection.instanceId,
-      props.serverConfig?.providers ?? [],
+      props.serverConfig?.harnesses ?? [],
       props.serverConfig?.usageLimitSources ?? [],
       Date.now(),
       currentModelSelection.model,
@@ -435,7 +435,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     if (!report) {
       Dialog.alert(
         gt("Usage limits unavailable"),
-        gt("This provider does not currently report limits."),
+        gt("This harness does not currently report limits."),
       );
     }
     return report !== null;
@@ -499,7 +499,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     resourceProjectId: project?.id ?? null,
     pullRequestRepository: project?.repositoryIdentity?.displayName ?? null,
     threadPullRequests: props.selectedThread.pullRequests,
-    selectedProviderStatus,
+    selectedHarnessStatus,
     hasThread: !props.isDraft,
     hasCompactableConversation: props.hasCompactableConversation,
     onChangeDraftMessage: props.onChangeDraftMessage,
@@ -508,7 +508,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       usageLimitsOffered && draftAttachments.length === 0 ? openUsageLimits : undefined,
     onOpenModelPicker: settingsSheetPresentation.open,
     modelOptions: mentionModelOptions,
-    modelProviders: props.serverConfig?.providers,
+    modelHarnesses: props.serverConfig?.harnesses,
     ...(props.onFreshSession === undefined ? {} : { onFreshSession: props.onFreshSession }),
     offersSideChat: props.offersSideChat === true,
   });
@@ -648,7 +648,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     }
     if (sent.value === null) return;
     if (isSkillReloadCommand(draftAtSend.text) && props.projectCwd) {
-      void refreshProviders({
+      void refreshHarnesses({
         environmentId: props.environmentId,
         input: {
           instanceId: currentModelSelection.instanceId,
@@ -714,13 +714,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       paste.value.length -
         Math.max(0, paste.selection.end - paste.selection.start) +
         paste.text.length >
-      PROVIDER_SEND_TURN_MAX_INPUT_CHARS;
+      HARNESS_SEND_TURN_MAX_INPUT_CHARS;
     const canAttach =
       maxBytes !== null &&
       countComposerDraftAttachmentsAfterSelection(composerDraftKey, {
         text: paste.value,
         ...paste.selection,
-      }) < PROVIDER_SEND_TURN_MAX_ATTACHMENTS &&
+      }) < HARNESS_SEND_TURN_MAX_ATTACHMENTS &&
       new TextEncoder().encode(paste.text).byteLength <= maxBytes;
     if (
       pastedTextDisposition({
@@ -773,13 +773,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     await handleSend(followUp);
   };
 
-  const lockedProviderInstanceId = props.canSwitchProvider
+  const lockedHarnessInstanceId = props.canSwitchHarness
     ? undefined
     : currentModelSelection.instanceId;
   const modelOptions = buildModelOptions(
     serverConfigForCwd(props.serverConfig, props.projectCwd),
     currentModelSelection,
-    lockedProviderInstanceId,
+    lockedHarnessInstanceId,
     props.selectedThread.projectId,
   );
   const currentModelOption =
@@ -885,7 +885,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         size={usesLargeControls ? "large" : "regular"}
         modelOption={currentModelOption}
         selection={currentModelSelection}
-        provider={selectedProviderStatus?.driver}
+        harness={selectedHarnessStatus?.driver}
         reportedSelection={props.reportedModelSelection}
         prompt={draftMessage}
         surfaceColor={composerPanel}
@@ -961,25 +961,25 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           <ComposerPopoverAnchor>{commandPopover}</ComposerPopoverAnchor>
         ) : null}
 
-        {selectedProviderStatus?.compatibilityAdvisory?.message &&
-        (selectedProviderStatus.compatibilityAdvisory.status === "unsupported" ||
-          selectedProviderStatus.compatibilityAdvisory.status === "broken") ? (
+        {selectedHarnessStatus?.compatibilityAdvisory?.message &&
+        (selectedHarnessStatus.compatibilityAdvisory.status === "unsupported" ||
+          selectedHarnessStatus.compatibilityAdvisory.status === "broken") ? (
           <Text
             accessibilityRole={
-              selectedProviderStatus.compatibilityAdvisory.status === "broken" ? "alert" : undefined
+              selectedHarnessStatus.compatibilityAdvisory.status === "broken" ? "alert" : undefined
             }
             accessibilityLiveRegion={
-              selectedProviderStatus.compatibilityAdvisory.status === "broken"
+              selectedHarnessStatus.compatibilityAdvisory.status === "broken"
                 ? "assertive"
                 : "polite"
             }
             className={
-              selectedProviderStatus.compatibilityAdvisory.status === "broken"
+              selectedHarnessStatus.compatibilityAdvisory.status === "broken"
                 ? "bg-danger px-3 py-2 text-xs text-danger-foreground"
                 : "px-3 py-2 text-xs text-foreground"
             }
           >
-            {selectedProviderStatus.compatibilityAdvisory.message}
+            {selectedHarnessStatus.compatibilityAdvisory.message}
           </Text>
         ) : null}
         {modelUnavailable ? (

@@ -30,7 +30,7 @@ import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as Environment from "../environment/ServerEnvironment.ts";
 import * as AuthSessions from "../persistence/AuthSessions.ts";
 import { configuration } from "../assistants/AssistantTestHelpers.ts";
-import { controlledProviderId, controlledProviderModel } from "./upgradeControlledProviders.ts";
+import { controlledHarnessId, controlledHarnessModel } from "./upgradeControlledHarnesses.ts";
 import { controlledUpgradeApplicationLayer } from "./controlledUpgradeApp.ts";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
@@ -71,7 +71,7 @@ const decodeConfigExit = Schema.decodeUnknownSync(
     exit: Schema.TaggedStruct("Success", {
       value: Schema.Struct({
         environment: Schema.Struct({ label: Schema.String, environmentId: Schema.String }),
-        providers: Schema.Array(Schema.Unknown),
+        harnesses: Schema.Array(Schema.Unknown),
       }),
     }),
   }),
@@ -314,8 +314,8 @@ it.live(
                 prompt: "",
                 personality: "",
                 modelSelection: {
-                  instanceId: controlledProviderId,
-                  model: controlledProviderModel,
+                  instanceId: controlledHarnessId,
+                  model: controlledHarnessModel,
                 },
               },
             }),
@@ -364,7 +364,7 @@ it.live(
         expect(supervision.taskCounts.total).toBe(0);
         yield* (yield* SkillCatalogService).notifyApplicationChanged({
           threadId: detail.summary.binding.canonicalThreadId,
-          providerInstanceId: controlledProviderId,
+          harnessInstanceId: controlledHarnessId,
         });
         const scope = { environmentId, assistantId: detail.summary.assistantId };
         yield* Effect.promise(() =>
@@ -377,7 +377,7 @@ it.live(
             creationSource: "web",
             text: "Remember the project uses a blue release label",
             attachments: [],
-            modelSelection: { instanceId: controlledProviderId, model: controlledProviderModel },
+            modelSelection: { instanceId: controlledHarnessId, model: controlledHarnessModel },
             dispatchMode: { type: "start_immediately" },
           }),
         );
@@ -391,8 +391,8 @@ it.live(
                 ...configuration,
                 rules: "Distinct second assistant instructions.",
                 modelSelection: {
-                  instanceId: controlledProviderId,
-                  model: controlledProviderModel,
+                  instanceId: controlledHarnessId,
+                  model: controlledHarnessModel,
                 },
               },
             }),
@@ -409,7 +409,7 @@ it.live(
             creationSource: "web",
             text: "Remember the project uses a blue release label",
             attachments: [],
-            modelSelection: { instanceId: controlledProviderId, model: controlledProviderModel },
+            modelSelection: { instanceId: controlledHarnessId, model: controlledHarnessModel },
             dispatchMode: { type: "start_immediately" },
           }),
         );
@@ -717,7 +717,7 @@ it.live(
                   expect(response.exit.value.environment.environmentId).toBe(
                     descriptor.environmentId,
                   );
-                  expect(response.exit.value.providers).toHaveLength(1);
+                  expect(response.exit.value.harnesses).toHaveLength(1);
                   socket.send(
                     JSON.stringify({
                       _tag: "Request",

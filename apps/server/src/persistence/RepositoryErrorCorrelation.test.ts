@@ -9,7 +9,7 @@ import * as AuthPairingLinks from "./AuthPairingLinks.ts";
 import * as AuthSessions from "./AuthSessions.ts";
 import * as PersistenceErrors from "./Errors.ts";
 import * as SqlitePersistence from "./Sqlite.ts";
-import * as ProviderSessionRuntime from "./ProviderSessionRuntime.ts";
+import * as HarnessSessionRuntime from "./HarnessSessionRuntime.ts";
 
 const issuedAt = DateTime.makeUnsafe("2026-06-20T00:00:00.000Z");
 const expiresAt = DateTime.makeUnsafe("2027-06-20T00:00:00.000Z");
@@ -20,7 +20,7 @@ const layerAuthSession = AuthSessions.layer.pipe(Layer.provideMerge(SqlitePersis
 const layerAuthPairingLink = AuthPairingLinks.layer.pipe(
   Layer.provideMerge(SqlitePersistence.layerMemory),
 );
-const layerProviderSessionRuntime = ProviderSessionRuntime.layer.pipe(
+const layerHarnessSessionRuntime = HarnessSessionRuntime.layer.pipe(
   Layer.provideMerge(SqlitePersistence.layerMemory),
 );
 
@@ -184,17 +184,17 @@ describe("persistence error correlation", () => {
 
   it.effect("skips undecodable provider runtime rows and correlates SQL failures by thread", () =>
     Effect.gen(function* () {
-      const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
+      const runtimes = yield* HarnessSessionRuntime.HarnessSessionRuntimeRepository;
       const sql = yield* SqlClient.SqlClient;
       const threadId = ThreadId.make("thread-correlation");
       const runtimePayload = "runtime-payload-secret-sentinel";
       const lastSeenAt = "2026-06-20T00:00:00.000Z";
 
       yield* sql`
-        INSERT INTO provider_session_runtime (
+        INSERT INTO harness_session_runtime (
           thread_id,
           provider_name,
-          provider_instance_id,
+          harness_instance_id,
           adapter_key,
           runtime_mode,
           status,
@@ -218,8 +218,8 @@ describe("persistence error correlation", () => {
       const validThreadId = ThreadId.make("thread-valid");
       yield* runtimes.upsert({
         threadId: validThreadId,
-        providerName: "codex",
-        providerInstanceId: null,
+        harnessName: "codex",
+        harnessInstanceId: null,
         adapterKey: "codex",
         runtimeMode: "full-access",
         status: "running",
@@ -234,12 +234,12 @@ describe("persistence error correlation", () => {
         [validThreadId],
       );
 
-      yield* sql`DROP TABLE provider_session_runtime`;
+      yield* sql`DROP TABLE harness_session_runtime`;
       const sqlFailure = yield* Effect.flip(
         runtimes.upsert({
           threadId,
-          providerName: "codex",
-          providerInstanceId: null,
+          harnessName: "codex",
+          harnessInstanceId: null,
           adapterKey: "codex",
           runtimeMode: "full-access",
           status: "running",
@@ -250,12 +250,9 @@ describe("persistence error correlation", () => {
       );
       assert.instanceOf(sqlFailure, PersistenceErrors.PersistenceSqlError);
       assert.deepStrictEqual(sqlFailure.correlation, { threadId });
-      assert.equal(
-        sqlFailure.message,
-        "SQL error in ProviderSessionRuntimeRepository.upsert:query",
-      );
+      assert.equal(sqlFailure.message, "SQL error in HarnessSessionRuntimeRepository.upsert:query");
       assert.notInclude(sqlFailure.message, runtimePayload);
       assert.notInclude(sqlFailure.message, lastSeenAt);
-    }).pipe(Effect.provide(layerProviderSessionRuntime)),
+    }).pipe(Effect.provide(layerHarnessSessionRuntime)),
   );
 });

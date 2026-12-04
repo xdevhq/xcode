@@ -1,8 +1,8 @@
 import {
   DEFAULT_SERVER_SETTINGS,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
 } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { createModelSelection } from "./model.ts";
@@ -74,7 +74,7 @@ describe("resolveProjectSettings", () => {
   });
 
   it("honours the aggregate's own fields only until the server has folded them", () => {
-    const aggregateModel = createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.5");
+    const aggregateModel = createModelSelection(HarnessInstanceId.make("codex"), "gpt-5.5");
     const project = {
       defaultModelSelection: aggregateModel,
       defaultThreadEnvMode: "local" as const,
@@ -107,11 +107,11 @@ describe("resolveProjectSettings", () => {
   });
 
   it("keeps the environment default model when the override's provider is disabled", () => {
-    const disabledSelection = createModelSelection(ProviderInstanceId.make("claudeAgent"), "opus");
+    const disabledSelection = createModelSelection(HarnessInstanceId.make("claudeAgent"), "opus");
     const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
-      providerInstances: {
-        [ProviderInstanceId.make("claudeAgent")]: {
-          driver: ProviderDriverKind.make("claudeAgent"),
+      harnessInstances: {
+        [HarnessInstanceId.make("claudeAgent")]: {
+          driver: HarnessDriverKind.make("claudeAgent"),
           enabled: false,
         },
       },
@@ -130,13 +130,13 @@ describe("resolveProjectSettings", () => {
   ] as const)(
     "resolves a %s project default model against the environment default",
     (_visibility, hiddenModels, customModels, expectedModel, expectedSource) => {
-      const codex = ProviderInstanceId.make("codex");
+      const codex = HarnessInstanceId.make("codex");
       const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
         defaultModelSelection: createModelSelection(codex, "gpt-6.1-sol"),
-        providerInstances: {
-          [codex]: { driver: ProviderDriverKind.make("codex"), config: { customModels } },
+        harnessInstances: {
+          [codex]: { driver: HarnessDriverKind.make("codex"), config: { customModels } },
         },
-        providerModelPreferences: { [codex]: { hiddenModels, modelOrder: [] } },
+        harnessModelPreferences: { [codex]: { hiddenModels, modelOrder: [] } },
         projectSettingsOverrides: {
           [projectId]: { defaultModelSelection: createModelSelection(codex, "gpt-5.6-sol") },
         },
@@ -149,16 +149,16 @@ describe("resolveProjectSettings", () => {
   );
 
   it("resolves a project default on an instance named constructor without model preferences", () => {
-    const instanceId = ProviderInstanceId.make("constructor");
+    const instanceId = HarnessInstanceId.make("constructor");
     const selection = createModelSelection(instanceId, "gpt-5.4");
     const settings = {
       ...DEFAULT_SERVER_SETTINGS,
-      providerModelPreferences: {
-        [ProviderInstanceId.make("codex")]: { hiddenModels: ["gpt-x"], modelOrder: [] },
+      harnessModelPreferences: {
+        [HarnessInstanceId.make("codex")]: { hiddenModels: ["gpt-x"], modelOrder: [] },
       },
-      providerInstances: {
-        ...DEFAULT_SERVER_SETTINGS.providerInstances,
-        [instanceId]: { driver: ProviderDriverKind.make("codex"), enabled: true },
+      harnessInstances: {
+        ...DEFAULT_SERVER_SETTINGS.harnessInstances,
+        [instanceId]: { driver: HarnessDriverKind.make("codex"), enabled: true },
       },
       projectSettingsOverrides: { [projectId]: { defaultModelSelection: selection } },
     };
@@ -168,34 +168,34 @@ describe("resolveProjectSettings", () => {
   });
 
   it("moves text generation off an instance the project turned off", () => {
-    const codex = ProviderInstanceId.make("codex");
+    const codex = HarnessInstanceId.make("codex");
     const settings = {
       ...DEFAULT_SERVER_SETTINGS,
       textGenerationModelSelection: createModelSelection(codex, "gpt-5"),
       projectSettingsOverrides: {
-        [projectId]: { providerInstances: { [codex]: { enabled: false } } },
+        [projectId]: { harnessInstances: { [codex]: { enabled: false } } },
       },
     };
     expect(
       resolveProjectSettings(settings, projectId).settings.textGenerationModelSelection.instanceId,
-    ).toBe(ProviderInstanceId.make("claudeAgent"));
+    ).toBe(HarnessInstanceId.make("claudeAgent"));
     expect(
       resolveProjectSettings(settings, otherProjectId).settings.textGenerationModelSelection,
     ).toEqual(settings.textGenerationModelSelection);
   });
 
   it("falls back to a configured instance when every built-in one is off for the project", () => {
-    const codex = ProviderInstanceId.make("codex");
-    const codexWork = ProviderInstanceId.make("codex_work");
+    const codex = HarnessInstanceId.make("codex");
+    const codexWork = HarnessInstanceId.make("codex_work");
     const settings = {
       ...DEFAULT_SERVER_SETTINGS,
       textGenerationModelSelection: createModelSelection(codex, "gpt-5"),
-      providerInstances: { [codexWork]: { driver: ProviderDriverKind.make("codex"), config: {} } },
+      harnessInstances: { [codexWork]: { driver: HarnessDriverKind.make("codex"), config: {} } },
       projectSettingsOverrides: {
         [projectId]: {
-          providerInstances: {
+          harnessInstances: {
             [codex]: { enabled: false },
-            [ProviderInstanceId.make("claudeAgent")]: { enabled: false },
+            [HarnessInstanceId.make("claudeAgent")]: { enabled: false },
           },
         },
       },

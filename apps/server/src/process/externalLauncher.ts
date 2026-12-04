@@ -1,4 +1,4 @@
-import { expandHomePath } from "@xcode/provider-core/server/pathExpansion";
+import { expandHomePath } from "@xcode/harness-core/server/pathExpansion";
 import * as NodePath from "@effect/platform-node/NodePath";
 import {
   EDITORS,

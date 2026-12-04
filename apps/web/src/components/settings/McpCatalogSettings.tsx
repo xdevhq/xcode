@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { resolveProviderInstanceDisplayName } from "@xcode/client-runtime/state/provider-instance-display";
+import { resolveHarnessInstanceDisplayName } from "@xcode/client-runtime/state/harness-instance-display";
 import {
   McpCatalogOverrideId,
   McpServerId,
@@ -9,7 +9,7 @@ import {
   type McpCatalogTestConnectionResult,
   type McpCatalogTransportInput,
   type ProjectMcpOAuthStatus,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
 } from "@xcode/contracts";
 import * as Redacted from "effect/Redacted";
 import { MoreHorizontalIcon, PlusIcon, Trash2Icon } from "lucide-react";
@@ -90,16 +90,16 @@ type McpDialog =
     }
   | { readonly kind: "override"; readonly baseline: McpWriteBaseline; readonly row: McpCatalogRow };
 
-type ProviderOption = { id: ProviderInstanceId; label: string; enabled: boolean };
+type HarnessOption = { id: HarnessInstanceId; label: string; enabled: boolean };
 
 const MCP_TEST_KEY = "editor-test";
 
-function useProviderOptions(target: ResourceSettingsTarget): ReadonlyArray<ProviderOption> {
+function useHarnessOptions(target: ResourceSettingsTarget): ReadonlyArray<HarnessOption> {
   const config = useAtomValue(serverEnvironment.configValueAtom(target.environmentId));
-  return (config?.providers ?? []).map((provider) => ({
-    id: provider.instanceId,
-    label: resolveProviderInstanceDisplayName(provider),
-    enabled: provider.enabled,
+  return (config?.harnesses ?? []).map((harness) => ({
+    id: harness.instanceId,
+    label: resolveHarnessInstanceDisplayName(harness),
+    enabled: harness.enabled,
   }));
 }
 
@@ -188,9 +188,9 @@ export function McpCatalogSettings({
   const canOAuth = useAtomValue(mcpCatalogEnvironment.oauthBegin.permissionAtom(environmentId));
   const canReset = useAtomValue(mcpCatalogEnvironment.sessionReset.permissionAtom(environmentId));
   const canTest = useAtomValue(mcpCatalogEnvironment.testConnection.permissionAtom(environmentId));
-  const providers = useProviderOptions(target);
-  const providerLabel = (id: ProviderInstanceId) =>
-    providers.find((provider) => provider.id === id)?.label ?? id;
+  const harnesses = useHarnessOptions(target);
+  const harnessLabel = (id: HarnessInstanceId) =>
+    harnesses.find((harness) => harness.id === id)?.label ?? id;
   const runner = useResourceCommand();
   const [dialog, setDialog] = useState<McpDialog | null>(null);
 
@@ -357,8 +357,8 @@ export function McpCatalogSettings({
       transport === null &&
       patch.name === null &&
       patch.enabled === null &&
-      patch.providerInstanceIds === null &&
-      patch.allProviders === null
+      patch.harnessInstanceIds === null &&
+      patch.allHarnesses === null
     ) {
       const ok =
         current.row.override === null ||
@@ -504,7 +504,7 @@ export function McpCatalogSettings({
           runner={runner}
           writable={writable}
           canOAuth={canOAuth}
-          providerLabel={providerLabel}
+          harnessLabel={harnessLabel}
           onEdit={() =>
             baseline && setDialog({ kind: "edit", baseline, definition: row.definition })
           }
@@ -544,7 +544,7 @@ export function McpCatalogSettings({
                 key={dialogKey}
                 row={dialog.row}
                 scopeLabel={dialog.baseline.scope === "session" ? "this thread" : "this project"}
-                providers={providers}
+                harnesses={harnesses}
                 runner={runner}
                 conflict={dialogConflict}
                 onReload={reloadDialog}
@@ -560,7 +560,7 @@ export function McpCatalogSettings({
                     : EMPTY_MCP_SERVER_FORM
                 }
                 isNew={dialog.kind === "create"}
-                providers={providers}
+                harnesses={harnesses}
                 runner={runner}
                 conflict={dialogConflict}
                 onReload={reloadDialog}
@@ -660,7 +660,7 @@ function McpServerRow({
   runner,
   writable,
   canOAuth,
-  providerLabel,
+  harnessLabel,
   onEdit,
   onOverride,
   onToggle,
@@ -676,7 +676,7 @@ function McpServerRow({
   runner: ResourceCommandRunner;
   writable: boolean;
   canOAuth: boolean;
-  providerLabel: (id: ProviderInstanceId) => string;
+  harnessLabel: (id: HarnessInstanceId) => string;
   onEdit: () => void;
   onOverride: () => void;
   onToggle: () => void;
@@ -721,11 +721,11 @@ function McpServerRow({
         <>
           <span className="block truncate">{location}</span>
           <span className="block">
-            {row.allProviders
+            {row.allHarnesses
               ? "For all providers, including ones added later"
-              : row.providerInstanceIds.length === 0
+              : row.harnessInstanceIds.length === 0
                 ? "Not assigned to any provider, so no session receives it."
-                : `For ${row.providerInstanceIds.map(providerLabel).join(", ")}`}
+                : `For ${row.harnessInstanceIds.map(harnessLabel).join(", ")}`}
           </span>
           {runner.pendingKey === key ? (
             <span className="inline-flex items-center gap-1.5">
@@ -908,38 +908,38 @@ function McpOAuthControls({
   );
 }
 
-interface ProviderSelection {
+interface HarnessSelection {
   /**
    * Every provider, including ones added later. Turning it on also selects every current
    * provider in `ids`, so a client or server that predates `all` delivers to those instead of none.
    * The checklist restores the earlier subset if it is turned off in the same dialog.
    */
   readonly all: boolean;
-  readonly ids: ReadonlyArray<ProviderInstanceId>;
+  readonly ids: ReadonlyArray<HarnessInstanceId>;
 }
 
-function ProviderChecklist({
-  providers,
+function HarnessChecklist({
+  harnesses,
   selection,
   onChange,
 }: {
-  providers: ReadonlyArray<{ id: ProviderInstanceId; label: string; enabled: boolean }>;
-  selection: ProviderSelection;
-  onChange: (next: ProviderSelection) => void;
+  harnesses: ReadonlyArray<{ id: HarnessInstanceId; label: string; enabled: boolean }>;
+  selection: HarnessSelection;
+  onChange: (next: HarnessSelection) => void;
 }) {
   const { all, ids: selected } = selection;
-  // Turning "All providers" on checks every row; this brings back the subset it replaced.
-  const [subsetBeforeAll, setSubsetBeforeAll] = useState<ReadonlyArray<ProviderInstanceId> | null>(
+  // Turning "All harnesses" on checks every row; this brings back the subset it replaced.
+  const [subsetBeforeAll, setSubsetBeforeAll] = useState<ReadonlyArray<HarnessInstanceId> | null>(
     null,
   );
-  const known = new Set(providers.map((provider) => provider.id));
+  const known = new Set(harnesses.map((harness) => harness.id));
   const unknown = selected.filter((id) => !known.has(id));
-  const allSelected = all || providers.every((provider) => selected.includes(provider.id));
+  const allSelected = all || harnesses.every((harness) => selected.includes(harness.id));
   return (
     <fieldset className="space-y-1.5 text-sm">
       <legend className="mb-1.5 flex w-full items-center justify-between gap-2">
         Providers
-        {providers.length > 0 ? (
+        {harnesses.length > 0 ? (
           <Button
             type="button"
             variant="ghost"
@@ -948,7 +948,7 @@ function ProviderChecklist({
               onChange(
                 allSelected
                   ? { all: false, ids: [] }
-                  : { all, ids: [...unknown, ...providers.map((provider) => provider.id)] },
+                  : { all, ids: [...unknown, ...harnesses.map((harness) => harness.id)] },
               )
             }
           >
@@ -963,38 +963,38 @@ function ProviderChecklist({
             onCheckedChange={(checked) => {
               if (checked === true) {
                 setSubsetBeforeAll(selected);
-                onChange({ all: true, ids: providers.map((provider) => provider.id) });
+                onChange({ all: true, ids: harnesses.map((harness) => harness.id) });
               } else {
                 onChange({ all: false, ids: subsetBeforeAll ?? selected });
               }
             }}
           />
-          <span className="min-w-0 flex-1 truncate text-xs">All providers</span>
-          <span className="text-xs text-muted-foreground">Includes providers added later</span>
+          <span className="min-w-0 flex-1 truncate text-xs">All harnesses</span>
+          <span className="text-xs text-muted-foreground">Includes harnesses added later</span>
         </label>
-        {[...providers, ...unknown.map((id) => ({ id, label: id, enabled: false }))].map(
-          (provider) => (
+        {[...harnesses, ...unknown.map((id) => ({ id, label: id, enabled: false }))].map(
+          (harness) => (
             <label
-              key={provider.id}
+              key={harness.id}
               className={`flex items-center gap-3 px-3 py-2 ${all ? "" : "cursor-pointer"}`}
             >
               <Checkbox
-                checked={all || selected.includes(provider.id)}
+                checked={all || selected.includes(harness.id)}
                 disabled={all}
                 onCheckedChange={(checked) =>
                   onChange({
                     all,
                     ids:
                       checked === true
-                        ? [...selected.filter((id) => id !== provider.id), provider.id]
-                        : selected.filter((id) => id !== provider.id),
+                        ? [...selected.filter((id) => id !== harness.id), harness.id]
+                        : selected.filter((id) => id !== harness.id),
                   })
                 }
               />
-              <span className="min-w-0 flex-1 truncate text-xs">{provider.label}</span>
-              {!provider.enabled ? (
+              <span className="min-w-0 flex-1 truncate text-xs">{harness.label}</span>
+              {!harness.enabled ? (
                 <span className="text-xs text-muted-foreground">
-                  {known.has(provider.id) ? "Disabled" : "Not on this environment"}
+                  {known.has(harness.id) ? "Disabled" : "Not on this environment"}
                 </span>
               ) : null}
             </label>
@@ -1066,7 +1066,7 @@ function McpEditorConflict({
 function McpOverrideEditor({
   row,
   scopeLabel,
-  providers,
+  harnesses,
   runner,
   conflict,
   onReload,
@@ -1075,7 +1075,7 @@ function McpOverrideEditor({
 }: {
   row: McpCatalogRow;
   scopeLabel: string;
-  providers: ReadonlyArray<ProviderOption>;
+  harnesses: ReadonlyArray<HarnessOption>;
   runner: ResourceCommandRunner;
   conflict: string | null;
   onReload: () => void;
@@ -1136,23 +1136,23 @@ function McpOverrideEditor({
           subject="On or off"
           onFollow={() => update({ enabled: null })}
         />
-        <ProviderChecklist
-          providers={providers}
+        <HarnessChecklist
+          harnesses={harnesses}
           selection={
-            fields.providerInstanceIds === null && fields.allProviders === null
+            fields.harnessInstanceIds === null && fields.allHarnesses === null
               ? {
-                  all: row.definition.allProviders === true,
-                  ids: row.definition.providerInstanceIds,
+                  all: row.definition.allHarnesses === true,
+                  ids: row.definition.harnessInstanceIds,
                 }
-              : { all: fields.allProviders === true, ids: fields.providerInstanceIds ?? [] }
+              : { all: fields.allHarnesses === true, ids: fields.harnessInstanceIds ?? [] }
           }
-          onChange={({ all, ids }) => update({ providerInstanceIds: ids, allProviders: all })}
+          onChange={({ all, ids }) => update({ harnessInstanceIds: ids, allHarnesses: all })}
         />
         <McpInheritedFieldHint
-          overridden={fields.providerInstanceIds !== null || fields.allProviders !== null}
-          inherited="the definition's providers"
-          subject="Providers"
-          onFollow={() => update({ providerInstanceIds: null, allProviders: null })}
+          overridden={fields.harnessInstanceIds !== null || fields.allHarnesses !== null}
+          inherited="the definition's harnesses"
+          subject="Harnesses"
+          onFollow={() => update({ harnessInstanceIds: null, allHarnesses: null })}
         />
         <label className="flex items-center justify-between gap-3 text-sm">
           <span>Use a different connection in {scopeLabel}</span>
@@ -1478,7 +1478,7 @@ function McpTransportFields({
 function McpServerEditor({
   initial,
   isNew,
-  providers,
+  harnesses,
   runner,
   conflict,
   onReload,
@@ -1488,7 +1488,7 @@ function McpServerEditor({
 }: {
   initial: McpServerForm;
   isNew: boolean;
-  providers: ReadonlyArray<ProviderOption>;
+  harnesses: ReadonlyArray<HarnessOption>;
   runner: ResourceCommandRunner;
   conflict: string | null;
   onReload: () => void;
@@ -1544,10 +1544,10 @@ function McpServerEditor({
             On
           </label>
         </div>
-        <ProviderChecklist
-          providers={providers}
-          selection={{ all: form.allProviders, ids: form.providerInstanceIds }}
-          onChange={({ all, ids }) => update({ providerInstanceIds: ids, allProviders: all })}
+        <HarnessChecklist
+          harnesses={harnesses}
+          selection={{ all: form.allHarnesses, ids: form.harnessInstanceIds }}
+          onChange={({ all, ids }) => update({ harnessInstanceIds: ids, allHarnesses: all })}
         />
         <McpTransportFields form={form} onChange={setForm} />
         {testCurrent && test.result !== null ? <McpTestResult result={test.result} /> : null}

@@ -2,17 +2,17 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   SecretProviderId,
   SecretProviderKind,
   type SecretReference,
   SettingsSecretValue,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
-import type { AnyProviderDriver, ProviderInstance } from "@xcode/provider-core/server/driver";
-import { makeManualOnlyProviderMaintenanceCapabilities } from "@xcode/provider-core/server/maintenanceResolver";
-import * as ProviderLatestVersions from "@xcode/provider-core/server/ProviderLatestVersions";
+import type { AnyHarnessDriver, HarnessInstance } from "@xcode/harness-core/server/driver";
+import { makeManualOnlyHarnessMaintenanceCapabilities } from "@xcode/harness-core/server/maintenanceResolver";
+import * as HarnessLatestVersions from "@xcode/harness-core/server/HarnessLatestVersions";
 import * as SecretResolver from "@xcode/secret-provider-core/server/SecretResolver";
 import { defineSecretProviderDriver } from "@xcode/secret-provider-core/server/driver";
 import { defineSecretProvider } from "@xcode/secret-provider-core/shared/definition";
@@ -26,10 +26,10 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
-import * as ModelManifest from "../provider/ModelManifest.ts";
-import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
-import * as ProviderInstanceRegistryMutator from "../provider/ProviderInstanceRegistryMutator.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as ModelManifest from "../harness/ModelManifest.ts";
+import * as HarnessInstanceRegistry from "../harness/HarnessInstanceRegistry.ts";
+import * as HarnessInstanceRegistryMutator from "../harness/HarnessInstanceRegistryMutator.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as SecretCheck from "./SecretCheck.ts";
 
 const FAKE_KIND = SecretProviderKind.make("fake");
@@ -37,11 +37,11 @@ const secretProvider = SecretProviderId.make("personal");
 const wanted: SecretReference = { provider: secretProvider, reference: "fake://wanted" };
 const other: SecretReference = { provider: secretProvider, reference: "fake://other" };
 const locked: SecretReference = { provider: secretProvider, reference: "fake://locked" };
-const driverKind = ProviderDriverKind.make("fake-provider");
-const dependent = ProviderInstanceId.make("dependent");
-const unrelated = ProviderInstanceId.make("unrelated");
+const driverKind = HarnessDriverKind.make("fake-harness");
+const dependent = HarnessInstanceId.make("dependent");
+const unrelated = HarnessInstanceId.make("unrelated");
 
-const providerSnapshot = (instanceId: ProviderInstanceId): ServerProvider => ({
+const harnessSnapshot = (instanceId: HarnessInstanceId): ServerHarness => ({
   instanceId,
   driver: driverKind,
   status: "ready",
@@ -69,9 +69,9 @@ const setup = Effect.fn("SecretCheckTest.setup")(function* (
   } = {},
 ) {
   const reads: Array<string> = [];
-  const created: Array<{ instanceId: ProviderInstanceId; secrets: ReadonlyArray<unknown> }> = [];
+  const created: Array<{ instanceId: HarnessInstanceId; secrets: ReadonlyArray<unknown> }> = [];
   const createdConfigs: Array<unknown> = [];
-  const refreshed: Array<ProviderInstanceId> = [];
+  const refreshed: Array<HarnessInstanceId> = [];
 
   const secretDriver = defineSecretProviderDriver({
     kind: FAKE_KIND,
@@ -97,7 +97,7 @@ const setup = Effect.fn("SecretCheckTest.setup")(function* (
       ),
   });
 
-  const driver: AnyProviderDriver = {
+  const driver: AnyHarnessDriver = {
     driverKind,
     metadata: { displayName: "Fake" },
     configSchema: Schema.Struct({
@@ -113,7 +113,7 @@ const setup = Effect.fn("SecretCheckTest.setup")(function* (
           secrets: input.environment.map((variable) => variable.value),
         });
         createdConfigs.push(input.config);
-        const snapshot = providerSnapshot(input.instanceId);
+        const snapshot = harnessSnapshot(input.instanceId);
         return {
           instanceId: input.instanceId,
           driverKind,
@@ -123,8 +123,8 @@ const setup = Effect.fn("SecretCheckTest.setup")(function* (
           snapshot: {
             resolveMaintenance: () =>
               Effect.succeed(
-                makeManualOnlyProviderMaintenanceCapabilities({
-                  provider: driverKind,
+                makeManualOnlyHarnessMaintenanceCapabilities({
+                  harness: driverKind,
                   packageName: null,
                 }),
               ),
@@ -136,9 +136,9 @@ const setup = Effect.fn("SecretCheckTest.setup")(function* (
             streamChanges: Stream.empty,
             applyUsageLimits: () => Effect.void,
           },
-          orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
-          textGeneration: {} as ProviderInstance["textGeneration"],
-        } satisfies ProviderInstance;
+          orchestrationAdapter: {} as HarnessInstance["orchestrationAdapter"],
+          textGeneration: {} as HarnessInstance["textGeneration"],
+        } satisfies HarnessInstance;
       }),
   };
   const instanceConfig = (secrets: ReadonlyArray<SecretReference>, config: unknown = {}) => ({
@@ -159,7 +159,7 @@ const setup = Effect.fn("SecretCheckTest.setup")(function* (
       }),
     }),
   );
-  const { registry, mutator } = yield* ProviderInstanceRegistry.makeProviderInstanceRegistry({
+  const { registry, mutator } = yield* HarnessInstanceRegistry.makeHarnessInstanceRegistry({
     drivers: [driver],
     configMap: {
       [dependent]: instanceConfig(dependentReads, options.dependentConfig),
@@ -172,12 +172,12 @@ const setup = Effect.fn("SecretCheckTest.setup")(function* (
 
   const services = yield* Layer.build(
     SecretCheck.layer.pipe(
-      Layer.provideMerge(ProviderRegistry.layer),
+      Layer.provideMerge(HarnessRegistry.layer),
       Layer.provide(
         Layer.mergeAll(
           Layer.succeedContext(resolverContext),
-          Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, registry),
-          Layer.succeed(ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator, mutator),
+          Layer.succeed(HarnessInstanceRegistry.HarnessInstanceRegistry, registry),
+          Layer.succeed(HarnessInstanceRegistryMutator.HarnessInstanceRegistryMutator, mutator),
         ),
       ),
     ),
@@ -190,7 +190,7 @@ const setup = Effect.fn("SecretCheckTest.setup")(function* (
 const layerTest = Layer.mergeAll(
   ServerConfig.layerTest(process.cwd(), { prefix: "xcode-secret-check-" }),
   ModelManifest.layerTest,
-  ProviderLatestVersions.layer,
+  HarnessLatestVersions.layer,
   Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make((request) =>

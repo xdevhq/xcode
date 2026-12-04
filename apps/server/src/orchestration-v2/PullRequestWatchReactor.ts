@@ -363,7 +363,7 @@ export const make = Effect.gen(function* () {
     const error = Option.getOrUndefined(Cause.findErrorOption(cause));
     // The message is the host's own setup instruction, never the subprocess output in `cause`.
     const unusable =
-      error?._tag === "PullRequestUnavailableError" && error.reason !== "provider-unsupported"
+      error?._tag === "PullRequestUnavailableError" && error.reason !== "harness-unsupported"
         ? error.message
         : null;
     return record(target, null, {

@@ -1,6 +1,6 @@
 import { collectComposerModelMentions } from "@xcode/client-runtime/composer-model-mentions";
-import type { EnvironmentId, ScopedThreadRef, ServerProviderSkill } from "@xcode/contracts";
-import { formatProviderSkillDisplayName } from "@xcode/shared/inlineSkills";
+import type { EnvironmentId, ScopedThreadRef, ServerHarnessSkill } from "@xcode/contracts";
+import { formatHarnessSkillDisplayName } from "@xcode/shared/inlineSkills";
 import { T, useGT } from "gt-react";
 import { Children, cloneElement, isValidElement, type ReactNode } from "react";
 import { matchInlineSkills } from "@xcode/shared/inlineSkills";
@@ -14,7 +14,7 @@ import { ModelMentionChip } from "./ModelMentionChip";
 
 function SkillInlineText(props: {
   text: string;
-  skills: ReadonlyArray<ServerProviderSkill>;
+  skills: ReadonlyArray<ServerHarnessSkill>;
   threadRef: ScopedThreadRef | undefined;
   environmentId: EnvironmentId | null;
 }) {
@@ -26,7 +26,7 @@ function SkillInlineText(props: {
       node: (
         <SkillChipPopover
           key={`${start}:${skill.name}`}
-          label={formatProviderSkillDisplayName(skill)}
+          label={formatHarnessSkillDisplayName(skill)}
           description={skillPopoverDescription(skill)}
           copyMarkdown={rawText}
           onViewInstructions={skillInstructionsOpener(props.threadRef, skill)}
@@ -71,7 +71,7 @@ function SkillInlineText(props: {
 
 export function renderSkillInlineMarkdownChildren(
   children: ReactNode,
-  skills: ReadonlyArray<ServerProviderSkill>,
+  skills: ReadonlyArray<ServerHarnessSkill>,
   threadRef: ScopedThreadRef | undefined,
   environmentId: EnvironmentId | null,
 ): ReactNode {
@@ -106,14 +106,14 @@ export function renderSkillInlineMarkdownChildren(
 }
 
 export function skillPopoverDescription(
-  skill: Pick<ServerProviderSkill, "description" | "shortDescription">,
+  skill: Pick<ServerHarnessSkill, "description" | "shortDescription">,
 ) {
   return skill.description?.trim() || skill.shortDescription?.trim() || null;
 }
 
 export function skillInstructionsOpener(
   threadRef: ScopedThreadRef | null | undefined,
-  skill: Pick<ServerProviderSkill, "path"> | undefined,
+  skill: Pick<ServerHarnessSkill, "path"> | undefined,
 ) {
   if (!threadRef || !skill?.path) return undefined;
   return () => useRightPanelStore.getState().openFile(threadRef, skill.path);

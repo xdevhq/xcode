@@ -12,8 +12,8 @@ import {
   type OrchestrationV2ThreadHistoryPage,
   type OrchestrationV2TurnItem,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -21,7 +21,7 @@ import {
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -42,38 +42,38 @@ import { resolveAttachmentRelativePath } from "../attachmentPaths.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as CommandOutputHub from "../orchestration-v2/CommandOutputHub.ts";
 import * as EffectOutbox from "../orchestration-v2/EffectOutbox.ts";
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
-import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as HarnessAdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
 import * as ResourceCleanupService from "../orchestration-v2/ResourceCleanupService.ts";
-import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
-import * as DocumentText from "../provider/DocumentText.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessReplayHarness from "../orchestration-v2/testkit/HarnessReplayHarness.ts";
+import * as DocumentText from "../harness/DocumentText.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
 import * as GuestShareService from "./GuestShareService.ts";
 
-const instanceId = ProviderInstanceId.make("codex");
+const instanceId = HarnessInstanceId.make("codex");
 const adapter = {
   instanceId,
-  driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  driver: HarnessDriverKind.make("codex"),
+  getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("No provider process needed for guest shares"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
+} as HarnessAdapter.HarnessAdapterV2["Service"];
 const layerDatabase = SqlitePersistence.layerMemory;
 const layerOrchestration = Layer.mergeAll(
   layerDatabase,
   ProjectionStore.layer.pipe(Layer.provide(layerDatabase)),
   EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
-  ProviderReplayHarness.layerWithRegistry(
+  HarnessReplayHarness.layerWithRegistry(
     { name: "guest-share-service" },
-    ProviderAdapterRegistry.layerFromAdapters([adapter]),
+    HarnessAdapterRegistry.layerFromAdapters([adapter]),
     { databaseLayer: layerDatabase, runEffectWorker: false },
   ),
 );
@@ -81,8 +81,8 @@ const layerOrchestration = Layer.mergeAll(
 // The link host the server reports. Tests set it to null to simulate losing it.
 const hostname = Ref.makeUnsafe<string | null>("env.xcode.test");
 const layerLinkHost = Layer.succeed(GuestShareService.GuestLinkHost, Ref.get(hostname));
-const layerProviders = Layer.mock(ProviderRegistry.ProviderRegistry)({
-  getProviders: Effect.succeed([]),
+const layerHarnesses = Layer.mock(HarnessRegistry.HarnessRegistry)({
+  getHarnesses: Effect.succeed([]),
 });
 const layerConfig = ServerConfig.layerTest(process.cwd(), { prefix: "xcode-guest-share-" });
 // The real cleanup also closes terminals, previews and devices; these tests only need the files gone.
@@ -140,7 +140,7 @@ const layerTest = GuestShareService.layer.pipe(
       Layer.provideMerge(layerOrchestration.pipe(Layer.provide(layerCleanup))),
     ),
   ),
-  Layer.provide(layerProviders),
+  Layer.provide(layerHarnesses),
   Layer.provideMerge(ServerSettings.layerTest({ guestSharingEnabled: true })),
   Layer.provide(layerLinkHost),
   Layer.provideMerge(layerAnalytics),
@@ -468,16 +468,16 @@ const writeItem = (
           id: EventId.make(`event:${id}`),
           type: "turn-item.updated",
           threadId,
-          driver: ProviderDriverKind.make("codex"),
-          providerInstanceId: instanceId,
+          driver: HarnessDriverKind.make("codex"),
+          harnessInstanceId: instanceId,
           occurredAt: now,
           payload: {
             id: TurnItemId.make(id),
             threadId,
             runId,
             nodeId: null,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: 1,
@@ -629,7 +629,7 @@ it.effect("gives a fork's guest the commands the fork shows from its source thre
           type: "run.updated",
           threadId,
           runId: run.id,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           occurredAt: now,
           payload: { ...run, status: "completed", completedAt: now },
         },
@@ -677,13 +677,13 @@ it.effect("pages the guest back through turns older than the stream's snapshot",
     yield* fileSystem.writeFile(shot, PNG);
     const eventSink = yield* EventSink.EventSinkV2;
     const now = yield* DateTime.now;
-    const base = { threadId, runId, nodeId: null, providerThreadId: null, providerTurnId: null };
+    const base = { threadId, runId, nodeId: null, harnessThreadId: null, harnessTurnId: null };
     const turnItem = (id: string, ordinal: number, payload: object) => ({
       id: EventId.make(`event:${id}`),
       type: "turn-item.updated" as const,
       threadId,
-      driver: ProviderDriverKind.make("codex"),
-      providerInstanceId: instanceId,
+      driver: HarnessDriverKind.make("codex"),
+      harnessInstanceId: instanceId,
       occurredAt: now,
       payload: {
         ...base,
@@ -1213,7 +1213,7 @@ it.effect("gives a fork's guest the files on messages the fork shows from its so
           type: "run.updated",
           threadId,
           runId: run.id,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           occurredAt: now,
           payload: { ...run, status: "completed", completedAt: now },
         },
@@ -1278,16 +1278,16 @@ it.effect("serves an image on the host only when an agent reply the guest sees s
       id: EventId.make(`event:${id}`),
       type: "turn-item.updated" as const,
       threadId: target.threadId,
-      driver: ProviderDriverKind.make("codex"),
-      providerInstanceId: instanceId,
+      driver: HarnessDriverKind.make("codex"),
+      harnessInstanceId: instanceId,
       occurredAt: now,
       payload: {
         id: TurnItemId.make(id),
         threadId: target.threadId,
         runId: target.runId,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal,
@@ -1321,7 +1321,7 @@ it.effect("serves an image on the host only when an agent reply the guest sees s
           type: "run.updated" as const,
           threadId,
           runId,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           occurredAt: now,
           payload: { ...run!, status: "completed" as const, completedAt: now },
         },
@@ -1452,16 +1452,16 @@ it.effect("keeps a connected guest's images while other shares come and go", () 
             id: EventId.make(`event:reply:${id}`),
             type: "turn-item.updated",
             threadId: id,
-            driver: ProviderDriverKind.make("codex"),
-            providerInstanceId: instanceId,
+            driver: HarnessDriverKind.make("codex"),
+            harnessInstanceId: instanceId,
             occurredAt: now,
             payload: {
               id: TurnItemId.make(`item:reply:${id}`),
               threadId: id,
               runId,
               nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: 1,

@@ -15,7 +15,7 @@ vi.mock("../../state/server", async () => {
   const Effect = await import("effect/Effect");
   return {
     serverEnvironment: {
-      refreshProviders: {
+      refreshHarnesses: {
         label: "refresh providers",
         run: (
           _registry: unknown,

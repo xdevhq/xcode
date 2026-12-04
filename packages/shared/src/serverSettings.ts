@@ -1,25 +1,25 @@
 import type { ModelPreferences } from "@xcode/contracts/settings";
 import {
-  DEFAULT_MODEL_BY_PROVIDER,
+  DEFAULT_MODEL_BY_HARNESS,
   DEFAULT_TEXT_GENERATION_MODEL,
-  DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
+  DEFAULT_TEXT_GENERATION_MODEL_BY_HARNESS,
   defaultInstanceIdForDriver,
   globalIdleCompaction,
   type IdleCompactionMode,
-  isProviderAvailable,
+  isHarnessAvailable,
   isUnconfiguredDefaultInstanceEnabled,
-  resolveProjectProviderInstanceEnabled,
-  resolveProviderInstanceEnabled,
+  resolveProjectHarnessInstanceEnabled,
+  resolveHarnessInstanceEnabled,
   resolveTextGenerationSelectionEnabled,
   textGeneratorForSelection,
-  isProviderTextGenerationCapable,
+  isHarnessTextGenerationCapable,
   type ModelSelection,
   type ProjectId,
   type ProjectScopedServerSettingKey,
   ProjectSettingsOverrides,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  type ServerHarness,
   ServerSettings,
   type ServerSettingsPatch,
   withIdleCompaction,
@@ -45,17 +45,17 @@ const decodeServerObservabilitySettingsJson = Schema.decodeUnknownOption(
   ServerObservabilitySettingsJson,
 );
 
-export function isModelSelectionProviderEnabled(
+export function isModelSelectionHarnessEnabled(
   settings: ServerSettings,
   selection: ModelSelection,
 ): boolean {
   const generator = textGeneratorForSelection(settings, selection.instanceId);
   if (generator !== undefined) return generator.enabled;
-  const instanceConfig = Object.hasOwn(settings.providerInstances, selection.instanceId)
-    ? settings.providerInstances[selection.instanceId]
+  const instanceConfig = Object.hasOwn(settings.harnessInstances, selection.instanceId)
+    ? settings.harnessInstances[selection.instanceId]
     : undefined;
   if (instanceConfig !== undefined) {
-    return resolveProviderInstanceEnabled(instanceConfig);
+    return resolveHarnessInstanceEnabled(instanceConfig);
   }
 
   return isUnconfiguredDefaultInstanceEnabled(selection.instanceId);
@@ -69,18 +69,18 @@ const TEXT_GENERATION_FALLBACK_DRIVERS = [
   "pi",
   "opencode",
   "antigravity",
-].map((driver) => ProviderDriverKind.make(driver));
+].map((driver) => HarnessDriverKind.make(driver));
 
 /** Configured instances come after every default instance, so they only win when no default qualifies. */
 export function fallbackTextGenerationModelSelection(
-  providerInstances: ServerSettings["providerInstances"],
-  isEnabled: (instanceId: ProviderInstanceId, driver: ProviderDriverKind, model: string) => boolean,
+  harnessInstances: ServerSettings["harnessInstances"],
+  isEnabled: (instanceId: HarnessInstanceId, driver: HarnessDriverKind, model: string) => boolean,
   options?: { readonly defaultModelSelection?: ModelSelection | null },
 ): ModelSelection | null {
   const threadDefault = options?.defaultModelSelection;
   // The thread default's custom model wins on its instance; the driver default still serves when that model is unusable.
-  const selectionsFor = (instanceId: ProviderInstanceId, driver: ProviderDriverKind) => {
-    const instance = providerInstances[instanceId];
+  const selectionsFor = (instanceId: HarnessInstanceId, driver: HarnessDriverKind) => {
+    const instance = harnessInstances[instanceId];
     if (instance && instance.driver !== driver) return [];
     const config = instance?.config as { customModels?: unknown } | undefined;
     const driverDefault = { instanceId, model: defaultTextGenerationModel(driver) };
@@ -95,9 +95,9 @@ export function fallbackTextGenerationModelSelection(
     ...TEXT_GENERATION_FALLBACK_DRIVERS.map(
       (driver) => [defaultInstanceIdForDriver(driver), driver] as const,
     ),
-    ...Object.entries(providerInstances).flatMap(([instanceId, instance]) =>
+    ...Object.entries(harnessInstances).flatMap(([instanceId, instance]) =>
       TEXT_GENERATION_FALLBACK_DRIVERS.includes(instance.driver)
-        ? [[ProviderInstanceId.make(instanceId), instance.driver] as const]
+        ? [[HarnessInstanceId.make(instanceId), instance.driver] as const]
         : [],
     ),
   ];
@@ -109,10 +109,10 @@ export function fallbackTextGenerationModelSelection(
   return null;
 }
 
-function defaultTextGenerationModel(driver: ProviderDriverKind): string {
+function defaultTextGenerationModel(driver: HarnessDriverKind): string {
   return (
-    DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER[driver] ??
-    DEFAULT_MODEL_BY_PROVIDER[driver] ??
+    DEFAULT_TEXT_GENERATION_MODEL_BY_HARNESS[driver] ??
+    DEFAULT_MODEL_BY_HARNESS[driver] ??
     DEFAULT_TEXT_GENERATION_MODEL
   );
 }
@@ -120,57 +120,57 @@ function defaultTextGenerationModel(driver: ProviderDriverKind): string {
 /** A text generator, or a provider whose snapshot can generate text; no snapshots trusts settings. */
 function isTextGenerationTargetUsable(
   settings: ServerSettings,
-  providers: ReadonlyArray<ServerProvider> | undefined,
-  instanceId: ProviderInstanceId,
+  harnesses: ReadonlyArray<ServerHarness> | undefined,
+  instanceId: HarnessInstanceId,
 ): boolean {
-  if (providers === undefined || textGeneratorForSelection(settings, instanceId) !== undefined) {
+  if (harnesses === undefined || textGeneratorForSelection(settings, instanceId) !== undefined) {
     return true;
   }
-  const provider = providers.find((candidate) => candidate.instanceId === instanceId);
+  const harness = harnesses.find((candidate) => candidate.instanceId === instanceId);
   return (
-    provider?.enabled === true &&
-    isProviderAvailable(provider) &&
-    isProviderTextGenerationCapable(provider)
+    harness?.enabled === true &&
+    isHarnessAvailable(harness) &&
+    isHarnessTextGenerationCapable(harness)
   );
 }
 
 export function resolveSourceControlWriterModelSelection(
   settings: ServerSettings,
-  providers: ReadonlyArray<ServerProvider> | undefined,
+  harnesses: ReadonlyArray<ServerHarness> | undefined,
   projectId: ProjectId | null,
 ): ModelSelection {
   const selection = settings.sourceControlWriterModelSelection;
   return selection &&
     resolveTextGenerationSelectionEnabled(settings, projectId, selection.instanceId) &&
-    isTextGenerationTargetUsable(settings, providers, selection.instanceId)
+    isTextGenerationTargetUsable(settings, harnesses, selection.instanceId)
     ? selection
     : settings.textGenerationModelSelection;
 }
 
 export function resolveReviewGuideModelSelection(
   settings: ServerSettings,
-  providers: ReadonlyArray<ServerProvider> | undefined,
+  harnesses: ReadonlyArray<ServerHarness> | undefined,
   projectId: ProjectId | null,
 ): ModelSelection {
   const selection = settings.reviewGuideModelSelection;
   // Text generators cannot investigate a checkout, so they never write review guides.
   return selection &&
     textGeneratorForSelection(settings, selection.instanceId) === undefined &&
-    resolveProjectProviderInstanceEnabled(settings, projectId, selection.instanceId) &&
-    isTextGenerationTargetUsable(settings, providers, selection.instanceId)
+    resolveProjectHarnessInstanceEnabled(settings, projectId, selection.instanceId) &&
+    isTextGenerationTargetUsable(settings, harnesses, selection.instanceId)
     ? selection
-    : resolveSourceControlWriterModelSelection(settings, providers, projectId);
+    : resolveSourceControlWriterModelSelection(settings, harnesses, projectId);
 }
 
 /** Transcript cleanup follows the text generation model unless its own usable model is set. */
 export function resolveSpeechPostProcessingModelSelection(
   settings: ServerSettings,
-  providers?: ReadonlyArray<ServerProvider>,
+  harnesses?: ReadonlyArray<ServerHarness>,
 ): ModelSelection {
   const selection = settings.speechPostProcessingModelSelection;
   return selection &&
-    isModelSelectionProviderEnabled(settings, selection) &&
-    isTextGenerationTargetUsable(settings, providers, selection.instanceId)
+    isModelSelectionHarnessEnabled(settings, selection) &&
+    isTextGenerationTargetUsable(settings, harnesses, selection.instanceId)
     ? selection
     : settings.textGenerationModelSelection;
 }
@@ -270,7 +270,7 @@ function pickOverrideKeys(entry: ProjectSettingsOverrides | undefined, known: bo
   );
 }
 
-// Older clients omit providerInstances during whole-entry replacement; preserve it to avoid wiping overrides.
+// Older clients omit harnessInstances during whole-entry replacement; preserve it to avoid wiping overrides.
 function mergeProjectSettingsOverridesPatch(
   current: Readonly<Record<string, ProjectSettingsOverrides>>,
   patch: Readonly<Record<string, ProjectSettingsOverrides | null>>,
@@ -281,14 +281,14 @@ function mergeProjectSettingsOverridesPatch(
       next.delete(projectId);
       continue;
     }
-    const storedProviderInstances = current[projectId]?.providerInstances;
+    const storedHarnessInstances = current[projectId]?.harnessInstances;
     next.set(projectId, {
       // Preserve downgraded storage, but reject new unknown writes so clients can detect unsupported settings.
       ...pickOverrideKeys(current[projectId], false),
       ...pickOverrideKeys(entry, true),
-      ...(Object.hasOwn(entry, "providerInstances") || storedProviderInstances === undefined
+      ...(Object.hasOwn(entry, "harnessInstances") || storedHarnessInstances === undefined
         ? {}
-        : { providerInstances: storedProviderInstances }),
+        : { harnessInstances: storedHarnessInstances }),
     });
   }
   return Object.fromEntries(next);
@@ -394,10 +394,10 @@ export function applyServerSettingsPatch(
     migrateModelPreferences,
     setModelFavorites,
     setModelsHidden,
-    setProviderModelOrder,
-    providerModelPreferences,
+    setHarnessModelOrder,
+    harnessModelPreferences,
     automaticGitFetchInterval,
-    providerHealthRefreshInterval,
+    harnessHealthRefreshInterval,
     backgroundActivityProfile,
     backgroundActivity,
     worktreeCleanup: worktreeCleanupPatch,
@@ -423,20 +423,18 @@ export function applyServerSettingsPatch(
       ? {
           schemaVersion: 1 as const,
           profile:
-            automaticGitFetchInterval !== undefined || providerHealthRefreshInterval !== undefined
+            automaticGitFetchInterval !== undefined || harnessHealthRefreshInterval !== undefined
               ? ("custom" as const)
               : backgroundActivityProfile,
-          ...(automaticGitFetchInterval !== undefined || providerHealthRefreshInterval !== undefined
+          ...(automaticGitFetchInterval !== undefined || harnessHealthRefreshInterval !== undefined
             ? { baseProfile: backgroundActivityProfile }
             : {}),
           overrides: {
             ...(automaticGitFetchInterval !== undefined ? { automaticGitFetchInterval } : {}),
-            ...(providerHealthRefreshInterval !== undefined
-              ? { providerHealthRefreshInterval }
-              : {}),
+            ...(harnessHealthRefreshInterval !== undefined ? { harnessHealthRefreshInterval } : {}),
           },
         }
-      : automaticGitFetchInterval !== undefined || providerHealthRefreshInterval !== undefined
+      : automaticGitFetchInterval !== undefined || harnessHealthRefreshInterval !== undefined
         ? {
             schemaVersion: 1 as const,
             profile: "custom" as const,
@@ -446,8 +444,8 @@ export function applyServerSettingsPatch(
                 ? currentBackgroundActivity.overrides
                 : {}),
               ...(automaticGitFetchInterval !== undefined ? { automaticGitFetchInterval } : {}),
-              ...(providerHealthRefreshInterval !== undefined
-                ? { providerHealthRefreshInterval }
+              ...(harnessHealthRefreshInterval !== undefined
+                ? { harnessHealthRefreshInterval }
                 : {}),
             },
           }
@@ -458,49 +456,49 @@ export function applyServerSettingsPatch(
     setModelFavorites?.reduce(
       (current, change) => {
         const exists = current.some(
-          (favorite) => favorite.provider === change.provider && favorite.model === change.model,
+          (favorite) => favorite.harness === change.harness && favorite.model === change.model,
         );
         if (change.favorite) {
-          if (!exists) current.push({ provider: change.provider, model: change.model });
+          if (!exists) current.push({ harness: change.harness, model: change.model });
           return current;
         }
         return current.filter(
-          (favorite) => favorite.provider !== change.provider || favorite.model !== change.model,
+          (favorite) => favorite.harness !== change.harness || favorite.model !== change.model,
         );
       },
       [...(initialFavorites ?? [])],
     ) ?? initialFavorites;
   const initialModelPreferences =
-    providerModelPreferences ??
-    current.providerModelPreferences ??
-    migrateModelPreferences?.providerModelPreferences ??
+    harnessModelPreferences ??
+    current.harnessModelPreferences ??
+    migrateModelPreferences?.harnessModelPreferences ??
     null;
   let nextModelPreferences = initialModelPreferences;
   if (setModelsHidden?.length) {
     const updated = { ...initialModelPreferences };
     for (const change of setModelsHidden) {
-      const preferences = (Object.hasOwn(updated, change.provider)
-        ? updated[change.provider]
+      const preferences = (Object.hasOwn(updated, change.harness)
+        ? updated[change.harness]
         : undefined) ?? {
         hiddenModels: [],
         modelOrder: [],
       };
       const hiddenModels = preferences.hiddenModels.filter((model) => model !== change.model);
       if (change.hidden) hiddenModels.push(change.model);
-      updated[change.provider] = { ...preferences, hiddenModels };
+      updated[change.harness] = { ...preferences, hiddenModels };
     }
     nextModelPreferences = updated;
   }
-  if (setProviderModelOrder) {
-    const preferences = nextModelPreferences?.[setProviderModelOrder.provider] ?? {
+  if (setHarnessModelOrder) {
+    const preferences = nextModelPreferences?.[setHarnessModelOrder.harness] ?? {
       hiddenModels: [],
       modelOrder: [],
     };
     nextModelPreferences = {
       ...nextModelPreferences,
-      [setProviderModelOrder.provider]: {
+      [setHarnessModelOrder.harness]: {
         ...preferences,
-        modelOrder: [...setProviderModelOrder.modelOrder],
+        modelOrder: [...setHarnessModelOrder.modelOrder],
       },
     };
   }
@@ -508,7 +506,7 @@ export function applyServerSettingsPatch(
   const nextWithReplacementsBase = {
     ...next,
     favorites,
-    providerModelPreferences: nextModelPreferences,
+    harnessModelPreferences: nextModelPreferences,
     ...(worktreeCleanupPatch === undefined
       ? {}
       : {
@@ -544,9 +542,7 @@ export function applyServerSettingsPatch(
     ...(backgroundActivity === undefined && backgroundActivityPatch !== undefined
       ? { backgroundActivity: backgroundActivityPatch }
       : {}),
-    ...(patch.providerInstances !== undefined
-      ? { providerInstances: patch.providerInstances }
-      : {}),
+    ...(patch.harnessInstances !== undefined ? { harnessInstances: patch.harnessInstances } : {}),
     ...(patch.worktreesDirectory !== undefined &&
     patch.worktreesDirectory !== current.worktreesDirectory
       ? {
@@ -672,7 +668,7 @@ export function applyServerSettingsPatch(
       ? { webSearchModelSelection: patch.webSearchModelSelection }
       : {}),
     ...(automaticGitFetchInterval !== undefined ? { automaticGitFetchInterval } : {}),
-    ...(providerHealthRefreshInterval !== undefined ? { providerHealthRefreshInterval } : {}),
+    ...(harnessHealthRefreshInterval !== undefined ? { harnessHealthRefreshInterval } : {}),
   };
   const normalizedBackgroundActivity = normalizeBackgroundActivitySettings(
     nextWithReplacementsBase.backgroundActivity,
@@ -685,7 +681,7 @@ export function applyServerSettingsPatch(
     ...deriveLegacyProjectOverrides(nextWithReplacementsBase),
     backgroundActivity: normalizedBackgroundActivity,
     automaticGitFetchInterval: resolvedBackgroundActivity.automaticGitFetchInterval,
-    providerHealthRefreshInterval: resolvedBackgroundActivity.providerHealthRefreshInterval,
+    harnessHealthRefreshInterval: resolvedBackgroundActivity.harnessHealthRefreshInterval,
     backgroundActivityProfile: resolvedBackgroundActivity.profile,
   };
   if (!selectionPatch) {
@@ -708,36 +704,36 @@ export function applyServerSettingsPatch(
 }
 
 export function resolveModelPreferences(
-  settings: Pick<ServerSettings, "favorites" | "providerModelPreferences">,
+  settings: Pick<ServerSettings, "favorites" | "harnessModelPreferences">,
   legacy: Partial<ModelPreferences> = {},
 ): ModelPreferences {
   return {
     favorites: settings.favorites ?? legacy.favorites ?? [],
-    providerModelPreferences:
-      settings.providerModelPreferences ?? legacy.providerModelPreferences ?? {},
+    harnessModelPreferences:
+      settings.harnessModelPreferences ?? legacy.harnessModelPreferences ?? {},
   };
 }
 
 /** Empty legacy values do not claim ownership before another client can migrate its saved list. */
 export function modelPreferencesMigrationPatch(
-  settings: Pick<ServerSettings, "favorites" | "providerModelPreferences">,
+  settings: Pick<ServerSettings, "favorites" | "harnessModelPreferences">,
   legacy: Partial<ModelPreferences>,
 ): ServerSettingsPatch | null {
   const favorites =
     settings.favorites === null && (legacy.favorites?.length ?? 0) > 0
       ? legacy.favorites
       : undefined;
-  const providerModelPreferences =
-    settings.providerModelPreferences === null &&
-    Object.keys(legacy.providerModelPreferences ?? {}).length > 0
-      ? legacy.providerModelPreferences
+  const harnessModelPreferences =
+    settings.harnessModelPreferences === null &&
+    Object.keys(legacy.harnessModelPreferences ?? {}).length > 0
+      ? legacy.harnessModelPreferences
       : undefined;
-  return favorites === undefined && providerModelPreferences === undefined
+  return favorites === undefined && harnessModelPreferences === undefined
     ? null
     : {
         migrateModelPreferences: {
           ...(favorites === undefined ? {} : { favorites }),
-          ...(providerModelPreferences === undefined ? {} : { providerModelPreferences }),
+          ...(harnessModelPreferences === undefined ? {} : { harnessModelPreferences }),
         },
       };
 }

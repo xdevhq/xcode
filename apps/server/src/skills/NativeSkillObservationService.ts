@@ -2,8 +2,8 @@
 import * as NodeCrypto from "node:crypto";
 
 import type {
-  ProviderInstanceId,
-  ServerProviderSkill,
+  HarnessInstanceId,
+  ServerHarnessSkill,
   SkillNativeDiscoveryResult,
   SkillNativeObservationId,
   SkillNativeObservationWithPath,
@@ -24,7 +24,7 @@ export interface NativeSkillCandidate {
   readonly displayName: string;
   readonly source: string;
   readonly scopeSummary: string;
-  readonly providerEnabled?: boolean;
+  readonly harnessEnabled?: boolean;
   readonly modelAvailable?: boolean;
   readonly userInvocable?: boolean;
 }
@@ -33,9 +33,9 @@ export interface NativeSkillDiscoveryFailure {
   readonly _tag: string;
 }
 
-export function serverProviderSkillsToNativeCandidates(
+export function serverHarnessSkillsToNativeCandidates(
   source: string,
-  skills: ReadonlyArray<ServerProviderSkill>,
+  skills: ReadonlyArray<ServerHarnessSkill>,
   contentAccess: "local" | "external" = "local",
 ): ReadonlyArray<NativeSkillCandidate> {
   return skills.map((skill) => {
@@ -52,7 +52,7 @@ export function serverProviderSkillsToNativeCandidates(
       displayName: skill.displayName ?? skill.name,
       source,
       scopeSummary,
-      providerEnabled: skill.enabled,
+      harnessEnabled: skill.enabled,
       modelAvailable: skill.userInvocationOnly !== true,
       userInvocable: skill.userInvocable !== false,
     };
@@ -61,7 +61,7 @@ export function serverProviderSkillsToNativeCandidates(
 
 export interface NativeSkillObservationServiceShape {
   readonly discover: (input: {
-    readonly providerInstanceId: ProviderInstanceId;
+    readonly harnessInstanceId: HarnessInstanceId;
     readonly scopeId: string;
     readonly discovery: Effect.Effect<
       ReadonlyArray<NativeSkillCandidate>,
@@ -69,7 +69,7 @@ export interface NativeSkillObservationServiceShape {
     >;
   }) => Effect.Effect<SkillNativeDiscoveryResult>;
   readonly markUnavailable: (
-    providerInstanceId: ProviderInstanceId,
+    harnessInstanceId: HarnessInstanceId,
     scopeId: string,
   ) => Effect.Effect<SkillNativeDiscoveryResult>;
   readonly getObservation: (
@@ -92,17 +92,17 @@ const discoveryFailed = {
   message: "Native skill discovery failed; the last successful observation is retained.",
 } as const satisfies SkillReasonSummary;
 
-const providerUnavailable = {
-  code: "provider_unavailable",
+const harnessUnavailable = {
+  code: "harness_unavailable",
   message: "The provider is unavailable; the last successful observation is retained.",
 } as const satisfies SkillReasonSummary;
 
 const observationId = (
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   nativeIdentity: string,
 ): SkillNativeObservationId =>
   `native-skill-${NodeCrypto.createHash("sha256")
-    .update(providerInstanceId)
+    .update(harnessInstanceId)
     .update("\0")
     .update(nativeIdentity)
     .digest("hex")}` as SkillNativeObservationId;
@@ -126,24 +126,24 @@ export const layer = Layer.effect(
   NativeSkillObservationService,
   Effect.gen(function* () {
     const discoveries = yield* Ref.make<ReadonlyMap<string, StoredNativeDiscovery>>(new Map());
-    const cacheKey = (providerInstanceId: ProviderInstanceId, scopeId: string) =>
-      `${providerInstanceId}\0${scopeId}`;
+    const cacheKey = (harnessInstanceId: HarnessInstanceId, scopeId: string) =>
+      `${harnessInstanceId}\0${scopeId}`;
 
     const storeFailure = Effect.fn("NativeSkillObservationService.storeFailure")(function* (
-      providerInstanceId: ProviderInstanceId,
+      harnessInstanceId: HarnessInstanceId,
       scopeId: string,
       freshness: "stale" | "unavailable",
       discoveryError: SkillReasonSummary,
     ) {
       const attemptedAt = DateTime.formatIso(yield* DateTime.now);
       return yield* Ref.modify(discoveries, (current) => {
-        const key = cacheKey(providerInstanceId, scopeId);
+        const key = cacheKey(harnessInstanceId, scopeId);
         const previous = current.get(key);
         const observations = (previous?.observations ?? []).map((observation) =>
           withFailure(observation, freshness, attemptedAt, discoveryError),
         );
         const result: SkillNativeDiscoveryResult = {
-          providerInstanceId,
+          harnessInstanceId,
           freshness,
           attemptedAt,
           observations: observations.map(withoutPath),
@@ -163,17 +163,17 @@ export const layer = Layer.effect(
       if (Exit.isFailure(discovered)) {
         const previous = yield* Ref.get(discoveries);
         return yield* storeFailure(
-          input.providerInstanceId,
+          input.harnessInstanceId,
           input.scopeId,
-          previous.has(cacheKey(input.providerInstanceId, input.scopeId)) ? "stale" : "unavailable",
+          previous.has(cacheKey(input.harnessInstanceId, input.scopeId)) ? "stale" : "unavailable",
           discoveryFailed,
         );
       }
 
       const observations = discovered.value
         .map((candidate): SkillNativeObservationWithPath => ({
-          observationId: observationId(input.providerInstanceId, candidate.nativeIdentity),
-          providerInstanceId: input.providerInstanceId,
+          observationId: observationId(input.harnessInstanceId, candidate.nativeIdentity),
+          harnessInstanceId: input.harnessInstanceId,
           nativeIdentity: candidate.nativeIdentity,
           nativePath: candidate.nativePath,
           ...(candidate.contentAccess === undefined
@@ -183,9 +183,9 @@ export const layer = Layer.effect(
           displayName: candidate.displayName,
           source: candidate.source,
           scopeSummary: candidate.scopeSummary,
-          ...(candidate.providerEnabled === undefined
+          ...(candidate.harnessEnabled === undefined
             ? {}
-            : { providerEnabled: candidate.providerEnabled }),
+            : { harnessEnabled: candidate.harnessEnabled }),
           ...(candidate.modelAvailable === undefined
             ? {}
             : { modelAvailable: candidate.modelAvailable }),
@@ -198,23 +198,23 @@ export const layer = Layer.effect(
         }))
         .sort((left, right) => left.nativeIdentity.localeCompare(right.nativeIdentity));
       const result: SkillNativeDiscoveryResult = {
-        providerInstanceId: input.providerInstanceId,
+        harnessInstanceId: input.harnessInstanceId,
         freshness: "fresh",
         attemptedAt,
         observations: observations.map(withoutPath),
       };
       yield* Ref.update(discoveries, (current) => {
         const next = new Map(current);
-        next.set(cacheKey(input.providerInstanceId, input.scopeId), { result, observations });
+        next.set(cacheKey(input.harnessInstanceId, input.scopeId), { result, observations });
         return next;
       });
       return result;
     });
 
     const markUnavailable: NativeSkillObservationServiceShape["markUnavailable"] = (
-      providerInstanceId,
+      harnessInstanceId,
       scopeId,
-    ) => storeFailure(providerInstanceId, scopeId, "unavailable", providerUnavailable);
+    ) => storeFailure(harnessInstanceId, scopeId, "unavailable", harnessUnavailable);
 
     const getObservation: NativeSkillObservationServiceShape["getObservation"] = (id) =>
       Ref.get(discoveries).pipe(

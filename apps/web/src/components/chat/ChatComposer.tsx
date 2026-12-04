@@ -44,18 +44,18 @@ import type {
   RuntimeMode,
   RuntimeRequestId,
   ScopedThreadRef,
-  ServerProvider,
+  ServerHarness,
   ThreadId,
 } from "@xcode/contracts";
 import {
   EnvironmentRequestInvalidError,
   AuthOrchestrationOperateScope,
   clampManagedRuntimeMode,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_FILE_BYTES,
+  HARNESS_SEND_TURN_MAX_IMAGE_BYTES,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
 } from "@xcode/contracts";
 import type { EnvironmentConnectionPresentation } from "@xcode/client-runtime/connection";
@@ -253,7 +253,7 @@ import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
 import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
-import { getComposerPromptInjectionState, getComposerReasoningStep } from "./composerProviderState";
+import { getComposerPromptInjectionState, getComposerReasoningStep } from "./composerHarnessState";
 import { readPromptUltrathink } from "./TraitsPicker";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 import {
@@ -283,7 +283,7 @@ import { assistantCitationNavigation } from "../../lib/assistantCitationNavigati
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { useManagedPolicy } from "../../state/managedPolicy";
-import { hasProviderSetup } from "./ProviderStatusBanner";
+import { hasHarnessSetup } from "./HarnessStatusBanner";
 import { type AppModelOption, getAppModelOptionsForInstance } from "../../modelSelection";
 import type { UnifiedSettings } from "@xcode/contracts/settings";
 import { isVideoAttachment, type SessionPhase, type Thread } from "../../types";
@@ -297,9 +297,9 @@ import {
 } from "@xcode/client-runtime/state/composer-dispatch";
 import { parseCodexFeedbackCommand } from "@xcode/client-runtime/state/threads";
 import {
-  resolveProviderSkillsForCwd,
-  resolveProviderSlashCommandsForCwd,
-} from "@xcode/client-runtime/providerSkills";
+  resolveHarnessSkillsForCwd,
+  resolveHarnessSlashCommandsForCwd,
+} from "@xcode/client-runtime/harnessSkills";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { Kbd } from "../ui/kbd";
 import { useSoftwareKeyboardOpen } from "../../hooks/useSoftwareKeyboardOpen";
@@ -317,13 +317,13 @@ import {
   DeferredComposerCommandMenuLayer,
 } from "./ComposerCommandMenuLayer";
 import { useRestingComposerControlsLayout } from "./useRestingComposerControlsLayout";
-import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
+import { useHarnessWorkspaceSnapshotRefresh } from "./useHarnessWorkspaceSnapshotRefresh";
 import {
   RuntimeModeLimitsTargetContext,
   runtimeModeLimitsTarget,
-  useProviderRuntimeModeLimits,
+  useHarnessRuntimeModeLimits,
 } from "../../state/runtimeModeLimits";
-import { useComposerProviderModel } from "./useComposerProviderModel";
+import { useComposerHarnessModel } from "./useComposerHarnessModel";
 import { useComposerImageGroups } from "./useComposerImageGroups";
 import { useComposerStash } from "./useComposerStash";
 import { useComposerContextImport } from "./useComposerContextImport";
@@ -410,13 +410,13 @@ export interface ChatComposerHandle {
     selectedPromptEffort: string | null;
     selectedModelSelection: ModelSelection;
     multipleModelSelections: ReadonlyArray<ModelSelection> | null;
-    providerAvailable: boolean;
-    selectedProvider: ProviderDriverKind;
+    harnessAvailable: boolean;
+    selectedHarness: HarnessDriverKind;
     selectedModel: string;
-    selectedProviderModels: ReadonlyArray<ServerProvider["models"][number]>;
+    selectedHarnessModels: ReadonlyArray<ServerHarness["models"][number]>;
     shownPendingApprovalIds: ReadonlyArray<RuntimeRequestId>;
   };
-  validateProviderInput: (providerInput: string) => boolean;
+  validateHarnessInput: (harnessInput: string) => boolean;
   setMultipleModelSelections: (selections: ReadonlyArray<ModelSelection>) => void;
 }
 
@@ -476,9 +476,9 @@ export interface ChatComposerProps {
   runtimeMode: RuntimeMode;
   defaultRuntimeMode?: RuntimeMode;
 
-  lockedProvider: ProviderDriverKind | null;
-  providerStatuses: ServerProvider[];
-  providerCatalogKnown: boolean;
+  lockedHarness: HarnessDriverKind | null;
+  harnessStatuses: ServerHarness[];
+  harnessCatalogKnown: boolean;
   activeProjectDefaultModelSelection: ModelSelection | null | undefined;
   activeThreadModelSelection: ModelSelection | null | undefined;
   reportedModelSelection?: ModelSelection | null;
@@ -557,13 +557,13 @@ export interface ChatComposerProps {
     cursorAdjacentToMention: boolean,
   ) => void;
 
-  onProviderModelSelect: (
-    instanceId: ProviderInstanceId,
+  onHarnessModelSelect: (
+    instanceId: HarnessInstanceId,
     model: string,
     options?: { focusComposer?: boolean },
   ) => void;
-  onOpenProviderSetup: (instanceId: ProviderInstanceId) => void;
-  getModelDisabledReason: (instanceId: ProviderInstanceId, model: string) => string | null;
+  onOpenHarnessSetup: (instanceId: HarnessInstanceId) => void;
+  getModelDisabledReason: (instanceId: HarnessInstanceId, model: string) => string | null;
   handleRuntimeModeChange: (mode: RuntimeMode) => void;
 
   focusComposer: () => void;
@@ -573,8 +573,8 @@ export interface ChatComposerProps {
   onFileOpen: (attachment: ChatFileAttachment) => void;
 }
 
-const NO_PROVIDER_SKILLS: ServerProvider["skills"] = [];
-const NO_PROVIDER_SLASH_COMMANDS: ServerProvider["slashCommands"] = [];
+const NO_HARNESS_SKILLS: ServerHarness["skills"] = [];
+const NO_HARNESS_SLASH_COMMANDS: ServerHarness["slashCommands"] = [];
 
 export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps) {
   const gt = useGT();
@@ -615,9 +615,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activePendingIsResponding: incomingPendingIsResponding,
     respondingRequestIds,
     runtimeMode,
-    lockedProvider,
-    providerStatuses,
-    providerCatalogKnown,
+    lockedHarness,
+    harnessStatuses,
+    harnessCatalogKnown,
     activeProjectDefaultModelSelection,
     activeThreadModelSelection,
     reportedModelSelection,
@@ -655,8 +655,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onDismissActivePendingUserInput,
     onPreviousActivePendingUserInputQuestion,
     onChangeActivePendingUserInputCustomAnswer,
-    onProviderModelSelect,
-    onOpenProviderSetup,
+    onHarnessModelSelect,
+    onOpenHarnessSetup,
     getModelDisabledReason,
     handleRuntimeModeChange,
     focusComposer,
@@ -1025,18 +1025,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   ]);
 
   const {
-    providerInstanceEntries,
-    selectedProviderEntry,
+    harnessInstanceEntries,
+    selectedHarnessEntry,
     lockedContinuationGroupKey,
-    unavailableProviderInstanceId,
+    unavailableHarnessInstanceId,
     selectedInstanceId,
-    selectedProvider,
-    selectedProviderModels,
+    selectedHarness,
+    selectedHarnessModels,
     composerModelOptions,
     selectedModel,
-    composerProviderState,
-  } = useComposerProviderModel({
-    providerStatuses,
+    composerHarnessState,
+  } = useComposerHarnessModel({
+    harnessStatuses,
     settings,
     activeProjectId,
     threadRef: composerDraftTarget,
@@ -1045,22 +1045,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     promptInjectionState: getComposerPromptInjectionState(prompt),
     threadStarted: threadHasStarted(activeThread),
     candidateInstanceIds: [
-      activeThread?.runtime?.providerInstanceId,
+      activeThread?.runtime?.harnessInstanceId,
       activeThreadModelSelection?.instanceId,
       activeProjectDefaultModelSelection?.instanceId,
     ],
-    lockedProvider,
+    lockedHarness,
     lockedInstanceId:
-      activeThread?.runtime?.providerInstanceId ?? activeThreadModelSelection?.instanceId,
+      activeThread?.runtime?.harnessInstanceId ?? activeThreadModelSelection?.instanceId,
   });
-  const noProviderAvailable =
-    selectedProviderEntry === undefined && multipleModelSelections === null;
-  const providerCatalogPending = noProviderAvailable && !providerCatalogKnown;
-  const showProviderUnavailable = noProviderAvailable && !providerCatalogPending;
-  const providerSetupInstanceId = noProviderAvailable
-    ? (unavailableProviderInstanceId ??
-      (lockedProvider === null
-        ? providerInstanceEntries.find((entry) => hasProviderSetup(entry.snapshot))?.instanceId
+  const noHarnessAvailable = selectedHarnessEntry === undefined && multipleModelSelections === null;
+  const harnessCatalogPending = noHarnessAvailable && !harnessCatalogKnown;
+  const showHarnessUnavailable = noHarnessAvailable && !harnessCatalogPending;
+  const harnessSetupInstanceId = noHarnessAvailable
+    ? (unavailableHarnessInstanceId ??
+      (lockedHarness === null
+        ? harnessInstanceEntries.find((entry) => hasHarnessSetup(entry.snapshot))?.instanceId
         : undefined))
     : undefined;
   // Called before the derivation below: a hook between it and its uses stops React Compiler
@@ -1068,17 +1067,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const managedPolicy = useManagedPolicy(environmentId);
   const runtimeModeLimitsFor = runtimeModeLimitsTarget(
     environmentId,
-    draftRuntimeModeLimitsInstance(selectedProviderEntry?.instanceId, multipleModelSelections),
+    draftRuntimeModeLimitsInstance(selectedHarnessEntry?.instanceId, multipleModelSelections),
     gitCwd,
   );
-  const runtimeModeLimits = useProviderRuntimeModeLimits(runtimeModeLimitsFor);
+  const runtimeModeLimits = useHarnessRuntimeModeLimits(runtimeModeLimitsFor);
   const { modes: compatibleRuntimeModes, mode: compatibleRuntimeMode } =
     resolveCompatibleRuntimeMode(
       runtimeMode,
       draftSupportedRuntimeModes(
-        selectedProviderEntry?.snapshot.supportedRuntimeModes,
+        selectedHarnessEntry?.snapshot.supportedRuntimeModes,
         multipleModelSelections,
-        providerStatuses,
+        harnessStatuses,
       ),
     );
   // Modes above an administrator's ceiling, or that the provider cannot run in this folder,
@@ -1096,8 +1095,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ? undefined
       : clampManagedRuntimeMode(managedPolicy, compatibleRuntimeMode, compatibleRuntimeModes);
 
-  const providerSendBlockReason = getAntigravitySendBlockReason(
-    selectedProviderEntry?.snapshot,
+  const harnessSendBlockReason = getAntigravitySendBlockReason(
+    selectedHarnessEntry?.snapshot,
     selectedModel,
     m,
   );
@@ -1108,32 +1107,32 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ? attachmentBlockReason
       : (attachmentBlockReason ??
         runtimeModeCeilingDenial ??
-        (multipleModelSelections === null ? providerSendBlockReason : null)));
+        (multipleModelSelections === null ? harnessSendBlockReason : null)));
   const isSendDisabled = sendDisabledReason !== null;
-  const selectedProviderStatus = selectedProviderEntry?.snapshot ?? null;
-  const selectedProviderSkills = selectedProviderStatus
-    ? resolveProviderSkillsForCwd(selectedProviderStatus, gitCwd)
-    : NO_PROVIDER_SKILLS;
-  const selectedProviderSlashCommands = selectedProviderStatus
-    ? resolveProviderSlashCommandsForCwd(selectedProviderStatus, gitCwd)
-    : NO_PROVIDER_SLASH_COMMANDS;
+  const selectedHarnessStatus = selectedHarnessEntry?.snapshot ?? null;
+  const selectedHarnessSkills = selectedHarnessStatus
+    ? resolveHarnessSkillsForCwd(selectedHarnessStatus, gitCwd)
+    : NO_HARNESS_SKILLS;
+  const selectedHarnessSlashCommands = selectedHarnessStatus
+    ? resolveHarnessSlashCommandsForCwd(selectedHarnessStatus, gitCwd)
+    : NO_HARNESS_SLASH_COMMANDS;
   const { refresh: refreshWorkspaceSnapshotOnTyping, scanning: workspaceSkillsScanning } =
-    useProviderWorkspaceSnapshotRefresh({
+    useHarnessWorkspaceSnapshotRefresh({
       environmentId,
       gitCwd,
-      instanceId: selectedProviderEntry?.instanceId,
+      instanceId: selectedHarnessEntry?.instanceId,
     });
 
-  const selectedPromptEffort = composerProviderState.promptEffort;
-  const selectedModelOptionsForDispatch = composerProviderState.modelOptionsForDispatch;
+  const selectedPromptEffort = composerHarnessState.promptEffort;
+  const selectedModelOptionsForDispatch = composerHarnessState.modelOptionsForDispatch;
   const selectedModelSelection: ModelSelection = createModelSelection(
     selectedInstanceId,
     selectedModel,
     selectedModelOptionsForDispatch,
   );
   const selectedModelForPicker = selectedModel;
-  const modelOptionsByInstance = new Map<ProviderInstanceId, ReadonlyArray<AppModelOption>>();
-  for (const entry of providerInstanceEntries) {
+  const modelOptionsByInstance = new Map<HarnessInstanceId, ReadonlyArray<AppModelOption>>();
+  for (const entry of harnessInstanceEntries) {
     modelOptionsByInstance.set(
       entry.instanceId,
       getAppModelOptionsForInstance(
@@ -1148,7 +1147,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const currentOptions = modelOptionsByInstance.get(selectedInstanceId) ?? [];
     return currentOptions.some((option) => option.slug === selectedModelForPicker)
       ? selectedModelForPicker
-      : (normalizeModelSlug(selectedModelForPicker, selectedProvider) ?? selectedModelForPicker);
+      : (normalizeModelSlug(selectedModelForPicker, selectedHarness) ?? selectedModelForPicker);
   })();
 
   const [composerCursor, setComposerCursor] = useState(() => {
@@ -1183,7 +1182,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [composerSubmissionError, setComposerSubmissionError] = useState<string | null>(null);
-  const [providerInputSubmissionError, setProviderInputSubmissionError] = useState<string | null>(
+  const [harnessInputSubmissionError, setHarnessInputSubmissionError] = useState<string | null>(
     null,
   );
   const [composerMenuAnchor, setComposerMenuAnchor] = useState<HTMLDivElement | null>(null);
@@ -1203,7 +1202,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerFormRef = useRef<HTMLFormElement>(null);
   const composerAttachInputRef = useRef<HTMLInputElement>(null);
   const composerSurfaceRef = useRef<HTMLDivElement>(null);
-  const providerInputRejectedRef = useRef(false);
+  const harnessInputRejectedRef = useRef(false);
   const composerSelectLockRef = useRef(false);
   const composerMenuItemsRef = useRef<ComposerCommandItem[]>([]);
   // The destination after an await; a resource fetched for another thread never lands here.
@@ -1213,7 +1212,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     threadId?: ThreadId;
   } | null>(null);
   const composerOwnerKeyRef = useRef("");
-  const composerProviderInstanceIdRef = useRef<string | null>(null);
+  const composerHarnessInstanceIdRef = useRef<string | null>(null);
   // Bumped whenever a pending managed insertion must not land anymore.
   const [managedInsertion] = useState(createComposerInsertionGuard);
   const managedInsertionContextRef = useRef("");
@@ -1311,7 +1310,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   } = useComposerMenuItems({
     resourceProjectId,
     resourceThreadId: routeKind === "server" ? activeThreadId : null,
-    providerInstanceId: selectedProviderStatus?.instanceId ?? null,
+    harnessInstanceId: selectedHarnessStatus?.instanceId ?? null,
     composerTrigger,
     environmentId,
     linkedEnvironments,
@@ -1324,13 +1323,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     sideChatDisabledReason: props.sideChatDisabledReason ?? null,
     freshSessionAvailable: props.onFreshSession !== undefined,
     compactSlashCommandAvailable,
-    selectedProvider,
-    selectedProviderSkills,
-    selectedProviderSlashCommands,
+    selectedHarness,
+    selectedHarnessSkills,
+    selectedHarnessSlashCommands,
     showSkillsInSlashMenu: settings.showSkillsInSlashMenu,
     workspaceSkillsScanning,
     questionAttachmentTarget,
-    modelMentions: { instanceEntries: providerInstanceEntries, modelOptionsByInstance },
+    modelMentions: { instanceEntries: harnessInstanceEntries, modelOptionsByInstance },
   });
 
   const composerMenuOpen = Boolean(composerTrigger);
@@ -1352,11 +1351,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeComposerMenuItemRef.current = activeComposerMenuItem;
     resourceTargetRef.current = resourceTarget;
     composerOwnerKeyRef.current = composerDraftTargetKey;
-    composerProviderInstanceIdRef.current = selectedProviderStatus?.instanceId ?? null;
+    composerHarnessInstanceIdRef.current = selectedHarnessStatus?.instanceId ?? null;
     // A caret move, a dismissed menu, another provider or another draft abandons a
     // pending managed insertion. Selection-only changes may not rerender; the
     // visible-selection callback and the resume check cover those.
-    const insertionContext = `${composerDraftTargetKey}\u0000${composerCursor}\u0000${composerMenuOpen}\u0000${composerProviderInstanceIdRef.current ?? ""}`;
+    const insertionContext = `${composerDraftTargetKey}\u0000${composerCursor}\u0000${composerMenuOpen}\u0000${composerHarnessInstanceIdRef.current ?? ""}`;
     if (managedInsertionContextRef.current !== insertionContext) {
       managedInsertionContextRef.current = insertionContext;
       managedInsertion.cancel();
@@ -1448,7 +1447,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     isSendBusy ||
     composerSendHeld ||
     isSendDisabled ||
-    noProviderAvailable ||
+    noHarnessAvailable ||
     projectSelectionRequired ||
     environmentUnavailable !== null ||
     (!hasMessageToSend && !showResumeAction);
@@ -1604,10 +1603,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const copyComposerSnapshotStable = useStableCallback(copyComposerSnapshot);
   const saveComposerImageEdit = async (imageId: string, file: File) => {
     if (questionAttachmentTarget && activePendingIsResponding) return null;
-    const prepared = await prepareImageForAttachment(
-      file,
-      PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-    ).catch(() => null);
+    const prepared = await prepareImageForAttachment(file, HARNESS_SEND_TURN_MAX_IMAGE_BYTES).catch(
+      () => null,
+    );
     if (!prepared?.ok) return null;
     await readComposerImageBytes(prepared.file);
     // The edited bytes replace the old ones under the same id, so its finished upload is stale.
@@ -1668,19 +1666,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     }
   }
 
-  const providerInputInputs = [
+  const harnessInputInputs = [
     composerPreviewAnnotations,
     composerReviewComments,
     composerTerminalContexts,
     prompt,
     selectedModel,
     selectedPromptEffort,
-    selectedProvider,
+    selectedHarness,
   ] as const;
-  const [providerInputValidatedFor, setProviderInputValidatedFor] = useState(providerInputInputs);
-  if (providerInputInputs.some((value, index) => value !== providerInputValidatedFor[index])) {
-    setProviderInputValidatedFor(providerInputInputs);
-    setProviderInputSubmissionError(null);
+  const [harnessInputValidatedFor, setHarnessInputValidatedFor] = useState(harnessInputInputs);
+  if (harnessInputInputs.some((value, index) => value !== harnessInputValidatedFor[index])) {
+    setHarnessInputValidatedFor(harnessInputInputs);
+    setHarnessInputSubmissionError(null);
   }
 
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- keeps the shared images ref in step with committed draft images for async handlers
@@ -1764,7 +1762,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     setComposerHighlightedItemId(null);
     setComposerHighlightedSearchKey(null);
     setComposerSubmissionError(null);
-    setProviderInputSubmissionError(null);
+    setHarnessInputSubmissionError(null);
     const pendingAnswer = activePendingProgress?.customAnswer;
     const { cursor, trigger } = composerStateAtPromptEnd(
       typeof pendingAnswer === "string" ? pendingAnswer : prompt,
@@ -2187,10 +2185,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const { blocksSubmission: voiceInputActive, submitAfterDictation } = speechInput;
   // A compact footer gives the dictation capsule the whole row beside the send button.
   const dictationTakesFooter = isComposerFooterCompact && speechInput.state.phase !== "idle";
-  const submissionTarget = activePendingProgress ? "pending-user-input" : "provider-turn";
+  const submissionTarget = activePendingProgress ? "pending-user-input" : "harness-turn";
   const submissionBlocked = isComposerSubmissionBlocked({
     submissionTarget,
-    noProviderAvailable,
+    noHarnessAvailable,
     sendDisabledReason,
     attachmentBlockReason,
     environmentUnavailable: environmentUnavailable !== null,
@@ -2205,7 +2203,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     (speechInput.preparing ? gt("Preparing voice input") : null);
   const primaryActionEnvironmentUnavailable =
     environmentUnavailable !== null ||
-    (!activePendingProgress && (noProviderAvailable || projectSelectionRequired));
+    (!activePendingProgress && (noHarnessAvailable || projectSelectionRequired));
   const dictationShortcutLabel = useDictationShortcut({
     keybindings,
     speech: speechInput,
@@ -2238,7 +2236,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return {
       ownerKey: composerOwnerKeyRef.current,
       target,
-      providerInstanceId: composerProviderInstanceIdRef.current,
+      harnessInstanceId: composerHarnessInstanceIdRef.current,
       draft: promptRef.current,
       cursor,
       selection: selection ?? { start: cursor, end: cursor },
@@ -2352,7 +2350,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const insertManagedSkill = async (
     item: Extract<ComposerCommandItem, { type: "managed-skill" }>,
     trigger: ComposerTrigger,
-    providerInstanceId: ProviderInstanceId | null,
+    harnessInstanceId: HarnessInstanceId | null,
   ) => {
     const pending = managedInsertion.begin(readManagedInsertion);
     if (pending === null) return;
@@ -2374,7 +2372,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               environmentId: selected.target.environmentId,
               input: {
                 ...scope,
-                ...(providerInstanceId === null ? {} : { providerInstanceId }),
+                ...(harnessInstanceId === null ? {} : { harnessInstanceId }),
               },
             }),
             { refresh: true, reportFailure: false },
@@ -2480,7 +2478,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       }
       return;
     }
-    if (item.type === "provider-slash-command") {
+    if (item.type === "harness-slash-command") {
       if (item.command.name === USAGE_LIMITS_COMMAND.name && onUsageLimitsCommand) {
         const applied = applyPromptReplacement(trigger.rangeStart, trigger.rangeEnd, "", {
           expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd),
@@ -2569,7 +2567,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     }
     if (item.type === "managed-skill") {
       if (trigger.kind !== "skill") return;
-      void insertManagedSkill(item, trigger, selectedProviderStatus?.instanceId ?? null);
+      void insertManagedSkill(item, trigger, selectedHarnessStatus?.instanceId ?? null);
       return;
     }
     if (item.type === "managed-text") {
@@ -2811,7 +2809,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       submissionTarget,
       event,
       onSend: (sendEvent) => {
-        providerInputRejectedRef.current = false;
+        harnessInputRejectedRef.current = false;
         onSend(
           sendEvent,
           dispatchMode ??
@@ -2823,7 +2821,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             }),
           submissionIntent,
         );
-        return !providerInputRejectedRef.current;
+        return !harnessInputRejectedRef.current;
       },
     });
     setComposerSubmissionError(submission.validationMessage);
@@ -2909,7 +2907,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (
       !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
       compactDisabled ||
-      noProviderAvailable ||
+      noHarnessAvailable ||
       activePendingApproval !== null ||
       pendingUserInputs.length > 0 ||
       phase === "running" ||
@@ -2963,7 +2961,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     !isComposerApprovalState &&
     !activePendingProgress &&
     !projectSelectionRequired &&
-    !showProviderUnavailable
+    !showHarnessUnavailable
       ? promptSuggestion
       : null;
 
@@ -3109,10 +3107,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         routeKind={typeof composerDraftTarget === "string" ? "draft" : routeKind}
         routeThreadRef={routeThreadRef}
         draftId={typeof composerDraftTarget === "string" ? composerDraftTarget : draftId}
-        selectedProvider={selectedProvider}
+        selectedHarness={selectedHarness}
         selectedInstanceId={selectedInstanceId}
         selectedModel={selectedModel}
-        selectedProviderModels={selectedProviderModels}
+        selectedHarnessModels={selectedHarnessModels}
         composerModelOptions={composerModelOptions}
         reportedModelSelection={reportedModelSelection}
         promptUltrathink={promptUltrathink}
@@ -3127,27 +3125,27 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         composerControlsHidden={composerMenusClosed}
         restingHiddenBlockCount={restingHiddenBlockCount}
         iconOnlyBlockCount={iconOnlyBlockCount}
-        showProviderUnavailable={showProviderUnavailable}
-        providerSetupInstanceId={providerSetupInstanceId}
-        onOpenProviderSetup={onOpenProviderSetup}
-        providerCatalogPending={providerCatalogPending}
+        showHarnessUnavailable={showHarnessUnavailable}
+        harnessSetupInstanceId={harnessSetupInstanceId}
+        onOpenHarnessSetup={onOpenHarnessSetup}
+        harnessCatalogPending={harnessCatalogPending}
         isSendBusy={isSendBusy}
         multipleModelsEnabled={routeKind === "draft" && supportsMultipleModels}
         multipleModelSelections={multipleModelSelections}
         onMultipleModelSelectionsChange={handleMultipleModelSelectionsChangeStable}
         selectedModelSelection={selectedModelSelection}
-        onProviderModelSelect={onProviderModelSelect}
+        onHarnessModelSelect={onHarnessModelSelect}
         activeThreadModelSelection={activeThreadModelSelection}
         selectedModelForPickerWithCustomFallback={selectedModelForPickerWithCustomFallback}
-        lockedProvider={lockedProvider}
+        lockedHarness={lockedHarness}
         lockedContinuationGroupKey={lockedContinuationGroupKey}
-        providerInstanceEntries={providerInstanceEntries}
+        harnessInstanceEntries={harnessInstanceEntries}
         keybindings={keybindings}
         modelOptionsByInstance={modelOptionsByInstance}
         terminalOpen={terminalOpen}
         modelPickerOpen={isComposerModelPickerOpen}
         onModelPickerOpenChange={setIsComposerModelPickerOpen}
-        modelPickerIconClassName={composerProviderState.modelPickerIconClassName}
+        modelPickerIconClassName={composerHarnessState.modelPickerIconClassName}
         getModelDisabledReason={getModelDisabledReason}
       />
     </RuntimeModeLimitsTargetContext>
@@ -3163,7 +3161,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerReviewComments.length === 0 &&
     composerThreadContexts.length === 0 &&
     composerEnvironmentContexts.length === 0;
-  const codexFeedbackOffered = selectedProvider === "codex" && multipleModelSelections === null;
+  const codexFeedbackOffered = selectedHarness === "codex" && multipleModelSelections === null;
   const commandRunsLocally = composerRunsDraftLocally({
     text: prompt,
     commandText: composerSendState.trimmedPrompt,
@@ -3618,7 +3616,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 gt(
                   "{count, plural, one {You can attach up to {count} files per message.} other {You can attach up to {count} files per message.}}",
                   {
-                    count: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+                    count: HARNESS_SEND_TURN_MAX_ATTACHMENTS,
                   },
                 ),
               );
@@ -3812,7 +3810,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         if (!composerBelongsToThread(threadRef)) return null;
         // Images are compressed during intake, so only the app ceiling applies before reading.
         if (classifyComposerAttachmentFile(file) !== "file") {
-          return { maxBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES };
+          return { maxBytes: HARNESS_SEND_TURN_MAX_FILE_BYTES };
         }
         return fileStagingLimit === null
           ? { error: gt("This server does not support file attachments.") }
@@ -3862,14 +3860,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       },
       openModelPicker: openModelPickerStable,
       stepReasoningEffort: (direction) => {
-        if (noProviderAvailable || pendingUserInputs.length > 0 || isEditingQueuedMessage) {
+        if (noHarnessAvailable || pendingUserInputs.length > 0 || isEditingQueuedMessage) {
           return;
         }
         const change = getComposerReasoningStep({
-          provider: selectedProvider,
+          harness: selectedHarness,
           instanceId: selectedInstanceId,
           model: selectedModel,
-          models: selectedProviderModels,
+          models: selectedHarnessModels,
           modelOptions: composerModelOptions?.[selectedInstanceId],
           reportedModelSelection,
           prompt: promptRef.current,
@@ -3879,7 +3877,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         if (!change) return;
         useComposerDraftStore
           .getState()
-          .setProviderModelOptions(composerDraftTarget, selectedProvider, change.modelOptions, {
+          .setHarnessModelOptions(composerDraftTarget, selectedHarness, change.modelOptions, {
             instanceId: selectedInstanceId,
             model: selectedModel,
             persistSticky: true,
@@ -4019,22 +4017,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   : selection,
               )
             : null,
-        providerAvailable:
+        harnessAvailable:
           multipleModelSelections !== null ||
-          (!noProviderAvailable && providerSendBlockReason === null),
-        selectedProvider,
+          (!noHarnessAvailable && harnessSendBlockReason === null),
+        selectedHarness,
         selectedModel,
-        selectedProviderModels,
+        selectedHarnessModels,
       }),
       setMultipleModelSelections,
-      validateProviderInput: (providerInput: string) => {
+      validateHarnessInput: (harnessInput: string) => {
         const validationMessage = getComposerSubmissionValidationMessage({
           prompt: promptRef.current,
-          providerInput,
-          submissionTarget: "provider-turn",
+          harnessInput,
+          submissionTarget: "harness-turn",
         });
-        providerInputRejectedRef.current = validationMessage !== null;
-        setProviderInputSubmissionError(validationMessage);
+        harnessInputRejectedRef.current = validationMessage !== null;
+        setHarnessInputSubmissionError(validationMessage);
         return validationMessage === null;
       },
     }),
@@ -4089,11 +4087,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       multipleModelSelections,
       setMultipleModelSelections,
       routeKind,
-      noProviderAvailable,
-      providerSendBlockReason,
+      noHarnessAvailable,
+      harnessSendBlockReason,
       selectedPromptEffort,
-      selectedProvider,
-      selectedProviderModels,
+      selectedHarness,
+      selectedHarnessModels,
       compactThreadContextStable,
     ],
   );
@@ -4259,7 +4257,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         <ComposerSurface.Main
           ref={composerMainSurfaceRef}
           data-inline-resting-controls="true"
-          className={composerProviderState.composerFrameClassName}
+          className={composerHarnessState.composerFrameClassName}
         >
           <div
             ref={composerSurfaceRef}
@@ -4270,7 +4268,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               "in-data-[thread-context-over]:bg-accent/45 in-data-[thread-context-over]:ring-1 in-data-[thread-context-over]:ring-inset in-data-[thread-context-over]:ring-primary/70",
               isDragOverComposer ? "bg-accent/45 ring-1 ring-inset ring-primary/70" : null,
               projectSelectionRequired ? "opacity-75" : null,
-              composerProviderState.composerSurfaceClassName,
+              composerHarnessState.composerSurfaceClassName,
             )}
           >
             {showCollapsedMobilePromptRow ? (
@@ -4289,12 +4287,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   {prompt.trim() ? (
                     <CollapsedComposerPromptPreview
                       prompt={prompt}
-                      skills={selectedProviderSkills}
+                      skills={selectedHarnessSkills}
                       contextRecords={composerContextRecords}
                       theme={resolvedTheme}
                     />
-                  ) : showProviderUnavailable ? (
-                    gt("Enable a provider in Settings")
+                  ) : showHarnessUnavailable ? (
+                    gt("Enable a harness in Settings")
                   ) : (
                     gt("Ask anything...")
                   )}
@@ -4467,7 +4465,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     contextRecords={composerContextRecords}
                     buildContextClipboardFragment={buildContextClipboardFragmentStable}
                     importContextFragment={importContextFragmentStable}
-                    skills={selectedProviderSkills}
+                    skills={selectedHarnessSkills}
                     className={cn(showMobilePendingAnswerActions && "max-sm:pb-12")}
                     onChange={onPromptChangeStable}
                     onVisibleSelectionChange={onComposerVisibleSelectionChange}
@@ -4493,8 +4491,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                                 )
                           : projectSelectionRequired
                             ? gt("Choose a project above to start a thread")
-                            : showProviderUnavailable
-                              ? gt("Enable a provider in Settings to send a message")
+                            : showHarnessUnavailable
+                              ? gt("Enable a harness in Settings to send a message")
                               : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
                     }
                     placeholderSuffix={
@@ -4552,7 +4550,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             </div>
 
             <ComposerPromptLengthValidation
-              message={providerInputSubmissionError ?? composerSubmissionError}
+              message={harnessInputSubmissionError ?? composerSubmissionError}
             />
 
             {speechInput.preview ? (

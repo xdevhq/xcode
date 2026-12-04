@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_IMAGE_BYTES,
 } from "@xcode/contracts";
 import type { ComposerAttachmentUploadState } from "./composerAttachmentUploadQueue";
 
@@ -130,7 +130,7 @@ import { convertPastedImagesToAttachments, persistComposerAttachmentFile } from 
 const STORED = "file:///documents/xcode-composer-attachments/attachment-id";
 
 function oversizedPng(): string {
-  const png = Buffer.alloc(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1);
+  const png = Buffer.alloc(HARNESS_SEND_TURN_MAX_IMAGE_BYTES + 1);
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png);
   png.write("IHDR", 12);
   png.writeUInt32BE(2000, 16);
@@ -194,7 +194,7 @@ describe("native pasted image cleanup", () => {
     files.set(uri, { base64: "b3JpZ2luYWw=", deleted: false, mimeType: "image/heic" });
     manipulator.state.sourceSize = { width: 100, height: 100 };
     manipulator.state.renderedBase64 = "A".repeat(
-      Math.ceil((PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1) / 3) * 4,
+      Math.ceil((HARNESS_SEND_TURN_MAX_IMAGE_BYTES + 1) / 3) * 4,
     );
 
     const { attachments } = await convertPastedImagesToAttachments({
@@ -245,7 +245,7 @@ describe("native pasted image cleanup", () => {
 
     await convertPastedImagesToAttachments({
       uris: [rejected, overflow, userOwned],
-      existingCount: PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1,
+      existingCount: HARNESS_SEND_TURN_MAX_ATTACHMENTS - 1,
     });
 
     expect(files.get(rejected)?.deleted).toBe(true);
@@ -265,7 +265,7 @@ describe("native pasted image cleanup", () => {
     });
 
     expect(attachments).toHaveLength(1);
-    expect(attachments[0]?.sizeBytes).toBeLessThanOrEqual(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES);
+    expect(attachments[0]?.sizeBytes).toBeLessThanOrEqual(HARNESS_SEND_TURN_MAX_IMAGE_BYTES);
     expect(files.get("file:///cache/rendered.jpeg")?.deleted).toBe(true);
   });
 
@@ -376,7 +376,7 @@ describe("composerStripAttachments", () => {
       name: "large.png",
       mimeType: "image/png",
       fileUri: "file:///large.png",
-      sizeBytes: PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1,
+      sizeBytes: HARNESS_SEND_TURN_MAX_IMAGE_BYTES + 1,
     };
 
     expect(composerStripAttachments([oversizedImage], () => undefined)).toEqual([oversizedImage]);

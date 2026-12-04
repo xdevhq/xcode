@@ -43,7 +43,7 @@ test(
       await runPromise(cli(["thread", "send", thread.threadId, "Queued message"]));
       await xcode.open(thread);
       await screen.getByRole("button", "Edit queued message").tap();
-      await browser.locator("[data-chat-provider-model-picker-label]").first().tap();
+      await browser.locator("[data-chat-harness-model-picker-label]").first().tap();
       await browser.keyboard.type("Showcase");
       await browser.keyboard.press("Enter");
       await browser.keyboard.press("Escape");

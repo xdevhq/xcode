@@ -2,14 +2,14 @@ import type {
   McpCatalogSnapshot,
   McpServerId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as KeyedLock from "@xcode/shared/KeyedLock";
-import { McpProviderSessions } from "@xcode/provider-core/server/McpProviderSessions";
+import { McpHarnessSessions } from "@xcode/harness-core/server/McpHarnessSessions";
 import { McpCatalogService } from "./McpCatalogService.ts";
 import { McpCatalogGateway } from "./McpCatalogGateway.ts";
 import { McpSessionRegistry } from "./McpSessionRegistry.ts";
@@ -21,7 +21,7 @@ const make = Effect.gen(function* () {
   const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
   const catalog = yield* McpCatalogService;
   const gateway = yield* McpCatalogGateway;
-  const sessions = yield* McpProviderSessions;
+  const sessions = yield* McpHarnessSessions;
   const registry = yield* McpSessionRegistry;
   const secrets = yield* ProjectMcpSecretStore;
   const oauth = yield* ProjectMcpOAuth;
@@ -31,10 +31,10 @@ const make = Effect.gen(function* () {
     force = false,
   ) {
     const config = yield* sessions.read(snapshot.threadId);
-    if (!config?.nativeRuntimeId || config.providerInstanceId !== snapshot.providerInstanceId)
+    if (!config?.nativeRuntimeId || config.harnessInstanceId !== snapshot.harnessInstanceId)
       return false;
-    const existing = yield* gateway.resolveProviderSession(
-      config.providerSessionId,
+    const existing = yield* gateway.resolveHarnessSession(
+      config.harnessSessionId,
       snapshot.catalogSessionId,
     );
     if (
@@ -46,20 +46,20 @@ const make = Effect.gen(function* () {
     yield* gateway.applyCatalogRevision({
       catalogSessionId: snapshot.catalogSessionId,
       threadId: snapshot.threadId,
-      providerInstanceId: snapshot.providerInstanceId,
-      providerSessionId: config.providerSessionId,
+      harnessInstanceId: snapshot.harnessInstanceId,
+      harnessSessionId: config.harnessSessionId,
       runtimeId: config.nativeRuntimeId,
       revision: snapshot.desiredRevision,
       entries: resolveSessionCatalog({
         desired: snapshot.desired,
-        providerInstanceId: snapshot.providerInstanceId,
-        providerCapability: "live",
+        harnessInstanceId: snapshot.harnessInstanceId,
+        harnessCapability: "live",
       }),
     });
     return yield* sessions.replaceIfCurrent(
       {
         threadId: config.threadId,
-        providerSessionId: config.providerSessionId,
+        harnessSessionId: config.harnessSessionId,
         nativeRuntimeId: config.nativeRuntimeId,
       },
       { ...config, catalogRevision: snapshot.desiredRevision },
@@ -71,14 +71,14 @@ const make = Effect.gen(function* () {
     const config = yield* sessions.read(snapshot.threadId);
     const receipt = yield* sessions.readCatalogEndpointReceipt(snapshot.threadId);
     const binding = config
-      ? yield* registry.resolveNativeRuntime(config.providerSessionId)
+      ? yield* registry.resolveNativeRuntime(config.harnessSessionId)
       : undefined;
     const applied =
       binding?.runtimeId === config?.nativeRuntimeId &&
       binding !== undefined &&
       config?.nativeRuntimeId !== undefined &&
       receipt?.nativeRuntimeId === config.nativeRuntimeId &&
-      receipt.providerSessionId === config.providerSessionId &&
+      receipt.harnessSessionId === config.harnessSessionId &&
       receipt.catalogRevision === snapshot.desiredRevision;
     const status = applied
       ? "applied"
@@ -91,7 +91,7 @@ const make = Effect.gen(function* () {
       revision: snapshot.desiredRevision,
       status,
       ...(status === "restart-required"
-        ? { reason: "Restart the provider session to load the current MCP catalog." }
+        ? { reason: "Restart the harness session to load the current MCP catalog." }
         : {}),
     });
   });
@@ -146,13 +146,13 @@ const make = Effect.gen(function* () {
     function* (input: {
       readonly threadId: ThreadId;
       readonly projectId: ProjectId;
-      readonly providerInstanceId: ProviderInstanceId;
+      readonly harnessInstanceId: HarnessInstanceId;
       readonly runtimeId: string;
     }) {
       const config = yield* sessions.read(input.threadId);
       if (
         !config ||
-        config.providerInstanceId !== input.providerInstanceId ||
+        config.harnessInstanceId !== input.harnessInstanceId ||
         (config.nativeRuntimeId !== undefined && config.nativeRuntimeId !== input.runtimeId)
       )
         return;
@@ -162,16 +162,16 @@ const make = Effect.gen(function* () {
           .pipe(
             Effect.map(
               (actual) =>
-                actual?.providerSessionId === config.providerSessionId &&
+                actual?.harnessSessionId === config.harnessSessionId &&
                 actual.nativeRuntimeId === config.nativeRuntimeId,
             ),
           );
       const previous = yield* catalog.activeSessionForThread(input.threadId);
       if (!(yield* stillCurrent())) return;
-      if (previous && previous.providerInstanceId !== input.providerInstanceId) {
+      if (previous && previous.harnessInstanceId !== input.harnessInstanceId) {
         const oldGateway = yield* gateway.resolveCatalogSession(previous.catalogSessionId);
         if (!(yield* stillCurrent())) return;
-        if (oldGateway) yield* registry.revokeProviderSession(oldGateway.providerSessionId);
+        if (oldGateway) yield* registry.revokeHarnessSession(oldGateway.harnessSessionId);
         if (!(yield* stillCurrent())) return;
         yield* gateway.disposeCatalogSession(previous.catalogSessionId);
       }
@@ -181,7 +181,7 @@ const make = Effect.gen(function* () {
         !(yield* sessions.replaceIfCurrent(
           {
             threadId: config.threadId,
-            providerSessionId: config.providerSessionId,
+            harnessSessionId: config.harnessSessionId,
             ...(config.nativeRuntimeId === undefined
               ? {}
               : { nativeRuntimeId: config.nativeRuntimeId }),
@@ -196,11 +196,11 @@ const make = Effect.gen(function* () {
       });
       yield* registry.bindNativeRuntime({
         ...input,
-        providerSessionId: config.providerSessionId,
+        harnessSessionId: config.harnessSessionId,
       });
       const activeConfig = yield* sessions.read(input.threadId);
       if (
-        activeConfig?.providerSessionId === config.providerSessionId &&
+        activeConfig?.harnessSessionId === config.harnessSessionId &&
         activeConfig.nativeRuntimeId === input.runtimeId
       )
         yield* stage(snapshot);
@@ -272,10 +272,10 @@ const make = Effect.gen(function* () {
     requiresRestart: Effect.fn("McpCatalogApplicationService.requiresRestart")(function* (input: {
       readonly threadId: ThreadId;
       readonly projectId: ProjectId;
-      readonly providerInstanceId: ProviderInstanceId;
+      readonly harnessInstanceId: HarnessInstanceId;
     }) {
       const existing = yield* catalog.activeSessionForThread(input.threadId);
-      if (existing && existing.providerInstanceId !== input.providerInstanceId) return true;
+      if (existing && existing.harnessInstanceId !== input.harnessInstanceId) return true;
       const snapshot = existing ?? (yield* catalog.materializeSession(input));
       const receipt = yield* sessions.readCatalogEndpointReceipt(input.threadId);
       const config = yield* sessions.read(input.threadId);
@@ -297,7 +297,7 @@ const make = Effect.gen(function* () {
           Effect.gen(function* () {
             const current = yield* sessions.read(acknowledged.threadId);
             if (
-              current?.providerSessionId !== acknowledged.providerSessionId ||
+              current?.harnessSessionId !== acknowledged.harnessSessionId ||
               current.nativeRuntimeId !== acknowledged.nativeRuntimeId ||
               current.catalogRevision !== acknowledged.catalogRevision
             )

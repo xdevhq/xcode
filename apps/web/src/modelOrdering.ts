@@ -1,4 +1,4 @@
-import type { ProviderInstanceId } from "@xcode/contracts";
+import type { HarnessInstanceId } from "@xcode/contracts";
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
 
@@ -6,11 +6,11 @@ export interface ModelSlugItem {
   readonly slug: string;
 }
 
-export interface ProviderModelItem extends ModelSlugItem {
-  readonly instanceId: ProviderInstanceId;
+export interface HarnessModelItem extends ModelSlugItem {
+  readonly instanceId: HarnessInstanceId;
 }
 
-export function providerModelKey(instanceId: ProviderInstanceId, slug: string): string {
+export function harnessModelKey(instanceId: HarnessInstanceId, slug: string): string {
   return `${instanceId}:${slug}`;
 }
 
@@ -32,7 +32,7 @@ function byTrueFirst<T>(predicate: (item: T) => boolean): Order.Order<T> {
   return Order.mapInput(Order.flip(Order.Boolean), predicate);
 }
 
-export function sortModelsForProviderInstance<T extends ModelSlugItem>(
+export function sortModelsForHarnessInstance<T extends ModelSlugItem>(
   models: ReadonlyArray<T>,
   options?: {
     readonly modelOrder?: ReadonlyArray<string>;
@@ -55,12 +55,12 @@ export function sortModelsForProviderInstance<T extends ModelSlugItem>(
   return Arr.sort(models, Order.combineAll(orders));
 }
 
-export function sortProviderModelItems<T extends ProviderModelItem>(
+export function sortHarnessModelItems<T extends HarnessModelItem>(
   items: ReadonlyArray<T>,
   options?: {
     readonly favoriteModelKeys?: ReadonlySet<string> | ReadonlyArray<string>;
     readonly groupFavorites?: boolean;
-    readonly instanceOrder?: ReadonlyArray<ProviderInstanceId>;
+    readonly instanceOrder?: ReadonlyArray<HarnessInstanceId>;
   },
 ): T[] {
   const favoriteModelKeys = toSet(options?.favoriteModelKeys);
@@ -68,18 +68,18 @@ export function sortProviderModelItems<T extends ProviderModelItem>(
     Arr.map(options?.instanceOrder ?? [], (instanceId, index) => [instanceId, index] as const),
   );
   const originalOrder = rankByValue(
-    Arr.map(items, (item) => providerModelKey(item.instanceId, item.slug)),
+    Arr.map(items, (item) => harnessModelKey(item.instanceId, item.slug)),
   );
   const orders: Array<Order.Order<T>> = [
     ...(options?.groupFavorites === true
       ? [
           byTrueFirst<T>((item) =>
-            favoriteModelKeys.has(providerModelKey(item.instanceId, item.slug)),
+            favoriteModelKeys.has(harnessModelKey(item.instanceId, item.slug)),
           ),
         ]
       : []),
     byOptionalRank((item) => instanceOrder.get(item.instanceId)),
-    byOptionalRank((item) => originalOrder.get(providerModelKey(item.instanceId, item.slug))),
+    byOptionalRank((item) => originalOrder.get(harnessModelKey(item.instanceId, item.slug))),
   ];
 
   return Arr.sort(items, Order.combineAll(orders));

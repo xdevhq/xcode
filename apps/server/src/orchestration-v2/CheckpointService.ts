@@ -7,7 +7,7 @@ import {
   OrchestrationV2CheckpointScope,
   type OrchestrationV2AppThread,
   type ProjectId,
-  ProviderThreadId,
+  HarnessThreadId,
   RunId,
   ThreadId,
 } from "@xcode/contracts";
@@ -31,7 +31,7 @@ import * as Schema from "effect/Schema";
 import { isGitImport, parseTurnDiffFilesFromNumstat } from "../checkpointing/Diffs.ts";
 import type { CheckpointStoreError } from "../checkpointing/Errors.ts";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 
 const CHECKPOINT_REFS_PREFIX = "refs/xcode/orchestration-v2/checkpoints";
@@ -171,7 +171,7 @@ export interface CheckpointServiceV2Shape {
     readonly threadId: ThreadId;
     readonly runId: RunId;
     readonly rootNodeId: NodeId;
-    readonly providerThreadId: ProviderThreadId;
+    readonly harnessThreadId: HarnessThreadId;
     readonly cwd: string;
     readonly createdAt: DateTime.Utc;
   }) => Effect.Effect<OrchestrationV2CheckpointScope, CheckpointServiceV2Error>;
@@ -316,7 +316,7 @@ const makeRootRunScope = Effect.fn("CheckpointService.makeRootRunScope")(functio
   readonly threadId: ThreadId;
   readonly runId: RunId;
   readonly rootNodeId: NodeId;
-  readonly providerThreadId: ProviderThreadId;
+  readonly harnessThreadId: HarnessThreadId;
   readonly cwd: string;
   readonly createdAt: DateTime.Utc;
 }) {
@@ -330,7 +330,7 @@ const makeRootRunScope = Effect.fn("CheckpointService.makeRootRunScope")(functio
     runId: input.runId,
     nodeId: input.rootNodeId,
     parentScopeId: null,
-    providerThreadId: input.providerThreadId,
+    harnessThreadId: input.harnessThreadId,
     kind: "root_run",
     ordinalWithinParent: 0,
     advancesAppRunCount: true,
@@ -984,7 +984,7 @@ export const layer: Layer.Layer<
                         runId: input.rootScope.runId,
                         nodeId: input.rootScope.nodeId,
                         parentScopeId: input.rootScope.id,
-                        providerThreadId: input.rootScope.providerThreadId,
+                        harnessThreadId: input.rootScope.harnessThreadId,
                         kind: "manual",
                         ordinalWithinParent: 1,
                         advancesAppRunCount: false,

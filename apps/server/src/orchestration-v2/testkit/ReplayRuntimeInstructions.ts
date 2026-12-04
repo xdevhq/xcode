@@ -1,11 +1,11 @@
-import type { ProviderDriverKind, ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessDriverKind, HarnessReplayTranscript } from "@xcode/contracts";
 
-import { buildRuntimeInstructions } from "@xcode/provider-core/server/runtimeInstructions";
+import { buildRuntimeInstructions } from "@xcode/harness-core/server/runtimeInstructions";
 
 export function materializeReplayTranscriptRuntimeInstructions(
-  transcript: ProviderReplayTranscript,
-  runtime: { readonly driver: ProviderDriverKind; readonly model: string },
-): ProviderReplayTranscript {
+  transcript: HarnessReplayTranscript,
+  runtime: { readonly driver: HarnessDriverKind; readonly model: string },
+): HarnessReplayTranscript {
   const harness =
     runtime.driver === "cursor"
       ? "Cursor"

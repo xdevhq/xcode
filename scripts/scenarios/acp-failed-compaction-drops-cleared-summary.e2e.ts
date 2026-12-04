@@ -51,7 +51,7 @@ test(
     const originalSettings = await NodeFSP.readFile(settingsPath, "utf8");
     const settings = JSON.parse(originalSettings);
     await NodeFSP.writeFile(script, ACP);
-    settings.providerInstances["compaction-agent"] = {
+    settings.harnessInstances["compaction-agent"] = {
       driver: "acpRegistry",
       displayName: "Compaction Agent",
       enabled: true,
@@ -72,7 +72,7 @@ test(
               "Compact the context.",
               "--title",
               "Failed compaction",
-              "--provider",
+              "--harness",
               "compaction-agent",
               "--model",
               "default",

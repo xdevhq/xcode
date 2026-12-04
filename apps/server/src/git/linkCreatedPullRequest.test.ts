@@ -1,7 +1,7 @@
 import {
   CommandId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   type GitRunStackedActionResult,
   type OrchestrationV2ServerCommand as OrchestrationCommand,
@@ -55,7 +55,7 @@ const thread: PullRequestTestThread = {
   id: THREAD_ID,
   projectId: PROJECT_ID,
   title: "Thread",
-  modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
+  modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5" },
   runtimeMode: "full-access",
   interactionMode: "default",
   branch: null,

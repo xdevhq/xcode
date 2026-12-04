@@ -3,7 +3,7 @@ import {
   ComposerContextId,
   EnvironmentId,
   MessageId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   TurnItemId,
 } from "@xcode/contracts";
@@ -29,7 +29,7 @@ const environmentId = EnvironmentId.make("remote-environment");
 const threadTarget = scopeThreadRef(environmentId, ThreadId.make("thread:edit"));
 const editTarget = DraftId.make("queued-edit:test");
 const originalModelSelection = {
-  instanceId: ProviderInstanceId.make("codex"),
+  instanceId: HarnessInstanceId.make("codex"),
   model: "original-model",
 };
 const changedModelSelection = { ...originalModelSelection, model: "changed-model" };
@@ -205,7 +205,7 @@ describe("queued message file edits", () => {
       ).toBe(result);
       if (result === "kept" && modelSelection) {
         expect(
-          store.getComposerDraft(threadTarget)?.modelSelectionByProvider[modelSelection.instanceId],
+          store.getComposerDraft(threadTarget)?.modelSelectionByHarness[modelSelection.instanceId],
         ).toEqual(modelSelection);
       }
       expect(store.getComposerDraft(editTarget)).toBeNull();

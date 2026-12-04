@@ -1,4 +1,4 @@
-import type { EnvironmentId, ProviderThreadId, ThreadId } from "@xcode/contracts";
+import type { EnvironmentId, HarnessThreadId, ThreadId } from "@xcode/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT } from "gt-react";
 import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
@@ -37,13 +37,13 @@ const stopRowToggle = (event: KeyboardEvent<HTMLElement>) => event.stopPropagati
 export function McpSignInAction({
   environmentId,
   threadId,
-  providerThreadId,
+  harnessThreadId,
   server,
   noticeAt,
 }: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
-  readonly providerThreadId: ProviderThreadId;
+  readonly harnessThreadId: HarnessThreadId;
   readonly server: string;
   /** When the environment raised the notice, in epoch milliseconds. */
   readonly noticeAt: number;
@@ -63,7 +63,7 @@ export function McpSignInAction({
   const attempt = useRef(0);
   if (!allowed) return null;
 
-  const input = { threadId, providerThreadId, server };
+  const input = { threadId, harnessThreadId, server };
   const close = () => {
     attempt.current += 1;
     setSignIn(null);

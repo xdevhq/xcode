@@ -7,9 +7,9 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2TurnItem,
   type Project,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
-  type ServerProvider,
+  type ServerHarness,
   ThreadId,
   TurnItemId,
 } from "@xcode/contracts";
@@ -31,7 +31,7 @@ import * as ToolFailures from "../mcp/ToolFailures.ts";
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as Projects from "../project/ProjectService.ts";
-import * as Providers from "../provider/ProviderRegistry.ts";
+import * as Providers from "../harness/HarnessRegistry.ts";
 import * as Settings from "../serverSettings.ts";
 import * as Analytics from "../telemetry/AnalyticsService.ts";
 import {
@@ -45,14 +45,14 @@ import { buildFeedbackTrace } from "./FeedbackTrace.ts";
 import * as Store from "./FeedbackStore.ts";
 
 const threadId = ThreadId.make("thread:feedback");
-const instanceId = ProviderInstanceId.make("work-codex");
+const instanceId = HarnessInstanceId.make("work-codex");
 
 const at = (ms: number) => DateTime.makeUnsafe(ms);
 const run = (ordinal: number, started = true) =>
   ({
     id: RunId.make(`run:${ordinal}`),
     ordinal,
-    providerInstanceId: instanceId,
+    harnessInstanceId: instanceId,
     modelSelection: { instanceId, model: "gpt-5.5" },
     rootNodeId: `node:${ordinal}`,
     startedAt: started ? at(ordinal * 60_000) : null,
@@ -180,7 +180,7 @@ const harness = Effect.gen(function* () {
           run_id: run.id,
           thread_id: threadId,
           ordinal: run.ordinal,
-          provider: "codex",
+          harness: "codex",
           status: "running",
           requested_at: "2026-01-01T00:00:00.000Z",
           payload_json: "{}",
@@ -310,14 +310,14 @@ const harness = Effect.gen(function* () {
               },
             } as unknown as Project),
         }),
-        Layer.mock(Providers.ProviderRegistry)({
-          getProviders: Effect.succeed([
+        Layer.mock(Providers.HarnessRegistry)({
+          getHarnesses: Effect.succeed([
             {
               instanceId,
               driver: "codex",
               auth: { status: "authenticated" },
-              models: [{ slug: "gpt-5.5", isCustom: false }],
-            } as unknown as ServerProvider,
+              models: [{ slug: "gpt-5.5", provider: "test", isCustom: false }],
+            } as unknown as ServerHarness,
           ]),
         }),
         SecureRandom.layerWebCrypto,
@@ -468,7 +468,7 @@ it.effect("scrubs the caller's private values and sends only the event contract"
             userRequested: false,
             trace: null,
             source: "mcp",
-            provider: "codex",
+            harness: "codex",
             model: "gpt-5.5",
           },
         ],
@@ -800,7 +800,7 @@ it.effect("returns as the card is shown, and stores and sends it only on Send, o
           trace: kept?.trace,
         }).toEqual(card.preview);
       }
-      expect(properties).toMatchObject({ userRequested: true, provider: "codex" });
+      expect(properties).toMatchObject({ userRequested: true, harness: "codex" });
 
       // Two answers at once, from two clients or a double tap: exactly one takes effect.
       for (const [turn, replies] of [

@@ -11,7 +11,7 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2ThreadHistoryPage,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   type OrchestrationV2DomainEvent,
 } from "@xcode/contracts";
@@ -45,7 +45,7 @@ const layerTest = Layer.mergeAll(
   ProjectStore.layer,
 ).pipe(Layer.provideMerge(SqlitePersistence.layerMemory));
 
-const providerInstanceId = ProviderInstanceId.make("codex");
+const harnessInstanceId = HarnessInstanceId.make("codex");
 const at = (minute: number) => DateTime.makeUnsafe(Date.UTC(2026, 8, 27, 0, minute));
 
 const createProject = (projectId: ProjectId) =>
@@ -81,7 +81,7 @@ const thread = (
   id: EventId.make(`created:${threadId}`),
   type: "thread.created",
   threadId,
-  providerInstanceId,
+  harnessInstanceId,
   occurredAt: at(0),
   payload: {
     createdBy: "user",
@@ -89,13 +89,13 @@ const thread = (
     id: threadId,
     projectId,
     title: threadId,
-    providerInstanceId,
-    modelSelection: { instanceId: providerInstanceId, model: "gpt-5" },
+    harnessInstanceId,
+    modelSelection: { instanceId: harnessInstanceId, model: "gpt-5" },
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: null,
     worktreePath: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
     forkedFrom: null,
     createdAt: at(0),
@@ -127,8 +127,8 @@ function item(
     threadId: owner,
     runId,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal,
@@ -169,9 +169,9 @@ function run(
       id,
       threadId: owner,
       ordinal,
-      providerInstanceId,
-      modelSelection: { instanceId: providerInstanceId, model: "gpt-6" },
-      providerThreadId: null,
+      harnessInstanceId,
+      modelSelection: { instanceId: harnessInstanceId, model: "gpt-6" },
+      harnessThreadId: null,
       userMessageId: MessageId.make("prompt"),
       rootNodeId: null,
       activeAttemptId: null,

@@ -2,9 +2,9 @@ import { ThreadId, type WorktreeSetupSnapshot } from "@xcode/contracts";
 import {
   CheckpointRef,
   NodeId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessTurnId,
   RunAttemptId,
   TurnItemId,
   RuntimeRequestId,
@@ -434,8 +434,8 @@ describe("deriveMessagesTimelineRows", () => {
         threadId: fixture.threadId,
         runId: fixture.runId,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         status,
@@ -549,8 +549,8 @@ describe("deriveMessagesTimelineRows", () => {
           threadId: fixture.threadId,
           runId: fixture.runId,
           nodeId: null,
-          providerThreadId: null,
-          providerTurnId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: 1,
@@ -651,8 +651,8 @@ describe("deriveMessagesTimelineRows", () => {
               threadId: fixture.threadId,
               runId: fixture.runId,
               nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: 1,
@@ -2347,7 +2347,7 @@ describe("deriveMessagesTimelineRows", () => {
     });
   });
 
-  it("folds each run of a provider-native subagent thread like a normal turn", () => {
+  it("folds each run of a harness-native subagent thread like a normal turn", () => {
     const threadId = ThreadId.make("subagent-child");
     const rootNodeId = NodeId.make("task-root");
     const at = (second: number) =>
@@ -2357,8 +2357,8 @@ describe("deriveMessagesTimelineRows", () => {
       threadId,
       runId: null,
       nodeId: rootNodeId,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal,
@@ -2376,7 +2376,7 @@ describe("deriveMessagesTimelineRows", () => {
       attachments: [],
       inputIntent: "turn_start" as const,
       createdBy: "agent" as const,
-      creationSource: "provider" as const,
+      creationSource: "harness" as const,
     });
     const answer = (id: string, ordinal: number, second: number) => ({
       ...base(id, ordinal, second),
@@ -2413,7 +2413,7 @@ describe("deriveMessagesTimelineRows", () => {
                 type: "error" as const,
                 status: "failed" as const,
                 failure: {
-                  class: "provider_error" as const,
+                  class: "harness_error" as const,
                   message: "Subagent failed",
                   code: null,
                   retryable: null,
@@ -2514,8 +2514,8 @@ describe("deriveMessagesTimelineRows", () => {
       threadId,
       runId,
       nodeId: null,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal,
@@ -2630,8 +2630,8 @@ describe("deriveMessagesTimelineRows", () => {
       threadId,
       runId,
       nodeId: null,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal,
@@ -3255,11 +3255,11 @@ describe("v2 run and attempt history", () => {
         },
       },
       {
-        id: "provider-recovered-entry",
+        id: "harness-recovered-entry",
         kind: "work" as const,
         createdAt: "2026-01-01T00:00:09Z",
         entry: {
-          id: "provider-recovered",
+          id: "harness-recovered",
           createdAt: "2026-01-01T00:00:09Z",
           runId: "turn-1" as never,
           label: "Provider recovered (2/5 retries)",
@@ -3345,7 +3345,7 @@ describe("v2 run and attempt history", () => {
     const expandedWork = openedActivity.find((row) => row.kind === "work");
     expect(expandedWork?.kind === "work" ? expandedWork.groupedEntries : []).toEqual([
       expect.objectContaining({ id: "work-1" }),
-      expect.objectContaining({ id: "provider-recovered" }),
+      expect.objectContaining({ id: "harness-recovered" }),
     ]);
   });
   it("hides tool calls or everything but the final answer", () => {
@@ -3841,8 +3841,8 @@ describe("v2 run and attempt history", () => {
         threadId: "thread-1",
         runId,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: type === "run_interrupt_request" ? 0 : 2,
@@ -3991,8 +3991,8 @@ describe("v2 run and attempt history", () => {
             threadId: "thread-1",
             runId: "turn-1",
             nodeId: null,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: 0,
@@ -5055,7 +5055,7 @@ it("keeps the working header in place across worktree setup handoff", () => {
 
 describe("failed turn transcript", () => {
   it.each([
-    { position: "historical", failureClass: "provider_error" },
+    { position: "historical", failureClass: "harness_error" },
     { position: "historical", failureClass: "usage_limit" },
     { position: "latest", failureClass: "usage_limit" },
   ] as const)(
@@ -5070,8 +5070,8 @@ describe("failed turn transcript", () => {
         threadId,
         runId,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 0,
@@ -5241,7 +5241,7 @@ describe("failed turn transcript", () => {
 describe("live subagents after their parent turn settles", () => {
   const runId = RunId.make("parent-run");
   const threadId = ThreadId.make("parent-thread");
-  const providerTurnId = ProviderTurnId.make("parent-provider-turn");
+  const harnessTurnId = HarnessTurnId.make("parent-harness-turn");
   const at = (second: number) =>
     DateTime.makeUnsafe(`2026-10-06T10:00:${String(second).padStart(2, "0")}Z`);
   const base = (id: string, second: number) => ({
@@ -5249,8 +5249,8 @@ describe("live subagents after their parent turn settles", () => {
     threadId,
     runId,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId,
+    harnessThreadId: null,
+    harnessTurnId,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: second,
@@ -5270,7 +5270,7 @@ describe("live subagents after their parent turn settles", () => {
     id: string,
     second: number,
     status: OrchestrationV2TurnItem["status"],
-    origin: "app_owned" | "provider_native" = "app_owned",
+    origin: "app_owned" | "harness_native" = "app_owned",
   ): OrchestrationV2TurnItem => ({
     ...base(id, second),
     status,
@@ -5278,8 +5278,8 @@ describe("live subagents after their parent turn settles", () => {
     type: "subagent",
     subagentId: NodeId.make(id),
     origin,
-    driver: ProviderDriverKind.make("codex"),
-    providerInstanceId: ProviderInstanceId.make("codex"),
+    driver: HarnessDriverKind.make("codex"),
+    harnessInstanceId: HarnessInstanceId.make("codex"),
     childThreadId: origin === "app_owned" ? ThreadId.make(`${id}-thread`) : null,
     prompt: `Inspect ${id}`,
     result: null,
@@ -5339,7 +5339,7 @@ describe("live subagents after their parent turn settles", () => {
       supportsConversationRollback: false,
     });
 
-  it.each(["app_owned", "provider_native"] as const)(
+  it.each(["app_owned", "harness_native"] as const)(
     "keeps a running %s child visible while the rest of the settled turn folds",
     (origin) => {
       const rows = rowsFor([child("child", 3, "running", origin)]);
@@ -5411,8 +5411,8 @@ describe("parent run waiting on foreground subagents", () => {
     threadId,
     runId,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: ProviderTurnId.make("parent-provider-turn"),
+    harnessThreadId: null,
+    harnessTurnId: HarnessTurnId.make("parent-harness-turn"),
     nativeItemRef: null,
     parentItemId: null,
     ordinal: second,
@@ -5427,9 +5427,9 @@ describe("parent run waiting on foreground subagents", () => {
     completedAt: null,
     type: "subagent",
     subagentId: NodeId.make(id),
-    origin: "provider_native",
-    driver: ProviderDriverKind.make("opencode"),
-    providerInstanceId: ProviderInstanceId.make("opencode"),
+    origin: "harness_native",
+    driver: HarnessDriverKind.make("opencode"),
+    harnessInstanceId: HarnessInstanceId.make("opencode"),
     childThreadId: null,
     prompt: `Read ${id}`,
     result: null,
@@ -5533,8 +5533,8 @@ describe("subagent continued by a later turn", () => {
     threadId,
     runId,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal,
@@ -5576,9 +5576,9 @@ describe("subagent continued by a later turn", () => {
       updatedAt: at(40),
       type: "subagent",
       subagentId: NodeId.make("subagent"),
-      origin: "provider_native",
-      driver: ProviderDriverKind.make("claudeAgent"),
-      providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+      origin: "harness_native",
+      driver: HarnessDriverKind.make("claudeAgent"),
+      harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
       childThreadId: null,
       prompt: "Research the bug",
       result: "Found it",

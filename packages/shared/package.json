@@ -519,9 +519,9 @@
       "types": "./src/gitPatchPath.ts",
       "import": "./src/gitPatchPath.ts"
     },
-    "./providerAuthReturnUrl": {
-      "types": "./src/providerAuthReturnUrl.ts",
-      "import": "./src/providerAuthReturnUrl.ts"
+    "./harnessAuthReturnUrl": {
+      "types": "./src/harnessAuthReturnUrl.ts",
+      "import": "./src/harnessAuthReturnUrl.ts"
     },
     "./codexAuthCallback": {
       "types": "./src/codexAuthCallback.ts",

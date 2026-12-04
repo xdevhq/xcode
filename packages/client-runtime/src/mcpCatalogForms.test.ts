@@ -6,7 +6,7 @@ import {
   McpServerId,
   ProjectId,
   ProjectMcpCredentialId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   type McpCatalogDefinition,
   type McpCatalogSnapshot,
@@ -30,7 +30,7 @@ import {
   type McpOverrideFields,
 } from "./mcpCatalogForms.ts";
 
-const codex = ProviderInstanceId.make("codex");
+const codex = HarnessInstanceId.make("codex");
 const credentialId = ProjectMcpCredentialId.make("4f7d3c4e-3c2b-4a1d-9f4e-0d6c5b2a1e9f");
 
 function definition(overrides: Partial<McpCatalogDefinition> = {}): McpCatalogDefinition {
@@ -49,7 +49,7 @@ function definition(overrides: Partial<McpCatalogDefinition> = {}): McpCatalogDe
       authorization: { type: "none" },
     },
     enabled: true,
-    providerInstanceIds: [codex],
+    harnessInstanceIds: [codex],
     revision: 1,
     ...overrides,
   };
@@ -66,8 +66,8 @@ describe("MCP editor form", () => {
       value: {
         name: "Docs v2",
         enabled: true,
-        providerInstanceIds: [codex],
-        allProviders: false,
+        harnessInstanceIds: [codex],
+        allHarnesses: false,
         transport: {
           type: "streamable-http",
           url: "https://mcp.example.com/mcp",
@@ -164,12 +164,12 @@ describe("mcpCatalogRows", () => {
           scopeId: "project-1",
           targetId: McpServerId.make("server-1"),
           enabled: false,
-          providerInstanceIds: [],
+          harnessInstanceIds: [],
         },
       ],
     });
     expect(
-      rows.map((row) => [row.name, row.inherited, row.enabled, row.providerInstanceIds]),
+      rows.map((row) => [row.name, row.inherited, row.enabled, row.harnessInstanceIds]),
     ).toEqual([
       ["Docs", true, false, []],
       ["Local", false, true, [codex]],
@@ -200,19 +200,19 @@ describe("mcpCatalogRows", () => {
     ]);
   });
 
-  it("keeps an inherited all-providers selection until an override names providers", () => {
-    const everywhere = definition({ allProviders: true, providerInstanceIds: [] });
+  it("keeps an inherited all-harnesses selection until an override names providers", () => {
+    const everywhere = definition({ allHarnesses: true, harnessInstanceIds: [] });
     const narrowed = {
       id: McpCatalogOverrideId.make("override-1"),
       scope: "project" as const,
       scopeId: "project-1",
       targetId: McpServerId.make("server-1"),
-      providerInstanceIds: [codex],
+      harnessInstanceIds: [codex],
     };
     expect(
       [[], [narrowed]].map(
         (overrides) =>
-          mcpCatalogRows({ inherited: [everywhere], own: [], overrides })[0]!.allProviders,
+          mcpCatalogRows({ inherited: [everywhere], own: [], overrides })[0]!.allHarnesses,
       ),
     ).toEqual([true, false]);
   });
@@ -225,7 +225,7 @@ describe("MCP overrides", () => {
     scopeId: "project-1",
     targetId: McpServerId.make("server-1"),
     name: "Docs (project)",
-    providerInstanceIds: [codex],
+    harnessInstanceIds: [codex],
     transport: {
       type: "streamable-http" as const,
       url: "https://project.example.com/mcp",
@@ -255,7 +255,7 @@ describe("MCP overrides", () => {
         targetId: "server-1",
         enabled: false,
         name: "Docs (project)",
-        providerInstanceIds: [codex],
+        harnessInstanceIds: [codex],
         transport: {
           type: "streamable-http",
           url: "https://project.example.com/mcp",
@@ -280,7 +280,7 @@ describe("MCP overrides", () => {
       scope: "session",
       scopeId: "session-1",
       targetId: "server-1",
-      providerInstanceIds: [codex],
+      harnessInstanceIds: [codex],
     });
   });
 
@@ -316,8 +316,8 @@ describe("MCP override editor fields", () => {
     expect(fields).toEqual({
       name: "",
       enabled: null,
-      providerInstanceIds: null,
-      allProviders: null,
+      harnessInstanceIds: null,
+      allHarnesses: null,
     });
     expect(build(row, { ...fields, name: "Docs (project)" })).toEqual({
       ok: true,
@@ -347,7 +347,7 @@ describe("MCP override editor fields", () => {
     });
     const followed = build(row, { ...fields, enabled: null, name: "Docs (project)" });
     expect(followed.ok && "enabled" in followed.value).toBe(false);
-    expect(followed.ok && "providerInstanceIds" in followed.value).toBe(false);
+    expect(followed.ok && "harnessInstanceIds" in followed.value).toBe(false);
   });
 
   it("keeps a name pin that equals the inherited name when another field changes", () => {
@@ -377,9 +377,9 @@ describe("MCP override editor fields", () => {
         enabled: false,
       },
     });
-    expect(build(row, { ...fields, providerInstanceIds: [] })).toMatchObject({
+    expect(build(row, { ...fields, harnessInstanceIds: [] })).toMatchObject({
       ok: true,
-      value: { name: "Docs", providerInstanceIds: [] },
+      value: { name: "Docs", harnessInstanceIds: [] },
     });
     // Clearing the name is the deliberate way back to following the definition.
     const followed = build(row, { ...fields, name: "  ", enabled: false });
@@ -452,7 +452,7 @@ describe("mcpApplicationSummary", () => {
   const snapshot = (overrides: Partial<McpCatalogSnapshot>): McpCatalogSnapshot => ({
     catalogSessionId: McpCatalogSessionId.make("session-1"),
     threadId: ThreadId.make("thread-1"),
-    providerInstanceId: codex,
+    harnessInstanceId: codex,
     baseline: [],
     desired: [],
     applied: [],
@@ -501,7 +501,7 @@ describe("mcpCatalogDestinationView", () => {
   const snapshot: McpCatalogSnapshot = {
     catalogSessionId: sessionId,
     threadId,
-    providerInstanceId: codex,
+    harnessInstanceId: codex,
     baseline: [definition()],
     desired: [],
     applied: [],
@@ -598,7 +598,7 @@ describe("mcpSessionToggleOperation", () => {
     });
     expect(operation.ok && operation.value.type).toBe("update");
     expect(operation.ok && operation.value.type === "update" && operation.value.definition).toEqual(
-      expect.objectContaining({ name: "Docs", enabled: true, providerInstanceIds: [codex] }),
+      expect.objectContaining({ name: "Docs", enabled: true, harnessInstanceIds: [codex] }),
     );
   });
 });

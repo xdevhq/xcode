@@ -1,13 +1,13 @@
 import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/models";
-import { resolveProviderInstanceDisplayName } from "@xcode/client-runtime/state/provider-instance-display";
+import { resolveHarnessInstanceDisplayName } from "@xcode/client-runtime/state/harness-instance-display";
 import { CircleAlertIcon, GitBranchIcon } from "lucide-react";
 import { useGT } from "gt-react";
 
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
 import type { useProject } from "~/state/entities";
-import { useEnvironmentProviders } from "~/state/environments";
-import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
-import { ProviderInstanceIcon } from "./chat/ProviderInstanceIcon";
+import { useEnvironmentHarnesses } from "~/state/environments";
+import { getTriggerDisplayModelName } from "./chat/harnessIconUtils";
+import { HarnessInstanceIcon } from "./chat/HarnessInstanceIcon";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { ThreadHoverCard } from "./ThreadHoverCard";
 import { ThreadPullRequestsMiniList } from "./ThreadStatusIndicators";
@@ -23,23 +23,23 @@ export function ThreadChipHoverCard(props: {
 }) {
   const gt = useGT();
   const { shell } = props;
-  const providers = useEnvironmentProviders();
+  const harnesses = useEnvironmentHarnesses();
   const supportsMultiplePullRequests = useSupportsMultiplePullRequests(
     shell?.environmentId ?? null,
   );
   const instanceId = shell
-    ? (shell.runtime?.providerInstanceId ?? shell.modelSelection.instanceId)
+    ? (shell.runtime?.harnessInstanceId ?? shell.modelSelection.instanceId)
     : null;
-  const provider =
+  const harness =
     shell && instanceId
-      ? (providers.get(shell.environmentId)?.find((entry) => entry.instanceId === instanceId) ??
+      ? (harnesses.get(shell.environmentId)?.find((entry) => entry.instanceId === instanceId) ??
         null)
       : null;
   const model = shell
-    ? provider?.models.find((entry) => entry.slug === shell.modelSelection.model)
+    ? harness?.models.find((entry) => entry.slug === shell.modelSelection.model)
     : undefined;
   const modelLabel = model
-    ? getTriggerDisplayModelName(model, provider?.driver)
+    ? getTriggerDisplayModelName(model, harness?.driver)
     : shell?.modelSelection.model.trim();
   return (
     <ThreadHoverCard
@@ -64,12 +64,12 @@ export function ThreadChipHoverCard(props: {
           <MiddleTruncate value={shell.branch} className="flex" />
         </div>
       ) : null}
-      {provider && modelLabel ? (
+      {harness && modelLabel ? (
         <div className="flex min-w-0 items-center gap-2">
-          <ProviderInstanceIcon
-            driverKind={provider.driver}
-            displayName={resolveProviderInstanceDisplayName(provider)}
-            acpRegistryIconUrl={provider.iconUrl}
+          <HarnessInstanceIcon
+            driverKind={harness.driver}
+            displayName={resolveHarnessInstanceDisplayName(harness)}
+            acpRegistryIconUrl={harness.iconUrl}
             iconClassName="size-3 shrink-0 opacity-60"
           />
           <div className="min-w-0 truncate text-foreground/75">{modelLabel}</div>

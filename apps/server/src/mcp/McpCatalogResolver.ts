@@ -1,21 +1,21 @@
 import {
   McpCatalogNameConflictError,
-  McpCatalogProviderLimitExceededError,
+  McpCatalogHarnessLimitExceededError,
   type McpCatalogDefinition,
   type McpCatalogOverride,
   type McpCatalogScope,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type ResolvedMcpCatalogEntry,
 } from "@xcode/contracts";
 
-export type ProviderSessionMcpCatalogMode = "live" | "restart-required" | "unsupported";
+export type HarnessSessionMcpCatalogMode = "live" | "restart-required" | "unsupported";
 
 export interface ResolveProjectCatalogInput {
   readonly globalDefinitions: ReadonlyArray<McpCatalogDefinition>;
   readonly projectDefinitions: ReadonlyArray<McpCatalogDefinition>;
   readonly projectOverrides: ReadonlyArray<McpCatalogOverride>;
-  readonly providerInstanceId: ProviderInstanceId;
-  readonly providerCapability: ProviderSessionMcpCatalogMode;
+  readonly harnessInstanceId: HarnessInstanceId;
+  readonly harnessCapability: HarnessSessionMcpCatalogMode;
 }
 
 export interface CatalogBaselineInput {
@@ -32,8 +32,8 @@ export interface ResolveSessionCatalogInput {
   readonly baseline?: ReadonlyArray<McpCatalogDefinition>;
   readonly sessionDefinitions?: ReadonlyArray<McpCatalogDefinition>;
   readonly sessionOverrides?: ReadonlyArray<McpCatalogOverride>;
-  readonly providerInstanceId: ProviderInstanceId;
-  readonly providerCapability: ProviderSessionMcpCatalogMode;
+  readonly harnessInstanceId: HarnessInstanceId;
+  readonly harnessCapability: HarnessSessionMcpCatalogMode;
 }
 
 export type CatalogValidationDefinition = Pick<
@@ -43,38 +43,38 @@ export type CatalogValidationDefinition = Pick<
   | "scopeId"
   | "name"
   | "enabled"
-  | "providerInstanceIds"
-  | "allProviders"
+  | "harnessInstanceIds"
+  | "allHarnesses"
 >;
 
 export type CatalogValidationOverride = Pick<
   McpCatalogOverride,
-  "targetId" | "enabled" | "name" | "providerInstanceIds" | "allProviders"
+  "targetId" | "enabled" | "name" | "harnessInstanceIds" | "allHarnesses"
 >;
 
 export interface ValidateEffectiveCatalogInput {
   readonly definitions: ReadonlyArray<CatalogValidationDefinition>;
   /** Omit to validate every provider assigned to an enabled definition. */
-  readonly providerInstanceIds?: ReadonlyArray<ProviderInstanceId>;
+  readonly harnessInstanceIds?: ReadonlyArray<HarnessInstanceId>;
 }
 
 const foldName = (name: string): string => name.toLocaleLowerCase();
 
-/** An override that names providers replaces the whole selection, the all-providers flag included. */
-const providerSelection = (
-  override: Pick<McpCatalogOverride, "providerInstanceIds" | "allProviders">,
+/** An override that names providers replaces the whole selection, the all-harnesses flag included. */
+const harnessSelection = (
+  override: Pick<McpCatalogOverride, "harnessInstanceIds" | "allHarnesses">,
 ) =>
-  override.providerInstanceIds === undefined && override.allProviders === undefined
+  override.harnessInstanceIds === undefined && override.allHarnesses === undefined
     ? {}
     : {
-        ...(override.providerInstanceIds === undefined
+        ...(override.harnessInstanceIds === undefined
           ? {}
-          : { providerInstanceIds: override.providerInstanceIds }),
-        allProviders: override.allProviders === true,
+          : { harnessInstanceIds: override.harnessInstanceIds }),
+        allHarnesses: override.allHarnesses === true,
       };
 
-/** Stands in for providers no definition names, so all-provider definitions are still validated. */
-const ANY_PROVIDER = "*" as ProviderInstanceId;
+/** Stands in for providers no definition names, so all-harness definitions are still validated. */
+const ANY_HARNESS = "*" as HarnessInstanceId;
 
 const applyOverride = (
   definition: McpCatalogDefinition,
@@ -83,7 +83,7 @@ const applyOverride = (
   ...definition,
   ...(override.enabled === undefined ? {} : { enabled: override.enabled }),
   ...(override.name === undefined ? {} : { name: override.name }),
-  ...providerSelection(override),
+  ...harnessSelection(override),
   ...(override.transport === undefined
     ? {}
     : {
@@ -104,23 +104,23 @@ const applyOverrides = (
   });
 };
 
-const selectForProvider = <A extends CatalogValidationDefinition>(
+const selectForHarness = <A extends CatalogValidationDefinition>(
   definitions: ReadonlyArray<A>,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
 ): ReadonlyArray<A> =>
   definitions.filter(
     (definition) =>
       definition.enabled &&
-      (definition.allProviders === true ||
-        definition.providerInstanceIds.includes(providerInstanceId)),
+      (definition.allHarnesses === true ||
+        definition.harnessInstanceIds.includes(harnessInstanceId)),
   );
 
 const conflictsFor = (
   definitions: ReadonlyArray<CatalogValidationDefinition>,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
 ): ReadonlyArray<CatalogValidationDefinition> => {
   const byName = new Map<string, CatalogValidationDefinition[]>();
-  for (const definition of selectForProvider(definitions, providerInstanceId)) {
+  for (const definition of selectForHarness(definitions, harnessInstanceId)) {
     const key = foldName(definition.name);
     const values = byName.get(key) ?? [];
     values.push(definition);
@@ -129,16 +129,16 @@ const conflictsFor = (
   return [...byName.values()].filter((values) => values.length > 1).flat();
 };
 
-/** Validate the provider-facing topology without reading credentials or runtime state. */
+/** Validate the harness-facing topology without reading credentials or runtime state. */
 export const validateEffectiveCatalog = (input: ValidateEffectiveCatalogInput): void => {
-  const providerInstanceIds = input.providerInstanceIds ?? [
-    ...new Set(input.definitions.flatMap((definition) => definition.providerInstanceIds)),
-    ...(input.definitions.some((definition) => definition.allProviders === true)
-      ? [ANY_PROVIDER]
+  const harnessInstanceIds = input.harnessInstanceIds ?? [
+    ...new Set(input.definitions.flatMap((definition) => definition.harnessInstanceIds)),
+    ...(input.definitions.some((definition) => definition.allHarnesses === true)
+      ? [ANY_HARNESS]
       : []),
   ];
-  for (const providerInstanceId of providerInstanceIds) {
-    const conflicts = conflictsFor(input.definitions, providerInstanceId);
+  for (const harnessInstanceId of harnessInstanceIds) {
+    const conflicts = conflictsFor(input.definitions, harnessInstanceId);
     if (conflicts.length > 0) {
       throw new McpCatalogNameConflictError({
         conflicts: conflicts.map((definition) => ({
@@ -146,14 +146,14 @@ export const validateEffectiveCatalog = (input: ValidateEffectiveCatalogInput): 
           name: definition.name,
           scope: definition.scope,
           scopeId: definition.scopeId,
-          providerInstanceIds: definition.providerInstanceIds,
+          harnessInstanceIds: definition.harnessInstanceIds,
         })),
       });
     }
-    const enabledCount = selectForProvider(input.definitions, providerInstanceId).length;
+    const enabledCount = selectForHarness(input.definitions, harnessInstanceId).length;
     if (enabledCount > 50) {
-      throw new McpCatalogProviderLimitExceededError({
-        providerInstanceId,
+      throw new McpCatalogHarnessLimitExceededError({
+        harnessInstanceId,
         limit: 50,
       });
     }
@@ -162,28 +162,28 @@ export const validateEffectiveCatalog = (input: ValidateEffectiveCatalogInput): 
 
 const toEntries = (
   definitions: ReadonlyArray<McpCatalogDefinition>,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
 ): ReadonlyArray<ResolvedMcpCatalogEntry> =>
-  selectForProvider(definitions, providerInstanceId).map((definition) => ({
+  selectForHarness(definitions, harnessInstanceId).map((definition) => ({
     logicalServerId: definition.logicalServerId,
     transportDefinitionId: definition.definitionId,
     name: definition.name,
     transport: definition.transport,
-    providerInstanceId,
+    harnessInstanceId,
     scope: definition.scope,
     scopeId: definition.scopeId,
   }));
 
 const resolve = (
   definitions: ReadonlyArray<McpCatalogDefinition>,
-  providerInstanceId: ProviderInstanceId,
-  providerCapability: ProviderSessionMcpCatalogMode,
+  harnessInstanceId: HarnessInstanceId,
+  harnessCapability: HarnessSessionMcpCatalogMode,
 ): ReadonlyArray<ResolvedMcpCatalogEntry> => {
-  if (providerCapability === "unsupported") return [];
+  if (harnessCapability === "unsupported") return [];
 
-  validateEffectiveCatalog({ definitions, providerInstanceIds: [providerInstanceId] });
+  validateEffectiveCatalog({ definitions, harnessInstanceIds: [harnessInstanceId] });
 
-  const entries = toEntries(definitions, providerInstanceId);
+  const entries = toEntries(definitions, harnessInstanceId);
   return entries;
 };
 
@@ -215,7 +215,7 @@ export const resolveProjectCatalog = (
     input.projectOverrides,
   );
   const projectLocal = scopeDefinitions(input.projectDefinitions, "project");
-  return resolve([...global, ...projectLocal], input.providerInstanceId, input.providerCapability);
+  return resolve([...global, ...projectLocal], input.harnessInstanceId, input.harnessCapability);
 };
 
 /** Resolve a logical session against its current desired snapshot. */
@@ -227,7 +227,7 @@ export const resolveSessionCatalog = (
     applyOverrides(input.baseline ?? [], input.sessionOverrides ?? []).concat(
       scopeDefinitions(input.sessionDefinitions ?? [], "session"),
     );
-  return resolve(desired, input.providerInstanceId, input.providerCapability);
+  return resolve(desired, input.harnessInstanceId, input.harnessCapability);
 };
 
 export const applyMcpCatalogOverrides = applyOverrides;

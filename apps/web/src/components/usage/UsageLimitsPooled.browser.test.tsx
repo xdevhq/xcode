@@ -1,8 +1,8 @@
 import {
   EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  type ServerHarness,
 } from "@xcode/contracts";
 import { CHATGPT_USAGE_URL } from "@xcode/shared/usageLimits";
 import { describe, expect, it } from "vite-plus/test";
@@ -14,10 +14,10 @@ import { UsageLimitsPooled } from "./UsageLimitsPooled";
 
 const checkedAt = "2026-10-25T16:00:00.000Z";
 
-function managedChatGpt(instanceId: string, displayName: string): ServerProvider {
+function managedChatGpt(instanceId: string, displayName: string): ServerHarness {
   return {
-    instanceId: ProviderInstanceId.make(instanceId),
-    driver: ProviderDriverKind.make("codex"),
+    instanceId: HarnessInstanceId.make(instanceId),
+    driver: HarnessDriverKind.make("codex"),
     displayName,
     enabled: true,
     installed: true,
@@ -45,7 +45,7 @@ describe("UsageLimitsPooled ChatGPT usage card", () => {
         {
           entry: { target: { label: "Desk" } },
           serverConfig: {
-            providers: [
+            harnesses: [
               managedChatGpt("chatgpt_work", "ChatGPT Work"),
               managedChatGpt("chatgpt_personal", "ChatGPT Personal"),
             ],
@@ -68,7 +68,7 @@ describe("UsageLimitsPooled ChatGPT usage card", () => {
 
 describe("UsageLimitsPooled next refill", () => {
   it("skips elapsed resets while waiting for refreshed account data", async () => {
-    function account(instanceId: string, usedPercent: number, resetsAt: string): ServerProvider {
+    function account(instanceId: string, usedPercent: number, resetsAt: string): ServerHarness {
       return {
         ...managedChatGpt(instanceId, instanceId),
         usageLimits: {
@@ -83,7 +83,7 @@ describe("UsageLimitsPooled next refill", () => {
         {
           entry: { target: { label: "Desk" } },
           serverConfig: {
-            providers: [
+            harnesses: [
               account("Work", 20, "2026-10-25T17:00:00.000Z"),
               account("Personal", 60, "2026-10-25T18:00:00.000Z"),
             ],

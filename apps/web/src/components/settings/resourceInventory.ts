@@ -1,4 +1,4 @@
-import type { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@xcode/contracts";
+import type { EnvironmentId, ProjectId, HarnessInstanceId, ThreadId } from "@xcode/contracts";
 
 export {
   skillActions,
@@ -14,7 +14,7 @@ export interface ResourceSettingsTarget {
   readonly projectId: ProjectId | null;
   readonly threadId: ThreadId | null;
   /** The thread's provider, which owns its skill session overlay. */
-  readonly providerInstanceId: ProviderInstanceId | null;
+  readonly harnessInstanceId: HarnessInstanceId | null;
 }
 
 export function resourceCatalogInput(target: ResourceSettingsTarget) {

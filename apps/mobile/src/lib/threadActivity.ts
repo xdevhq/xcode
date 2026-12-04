@@ -282,9 +282,9 @@ type ThreadFeedEntryContent =
       readonly runId: RunId | null;
       readonly label?: string;
       /** Shown instead of "Thinking" while the provider has not started a turn. */
-      readonly providerStartingLabel?: string;
+      readonly harnessStartingLabel?: string;
       /** The starting provider's driver, whose logo replaces the thinking icon. */
-      readonly providerStartingDriver?: string;
+      readonly harnessStartingDriver?: string;
     };
 
 export interface ThreadFeedLatestRun {
@@ -293,9 +293,9 @@ export interface ThreadFeedLatestRun {
   readonly startedAt: string | null;
   readonly completedAt: string | null;
   readonly turnEnded?: boolean;
-  readonly providerStartingLabel?: string;
-  readonly providerStartingLabelMsg?: string;
-  readonly providerStarting?: { readonly driver: string };
+  readonly harnessStartingLabel?: string;
+  readonly harnessStartingLabelMsg?: string;
+  readonly harnessStarting?: { readonly driver: string };
 }
 
 /** Long Android headers can ANR despite one-line display; cap labels only, preserving expanded and copied text. */
@@ -1096,8 +1096,8 @@ function groupAdjacentActivities(
         (firstActivityEntry?.activity.projectedItem.item.type === "subagent") ||
       firstActivityEntry?.runId !== entry.runId ||
       (entry.activity.projectedItem.item.type === "subagent" &&
-        firstActivityEntry?.activity.projectedItem.item.providerTurnId !==
-          entry.activity.projectedItem.item.providerTurnId) ||
+        firstActivityEntry?.activity.projectedItem.item.harnessTurnId !==
+          entry.activity.projectedItem.item.harnessTurnId) ||
       (entry.activity.projectedItem.item.type !== "subagent" &&
         firstActivityEntry?.activity.attemptId !== entry.activity.attemptId)
     ) {
@@ -1544,9 +1544,9 @@ function latestRunsEqual(left: ThreadFeedLatestRun | null, right: ThreadFeedLate
       left.startedAt === right.startedAt &&
       left.completedAt === right.completedAt &&
       left.turnEnded === right.turnEnded &&
-      left.providerStartingLabel === right.providerStartingLabel &&
-      left.providerStartingLabelMsg === right.providerStartingLabelMsg &&
-      left.providerStarting?.driver === right.providerStarting?.driver)
+      left.harnessStartingLabel === right.harnessStartingLabel &&
+      left.harnessStartingLabelMsg === right.harnessStartingLabelMsg &&
+      left.harnessStarting?.driver === right.harnessStarting?.driver)
   );
 }
 
@@ -2040,10 +2040,10 @@ export function deriveThreadFeedPresentation(
           : zen
             ? liveAnswerPreview(feed)
             : null,
-        latestRun?.providerStartingLabelMsg === undefined
-          ? latestRun?.providerStartingLabel
-          : resolve(latestRun.providerStartingLabelMsg),
-        latestRun?.providerStarting?.driver,
+        latestRun?.harnessStartingLabelMsg === undefined
+          ? latestRun?.harnessStartingLabel
+          : resolve(latestRun.harnessStartingLabelMsg),
+        latestRun?.harnessStarting?.driver,
       ),
     );
   }
@@ -2165,15 +2165,15 @@ function thinkingRow(
   createdAt: string,
   runId: RunId | null,
   label: string | null,
-  providerStartingLabel: string | undefined,
-  providerStartingDriver: string | undefined,
+  harnessStartingLabel: string | undefined,
+  harnessStartingDriver: string | undefined,
 ) {
   if (
     cachedThinkingRow?.createdAt !== createdAt ||
     cachedThinkingRow.runId !== runId ||
     (cachedThinkingRow.label ?? null) !== label ||
-    cachedThinkingRow.providerStartingLabel !== providerStartingLabel ||
-    cachedThinkingRow.providerStartingDriver !== providerStartingDriver
+    cachedThinkingRow.harnessStartingLabel !== harnessStartingLabel ||
+    cachedThinkingRow.harnessStartingDriver !== harnessStartingDriver
   ) {
     cachedThinkingRow = {
       type: "thinking",
@@ -2181,10 +2181,10 @@ function thinkingRow(
       createdAt,
       runId,
       ...(label === null ? {} : { label }),
-      ...(providerStartingLabel === undefined ? {} : { providerStartingLabel }),
-      ...(providerStartingLabel === undefined || providerStartingDriver === undefined
+      ...(harnessStartingLabel === undefined ? {} : { harnessStartingLabel }),
+      ...(harnessStartingLabel === undefined || harnessStartingDriver === undefined
         ? {}
-        : { providerStartingDriver }),
+        : { harnessStartingDriver }),
     };
   }
   return cachedThinkingRow;
@@ -2304,8 +2304,8 @@ function appendActivityGroupRows(
   };
   for (const activity of activities) {
     const item = activity.projectedItem.item;
-    const severeProviderError = item.type === "error" && item.status === "failed";
-    if (!activity.prominent && !severeProviderError && item.type !== "notification") {
+    const severeHarnessError = item.type === "error" && item.status === "failed";
+    if (!activity.prominent && !severeHarnessError && item.type !== "notification") {
       groupableRun.push(activity);
       continue;
     }

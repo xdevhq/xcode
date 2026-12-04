@@ -78,7 +78,7 @@ it.effect("list includes delegated threads across pages and still leaves out sub
       creationSource: "web",
       status: "idle",
       latestRunId: null,
-      providerInstanceId: "codex",
+      harnessInstanceId: "codex",
       model: "test",
       runtimeMode: "full-access",
       interactionMode: "default",
@@ -538,7 +538,7 @@ it.effect("--wait reports its run's result when a later run is the one waiting",
 it.effect("start sends each --option as a typed model option", () =>
   Effect.gen(function* () {
     const selection = yield* launchModelSelection({
-      provider: Option.some("codex"),
+      harness: Option.some("codex"),
       model: Option.some("gpt-6.1-sol"),
       option: ["reasoningEffort=high", " fastMode = false ", "note=a=b"],
     });
@@ -561,7 +561,7 @@ it.effect("start rejects a repeated --option before reaching the server", () =>
       "start",
       ".",
       "hi",
-      "--provider",
+      "--harness",
       "codex",
       "--model",
       "gpt-6.1-sol",

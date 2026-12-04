@@ -10,8 +10,8 @@ import {
   type ProjectTerminalSummary,
   RunId,
   RunAttemptId,
-  ProviderThreadId,
-  ProviderSessionId,
+  HarnessThreadId,
+  HarnessSessionId,
 } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import type { RunAdmission } from "../orchestration-v2/RunAdmission.ts";
@@ -148,8 +148,8 @@ export const deliverProjectTerminalCompletion = Effect.fn("ProjectTerminalComple
             ...(retainedOwner ? { retainedOwner } : {}),
             nativeTarget: {
               runAttemptId: RunAttemptId.make(captured.nativeTarget.runAttemptId),
-              providerThreadId: ProviderThreadId.make(captured.nativeTarget.providerThreadId),
-              providerSessionId: ProviderSessionId.make(captured.nativeTarget.providerSessionId),
+              harnessThreadId: HarnessThreadId.make(captured.nativeTarget.harnessThreadId),
+              harnessSessionId: HarnessSessionId.make(captured.nativeTarget.harnessSessionId),
             },
             now: DateTime.formatIso(yield* DateTime.now),
           })

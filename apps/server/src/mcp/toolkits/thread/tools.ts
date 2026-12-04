@@ -9,9 +9,9 @@ import {
   TrimmedNonEmptyString,
   ModelSelection,
   RuntimeMode,
-  ProviderInteractionMode,
+  HarnessInteractionMode,
   RuntimeRequestId,
-  ProviderUserInputAnswers,
+  HarnessUserInputAnswers,
   IsoDateTime,
   OrchestratorMcpFailure,
   OrchestrationV2DispatchCommandResult,
@@ -26,7 +26,7 @@ import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
-import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../../../harness/HarnessRegistry.ts";
 import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -136,7 +136,7 @@ const PendingRequestTool = Tool.make("xcode_pending_request", {
     environmentId: OrchestratorMcpEnvironmentTarget,
     threadId: Schema.optional(ThreadId),
     requestId: Schema.optional(RuntimeRequestId),
-    answers: Schema.optional(ProviderUserInputAnswers),
+    answers: Schema.optional(HarnessUserInputAnswers),
   }),
   success: Schema.Union([
     Schema.Struct({ requestIds: Schema.Array(RuntimeRequestId) }),
@@ -151,19 +151,19 @@ const threadConfiguration = Schema.Struct({
   threadId: ThreadId,
   modelSelection: ModelSelection,
   runtimeMode: RuntimeMode,
-  interactionMode: ProviderInteractionMode,
+  interactionMode: HarnessInteractionMode,
 });
 const ThreadConfigureTool = Tool.make("xcode_thread_configure", {
   ...commandTool,
   description:
-    "Read a thread's provider, model, and modes, or set its provider, model, and options with `modelSelection`. Omit `threadId` for this thread. Permission modes stay. Values from `orchestrator_capabilities`.",
+    "Read a thread's harness, model, and modes, or set its harness, model, and options with `modelSelection`. Omit `threadId` for this thread. Permission modes stay. Values from `orchestrator_capabilities`.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     threadId: Schema.optional(ThreadId),
     modelSelection: Schema.optional(ModelSelection),
   }),
   success: Schema.Union([threadConfiguration, OrchestrationV2DispatchCommandResult]),
-  dependencies: [...commandTool.dependencies, ProviderRegistry.ProviderRegistry],
+  dependencies: [...commandTool.dependencies, HarnessRegistry.HarnessRegistry],
 }).annotate(Tool.Destructive, true);
 
 const ThreadTransferTool = Tool.make("xcode_thread_transfer", {

@@ -11,7 +11,7 @@ const model = (
   overrides: Partial<ModelTotals> = {},
 ): ModelTotals => ({
   model: name,
-  provider: "codex",
+  harness: "codex",
   costUsd,
   totalTokens,
   tokens: {

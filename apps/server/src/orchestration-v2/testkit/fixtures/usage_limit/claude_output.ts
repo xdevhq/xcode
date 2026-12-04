@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import { assertBaseProjection, projectionFor } from "../shared.ts";
@@ -7,7 +7,7 @@ import { assertBaseProjection, projectionFor } from "../shared.ts";
 /** The usage-limit failure Claude reports through a CLIProxyAPI hub with every account spent. */
 export function claudeUsageLimitFailure(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["failed"] });
   const error = projectionFor(result, transcript.scenario).turnItems.find(
@@ -21,7 +21,7 @@ export function claudeUsageLimitFailure(
 
 export function assertClaudeUsageLimitOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   // The hub drops the upstream rate-limit headers, so the CLI reports no reset time.
   assert.isNull(claudeUsageLimitFailure(result, transcript).resetAt);

@@ -4,11 +4,11 @@ import {
   MessageId,
   NodeId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunAttemptId,
   RunId,
   RuntimeRequestId,
@@ -27,19 +27,19 @@ import { restartContinuationRun, continueRestartedRun } from "./RestartContinuat
 import { continuationStartRetryDelayMs } from "./RestartBackgroundNote.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import { OrchestratorCommandRejectedError } from "./Orchestrator.ts";
-import * as ProviderRuntimeRecovery from "./ProviderRuntimeRecoveryService.ts";
+import * as HarnessRuntimeRecovery from "./HarnessRuntimeRecoveryService.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as EventSink from "./EventSink.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 
 const threadId = ThreadId.make("thread:restart");
 const runId = RunId.make("run:restart");
-const instanceId = ProviderInstanceId.make("codex");
-const driver = ProviderDriverKind.make("codex");
-const providerThreadId = ProviderThreadId.make("provider-thread:restart");
-const sessionId = ProviderSessionId.make("session:restart");
+const instanceId = HarnessInstanceId.make("codex");
+const driver = HarnessDriverKind.make("codex");
+const harnessThreadId = HarnessThreadId.make("harness-thread:restart");
+const sessionId = HarnessSessionId.make("session:restart");
 const attemptId = RunAttemptId.make("attempt:restart");
 const scratchProjectId = ProjectId.make("project:scratch");
 const now = DateTime.makeUnsafe("2026-10-03T12:00:00.000Z");
@@ -49,7 +49,7 @@ function makeProjection() {
     thread: {
       id: threadId,
       projectId: ProjectId.make("restart-project"),
-      providerInstanceId: instanceId,
+      harnessInstanceId: instanceId,
       archivedAt: null,
       deletedAt: null,
       lineage: { parentThreadId: null, relationshipToParent: null },
@@ -59,34 +59,32 @@ function makeProjection() {
       {
         id: runId,
         ordinal: 1,
-        providerInstanceId: instanceId,
+        harnessInstanceId: instanceId,
         modelSelection: { instanceId, model: "gpt-6" },
-        providerThreadId,
+        harnessThreadId,
         activeAttemptId: attemptId,
         status: "running",
         requestedAt: now,
         completedAt: null,
       },
     ],
-    providerThreads: [
+    harnessThreads: [
       {
-        id: providerThreadId,
+        id: harnessThreadId,
         appThreadId: threadId,
         ownerNodeId: null,
         driver,
-        providerInstanceId: instanceId,
-        providerSessionId: sessionId,
+        harnessInstanceId: instanceId,
+        harnessSessionId: sessionId,
         nativeThreadRef: { driver, nativeId: "native-thread", strength: "strong" },
         status: "active",
       },
     ],
-    providerSessions: [
-      { id: sessionId, driver, providerInstanceId: instanceId, status: "running" },
-    ],
-    providerTurns: [
+    harnessSessions: [{ id: sessionId, driver, harnessInstanceId: instanceId, status: "running" }],
+    harnessTurns: [
       {
-        id: ProviderTurnId.make("turn:restart"),
-        providerThreadId,
+        id: HarnessTurnId.make("turn:restart"),
+        harnessThreadId,
         runAttemptId: attemptId,
         status: "running",
       },
@@ -108,22 +106,22 @@ it("requires matching saved native state for an unfinished root run", () => {
     { ...projection, thread: { ...projection.thread, deletedAt: {} } },
     {
       ...projection,
-      thread: { ...projection.thread, providerInstanceId: ProviderInstanceId.make("other") },
+      thread: { ...projection.thread, harnessInstanceId: HarnessInstanceId.make("other") },
     },
     {
       ...projection,
-      providerThreads: [{ ...projection.providerThreads[0]!, nativeThreadRef: null }],
+      harnessThreads: [{ ...projection.harnessThreads[0]!, nativeThreadRef: null }],
     },
     {
       ...projection,
-      providerSessions: [
+      harnessSessions: [
         {
-          ...projection.providerSessions[0]!,
-          providerInstanceId: ProviderInstanceId.make("other"),
+          ...projection.harnessSessions[0]!,
+          harnessInstanceId: HarnessInstanceId.make("other"),
         },
       ],
     },
-    { ...projection, providerTurns: [] },
+    { ...projection, harnessTurns: [] },
     ...[
       "queued",
       "preparing",
@@ -143,7 +141,7 @@ it("continues a live turn whose session the adapter never marked running", () =>
   const withSessionStatus = (status: string) =>
     ({
       ...projection,
-      providerSessions: [{ ...projection.providerSessions[0]!, status }],
+      harnessSessions: [{ ...projection.harnessSessions[0]!, status }],
     }) as OrchestrationV2ThreadProjection;
   for (const status of ["starting", "ready", "running", "waiting"])
     assert.equal(restartContinuationRun(withSessionStatus(status), now)?.id, runId, status);
@@ -163,9 +161,9 @@ it.effect("recovers an admitted continuation after another crash before provider
           restartContinuationOfRunId: RunId.make("run:previous-crash"),
         },
       ],
-      providerThreads: [{ ...projection.providerThreads[0]!, status: "idle" as const }],
-      providerSessions: [{ ...projection.providerSessions[0]!, status: "stopped" as const }],
-      providerTurns: [],
+      harnessThreads: [{ ...projection.harnessThreads[0]!, status: "idle" as const }],
+      harnessSessions: [{ ...projection.harnessSessions[0]!, status: "stopped" as const }],
+      harnessTurns: [],
     };
     assert.equal(restartContinuationRun(starting, now)?.id, runId);
 
@@ -175,10 +173,10 @@ it.effect("recovers an admitted continuation after another crash before provider
       runs: [
         { ...projection.runs[0]!, restartContinuationOfRunId: RunId.make("run:previous-crash") },
       ],
-      providerTurns: [],
+      harnessTurns: [],
     } as unknown as OrchestrationV2ThreadProjection;
     const commits: Parameters<EventSink.EventSinkV2["Service"]["commitCommand"]>[0][] = [];
-    const recovery = yield* ProviderRuntimeRecovery.make.pipe(
+    const recovery = yield* HarnessRuntimeRecovery.make.pipe(
       Effect.provide(
         Layer.mergeAll(
           ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true }),
@@ -206,7 +204,7 @@ it.effect("recovers an admitted continuation after another crash before provider
     yield* recovery.reconcile("startup");
     assert.deepEqual(
       commits.flatMap((commit) => commit.effects.map((effect) => effect.request)),
-      [{ type: "provider-runtime.continue", sourceRunId: runId, processLossCount: 1 }],
+      [{ type: "harness-runtime.continue", sourceRunId: runId, processLossCount: 1 }],
     );
   }),
 );
@@ -222,9 +220,9 @@ it("does not continue settled root runs with restart-cancelled background work",
         restartCancelledBackgroundWork: [{ kind: "shell" as const, label: "sleep 25" }],
       },
     ],
-    providerThreads: [{ ...projection.providerThreads[0]!, status: "idle" as const }],
-    providerSessions: [{ ...projection.providerSessions[0]!, status: "stopped" as const }],
-    providerTurns: [],
+    harnessThreads: [{ ...projection.harnessThreads[0]!, status: "idle" as const }],
+    harnessSessions: [{ ...projection.harnessSessions[0]!, status: "stopped" as const }],
+    harnessTurns: [],
   };
   for (const projectId of [scratchProjectId, projection.thread.projectId])
     for (const status of ["completed", "waiting"] as const)
@@ -252,7 +250,7 @@ it.effect.each(["completed", "waiting", "cancelled"] as const)(
       const projection = {
         ...base,
         runs: [{ ...base.runs[0]!, status, restartCancelledBackgroundWork: work }],
-        providerTurns: [{ ...base.providerTurns[0]!, status: "completed" }],
+        harnessTurns: [{ ...base.harnessTurns[0]!, status: "completed" }],
       } as unknown as OrchestrationV2ThreadProjection;
       const commands: Parameters<
         ThreadManagementService.ThreadManagementService["Service"]["dispatch"]
@@ -292,7 +290,7 @@ it.effect.each([
   ([enabled, projectOverride]) =>
     Effect.gen(function* () {
       let committed: Parameters<EventSink.EventSinkV2["Service"]["commitCommand"]>[0] | undefined;
-      const recovery = yield* ProviderRuntimeRecovery.make.pipe(
+      const recovery = yield* HarnessRuntimeRecovery.make.pipe(
         Effect.provide(
           Layer.mergeAll(
             ServerSettings.layerTest({
@@ -336,7 +334,7 @@ it.effect.each([
       assert.lengthOf(committed!.effects, (projectOverride ?? enabled) ? 1 : 0);
       if (projectOverride ?? enabled)
         assert.deepEqual(committed!.effects[0]?.request, {
-          type: "provider-runtime.continue",
+          type: "harness-runtime.continue",
           sourceRunId: runId,
           processLossCount: 1,
         });
@@ -353,7 +351,7 @@ it.effect("lets a cut blocking delegate_task wake its parent like an async task"
       origin: "app_owned",
       childThreadId: ThreadId.make(`thread:${id}`),
       driver,
-      providerInstanceId: instanceId,
+      harnessInstanceId: instanceId,
       completionWake,
       status,
     });
@@ -366,7 +364,7 @@ it.effect("lets a cut blocking delegate_task wake its parent like an async task"
       ],
     } as unknown as OrchestrationV2ThreadProjection;
     let committed: Parameters<EventSink.EventSinkV2["Service"]["commitCommand"]>[0] | undefined;
-    const recovery = yield* ProviderRuntimeRecovery.make.pipe(
+    const recovery = yield* HarnessRuntimeRecovery.make.pipe(
       Effect.provide(
         Layer.mergeAll(
           ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true }),
@@ -415,23 +413,23 @@ it.effect.each(["running", "waiting"])(
       const projection = {
         ...base,
         runs: [{ ...base.runs[0]!, status }],
-        providerTurns: [
-          { ...base.providerTurns[0]!, status: status === "waiting" ? "completed" : "running" },
+        harnessTurns: [
+          { ...base.harnessTurns[0]!, status: status === "waiting" ? "completed" : "running" },
         ],
         turnItems: [
           item("item:native", {
             type: "subagent",
-            origin: "provider_native",
-            providerThreadId: ProviderThreadId.make("provider-thread:child"),
+            origin: "harness_native",
+            harnessThreadId: HarnessThreadId.make("harness-thread:child"),
             nativeItemRef: { driver, nativeId: "agent-1" },
             title: "Sleeper",
             childThreadId: ThreadId.make("thread:child"),
           }),
-          item("item:shell", { type: "command_execution", providerThreadId, input: "ls" }),
+          item("item:shell", { type: "command_execution", harnessThreadId, input: "ls" }),
         ],
       } as unknown as OrchestrationV2ThreadProjection;
       let committed: Parameters<EventSink.EventSinkV2["Service"]["commitCommand"]>[0] | undefined;
-      const recovery = yield* ProviderRuntimeRecovery.make.pipe(
+      const recovery = yield* HarnessRuntimeRecovery.make.pipe(
         Effect.provide(
           Layer.mergeAll(
             ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true }),
@@ -471,7 +469,7 @@ it.effect.each(["running", "waiting"])(
       ]);
       assert.deepEqual(
         committed?.effects.map((effect) => effect.request),
-        [{ type: "provider-runtime.continue", sourceRunId: runId, processLossCount: 1 }],
+        [{ type: "harness-runtime.continue", sourceRunId: runId, processLossCount: 1 }],
       );
     }),
 );
@@ -540,23 +538,23 @@ it.effect("does not duplicate delivery and yields to newer user work or opt-out"
 it.effect("prepares no continuation for background work another provider thread launched", () =>
   Effect.gen(function* () {
     const base = makeProjection();
-    const claudeThreadId = ProviderThreadId.make("provider-thread:claude");
+    const claudeThreadId = HarnessThreadId.make("harness-thread:claude");
     const projection = {
       ...base,
       runs: [{ ...base.runs[0]!, status: "completed" }],
-      providerTurns: [{ ...base.providerTurns[0]!, status: "completed" }],
+      harnessTurns: [{ ...base.harnessTurns[0]!, status: "completed" }],
       turnItems: [
         {
           id: "turn-item:claude-subagent",
           runId: RunId.make("run:claude"),
-          providerThreadId: claudeThreadId,
+          harnessThreadId: claudeThreadId,
           type: "subagent",
           status: "running",
         },
       ],
     } as unknown as OrchestrationV2ThreadProjection;
     const writes: Parameters<EventSink.EventSinkV2["Service"]["writeWithEffects"]>[0][] = [];
-    const recovery = yield* ProviderRuntimeRecovery.make.pipe(
+    const recovery = yield* HarnessRuntimeRecovery.make.pipe(
       Effect.provide(
         Layer.mergeAll(
           ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true }),
@@ -581,9 +579,9 @@ it.effect("prepares no continuation for background work another provider thread 
     assert.lengthOf(writes, 0);
     const ownWork = {
       ...projection,
-      turnItems: [{ ...projection.turnItems[0]!, providerThreadId }],
+      turnItems: [{ ...projection.turnItems[0]!, harnessThreadId }],
     } as OrchestrationV2ThreadProjection;
-    const ownRecovery = yield* ProviderRuntimeRecovery.make.pipe(
+    const ownRecovery = yield* HarnessRuntimeRecovery.make.pipe(
       Effect.provide(
         Layer.mergeAll(
           ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true }),
@@ -607,7 +605,7 @@ it.effect("prepares no continuation for background work another provider thread 
     yield* ownRecovery.prepareForShutdown;
     assert.lengthOf(writes, 1);
     assert.deepEqual(writes[0]!.effects[0]?.request, {
-      type: "provider-runtime.continue",
+      type: "harness-runtime.continue",
       sourceRunId: runId,
       processLossCount: 0,
     });
@@ -619,8 +617,8 @@ const backgroundSubagent = {
     id: "turn-item:background-subagent",
     runId,
     nodeId: null,
-    providerThreadId,
-    providerInstanceId: instanceId,
+    harnessThreadId,
+    harnessInstanceId: instanceId,
     type: "subagent",
     subagentId: "subagent:background",
     title: "Background reviewer",
@@ -638,8 +636,8 @@ const devServer = {
     id: "turn-item:dev-server",
     runId,
     nodeId: null,
-    providerThreadId,
-    providerInstanceId: instanceId,
+    harnessThreadId,
+    harnessInstanceId: instanceId,
     type: "command_execution",
     input: "vp run dev",
     status: "running",
@@ -715,13 +713,13 @@ it.effect.each([
           { ...base.runs[0]!, status },
           ...(followUp === "" ? [] : [{ ...base.runs[0]!, ...unacceptedFollowUp }]),
         ],
-        providerThreads: [
+        harnessThreads: [
           {
-            ...base.providerThreads[0]!,
+            ...base.harnessThreads[0]!,
             pendingBackgroundTasks: background.pendingBackgroundTasks,
           },
         ],
-        providerTurns: [{ ...base.providerTurns[0]!, status: "completed" }],
+        harnessTurns: [{ ...base.harnessTurns[0]!, status: "completed" }],
         turnItems: [background.turnItem],
         subagents:
           background === backgroundSubagent
@@ -729,9 +727,9 @@ it.effect.each([
                 {
                   id: "subagent:background",
                   runId,
-                  origin: "provider_native",
+                  origin: "harness_native",
                   driver,
-                  providerInstanceId: instanceId,
+                  harnessInstanceId: instanceId,
                   status: "running",
                 },
               ]
@@ -740,7 +738,7 @@ it.effect.each([
       for (const trigger of ["startup", "shutdown"] as const) {
         const commits: Parameters<EventSink.EventSinkV2["Service"]["commitCommand"]>[0][] = [];
         const writes: Parameters<EventSink.EventSinkV2["Service"]["writeWithEffects"]>[0][] = [];
-        const recovery = yield* ProviderRuntimeRecovery.make.pipe(
+        const recovery = yield* HarnessRuntimeRecovery.make.pipe(
           Effect.provide(
             Layer.mergeAll(
               ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true }),
@@ -789,7 +787,7 @@ it.effect.each([
           wakes
             ? [
                 {
-                  type: "provider-runtime.continue",
+                  type: "harness-runtime.continue",
                   sourceRunId: runId,
                   processLossCount: trigger === "shutdown" ? 0 : 1,
                 },
@@ -819,7 +817,7 @@ it("does not wake a settled run for work left by a session that already stopped"
   const projection = {
     ...base,
     runs: [{ ...base.runs[0]!, status: "completed" }],
-    providerThreads: [{ ...base.providerThreads[0]!, status: "idle" }],
+    harnessThreads: [{ ...base.harnessThreads[0]!, status: "idle" }],
     turnItems: [backgroundSubagent.turnItem],
   } as unknown as OrchestrationV2ThreadProjection;
   assert.equal(restartContinuationRun(projection, now)?.id, runId);
@@ -828,7 +826,7 @@ it("does not wake a settled run for work left by a session that already stopped"
       restartContinuationRun(
         {
           ...projection,
-          providerSessions: [{ ...projection.providerSessions[0]!, status }],
+          harnessSessions: [{ ...projection.harnessSessions[0]!, status }],
         } as OrchestrationV2ThreadProjection,
         now,
       ),
@@ -850,9 +848,9 @@ it.effect("wakes a run whose subagent's own shell the restart cut, past a wake i
       ({
         ...base,
         runs: [{ ...base.runs[0]!, status: "waiting", startedAt: now }, cutWake],
-        providerThreads: [
+        harnessThreads: [
           {
-            ...base.providerThreads[0]!,
+            ...base.harnessThreads[0]!,
             status: "idle",
             pendingBackgroundTasks: [
               {
@@ -864,7 +862,7 @@ it.effect("wakes a run whose subagent's own shell the restart cut, past a wake i
             ],
           },
         ],
-        providerTurns: [{ ...base.providerTurns[0]!, status: "completed" }],
+        harnessTurns: [{ ...base.harnessTurns[0]!, status: "completed" }],
       }) as unknown as OrchestrationV2ThreadProjection;
     assert.equal(restartContinuationRun(withShell("agent:1"), now)?.id, runId);
     assert.isUndefined(restartContinuationRun(withShell(), now));
@@ -883,7 +881,7 @@ it.effect("wakes a run whose subagent's own shell the restart cut, past a wake i
         },
         { ...cutWake, status: "cancelled", completedAt: now },
       ],
-      providerTurns: [{ ...base.providerTurns[0]!, status: "completed" }],
+      harnessTurns: [{ ...base.harnessTurns[0]!, status: "completed" }],
     } as unknown as OrchestrationV2ThreadProjection);
     assert.lengthOf(texts, 1);
     assert.include(texts[0], "- subagent: sleep 150 (subagent agent:1)");
@@ -901,7 +899,7 @@ it.effect("wakes a run whose subagent's own shell the restart cut, past a wake i
         },
         { ...cutWake, status: "interrupted", completedAt: now },
       ],
-      providerTurns: [{ ...base.providerTurns[0]!, status: "completed" }],
+      harnessTurns: [{ ...base.harnessTurns[0]!, status: "completed" }],
     } as unknown as OrchestrationV2ThreadProjection);
     assert.lengthOf(stopped, 0);
   }),
@@ -911,7 +909,7 @@ it.effect("does not cancel or resume a run that completes while shutdown intent 
   Effect.gen(function* () {
     let projection = makeProjection();
     const commits: Parameters<EventSink.EventSinkV2["Service"]["commitCommand"]>[0][] = [];
-    const recovery = yield* ProviderRuntimeRecovery.make.pipe(
+    const recovery = yield* HarnessRuntimeRecovery.make.pipe(
       Effect.provide(
         Layer.mergeAll(
           ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true }),
@@ -923,7 +921,7 @@ it.effect("does not cancel or resume a run that completes while shutdown intent 
             writeWithEffects: (input) =>
               Effect.sync(() => {
                 assert.lengthOf(input.events, 0);
-                assert.equal(input.effects[0]?.request.type, "provider-runtime.continue");
+                assert.equal(input.effects[0]?.request.type, "harness-runtime.continue");
                 projection = {
                   ...projection,
                   runs: [{ ...projection.runs[0]!, status: "completed" }],
@@ -1014,13 +1012,13 @@ it.effect.each([
           requestedAt: DateTime.subtract(now, { minutes: 22 }),
         },
       ],
-      providerTurns: [
-        { ...base.providerTurns[0]!, status: status === "running" ? "running" : "completed" },
+      harnessTurns: [
+        { ...base.harnessTurns[0]!, status: status === "running" ? "running" : "completed" },
       ],
       turnItems: status === "running" ? [] : [backgroundSubagent.turnItem],
     } as unknown as OrchestrationV2ThreadProjection;
     const commits: Parameters<EventSink.EventSinkV2["Service"]["commitCommand"]>[0][] = [];
-    const recovery = yield* ProviderRuntimeRecovery.make.pipe(
+    const recovery = yield* HarnessRuntimeRecovery.make.pipe(
       Effect.provide(
         Layer.mergeAll(
           ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true }),
@@ -1042,7 +1040,7 @@ it.effect.each([
                 id === `effect:restart-continuation:${source}`
                   ? Option.some({
                       request: {
-                        type: "provider-runtime.continue",
+                        type: "harness-runtime.continue",
                         sourceRunId: source,
                         processLossCount: previousCount,
                       },
@@ -1058,7 +1056,7 @@ it.effect.each([
     );
     yield* recovery.reconcile("startup");
     assert.deepEqual(commits[0]?.effects[0]?.request, {
-      type: "provider-runtime.continue",
+      type: "harness-runtime.continue",
       sourceRunId: runId,
       processLossCount: status === "running" ? previousCount + 1 : 1,
     });
@@ -1083,15 +1081,15 @@ const cutMidTurn = (extra: Record<string, unknown> = {}) => {
         ...extra,
       },
     ],
-    providerTurns: [{ ...base.providerTurns[0]!, status: "cancelled" }],
+    harnessTurns: [{ ...base.harnessTurns[0]!, status: "cancelled" }],
   } as unknown as OrchestrationV2ThreadProjection;
 };
 
 const queuedFollowUp = {
   id: RunId.make("run:queued"),
   ordinal: 2,
-  providerInstanceId: instanceId,
-  providerThreadId,
+  harnessInstanceId: instanceId,
+  harnessThreadId,
   status: "queued",
   queueHeld: true,
 };
@@ -1125,8 +1123,8 @@ it.effect("continues a resumed queued run that ran after an earlier continuation
     const finishedContinuation = {
       id: RunId.make("run:earlier-continuation"),
       ordinal: 3,
-      providerInstanceId: instanceId,
-      providerThreadId,
+      harnessInstanceId: instanceId,
+      harnessThreadId,
       status: "completed",
       completedAt: DateTime.makeUnsafe("2026-10-03T10:00:00.000Z"),
     };
@@ -1164,10 +1162,10 @@ it("backs off twice from a continuation the provider never took, then lets it fa
   const first = failedStart("run:retry-1", runId);
   const second = failedStart("run:retry-2", first.id);
   const third = failedStart("run:retry-3", second.id);
-  const projection = (failureClass = "provider_error", providerTurns = base.providerTurns) =>
+  const projection = (failureClass = "harness_error", harnessTurns = base.harnessTurns) =>
     ({
       runs: [{ ...base.runs[0]!, status: "cancelled" }, first, second, third],
-      providerTurns,
+      harnessTurns,
       turnItems: [first, second, third].map((run) => ({
         id: `error:${run.id}`,
         type: "error",
@@ -1189,8 +1187,8 @@ it("backs off twice from a continuation the provider never took, then lets it fa
   assert.isUndefined(
     continuationStartRetryDelayMs(
       first,
-      projection("provider_error", [
-        { ...base.providerTurns[0]!, runAttemptId: first.activeAttemptId, status: "failed" },
+      projection("harness_error", [
+        { ...base.harnessTurns[0]!, runAttemptId: first.activeAttemptId, status: "failed" },
       ] as never),
     ),
   );
@@ -1314,9 +1312,9 @@ it.effect(
             restartContinuationOfRunId: original.id,
           },
         ],
-        providerTurns: [
+        harnessTurns: [
           {
-            ...base.providerTurns[0]!,
+            ...base.harnessTurns[0]!,
             runAttemptId: original.activeAttemptId,
             status: "completed",
           },
@@ -1333,7 +1331,7 @@ it.effect("prepares later threads' continuations when one thread fails", () =>
   Effect.gen(function* () {
     const brokenThreadId = ThreadId.make("thread:broken");
     const writes: Parameters<EventSink.EventSinkV2["Service"]["writeWithEffects"]>[0][] = [];
-    const recovery = yield* ProviderRuntimeRecovery.make.pipe(
+    const recovery = yield* HarnessRuntimeRecovery.make.pipe(
       Effect.provide(
         Layer.mergeAll(
           ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true }),
@@ -1362,7 +1360,7 @@ it.effect("prepares later threads' continuations when one thread fails", () =>
     yield* recovery.prepareForShutdown;
     assert.deepEqual(
       writes.map((write) => write.effects[0]?.request),
-      [{ type: "provider-runtime.continue", sourceRunId: runId, processLossCount: 0 }],
+      [{ type: "harness-runtime.continue", sourceRunId: runId, processLossCount: 0 }],
     );
   }),
 );
@@ -1387,12 +1385,12 @@ it.effect.each([
         {
           id: RuntimeRequestId.make("request:restart"),
           nodeId: NodeId.make("node:restart-question"),
-          providerTurnId: base.providerTurns[0]!.id,
+          harnessTurnId: base.harnessTurns[0]!.id,
           kind,
           status,
           responseCapability:
             capability === "live"
-              ? { type: capability, providerSessionId: sessionId }
+              ? { type: capability, harnessSessionId: sessionId }
               : capability === "not_resumable"
                 ? { type: capability, reason: "The server restarted." }
                 : { type: capability },
@@ -1455,7 +1453,7 @@ it.effect.each(["completed", "failed", "interrupted"] as const)(
       assert.deepEqual(
         yield* continuationTexts({
           ...cut,
-          providerTurns: [{ ...cut.providerTurns[0]!, status }],
+          harnessTurns: [{ ...cut.harnessTurns[0]!, status }],
         }),
         [],
       );
@@ -1502,7 +1500,7 @@ it.effect("prepares independent continuations together and waits for durable wri
     const committed = yield* Deferred.make<void>();
     let reads = 0;
     let writes = 0;
-    const recovery = yield* ProviderRuntimeRecovery.make.pipe(
+    const recovery = yield* HarnessRuntimeRecovery.make.pipe(
       Effect.provide(
         Layer.mergeAll(
           ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true }),
@@ -1540,7 +1538,7 @@ it.effect("prepares independent continuations together and waits for durable wri
 
 it.effect("skips restart discovery when no project enables continuation", () =>
   Effect.gen(function* () {
-    const recovery = yield* ProviderRuntimeRecovery.make.pipe(
+    const recovery = yield* HarnessRuntimeRecovery.make.pipe(
       Effect.provide(
         Layer.mergeAll(
           ServerSettings.layerTest({ continueThreadsAfterServerUpdate: false }),
@@ -1563,19 +1561,19 @@ it("does not continue a settled run whose only open subagent is a remote delegat
     const projection = {
       ...base,
       runs: [{ ...base.runs[0]!, status }],
-      providerTurns: [{ ...base.providerTurns[0]!, status: "completed" }],
+      harnessTurns: [{ ...base.harnessTurns[0]!, status: "completed" }],
       turnItems: [
         {
           id: "item:remote-delegated",
           threadId,
           runId,
           nodeId: NodeId.make("task:remote"),
-          providerThreadId,
+          harnessThreadId,
           type: "subagent",
           subagentId: NodeId.make("task:remote"),
           origin: "app_owned",
           driver,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           childThreadId: null,
           remoteChild: {
             environmentId: "env:box",

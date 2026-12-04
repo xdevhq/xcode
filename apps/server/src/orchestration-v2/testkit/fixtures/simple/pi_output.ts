@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import { projectionFor } from "../shared.ts";
@@ -13,7 +13,7 @@ function field(value: unknown, key: string): unknown {
   return isRecord(value) ? value[key] : undefined;
 }
 
-function lastPiResponseData(transcript: ProviderReplayTranscript, command: string): unknown {
+function lastPiResponseData(transcript: HarnessReplayTranscript, command: string): unknown {
   const frame = transcript.entries
     .flatMap((entry) => (entry.type === "emit_inbound" ? [entry.frame] : []))
     .findLast(
@@ -30,7 +30,7 @@ function lastPiResponseData(transcript: ProviderReplayTranscript, command: strin
  */
 export function assertPiSettledTokenUsage(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   const expected: Array<Record<string, unknown>> = [];
   let messageUsage: unknown;
@@ -55,7 +55,7 @@ export function assertPiSettledTokenUsage(
       });
     }
   }
-  const turns = projectionFor(result, transcript.scenario).providerTurns;
+  const turns = projectionFor(result, transcript.scenario).harnessTurns;
   assert.deepEqual(
     turns.map((turn) => {
       const { updatedAt: _updatedAt, ...tokenUsage } = turn.tokenUsage ?? { updatedAt: "" };
@@ -67,7 +67,7 @@ export function assertPiSettledTokenUsage(
 
 export function assertPiSimpleOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertSimpleOutput(result, transcript);
   const projection = projectionFor(result, transcript.scenario);
@@ -87,7 +87,7 @@ export function assertPiSimpleOutput(
   );
 
   assertPiSettledTokenUsage(result, transcript);
-  const [turn] = projection.providerTurns;
+  const [turn] = projection.harnessTurns;
 
   // Pi streams cumulative usage, initially zeros until the provider reports.
   const streamedTotals = transcript.entries.flatMap((entry) =>
@@ -96,7 +96,7 @@ export function assertPiSimpleOutput(
       : [],
   );
   const liveUsage = result.domainEvents.flatMap((event) =>
-    event.type === "provider-turn.updated" &&
+    event.type === "harness-turn.updated" &&
     event.payload.status === "running" &&
     event.payload.tokenUsage !== undefined
       ? [event.payload.tokenUsage.usedTokens]

@@ -4,9 +4,9 @@ import { m } from "../i18n/messages";
 import {
   type ComposerContextClipboardFragment,
   type ComposerContextRecord,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_FILE_BYTES,
+  HARNESS_SEND_TURN_MAX_IMAGE_BYTES,
   COMPOSER_CONTEXT_MAX_RECORDS,
   type EnvironmentId,
 } from "@xcode/contracts";
@@ -139,7 +139,7 @@ export async function importComposerContextClipboard(
         continue;
       }
       try {
-        if (existingCount + attachments.length >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS)
+        if (existingCount + attachments.length >= HARNESS_SEND_TURN_MAX_ATTACHMENTS)
           throw new Error(m(msg("Attachment limit reached")));
         const file = await importAttachment(record, fragment.source.environmentId, signal);
         attachments.push(file);
@@ -244,9 +244,7 @@ async function persistImportedAttachment(
   const fileUri = await persistComposerAttachmentFile(
     uri,
     record.name,
-    record.kind === "image"
-      ? PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
-      : PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+    record.kind === "image" ? HARNESS_SEND_TURN_MAX_IMAGE_BYTES : HARNESS_SEND_TURN_MAX_FILE_BYTES,
   );
   if (signal.aborted) {
     await removePersistedComposerAttachmentFile(fileUri);

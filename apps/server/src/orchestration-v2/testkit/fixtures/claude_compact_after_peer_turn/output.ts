@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { OrchestrationV2ThreadProjection, ProviderReplayTranscript } from "@xcode/contracts";
+import type { OrchestrationV2ThreadProjection, HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import { assertSemanticProjectionIntegrity, projectionFor } from "../shared.ts";
@@ -25,7 +25,7 @@ export function claudeCompactRuns(projection: OrchestrationV2ThreadProjection) {
 
 export function assertClaudeCompactAfterPeerTurnOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   const projection = projectionFor(result, transcript.scenario);
   assertSemanticProjectionIntegrity(projection);
@@ -54,7 +54,7 @@ export function assertClaudeCompactAfterPeerTurnOutput(
 
   const usage = projection.runs.map(
     (run) =>
-      projection.providerTurns.find((turn) => turn.runAttemptId === run.activeAttemptId)
+      projection.harnessTurns.find((turn) => turn.runAttemptId === run.activeAttemptId)
         ?.turnTokenUsage,
   );
   assert.deepInclude(usage[0], {

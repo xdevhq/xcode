@@ -3,12 +3,12 @@ import {
   CommandId,
   type OrchestrationV2Run,
   OrchestrationV2DomainEvent,
-  type OrchestrationV2ProviderThread,
+  type OrchestrationV2HarnessThread,
   type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
   OrchestrationV2StoredEvent,
-  ProviderThreadId,
-  type ProviderSessionId,
+  HarnessThreadId,
+  type HarnessSessionId,
   RunAttemptId,
   RunId,
   RuntimeRequestId,
@@ -16,7 +16,7 @@ import {
   type ProjectId,
   ThreadId,
 } from "@xcode/contracts";
-import * as ProviderCommitBatch from "./ProviderCommitBatch.ts";
+import * as HarnessCommitBatch from "./HarnessCommitBatch.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -77,9 +77,9 @@ export class EventSinkStreamError extends Schema.TaggedError<EventSinkStreamErro
 export const EventSinkV2Error = Schema.Union([EventSinkWriteError, EventSinkStreamError]);
 export type EventSinkV2Error = typeof EventSinkV2Error.Type;
 
-interface ProviderEventOrigin {
+interface HarnessEventOrigin {
   readonly threadId: ThreadId;
-  readonly providerSessionId: ProviderSessionId;
+  readonly harnessSessionId: HarnessSessionId;
   readonly runId?: RunId;
 }
 
@@ -87,71 +87,71 @@ export interface ExactRunStopTarget {
   readonly runId: RunId;
   readonly runAttemptId: RunAttemptId;
   readonly rootNodeId: NodeId;
-  readonly providerThreadId: ProviderThreadId;
-  readonly providerSessionId: ProviderSessionId;
+  readonly harnessThreadId: HarnessThreadId;
+  readonly harnessSessionId: HarnessSessionId;
 }
 
-interface ProviderBatchPublication {
+interface HarnessBatchPublication {
   readonly publish: Array<Effect.Effect<void>>;
-  readonly projection: ProjectionStore.ProviderBatchProjection;
+  readonly projection: ProjectionStore.HarnessBatchProjection;
   /** The projection high-water mark, recorded once before the batch commits. */
   projectedSequence: number | undefined;
   eventCount: number;
 }
-const CurrentProviderBatch = Context.Reference<ProviderBatchPublication | undefined>(
-  "xcode/orchestration-v2/EventSink/CurrentProviderBatch",
+const CurrentHarnessBatch = Context.Reference<HarnessBatchPublication | undefined>(
+  "xcode/orchestration-v2/EventSink/CurrentHarnessBatch",
   { defaultValue: () => undefined },
 );
-// Projecting `provider-thread.updated` also rewrites its app thread's row.
+// Projecting `harness-thread.updated` also rewrites its app thread's row.
 const projectedThreadIds = (events: ReadonlyArray<OrchestrationV2DomainEvent>) =>
   events.flatMap((event) =>
-    event.type === "provider-thread.updated" && event.payload.appThreadId !== null
+    event.type === "harness-thread.updated" && event.payload.appThreadId !== null
       ? [event.threadId, event.payload.appThreadId]
       : [event.threadId],
   );
 
 export interface EventSinkV2Shape {
   /** Items that are not provider snapshots, such as a consumer's own control items, never batch. */
-  readonly consumeProviderEvents: <A extends { readonly type: string }, E, R, E2, R2>(
+  readonly consumeHarnessEvents: <A extends { readonly type: string }, E, R, E2, R2>(
     source: Stream.Stream<A, E, R>,
     process: (event: A) => Effect.Effect<void, E2, R2>,
     after: Effect.Effect<boolean, E2, R2>,
     canBatch: Effect.Effect<boolean, never, R2>,
-    priority?: ProviderCommitBatch.StreamPriority,
+    priority?: HarnessCommitBatch.StreamPriority,
   ) => Effect.Effect<
     void,
-    E | E2 | ProviderCommitBatch.CommitBatchError | Schema.SchemaError,
+    E | E2 | HarnessCommitBatch.CommitBatchError | Schema.SchemaError,
     R | R2
   >;
 
   /** Normalize and persist an ordered group against one transaction; publish after its commit. */
-  readonly withProviderBatch: <A, E, R>(
+  readonly withHarnessBatch: <A, E, R>(
     effect: Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E | EventSinkV2Error, R>;
 
   readonly write: (input: {
-    readonly advanceProviderSessionRuntime?: ProviderSessionId;
-    readonly expectedProviderSessionRuntime?: {
-      readonly providerSessionId: ProviderSessionId;
+    readonly advanceHarnessSessionRuntime?: HarnessSessionId;
+    readonly expectedHarnessSessionRuntime?: {
+      readonly harnessSessionId: HarnessSessionId;
       readonly runtimeId: string;
     };
     /** Return no events if another thread owns this native session at commit time. */
     readonly unlessNativeThreadOwned?: Pick<
-      OrchestrationV2ProviderThread,
-      "driver" | "providerInstanceId" | "appThreadId" | "nativeThreadRef"
+      OrchestrationV2HarnessThread,
+      "driver" | "harnessInstanceId" | "appThreadId" | "nativeThreadRef"
     >;
     /** Return no events unless this holds at commit time. */
     readonly onlyIf?: Effect.Effect<boolean>;
     readonly guardPendingUserInputCancellations?: boolean;
-    readonly providerEventOrigin?: ProviderEventOrigin;
+    readonly harnessEventOrigin?: HarnessEventOrigin;
     readonly commandId?: CommandId;
     readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
     readonly moveTurnItemToEnd?: OrchestrationV2TurnItem["id"];
   }) => Effect.Effect<ReadonlyArray<OrchestrationV2StoredEvent>, EventSinkV2Error>;
   readonly writeWithEffects: (input: {
-    readonly advanceProviderSessionRuntime?: ProviderSessionId;
-    readonly expectedProviderSessionRuntime?: {
-      readonly providerSessionId: ProviderSessionId;
+    readonly advanceHarnessSessionRuntime?: HarnessSessionId;
+    readonly expectedHarnessSessionRuntime?: {
+      readonly harnessSessionId: HarnessSessionId;
       readonly runtimeId: string;
     };
     readonly instructionReceipt?: {
@@ -159,8 +159,8 @@ export interface EventSinkV2Shape {
       readonly threadId: ThreadId;
       readonly runId: RunId;
       readonly runAttemptId: RunAttemptId;
-      readonly providerThreadId: ProviderThreadId;
-      readonly providerSessionId: ProviderSessionId;
+      readonly harnessThreadId: HarnessThreadId;
+      readonly harnessSessionId: HarnessSessionId;
       readonly snapshotJson: string;
       readonly appliedAt: string;
     };
@@ -170,19 +170,19 @@ export interface EventSinkV2Shape {
      */
     readonly updateDelegatedCompletionOnly?: boolean;
     readonly unlessNativeThreadOwned?: Pick<
-      OrchestrationV2ProviderThread,
-      "driver" | "providerInstanceId" | "appThreadId" | "nativeThreadRef"
+      OrchestrationV2HarnessThread,
+      "driver" | "harnessInstanceId" | "appThreadId" | "nativeThreadRef"
     >;
     readonly onlyIf?: Effect.Effect<boolean>;
     readonly guardPendingUserInputCancellations?: boolean;
-    readonly providerEventOrigin?: ProviderEventOrigin;
+    readonly harnessEventOrigin?: HarnessEventOrigin;
     readonly commandId?: CommandId;
     readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
     readonly effects: ReadonlyArray<EffectOutbox.PendingOrchestrationEffectV2>;
   }) => Effect.Effect<ReadonlyArray<OrchestrationV2StoredEvent>, EventSinkV2Error>;
   readonly writeIfRunCurrent: (input: {
     readonly guardPendingUserInputCancellations?: boolean;
-    readonly providerEventOrigin?: ProviderEventOrigin;
+    readonly harnessEventOrigin?: HarnessEventOrigin;
     readonly commandId?: CommandId;
     readonly threadId: ThreadId;
     readonly runId: RunId;
@@ -203,11 +203,11 @@ export interface EventSinkV2Shape {
     EventSinkV2Error
   >;
   /** Commits only if the expected attempt and ordinal still own the provider thread, protecting newer attempts. */
-  readonly writeIfProviderThreadOwner: (input: {
+  readonly writeIfHarnessThreadOwner: (input: {
     readonly guardPendingUserInputCancellations?: boolean;
-    readonly providerEventOrigin?: ProviderEventOrigin;
+    readonly harnessEventOrigin?: HarnessEventOrigin;
     readonly commandId?: CommandId;
-    readonly providerThreadId: ProviderThreadId;
+    readonly harnessThreadId: HarnessThreadId;
     readonly runId: RunId;
     readonly activeAttemptId: RunAttemptId;
     readonly expectedLastRunOrdinal: number;
@@ -220,8 +220,8 @@ export interface EventSinkV2Shape {
     EventSinkV2Error
   >;
   /** Commits only if the full provider row equals expected; some writers do not advance updatedAt. */
-  readonly writeIfProviderThreadUnchanged: (input: {
-    readonly expected: OrchestrationV2ProviderThread;
+  readonly writeIfHarnessThreadUnchanged: (input: {
+    readonly expected: OrchestrationV2HarnessThread;
     readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
   }) => Effect.Effect<
     {
@@ -392,7 +392,7 @@ const layerBase: Layer.Layer<
           Effect.andThen(eventStore.publishCommitted(events)),
           Effect.andThen(publishLiveEvents(events)),
           Effect.andThen(
-            events.some((stored) => stored.event.type === "provider-turn.updated")
+            events.some((stored) => stored.event.type === "harness-turn.updated")
               ? effectOutbox.notifyAvailable()
               : Effect.void,
           ),
@@ -444,7 +444,7 @@ const layerBase: Layer.Layer<
           if (
             current?.status !== "pending" ||
             current.kind !== "user_input" ||
-            current.providerTurnId !== event.payload.providerTurnId ||
+            current.harnessTurnId !== event.payload.harnessTurnId ||
             current.responseCapability.type === "message"
           ) {
             staleRequests.add(event.payload.id);
@@ -469,19 +469,19 @@ const layerBase: Layer.Layer<
         });
       });
 
-    const matchesProviderSessionRuntimes = Effect.fn("EventSink.matchesProviderSessionRuntimes")(
-      function* (events: ReadonlyArray<OrchestrationV2DomainEvent>, advance?: ProviderSessionId) {
+    const matchesHarnessSessionRuntimes = Effect.fn("EventSink.matchesHarnessSessionRuntimes")(
+      function* (events: ReadonlyArray<OrchestrationV2DomainEvent>, advance?: HarnessSessionId) {
         for (const event of events) {
           if (
-            (event.type !== "provider-session.attached" &&
-              event.type !== "provider-session.updated") ||
+            (event.type !== "harness-session.attached" &&
+              event.type !== "harness-session.updated") ||
             event.payload.instructionRuntimeId === undefined
           )
             continue;
-          if (event.type === "provider-session.attached" && event.payload.id === advance) continue;
+          if (event.type === "harness-session.attached" && event.payload.id === advance) continue;
           const rows = yield* sql<{
             runtime_id: string | null;
-          }>`SELECT json_extract(payload_json,'$.instructionRuntimeId') AS runtime_id FROM orchestration_v2_projection_provider_sessions WHERE provider_session_id=${event.payload.id}`;
+          }>`SELECT json_extract(payload_json,'$.instructionRuntimeId') AS runtime_id FROM orchestration_v2_projection_harness_sessions WHERE harness_session_id=${event.payload.id}`;
           if (rows[0]?.runtime_id !== event.payload.instructionRuntimeId) return false;
         }
         return true;
@@ -596,10 +596,10 @@ const layerBase: Layer.Layer<
                         : event;
                     }),
                   )
-              : event.type === "provider-session.updated" && !createdThreads.has(event.threadId)
-                ? projectionStore.getThreadRecords(event.threadId, ["providerSessions"]).pipe(
-                    Effect.map(({ providerSessions }) => {
-                      const current = providerSessions.find(
+              : event.type === "harness-session.updated" && !createdThreads.has(event.threadId)
+                ? projectionStore.getThreadRecords(event.threadId, ["harnessSessions"]).pipe(
+                    Effect.map(({ harnessSessions }) => {
+                      const current = harnessSessions.find(
                         (session) => session.id === event.payload.id,
                       );
                       return current === undefined
@@ -655,7 +655,7 @@ const layerBase: Layer.Layer<
       /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
       Effect.fnUntraced(function* (
         storedEvents: ReadonlyArray<OrchestrationV2StoredEvent>,
-        origin?: ProviderEventOrigin,
+        origin?: HarnessEventOrigin,
       ) {
         yield* Effect.forEach(storedEvents, (stored) => projectionStore.apply(stored.event), {
           concurrency: 1,
@@ -664,7 +664,7 @@ const layerBase: Layer.Layer<
         // the old turn, and stop that exact native destination without touching a successor.
         for (const { event } of storedEvents) {
           if (
-            event.type !== "provider-turn.updated" ||
+            event.type !== "harness-turn.updated" ||
             origin === undefined ||
             event.threadId !== origin.threadId ||
             event.payload.runAttemptId === null
@@ -676,7 +676,7 @@ const layerBase: Layer.Layer<
           const attempt = attempts.find((candidate) => candidate.id === event.payload.runAttemptId);
           if (
             attempt === undefined ||
-            attempt.providerThreadId !== event.payload.providerThreadId ||
+            attempt.harnessThreadId !== event.payload.harnessThreadId ||
             attempt.rootNodeId !== event.payload.nodeId ||
             (origin.runId !== undefined && origin.runId !== attempt.runId) ||
             (event.runId !== undefined && event.runId !== attempt.runId)
@@ -715,10 +715,10 @@ const layerBase: Layer.Layer<
                 commandId,
                 threadId: event.threadId,
                 request: {
-                  type: "provider-turn.interrupt",
-                  providerSessionId: origin.providerSessionId,
-                  providerThreadId: event.payload.providerThreadId,
-                  providerTurnId: event.payload.id,
+                  type: "harness-turn.interrupt",
+                  harnessSessionId: origin.harnessSessionId,
+                  harnessThreadId: event.payload.harnessThreadId,
+                  harnessTurnId: event.payload.id,
                 },
               },
             ]);
@@ -747,7 +747,7 @@ const layerBase: Layer.Layer<
         }
         const sequence = storedEvents.at(-1)?.sequence;
         if (sequence !== undefined) {
-          const batch = yield* CurrentProviderBatch;
+          const batch = yield* CurrentHarnessBatch;
           if (batch !== undefined) batch.projectedSequence = sequence;
           else yield* recordProjectedSequence(sequence);
         }
@@ -787,7 +787,7 @@ const layerBase: Layer.Layer<
         "orchestration_v2.thread_id": input.events[0]?.threadId ?? null,
       });
 
-      const batch = yield* CurrentProviderBatch;
+      const batch = yield* CurrentHarnessBatch;
       if (batch !== undefined) batch.eventCount += input.events.length;
       const { committed } = yield* commitThenPublish(
         projectedThreadIds(input.events),
@@ -795,11 +795,11 @@ const layerBase: Layer.Layer<
           if (input.onlyIf !== undefined && !(yield* input.onlyIf)) {
             return { committed: [], outcomes: [] };
           }
-          const expectedRuntime = input.expectedProviderSessionRuntime;
+          const expectedRuntime = input.expectedHarnessSessionRuntime;
           if (expectedRuntime !== undefined) {
             const sessions = yield* sql<{
               runtime_id: string | null;
-            }>`SELECT json_extract(payload_json,'$.instructionRuntimeId') AS runtime_id FROM orchestration_v2_projection_provider_sessions WHERE provider_session_id=${expectedRuntime.providerSessionId}`;
+            }>`SELECT json_extract(payload_json,'$.instructionRuntimeId') AS runtime_id FROM orchestration_v2_projection_harness_sessions WHERE harness_session_id=${expectedRuntime.harnessSessionId}`;
             if (sessions[0]?.runtime_id !== expectedRuntime.runtimeId)
               return { committed: [], outcomes: [] };
           }
@@ -807,10 +807,10 @@ const layerBase: Layer.Layer<
           const imported = input.unlessNativeThreadOwned;
           if (imported?.nativeThreadRef != null) {
             const owners = yield* sql`
-              SELECT provider_thread_id
-              FROM orchestration_v2_projection_provider_threads
+              SELECT harness_thread_id
+              FROM orchestration_v2_projection_harness_threads
               WHERE driver = ${imported.driver}
-                AND provider_instance_id = ${imported.providerInstanceId}
+                AND harness_instance_id = ${imported.harnessInstanceId}
                 AND thread_id IS NOT ${imported.appThreadId}
                 AND json_extract(payload_json, '$.nativeThreadRef.nativeId') = ${imported.nativeThreadRef.nativeId}
               LIMIT 1
@@ -831,8 +831,8 @@ const layerBase: Layer.Layer<
             }>`
               SELECT requested_snapshot_json,applied_snapshot_json FROM xcode_workflow_v2_instruction_deliveries
               WHERE run_attempt_id=${receipt.runAttemptId} AND thread_id=${receipt.threadId}
-              AND run_id=${receipt.runId} AND provider_thread_id=${receipt.providerThreadId}
-              AND provider_session_id=${receipt.providerSessionId}`;
+              AND run_id=${receipt.runId} AND harness_thread_id=${receipt.harnessThreadId}
+              AND harness_session_id=${receipt.harnessSessionId}`;
             const retained = rows[0];
             if (
               retained === undefined ||
@@ -844,19 +844,19 @@ const layerBase: Layer.Layer<
               WHERE run_attempt_id=${receipt.runAttemptId}`;
             const records = yield* projectionStore.getThreadRecords(receipt.threadId, [
               "runs",
-              "providerSessions",
-              "providerThreads",
+              "harnessSessions",
+              "harnessThreads",
             ]);
             const currentRun = records.runs.find((run) => run.id === receipt.runId);
-            const currentSession = records.providerSessions.find(
-              (session) => session.id === receipt.providerSessionId,
+            const currentSession = records.harnessSessions.find(
+              (session) => session.id === receipt.harnessSessionId,
             );
-            const currentThread = records.providerThreads.find(
-              (thread) => thread.id === receipt.providerThreadId,
+            const currentThread = records.harnessThreads.find(
+              (thread) => thread.id === receipt.harnessThreadId,
             );
             const latest = yield* sql<{
               run_attempt_id: string;
-            }>`SELECT run_attempt_id FROM xcode_workflow_v2_instruction_deliveries WHERE provider_session_id=${receipt.providerSessionId} ORDER BY rowid DESC LIMIT 1`;
+            }>`SELECT run_attempt_id FROM xcode_workflow_v2_instruction_deliveries WHERE harness_session_id=${receipt.harnessSessionId} ORDER BY rowid DESC LIMIT 1`;
             instructionEvents = events.flatMap(
               (event): ReadonlyArray<OrchestrationV2DomainEvent> => {
                 if (event.type === "run.updated") {
@@ -872,10 +872,10 @@ const layerBase: Layer.Layer<
                       ]
                     : [];
                 }
-                if (event.type === "provider-session.updated") {
+                if (event.type === "harness-session.updated") {
                   return currentSession !== undefined &&
                     currentSession.instructionRuntimeId === receipt.runtimeId &&
-                    currentThread?.providerSessionId === receipt.providerSessionId &&
+                    currentThread?.harnessSessionId === receipt.harnessSessionId &&
                     latest[0]?.run_attempt_id === receipt.runAttemptId
                     ? [
                         {
@@ -893,9 +893,9 @@ const layerBase: Layer.Layer<
             );
           }
           if (
-            !(yield* matchesProviderSessionRuntimes(
+            !(yield* matchesHarnessSessionRuntimes(
               instructionEvents,
-              input.advanceProviderSessionRuntime,
+              input.advanceHarnessSessionRuntime,
             ))
           )
             return { committed: [], outcomes: [] };
@@ -909,7 +909,7 @@ const layerBase: Layer.Layer<
             ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
             events: normalized,
           });
-          const outcomes = yield* applyStoredEvents(committed, input.providerEventOrigin);
+          const outcomes = yield* applyStoredEvents(committed, input.harnessEventOrigin);
           yield* effectOutbox.enqueue(input.effects);
           return { committed, outcomes };
         }).pipe(Effect.withTracerEnabled(false)),
@@ -950,7 +950,7 @@ const layerBase: Layer.Layer<
           `;
             const current = rows[0];
             if (
-              !(yield* matchesProviderSessionRuntimes(input.events)) ||
+              !(yield* matchesHarnessSessionRuntimes(input.events)) ||
               current === undefined ||
               current.status !== input.expectedStatus ||
               current.active_attempt_id !== input.activeAttemptId
@@ -988,7 +988,7 @@ const layerBase: Layer.Layer<
               ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
               events: normalized,
             });
-            const outcomes = yield* applyStoredEvents(storedEvents, input.providerEventOrigin);
+            const outcomes = yield* applyStoredEvents(storedEvents, input.harnessEventOrigin);
             yield* effectOutbox.enqueue(input.effects ?? []);
             return { committed: true as const, storedEvents, outcomes };
           }),
@@ -1004,13 +1004,13 @@ const layerBase: Layer.Layer<
       },
     );
 
-    const writeIfProviderThreadOwnerEffect = Effect.fn(
-      "orchestrationV2.EventSink.writeIfProviderThreadOwner",
-    )(function* (input: Parameters<EventSinkV2Shape["writeIfProviderThreadOwner"]>[0]) {
+    const writeIfHarnessThreadOwnerEffect = Effect.fn(
+      "orchestrationV2.EventSink.writeIfHarnessThreadOwner",
+    )(function* (input: Parameters<EventSinkV2Shape["writeIfHarnessThreadOwner"]>[0]) {
       yield* Effect.annotateCurrentSpan({
         "orchestration_v2.command_id": input.commandId ?? null,
         "orchestration_v2.event_count": input.events.length,
-        "orchestration_v2.provider_thread_id": input.providerThreadId,
+        "orchestration_v2.harness_thread_id": input.harnessThreadId,
         "orchestration_v2.run_id": input.runId,
         "orchestration_v2.active_attempt_id": input.activeAttemptId,
         "orchestration_v2.expected_last_run_ordinal": input.expectedLastRunOrdinal,
@@ -1026,11 +1026,11 @@ const layerBase: Layer.Layer<
             SELECT
               json_extract(r.payload_json, '$.activeAttemptId') AS active_attempt_id,
               p.last_run_ordinal
-            FROM orchestration_v2_projection_provider_threads p
+            FROM orchestration_v2_projection_harness_threads p
             JOIN orchestration_v2_projection_runs r
               ON r.run_id = ${input.runId}
              AND r.thread_id = p.thread_id
-            WHERE p.provider_thread_id = ${input.providerThreadId}
+            WHERE p.harness_thread_id = ${input.harnessThreadId}
             LIMIT 1
           `;
           const current = rows[0];
@@ -1054,7 +1054,7 @@ const layerBase: Layer.Layer<
             ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
             events: normalized,
           });
-          const outcomes = yield* applyStoredEvents(storedEvents, input.providerEventOrigin);
+          const outcomes = yield* applyStoredEvents(storedEvents, input.harnessEventOrigin);
           return { committed: true as const, storedEvents, outcomes };
         }),
         (result) =>
@@ -1092,19 +1092,19 @@ const layerBase: Layer.Layer<
             : Effect.void,
       );
 
-    const writeIfProviderThreadUnchangedEffect = Effect.fn(
-      "orchestrationV2.EventSink.writeIfProviderThreadUnchanged",
-    )(function* (input: Parameters<EventSinkV2Shape["writeIfProviderThreadUnchanged"]>[0]) {
+    const writeIfHarnessThreadUnchangedEffect = Effect.fn(
+      "orchestrationV2.EventSink.writeIfHarnessThreadUnchanged",
+    )(function* (input: Parameters<EventSinkV2Shape["writeIfHarnessThreadUnchanged"]>[0]) {
       yield* Effect.annotateCurrentSpan({
         "orchestration_v2.event_count": input.events.length,
-        "orchestration_v2.provider_thread_id": input.expected.id,
+        "orchestration_v2.harness_thread_id": input.expected.id,
       });
-      const expectedJson = yield* ProjectionStore.encodeProviderThreadPayload(input.expected);
+      const expectedJson = yield* ProjectionStore.encodeHarnessThreadPayload(input.expected);
       return yield* writeIfStoredPayloadMatches(
         sql<{ readonly payload_json: string }>`
           SELECT payload_json
-          FROM orchestration_v2_projection_provider_threads
-          WHERE provider_thread_id = ${input.expected.id}
+          FROM orchestration_v2_projection_harness_threads
+          WHERE harness_thread_id = ${input.expected.id}
           LIMIT 1
         `,
         expectedJson,
@@ -1227,7 +1227,7 @@ const layerBase: Layer.Layer<
         if (result._tag !== "admitted") return;
         if (
           run !== undefined &&
-          (result.owner.configuration.providerInstanceId !== run.providerInstanceId ||
+          (result.owner.configuration.harnessInstanceId !== run.harnessInstanceId ||
             result.owner.configuration.model !== run.modelSelection.model ||
             !modelSelectionsEqual(
               { ...run.modelSelection, options: result.owner.configuration.options ?? [] },
@@ -1298,38 +1298,38 @@ const layerBase: Layer.Layer<
       }
       for (const effect of input.effects) {
         if (
-          effect.request.type === "provider-turn.steer" ||
+          effect.request.type === "harness-turn.steer" ||
           (effect.request.type === "runtime-request.respond" &&
             effect.request.decision !== "cancel" &&
             effect.request.decision !== "decline")
         ) {
           let runId: RunId | undefined;
           let runAttemptId: RunAttemptId | undefined;
-          if (effect.request.type === "provider-turn.steer") {
-            const target = yield* projectionStore.getProviderControlContext(
+          if (effect.request.type === "harness-turn.steer") {
+            const target = yield* projectionStore.getHarnessControlContext(
               effect.threadId,
               effect.request,
             );
             runId = target.run?.id;
-            runAttemptId = target.providerTurn?.runAttemptId ?? undefined;
+            runAttemptId = target.harnessTurn?.runAttemptId ?? undefined;
           } else {
             const target = yield* projectionStore.getRuntimeResponseContext(
               effect.threadId,
               effect.request.requestId,
             );
             runId = target.node?.runId ?? undefined;
-            if (target.request?.providerTurnId != null) {
-              const { providerTurns } = yield* projectionStore.getThreadRecords(effect.threadId, [
-                "providerTurns",
+            if (target.request?.harnessTurnId != null) {
+              const { harnessTurns } = yield* projectionStore.getThreadRecords(effect.threadId, [
+                "harnessTurns",
               ]);
               runAttemptId =
-                providerTurns.find((turn) => turn.id === target.request?.providerTurnId)
+                harnessTurns.find((turn) => turn.id === target.request?.harnessTurnId)
                   ?.runAttemptId ?? undefined;
             }
           }
           yield* admit({
             threadId: effect.threadId,
-            operation: effect.request.type === "provider-turn.steer" ? "steer" : "runtime-answer",
+            operation: effect.request.type === "harness-turn.steer" ? "steer" : "runtime-answer",
             ...(runId === undefined ? {} : { runId }),
             ...(runAttemptId === undefined ? {} : { runAttemptId }),
           });
@@ -1435,19 +1435,19 @@ const layerBase: Layer.Layer<
             const expected = input.exactRunStop;
             const projection = yield* projectionStore.getThreadRecords(
               input.threadId,
-              ["runs", "providerThreads"],
+              ["runs", "harnessThreads"],
               { runIds: [expected.runId] },
             );
             const run = projection.runs.find((candidate) => candidate.id === expected.runId);
-            const providerThread = projection.providerThreads.find(
-              (candidate) => candidate.id === expected.providerThreadId,
+            const harnessThread = projection.harnessThreads.find(
+              (candidate) => candidate.id === expected.harnessThreadId,
             );
             if (
               run?.activeAttemptId !== expected.runAttemptId ||
               run.rootNodeId !== expected.rootNodeId ||
-              run.providerThreadId !== expected.providerThreadId ||
-              providerThread?.providerSessionId !== expected.providerSessionId ||
-              providerThread.ownerNodeId !== expected.rootNodeId
+              run.harnessThreadId !== expected.harnessThreadId ||
+              harnessThread?.harnessSessionId !== expected.harnessSessionId ||
+              harnessThread.ownerNodeId !== expected.rootNodeId
             ) {
               const receipt: CommandReceiptStore.CommandReceiptV2 = {
                 commandId: input.commandId,
@@ -1773,7 +1773,7 @@ const layerBase: Layer.Layer<
       transaction: Effect.Effect<A, E, R>,
       publish: (committed: A) => Effect.Effect<void>,
     ) =>
-      Effect.flatMap(CurrentProviderBatch, (batch) =>
+      Effect.flatMap(CurrentHarnessBatch, (batch) =>
         batch === undefined
           ? Effect.flatMap(Effect.serviceOption(sql.transactionService), (existing) =>
               Option.isSome(existing)
@@ -1789,11 +1789,11 @@ const layerBase: Layer.Layer<
             ),
       );
 
-    const withProviderBatch: EventSinkV2Shape["withProviderBatch"] = Effect.fn(
-      "orchestrationV2.EventSink.providerBatch",
+    const withHarnessBatch: EventSinkV2Shape["withHarnessBatch"] = Effect.fn(
+      "orchestrationV2.EventSink.harnessBatch",
     )(function* <A, E, R>(effect: Effect.Effect<A, E, R>) {
-      if ((yield* CurrentProviderBatch) !== undefined) return yield* effect;
-      const batch: ProviderBatchPublication = {
+      if ((yield* CurrentHarnessBatch) !== undefined) return yield* effect;
+      const batch: HarnessBatchPublication = {
         publish: [],
         eventCount: 0,
         projection: { nodeReads: new Map(), threadTouches: new Map() },
@@ -1806,8 +1806,8 @@ const layerBase: Layer.Layer<
         }).pipe(
           Effect.andThen(
             effect.pipe(
-              Effect.provideService(CurrentProviderBatch, batch),
-              Effect.provideService(ProjectionStore.ProviderBatchProjectionState, batch.projection),
+              Effect.provideService(CurrentHarnessBatch, batch),
+              Effect.provideService(ProjectionStore.HarnessBatchProjectionState, batch.projection),
               Effect.tap(() =>
                 ProjectionStore.writeThreadTouches(sql, batch.projection.threadTouches).pipe(
                   Effect.andThen(
@@ -1841,21 +1841,19 @@ const layerBase: Layer.Layer<
       return result;
     });
 
-    const coordinator = yield* ProviderCommitBatch.make(
+    const coordinator = yield* HarnessCommitBatch.make(
       (work) =>
-        withProviderBatch(work).pipe(
+        withHarnessBatch(work).pipe(
           Effect.mapError((cause) =>
-            ProviderCommitBatch.isCommitBatchError(cause)
+            HarnessCommitBatch.isCommitBatchError(cause)
               ? cause
-              : new ProviderCommitBatch.CommitBatchError({ cause }),
+              : new HarnessCommitBatch.CommitBatchError({ cause }),
           ),
         ),
-      yield* ProviderCommitBatch.enabled,
+      yield* HarnessCommitBatch.enabled,
       // Each snapshot owns a savepoint and its deferred publications within the shared commit.
-      Effect.fnUntraced(function* (
-        work: Effect.Effect<void, ProviderCommitBatch.CommitBatchError>,
-      ) {
-        const batch = yield* CurrentProviderBatch;
+      Effect.fnUntraced(function* (work: Effect.Effect<void, HarnessCommitBatch.CommitBatchError>) {
+        const batch = yield* CurrentHarnessBatch;
         const publicationCount = batch?.publish.length ?? 0;
         const eventCount = batch?.eventCount ?? 0;
         const projectedSequence = batch?.projectedSequence;
@@ -1875,9 +1873,9 @@ const layerBase: Layer.Layer<
             }),
           ),
           Effect.mapError((cause) =>
-            ProviderCommitBatch.isCommitBatchError(cause)
+            HarnessCommitBatch.isCommitBatchError(cause)
               ? cause
-              : new ProviderCommitBatch.CommitBatchError({ cause }),
+              : new HarnessCommitBatch.CommitBatchError({ cause }),
           ),
         );
       }),
@@ -1885,8 +1883,8 @@ const layerBase: Layer.Layer<
     );
 
     return EventSinkV2.of({
-      consumeProviderEvents: coordinator.consume,
-      withProviderBatch,
+      consumeHarnessEvents: coordinator.consume,
+      withHarnessBatch,
       write: (input) =>
         writeEffect({ ...input, effects: [] }).pipe(
           Effect.mapError(
@@ -1920,8 +1918,8 @@ const layerBase: Layer.Layer<
               }),
           ),
         ),
-      writeIfProviderThreadOwner: (input) =>
-        writeIfProviderThreadOwnerEffect(input).pipe(
+      writeIfHarnessThreadOwner: (input) =>
+        writeIfHarnessThreadOwnerEffect(input).pipe(
           Effect.mapError(
             (cause) =>
               new EventSinkWriteError({
@@ -1931,8 +1929,8 @@ const layerBase: Layer.Layer<
               }),
           ),
         ),
-      writeIfProviderThreadUnchanged: (input) =>
-        writeIfProviderThreadUnchangedEffect(input).pipe(
+      writeIfHarnessThreadUnchanged: (input) =>
+        writeIfHarnessThreadUnchangedEffect(input).pipe(
           Effect.mapError(
             (cause) => new EventSinkWriteError({ eventCount: input.events.length, cause }),
           ),

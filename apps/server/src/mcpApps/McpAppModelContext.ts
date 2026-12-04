@@ -41,7 +41,7 @@ export class McpAppModelContext extends Context.Service<
 >()("xcode/mcpApps/McpAppModelContext") {}
 
 /** The thread's notes as a provider turn or steer sends them; a failed read sends none. */
-export const forProvider = Effect.fn("McpAppModelContext.forProvider")(function* (
+export const forHarness = Effect.fn("McpAppModelContext.forHarness")(function* (
   modelContext: McpAppModelContext["Service"],
   threadId: ThreadId,
 ) {

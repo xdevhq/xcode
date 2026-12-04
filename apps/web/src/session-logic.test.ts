@@ -6,8 +6,8 @@ import {
   CheckpointScopeId,
   NodeId,
   PlanId,
-  ProviderInstanceId,
-  ProviderThreadId,
+  HarnessInstanceId,
+  HarnessThreadId,
   RunAttemptId,
   RunId,
   ScheduledTaskId,
@@ -36,7 +36,7 @@ import {
   selectHandoffImageResources,
   selectMessageImageResources,
   createMessageAttachmentPreviewProjector,
-  providerErrorPresentation,
+  harnessErrorPresentation,
   type TimelineEntry,
   workEntryIndicatesToolFailure,
   workEntryDisplayIndicatesToolFailure,
@@ -101,8 +101,8 @@ describe("V2 session presentation", () => {
     ): ThreadRuntimeSummary => ({
       status,
       activeRunId,
-      providerInstanceId: ProviderInstanceId.make("claude-default"),
-      providerName: null,
+      harnessInstanceId: HarnessInstanceId.make("claude-default"),
+      harnessName: null,
       lastError: null,
       updatedAt: "2026-09-29T00:00:00.000Z",
     });
@@ -128,12 +128,12 @@ describe("V2 session presentation", () => {
   it("labels provider retry progress, delay, recovery, and exhaustion", () => {
     const now = DateTime.makeUnsafe("2026-06-20T00:00:00.000Z");
     const retryItem = {
-      id: TurnItemId.make("item-provider-retry"),
-      threadId: ThreadId.make("thread-provider-retry"),
-      runId: RunId.make("run-provider-retry"),
+      id: TurnItemId.make("item-harness-retry"),
+      threadId: ThreadId.make("thread-harness-retry"),
+      runId: RunId.make("run-harness-retry"),
       nodeId: null,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 1,
@@ -144,7 +144,7 @@ describe("V2 session presentation", () => {
       updatedAt: now,
       type: "error" as const,
       failure: {
-        class: "provider_error" as const,
+        class: "harness_error" as const,
         message: "Claude API overloaded.",
         code: "api_error_529",
         retryable: true,
@@ -157,7 +157,7 @@ describe("V2 session presentation", () => {
     } satisfies Extract<OrchestrationV2TurnItem, { readonly type: "error" }>;
 
     expect(
-      providerErrorPresentation({
+      harnessErrorPresentation({
         ...retryItem,
         status: "failed",
         failure: { ...retryItem.failure, class: "usage_limit" },
@@ -185,19 +185,19 @@ describe("V2 session presentation", () => {
     expect(recoveredEntry.entry.label).toBe("Provider recovered (2/10 retries)");
     expect(recoveredEntry.entry.sourceActivityKind).not.toBe("runtime.warning");
     expect(workEntryDisplayIndicatesToolFailure(recoveredEntry.entry)).toBe(false);
-    expect(providerErrorPresentation(retryItem)).toEqual({
+    expect(harnessErrorPresentation(retryItem)).toEqual({
       label: "Retrying provider (2/10)",
       detail: "Claude API overloaded. Retrying in 1.5s.",
     });
     expect(
-      providerErrorPresentation({
+      harnessErrorPresentation({
         ...retryItem,
         status: "completed",
         completedAt: now,
       }),
     ).toMatchObject({ label: "Provider recovered (2/10 retries)" });
     expect(
-      providerErrorPresentation({
+      harnessErrorPresentation({
         ...retryItem,
         status: "failed",
         retry: { ...retryItem.retry, attempt: 10 },
@@ -494,7 +494,7 @@ describe("V2 session presentation", () => {
             runId: null,
             nodeId: NodeId.make("node"),
             parentScopeId: CheckpointScopeId.make("root"),
-            providerThreadId: null,
+            harnessThreadId: null,
             kind: "manual" as const,
             ordinalWithinParent: 1,
             advancesAppRunCount: false,
@@ -538,8 +538,8 @@ describe("V2 session presentation", () => {
       threadId,
       runId,
       nodeId: null,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal,
@@ -603,7 +603,7 @@ describe("V2 session presentation", () => {
       title: "Follow-up thread",
       targetThreadId: ThreadId.make("thread-follow-up"),
       targetRunId: RunId.make("run-follow-up"),
-      targetProviderInstanceId: ProviderInstanceId.make("claude-default"),
+      targetHarnessInstanceId: HarnessInstanceId.make("claude-default"),
       targetModel: "claude-sonnet-4-6",
     } satisfies OrchestrationV2TurnItem;
     const workspacePreparationItem = {
@@ -705,8 +705,8 @@ describe("V2 session presentation", () => {
         threadId: projection.thread.id,
         runId,
         nodeId,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 0,
@@ -763,9 +763,9 @@ describe("V2 session presentation", () => {
       id: RunId.make(`run-${ordinal}`),
       threadId: projection.thread.id,
       ordinal,
-      providerInstanceId: projection.thread.providerInstanceId,
+      harnessInstanceId: projection.thread.harnessInstanceId,
       modelSelection: projection.thread.modelSelection,
-      providerThreadId: null,
+      harnessThreadId: null,
       userMessageId: MessageId.make(`message-${ordinal}`),
       rootNodeId: null,
       activeAttemptId: null,
@@ -827,8 +827,8 @@ describe("V2 session presentation", () => {
       threadId: projection.thread.id,
       runId,
       nodeId: null,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 200,
@@ -903,8 +903,8 @@ describe("V2 session presentation", () => {
         threadId,
         runId: RunId.make(`run-${input.ordinal}`),
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: input.ordinal,
@@ -1002,8 +1002,8 @@ describe("V2 session presentation", () => {
       threadId,
       runId,
       nodeId,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       status: "completed" as const,
@@ -1078,17 +1078,17 @@ describe("V2 session presentation", () => {
     const activeRootNodeId = NodeId.make("node-attempt-2-root");
     const supersededAttemptId = RunAttemptId.make("attempt-1");
     const activeAttemptId = RunAttemptId.make("attempt-2");
-    const providerInstanceId = ProviderInstanceId.make("codex-default");
-    const providerThreadId = ProviderThreadId.make("provider-thread-attempts");
+    const harnessInstanceId = HarnessInstanceId.make("codex-default");
+    const harnessThreadId = HarnessThreadId.make("harness-thread-attempts");
     const attempts: ReadonlyArray<OrchestrationV2RunAttempt> = [
       {
         id: supersededAttemptId,
         runId,
         attemptOrdinal: 1,
         rootNodeId: supersededRootNodeId,
-        providerInstanceId,
-        providerThreadId,
-        providerTurnId: null,
+        harnessInstanceId,
+        harnessThreadId,
+        harnessTurnId: null,
         reason: "initial",
         status: "superseded",
         startedAt: now,
@@ -1099,9 +1099,9 @@ describe("V2 session presentation", () => {
         runId,
         attemptOrdinal: 2,
         rootNodeId: activeRootNodeId,
-        providerInstanceId,
-        providerThreadId,
-        providerTurnId: null,
+        harnessInstanceId,
+        harnessThreadId,
+        harnessTurnId: null,
         reason: "steering_restart",
         status: "running",
         startedAt: now,
@@ -1121,8 +1121,8 @@ describe("V2 session presentation", () => {
       kind: id === rootNodeId ? "root_turn" : "assistant_message",
       status: "running",
       countsForRun: true,
-      providerThreadId,
-      providerTurnId: null,
+      harnessThreadId,
+      harnessTurnId: null,
       nativeItemRef: null,
       runtimeRequestId: null,
       checkpointScopeId: null,
@@ -1145,8 +1145,8 @@ describe("V2 session presentation", () => {
       threadId,
       runId,
       nodeId,
-      providerThreadId,
-      providerTurnId: null,
+      harnessThreadId,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal,
@@ -1213,8 +1213,8 @@ describe("native provider presentation in the v2 timeline", () => {
     threadId: ThreadId.make("native-thread"),
     runId: RunId.make("native-run"),
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: 0,
@@ -1426,8 +1426,8 @@ describe("HTML renders in the timeline", () => {
     threadId: ThreadId.make("render-thread"),
     runId,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: second,
@@ -1635,9 +1635,9 @@ describe("HTML renders in the timeline", () => {
       runId,
       attemptOrdinal: 1,
       rootNodeId: NodeId.make("node-superseded"),
-      providerInstanceId: ProviderInstanceId.make("codex-default"),
-      providerThreadId: ProviderThreadId.make("provider-thread"),
-      providerTurnId: null,
+      harnessInstanceId: HarnessInstanceId.make("codex-default"),
+      harnessThreadId: HarnessThreadId.make("harness-thread"),
+      harnessTurnId: null,
       reason: "initial",
       status: "superseded",
       startedAt: at(0),
@@ -2101,8 +2101,8 @@ it("renders automatic completion as a work entry instead of a user bubble", () =
     threadId: ThreadId.make("parent"),
     runId: RunId.make("wake-run"),
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: 0,

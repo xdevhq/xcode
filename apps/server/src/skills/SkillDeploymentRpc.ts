@@ -4,12 +4,12 @@ import type {
   SkillDeploymentChangeInput,
   SkillDeploymentListInput,
   SkillDeploymentTargetSummary,
-  ProviderInstanceId,
+  HarnessInstanceId,
 } from "@xcode/contracts";
 import { SkillRpcError } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 
-import { ProviderInstanceRegistry } from "../provider/ProviderInstanceRegistry.ts";
+import { HarnessInstanceRegistry } from "../harness/HarnessInstanceRegistry.ts";
 import { SkillCatalogService } from "./SkillCatalogService.ts";
 import { SkillDeploymentService } from "./SkillDeploymentService.ts";
 
@@ -48,13 +48,13 @@ export const selectSkillDeploymentChange = Effect.fn("SkillDeploymentRpc.selectC
 
 export const makeSkillDeploymentRpc = Effect.gen(function* () {
   const catalog = yield* SkillCatalogService;
-  const instances = yield* ProviderInstanceRegistry;
+  const instances = yield* HarnessInstanceRegistry;
   const deployment = yield* SkillDeploymentService;
   const context = Effect.fn("SkillDeploymentRpc.context")(function* (
     input: SkillDeploymentListInput,
     projectRoot?: string,
   ) {
-    const instance = yield* instances.getInstance(input.providerInstanceId);
+    const instance = yield* instances.getInstance(input.harnessInstanceId);
     if (instance === undefined)
       return yield* new SkillRpcError({
         code: "install_unavailable",
@@ -78,12 +78,12 @@ export const makeSkillDeploymentRpc = Effect.gen(function* () {
   });
   const status = Effect.fn("SkillDeploymentRpc.status")(
     (
-      providerInstanceId: ProviderInstanceId,
+      harnessInstanceId: HarnessInstanceId,
       target: SkillInstallTarget,
       key: ManagedSkillKey,
       sourcePath: string,
     ): Effect.Effect<SkillDeploymentTargetSummary> =>
-      deployment.status({ providerInstanceId, targetRoot: target.root, key, sourcePath }).pipe(
+      deployment.status({ harnessInstanceId, targetRoot: target.root, key, sourcePath }).pipe(
         Effect.map((value) => ({
           id: target.id,
           key,
@@ -110,11 +110,11 @@ export const makeSkillDeploymentRpc = Effect.gen(function* () {
     const { targets, source } = yield* context(input, projectRoot);
     const rows = yield* Effect.forEach(targets, (target) =>
       source !== undefined
-        ? status(input.providerInstanceId, target, source.key, source.packagePath).pipe(
+        ? status(input.harnessInstanceId, target, source.key, source.packagePath).pipe(
             Effect.map((row) => [row]),
           )
         : deployment
-            .listOwned({ providerInstanceId: input.providerInstanceId, targetRoot: target.root })
+            .listOwned({ harnessInstanceId: input.harnessInstanceId, targetRoot: target.root })
             .pipe(
               Effect.map((items) =>
                 items.map((item) => ({
@@ -140,7 +140,7 @@ export const makeSkillDeploymentRpc = Effect.gen(function* () {
     const { targets, source } = yield* context(input, projectRoot);
     const { key, target, sourcePath } = yield* selectSkillDeploymentChange(input, source, targets);
     const deploymentInput = {
-      providerInstanceId: input.providerInstanceId,
+      harnessInstanceId: input.harnessInstanceId,
       targetRoot: target.root,
       key,
       sourcePath,
@@ -154,7 +154,7 @@ export const makeSkillDeploymentRpc = Effect.gen(function* () {
       Effect.mapError((error) => new SkillRpcError({ code: error.code, message: error.detail })),
     );
     yield* catalog.notifyInstalledSkillChanged(target.readers, key);
-    return { status: yield* status(input.providerInstanceId, target, key, sourcePath) };
+    return { status: yield* status(input.harnessInstanceId, target, key, sourcePath) };
   });
   return { list, change };
 });

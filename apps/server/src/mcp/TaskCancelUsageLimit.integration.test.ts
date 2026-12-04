@@ -7,10 +7,10 @@ import {
   EnvironmentId,
   MessageId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
+  HarnessTurnId,
   ThreadId,
   type OrchestrationV2DomainEvent,
 } from "@xcode/contracts";
@@ -22,23 +22,23 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import { ClaudeProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
+import { ClaudeHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import * as HarnessAdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as UsageLimitRecoveryWorker from "../orchestration-v2/UsageLimitRecoveryWorker.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
-import { checkpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
+import * as HarnessReplayHarness from "../orchestration-v2/testkit/HarnessReplayHarness.ts";
+import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectService from "../project/ProjectService.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
@@ -46,13 +46,13 @@ import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 import type { McpInvocationScope } from "./McpInvocationContext.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 
-const driver = ProviderDriverKind.make("claudeAgent");
-const instanceId = ProviderInstanceId.make("claudeAgent");
+const driver = HarnessDriverKind.make("claudeAgent");
+const instanceId = HarnessInstanceId.make("claudeAgent");
 const modelSelection = { instanceId, model: "claude-test" };
 
 type StartedTurn = {
-  readonly turn: ProviderAdapter.ProviderAdapterV2TurnInput;
-  readonly events: Queue.Queue<ProviderAdapter.ProviderAdapterV2Event>;
+  readonly turn: HarnessAdapter.HarnessAdapterV2TurnInput;
+  readonly events: Queue.Queue<HarnessAdapter.HarnessAdapterV2Event>;
 };
 
 const makeAdapter = (
@@ -60,27 +60,27 @@ const makeAdapter = (
   turns: Array<StartedTurn>,
   interrupt: () => Effect.Effect<void>,
 ) => {
-  const adapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
+  const adapter: HarnessAdapter.HarnessAdapterV2["Service"] = {
     instanceId,
     driver,
-    getCapabilities: () => Effect.succeed(ClaudeProviderCapabilitiesV2),
+    getCapabilities: () => Effect.succeed(ClaudeHarnessCapabilitiesV2),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: (input) =>
       Effect.gen(function* () {
         const now = yield* DateTime.now;
-        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
         return {
           instanceId,
           driver,
-          providerSessionId: input.providerSessionId,
-          providerSession: {
-            id: input.providerSessionId,
+          harnessSessionId: input.harnessSessionId,
+          harnessSession: {
+            id: input.harnessSessionId,
             driver,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             status: "ready",
             cwd,
             model: modelSelection.model,
-            capabilities: ClaudeProviderCapabilitiesV2,
+            capabilities: ClaudeHarnessCapabilitiesV2,
             createdAt: now,
             updatedAt: now,
             lastError: null,
@@ -88,10 +88,10 @@ const makeAdapter = (
           events: Stream.fromQueue(events),
           ensureThread: ({ threadId }) =>
             Effect.succeed({
-              id: ProviderThreadId.make(`provider-thread:${threadId}`),
+              id: HarnessThreadId.make(`harness-thread:${threadId}`),
               driver,
-              providerInstanceId: instanceId,
-              providerSessionId: input.providerSessionId,
+              harnessInstanceId: instanceId,
+              harnessSessionId: input.harnessSessionId,
               appThreadId: threadId,
               ownerNodeId: null,
               nativeThreadRef: { driver, nativeId: `native:${threadId}`, strength: "strong" },
@@ -104,20 +104,20 @@ const makeAdapter = (
               createdAt: now,
               updatedAt: now,
             }),
-          resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
+          resumeThread: ({ harnessThread }) => Effect.succeed(harnessThread),
           startTurn: (turn) =>
             Effect.gen(function* () {
               turns.push({ turn, events });
               yield* Queue.offer(events, {
-                type: "provider_turn.updated",
+                type: "harness_turn.updated",
                 driver,
-                providerTurn: {
-                  id: ProviderTurnId.make(`provider-turn:${turn.attemptId}`),
-                  providerThreadId: turn.providerThread.id,
+                harnessTurn: {
+                  id: HarnessTurnId.make(`harness-turn:${turn.attemptId}`),
+                  harnessThreadId: turn.harnessThread.id,
                   nodeId: turn.rootNodeId,
                   runAttemptId: turn.attemptId,
                   nativeTurnRef: null,
-                  ordinal: turn.providerTurnOrdinal,
+                  ordinal: turn.harnessTurnOrdinal,
                   status: "running",
                   startedAt: now,
                   completedAt: null,
@@ -137,11 +137,11 @@ const makeAdapter = (
 };
 
 const makeLayer = (
-  adapter: ProviderAdapter.ProviderAdapterV2["Service"],
+  adapter: HarnessAdapter.HarnessAdapterV2["Service"],
   sweeps: Map<string, Effect.Effect<void>>,
 ) => {
-  const layerAdapters = ProviderAdapterRegistry.layerSingle(adapter);
-  const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
+  const layerAdapters = HarnessAdapterRegistry.layerSingle(adapter);
+  const layerOrchestrator = HarnessReplayHarness.layerWithRegistry(
     { name: "task-cancel-usage-limit" },
     layerAdapters,
     { runEffectWorker: false },
@@ -181,7 +181,7 @@ const makeLayer = (
     Layer.provide(
       Layer.mergeAll(
         layerAdapters,
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
@@ -231,7 +231,7 @@ it.effect.each([
           );
         const turnRunning = () =>
           watch(
-            (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
+            (event) => event.type === "harness-turn.updated" && event.payload.status === "running",
           );
         yield* orchestrator.dispatch({
           type: "thread.create",
@@ -283,16 +283,15 @@ it.effect.each([
         const task = (yield* orchestrator.getThreadProjection(parentThreadId)).subagents[0]!;
         const childThreadId = task.childThreadId!;
         const child = turns.find((entry) => entry.turn.threadId === childThreadId)!;
-        const childTurn = (yield* orchestrator.getThreadProjection(childThreadId))
-          .providerTurns[0]!;
+        const childTurn = (yield* orchestrator.getThreadProjection(childThreadId)).harnessTurns[0]!;
 
         const scope: McpInvocationScope = {
           environmentId: EnvironmentId.make("environment:task-cancel-limit"),
-          requestNamespace: "provider-session:task-cancel-limit",
+          requestNamespace: "harness-session:task-cancel-limit",
           thread: {
             threadId: parentThreadId,
-            providerSessionId: "provider-session:task-cancel-limit",
-            providerInstanceId: instanceId,
+            harnessSessionId: "harness-session:task-cancel-limit",
+            harnessInstanceId: instanceId,
           },
           client: undefined,
           capabilities: new Set(["orchestration"]),
@@ -317,15 +316,15 @@ it.effect.each([
         const hitLimit = Effect.forEach(
           [
             {
-              type: "provider_turn.updated",
+              type: "harness_turn.updated",
               driver,
-              providerTurn: { ...childTurn, status: "failed", completedAt: now },
+              harnessTurn: { ...childTurn, status: "failed", completedAt: now },
             },
             {
               type: "turn.terminal",
               driver,
-              providerThreadId: childTurn.providerThreadId,
-              providerTurnId: childTurn.id,
+              harnessThreadId: childTurn.harnessThreadId,
+              harnessTurnId: childTurn.id,
               runOrdinal: child.turn.runOrdinal,
               failureItemOrdinal: 1,
               status: "failed",
@@ -338,7 +337,7 @@ it.effect.each([
               },
               threadDisposition: "reusable",
             },
-          ] satisfies ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>,
+          ] satisfies ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>,
           (event) => Queue.offer(child.events, event),
           { discard: true },
         );
@@ -390,7 +389,7 @@ it.effect("task_cancel cancels the follow-up its parent queued in the child", ()
       const turnRunning = () =>
         orchestrator.streamDomainEvents.pipe(
           Stream.filter(
-            (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
+            (event) => event.type === "harness-turn.updated" && event.payload.status === "running",
           ),
           Stream.take(1),
           Stream.runDrain,
@@ -446,37 +445,37 @@ it.effect("task_cancel cancels the follow-up its parent queued in the child", ()
       const task = (yield* orchestrator.getThreadProjection(parentThreadId)).subagents[0]!;
       const childThreadId = task.childThreadId!;
       const child = turns.find((entry) => entry.turn.threadId === childThreadId)!;
-      const childTurn = (yield* orchestrator.getThreadProjection(childThreadId)).providerTurns[0]!;
+      const childTurn = (yield* orchestrator.getThreadProjection(childThreadId)).harnessTurns[0]!;
       const now = yield* DateTime.now;
       onInterrupt = Effect.forEach(
         [
           {
-            type: "provider_turn.updated",
+            type: "harness_turn.updated",
             driver,
-            providerTurn: { ...childTurn, status: "interrupted", completedAt: now },
+            harnessTurn: { ...childTurn, status: "interrupted", completedAt: now },
           },
           {
             type: "turn.terminal",
             driver,
-            providerThreadId: childTurn.providerThreadId,
-            providerTurnId: childTurn.id,
+            harnessThreadId: childTurn.harnessThreadId,
+            harnessTurnId: childTurn.id,
             runOrdinal: child.turn.runOrdinal,
             status: "interrupted",
             failure: null,
             threadDisposition: "reusable",
           },
-        ] satisfies ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>,
+        ] satisfies ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>,
         (event) => Queue.offer(child.events, event),
         { discard: true },
       );
 
       const scope: McpInvocationScope = {
         environmentId: EnvironmentId.make("environment:task-cancel-follow-up"),
-        requestNamespace: "provider-session:task-cancel-follow-up",
+        requestNamespace: "harness-session:task-cancel-follow-up",
         thread: {
           threadId: parentThreadId,
-          providerSessionId: "provider-session:task-cancel-follow-up",
-          providerInstanceId: instanceId,
+          harnessSessionId: "harness-session:task-cancel-follow-up",
+          harnessInstanceId: instanceId,
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),

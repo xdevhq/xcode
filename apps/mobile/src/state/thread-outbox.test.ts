@@ -10,7 +10,7 @@ import {
   MessageId,
   OrchestrationDispatchCommandError,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 import { AtomRegistry } from "effect/reactivity";
@@ -323,7 +323,7 @@ describe("thread outbox", () => {
     const selectedMessage = {
       ...legacyMessage,
       modelSelection: {
-        instanceId: ProviderInstanceId.make("codex"),
+        instanceId: HarnessInstanceId.make("codex"),
         model: "gpt-5.4",
         options: [{ id: "reasoningEffort", value: "xhigh" }],
       },
@@ -350,13 +350,13 @@ describe("thread outbox", () => {
   });
 
   it("normalizes queued plan mode against the queued provider, not the current thread", () => {
-    const codex = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6-sol" };
+    const codex = { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.6-sol" };
     const antigravity = {
-      instanceId: ProviderInstanceId.make("google-personal"),
+      instanceId: HarnessInstanceId.make("google-personal"),
       model: "gemini-test-thinking",
       options: [{ id: "native-option", value: "keep-this-choice" }],
     };
-    const providers = [
+    const harnesses = [
       { instanceId: codex.instanceId, showInteractionModeToggle: true, models: [] },
       { instanceId: antigravity.instanceId, showInteractionModeToggle: false, models: [] },
     ];
@@ -371,7 +371,7 @@ describe("thread outbox", () => {
       resolveQueuedThreadSettings(
         message,
         { modelSelection: codex, runtimeMode: "approval-required", interactionMode: "plan" },
-        providers,
+        harnesses,
       ),
     ).toEqual({
       modelSelection: antigravity,
@@ -386,15 +386,15 @@ describe("thread outbox", () => {
           runtimeMode: "approval-required",
           interactionMode: "default",
         },
-        providers,
+        harnesses,
       ).interactionMode,
     ).toBe("plan");
   });
 
   // regression: #29729 Cursor runs its own Fast default when the turn carries no fastMode
   it("sends the Fast off the picker shows for a model without a Fast selection", () => {
-    const cursor = { instanceId: ProviderInstanceId.make("cursor"), model: "composer-2.5" };
-    const providers = [
+    const cursor = { instanceId: HarnessInstanceId.make("cursor"), model: "composer-2.5" };
+    const harnesses = [
       {
         instanceId: cursor.instanceId,
         showInteractionModeToggle: true,
@@ -418,11 +418,11 @@ describe("thread outbox", () => {
     const message = queuedMessage({ messageId: "fast", createdAt: "2026-11-03T10:00:00.000Z" });
     const fastOn = { ...cursor, options: [{ id: "fastMode", value: true }] };
 
-    expect(resolveQueuedThreadSettings(message, thread, providers).modelSelection.options).toEqual([
+    expect(resolveQueuedThreadSettings(message, thread, harnesses).modelSelection.options).toEqual([
       { id: "fastMode", value: false },
     ]);
     expect(
-      resolveQueuedThreadSettings({ ...message, modelSelection: fastOn }, thread, providers)
+      resolveQueuedThreadSettings({ ...message, modelSelection: fastOn }, thread, harnesses)
         .modelSelection,
     ).toEqual(fastOn);
   });
@@ -1269,7 +1269,7 @@ describe("thread outbox", () => {
     const creationMessage = {
       ...base,
       modelSelection: {
-        instanceId: ProviderInstanceId.make("codex"),
+        instanceId: HarnessInstanceId.make("codex"),
         model: "gpt-5.4",
       },
       creation: {

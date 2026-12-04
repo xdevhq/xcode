@@ -2,7 +2,7 @@ import { assert } from "@effect/vitest";
 import type {
   OrchestrationV2DomainEvent,
   OrchestrationV2ThreadProjection,
-  ProviderReplayTranscript,
+  HarnessReplayTranscript,
 } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
@@ -35,7 +35,7 @@ function commandTexts(projection: OrchestrationV2ThreadProjection): ReadonlyArra
 
 export function assertClaudeBackgroundSubagentAfterRootOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   const projection = projectionFor(result, transcript.scenario);
   assertSemanticProjectionIntegrity(projection);
@@ -56,7 +56,7 @@ export function assertClaudeBackgroundSubagentAfterRootOutput(
   assert.lengthOf(projection.subagents, 1);
   const subagent = projection.subagents[0];
   assert.equal(subagent?.status, "completed");
-  assert.equal(subagent?.origin, "provider_native");
+  assert.equal(subagent?.origin, "harness_native");
   assert.lengthOf(projection.runs, 2);
   assert.equal(subagent?.runId, projection.runs[0]?.id);
   const subagentNode = projection.nodes.find((node) => node.id === subagent?.id);
@@ -69,7 +69,7 @@ export function assertClaudeBackgroundSubagentAfterRootOutput(
   assert.isFalse(
     result.domainEvents.some(
       (event) =>
-        event.type === "provider-thread.updated" &&
+        event.type === "harness-thread.updated" &&
         (event.payload.pendingBackgroundTasks?.length ?? 0) > 0,
     ),
   );

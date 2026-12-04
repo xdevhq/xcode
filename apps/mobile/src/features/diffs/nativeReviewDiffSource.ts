@@ -18,7 +18,7 @@ function permanentSourceFailureReason(error: unknown): string | undefined {
     if (name === "GitCafeDiffSourceUnavailableError") return "gitcafe-source-unavailable";
     if (name === "GitHubDiffFileContentsUnavailableError") return "github-source-unavailable";
     for (const permanent of [
-      "provider-unsupported",
+      "harness-unsupported",
       "repository-without-project",
       "unsupported",
       "oversized",

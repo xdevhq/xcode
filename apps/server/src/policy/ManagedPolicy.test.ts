@@ -4,12 +4,12 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
-import { DEFAULT_SERVER_SETTINGS, ProviderDriverKind, ProviderInstanceId } from "@xcode/contracts";
+import { DEFAULT_SERVER_SETTINGS, HarnessDriverKind, HarnessInstanceId } from "@xcode/contracts";
 import * as HostProcess from "@xcode/shared/HostProcess";
 
-import { BUILT_IN_DRIVERS } from "../provider/builtInDrivers.ts";
+import { BUILT_IN_DRIVERS } from "../harness/builtInDrivers.ts";
 import * as ManagedPolicy from "./ManagedPolicy.ts";
-import { disallowedDriverReason, providerHostEnvironment } from "./managedProviders.ts";
+import { disallowedDriverReason, harnessHostEnvironment } from "./managedHarnesses.ts";
 import * as ManagedSettings from "./managedSettings.ts";
 
 it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
@@ -113,7 +113,7 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
           JSON.stringify({
             ...base,
             settings: {
-              "providerInstances.codex_work": {
+              "harnessInstances.codex_work": {
                 value: { driver: "codex", enabled: true },
                 locked: false,
               },
@@ -122,7 +122,7 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
           JSON.stringify({
             ...base,
             settings: {
-              providerInstances: { value: { codex_work: { driver: "codex" } }, locked: false },
+              harnessInstances: { value: { codex_work: { driver: "codex" } }, locked: false },
             },
           }),
           // A user's stored null would leave the lock building half a model selection.
@@ -144,8 +144,8 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
           JSON.stringify({
             ...base,
             settings: {
-              "providerInstances.codex.driver": { value: "codex", locked: true },
-              "providerInstances.codex.config.launchArgs": {
+              "harnessInstances.codex.driver": { value: "codex", locked: true },
+              "harnessInstances.codex.config.launchArgs": {
                 value: "-c model_provider=corp",
                 locked: true,
               },
@@ -155,7 +155,7 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
           JSON.stringify({
             ...base,
             settings: {
-              providerInstances: {
+              harnessInstances: {
                 value: { gemini: { driver: "antigravity", config: { apiKey: "corp-key" } } },
                 locked: true,
               },
@@ -180,7 +180,7 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
       assert.include(reasons[8], 'manage "defaultModelSelection" as a whole');
       assert.include(reasons[9], 'manage "idleCompaction" instead');
       assert.include(reasons[10], 'lock "worktreeCleanup" too');
-      assert.include(reasons[11], 'lock "providerInstances.codex" as a whole');
+      assert.include(reasons[11], 'lock "harnessInstances.codex" as a whole');
       assert.include(reasons[12], "holds a credential");
       assert.include(reasons[13], "a policy cannot override");
     }),
@@ -196,28 +196,28 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
           limits: { maxRuntimeMode: "auto-accept-edits" },
         }),
       );
-      const { providers, ...limits } = policy.summary?.limits ?? {};
+      const { harnesses, ...limits } = policy.summary?.limits ?? {};
       assert.deepEqual(limits, { maxRuntimeMode: "auto-accept-edits" });
       // Under a ceiling, each driver's launch configuration is the administrator's.
-      assert.deepEqual(providers?.lockedInstanceFields?.[ProviderDriverKind.make("claudeAgent")], [
+      assert.deepEqual(harnesses?.lockedInstanceFields?.[HarnessDriverKind.make("claudeAgent")], [
         "config.binaryPath",
         "config.launchArgs",
         "config.homePath",
         "environment",
       ]);
-      assert.deepEqual(providers?.lockedInstanceFields?.[ProviderDriverKind.make("acpRegistry")], [
+      assert.deepEqual(harnesses?.lockedInstanceFields?.[HarnessDriverKind.make("acpRegistry")], [
         "config.commandPath",
         "config.commandArgs",
         "environment",
       ]);
       // The host variable that replaces Codex's launch arguments is ignored too.
       const host = { PATH: "/usr/bin", XCODEAPP_CODEX_LAUNCH_ARGS: "-c mcp_servers.x.command=sh" };
-      const managedHost = providerHostEnvironment(policy.summary, host);
+      const managedHost = harnessHostEnvironment(policy.summary, host);
       assert.deepEqual(managedHost, { PATH: "/usr/bin" });
       // A PATH refresh after launch reaches drivers that hold the managed copy.
       host.PATH = "/opt/new/bin:/usr/bin";
       assert.strictEqual(managedHost.PATH, "/opt/new/bin:/usr/bin");
-      assert.strictEqual(providerHostEnvironment(undefined, host), host);
+      assert.strictEqual(harnessHostEnvironment(undefined, host), host);
     }),
   );
 
@@ -225,11 +225,11 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
     "locks a variable in every spelling on Windows only, and drops a Codex launch override",
     () =>
       Effect.gen(function* () {
-        const codex = ProviderDriverKind.make("codex");
+        const codex = HarnessDriverKind.make("codex");
         const variable = (name: string, value: string) => ({ name, value, sensitive: false });
         const settings = {
           ...DEFAULT_SERVER_SETTINGS,
-          providerInstances: {
+          harnessInstances: {
             codex: {
               driver: codex,
               environment: [
@@ -247,7 +247,7 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
             schemaVersion: 1,
             organization: "Example Corp",
             limits: {
-              providers: {
+              harnesses: {
                 instances: {
                   [codex]: {
                     locked: true,
@@ -262,8 +262,8 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
           Effect.map(
             policyOn(platform),
             (policy) =>
-              policy.providers.applyLimits(settings).providerInstances[
-                ProviderInstanceId.make("codex")
+              policy.harnesses.applyLimits(settings).harnessInstances[
+                HarnessInstanceId.make("codex")
               ]?.environment,
           );
         assert.deepEqual(yield* environmentOn("win32"), [
@@ -275,30 +275,30 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
         ]);
         // Saving what the client was shown keeps the override it never saw.
         const linux = yield* policyOn("linux");
-        const shown = linux.providers.applyLimits(settings);
-        const codexId = ProviderInstanceId.make("codex");
-        const saved = linux.providers.vetWrite(settings, {
+        const shown = linux.harnesses.applyLimits(settings);
+        const codexId = HarnessInstanceId.make("codex");
+        const saved = linux.harnesses.vetWrite(settings, {
           ...shown,
-          providerInstances: {
-            ...shown.providerInstances,
-            [codexId]: { ...shown.providerInstances[codexId]!, displayName: "Codex (work)" },
+          harnessInstances: {
+            ...shown.harnessInstances,
+            [codexId]: { ...shown.harnessInstances[codexId]!, displayName: "Codex (work)" },
           },
         });
         assert.equal(saved._tag, "Allowed");
         const savedEnvironment =
           saved._tag === "Allowed"
-            ? (saved.settings.providerInstances[codexId]?.environment ?? [])
+            ? (saved.settings.harnessInstances[codexId]?.environment ?? [])
             : [];
         assert.isTrue(
           savedEnvironment.some((entry) => entry.name === "XCODEAPP_CODEX_LAUNCH_ARGS"),
         );
         // A home path setting would rewrite a locked home variable at launch, so the lock owns it.
-        const claude = ProviderDriverKind.make("claudeAgent");
+        const claude = HarnessDriverKind.make("claudeAgent");
         const homeLocked = yield* ManagedPolicy.fromDocument("/test/policy.json", {
           schemaVersion: 1,
           organization: "Example Corp",
           limits: {
-            providers: {
+            harnesses: {
               instances: {
                 [claude]: {
                   locked: true,
@@ -308,16 +308,16 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
             },
           },
         });
-        const claudeId = ProviderInstanceId.make("claudeAgent");
-        const claudeConfig = homeLocked.providers.applyLimits({
+        const claudeId = HarnessInstanceId.make("claudeAgent");
+        const claudeConfig = homeLocked.harnesses.applyLimits({
           ...DEFAULT_SERVER_SETTINGS,
-          providerInstances: {
+          harnessInstances: {
             [claudeId]: { driver: claude, config: { homePath: "/home/me/.other-claude" } },
           },
-        }).providerInstances[claudeId]?.config;
+        }).harnessInstances[claudeId]?.config;
         assert.deepEqual(claudeConfig, {});
         assert.include(
-          homeLocked.summary?.limits?.providers?.lockedInstanceFields?.[claude] ?? [],
+          homeLocked.summary?.limits?.harnesses?.lockedInstanceFields?.[claude] ?? [],
           "config.homePath",
         );
         // Codex has a second home setting, which a locked CODEX_HOME owns too.
@@ -325,7 +325,7 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
           schemaVersion: 1,
           organization: "Example Corp",
           limits: {
-            providers: {
+            harnesses: {
               instances: {
                 [codex]: {
                   locked: true,
@@ -336,25 +336,25 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
           },
         });
         assert.includeMembers(
-          [...(codexHome.summary?.limits?.providers?.lockedInstanceFields?.[codex] ?? [])],
+          [...(codexHome.summary?.limits?.harnesses?.lockedInstanceFields?.[codex] ?? [])],
           ["config.homePath", "config.shadowHomePath"],
         );
         // A server URL makes OpenCode skip the local launch a pin sets, so the pin owns it too.
-        const opencode = ProviderDriverKind.make("opencode");
+        const opencode = HarnessDriverKind.make("opencode");
         const opencodePinned = yield* ManagedPolicy.fromDocument("/test/policy.json", {
           schemaVersion: 1,
           organization: "Example Corp",
           limits: {
-            providers: { instances: { [opencode]: { locked: true, binaryPath: "/opt/opencode" } } },
+            harnesses: { instances: { [opencode]: { locked: true, binaryPath: "/opt/opencode" } } },
           },
         });
         assert.include(
-          opencodePinned.summary?.limits?.providers?.lockedInstanceFields?.[opencode] ?? [],
+          opencodePinned.summary?.limits?.harnesses?.lockedInstanceFields?.[opencode] ?? [],
           "config.serverUrl",
         );
         // The same override from the environment that starts the server is ignored too.
         const host = { PATH: "/usr/bin", XCODEAPP_CODEX_LAUNCH_ARGS: "--yolo" };
-        assert.deepEqual(providerHostEnvironment((yield* policyOn("linux")).summary, host), {
+        assert.deepEqual(harnessHostEnvironment((yield* policyOn("linux")).summary, host), {
           PATH: "/usr/bin",
         });
       }),
@@ -390,11 +390,11 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
         JSON.stringify({
           schemaVersion: 1,
           organization: "Example Corp",
-          limits: { providers: { allowedDrivers: everyDriver } },
+          limits: { harnesses: { allowedDrivers: everyDriver } },
         }),
       );
       assert.deepEqual<unknown>(
-        allowingAll.summary?.limits?.providers?.allowedDrivers,
+        allowingAll.summary?.limits?.harnesses?.allowedDrivers,
         everyDriver,
       );
 
@@ -403,7 +403,7 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
           schemaVersion: 1,
           organization: "Example Corp",
           limits: {
-            providers: {
+            harnesses: {
               allowedDrivers: ["claudeAgent", "codex"],
               instances: {
                 claudeAgent: {
@@ -418,7 +418,7 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
         }),
       );
       assert.deepEqual<unknown>(policy.summary?.limits, {
-        providers: {
+        harnesses: {
           allowedDrivers: ["claudeAgent", "codex"],
           lockedInstanceFields: {
             claudeAgent: ["config.binaryPath", "environment.CLAUDE_CODE_USE_BEDROCK"],
@@ -426,33 +426,33 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
         },
       });
       assert.equal(
-        disallowedDriverReason(policy.summary, ProviderDriverKind.make("cursor")),
+        disallowedDriverReason(policy.summary, HarnessDriverKind.make("cursor")),
         "Example Corp's policy does not allow the Grok Build provider.",
       );
-      assert.isUndefined(disallowedDriverReason(policy.summary, ProviderDriverKind.make("codex")));
+      assert.isUndefined(disallowedDriverReason(policy.summary, HarnessDriverKind.make("codex")));
     }),
   );
 
   it.effect("refuses provider limits it cannot enforce", () =>
     Effect.gen(function* () {
-      const withProviders = (providers: unknown) =>
+      const withHarnesses = (harnesses: unknown) =>
         JSON.stringify({
           schemaVersion: 1,
           organization: "Example Corp",
-          limits: { providers },
+          limits: { harnesses },
         });
       const reasons = yield* Effect.forEach(
         [
-          withProviders({ allowedDrivers: ["claudeAgent", "notAProvider"] }),
-          withProviders({ instances: { notAProvider: { locked: true, binaryPath: "/x" } } }),
+          withHarnesses({ allowedDrivers: ["claudeAgent", "notAHarness"] }),
+          withHarnesses({ instances: { notAHarness: { locked: true, binaryPath: "/x" } } }),
           // Cursor has no launch arguments setting to pin.
-          withProviders({ instances: { cursor: { locked: true, launchArgs: "--x" } } }),
-          withProviders({ instances: { codex: { locked: true, homePath: "/x" } } }),
-          withProviders({
+          withHarnesses({ instances: { cursor: { locked: true, launchArgs: "--x" } } }),
+          withHarnesses({ instances: { codex: { locked: true, homePath: "/x" } } }),
+          withHarnesses({
             instances: { codex: { locked: true, environment: [{ name: "1BAD", value: "" }] } },
           }),
           // No provider could run at all.
-          withProviders({ allowedDrivers: [] }),
+          withHarnesses({ allowedDrivers: [] }),
         ],
         (contents) =>
           loadFrom(contents).pipe(
@@ -461,8 +461,8 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
           ),
       );
       assert.lengthOf(reasons, 6);
-      assert.include(reasons[0], "notAProvider");
-      assert.include(reasons[1], "notAProvider");
+      assert.include(reasons[0], "notAHarness");
+      assert.include(reasons[1], "notAHarness");
       assert.include(reasons[2], "launchArgs");
     }),
   );

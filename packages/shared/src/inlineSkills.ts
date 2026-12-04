@@ -1,9 +1,9 @@
-import type { ServerProviderSkill } from "@xcode/contracts";
+import type { ServerHarnessSkill } from "@xcode/contracts";
 
-export type InlineSkill = Pick<ServerProviderSkill, "name" | "displayName">;
+export type InlineSkill = Pick<ServerHarnessSkill, "name" | "displayName">;
 
-export function formatProviderSkillDisplayName(
-  skill: Pick<ServerProviderSkill, "name"> & { readonly displayName?: string | null | undefined },
+export function formatHarnessSkillDisplayName(
+  skill: Pick<ServerHarnessSkill, "name"> & { readonly displayName?: string | null | undefined },
 ): string {
   return skill.displayName?.trim() || skill.name;
 }

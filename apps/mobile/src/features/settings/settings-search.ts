@@ -148,8 +148,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg("backend", { $context: "settings search keyword" }),
     "xcodeplugin",
   ],
-  SettingsProviderAccounts: [
-    msg("provider accounts", { $context: "settings search keyword" }),
+  SettingsHarnessAccounts: [
+    msg("harness accounts", { $context: "settings search keyword" }),
     "codex",
     "claude",
     "cursor",
@@ -185,7 +185,7 @@ const SETTINGS_SEARCH_TERMS = {
   ],
   SettingsEnvironmentMaintenance: [
     msg("updates", { $context: "settings search keyword" }),
-    msg("provider updates", { $context: "settings search keyword" }),
+    msg("harness updates", { $context: "settings search keyword" }),
     msg("restart", { $context: "settings search keyword" }),
     msg("manage environments", { $context: "settings search keyword" }),
   ],

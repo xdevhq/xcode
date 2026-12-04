@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -17,7 +17,7 @@ import {
 
 export function assertTodoListRegistryOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["completed"] });
 
@@ -33,7 +33,7 @@ export function assertTodoListRegistryOutput(
   ]);
   assertUserMessagesInclude(projection, [TODO_LIST_PROMPT]);
   assertAssistantTextIncludes(projection, "todo list fixture complete");
-  if (transcript.provider === "grok") assertNoAcpClientFileOrTerminalRequests(transcript);
+  if (transcript.harness === "grok") assertNoAcpClientFileOrTerminalRequests(transcript);
 
   const planEvents = result.domainEvents.filter((event) => event.type === "plan.updated");
   assert.lengthOf(planEvents, 2);

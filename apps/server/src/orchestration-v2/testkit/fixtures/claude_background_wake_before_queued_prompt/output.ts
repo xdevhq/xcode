@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { OrchestrationV2ThreadProjection, ProviderReplayTranscript } from "@xcode/contracts";
+import type { OrchestrationV2ThreadProjection, HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -22,7 +22,7 @@ function frameField(frame: unknown, key: string): unknown {
 }
 
 // A CLI wake can precede the offered prompt's turn; only the latter echoes its uuid.
-function assertRecordedWakeBeforePrompt(transcript: ProviderReplayTranscript) {
+function assertRecordedWakeBeforePrompt(transcript: HarnessReplayTranscript) {
   const resumeOfferIndex = transcript.entries.findIndex(
     (entry) => entry.type === "expect_outbound" && entry.label === "prompt.offer:3",
   );
@@ -60,7 +60,7 @@ function repliesByMessage(projection: OrchestrationV2ThreadProjection) {
 
 export function assertClaudeBackgroundWakeBeforeQueuedPromptOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertRecordedWakeBeforePrompt(transcript);
   const projection = projectionFor(result, transcript.scenario);

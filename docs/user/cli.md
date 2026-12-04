@@ -26,11 +26,11 @@ See [Install X Code](./install.md#command-line) for installation (`curl -fsSL ht
 
 ## Threads, projects, and workflows
 
-| Command              | Description                                                                                                                                                                                                      |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `xcode-cli thread`   | Script threads on the host (`start`, `send`, `show`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-xcode-thread). |
-| `xcode-cli project`  | Manage projects on the host (e.g. `xcode-cli project add <path> --track <folder>`).                                                                                                                              |
-| `xcode-cli workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                           |
+| Command              | Description                                                                                                                                                                                                     |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `xcode-cli thread`   | Script threads on the host (`start`, `send`, `show`, `list`; supports `--wait`, `--json`, `--worktree`, `--harness`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-xcode-thread). |
+| `xcode-cli project`  | Manage projects on the host (e.g. `xcode-cli project add <path> --track <folder>`).                                                                                                                             |
+| `xcode-cli workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                          |
 
 ## Environments, auth, themes, and policy
 

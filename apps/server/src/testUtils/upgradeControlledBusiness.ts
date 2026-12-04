@@ -2,12 +2,12 @@ import * as Effect from "effect/Effect";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as Layer from "effect/Layer";
 import * as McpAppContext from "../mcpApps/McpAppModelContext.ts";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import * as McpSessionRegistryTestkit from "../mcp/McpSessionRegistry.testkit.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as Continuations from "@xcode/provider-core/server/ProviderContinuationRequests";
-import * as ProviderAuth from "../provider/ProviderAuthService.ts";
-import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as Continuations from "@xcode/harness-core/server/HarnessContinuationRequests";
+import * as HarnessAuth from "../harness/HarnessAuthService.ts";
+import * as HarnessInstallationGate from "../harness/HarnessInstallationGate.ts";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import * as SourceControl from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
@@ -18,7 +18,7 @@ import * as SourceRepositories from "../sourceControl/SourceControlRepositorySer
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import type { UpgradeSnapshot } from "./prepareUpgradeSnapshot.ts";
 import { upgradeFixtureRoots } from "./upgradeFixtureRoots.ts";
-import { layerControlledProviders } from "./upgradeControlledProviders.ts";
+import { layerControlledHarnesses } from "./upgradeControlledHarnesses.ts";
 import {
   layerControlledProcessRunner,
   layerControlledVcsProcess,
@@ -72,13 +72,13 @@ import * as RuntimePolicy from "../orchestration-v2/RuntimePolicy.ts";
 import * as ContextHandoffService from "../orchestration-v2/ContextHandoffService.ts";
 import * as CommandPolicy from "../orchestration-v2/CommandPolicy.ts";
 import * as CommandOutputHub from "../orchestration-v2/CommandOutputHub.ts";
-import * as ProviderEventIngestor from "../orchestration-v2/ProviderEventIngestor.ts";
-import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
-import * as ProviderSwitchService from "../orchestration-v2/ProviderSwitchService.ts";
+import * as HarnessEventIngestor from "../orchestration-v2/HarnessEventIngestor.ts";
+import * as HarnessSessionManager from "../orchestration-v2/HarnessSessionManager.ts";
+import * as HarnessSwitchService from "../orchestration-v2/HarnessSwitchService.ts";
 import * as RunExecutionService from "../orchestration-v2/RunExecutionService.ts";
 import * as InstructionDelivery from "../orchestration-v2/InstructionDelivery.ts";
-import * as ProviderTurnStartService from "../orchestration-v2/ProviderTurnStartService.ts";
-import * as ProviderTurnControlService from "../orchestration-v2/ProviderTurnControlService.ts";
+import * as HarnessTurnStartService from "../orchestration-v2/HarnessTurnStartService.ts";
+import * as HarnessTurnControlService from "../orchestration-v2/HarnessTurnControlService.ts";
 import * as RuntimeRequestService from "../orchestration-v2/RuntimeRequestService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
@@ -95,7 +95,7 @@ import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
 export function layerControlledBusiness(snapshot: UpgradeSnapshot) {
   const boundaries = Layer.mergeAll(
     PreviewAgentActivity.layer,
-    ProviderInstallationGate.layer,
+    HarnessInstallationGate.layer,
     Layer.succeed(HostProcess.Environment, {}),
     Layer.mock(SourceControl.SourceControlProviderRegistry)({
       discover: Effect.succeed([]),
@@ -228,23 +228,23 @@ export function layerControlledBusiness(snapshot: UpgradeSnapshot) {
   );
   const handoff = ContextHandoffService.layer.pipe(Layer.provideMerge(handoffEpoch));
   const policy = RuntimePolicy.layerFromProjectStore.pipe(Layer.provideMerge(handoff));
-  const provider = layerControlledProviders.pipe(Layer.provideMerge(policy));
-  const hub = CommandOutputHub.layer.pipe(Layer.provideMerge(provider));
-  const ingest = ProviderEventIngestor.layer.pipe(Layer.provideMerge(hub));
-  const mcp = Layer.mergeAll(McpProviderSessions.layer, McpSessionRegistryTestkit.layer).pipe(
+  const harness = layerControlledHarnesses.pipe(Layer.provideMerge(policy));
+  const hub = CommandOutputHub.layer.pipe(Layer.provideMerge(harness));
+  const ingest = HarnessEventIngestor.layer.pipe(Layer.provideMerge(hub));
+  const mcp = Layer.mergeAll(McpHarnessSessions.layer, McpSessionRegistryTestkit.layer).pipe(
     Layer.provideMerge(ingest),
   );
-  const sessions = ProviderSessionManager.layerWithOptions({ configureMcp: false }).pipe(
+  const sessions = HarnessSessionManager.layerWithOptions({ configureMcp: false }).pipe(
     Layer.provideMerge(mcp),
   );
-  const auth = ProviderAuth.layer.pipe(Layer.provideMerge(sessions));
+  const auth = HarnessAuth.layer.pipe(Layer.provideMerge(sessions));
   const apps = McpAppContext.layerEmpty.pipe(Layer.provideMerge(auth));
   const execution = RunExecutionService.layer.pipe(Layer.provideMerge(apps));
   const delivery = InstructionDelivery.layer.pipe(Layer.provideMerge(execution));
-  const start = ProviderTurnStartService.layer.pipe(Layer.provideMerge(delivery));
-  const control = ProviderTurnControlService.layer.pipe(Layer.provideMerge(start));
+  const start = HarnessTurnStartService.layer.pipe(Layer.provideMerge(delivery));
+  const control = HarnessTurnControlService.layer.pipe(Layer.provideMerge(start));
   const requests = RuntimeRequestService.layer.pipe(Layer.provideMerge(control));
-  const switching = ProviderSwitchService.layer.pipe(Layer.provideMerge(requests));
+  const switching = HarnessSwitchService.layer.pipe(Layer.provideMerge(requests));
   const commandPolicy = Layer.mergeAll(CommandPolicy.layer, ThreadForkService.layer).pipe(
     Layer.provideMerge(switching),
   );

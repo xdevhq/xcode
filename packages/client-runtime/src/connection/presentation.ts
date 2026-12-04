@@ -32,7 +32,7 @@ export interface EnvironmentConnectionPresentation {
  * coordinator reads environment presentations. Leaving them out keeps a presentation stable
  * across those pushes; provider readers subscribe to the server's providers atom instead.
  */
-export type EnvironmentServerConfig = Omit<ServerConfig, "providers">;
+export type EnvironmentServerConfig = Omit<ServerConfig, "harnesses">;
 
 export interface EnvironmentPresentation {
   readonly entry: ConnectionCatalogEntry;

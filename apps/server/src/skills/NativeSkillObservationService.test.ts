@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ManagedSkillKey, ProviderInstanceId } from "@xcode/contracts";
+import type { ManagedSkillKey, HarnessInstanceId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
@@ -8,11 +8,11 @@ import * as TestClock from "effect/testing/TestClock";
 import {
   NativeSkillObservationService,
   layer,
-  serverProviderSkillsToNativeCandidates,
+  serverHarnessSkillsToNativeCandidates,
   type NativeSkillCandidate,
 } from "./NativeSkillObservationService.ts";
 
-const instanceId = "codex-work" as ProviderInstanceId;
+const instanceId = "codex-work" as HarnessInstanceId;
 const key = "deploy" as ManagedSkillKey;
 
 const candidate = (nativeIdentity: string, nativePath: string): NativeSkillCandidate => ({
@@ -22,7 +22,7 @@ const candidate = (nativeIdentity: string, nativePath: string): NativeSkillCandi
   displayName: "Deploy",
   source: "codex",
   scopeSummary: "project",
-  providerEnabled: true,
+  harnessEnabled: true,
   modelAvailable: true,
   userInvocable: true,
 });
@@ -34,7 +34,7 @@ describe("NativeSkillObservationService", () => {
   ) {}
 
   it("preserves the owning provider's external filesystem classification", () => {
-    const [observed] = serverProviderSkillsToNativeCandidates(
+    const [observed] = serverHarnessSkillsToNativeCandidates(
       "opencode",
       [{ name: "deploy", path: "/remote/skills/deploy/SKILL.md", enabled: true }],
       "external",
@@ -43,7 +43,7 @@ describe("NativeSkillObservationService", () => {
   });
 
   it("normalizes legacy provider skills without path identities", () => {
-    const candidates = serverProviderSkillsToNativeCandidates("grok", [
+    const candidates = serverHarnessSkillsToNativeCandidates("grok", [
       {
         name: "deploy",
         path: "/workspace/.grok/skills/deploy/SKILL.md",
@@ -67,12 +67,12 @@ describe("NativeSkillObservationService", () => {
       key,
       source: "grok",
       scopeSummary: "project",
-      providerEnabled: true,
+      harnessEnabled: true,
       modelAvailable: true,
       userInvocable: false,
     });
     assert.deepInclude(candidates[1], {
-      providerEnabled: false,
+      harnessEnabled: false,
       modelAvailable: false,
       userInvocable: true,
     });
@@ -83,12 +83,12 @@ describe("NativeSkillObservationService", () => {
       Effect.gen(function* () {
         const service = yield* NativeSkillObservationService;
         yield* service.discover({
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           scopeId: "/project-a",
           discovery: Effect.succeed([candidate("a", "/project-a/SKILL.md")]),
         });
         const result = yield* service.discover({
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           scopeId: "/project-b",
           discovery: Effect.fail(new TestDiscoveryError()),
         });
@@ -101,7 +101,7 @@ describe("NativeSkillObservationService", () => {
         yield* TestClock.setTime(1_000);
         const service = yield* NativeSkillObservationService;
         const result = yield* service.discover({
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           scopeId: "/workspace",
           discovery: Effect.succeed([
             candidate("project:deploy:a", "/workspace/.agents/skills/deploy/SKILL.md"),
@@ -132,14 +132,14 @@ describe("NativeSkillObservationService", () => {
         yield* TestClock.setTime(2_000);
         const service = yield* NativeSkillObservationService;
         const fresh = yield* service.discover({
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           scopeId: "/workspace",
           discovery: Effect.succeed([candidate("project:deploy", "/workspace/deploy/SKILL.md")]),
         });
 
         yield* TestClock.setTime(3_000);
         const stale = yield* service.discover({
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           scopeId: "/workspace",
           discovery: Effect.fail(new TestDiscoveryError()),
         });
@@ -158,18 +158,18 @@ describe("NativeSkillObservationService", () => {
       Effect.gen(function* () {
         const service = yield* NativeSkillObservationService;
         yield* service.discover({
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           scopeId: "/workspace",
           discovery: Effect.succeed([candidate("project:deploy", "/workspace/deploy/SKILL.md")]),
         });
         yield* service.discover({
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           scopeId: "/workspace",
           discovery: Effect.fail(new TestDiscoveryError()),
         });
 
         const empty = yield* service.discover({
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           scopeId: "/workspace",
           discovery: Effect.succeed([]),
         });
@@ -183,7 +183,7 @@ describe("NativeSkillObservationService", () => {
       Effect.gen(function* () {
         const service = yield* NativeSkillObservationService;
         yield* service.discover({
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           scopeId: "/workspace",
           discovery: Effect.succeed([candidate("project:deploy", "/workspace/deploy/SKILL.md")]),
         });
@@ -191,7 +191,7 @@ describe("NativeSkillObservationService", () => {
         const unavailable = yield* service.markUnavailable(instanceId, "/workspace");
         assert.equal(unavailable.freshness, "unavailable");
         assert.equal(unavailable.observations[0]?.freshness, "unavailable");
-        assert.deepInclude(unavailable.discoveryError, { code: "provider_unavailable" });
+        assert.deepInclude(unavailable.discoveryError, { code: "harness_unavailable" });
       }),
     );
   });

@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -14,7 +14,7 @@ const BACKGROUND_TASK_ID = "bt3kw2qpn";
 
 export function assertClaudeBackgroundTaskInterruptOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["interrupted"] });
   const projection = projectionFor(result, transcript.scenario);
@@ -23,7 +23,7 @@ export function assertClaudeBackgroundTaskInterruptOutput(
 
   const rosterIndex = result.domainEvents.findIndex(
     (event) =>
-      event.type === "provider-thread.updated" &&
+      event.type === "harness-thread.updated" &&
       event.payload.pendingBackgroundTasks?.some((task) => task.taskId === BACKGROUND_TASK_ID),
   );
   const interruptedIndex = result.domainEvents.findIndex(
@@ -31,8 +31,8 @@ export function assertClaudeBackgroundTaskInterruptOutput(
   );
   assert.isAtLeast(rosterIndex, 0, "the background task must reach the roster before interrupt");
   assert.isAbove(interruptedIndex, rosterIndex);
-  assert.equal(projection.providerThreads[0]?.status, "idle");
-  assert.deepEqual(projection.providerThreads[0]?.pendingBackgroundTasks ?? [], []);
+  assert.equal(projection.harnessThreads[0]?.status, "idle");
+  assert.deepEqual(projection.harnessThreads[0]?.pendingBackgroundTasks ?? [], []);
   const shell = result.shellSnapshot.threads.find((thread) => thread.id === projection.thread.id);
   assert.deepEqual(shell?.pendingBackgroundTasks ?? [], []);
 

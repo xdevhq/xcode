@@ -3,9 +3,9 @@ import type {
   EnvironmentId,
   OrchestrationV2PendingBackgroundTask,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ScopedThreadRef,
-  ServerProvider,
+  ServerHarness,
   ThreadId,
   UsageLimitSourceSnapshots,
 } from "@xcode/contracts";
@@ -104,11 +104,11 @@ export interface ThreadDetailsPanelProps extends Pick<
   onOpenChanges?: () => void;
   onOpenSourceControl?: (() => void) | undefined;
   context: ThreadDetailsContextProps;
-  providers: readonly ServerProvider[];
+  harnesses: readonly ServerHarness[];
   usageLimitSources: UsageLimitSourceSnapshots;
-  providerInstanceId: ProviderInstanceId | null;
+  harnessInstanceId: HarnessInstanceId | null;
   /** The composer's pick, which a pending handoff moves off the running provider. */
-  usageProviderInstanceId: ProviderInstanceId | null;
+  usageHarnessInstanceId: HarnessInstanceId | null;
   /** The model the usage pick runs, which narrows a hub's pooled limits to the accounts it routes. */
   usageModel: string | null;
   branch: string | null;
@@ -309,9 +309,9 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 <Suspense fallback={null}>
                   <ThreadDetailsUsageSection
                     environmentId={props.environmentId}
-                    providers={props.providers}
+                    harnesses={props.harnesses}
                     usageLimitSources={props.usageLimitSources}
-                    providerInstanceId={props.usageProviderInstanceId}
+                    harnessInstanceId={props.usageHarnessInstanceId}
                     model={props.usageModel}
                   />
                 </Suspense>
@@ -411,7 +411,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                   environmentId={props.environmentId}
                   projectId={props.projectId}
                   threadId={props.threadId}
-                  providerInstanceId={props.providerInstanceId}
+                  harnessInstanceId={props.harnessInstanceId}
                 />
               </Suspense>
             </ThreadDetailsAutoCollapse>
@@ -438,9 +438,9 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               <Suspense fallback={null}>
                 <ThreadDetailsUsageSection
                   environmentId={props.environmentId}
-                  providers={props.providers}
+                  harnesses={props.harnesses}
                   usageLimitSources={props.usageLimitSources}
-                  providerInstanceId={props.usageProviderInstanceId}
+                  harnessInstanceId={props.usageHarnessInstanceId}
                   model={props.usageModel}
                 />
               </Suspense>

@@ -12,7 +12,7 @@ import { recordedTeamConfiguration } from "@xcode/client-runtime/project-work-lo
 import { PencilIcon } from "lucide-react";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { useWorkProviderCatalog } from "./useWorkProviderCatalog";
+import { useWorkHarnessCatalog } from "./useWorkHarnessCatalog";
 import { workRouteLabel } from "@xcode/client-runtime/project-work-logic";
 import { workStateLabel } from "./workModel";
 
@@ -32,18 +32,18 @@ export function WorkTeamMembers({
   onEditMember?: (role: string) => void;
 }) {
   const { roster, members, roles, view, records } = useWorkTeamRoster(scope);
-  const catalog = useWorkProviderCatalog(scope.environmentId);
+  const catalog = useWorkHarnessCatalog(scope.environmentId);
   /** Provider, model and effort, e.g. "Claude · Claude Opus 5.5 · High". */
   const routeLabel = (profile: NonNullable<(typeof roster)[number]["profile"]>) =>
     workRouteLabel(catalog, {
       // Roles from before members chose a provider ran on their model's team policy.
-      providerInstanceId:
-        profile.providerInstanceId ??
+      harnessInstanceId:
+        profile.harnessInstanceId ??
         records
           .flatMap((record) => (record.kind === "limits" && "model" in record ? [record] : []))
           .filter((record) => record.model === profile.model)
           // A disabled team keeps its policies disabled; the newest still names its provider.
-          .sort((a, b) => b.generation - a.generation)[0]?.providerInstanceId,
+          .sort((a, b) => b.generation - a.generation)[0]?.harnessInstanceId,
       model: profile.model,
       options: profile.options,
     });

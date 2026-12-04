@@ -1,16 +1,16 @@
 import {
-  isProviderAvailable,
-  type ProviderInstanceConfig,
-  ProviderDriverKind,
-  type ProviderInstanceId,
-  resolveProjectProviderInstanceEnabled,
-  type ServerProvider,
+  isHarnessAvailable,
+  type HarnessInstanceConfig,
+  HarnessDriverKind,
+  type HarnessInstanceId,
+  resolveProjectHarnessInstanceEnabled,
+  type ServerHarness,
   type ServerSettings,
 } from "@xcode/contracts";
 
-import { getOnboardingProviderState } from "./providerReadiness.logic";
+import { getOnboardingHarnessState } from "./harnessReadiness.logic";
 
-type ComputerSettings = Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides">;
+type ComputerSettings = Pick<ServerSettings, "harnessInstances" | "projectSettingsOverrides">;
 
 // Ready agents first, then ones that need a sign-in or a look. Never ranked by vendor.
 const FOUND_ORDER = { ready: 0, signIn: 1, attention: 2 } as const;
@@ -18,7 +18,7 @@ type FoundState = keyof typeof FOUND_ORDER;
 
 const isFoundState = (state: string): state is FoundState => state in FOUND_ORDER;
 
-const ACP_REGISTRY_DRIVER = ProviderDriverKind.make("acpRegistry");
+const ACP_REGISTRY_DRIVER = HarnessDriverKind.make("acpRegistry");
 
 /**
  * An agent's state for new threads on this computer. The server also lists agents that only some
@@ -26,17 +26,17 @@ const ACP_REGISTRY_DRIVER = ProviderDriverKind.make("acpRegistry");
  * a CLI whose version it knows is broken.
  */
 export function welcomeAgentState(
-  provider: ServerProvider,
+  harness: ServerHarness,
   settings: ComputerSettings | null | undefined,
 ) {
-  if (!isProviderAvailable(provider)) return "attention";
-  if (settings && !resolveProjectProviderInstanceEnabled(settings, null, provider.instanceId)) {
+  if (!isHarnessAvailable(harness)) return "attention";
+  if (settings && !resolveProjectHarnessInstanceEnabled(settings, null, harness.instanceId)) {
     return "disabled";
   }
-  const state = getOnboardingProviderState(provider);
-  if (state === "ready" && provider.compatibilityAdvisory?.status === "broken") return "attention";
+  const state = getOnboardingHarnessState(harness);
+  if (state === "ready" && harness.compatibilityAdvisory?.status === "broken") return "attention";
   // An ACP agent that is not prepared reports the same fields as one still being checked.
-  return state === "checking" && provider.driver === ACP_REGISTRY_DRIVER ? "attention" : state;
+  return state === "checking" && harness.driver === ACP_REGISTRY_DRIVER ? "attention" : state;
 }
 
 /**
@@ -45,33 +45,31 @@ export function welcomeAgentState(
  * checked are listed with the ones to add, so a slow check never drops an agent.
  */
 export function groupWelcomeAgents(
-  providers: ReadonlyArray<ServerProvider> | null | undefined,
+  harnesses: ReadonlyArray<ServerHarness> | null | undefined,
   settings: ComputerSettings | null | undefined,
-  nameOf: (provider: ServerProvider) => string,
-  isAllowed: (provider: ServerProvider) => boolean,
+  nameOf: (harness: ServerHarness) => string,
+  isAllowed: (harness: ServerHarness) => boolean,
 ) {
-  const found: Array<{ readonly provider: ServerProvider; readonly state: FoundState }> = [];
-  const available: ServerProvider[] = [];
-  let checking = providers == null;
+  const found: Array<{ readonly harness: ServerHarness; readonly state: FoundState }> = [];
+  const available: ServerHarness[] = [];
+  let checking = harnesses == null;
   let readyCount = 0;
-  for (const provider of providers ?? []) {
-    if (!isAllowed(provider)) continue;
-    const state = welcomeAgentState(provider, settings);
+  for (const harness of harnesses ?? []) {
+    if (!isAllowed(harness)) continue;
+    const state = welcomeAgentState(harness, settings);
     if (state === "ready") readyCount += 1;
     if (state === "checking") checking = true;
-    if (isFoundState(state)) found.push({ provider, state });
-    else available.push(provider);
+    if (isFoundState(state)) found.push({ harness, state });
+    else available.push(harness);
   }
-  const byName = (a: ServerProvider, b: ServerProvider) => nameOf(a).localeCompare(nameOf(b));
-  found.sort(
-    (a, b) => FOUND_ORDER[a.state] - FOUND_ORDER[b.state] || byName(a.provider, b.provider),
-  );
+  const byName = (a: ServerHarness, b: ServerHarness) => nameOf(a).localeCompare(nameOf(b));
+  found.sort((a, b) => FOUND_ORDER[a.state] - FOUND_ORDER[b.state] || byName(a.harness, b.harness));
   available.sort(byName);
-  return { checking, readyCount, found: found.map((entry) => entry.provider), available };
+  return { checking, readyCount, found: found.map((entry) => entry.harness), available };
 }
 
 /** Older settings can also keep `enabled: false` inside `config`, which still turns the agent off. */
-export function turnedOnInstance(instance: ProviderInstanceConfig): ProviderInstanceConfig {
+export function turnedOnInstance(instance: HarnessInstanceConfig): HarnessInstanceConfig {
   const { config } = instance;
   const configOff =
     typeof config === "object" &&
@@ -86,8 +84,8 @@ export function turnedOnInstance(instance: ProviderInstanceConfig): ProviderInst
 }
 
 /** A CLI the server knows is too old or otherwise broken for X Code; Settings updates it. */
-export function isBrokenVersion(provider: ServerProvider) {
-  return provider.installed && provider.compatibilityAdvisory?.status === "broken";
+export function isBrokenVersion(harness: ServerHarness) {
+  return harness.installed && harness.compatibilityAdvisory?.status === "broken";
 }
 
 /**
@@ -95,20 +93,20 @@ export function isBrokenVersion(provider: ServerProvider) {
  * or stop. Only the ChatGPT sign-in runtime reports `setup.canAuthenticate`.
  */
 export function cliTerminalStep(
-  provider: ServerProvider,
+  harness: ServerHarness,
   settings: ComputerSettings | null | undefined,
 ) {
-  if (provider.setup?.canAuthenticate === true) return "wait";
-  const state = welcomeAgentState(provider, settings);
+  if (harness.setup?.canAuthenticate === true) return "wait";
+  const state = welcomeAgentState(harness, settings);
   if (state === "checking") return "wait";
   // A broken version is updated from its row, and an installed, signed-in CLI needs no terminal.
-  if (isBrokenVersion(provider)) return "done";
-  if (provider.installed && provider.auth.status === "authenticated") return "done";
+  if (isBrokenVersion(harness)) return "done";
+  if (harness.installed && harness.auth.status === "authenticated") return "done";
   // The terminal shows the command first, so it also helps a CLI whose check failed.
   const fixable =
     state === "install" ||
     state === "signIn" ||
-    (state === "attention" && isProviderAvailable(provider));
+    (state === "attention" && isHarnessAvailable(harness));
   return fixable ? "open" : "done";
 }
 
@@ -117,21 +115,21 @@ export function cliTerminalStep(
  * or broken Codex gets its plain row action instead, since the card has nothing left for it.
  */
 export function codexNeedsSetup(
-  provider: ServerProvider,
+  harness: ServerHarness,
   settings: ComputerSettings | null | undefined,
 ) {
   if (
-    provider.driver !== "codex" ||
-    provider.auth.status === "authenticated" ||
-    isBrokenVersion(provider)
+    harness.driver !== "codex" ||
+    harness.auth.status === "authenticated" ||
+    isBrokenVersion(harness)
   ) {
     return false;
   }
-  const state = welcomeAgentState(provider, settings);
+  const state = welcomeAgentState(harness, settings);
   return (
     state === "install" ||
     state === "signIn" ||
-    (state === "attention" && isProviderAvailable(provider))
+    (state === "attention" && isHarnessAvailable(harness))
   );
 }
 
@@ -140,19 +138,19 @@ export function codexNeedsSetup(
  * drops an instance from the list, so the card keeps its last status meanwhile instead of
  * unmounting and losing a sign-in in progress.
  */
-export function codexCardProvider(input: {
-  readonly providers: ReadonlyArray<ServerProvider> | null | undefined;
-  readonly instanceId: ProviderInstanceId | null;
-  readonly last: ServerProvider | null;
+export function codexCardHarness(input: {
+  readonly harnesses: ReadonlyArray<ServerHarness> | null | undefined;
+  readonly instanceId: HarnessInstanceId | null;
+  readonly last: ServerHarness | null;
   readonly settings: ComputerSettings | null | undefined;
 }) {
   if (input.instanceId === null) return null;
-  const provider =
-    input.providers?.find((candidate) => candidate.instanceId === input.instanceId) ??
+  const harness =
+    input.harnesses?.find((candidate) => candidate.instanceId === input.instanceId) ??
     (input.last?.instanceId === input.instanceId ? input.last : undefined);
-  if (provider === undefined) return null;
+  if (harness === undefined) return null;
   const open =
-    codexNeedsSetup(provider, input.settings) ||
-    welcomeAgentState(provider, input.settings) === "checking";
-  return open ? provider : null;
+    codexNeedsSetup(harness, input.settings) ||
+    welcomeAgentState(harness, input.settings) === "checking";
+  return open ? harness : null;
 }

@@ -6,17 +6,17 @@ import {
   EnvironmentId,
   IssueTrackerKind,
   ORCHESTRATION_V2_WS_METHODS,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-  ProviderUploadFeedbackError,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
+  HarnessUploadFeedbackError,
   RunId,
   ThreadId,
   WS_METHODS,
   type IssueDetail,
   type IssueRef,
-  type OrchestrationV2ProviderThread,
-  type ProviderUploadFeedbackInput,
+  type OrchestrationV2HarnessThread,
+  type HarnessUploadFeedbackInput,
   type ThreadIssueLink,
 } from "@xcode/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@xcode/contracts/settings";
@@ -1103,7 +1103,7 @@ it("a subagent tab shows its read-only bar under no header of its own", async ()
   const parent = threadWithHistory("subagent-parent", 1);
   const subagent = {
     ...threadWithHistory("subagent-child", 1),
-    providerSubagentOf: parent.id,
+    harnessSubagentOf: parent.id,
     olderSettled: true as const,
   };
   await page.viewport(1400, 900);
@@ -1139,11 +1139,11 @@ it("/feedback with a pending reply runs as feedback and keeps the reply when the
   const history = threadWithHistory("feedback-reply", 1);
   const at = DateTime.makeUnsafe("2026-03-17T19:12:28.000Z");
   // Without an active provider thread, `/feedback` asks for a first message instead.
-  const providerThread: OrchestrationV2ProviderThread = {
-    id: ProviderThreadId.make("provider-thread-feedback"),
-    driver: ProviderDriverKind.make("codex"),
-    providerInstanceId: ProviderInstanceId.make("codex"),
-    providerSessionId: null,
+  const harnessThread: OrchestrationV2HarnessThread = {
+    id: HarnessThreadId.make("harness-thread-feedback"),
+    driver: HarnessDriverKind.make("codex"),
+    harnessInstanceId: HarnessInstanceId.make("codex"),
+    harnessSessionId: null,
     appThreadId: history.id,
     ownerNodeId: null,
     nativeThreadRef: null,
@@ -1160,15 +1160,15 @@ it("/feedback with a pending reply runs as feedback and keeps the reply when the
     createdAt: at,
     updatedAt: at,
   };
-  const thread = { ...history, providerThreads: [providerThread] };
+  const thread = { ...history, harnessThreads: [harnessThread] };
   // The upload queues behind the thread's visit command, which must be answered.
   using _environment = installChatEnvironment([thread], { acceptCommands: true });
-  const uploads: ProviderUploadFeedbackInput[] = [];
+  const uploads: HarnessUploadFeedbackInput[] = [];
   using _upload = answerRpc(
-    WS_METHODS.providerUploadFeedback,
-    (input: ProviderUploadFeedbackInput) => {
+    WS_METHODS.harnessUploadFeedback,
+    (input: HarnessUploadFeedbackInput) => {
       uploads.push(input);
-      return Effect.fail(new ProviderUploadFeedbackError({ threadId: input.threadId }));
+      return Effect.fail(new HarnessUploadFeedbackError({ threadId: input.threadId }));
     },
   );
   __setClientSettingsForTests({
@@ -1322,7 +1322,7 @@ it("opening Settings without a page event closes the composer model picker and p
     router: false,
   });
   await expect.element(page.getByTestId("composer-editor")).toBeVisible();
-  const trigger = document.querySelector<HTMLElement>("[data-chat-provider-model-picker]");
+  const trigger = document.querySelector<HTMLElement>("[data-chat-harness-model-picker]");
   if (!trigger) throw new Error("composer model picker trigger missing");
   await userEvent.click(trigger);
   const search = page.getByPlaceholder("Search models...");

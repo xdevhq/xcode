@@ -1,7 +1,7 @@
 import {
   isRuntimeModeAbove,
   type OrchestrationV2DomainEvent,
-  type ProviderInteractionMode,
+  type HarnessInteractionMode,
   type RuntimeMode,
   type ThreadId,
 } from "@xcode/contracts";
@@ -10,7 +10,7 @@ import type * as Ref from "effect/Ref";
 
 export interface DispatchModes {
   readonly runtimeMode: RuntimeMode;
-  readonly interactionMode: ProviderInteractionMode;
+  readonly interactionMode: HarnessInteractionMode;
 }
 
 export interface DispatchModeRefusal extends DispatchModes {
@@ -28,7 +28,7 @@ export const DispatchModeLimit = Context.Reference<DispatchModeLimitValue | unde
   { defaultValue: () => undefined },
 );
 
-const interactionModeRank: Record<ProviderInteractionMode, number> = { plan: 0, default: 1 };
+const interactionModeRank: Record<HarnessInteractionMode, number> = { plan: 0, default: 1 };
 
 export const exceededDispatchModeLimit = (
   limit: DispatchModes,

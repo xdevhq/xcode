@@ -1,5 +1,5 @@
 import {
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   AuthDiagnosticsReadScope,
   USAGE_CONTRACT_VERSION,
   type EnvironmentId,
@@ -81,7 +81,7 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
         isConnected: presentation.connection.phase === "connected",
         canReadDiagnostics: true,
         accessRequests: unansweredUsageAccessRequests({
-          canAnswer: sessionHasScope(sessionResult, AuthProvidersManageScope),
+          canAnswer: sessionHasScope(sessionResult, AuthHarnessesManageScope),
           summary,
           config: get(serverEnvironment.configValueAtom(environmentId)),
         }),

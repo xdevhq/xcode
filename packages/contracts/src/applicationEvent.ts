@@ -8,7 +8,7 @@ import {
   IsoDateTime,
   NonNegativeInt,
   ProjectId,
-  ProviderItemId,
+  HarnessItemId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 import { RepositoryIdentity, ThreadEnvMode } from "./environment.ts";
@@ -24,8 +24,8 @@ export type OrchestrationClientOrigin = typeof OrchestrationClientOrigin.Type;
 
 export const ApplicationEventMetadata = Schema.Struct({
   deferredTurn: Schema.optional(Schema.Boolean),
-  providerTurnId: Schema.optional(TrimmedNonEmptyString),
-  providerItemId: Schema.optional(ProviderItemId),
+  harnessTurnId: Schema.optional(TrimmedNonEmptyString),
+  harnessItemId: Schema.optional(HarnessItemId),
   adapterKey: Schema.optional(TrimmedNonEmptyString),
   requestId: Schema.optional(ApprovalRequestId),
   ingestedAt: Schema.optional(IsoDateTime),

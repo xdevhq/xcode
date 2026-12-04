@@ -43,8 +43,8 @@ import { PierreEntryIcon } from "../chat/PierreEntryIcon";
 import { GuestMessageName, guestBubbleClassName } from "../chat/guestMessageStyle";
 import type { MessagesTimelineHistoryControls } from "../chat/MessagesTimeline";
 import { ReadOnlyThreadTimeline } from "../chat/ReadOnlyThreadTimeline";
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { getDisplayModelName, getTriggerDisplayModelName } from "../chat/providerIconUtils";
+import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
+import { getDisplayModelName, getTriggerDisplayModelName } from "../chat/harnessIconUtils";
 import type { TimelineRow } from "../chat/timelineRowContext";
 import { GuestHtmlRender } from "./GuestHtmlRender";
 import { Button } from "../ui/button";
@@ -546,14 +546,14 @@ function GuestModelLabel({ model }: { readonly model: GuestThreadModel }) {
       className="pointer-events-none min-w-0 shrink"
     >
       {model.driver === null ? null : (
-        <ProviderInstanceIcon
+        <HarnessInstanceIcon
           driverKind={model.driver}
           displayName={label}
           className="size-4"
           iconClassName="size-4"
         />
       )}
-      <span className="min-w-0 truncate" data-chat-provider-model-picker-label="true">
+      <span className="min-w-0 truncate" data-chat-harness-model-picker-label="true">
         {label}
       </span>
     </ComposerControl>

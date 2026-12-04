@@ -7,16 +7,16 @@ import {
   EventId,
   NodeId,
   type OrchestrationV2DomainEvent,
-  type OrchestrationV2ProviderTurn,
+  type OrchestrationV2HarnessTurn,
   type OrchestrationV2Run,
   type OrchestrationV2RunAttempt,
   PlanId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunAttemptId,
   RunId,
   RuntimeRequestId,
@@ -44,15 +44,15 @@ import {
 } from "../observability/Metrics.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as DelegatedTaskQuestionReactor from "./DelegatedTaskQuestionReactor.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
+import * as HarnessReplayHarness from "./testkit/HarnessReplayHarness.ts";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 
 declare module "node:sqlite" {
   interface StatementSync {
@@ -61,15 +61,15 @@ declare module "node:sqlite" {
   }
 }
 
-const instanceId = ProviderInstanceId.make("codex");
+const instanceId = HarnessInstanceId.make("codex");
 const modelSelection = { instanceId, model: "gpt-5.1-codex" };
 const adapter = {
   instanceId,
-  driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  driver: HarnessDriverKind.make("codex"),
+  getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("No provider process needed for metadata controls"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
+} as HarnessAdapter.HarnessAdapterV2["Service"];
 const layerDatabase = SqlitePersistence.layerMemory;
 const makeTestLayer = (
   wrapProjectionStore?: (
@@ -80,9 +80,9 @@ const makeTestLayer = (
     layerDatabase,
     ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest), Layer.provide(layerDatabase)),
     EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
-    ProviderReplayHarness.layerWithRegistry(
+    HarnessReplayHarness.layerWithRegistry(
       { name: "control-reads" },
-      ProviderAdapterRegistry.layerFromAdapters([adapter]),
+      HarnessAdapterRegistry.layerFromAdapters([adapter]),
       {
         databaseLayer: layerDatabase,
         runEffectWorker: false,
@@ -108,8 +108,8 @@ it.effect.each(
     const outbox = yield* EffectOutbox.EffectOutboxV2;
     const threadId = ThreadId.make("thread:instance-switch");
     const now = yield* DateTime.now;
-    const sessionId = ProviderSessionId.make("session:instance-switch");
-    const providerThreadId = ProviderThreadId.make("provider-thread:instance-switch");
+    const sessionId = HarnessSessionId.make("session:instance-switch");
+    const harnessThreadId = HarnessThreadId.make("harness-thread:instance-switch");
     const runId = RunId.make("run:instance-switch");
     const nodeId = NodeId.make("node:instance-switch");
     const attemptId = RunAttemptId.make("attempt:instance-switch");
@@ -129,32 +129,32 @@ it.effect.each(
     });
     yield* projections.apply({
       id: EventId.make("instance-switch:session"),
-      type: "provider-session.attached",
+      type: "harness-session.attached",
       threadId,
       occurredAt: now,
       payload: {
         id: sessionId,
         driver: adapter.driver,
-        providerInstanceId: instanceId,
+        harnessInstanceId: instanceId,
         status: "ready",
         cwd: "/repo",
         model: modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: CodexHarnessCapabilitiesV2,
         createdAt: now,
         updatedAt: now,
         lastError: null,
       },
     });
     yield* projections.apply({
-      id: EventId.make("instance-switch:provider-thread"),
-      type: "provider-thread.updated",
+      id: EventId.make("instance-switch:harness-thread"),
+      type: "harness-thread.updated",
       threadId,
       occurredAt: now,
       payload: {
-        id: providerThreadId,
+        id: harnessThreadId,
         driver: adapter.driver,
-        providerInstanceId: instanceId,
-        providerSessionId: sessionId,
+        harnessInstanceId: instanceId,
+        harnessSessionId: sessionId,
         appThreadId: threadId,
         ownerNodeId: null,
         nativeThreadRef: {
@@ -182,9 +182,9 @@ it.effect.each(
           id: runId,
           threadId,
           ordinal: 1,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           modelSelection,
-          providerThreadId,
+          harnessThreadId,
           userMessageId: MessageId.make("message:instance-switch"),
           rootNodeId: nodeId,
           activeAttemptId: attemptId,
@@ -198,13 +198,13 @@ it.effect.each(
       });
       yield* projections.apply({
         id: EventId.make("instance-switch:turn"),
-        type: "provider-turn.updated",
+        type: "harness-turn.updated",
         threadId,
         runId,
         occurredAt: now,
         payload: {
-          id: ProviderTurnId.make("provider-turn:instance-switch"),
-          providerThreadId,
+          id: HarnessTurnId.make("harness-turn:instance-switch"),
+          harnessThreadId,
           nodeId,
           runAttemptId: attemptId,
           nativeTurnRef: { driver: adapter.driver, nativeId: "native:turn", strength: "strong" },
@@ -220,7 +220,7 @@ it.effect.each(
     const commandId = CommandId.make("switch-instance");
     const target = {
       instanceId:
-        selectionChange === "instance" ? ProviderInstanceId.make("codex-other") : instanceId,
+        selectionChange === "instance" ? HarnessInstanceId.make("codex-other") : instanceId,
       model: selectionChange === "instance" ? modelSelection.model : "gpt-6",
     };
     const outcome = yield* orchestrator
@@ -245,13 +245,13 @@ it.effect.each(
       );
       assert.equal(yield* orchestrator.getThreadEventSequence(threadId), sequence);
       assert.ok(Result.isFailure(outcome));
-      assert.instanceOf(outcome.failure, Orchestrator.OrchestratorProviderSelectionBusyError);
+      assert.instanceOf(outcome.failure, Orchestrator.OrchestratorHarnessSelectionBusyError);
     } else {
       assert.ok(Result.isSuccess(outcome));
       assert.deepEqual(after.thread.modelSelection, target);
-      assert.equal(after.thread.providerInstanceId, target.instanceId);
+      assert.equal(after.thread.harnessInstanceId, target.instanceId);
       assert.deepEqual(after.runs, before.runs);
-      assert.deepEqual(after.providerTurns, before.providerTurns);
+      assert.deepEqual(after.harnessTurns, before.harnessTurns);
     }
   }).pipe(
     Effect.provide(
@@ -262,9 +262,9 @@ it.effect.each(
           Layer.provide(layerDatabase),
         ),
         EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
-        ProviderReplayHarness.layerWithRegistry(
+        HarnessReplayHarness.layerWithRegistry(
           { name: "instance-switch" },
-          ProviderAdapterRegistry.layerFromAdapters([
+          HarnessAdapterRegistry.layerFromAdapters([
             {
               ...adapter,
               planSelectionTransition: () =>
@@ -274,7 +274,7 @@ it.effect.each(
                     : { type: "apply_on_next_turn" as const },
                 ),
             },
-            { ...adapter, instanceId: ProviderInstanceId.make("codex-other") },
+            { ...adapter, instanceId: HarnessInstanceId.make("codex-other") },
           ]),
           { databaseLayer: layerDatabase, runEffectWorker: false },
         ),
@@ -291,7 +291,7 @@ it.effect(
       const projections = yield* ProjectionStore.ProjectionStoreV2;
       const outbox = yield* EffectOutbox.EffectOutboxV2;
       const threadId = ThreadId.make("thread:approval-feedback");
-      const sessionId = ProviderSessionId.make("session:approval-feedback");
+      const sessionId = HarnessSessionId.make("session:approval-feedback");
       const now = yield* DateTime.now;
       yield* orchestrator.dispatch({
         type: "thread.create",
@@ -309,17 +309,17 @@ it.effect(
       });
       yield* projections.apply({
         id: EventId.make("session:approval-feedback"),
-        type: "provider-session.attached",
+        type: "harness-session.attached",
         threadId,
         occurredAt: now,
         payload: {
           id: sessionId,
           driver: adapter.driver,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           status: "ready",
           cwd: "/repo",
           model: modelSelection.model,
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexHarnessCapabilitiesV2,
           createdAt: now,
           updatedAt: now,
           lastError: null,
@@ -334,13 +334,13 @@ it.effect(
           payload: {
             id: RuntimeRequestId.make(name),
             nodeId: NodeId.make(`node:${name}`),
-            providerTurnId: null,
+            harnessTurnId: null,
             nativeRequestRef: null,
             kind: "command",
             status: "pending",
             responseCapability: {
               type: "live",
-              providerSessionId: sessionId,
+              harnessSessionId: sessionId,
               supportsFeedback: name === "child",
             },
             createdAt: now,
@@ -409,7 +409,7 @@ it.effect(
         [
           {
             type: "runtime-request.respond",
-            providerSessionId: sessionId,
+            harnessSessionId: sessionId,
             requestId: RuntimeRequestId.make("child"),
             decision: "decline",
             feedback,
@@ -425,7 +425,7 @@ it.effect("a change to a thread's tool overrides waits for its work and replaces
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const outbox = yield* EffectOutbox.EffectOutboxV2;
     const threadId = ThreadId.make("thread:tool-overrides");
-    const sessionId = ProviderSessionId.make("session:tool-overrides");
+    const sessionId = HarnessSessionId.make("session:tool-overrides");
     const now = yield* DateTime.now;
     yield* orchestrator.dispatch({
       type: "thread.create",
@@ -443,17 +443,17 @@ it.effect("a change to a thread's tool overrides waits for its work and replaces
     });
     yield* projections.apply({
       id: EventId.make("session:tool-overrides"),
-      type: "provider-session.attached",
+      type: "harness-session.attached",
       threadId,
       occurredAt: now,
       payload: {
         id: sessionId,
         driver: adapter.driver,
-        providerInstanceId: instanceId,
+        harnessInstanceId: instanceId,
         status: "ready",
         cwd: "/repo",
         model: modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: CodexHarnessCapabilitiesV2,
         createdAt: now,
         updatedAt: now,
         lastError: null,
@@ -468,13 +468,13 @@ it.effect("a change to a thread's tool overrides waits for its work and replaces
         payload: {
           id: RuntimeRequestId.make("tool-overrides"),
           nodeId: NodeId.make("node:tool-overrides"),
-          providerTurnId: null,
+          harnessTurnId: null,
           nativeRequestRef: null,
           kind: "command",
           status,
           responseCapability: {
             type: "live",
-            providerSessionId: sessionId,
+            harnessSessionId: sessionId,
             supportsFeedback: false,
           },
           createdAt: now,
@@ -502,7 +502,7 @@ it.effect("a change to a thread's tool overrides waits for its work and replaces
     });
     assert.deepEqual(
       (yield* outbox.listByCommandId(changed)).map((effect) => effect.request),
-      [{ type: "provider-session.detach", providerSessionId: sessionId, detail: "Tools changed." }],
+      [{ type: "harness-session.detach", harnessSessionId: sessionId, detail: "Tools changed." }],
     );
     // The same switches again leave the session alone.
     const unchanged = CommandId.make("tool-overrides:unchanged");
@@ -751,20 +751,20 @@ it.effect(
         threadId,
         modelSelection: { ...modelSelection, model: "gpt-6" },
       });
-      const sessionId = ProviderSessionId.make("session:control-dispatch");
+      const sessionId = HarnessSessionId.make("session:control-dispatch");
       yield* projections.apply({
         id: EventId.make("attach-control"),
-        type: "provider-session.attached",
+        type: "harness-session.attached",
         threadId,
         occurredAt: now,
         payload: {
           id: sessionId,
           driver: adapter.driver,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           status: "ready",
           cwd: "/repo",
           model: "gpt-6",
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexHarnessCapabilitiesV2,
           createdAt: now,
           updatedAt: now,
           lastError: null,
@@ -780,14 +780,12 @@ it.effect(
           payload: {
             id: requestId,
             nodeId: NodeId.make(`node:${mode}`),
-            providerTurnId: null,
+            harnessTurnId: null,
             nativeRequestRef: null,
             kind: "user_input",
             status: "pending",
             responseCapability:
-              mode === "live"
-                ? { type: "live", providerSessionId: sessionId }
-                : { type: "message" },
+              mode === "live" ? { type: "live", harnessSessionId: sessionId } : { type: "message" },
             createdAt: now,
             resolvedAt: null,
           },
@@ -807,8 +805,8 @@ it.effect(
             kind: "user_input_request",
             status: "waiting",
             countsForRun: false,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             runtimeRequestId: requestId,
             checkpointScopeId: null,
@@ -826,8 +824,8 @@ it.effect(
             threadId,
             runId: null,
             nodeId,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: mode === "live" ? 1 : 2,
@@ -917,7 +915,7 @@ it.effect(
             [
               {
                 type: "runtime-request.respond",
-                providerSessionId: sessionId,
+                harnessSessionId: sessionId,
                 requestId,
                 answers: normalizedAnswers,
               },
@@ -935,12 +933,9 @@ it.effect(
       assert.equal(thread.title, "After");
       assert.equal(thread.modelSelection.model, "gpt-6");
       assert.equal(thread.runtimeMode, "approval-required");
-      assert.deepEqual(
-        (yield* projections.getThreadProviderContext(threadId)).providerSessions,
-        [],
-      );
+      assert.deepEqual((yield* projections.getThreadHarnessContext(threadId)).harnessSessions, []);
       yield* sql`INSERT INTO orchestration_v2_projection_turn_items
-        (turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+        (turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
           type, status, ordinal, updated_at, payload_json)
         VALUES ('obsolete-output', ${threadId}, NULL, NULL, NULL, NULL,
           'command_execution', 'completed', 900, ${DateTime.formatIso(now)}, '{"obsolete":true}')`;
@@ -948,8 +943,8 @@ it.effect(
         (plan_id, thread_id, run_id, node_id, kind, status, payload_json)
         VALUES ('obsolete-plan', ${threadId}, NULL, 'old-node', 'proposed', 'completed', '{"obsolete":true}')`;
       yield* sql`INSERT INTO orchestration_v2_projection_context_handoffs
-        (context_handoff_id, thread_id, target_run_id, to_provider_thread_id, strategy, status, updated_at, payload_json)
-        VALUES ('obsolete-handoff', ${threadId}, 'old-run', 'old-provider-thread', 'full_thread_summary', 'ready', ${DateTime.formatIso(now)}, '{"obsolete":true}')`;
+        (context_handoff_id, thread_id, target_run_id, to_harness_thread_id, strategy, status, updated_at, payload_json)
+        VALUES ('obsolete-handoff', ${threadId}, 'old-run', 'old-harness-thread', 'full_thread_summary', 'ready', ${DateTime.formatIso(now)}, '{"obsolete":true}')`;
       for (const status of [
         "resolved_native",
         "resolved_portable",
@@ -969,7 +964,7 @@ it.effect(
       );
       // A delegated task that ended and handed its result over.
       yield* sql`INSERT INTO orchestration_v2_projection_subagents
-        (subagent_id, thread_id, run_id, parent_node_id, provider, provider_thread_id,
+        (subagent_id, thread_id, run_id, parent_node_id, harness, harness_thread_id,
           child_thread_id, origin, status, updated_at, payload_json, completion_delivery_state)
         VALUES ('obsolete-task', ${threadId}, 'old-run', 'old-node', 'codex', 'obsolete-task-thread',
           'old-child', 'app_owned', 'completed', ${DateTime.formatIso(now)}, '{"obsolete":true}',
@@ -978,8 +973,8 @@ it.effect(
         (node_id, thread_id, run_id, root_node_id, kind, status, payload_json)
         VALUES ('obsolete-task', ${threadId}, 'old-run', 'old-node', 'subagent', 'completed',
           '{"obsolete":true}')`;
-      yield* sql`INSERT INTO orchestration_v2_projection_provider_threads
-        (provider_thread_id, thread_id, provider, status, updated_at, payload_json)
+      yield* sql`INSERT INTO orchestration_v2_projection_harness_threads
+        (harness_thread_id, thread_id, harness, status, updated_at, payload_json)
         VALUES ('obsolete-task-thread', 'old-child', 'codex', 'idle', ${DateTime.formatIso(now)},
           '{"obsolete":true}')`;
       yield* orchestrator.dispatch({
@@ -1004,8 +999,8 @@ it.effect(
       yield* sql`DELETE FROM orchestration_v2_projection_subagents
         WHERE subagent_id = 'obsolete-task'`;
       yield* sql`DELETE FROM orchestration_v2_projection_nodes WHERE node_id = 'obsolete-task'`;
-      yield* sql`DELETE FROM orchestration_v2_projection_provider_threads
-        WHERE provider_thread_id = 'obsolete-task-thread'`;
+      yield* sql`DELETE FROM orchestration_v2_projection_harness_threads
+        WHERE harness_thread_id = 'obsolete-task-thread'`;
       yield* orchestrator.dispatch({
         type: "thread.archive",
         commandId: CommandId.make("archive-with-old-history"),
@@ -1271,9 +1266,9 @@ it.effect("sets X Code's checklist on the newest started run, never a queued one
           id: RunId.make(`run:set-checklist:${ordinal}`),
           threadId,
           ordinal,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           modelSelection,
-          providerThreadId: null,
+          harnessThreadId: null,
           userMessageId: MessageId.make(`message:set-checklist:${ordinal}`),
           rootNodeId: NodeId.make(`node:set-checklist:${ordinal}`),
           activeAttemptId: null,
@@ -1302,7 +1297,7 @@ it.effect("settles only the stopped run's background work, once", () =>
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const threadId = ThreadId.make("thread:settle-binding");
-    const providerThreadId = ProviderThreadId.make("provider-thread:settle-binding");
+    const harnessThreadId = HarnessThreadId.make("harness-thread:settle-binding");
     const now = yield* DateTime.now;
     yield* orchestrator.dispatch({
       type: "thread.create",
@@ -1319,15 +1314,15 @@ it.effect("settles only the stopped run's background work, once", () =>
       creationSource: "web",
     });
     yield* projections.apply({
-      id: EventId.make("settle-binding:provider-thread"),
-      type: "provider-thread.updated",
+      id: EventId.make("settle-binding:harness-thread"),
+      type: "harness-thread.updated",
       threadId,
       occurredAt: now,
       payload: {
-        id: providerThreadId,
+        id: harnessThreadId,
         driver: adapter.driver,
-        providerInstanceId: instanceId,
-        providerSessionId: null,
+        harnessInstanceId: instanceId,
+        harnessSessionId: null,
         appThreadId: threadId,
         ownerNodeId: null,
         nativeThreadRef: null,
@@ -1346,7 +1341,7 @@ it.effect("settles only the stopped run's background work, once", () =>
       const runId = RunId.make(`run:settle-binding:${ordinal}`);
       const attemptId = RunAttemptId.make(`attempt:settle-binding:${ordinal}`);
       const nodeId = NodeId.make(`node:settle-binding:${ordinal}`);
-      const providerTurnId = ProviderTurnId.make(`provider-turn:settle-binding:${ordinal}`);
+      const harnessTurnId = HarnessTurnId.make(`harness-turn:settle-binding:${ordinal}`);
       yield* projections.apply({
         id: EventId.make(`settle-binding:run:${ordinal}`),
         type: "run.created",
@@ -1356,9 +1351,9 @@ it.effect("settles only the stopped run's background work, once", () =>
           id: runId,
           threadId,
           ordinal,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           modelSelection,
-          providerThreadId,
+          harnessThreadId,
           userMessageId: MessageId.make(`message:settle-binding:${ordinal}`),
           rootNodeId: nodeId,
           activeAttemptId: attemptId,
@@ -1380,9 +1375,9 @@ it.effect("settles only the stopped run's background work, once", () =>
           runId,
           attemptOrdinal: 1,
           rootNodeId: nodeId,
-          providerInstanceId: instanceId,
-          providerThreadId,
-          providerTurnId,
+          harnessInstanceId: instanceId,
+          harnessThreadId,
+          harnessTurnId,
           reason: "initial",
           status: "completed",
           startedAt: now,
@@ -1391,12 +1386,12 @@ it.effect("settles only the stopped run's background work, once", () =>
       });
       yield* projections.apply({
         id: EventId.make(`settle-binding:turn:${ordinal}`),
-        type: "provider-turn.updated",
+        type: "harness-turn.updated",
         threadId,
         occurredAt: now,
         payload: {
-          id: providerTurnId,
-          providerThreadId,
+          id: harnessTurnId,
+          harnessThreadId,
           nodeId,
           runAttemptId: attemptId,
           nativeTurnRef: null,
@@ -1417,8 +1412,8 @@ it.effect("settles only the stopped run's background work, once", () =>
           threadId,
           runId,
           nodeId,
-          providerThreadId,
-          providerTurnId,
+          harnessThreadId,
+          harnessTurnId,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: ordinal * 10,
@@ -1441,8 +1436,8 @@ it.effect("settles only the stopped run's background work, once", () =>
       type: "thread.background-work.settle",
       commandId: CommandId.make("stop-run-1:background-work-settled"),
       threadId,
-      providerThreadId,
-      providerTurnId: ProviderTurnId.make("provider-turn:settle-binding:1"),
+      harnessThreadId,
+      harnessTurnId: HarnessTurnId.make("harness-turn:settle-binding:1"),
     } as const;
     yield* orchestrator.dispatch(settle);
     assert.deepEqual(yield* itemStatuses, [
@@ -1467,8 +1462,8 @@ it.effect("settles only the stopped run's background work, once", () =>
         threadId,
         runId: RunId.make("run:settle-binding:1"),
         nodeId: NodeId.make("node:settle-binding:1"),
-        providerThreadId,
-        providerTurnId: ProviderTurnId.make("provider-turn:settle-binding:1"),
+        harnessThreadId,
+        harnessTurnId: HarnessTurnId.make("harness-turn:settle-binding:1"),
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 30,
@@ -1663,13 +1658,13 @@ it.effect("wakes the parent once when its delegated task asks a question", () =>
         payload: {
           id: RuntimeRequestId.make(requestId),
           nodeId: run.rootNodeId!,
-          providerTurnId: null,
+          harnessTurnId: null,
           nativeRequestRef: null,
           kind,
           status: "pending",
           responseCapability:
             responseCapability === "live"
-              ? { type: "live", providerSessionId: ProviderSessionId.make("session:question") }
+              ? { type: "live", harnessSessionId: HarnessSessionId.make("session:question") }
               : { type: "message" },
           createdAt: now,
           resolvedAt: null,
@@ -1993,7 +1988,7 @@ it.effect.each([false, true])(
         payload: {
           id: RuntimeRequestId.make("request:stale-question"),
           nodeId: childRun.rootNodeId!,
-          providerTurnId: null,
+          harnessTurnId: null,
           nativeRequestRef: null,
           kind: "user_input",
           status: "pending",
@@ -2160,7 +2155,7 @@ it.effect.each([false, true])(
 );
 
 it.effect.each(["after deletion", "concurrently"] as const)(
-  "preserves distinct provider-thread records when importing the same native session %s",
+  "preserves distinct harness-thread records when importing the same native session %s",
   (scenario) =>
     Effect.gen(function* () {
       const firstRead = yield* Deferred.make<void>();
@@ -2171,9 +2166,9 @@ it.effect.each(["after deletion", "concurrently"] as const)(
           ? layerTest
           : makeTestLayer((store) => ({
               ...store,
-              hasProviderThread: (threadId, providerThreadId) =>
+              hasHarnessThread: (threadId, harnessThreadId) =>
                 store
-                  .hasProviderThread(threadId, providerThreadId)
+                  .hasHarnessThread(threadId, harnessThreadId)
                   .pipe(
                     Effect.tap(() =>
                       threadId === original
@@ -2210,11 +2205,11 @@ it.effect.each(["after deletion", "concurrently"] as const)(
             importedNativeThread: { ref },
           });
 
-        let originalProviderThreadId: ProviderThreadId | undefined;
+        let originalHarnessThreadId: HarnessThreadId | undefined;
         if (scenario === "after deletion") {
           yield* create(original);
-          const beforeDeletion = yield* projections.getThreadRecords(original, ["providerThreads"]);
-          originalProviderThreadId = beforeDeletion.providerThreads[0]?.id;
+          const beforeDeletion = yield* projections.getThreadRecords(original, ["harnessThreads"]);
+          originalHarnessThreadId = beforeDeletion.harnessThreads[0]?.id;
           yield* orchestrator.dispatch({
             type: "thread.delete",
             commandId: CommandId.make("delete:native-import-original"),
@@ -2232,17 +2227,17 @@ it.effect.each(["after deletion", "concurrently"] as const)(
           yield* Fiber.join(second);
         }
 
-        const retained = yield* projections.getThreadRecords(original, ["providerThreads"]);
-        const imported = yield* projections.getThreadRecords(replacement, ["providerThreads"]);
-        assert.lengthOf(retained.providerThreads, 1);
-        assert.lengthOf(imported.providerThreads, 1);
+        const retained = yield* projections.getThreadRecords(original, ["harnessThreads"]);
+        const imported = yield* projections.getThreadRecords(replacement, ["harnessThreads"]);
+        assert.lengthOf(retained.harnessThreads, 1);
+        assert.lengthOf(imported.harnessThreads, 1);
         if (scenario === "after deletion") {
-          assert.equal(retained.providerThreads[0]?.id, originalProviderThreadId);
+          assert.equal(retained.harnessThreads[0]?.id, originalHarnessThreadId);
         }
-        assert.equal(retained.thread.activeProviderThreadId, retained.providerThreads[0]?.id);
-        assert.notEqual(imported.providerThreads[0]?.id, retained.providerThreads[0]?.id);
-        assert.equal(imported.thread.activeProviderThreadId, imported.providerThreads[0]?.id);
-        assert.deepEqual(imported.providerThreads[0]?.nativeThreadRef, ref);
+        assert.equal(retained.thread.activeHarnessThreadId, retained.harnessThreads[0]?.id);
+        assert.notEqual(imported.harnessThreads[0]?.id, retained.harnessThreads[0]?.id);
+        assert.equal(imported.thread.activeHarnessThreadId, imported.harnessThreads[0]?.id);
+        assert.deepEqual(imported.harnessThreads[0]?.nativeThreadRef, ref);
       }).pipe(Effect.provide(testLayer));
     }),
 );
@@ -2292,7 +2287,7 @@ it.effect.each([false, true])("rejects thread.create for an existing id (deleted
       });
     }
     const before = yield* projections.getThread(threadId);
-    assert.isNotNull(before.activeProviderThreadId);
+    assert.isNotNull(before.activeHarnessThreadId);
     assert.equal(before.deletedAt !== null, deleted);
     const sequence = yield* orchestrator.getThreadEventSequence(threadId);
     yield* TestClock.adjust("1 second");
@@ -2351,10 +2346,10 @@ it.effect("starts, finishes and follows up a task without reading the parent's h
     const parent = yield* projections.getThreadRecords(parentThreadId, [
       "runs",
       "attempts",
-      "providerThreads",
+      "harnessThreads",
     ]);
     const parentRun = parent.runs[0]!;
-    const providerTurnId = ProviderTurnId.make("provider-turn:long-parent");
+    const harnessTurnId = HarnessTurnId.make("harness-turn:long-parent");
     const nativeRef = (nativeId: string) => ({
       driver: adapter.driver,
       nativeId,
@@ -2362,15 +2357,15 @@ it.effect("starts, finishes and follows up a task without reading the parent's h
     });
     for (const event of [
       {
-        type: "provider-thread.updated",
-        payload: { ...parent.providerThreads[0]!, nativeThreadRef: nativeRef("native:parent") },
+        type: "harness-thread.updated",
+        payload: { ...parent.harnessThreads[0]!, nativeThreadRef: nativeRef("native:parent") },
       },
       // A steered run: its attempt points at a provider turn that another attempt started.
       {
-        type: "provider-turn.updated",
+        type: "harness-turn.updated",
         payload: {
-          id: providerTurnId,
-          providerThreadId: parentRun.providerThreadId!,
+          id: harnessTurnId,
+          harnessThreadId: parentRun.harnessThreadId!,
           nodeId: parentRun.rootNodeId!,
           runAttemptId: null,
           nativeTurnRef: nativeRef("native:parent:turn"),
@@ -2380,7 +2375,7 @@ it.effect("starts, finishes and follows up a task without reading the parent's h
           completedAt: null,
         },
       },
-      { type: "run-attempt.updated", payload: { ...parent.attempts[0]!, providerTurnId } },
+      { type: "run-attempt.updated", payload: { ...parent.attempts[0]!, harnessTurnId } },
     ] as const) {
       yield* projections.apply({
         ...event,
@@ -2434,13 +2429,13 @@ it.effect("starts, finishes and follows up a task without reading the parent's h
     const task = started.subagents[0]!;
     const childThreadId = task.childThreadId!;
     assert.equal(
-      started.turnItems.find((item) => item.type === "subagent")?.providerTurnId,
-      providerTurnId,
+      started.turnItems.find((item) => item.type === "subagent")?.harnessTurnId,
+      harnessTurnId,
     );
     const child = yield* projections.getThreadRecords(childThreadId, ["runs", "contextTransfers"]);
     const spawnPoint = child.contextTransfers[0]?.sourcePoint;
     assert.deepEqual(
-      [spawnPoint?.providerThreadRef, spawnPoint?.providerTurnRef],
+      [spawnPoint?.harnessThreadRef, spawnPoint?.harnessTurnRef],
       [nativeRef("native:parent"), nativeRef("native:parent:turn")],
     );
 
@@ -2500,9 +2495,9 @@ it.effect("starts, finishes and follows up a task without reading the parent's h
         followUp?.runId,
         followedUp.turnItems.find(
           (item) => item.type === "subagent" && item.subagentId === followUp?.id,
-        )?.providerTurnId,
+        )?.harnessTurnId,
       ],
-      [parentRun.id, providerTurnId],
+      [parentRun.id, harnessTurnId],
     );
 
     // Start, finish and follow-up read the task's own records and the run it binds to, so their VM
@@ -2553,7 +2548,7 @@ it.effect("starts, finishes and follows up a task without reading the parent's h
       SET status = 'completed', completed_at = requested_at WHERE run_id LIKE '%:history:%'`);
     addHistory("run_attempts", "attempt_id", ["run_id"]);
     addHistory("messages", "message_id");
-    addHistory("provider_turns", "provider_turn_id", ["run_attempt_id"]);
+    addHistory("harness_turns", "harness_turn_id", ["run_attempt_id"]);
     assert.isAtMost(readSteps(), shortSteps * 1.1);
   }).pipe(Effect.provide(layerTest)),
 );
@@ -2591,16 +2586,16 @@ it.effect("records a secret and a link card without reading the thread's history
       creationSource: "web",
     });
     const run = (yield* projections.getThreadRecords(threadId, ["runs"])).runs[0]!;
-    const providerTurnId = ProviderTurnId.make("provider-turn:long-cards");
+    const harnessTurnId = HarnessTurnId.make("harness-turn:long-cards");
     yield* projections.apply({
-      id: EventId.make("event:long-cards:provider-turn"),
-      type: "provider-turn.updated",
+      id: EventId.make("event:long-cards:harness-turn"),
+      type: "harness-turn.updated",
       threadId,
       runId: run.id,
       occurredAt: now,
       payload: {
-        id: providerTurnId,
-        providerThreadId: run.providerThreadId!,
+        id: harnessTurnId,
+        harnessThreadId: run.harnessThreadId!,
         nodeId: run.rootNodeId!,
         runAttemptId: run.activeAttemptId,
         nativeTurnRef: null,
@@ -2662,10 +2657,10 @@ it.effect("records a secret and a link card without reading the thread's history
       turnItemTypes: ["secret_request", "link_request"],
     });
     assert.deepEqual(
-      turnItems.map((item) => [item.type, item.providerTurnId]),
+      turnItems.map((item) => [item.type, item.harnessTurnId]),
       [
-        ["secret_request", providerTurnId],
-        ["link_request", providerTurnId],
+        ["secret_request", harnessTurnId],
+        ["link_request", harnessTurnId],
       ],
     );
 
@@ -2693,7 +2688,7 @@ it.effect("records a secret and a link card without reading the thread's history
       ["runs", "run_id", []],
       ["run_attempts", "attempt_id", ["run_id"]],
       ["nodes", "node_id", ["run_id"]],
-      ["provider_turns", "provider_turn_id", ["run_attempt_id"]],
+      ["harness_turns", "harness_turn_id", ["run_attempt_id"]],
     ];
     for (const [table, key, renamed] of history) {
       const name = `orchestration_v2_projection_${table}`;
@@ -2855,7 +2850,7 @@ it.effect("keeps a snooze when a live question is cancelled or an approval is an
     for (const kind of ["user_input", "command"] as const) {
       const threadId = ThreadId.make(`thread:snoozed-live-${kind}`);
       const requestId = RuntimeRequestId.make(`request:snoozed-live-${kind}`);
-      const sessionId = ProviderSessionId.make(`session:snoozed-live-${kind}`);
+      const sessionId = HarnessSessionId.make(`session:snoozed-live-${kind}`);
       yield* orchestrator.dispatch({
         type: "thread.create",
         commandId: CommandId.make(`create-snoozed-live-${kind}`),
@@ -2879,17 +2874,17 @@ it.effect("keeps a snooze when a live question is cancelled or an approval is an
       const before = yield* projections.getThread(threadId);
       yield* projections.apply({
         id: EventId.make(`attach-snoozed-live-${kind}`),
-        type: "provider-session.attached",
+        type: "harness-session.attached",
         threadId,
         occurredAt: now,
         payload: {
           id: sessionId,
           driver: adapter.driver,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           status: "ready",
           cwd: "/repo",
           model: modelSelection.model,
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexHarnessCapabilitiesV2,
           createdAt: now,
           updatedAt: now,
           lastError: null,
@@ -2903,11 +2898,11 @@ it.effect("keeps a snooze when a live question is cancelled or an approval is an
         payload: {
           id: requestId,
           nodeId: NodeId.make(`node:snoozed-live-${kind}`),
-          providerTurnId: null,
+          harnessTurnId: null,
           nativeRequestRef: null,
           kind,
           status: "pending",
-          responseCapability: { type: "live", providerSessionId: sessionId },
+          responseCapability: { type: "live", harnessSessionId: sessionId },
           createdAt: now,
           resolvedAt: null,
         },
@@ -2974,9 +2969,9 @@ it.effect("a user message dispatched first stays run 1 when its lineage read is 
   const lineageReadEntered = Deferred.makeUnsafe<void>();
   const lineageReadRelease = Deferred.makeUnsafe<void>();
   let gateArmed = false;
-  const layerGatedLineageRead = ProviderReplayHarness.layerWithRegistry(
+  const layerGatedLineageRead = HarnessReplayHarness.layerWithRegistry(
     { name: "dispatch-order" },
-    ProviderAdapterRegistry.layerFromAdapters([adapter]),
+    HarnessAdapterRegistry.layerFromAdapters([adapter]),
     {
       runEffectWorker: false,
       wrapProjectionStore: (store) => ({
@@ -3046,7 +3041,7 @@ it.effect("queued-message commands read a long thread's history without walking 
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const sql = yield* SqlClient.SqlClient;
     const threadId = ThreadId.make("thread:long-history-reads");
-    const driver = ProviderDriverKind.make("codex");
+    const driver = HarnessDriverKind.make("codex");
     const now = yield* DateTime.now;
     yield* orchestrator.dispatch({
       type: "thread.create",
@@ -3062,21 +3057,21 @@ it.effect("queued-message commands read a long thread's history without walking 
       createdBy: "user",
       creationSource: "web",
     });
-    const providerThreadId = ProviderThreadId.make("provider-thread:long-history-reads");
+    const harnessThreadId = HarnessThreadId.make("harness-thread:long-history-reads");
     yield* projections.apply({
-      id: EventId.make("event:long-history-reads:provider-thread"),
-      type: "provider-thread.updated",
+      id: EventId.make("event:long-history-reads:harness-thread"),
+      type: "harness-thread.updated",
       threadId,
       driver,
-      providerInstanceId: instanceId,
+      harnessInstanceId: instanceId,
       occurredAt: now,
       payload: {
-        id: providerThreadId,
+        id: harnessThreadId,
         appThreadId: threadId,
         ownerNodeId: null,
         driver,
-        providerInstanceId: instanceId,
-        providerSessionId: null,
+        harnessInstanceId: instanceId,
+        harnessSessionId: null,
         nativeThreadRef: null,
         nativeConversationHeadRef: null,
         status: "idle",
@@ -3121,7 +3116,7 @@ it.effect("queued-message commands read a long thread's history without walking 
         occurredAt: now,
         payload: {
           ...run,
-          providerThreadId,
+          harnessThreadId,
           status: active ? "running" : "completed",
           queuePosition: null,
           startedAt: now,
@@ -3148,8 +3143,8 @@ it.effect("queued-message commands read a long thread's history without walking 
             kind,
             status: "completed",
             countsForRun: false,
-            providerThreadId,
-            providerTurnId: null,
+            harnessThreadId,
+            harnessTurnId: null,
             nativeItemRef: null,
             runtimeRequestId: null,
             checkpointScopeId: null,
@@ -3182,8 +3177,8 @@ it.effect("queued-message commands read a long thread's history without walking 
       const itemBase = {
         threadId,
         runId: run.id,
-        providerThreadId,
-        providerTurnId: null,
+        harnessThreadId,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         status: "completed" as const,
@@ -3229,13 +3224,13 @@ it.effect("queued-message commands read a long thread's history without walking 
     // Stop needs a live provider turn to interrupt.
     yield* projections.apply({
       id: EventId.make("event:long-history-reads:active-turn"),
-      type: "provider-turn.updated",
+      type: "harness-turn.updated",
       threadId,
       runId: activeRun.id,
       occurredAt: now,
       payload: {
-        id: ProviderTurnId.make("provider-turn:long-history-reads"),
-        providerThreadId,
+        id: HarnessTurnId.make("harness-turn:long-history-reads"),
+        harnessThreadId,
         nodeId: activeRun.rootNodeId!,
         runAttemptId: activeRun.activeAttemptId!,
         nativeTurnRef: { driver, nativeId: "native:long-history-reads", strength: "strong" },
@@ -3345,14 +3340,14 @@ it.effect("queued-message commands read a long thread's history without walking 
       ],
     );
     assert.deepEqual(
-      after.providerThreads.map((providerThread) => providerThread.id),
-      [providerThreadId],
+      after.harnessThreads.map((harnessThread) => harnessThread.id),
+      [harnessThreadId],
     );
     assert.deepEqual(walks, [], walks.join("\n"));
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("a running provider-turn update reads only the thread's queued and running runs", () =>
+it.effect("a running harness-turn update reads only the thread's queued and running runs", () =>
   Effect.gen(function* () {
     const runsReads = yield* Deferred.make<ReturnType<Statement.Statement<unknown>["compile"]>>();
     let armed = false;
@@ -3369,7 +3364,7 @@ it.effect("a running provider-turn update reads only the thread's queued and run
       const eventSink = yield* EventSink.EventSinkV2;
       const sql = yield* SqlClient.SqlClient;
       const threadId = ThreadId.make("thread:deferred-steer-reads");
-      const driver = ProviderDriverKind.make("codex");
+      const driver = HarnessDriverKind.make("codex");
       const now = yield* DateTime.now;
       yield* orchestrator.dispatch({
         type: "thread.create",
@@ -3397,7 +3392,7 @@ it.effect("a running provider-turn update reads only the thread's queued and run
         creationSource: "web",
       });
       const run = (yield* projections.getThreadProjection(threadId)).runs.at(-1)!;
-      const providerThreadId = ProviderThreadId.make("provider-thread:deferred-steer-reads");
+      const harnessThreadId = HarnessThreadId.make("harness-thread:deferred-steer-reads");
       yield* eventSink.write({
         events: [
           {
@@ -3406,7 +3401,7 @@ it.effect("a running provider-turn update reads only the thread's queued and run
             threadId,
             runId: run.id,
             occurredAt: now,
-            payload: { ...run, providerThreadId, status: "running", queuePosition: null },
+            payload: { ...run, harnessThreadId, status: "running", queuePosition: null },
           },
         ],
       });
@@ -3415,13 +3410,13 @@ it.effect("a running provider-turn update reads only the thread's queued and run
         events: [
           {
             id: EventId.make("event:deferred-steer-reads:turn"),
-            type: "provider-turn.updated",
+            type: "harness-turn.updated",
             threadId,
             runId: run.id,
             occurredAt: now,
             payload: {
-              id: ProviderTurnId.make("provider-turn:deferred-steer-reads"),
-              providerThreadId,
+              id: HarnessTurnId.make("harness-turn:deferred-steer-reads"),
+              harnessThreadId,
               nodeId: run.rootNodeId!,
               runAttemptId: run.activeAttemptId!,
               nativeTurnRef: {
@@ -3573,19 +3568,19 @@ const countingIdReads = <T extends { readonly id: string }>(
 // The owner's active attempt is the newest and no provider turn is tagged with it, so the lookup
 // falls back to the turn the attempt names. The last two turns are untagged and share one id.
 it.each([
-  { ownerAttempt: "names no provider turn", providerTurnId: null, findsFirstLegacy: false },
+  { ownerAttempt: "names no provider turn", harnessTurnId: null, findsFirstLegacy: false },
   {
     ownerAttempt: "names a provider turn listed twice",
-    providerTurnId: "legacy",
+    harnessTurnId: "legacy",
     findsFirstLegacy: true,
   },
-  { ownerAttempt: "is missing", providerTurnId: null, findsFirstLegacy: false },
+  { ownerAttempt: "is missing", harnessTurnId: null, findsFirstLegacy: false },
 ] as const)(
   "finds a run's provider turn in at most 2·(T + A) id reads when its attempt $ownerAttempt",
-  ({ ownerAttempt, providerTurnId, findsFirstLegacy }) => {
+  ({ ownerAttempt, harnessTurnId, findsFirstLegacy }) => {
     const size = 2_000;
     const reads = { count: 0 };
-    const providerThreadId = ProviderThreadId.make("provider-thread:lookup");
+    const harnessThreadId = HarnessThreadId.make("harness-thread:lookup");
     const attempts = Array.from({ length: size }, (_, index) =>
       countingIdReads<OrchestrationV2RunAttempt>(
         {
@@ -3593,14 +3588,14 @@ it.each([
           runId: RunId.make(`run:lookup:${index}`),
           attemptOrdinal: 1,
           rootNodeId: NodeId.make(`node:lookup:${index}`),
-          providerInstanceId: instanceId,
-          providerThreadId,
-          providerTurnId:
+          harnessInstanceId: instanceId,
+          harnessThreadId,
+          harnessTurnId:
             index < size - 1
-              ? ProviderTurnId.make(`provider-turn:lookup:${index}`)
-              : providerTurnId === null
+              ? HarnessTurnId.make(`harness-turn:lookup:${index}`)
+              : harnessTurnId === null
                 ? null
-                : ProviderTurnId.make(`provider-turn:lookup:${providerTurnId}`),
+                : HarnessTurnId.make(`harness-turn:lookup:${harnessTurnId}`),
           reason: "initial",
           status: index < size - 1 ? "completed" : "pending",
           startedAt: null,
@@ -3609,12 +3604,12 @@ it.each([
         reads,
       ),
     );
-    const providerTurns = Array.from({ length: size }, (_, index) => {
+    const harnessTurns = Array.from({ length: size }, (_, index) => {
       const untagged = index >= size - 2;
-      return countingIdReads<OrchestrationV2ProviderTurn>(
+      return countingIdReads<OrchestrationV2HarnessTurn>(
         {
-          id: ProviderTurnId.make(`provider-turn:lookup:${untagged ? "legacy" : index}`),
-          providerThreadId,
+          id: HarnessTurnId.make(`harness-turn:lookup:${untagged ? "legacy" : index}`),
+          harnessThreadId,
           nodeId: NodeId.make(`node:lookup:${index}`),
           runAttemptId: untagged ? null : RunAttemptId.make(`attempt:lookup:${index}`),
           nativeTurnRef: null,
@@ -3630,9 +3625,9 @@ it.each([
       id: RunId.make(`run:lookup:${size - 1}`),
       threadId: ThreadId.make("thread:lookup"),
       ordinal: size,
-      providerInstanceId: instanceId,
+      harnessInstanceId: instanceId,
       modelSelection,
-      providerThreadId,
+      harnessThreadId,
       userMessageId: MessageId.make("message:lookup"),
       rootNodeId: NodeId.make(`node:lookup:${size - 1}`),
       activeAttemptId:
@@ -3647,9 +3642,9 @@ it.each([
       contextHandoffId: null,
     };
 
-    const turn = Orchestrator.providerTurnForRun({ attempts, providerTurns }, owner);
+    const turn = Orchestrator.harnessTurnForRun({ attempts, harnessTurns }, owner);
 
-    assert.strictEqual(turn, findsFirstLegacy ? providerTurns[size - 2] : undefined);
+    assert.strictEqual(turn, findsFirstLegacy ? harnessTurns[size - 2] : undefined);
     assert.isAtMost(reads.count, 2 * (size + size));
   },
 );
@@ -3663,8 +3658,8 @@ it.effect(
       const outbox = yield* EffectOutbox.EffectOutboxV2;
       const threadId = ThreadId.make("thread:bind-active");
       const now = yield* DateTime.now;
-      const sessionId = ProviderSessionId.make("session:bind-active");
-      const providerThreadId = ProviderThreadId.make("provider-thread:bind-active");
+      const sessionId = HarnessSessionId.make("session:bind-active");
+      const harnessThreadId = HarnessThreadId.make("harness-thread:bind-active");
       const runId = RunId.make("run:bind-active");
       const nodeId = NodeId.make("node:bind-active");
       const attemptId = RunAttemptId.make("attempt:bind-active");
@@ -3684,32 +3679,32 @@ it.effect(
       });
       yield* projections.apply({
         id: EventId.make("bind-active:session"),
-        type: "provider-session.attached",
+        type: "harness-session.attached",
         threadId,
         occurredAt: now,
         payload: {
           id: sessionId,
           driver: adapter.driver,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           status: "ready",
           cwd: "/repo",
           model: modelSelection.model,
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexHarnessCapabilitiesV2,
           createdAt: now,
           updatedAt: now,
           lastError: null,
         },
       });
       yield* projections.apply({
-        id: EventId.make("bind-active:provider-thread"),
-        type: "provider-thread.updated",
+        id: EventId.make("bind-active:harness-thread"),
+        type: "harness-thread.updated",
         threadId,
         occurredAt: now,
         payload: {
-          id: providerThreadId,
+          id: harnessThreadId,
           driver: adapter.driver,
-          providerInstanceId: instanceId,
-          providerSessionId: sessionId,
+          harnessInstanceId: instanceId,
+          harnessSessionId: sessionId,
           appThreadId: threadId,
           ownerNodeId: null,
           nativeThreadRef: {
@@ -3736,9 +3731,9 @@ it.effect(
           id: runId,
           threadId,
           ordinal: 1,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           modelSelection,
-          providerThreadId,
+          harnessThreadId,
           userMessageId: MessageId.make("message:bind-active"),
           rootNodeId: nodeId,
           activeAttemptId: attemptId,
@@ -3752,13 +3747,13 @@ it.effect(
       });
       yield* projections.apply({
         id: EventId.make("bind-active:turn"),
-        type: "provider-turn.updated",
+        type: "harness-turn.updated",
         threadId,
         runId,
         occurredAt: now,
         payload: {
-          id: ProviderTurnId.make("provider-turn:bind-active"),
-          providerThreadId,
+          id: HarnessTurnId.make("harness-turn:bind-active"),
+          harnessThreadId,
           nodeId,
           runAttemptId: attemptId,
           nativeTurnRef: { driver: adapter.driver, nativeId: "native:turn", strength: "strong" },
@@ -3781,7 +3776,7 @@ it.effect(
         .pipe(Effect.result);
 
       const detaches = (yield* outbox.listByCommandId(commandId)).filter(
-        (effect) => effect.request.type === "provider-session.detach",
+        (effect) => effect.request.type === "harness-session.detach",
       );
       assert.deepEqual(
         detaches.map((effect) => effect.request),

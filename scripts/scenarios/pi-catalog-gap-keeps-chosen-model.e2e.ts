@@ -26,7 +26,7 @@ test(
     const settings = JSON.parse(originalSettings);
     try {
       await NodeFSP.writeFile(fakePi, FAKE_PI, { mode: 0o755 });
-      settings.providerInstances.pi = {
+      settings.harnessInstances.pi = {
         driver: "pi",
         enabled: true,
         config: { binaryPath: fakePi },
@@ -36,7 +36,7 @@ test(
 
       await xcode.open();
       // The composer shows a Pi model once the settings watcher has enabled Pi.
-      await expect(browser.locator("[data-chat-provider-model-picker-label]").first()).toHaveText(
+      await expect(browser.locator("[data-chat-harness-model-picker-label]").first()).toHaveText(
         /sonnet|default/i,
         { timeout: 60_000 },
       );

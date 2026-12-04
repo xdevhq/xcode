@@ -7,7 +7,7 @@ import {
   ManagedTextResourceKey,
   ManagedTextResourceRevision,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   SkillCatalogRevision,
   ThreadId,
   SkillContentHash,
@@ -242,7 +242,7 @@ describe("thread overlays", () => {
     projectId,
     thread: {
       threadId: ThreadId.make("thread-1"),
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
     },
   };
 
@@ -252,7 +252,7 @@ describe("thread overlays", () => {
       command: "sessionSetEnabled",
       input: {
         threadId: "thread-1",
-        providerInstanceId: "codex",
+        harnessInstanceId: "codex",
         expectedRevision: 7,
         key: "review",
         enabled: false,
@@ -267,7 +267,7 @@ describe("thread overlays", () => {
       skillMutationForAction(
         "session-enable",
         skill,
-        { ...threadTarget, thread: { ...threadTarget.thread, providerInstanceId: null } },
+        { ...threadTarget, thread: { ...threadTarget.thread, harnessInstanceId: null } },
         revision,
       ),
     ).toBeNull();
@@ -363,7 +363,7 @@ describe("effectiveMcpCatalogDefinitions", () => {
       name: "Docs",
       transport: { type: "stdio", command: "docs", args: [], env: [] },
       enabled: true,
-      providerInstanceIds: [],
+      harnessInstanceIds: [],
       revision: 1,
     } as never;
     const [effective] = effectiveMcpCatalogDefinitions({
@@ -519,7 +519,7 @@ describe("orphaned thread text overlays", () => {
   const thread = {
     environmentId,
     projectId,
-    thread: { threadId: ThreadId.make("thread-1"), providerInstanceId: null },
+    thread: { threadId: ThreadId.make("thread-1"), harnessInstanceId: null },
   };
   const review: ManagedTextResourceSummary = {
     kind: "command",

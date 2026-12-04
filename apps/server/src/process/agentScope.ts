@@ -19,7 +19,7 @@ import * as Semaphore from "effect/Semaphore";
 
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
-import * as ProviderProcesses from "./providerProcesses.ts";
+import * as HarnessProcesses from "./harnessProcesses.ts";
 
 const AGENT_SLICE = "app-xcode-agents.slice";
 // Owns every agent slice and competes with the server's unit or scope under app.slice.
@@ -108,7 +108,7 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const hostEnvironment = yield* HostProcess.Environment;
   const { stateDir } = yield* ServerConfig.ServerConfig;
-  const { hasOtherLiveOwner } = yield* ProviderProcesses.ProviderProcesses;
+  const { hasOtherLiveOwner } = yield* HarnessProcesses.HarnessProcesses;
   const ownedSlice = ownedAgentSlice(stateDir);
   const layerScope = yield* Effect.scope;
 
@@ -523,5 +523,5 @@ export const make = Effect.gen(function* () {
 
 export const layer = Layer.effect(AgentScope, make).pipe(
   Layer.provide(ProcessRunner.layer),
-  Layer.provideMerge(ProviderProcesses.layer),
+  Layer.provideMerge(HarnessProcesses.layer),
 );

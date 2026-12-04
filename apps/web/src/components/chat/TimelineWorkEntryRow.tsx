@@ -510,11 +510,11 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const mcpSignIn =
     payload?.type === "system_notice" &&
     payload.mcpSignIn !== undefined &&
-    payload.providerThreadId !== null ? (
+    payload.harnessThreadId !== null ? (
       <McpSignInAction
         environmentId={ctx.activeThreadEnvironmentId}
         threadId={payload.threadId}
-        providerThreadId={payload.providerThreadId}
+        harnessThreadId={payload.harnessThreadId}
         server={payload.mcpSignIn.server}
         noticeAt={DateTime.toEpochMillis(payload.updatedAt)}
       />

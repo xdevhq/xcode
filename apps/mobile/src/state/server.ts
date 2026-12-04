@@ -15,10 +15,10 @@ export const serverEnvironment = createServerEnvironmentAtoms(connectionAtomRunt
   usageLimitSources: true,
   hostPressure: true,
   usageLimitsCommand: true,
-  providerCatalogsOnDemand: true,
-  providerCatalogDigests: true,
-  providerStatusDeltas: true,
-  omitRefreshedProviders: true,
+  harnessCatalogsOnDemand: true,
+  harnessCatalogDigests: true,
+  harnessStatusDeltas: true,
+  omitRefreshedHarnesses: true,
 });
 export const describeOutdatedServer = createOutdatedServerDescriptionCommand(connectionAtomRuntime);
 export const updateOutdatedServer = createOutdatedServerUpdateCommand(connectionAtomRuntime);

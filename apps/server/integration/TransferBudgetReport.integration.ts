@@ -1,4 +1,4 @@
-import type { ProviderDriverKind } from "@xcode/contracts";
+import type { HarnessDriverKind } from "@xcode/contracts";
 
 import type {
   HttpTransferMeasurement,
@@ -33,7 +33,7 @@ const STALE_TODO_RECORD_KINDS = [
   "nodes",
   "subagents",
   "plans",
-  "providerTurns",
+  "harnessTurns",
   "checkpoints",
 ] as const;
 type StaleTodoRecordCounts = Readonly<Record<(typeof STALE_TODO_RECORD_KINDS)[number], number>>;
@@ -44,7 +44,7 @@ export interface SocketOpenMeasurement {
 }
 
 export interface TransferBudgetRun {
-  readonly provider: ProviderDriverKind;
+  readonly harness: HarnessDriverKind;
   readonly threadSnapshot: HttpTransferMeasurement;
   readonly measuredTurnWebSocket: WebSocketTransferTotals;
   readonly shellSnapshot: HttpTransferMeasurement;
@@ -89,7 +89,7 @@ export interface TransferBudgetRun {
   };
 }
 
-interface ProviderTransferBudget {
+interface HarnessTransferBudget {
   readonly totalWireBytes: number;
   readonly threadSnapshotWireBytes: number;
   readonly measuredTurnWebSocketWireBytes: number;
@@ -104,9 +104,9 @@ const TRANSFER_BUDGET = {
   measuredTurnWebSocketWireBytes: 2_000,
   measuredTurnWebSocketDecodedBytes: 25_000,
   measuredTurnWebSocketMessages: 8,
-} satisfies ProviderTransferBudget;
+} satisfies HarnessTransferBudget;
 
-const TRANSFER_BUDGETS: Readonly<Record<string, ProviderTransferBudget>> = {
+const TRANSFER_BUDGETS: Readonly<Record<string, HarnessTransferBudget>> = {
   codex: TRANSFER_BUDGET,
   claudeAgent: TRANSFER_BUDGET,
 };
@@ -173,7 +173,7 @@ const STALE_TODO_BUDGET = {
     nodes: 4,
     subagents: 4,
     plans: 2,
-    providerTurns: 2,
+    harnessTurns: 2,
     checkpoints: 2,
   } satisfies StaleTodoRecordCounts,
 };
@@ -202,10 +202,10 @@ function observedTransfer(run: TransferBudgetRun) {
 }
 
 export function formatTransferBudgetResult(runs: ReadonlyArray<TransferBudgetRun>): string {
-  const providers = Object.fromEntries(
+  const harnesses = Object.fromEntries(
     runs.flatMap((run) => {
-      const ceiling = TRANSFER_BUDGETS[run.provider];
-      return ceiling ? [[run.provider, { observed: observedTransfer(run), ceiling }]] : [];
+      const ceiling = TRANSFER_BUDGETS[run.harness];
+      return ceiling ? [[run.harness, { observed: observedTransfer(run), ceiling }]] : [];
     }),
   );
 
@@ -220,7 +220,7 @@ export function formatTransferBudgetResult(runs: ReadonlyArray<TransferBudgetRun
         measuredCommandTools: TRANSFER_MEASURED_TOOLS,
         measuredMcpResultBytes: TRANSFER_MEASURED_MCP_RESULT_BYTES,
       },
-      providers,
+      harnesses,
     },
     null,
     2,
@@ -236,7 +236,7 @@ function formatBytes(bytes: number): string {
 }
 
 function row(
-  provider: ProviderDriverKind,
+  harness: HarnessDriverKind,
   phase: string,
   metric: string,
   observed: number,
@@ -244,29 +244,29 @@ function row(
   format: (value: number) => string = formatBytes,
 ): string {
   const status = observed <= maximum ? "PASS" : "FAIL";
-  return `| ${provider} | ${phase} | ${metric} | ${format(observed)} | ${format(maximum)} | ${status} |`;
+  return `| ${harness} | ${phase} | ${metric} | ${format(observed)} | ${format(maximum)} | ${status} |`;
 }
 
 // The 50 ms shell batching makes transfer, reconnect and SQL figures timing-dependent.
 function infoRow(
-  provider: ProviderDriverKind,
+  harness: HarnessDriverKind,
   phase: string,
   metric: string,
   observed: number,
   format: (value: number) => string = formatBytes,
 ): string {
-  return `| ${provider} | ${phase} | ${metric} | ${format(observed)} | none | INFO |`;
+  return `| ${harness} | ${phase} | ${metric} | ${format(observed)} | none | INFO |`;
 }
 
 function webSocketRows(
-  provider: ProviderDriverKind,
+  harness: HarnessDriverKind,
   phase: string,
   totals: WebSocketTransferTotals,
 ): string[] {
   return [
-    infoRow(provider, phase, "WebSocket wire", totals.wireBytes),
-    infoRow(provider, phase, "WebSocket decoded", totals.decodedBytes),
-    infoRow(provider, phase, "WebSocket messages", totals.messages, String),
+    infoRow(harness, phase, "WebSocket wire", totals.wireBytes),
+    infoRow(harness, phase, "WebSocket decoded", totals.decodedBytes),
+    infoRow(harness, phase, "WebSocket messages", totals.messages, String),
   ];
 }
 
@@ -394,23 +394,23 @@ function scenarioRows(run: TransferBudgetRun): ScenarioRow[] {
 
 /** The budgeted scenario figures, for the PR comment to compare with `main`. */
 export function formatTransferBudgetScenarios(runs: ReadonlyArray<TransferBudgetRun>): string {
-  const providers = Object.fromEntries(
+  const harnesses = Object.fromEntries(
     runs.map((run) => [
-      run.provider,
+      run.harness,
       scenarioRows(run).flatMap(({ maximum, ...row }) =>
         maximum === undefined ? [] : [{ ...row, ceiling: maximum }],
       ),
     ]),
   );
-  return `${JSON.stringify({ schemaVersion: 1, providers }, null, 2)}\n`;
+  return `${JSON.stringify({ schemaVersion: 1, harnesses }, null, 2)}\n`;
 }
 
 export function transferBudgetViolations(runs: ReadonlyArray<TransferBudgetRun>): string[] {
   const violations: string[] = [];
   for (const run of runs) {
-    const budget = TRANSFER_BUDGETS[run.provider];
+    const budget = TRANSFER_BUDGETS[run.harness];
     if (!budget) {
-      violations.push(`${run.provider}: no transfer budget is configured`);
+      violations.push(`${run.harness}: no transfer budget is configured`);
       continue;
     }
     const checks = [
@@ -437,7 +437,7 @@ export function transferBudgetViolations(runs: ReadonlyArray<TransferBudgetRun>)
     ] as const;
     for (const [metric, observed, maximum] of checks) {
       if (observed > maximum) {
-        violations.push(`${run.provider}: ${metric} was ${observed}, maximum ${maximum}`);
+        violations.push(`${run.harness}: ${metric} was ${observed}, maximum ${maximum}`);
       }
     }
   }
@@ -459,11 +459,11 @@ export function formatTransferBudgetReport(runs: ReadonlyArray<TransferBudgetRun
     "| Provider | Total thread wire | Budget | Result |",
     "| --- | ---: | ---: | --- |",
     ...runs.flatMap((run) => {
-      const budget = TRANSFER_BUDGETS[run.provider];
+      const budget = TRANSFER_BUDGETS[run.harness];
       if (!budget) return [];
       const observed = observedTransfer(run).totalWireBytes;
       return [
-        `| ${run.provider} | ${formatBytes(observed)} | ${formatBytes(budget.totalWireBytes)} | ${observed <= budget.totalWireBytes ? "PASS" : "FAIL"} |`,
+        `| ${run.harness} | ${formatBytes(observed)} | ${formatBytes(budget.totalWireBytes)} | ${observed <= budget.totalWireBytes ? "PASS" : "FAIL"} |`,
       ];
     }),
     "",
@@ -474,69 +474,69 @@ export function formatTransferBudgetReport(runs: ReadonlyArray<TransferBudgetRun
   ];
 
   for (const run of runs) {
-    const budget = TRANSFER_BUDGETS[run.provider];
+    const budget = TRANSFER_BUDGETS[run.harness];
     if (!budget) continue;
     lines.push(
       row(
-        run.provider,
+        run.harness,
         "thread snapshot",
         "HTTP wire",
         run.threadSnapshot.wireBytes,
         budget.threadSnapshotWireBytes,
       ),
       row(
-        run.provider,
+        run.harness,
         "measured turn",
         "WebSocket wire",
         run.measuredTurnWebSocket.wireBytes,
         budget.measuredTurnWebSocketWireBytes,
       ),
       row(
-        run.provider,
+        run.harness,
         "measured turn",
         "WebSocket decoded",
         run.measuredTurnWebSocket.decodedBytes,
         budget.measuredTurnWebSocketDecodedBytes,
       ),
       row(
-        run.provider,
+        run.harness,
         "measured turn",
         "WebSocket messages",
         run.measuredTurnWebSocket.messages,
         budget.measuredTurnWebSocketMessages,
         String,
       ),
-      infoRow(run.provider, "shell snapshot", "HTTP wire", run.shellSnapshot.wireBytes),
-      ...webSocketRows(run.provider, "measured turn, shell", run.measuredTurnShellWebSocket),
+      infoRow(run.harness, "shell snapshot", "HTTP wire", run.shellSnapshot.wireBytes),
+      ...webSocketRows(run.harness, "measured turn, shell", run.measuredTurnShellWebSocket),
       ...webSocketRows(
-        run.provider,
+        run.harness,
         "measured turn, second client",
         run.measuredTurnSecondClientWebSocket,
       ),
-      infoRow(run.provider, "measured turn", "server egress wire", serverEgressWireBytes(run)),
+      infoRow(run.harness, "measured turn", "server egress wire", serverEgressWireBytes(run)),
       infoRow(
-        run.provider,
+        run.harness,
         "measured turn",
         "SQL statements",
         run.measuredTurnSqlStatements,
         String,
       ),
       ...webSocketRows(
-        run.provider,
+        run.harness,
         `reconnect, thread (${run.reconnectThread.mode})`,
         run.reconnectThread,
       ),
       ...webSocketRows(
-        run.provider,
+        run.harness,
         `reconnect, shell (${run.reconnectShell.mode})`,
         run.reconnectShell,
       ),
-      infoRow(run.provider, "reconnect", "SQL statements", run.reconnectSqlStatements, String),
+      infoRow(run.harness, "reconnect", "SQL statements", run.reconnectSqlStatements, String),
       ...scenarioRows(run).map(({ phase, metric, unit, observed, maximum }) => {
         const format = unit === "bytes" ? formatBytes : String;
         return maximum === undefined
-          ? infoRow(run.provider, phase, metric, observed, format)
-          : row(run.provider, phase, metric, observed, maximum, format);
+          ? infoRow(run.harness, phase, metric, observed, format)
+          : row(run.harness, phase, metric, observed, maximum, format);
       }),
     );
   }
@@ -544,8 +544,8 @@ export function formatTransferBudgetReport(runs: ReadonlyArray<TransferBudgetRun
   lines.push("", "## Compression diagnostics", "");
   for (const run of runs) {
     lines.push(
-      `- ${run.provider}: thread snapshot ${formatBytes(run.threadSnapshot.decodedBodyBytes)} decoded to ${formatBytes(run.threadSnapshot.encodedBodyBytes)} gzip.`,
-      `- ${run.provider}: shell snapshot ${formatBytes(run.shellSnapshot.decodedBodyBytes)} decoded to ${formatBytes(run.shellSnapshot.encodedBodyBytes)} gzip.`,
+      `- ${run.harness}: thread snapshot ${formatBytes(run.threadSnapshot.decodedBodyBytes)} decoded to ${formatBytes(run.threadSnapshot.encodedBodyBytes)} gzip.`,
+      `- ${run.harness}: shell snapshot ${formatBytes(run.shellSnapshot.decodedBodyBytes)} decoded to ${formatBytes(run.shellSnapshot.encodedBodyBytes)} gzip.`,
     );
   }
 

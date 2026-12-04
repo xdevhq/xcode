@@ -14,7 +14,7 @@ import {
 } from "@xcode/shared/usageLimits";
 import { T, Var, useGT, useMessages } from "gt-react";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
-import { normalizeProviderAccentColor } from "@xcode/client-runtime/state/provider-instance-display";
+import { normalizeHarnessAccentColor } from "@xcode/client-runtime/state/harness-instance-display";
 import { AlertTriangleIcon, ExternalLinkIcon, TicketIcon } from "lucide-react";
 import {
   createContext,
@@ -31,8 +31,8 @@ import { ensureLocalApi } from "../../localApi";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { providerClients } from "../settings/providerDriverMeta";
+import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
+import { harnessClients } from "../settings/harnessDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
 import { Button } from "../ui/button";
 import { OpenAI } from "../Icons";
@@ -85,12 +85,10 @@ function AccountAvatar({
 }) {
   if (account.redeem) {
     return (
-      <ProviderInstanceIcon
+      <HarnessInstanceIcon
         driverKind={account.driver}
         displayName={
-          account.displayName ??
-          providerClients.get(account.driver)?.label ??
-          String(account.driver)
+          account.displayName ?? harnessClients.get(account.driver)?.label ?? String(account.driver)
         }
         accentColor={account.accentColor}
         showBadge={Boolean(account.displayName)}
@@ -120,7 +118,7 @@ function AccountName({
   }
   return (
     <span className={className}>
-      {providerClients.get(account.driver)?.label ?? String(account.driver)}
+      {harnessClients.get(account.driver)?.label ?? String(account.driver)}
     </span>
   );
 }
@@ -169,7 +167,7 @@ function SegmentPopover({
         <span className="flex items-center gap-2 text-sm font-medium text-foreground">
           <AccountAvatar account={account} />
           <span className="truncate">
-            {account.displayName ?? providerClients.get(account.driver)?.label ?? account.driver}
+            {account.displayName ?? harnessClients.get(account.driver)?.label ?? account.driver}
           </span>
         </span>
         {account.email ? (
@@ -224,7 +222,7 @@ function SegmentPopover({
                 <Button
                   size="xs"
                   variant="outline"
-                  disabled={redeem.busy || !redeem.canManageProviders}
+                  disabled={redeem.busy || !redeem.canManageHarnesses}
                   className="ms-auto"
                   onClick={() => onRedeem(choice)}
                 >
@@ -336,7 +334,7 @@ function RedeemableSegment({
         onOpenChange={redeem.setConfirming}
         choice={redeem.choice}
         onConfirm={() => void redeem.redeem()}
-        disabled={!redeem.canManageProviders}
+        disabled={!redeem.canManageHarnesses}
       />
       {/* The popover closed before the confirm, so progress and the outcome need a home outside it. */}
       {redeem.busy || redeem.status ? (
@@ -569,7 +567,7 @@ function PoolBar({
               window={member.window}
               reset={restores.get(member.account.key)}
               refillPercent={member.refillPercent}
-              color={normalizeProviderAccentColor(member.account.accentColor) ?? color}
+              color={normalizeHarnessAccentColor(member.account.accentColor) ?? color}
               now={now}
               index={position + 1}
               showAccountName={pool.columns.length > 1}
@@ -646,13 +644,13 @@ function PoolWindowCard({
 
 function PoolSection({ pool, now }: { readonly pool: LimitPool; readonly now: number }) {
   const color = barColor(pool.driver);
-  const label = providerClients.get(pool.driver)?.label ?? String(pool.driver);
+  const label = harnessClients.get(pool.driver)?.label ?? String(pool.driver);
   const windows = displayLimitWindows(pool);
   const m = useMessages();
   return (
     <section className="flex flex-col gap-3">
       <h2 className="flex items-center gap-2 text-sm font-medium text-foreground">
-        <ProviderInstanceIcon
+        <HarnessInstanceIcon
           driverKind={pool.driver}
           displayName={label}
           indicatorBackground="var(--background)"
@@ -701,7 +699,7 @@ export function UsageLimitsPooled({
       externalLinks.length === 0 &&
       quotaSources.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          <T>No provider on the selected environments reports subscription limits.</T>
+          <T>No harness on the selected environments reports subscription limits.</T>
         </p>
       ) : null}
       <SegmentPopoverContext value={segmentPopover}>

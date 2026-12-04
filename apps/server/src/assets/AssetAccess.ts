@@ -19,7 +19,7 @@ import {
   ThreadId,
   NativeAppIconReference,
   TurnItemId,
-  ProviderOutputArtifactId,
+  HarnessOutputArtifactId,
   EnvironmentThemeId,
 } from "@xcode/contracts";
 import {
@@ -58,13 +58,13 @@ import { parseAttachmentFileExtension, resolveAttachmentPathById } from "../atta
 import * as ServerConfig from "../config.ts";
 import { findThemeBackground } from "../environmentTheme.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import { expandHomePath } from "@xcode/provider-core/server/pathExpansion";
+import { expandHomePath } from "@xcode/harness-core/server/pathExpansion";
 import * as PluginPackageStore from "../plugins/PluginPackageStore.ts";
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import * as BuiltInDrivers from "../sourceControl/builtInDrivers.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
-import { resolveProviderOutputArtifact } from "./ProviderOutputArtifacts.ts";
+import { resolveHarnessOutputArtifact } from "./HarnessOutputArtifacts.ts";
 import { toHostDrivePath } from "../workspace/hostDrivePath.ts";
 import * as NativeAppIconResolver from "./NativeAppIconResolver.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
@@ -157,11 +157,11 @@ const AssetClaimsSchema = Schema.Union([
     version: Schema.Literal(1),
     kind: Schema.Literal("media-file-exact"),
     filePath: Schema.String,
-    providerArtifact: Schema.optionalKey(
+    harnessArtifact: Schema.optionalKey(
       Schema.Struct({
         threadId: ThreadId,
         turnItemId: TurnItemId,
-        artifactId: ProviderOutputArtifactId,
+        artifactId: HarnessOutputArtifactId,
       }),
     ),
     download: Schema.optionalKey(Schema.Boolean),
@@ -942,8 +942,8 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
       }
       break;
     }
-    case "provider-output-artifact": {
-      const resolved = yield* resolveProviderOutputArtifact(input.resource);
+    case "harness-output-artifact": {
+      const resolved = yield* resolveHarnessOutputArtifact(input.resource);
       if (!resolved)
         return yield* new AssetWorkspaceAssetNotFoundError({ resource: input.resource });
       // Internal session state is served only after persisted item/session ownership validation.
@@ -962,7 +962,7 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
         filePath: resolved.filePath,
         download: true,
         ...identity,
-        providerArtifact: {
+        harnessArtifact: {
           threadId: input.resource.threadId,
           turnItemId: input.resource.turnItemId,
           artifactId: input.resource.artifactId,
@@ -1237,10 +1237,10 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
   const path = yield* Path.Path;
   if (claims.kind === "media-file-exact") {
     if (decodedPath !== path.basename(claims.filePath)) return null;
-    const canonicalFile = claims.providerArtifact
-      ? yield* resolveProviderOutputArtifact({
-          _tag: "provider-output-artifact",
-          ...claims.providerArtifact,
+    const canonicalFile = claims.harnessArtifact
+      ? yield* resolveHarnessOutputArtifact({
+          _tag: "harness-output-artifact",
+          ...claims.harnessArtifact,
         }).pipe(
           Effect.map((value) =>
             claims.download === true && value?.filePath === claims.filePath ? value.filePath : null,

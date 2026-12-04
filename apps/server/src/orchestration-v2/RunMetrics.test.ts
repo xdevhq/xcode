@@ -3,7 +3,7 @@ import {
   EventId,
   MessageId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   ThreadId,
   type OrchestrationV2AppThread,
@@ -30,10 +30,10 @@ import { makeRunOutcomeRecorder } from "./RunMetrics.ts";
 const at = (iso: string) => DateTime.makeUnsafe(iso);
 const threadId = ThreadId.make("thread:metrics");
 
-// Each test labels its runs with its own provider, since the metric registry is shared.
+// Each test labels its runs with its own harness, since the metric registry is shared.
 const runUpdated = (
   sequence: number,
-  provider: string,
+  harness: string,
   run: Pick<OrchestrationV2Run, "id" | "status" | "startedAt" | "completedAt"> &
     Partial<OrchestrationV2Run>,
 ): OrchestrationV2StoredEvent => ({
@@ -41,14 +41,14 @@ const runUpdated = (
   commandId: null,
   event: {
     type: "run.updated",
-    id: EventId.make(`event:${provider}:${sequence}`),
+    id: EventId.make(`event:${harness}:${sequence}`),
     threadId,
     occurredAt: at("2026-10-19T12:00:00.000Z"),
     payload: {
       threadId,
       ordinal: 1,
-      providerInstanceId: ProviderInstanceId.make(provider),
-      modelSelection: { instanceId: ProviderInstanceId.make(provider), model: "claude-opus-5-5" },
+      harnessInstanceId: HarnessInstanceId.make(harness),
+      modelSelection: { instanceId: HarnessInstanceId.make(harness), model: "claude-opus-5-5" },
       requestedAt: at("2026-10-19T12:00:00.000Z"),
       ...run,
     } as OrchestrationV2Run,
@@ -61,12 +61,12 @@ const commitWith =
   (events: ReadonlyArray<OrchestrationV2StoredEvent>) =>
     recorder.prepare(events).pipe(Effect.flatMap(recorder.record));
 
-const runSnapshots = (provider: string) =>
+const runSnapshots = (harness: string) =>
   Metric.snapshot.pipe(
     Effect.map((snapshots) =>
       snapshots.filter(
         (snapshot) =>
-          snapshot.id.startsWith("xcode_run") && snapshot.attributes?.["provider"] === provider,
+          snapshot.id.startsWith("xcode_run") && snapshot.attributes?.["harness"] === harness,
       ),
     ),
   );
@@ -96,7 +96,7 @@ describe("makeRunOutcomeRecorder", () => {
       const counter = byId("xcode_runs_total");
       assert.strictEqual(counter?.type === "Counter" ? counter.state.count : undefined, 1);
       assert.deepStrictEqual(counter?.attributes, {
-        provider: "p1",
+        harness: "p1",
         modelFamily: "claude",
         outcome: "completed",
         delegated: "true",
@@ -121,7 +121,7 @@ describe("makeRunOutcomeRecorder", () => {
           startedAt: at("2026-10-19T12:00:30.000Z"),
           completedAt: at("2026-10-19T12:01:30.000Z"),
           modelSelection: {
-            instanceId: ProviderInstanceId.make("antigravity"),
+            instanceId: HarnessInstanceId.make("antigravity"),
             model: "antigravity-default",
           },
         }),
@@ -155,7 +155,7 @@ describe("makeRunOutcomeRecorder", () => {
 describe("EventSink run outcomes", () => {
   const parentId = ThreadId.make("thread:metrics:sink:parent");
   const childId = ThreadId.make("thread:metrics:sink:child");
-  const provider = ProviderInstanceId.make("p-sink");
+  const harness = HarnessInstanceId.make("p-sink");
   const now = at("2026-10-19T12:00:00.000Z");
   const thread = (id: ThreadId, lineage: OrchestrationV2AppThread["lineage"]) =>
     ({
@@ -169,13 +169,13 @@ describe("EventSink run outcomes", () => {
         id,
         projectId: ProjectId.make("project:metrics"),
         title: id,
-        providerInstanceId: provider,
-        modelSelection: { instanceId: provider, model: "gpt-6.1" },
+        harnessInstanceId: harness,
+        modelSelection: { instanceId: harness, model: "gpt-6.1" },
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage,
         forkedFrom: null,
         createdAt: now,
@@ -192,9 +192,9 @@ describe("EventSink run outcomes", () => {
     id: runId,
     threadId: childId,
     ordinal: 1,
-    providerInstanceId: provider,
-    modelSelection: { instanceId: provider, model: "gpt-6.1" },
-    providerThreadId: null,
+    harnessInstanceId: harness,
+    modelSelection: { instanceId: harness, model: "gpt-6.1" },
+    harnessThreadId: null,
     userMessageId: MessageId.make("message:metrics:sink"),
     rootNodeId: null,
     activeAttemptId: null,

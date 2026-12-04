@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -14,7 +14,7 @@ const BACKGROUND_TASK_ID = "bc9gkn8ei";
 
 export function assertClaudeBackgroundTaskAfterRootOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -33,7 +33,7 @@ export function assertClaudeBackgroundTaskAfterRootOutput(
   assert.isDefined(wakeRun);
   const pendingRosterIndex = result.domainEvents.findIndex(
     (event) =>
-      event.type === "provider-thread.updated" &&
+      event.type === "harness-thread.updated" &&
       event.payload.pendingBackgroundTasks?.some((task) => task.taskId === BACKGROUND_TASK_ID),
   );
   const waitingRunIndex = result.domainEvents.findIndex(
@@ -52,7 +52,7 @@ export function assertClaudeBackgroundTaskAfterRootOutput(
   const clearedRosterIndex = result.domainEvents.findIndex(
     (event, index) =>
       index > waitingRunIndex &&
-      event.type === "provider-thread.updated" &&
+      event.type === "harness-thread.updated" &&
       event.payload.pendingBackgroundTasks?.length === 0,
   );
   const wakeRunIndex = result.domainEvents.findIndex(
@@ -83,9 +83,9 @@ export function assertClaudeBackgroundTaskAfterRootOutput(
   assert.isDefined(rootNode);
   assert.equal(rootNode.status, "completed");
 
-  assert.lengthOf(projection.providerThreads, 1);
-  assert.equal(projection.providerThreads[0]?.status, "idle");
-  assert.deepEqual(projection.providerThreads[0]?.pendingBackgroundTasks ?? [], []);
+  assert.lengthOf(projection.harnessThreads, 1);
+  assert.equal(projection.harnessThreads[0]?.status, "idle");
+  assert.deepEqual(projection.harnessThreads[0]?.pendingBackgroundTasks ?? [], []);
   assert.lengthOf(projection.subagents, 0);
 
   const assistantTexts = projection.turnItems.flatMap((item) =>

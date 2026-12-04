@@ -8,7 +8,7 @@ import * as Scope from "effect/Scope";
 import { codexAuthDeliveryUrl, readCodexAuthHandoff } from "@xcode/shared/codexAuthHandoff";
 import { receiveCodexAuthCallback, CodexAuthCallbackError } from "./CodexAuthCallback.ts";
 import * as ElectronShell from "../electron/ElectronShell.ts";
-import { providerAuthReturnUrl } from "@xcode/shared/providerAuthReturnUrl";
+import { harnessAuthReturnUrl } from "@xcode/shared/harnessAuthReturnUrl";
 import { promptLinkAppPath } from "@xcode/shared/promptLinks";
 import { readPairingAppLink } from "@xcode/shared/remote";
 import * as HostProcess from "@xcode/shared/HostProcess";
@@ -79,7 +79,7 @@ export const make = Effect.gen(function* () {
       const context = yield* Effect.context<ElectronWindow.ElectronWindow>();
       const runPromise = Effect.runPromiseWith(context);
 
-      const startProviderAuthHandoff = (value: string | undefined) => {
+      const startHarnessAuthHandoff = (value: string | undefined) => {
         if (!value) return false;
         const request = readCodexAuthHandoff(value, environment.isDevelopment);
         if (!request) return false;
@@ -106,8 +106,8 @@ export const make = Effect.gen(function* () {
         );
         return true;
       };
-      const resumeProviderAuth = (value: string | undefined) => {
-        const destination = providerAuthReturnUrl(value);
+      const resumeHarnessAuth = (value: string | undefined) => {
+        const destination = harnessAuthReturnUrl(value);
         const expectedOrigin = `${ElectronProtocol.getDesktopScheme(environment.isDevelopment)}://app`;
         if (!destination?.startsWith(`${expectedOrigin}/`)) return false;
         void runPromise(
@@ -131,15 +131,15 @@ export const make = Effect.gen(function* () {
         return true;
       };
       const args = yield* HostProcess.Arguments;
-      args.some((value) => startProviderAuthHandoff(value) || openAppLink(value));
+      args.some((value) => startHarnessAuthHandoff(value) || openAppLink(value));
       const openWebLink = (url: string) => {
         if (!DesktopWebLinks.isWebLink(url)) return false;
         void runPromise(webLinks.receive(url));
         return true;
       };
       handleOpenUrl = (url) =>
-        startProviderAuthHandoff(url) ||
-        resumeProviderAuth(url) ||
+        startHarnessAuthHandoff(url) ||
+        resumeHarnessAuth(url) ||
         openWebLink(url) ||
         openAppLink(url);
       for (const url of pendingOpenUrls.splice(0)) handleOpenUrl(url);
@@ -152,7 +152,7 @@ export const make = Effect.gen(function* () {
         if (
           argv?.some(
             (value) =>
-              startProviderAuthHandoff(value) || resumeProviderAuth(value) || openAppLink(value),
+              startHarnessAuthHandoff(value) || resumeHarnessAuth(value) || openAppLink(value),
           )
         )
           return;

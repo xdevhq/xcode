@@ -63,7 +63,7 @@ const NEW_TASK_ROUTES = [NEW_TASK_ROUTE];
 
 type LinkedDraftRequest = {
   readonly prompt: LinkedPrompt | null;
-  readonly provider: string | null;
+  readonly harness: string | null;
   readonly model: string | null;
   readonly pullRequest: PromptLinkPullRequest | null;
 };
@@ -157,10 +157,10 @@ function writeDraft(
   request: LinkedDraftRequest,
 ): boolean {
   if (request.prompt) setComposerDraftText(draftKey, request.prompt.text);
-  if (request.provider === null) return false;
+  if (request.harness === null) return false;
   const resolved = resolvePromptLinkModelSelection(
-    appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.providers ?? [],
-    { provider: request.provider, model: request.model },
+    appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.harnesses ?? [],
+    { harness: request.harness, model: request.model },
   );
   if (resolved) updateComposerDraftSettings(draftKey, { modelSelection: resolved.selection });
   return resolved?.exact !== true;
@@ -359,7 +359,7 @@ function cloneRepository(repository: PromptLinkRepository, request: LinkedDraftR
     [
       promptLinkNotice({
         hiddenCharacters: request.prompt.hiddenCharacters,
-        modelUnavailable: prompt !== null && request.provider !== null,
+        modelUnavailable: prompt !== null && request.harness !== null,
       }),
       prompt
         ? m(msg("The prompt opens in a new task once the clone starts."))
@@ -378,8 +378,8 @@ function resolveLink(linkSearch: string) {
   const link = parsed.value;
   const request: LinkedDraftRequest =
     link.kind === "new"
-      ? { prompt: link.prompt, provider: link.provider, model: link.model, pullRequest: null }
-      : { prompt: link.prompt, provider: null, model: null, pullRequest: link.pullRequest };
+      ? { prompt: link.prompt, harness: link.harness, model: link.model, pullRequest: null }
+      : { prompt: link.prompt, harness: null, model: null, pullRequest: link.pullRequest };
 
   if (link.kind === "pull-request") {
     const thread = findPromptLinkPullRequestThread(threads, link.pullRequest);

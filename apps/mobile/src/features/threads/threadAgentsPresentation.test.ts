@@ -5,8 +5,8 @@ import {
 } from "@xcode/client-runtime/state/subagentRuntime";
 import {
   NodeId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -237,13 +237,14 @@ describe("workflow member rows", () => {
       workflowMemberMetadata(
         { model: "opus", effort: "xhigh" },
         {
-          driver: ProviderDriverKind.make("claudeAgent"),
+          driver: HarnessDriverKind.make("claudeAgent"),
           models: [
             {
               slug: "claude-opus-5-5",
               name: "Claude Opus 5.5",
               shortName: "Opus 5.5",
               aliases: ["opus"],
+              provider: "test",
               isCustom: false,
               capabilities: {
                 optionDescriptors: [
@@ -280,7 +281,7 @@ const stopAgent = {
   childThreadId: ThreadId.make("child"),
   status: "running" as const,
   origin: "app_owned" as const,
-  driver: ProviderDriverKind.make("codex"),
+  driver: HarnessDriverKind.make("codex"),
   runId: RunId.make("run"),
   nativeTaskRef: null,
 };
@@ -306,11 +307,11 @@ describe("resolveSubagentStopTarget", () => {
 
   const native = {
     ...stopAgent,
-    origin: "provider_native" as const,
-    driver: ProviderDriverKind.make("claudeAgent"),
+    origin: "harness_native" as const,
+    driver: HarnessDriverKind.make("claudeAgent"),
     childThreadId: null,
     nativeTaskRef: {
-      driver: ProviderDriverKind.make("claudeAgent"),
+      driver: HarnessDriverKind.make("claudeAgent"),
       strength: "strong" as const,
       nativeId: "native-task",
     },
@@ -340,7 +341,7 @@ describe("resolveSubagentStopTarget", () => {
     expect(resolveSubagentStopTarget({ ...native, runId: null })).toBeNull();
     expect(resolveSubagentStopTarget({ ...native, status: "completed" })).toBeNull();
     expect(
-      resolveSubagentStopTarget({ ...native, driver: ProviderDriverKind.make("codex") }),
+      resolveSubagentStopTarget({ ...native, driver: HarnessDriverKind.make("codex") }),
     ).toBeNull();
   });
 
@@ -365,7 +366,7 @@ describe("resolveSubagentStopTarget", () => {
 
 const threadId = ThreadId.make("thread");
 const selection = (model: string, effort?: string) => ({
-  instanceId: ProviderInstanceId.make("codex"),
+  instanceId: HarnessInstanceId.make("codex"),
   model,
   ...(effort === undefined ? {} : { options: [{ id: "reasoningEffort", value: effort }] }),
 });

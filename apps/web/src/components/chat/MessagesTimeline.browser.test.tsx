@@ -9,8 +9,8 @@ import {
   MessageId,
   NodeId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   RunAttemptId,
   RunId,
   RuntimeRequestId,
@@ -18,7 +18,7 @@ import {
   ScheduledTaskId,
   ThreadId,
   type OrchestrationV2Subagent,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
 import { type LegendListRef } from "@legendapp/list/react";
 import {
@@ -243,8 +243,8 @@ function v2Item(type: string, fields: Record<string, unknown>) {
       threadId: "thread-1",
       runId: "run-1",
       nodeId: null,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 0,
@@ -619,9 +619,9 @@ describe("MessagesTimeline work rows", () => {
         parentNodeId: NodeId.make("parent-root"),
         origin: "app_owned",
         createdBy: "agent",
-        driver: ProviderDriverKind.make("claudeAgent"),
-        providerInstanceId: ProviderInstanceId.make("claudeAgent"),
-        providerThreadId: null,
+        driver: HarnessDriverKind.make("claudeAgent"),
+        harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
+        harnessThreadId: null,
         childThreadId,
         nativeTaskRef: null,
         prompt: "Simplify delivery",
@@ -687,13 +687,13 @@ describe("MessagesTimeline work rows", () => {
     const remoteThreadId = ThreadId.make("remote-child");
     const parentProjectId = ProjectId.make("project-parent");
     const remoteProjectId = ProjectId.make("project-remote");
-    const instanceId = ProviderInstanceId.make("codex-work");
-    const provider = (
-      id: ProviderInstanceId,
-      driver: ProviderDriverKind,
+    const instanceId = HarnessInstanceId.make("codex-work");
+    const harness = (
+      id: HarnessInstanceId,
+      driver: HarnessDriverKind,
       displayName: string,
       modelName: string,
-    ): ServerProvider => ({
+    ): ServerHarness => ({
       instanceId: id,
       driver,
       displayName,
@@ -703,40 +703,37 @@ describe("MessagesTimeline work rows", () => {
       version: null,
       auth: { status: "authenticated" },
       checkedAt: CREATED_AT,
-      models: [{ slug: "gpt-5.4", name: modelName, isCustom: false, capabilities: null }],
+      models: [
+        { slug: "gpt-5.4", name: modelName, provider: "test", isCustom: false, capabilities: null },
+      ],
       slashCommands: [],
       skills: [],
     });
 
-    const providersByEnv = new Map<EnvironmentId, Atom.Atom<ReadonlyArray<ServerProvider>>>([
+    const harnessesByEnv = new Map<EnvironmentId, Atom.Atom<ReadonlyArray<ServerHarness>>>([
       [
         ENVIRONMENT_ID,
         Atom.make([
-          provider(
-            instanceId,
-            ProviderDriverKind.make("claudeAgent"),
-            "Parent Stub",
-            "Wrong Model",
-          ),
+          harness(instanceId, HarnessDriverKind.make("claudeAgent"), "Parent Stub", "Wrong Model"),
         ]),
       ],
       [
         remoteEnvId,
         Atom.make([
-          provider(
-            ProviderInstanceId.make("codex"),
-            ProviderDriverKind.make("codex"),
+          harness(
+            HarnessInstanceId.make("codex"),
+            HarnessDriverKind.make("codex"),
             "Codex",
             "GPT-5.4",
           ),
-          provider(instanceId, ProviderDriverKind.make("codex"), "Work Codex", "GPT-5.4"),
+          harness(instanceId, HarnessDriverKind.make("codex"), "Work Codex", "GPT-5.4"),
         ]),
       ],
     ]);
     const missing = Atom.make(null);
-    using _providers = vi
-      .spyOn(serverEnvironment, "providersValueAtom")
-      .mockImplementation((envId) => (providersByEnv.get(envId) ?? missing) as never);
+    using _harnesses = vi
+      .spyOn(serverEnvironment, "harnessesValueAtom")
+      .mockImplementation((envId) => (harnessesByEnv.get(envId) ?? missing) as never);
 
     const shells = new Map([
       [
@@ -794,9 +791,9 @@ describe("MessagesTimeline work rows", () => {
       parentNodeId: NodeId.make("parent-root"),
       origin: "app_owned",
       createdBy: "agent",
-      driver: ProviderDriverKind.make("remote"),
-      providerInstanceId: instanceId,
-      providerThreadId: null,
+      driver: HarnessDriverKind.make("remote"),
+      harnessInstanceId: instanceId,
+      harnessThreadId: null,
       childThreadId: null,
       nativeTaskRef: null,
       prompt: "Audit remote checkout",
@@ -833,8 +830,8 @@ describe("MessagesTimeline work rows", () => {
         threadId: parentThreadId,
         runId: null,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 0,
@@ -846,8 +843,8 @@ describe("MessagesTimeline work rows", () => {
         type: "subagent",
         subagentId: NodeId.make(subagentId),
         origin: "app_owned",
-        driver: ProviderDriverKind.make("remote"),
-        providerInstanceId: instanceId,
+        driver: HarnessDriverKind.make("remote"),
+        harnessInstanceId: instanceId,
         childThreadId: null,
         prompt: "Audit remote checkout",
         result: "Checked remote files",
@@ -1906,8 +1903,8 @@ function usageLimitEntries(resetAt: string) {
           threadId,
           runId: RunId.make("usage-limit-run"),
           nodeId: null,
-          providerThreadId: null,
-          providerTurnId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: 0,
@@ -3549,7 +3546,7 @@ it("keeps concurrent approvals actionable outside collapsed work and restores se
     ui({ pendingApprovals: [{ ...approvals[0]!, responseCapability: "not_resumable" }] }),
   );
   await expect
-    .element(screen.getByText("Provider process is gone. Interrupt or restart the run to respond."))
+    .element(screen.getByText("Harness process is gone. Interrupt or restart the run to respond."))
     .toBeVisible();
   await vi.waitFor(() => expect(screen.buttons("Approve")).toHaveLength(0));
   await screen.rerender(
@@ -3575,7 +3572,7 @@ it("opens adjacent subagent previews without repeating the hover delay", async (
       id: `hover-item-${index}`,
       subagentId: `hover-agent-${index}`,
       title,
-      providerInstanceId: "codex",
+      harnessInstanceId: "codex",
       driver: "codex",
       origin: "app_owned",
       childThreadId: `child-${index}`,

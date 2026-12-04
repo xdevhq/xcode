@@ -9,8 +9,8 @@ import {
   IDLE_COMPACTION_MODES,
   type IdleCompactionMode,
   globalIdleCompaction,
-  ProviderDriverKind,
-  type ProviderInstanceId,
+  HarnessDriverKind,
+  type HarnessInstanceId,
   type SidebarProjectGroupingMode,
 } from "@xcode/contracts";
 import {
@@ -42,7 +42,7 @@ import {
   isDesktopUpdateButtonDisabled,
   resolveDesktopUpdateButtonAction,
 } from "../../components/desktopUpdate.logic";
-import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { HarnessModelPicker } from "../chat/HarnessModelPicker";
 import { ViewImageToolSection } from "./ViewImageToolSettings";
 import { WebSearchToolSection } from "./WebSearchToolSettings";
 import { TraitsPicker } from "../chat/TraitsPicker";
@@ -74,8 +74,8 @@ import {
 import { useTextGenerationTargets } from "../../textGenerators";
 import { ensureLocalApi, readLocalApi } from "../../localApi";
 import { isMacPlatform } from "../../lib/utils";
-import { useEnvironmentProviders, usePrimaryEnvironmentId } from "../../state/environments";
-import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
+import { useEnvironmentHarnesses, usePrimaryEnvironmentId } from "../../state/environments";
+import { EMPTY_SERVER_HARNESSES } from "../../state/server";
 import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
 import { Input } from "../ui/input";
@@ -113,7 +113,7 @@ import { BackgroundActivitySettingsRow } from "./BackgroundActivitySettings";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { PullRequestLinksOpenInAppSetting } from "./IntegrationsSettings";
 import { StorageCleanupSections } from "./StorageSettings";
-import { useCheckProviderUpdates } from "../ProviderUpdatesAction";
+import { useCheckHarnessUpdates } from "../HarnessUpdatesAction";
 import { downloadLocalUpdate } from "../sidebar/SidebarUpdatePill";
 
 const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreamingMode, string> = {
@@ -166,14 +166,14 @@ const QUIT_CONFIRMATION_MODE_LABELS: Record<QuitConfirmationMode, string> = {
   "double-click": msg("Double press"),
 };
 
-const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
+const DEFAULT_DRIVER_KIND = HarnessDriverKind.make("codex");
 function AboutVersionSection() {
   const setting = useSearchableSetting();
   const gt = useGT();
   const messages = useMessages();
   const updateState = useDesktopUpdateState();
   const [isUpdateActionPending, setIsUpdateActionPending] = useState(false);
-  const checkProviderUpdates = useCheckProviderUpdates();
+  const checkHarnessUpdates = useCheckHarnessUpdates();
 
   const hasDesktopBridge = typeof window !== "undefined" && Boolean(window.desktopBridge);
   // The desktop updates this machine, whose policy the primary environment reports.
@@ -251,7 +251,7 @@ function AboutVersionSection() {
     }
 
     if (typeof bridge.checkForUpdate !== "function") return;
-    void checkProviderUpdates();
+    void checkHarnessUpdates();
     void bridge
       .checkForUpdate()
       .then((result) => {
@@ -480,8 +480,8 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.responseStreamingMode !== DEFAULT_UNIFIED_SETTINGS.responseStreamingMode
       ? [gt("Response streaming")]
       : []),
-    ...(settings.enableProviderUpdateChecks !== DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks
-      ? [gt("Provider update checks")]
+    ...(settings.enableHarnessUpdateChecks !== DEFAULT_UNIFIED_SETTINGS.enableHarnessUpdateChecks
+      ? [gt("Harness update checks")]
       : []),
     ...(settings.continueThreadsAfterServerUpdate !==
     DEFAULT_UNIFIED_SETTINGS.continueThreadsAfterServerUpdate
@@ -622,13 +622,13 @@ export function useSettingsRestore(onRestored?: () => void) {
       snoozeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.snoozeLimitedThreads,
       snoozePresets: DEFAULT_UNIFIED_SETTINGS.snoozePresets,
       responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
-      enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
+      enableHarnessUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableHarnessUpdateChecks,
       continueThreadsAfterServerUpdate: DEFAULT_UNIFIED_SETTINGS.continueThreadsAfterServerUpdate,
       backgroundActivity: DEFAULT_UNIFIED_SETTINGS.backgroundActivity,
       keepAwakeWhileAgentsWork: DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork,
       backgroundActivityProfile: DEFAULT_UNIFIED_SETTINGS.backgroundActivityProfile,
       automaticGitFetchInterval: DEFAULT_UNIFIED_SETTINGS.automaticGitFetchInterval,
-      providerHealthRefreshInterval: DEFAULT_UNIFIED_SETTINGS.providerHealthRefreshInterval,
+      harnessHealthRefreshInterval: DEFAULT_UNIFIED_SETTINGS.harnessHealthRefreshInterval,
       defaultThreadEnvMode: DEFAULT_UNIFIED_SETTINGS.defaultThreadEnvMode,
       newWorktreesStartFromOrigin: DEFAULT_UNIFIED_SETTINGS.newWorktreesStartFromOrigin,
       addProjectBaseDirectory: DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory,
@@ -1919,7 +1919,7 @@ function ScopedCompactIdleThreadsRow() {
       mixed={idleCompaction.mixed}
       {...setting("compact-idle-threads")}
       description={gt(
-        "When to compact an idle Claude thread over 200,000 tokens: after you return, just before its prompt cache expires, or never. Each Claude provider can override this.",
+        "When to compact an idle Claude thread over 200,000 tokens: after you return, just before its prompt cache expires, or never. Each Claude harness can override this.",
       )}
       resetAction={
         globalIdleCompaction(settings) !== globalIdleCompaction(DEFAULT_UNIFIED_SETTINGS) ? (
@@ -1991,11 +1991,11 @@ export function ThreadsSettingsPanel() {
   const environmentId = environment?.environmentId ?? null;
   const hasServerTargets = connectedEnvironments.length > 0;
   const mixedResponseStreamingMode = useScopedSettingsMixed(["responseStreamingMode"]);
-  const providersByEnvironment = useEnvironmentProviders();
-  const serverProviders =
+  const harnessesByEnvironment = useEnvironmentHarnesses();
+  const serverHarnesses =
     (environment?.serverConfig
-      ? providersByEnvironment.get(environment.environmentId)
-      : undefined) ?? EMPTY_SERVER_PROVIDERS;
+      ? harnessesByEnvironment.get(environment.environmentId)
+      : undefined) ?? EMPTY_SERVER_HARNESSES;
   const supportsAutoSettlementScope = connectedEnvironments.every(
     (target) => target.serverConfig?.environment.capabilities.threadAutoSettlementScope === true,
   );
@@ -2003,31 +2003,30 @@ export function ThreadsSettingsPanel() {
   const textGenerationTargets = useTextGenerationTargets({
     environmentId,
     settings,
-    providers: serverProviders.filter((provider) => provider.supportsTextGeneration !== false),
+    harnesses: serverHarnesses.filter((harness) => harness.supportsTextGeneration !== false),
     projectId: target?.projectId ?? null,
     selections: [settings.textGenerationModelSelection],
   });
-  const textGenerationProviders = textGenerationTargets.providers;
+  const textGenerationHarnesses = textGenerationTargets.harnesses;
   const textGenerationModelSelection = resolveAppModelSelectionState(
     settings,
-    textGenerationProviders,
+    textGenerationHarnesses,
     textGenerationTargets.entries,
   );
   const textGenInstanceId = textGenerationModelSelection.instanceId;
   const textGenModel = textGenerationModelSelection.model;
   const textGenModelOptions = textGenerationModelSelection.options;
   const textGenerationModelInstanceEntries = textGenerationTargets.entries;
-  const hasTextGenerationProvider = textGenerationModelInstanceEntries.some(
+  const hasTextGenerationHarness = textGenerationModelInstanceEntries.some(
     (entry) => entry.enabled && entry.isAvailable,
   );
   const textGenInstanceEntry = textGenerationModelInstanceEntries.find(
     (entry) => entry.instanceId === textGenInstanceId,
   );
-  const textGenProvider: ProviderDriverKind =
-    textGenInstanceEntry?.driverKind ?? DEFAULT_DRIVER_KIND;
+  const textGenHarness: HarnessDriverKind = textGenInstanceEntry?.driverKind ?? DEFAULT_DRIVER_KIND;
   const textGenerationModelOptionsByInstance = getTextGenerationModelOptionsByInstance(
     settings,
-    textGenerationProviders,
+    textGenerationHarnesses,
     textGenInstanceId,
     textGenModel,
   );
@@ -2299,7 +2298,7 @@ export function ThreadsSettingsPanel() {
           settingKeys={["textGenerationModelSelection"]}
           {...setting("text-generation-model")}
           description={gt(
-            "For thread titles and other generated text. Source control has its own setting. Text generators from Providers also appear here.",
+            "For thread titles and other generated text. Source control has its own setting. Text generators from Harnesses also appear here.",
           )}
           resetAction={
             hasServerTargets && isTextGenerationModelDirty ? (
@@ -2319,17 +2318,17 @@ export function ThreadsSettingsPanel() {
               <span className="text-sm text-muted-foreground">
                 <T>Connect an environment to choose its text generation model.</T>
               </span>
-            ) : !hasTextGenerationProvider ? (
+            ) : !hasTextGenerationHarness ? (
               <span className="text-sm text-muted-foreground">
-                <T>No text generation providers available.</T>
+                <T>No text generation harnesses available.</T>
               </span>
             ) : (
               <div className="flex flex-wrap items-center justify-end gap-1.5">
-                <ProviderModelPicker
+                <HarnessModelPicker
                   environmentId={environmentId}
                   activeInstanceId={textGenInstanceId}
                   model={textGenModel}
-                  lockedProvider={null}
+                  lockedHarness={null}
                   instanceEntries={textGenerationModelInstanceEntries}
                   modelOptionsByInstance={textGenerationModelOptionsByInstance}
                   triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
@@ -2337,9 +2336,9 @@ export function ThreadsSettingsPanel() {
                   getModelDisabledReason={textGenerationModelDisabledReason}
                   {...(environmentId
                     ? {
-                        onOpenProviderSetup: (instanceId: ProviderInstanceId) => {
+                        onOpenHarnessSetup: (instanceId: HarnessInstanceId) => {
                           void navigate({
-                            to: "/settings/providers",
+                            to: "/settings/harnesses",
                             search: { environmentId, instanceId },
                           });
                         },
@@ -2365,7 +2364,7 @@ export function ThreadsSettingsPanel() {
                             model,
                           ),
                         },
-                        textGenerationProviders,
+                        textGenerationHarnesses,
                         textGenerationTargets.entries,
                       ),
                     });
@@ -2373,7 +2372,7 @@ export function ThreadsSettingsPanel() {
                 />
                 {textGenInstanceEntry ? (
                   <TraitsPicker
-                    provider={textGenProvider}
+                    harness={textGenHarness}
                     models={textGenInstanceEntry?.models ?? []}
                     model={textGenModel}
                     modelOptions={textGenModelOptions}
@@ -2391,7 +2390,7 @@ export function ThreadsSettingsPanel() {
                               nextOptions,
                             ),
                           },
-                          textGenerationProviders,
+                          textGenerationHarnesses,
                           textGenerationTargets.entries,
                         ),
                       });
@@ -2481,19 +2480,19 @@ export function MaintenanceSettingsPanel() {
       <SettingsSection id="updates" title={gt("Updates")}>
         <SettingsRow
           serverScoped
-          settingKeys={["enableProviderUpdateChecks"]}
-          {...setting("provider-update-checks")}
+          settingKeys={["enableHarnessUpdateChecks"]}
+          {...setting("harness-update-checks")}
           description={gt(
-            "Check installed provider CLIs for newer available versions and fetch model catalog updates. When off, new models may not appear.",
+            "Check installed harness CLIs for newer available versions and fetch model catalog updates. When off, new models may not appear.",
           )}
           resetAction={
-            settings.enableProviderUpdateChecks !==
-            DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks ? (
+            settings.enableHarnessUpdateChecks !==
+            DEFAULT_UNIFIED_SETTINGS.enableHarnessUpdateChecks ? (
               <SettingResetButton
-                ariaLabel={gt("Reset provider update checks to default")}
+                ariaLabel={gt("Reset harness update checks to default")}
                 onClick={() =>
                   updateSettings({
-                    enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
+                    enableHarnessUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableHarnessUpdateChecks,
                   })
                 }
               />
@@ -2501,12 +2500,12 @@ export function MaintenanceSettingsPanel() {
           }
           control={
             <ScopedSwitch
-              settingKeys={["enableProviderUpdateChecks"]}
-              checked={settings.enableProviderUpdateChecks}
+              settingKeys={["enableHarnessUpdateChecks"]}
+              checked={settings.enableHarnessUpdateChecks}
               onCheckedChange={(checked) =>
-                updateSettings({ enableProviderUpdateChecks: Boolean(checked) })
+                updateSettings({ enableHarnessUpdateChecks: Boolean(checked) })
               }
-              aria-label={gt("Check provider versions")}
+              aria-label={gt("Check harness versions")}
             />
           }
         />

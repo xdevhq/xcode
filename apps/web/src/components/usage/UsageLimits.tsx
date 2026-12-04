@@ -1,15 +1,15 @@
 import {
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   type EnvironmentId,
-  type ProviderConsumeResetCreditOutcome,
-  ProviderConsumeResetCreditInput,
-  ServerProvider,
-  ServerProviderResetCredits,
-  ServerProviderUsageWindow,
-  UsageProviderKind,
+  type HarnessConsumeResetCreditOutcome,
+  HarnessConsumeResetCreditInput,
+  ServerHarness,
+  ServerHarnessResetCredits,
+  ServerHarnessUsageWindow,
+  UsageHarnessKind,
 } from "@xcode/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { normalizeProviderAccentColor } from "@xcode/client-runtime/state/provider-instance-display";
+import { normalizeHarnessAccentColor } from "@xcode/client-runtime/state/harness-instance-display";
 import { resetCreditFailureText } from "@xcode/client-runtime/state/usage";
 import {
   type LimitPace,
@@ -41,7 +41,7 @@ import {
 import { Button } from "../ui/button";
 import { UsageLimitsPooled } from "./UsageLimitsPooled";
 import { formatResetsIn, resetCreditChoices } from "@xcode/shared/usageLimitsCopy";
-import { PROVIDER_PRESENTATION } from "./usageProviders";
+import { HARNESS_PRESENTATION } from "./usageHarnesses";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const PACE: Record<LimitPace, { readonly label: string; readonly icon: typeof GaugeIcon }> = {
@@ -56,8 +56,8 @@ const PACE: Record<LimitPace, { readonly label: string; readonly icon: typeof Ga
   },
 };
 
-export function barColor(driver: ServerProvider["driver"]): string {
-  const presentation = Object.values(PROVIDER_PRESENTATION).find(
+export function barColor(driver: ServerHarness["driver"]): string {
+  const presentation = Object.values(HARNESS_PRESENTATION).find(
     (entry) => entry.driverKind === driver,
   );
   return presentation?.color ?? "var(--foreground)";
@@ -126,7 +126,7 @@ function WindowBar({
   now,
 }: {
   readonly color: string;
-  readonly window: ServerProviderUsageWindow;
+  readonly window: ServerHarnessUsageWindow;
   readonly now: number;
 }) {
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
@@ -221,13 +221,13 @@ export function LimitWindows({
   now,
   compact = false,
 }: {
-  readonly driver: ServerProvider["driver"];
+  readonly driver: ServerHarness["driver"];
   readonly accentColor?: string | undefined;
-  readonly windows: ReadonlyArray<ServerProviderUsageWindow>;
+  readonly windows: ReadonlyArray<ServerHarnessUsageWindow>;
   readonly now: number;
   readonly compact?: boolean;
 }) {
-  const color = normalizeProviderAccentColor(accentColor) ?? barColor(driver);
+  const color = normalizeHarnessAccentColor(accentColor) ?? barColor(driver);
   const gt = useGT();
   const m = useMessages();
   return (
@@ -261,7 +261,7 @@ export function LimitWindows({
   );
 }
 
-const OUTCOME_TEXT: Record<ProviderConsumeResetCreditOutcome, string> = {
+const OUTCOME_TEXT: Record<HarnessConsumeResetCreditOutcome, string> = {
   reset: msg("Reset applied. Your windows have cleared."),
   nothingToReset: msg("Nothing to reset right now."),
   noCredit: msg("No reset credit left."),
@@ -269,7 +269,7 @@ const OUTCOME_TEXT: Record<ProviderConsumeResetCreditOutcome, string> = {
 };
 
 export function useResetCredit(environmentId: EnvironmentId) {
-  const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const canManageHarnesses = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
   const consume = useAtomCommand(serverEnvironment.consumeResetCredit, { reportFailure: false });
   const m = useMessages();
   // Kept after close so the dialog's text survives its exit animation.
@@ -280,7 +280,7 @@ export function useResetCredit(environmentId: EnvironmentId) {
 
   const redeem = async () => {
     setConfirming(false);
-    if (!choice || !readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
+    if (!choice || !readEnvironmentScope(environmentId, AuthHarnessesManageScope)) return;
     setBusy(true);
     setStatus(null);
     const result = await consume({ environmentId, input: choice.input });
@@ -293,12 +293,12 @@ export function useResetCredit(environmentId: EnvironmentId) {
   };
 
   const confirm = (next: ResetCreditChoice) => {
-    if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
+    if (!readEnvironmentScope(environmentId, AuthHarnessesManageScope)) return;
     setChoice(next);
     setConfirming(true);
   };
 
-  return { canManageProviders, choice, confirming, setConfirming, confirm, busy, status, redeem };
+  return { canManageHarnesses, choice, confirming, setConfirming, confirm, busy, status, redeem };
 }
 
 /** Require confirmation because redemption spends credits. Mount outside popovers, which stack above
@@ -345,11 +345,11 @@ export function ResetCredits({
   now,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly input: ProviderConsumeResetCreditInput;
-  readonly credits: ServerProviderResetCredits;
+  readonly input: HarnessConsumeResetCreditInput;
+  readonly credits: ServerHarnessResetCredits;
   readonly now: number;
 }) {
-  const { canManageProviders, choice, confirming, setConfirming, confirm, busy, status, redeem } =
+  const { canManageHarnesses, choice, confirming, setConfirming, confirm, busy, status, redeem } =
     useResetCredit(environmentId);
   const gt = useGT();
   const m = useMessages();
@@ -363,7 +363,7 @@ export function ResetCredits({
             <Button
               size="xs"
               variant="outline"
-              disabled={busy || !canManageProviders}
+              disabled={busy || !canManageHarnesses}
               onClick={() => confirm(choice)}
             >
               {busy ? gt("Using…") : choice.actionLabel}
@@ -377,7 +377,7 @@ export function ResetCredits({
         onOpenChange={setConfirming}
         choice={choice}
         onConfirm={() => void redeem()}
-        disabled={!canManageProviders}
+        disabled={!canManageHarnesses}
       />
     </div>
   );
@@ -386,18 +386,18 @@ export function ResetCredits({
 /** Advance now only on explicit refresh to avoid page repaints from ticking. */
 export function UsageLimitsSection({
   selectedEnvironmentIds,
-  hiddenProviders,
+  hiddenHarnesses,
   now,
 }: {
   readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
-  readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
+  readonly hiddenHarnesses: ReadonlySet<UsageHarnessKind>;
   readonly now: number;
 }) {
-  const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
-  const hiddenDrivers = new Set<ServerProvider["driver"]>(
-    [...hiddenProviders].map((provider) => PROVIDER_PRESENTATION[provider].driverKind),
+  const presentations = useAtomValue(environmentPresentations.presentationsWithHarnessesAtom);
+  const hiddenDrivers = new Set<ServerHarness["driver"]>(
+    [...hiddenHarnesses].map((harness) => HARNESS_PRESENTATION[harness].driverKind),
   );
-  const isVisible = (driver: ServerProvider["driver"]) => !hiddenDrivers.has(driver);
+  const isVisible = (driver: ServerHarness["driver"]) => !hiddenDrivers.has(driver);
   const selected = new Map(
     [...presentations].flatMap(([id, presentation]) => {
       if (selectedEnvironmentIds !== null && !selectedEnvironmentIds.has(id)) return [];
@@ -410,7 +410,7 @@ export function UsageLimitsSection({
             ...presentation,
             serverConfig: {
               ...config,
-              providers: config.providers.filter((provider) => isVisible(provider.driver)),
+              harnesses: config.harnesses.filter((harness) => isVisible(harness.driver)),
               usageLimitSources: config.usageLimitSources?.flatMap((source) => {
                 const accounts = source.accounts.filter((account) => isVisible(account.driver));
                 return accounts.length === 0 && source.accounts.length > 0

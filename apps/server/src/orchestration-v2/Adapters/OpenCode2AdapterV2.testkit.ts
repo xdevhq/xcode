@@ -1,11 +1,11 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
-  ProviderInstanceId,
-  ProviderReplayEntry,
-  ProviderSessionId,
+  HarnessInstanceId,
+  HarnessReplayEntry,
+  HarnessSessionId,
   ThreadId,
-  type ProviderReplayTranscript,
+  type HarnessReplayTranscript,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -17,21 +17,21 @@ import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as UrlParams from "effect/http/UrlParams";
 
-import * as OpenCode2Client from "@xcode/provider-opencode/server/v2/OpenCode2Client";
-import * as OpenCode2Server from "@xcode/provider-opencode/server/v2/OpenCode2Server";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderHost from "@xcode/provider-core/server/ProviderHost";
+import * as OpenCode2Client from "@xcode/harness-opencode/server/v2/OpenCode2Client";
+import * as OpenCode2Server from "@xcode/harness-opencode/server/v2/OpenCode2Server";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessHost from "@xcode/harness-core/server/HarnessHost";
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
-import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
-import type { ProviderReplayGate } from "@xcode/provider-testing/replayGate";
-import type { OrchestratorV2ProviderReplayHarness } from "../testkit/ProviderReplayHarness.ts";
-import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
-import { OPENCODE_PROVIDER } from "@xcode/provider-opencode/testing";
+import * as HarnessAdapterRegistry from "../HarnessAdapterRegistry.ts";
+import type { HarnessReplayGate } from "@xcode/harness-testing/replayGate";
+import type { OrchestratorV2HarnessReplayHarness } from "../testkit/HarnessReplayHarness.ts";
+import * as TestHarnessHost from "@xcode/harness-testing/TestHarnessHost";
+import { OPENCODE_HARNESS } from "@xcode/harness-opencode/testing";
 import {
   OpenCodeReplayController,
   OpenCodeReplayTranscriptDecodeError,
 } from "./OpenCodeAdapterV2.testkit.ts";
-import * as OpenCode2Adapter from "@xcode/provider-opencode/server/v2/adapter";
+import * as OpenCode2Adapter from "@xcode/harness-opencode/server/v2/adapter";
 
 export const OPENCODE2_HTTP_PROTOCOL = "opencode2-http.sse" as const;
 const BASE_URL = "http://opencode2.replay";
@@ -39,12 +39,12 @@ const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
 const OpenCode2ReplayTranscript = Schema.Struct({
-  provider: Schema.Literal(OPENCODE_PROVIDER),
+  harness: Schema.Literal(OPENCODE_HARNESS),
   protocol: Schema.Literal(OPENCODE2_HTTP_PROTOCOL),
   version: Schema.String,
   scenario: Schema.String,
   metadata: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
-  entries: Schema.Array(ProviderReplayEntry),
+  entries: Schema.Array(HarnessReplayEntry),
 });
 type OpenCode2ReplayTranscript = typeof OpenCode2ReplayTranscript.Type;
 const decodeOpenCode2ReplayTranscript = Schema.decodeUnknownEffect(OpenCode2ReplayTranscript);
@@ -152,7 +152,7 @@ const operationOf = (
 
 const replayHttpClient = (
   controller: OpenCodeReplayController,
-  replayGate: ProviderReplayGate | undefined,
+  replayGate: HarnessReplayGate | undefined,
   onPrompt: ((input: unknown) => void) | undefined,
   beforeResponse: ((path: string) => Effect.Effect<void>) | undefined,
 ) =>
@@ -220,13 +220,13 @@ const replayHttpClient = (
   );
 
 export const replayServer = (
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
   options?: {
     readonly external?: boolean;
     readonly processExit?: Effect.Effect<void>;
     readonly beforeResponse?: (path: string) => Effect.Effect<void>;
     readonly onPrompt?: (input: unknown) => void;
-    readonly replayGate?: ProviderReplayGate;
+    readonly replayGate?: HarnessReplayGate;
     readonly borrowers?: { current: number };
   },
 ) =>
@@ -277,24 +277,24 @@ export const replayServer = (
   });
 
 const makeReplayAdapter = (
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
   options?: {
     readonly external?: boolean;
     readonly processExit?: Effect.Effect<void>;
     readonly beforeResponse?: (path: string) => Effect.Effect<void>;
     readonly onPrompt?: (input: unknown) => void;
-    readonly replayGate?: ProviderReplayGate;
+    readonly replayGate?: HarnessReplayGate;
     readonly borrowers?: { current: number };
   },
 ) =>
   Effect.gen(function* () {
     const server = yield* replayServer(transcript, options);
-    return yield* OpenCode2Adapter.make(ProviderInstanceId.make("opencode")).pipe(
+    return yield* OpenCode2Adapter.make(HarnessInstanceId.make("opencode")).pipe(
       Effect.provideService(OpenCode2Server.OpenCode2Server, server),
     );
   });
 
-const layerReplayHost = TestProviderHost.layer().pipe(
+const layerReplayHost = TestHarnessHost.layer().pipe(
   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
@@ -303,10 +303,10 @@ const layerReplayHostWithAttachments = (
   resolveExtractedTextPath?: (path: string) => Effect.Effect<string | undefined>,
 ) =>
   Layer.effect(
-    ProviderHost.ProviderHost,
+    HarnessHost.HarnessHost,
     Effect.gen(function* () {
-      const host = yield* ProviderHost.ProviderHost;
-      return ProviderHost.ProviderHost.of({
+      const host = yield* HarnessHost.HarnessHost;
+      return HarnessHost.HarnessHost.of({
         ...host,
         paths: { ...host.paths, attachmentsDir },
         resolveAttachmentPath: (attachment) =>
@@ -318,11 +318,11 @@ const layerReplayHostWithAttachments = (
 
 function layerRegistry(
   transcript: OpenCode2ReplayTranscript,
-  options?: { readonly replayGate?: ProviderReplayGate },
+  options?: { readonly replayGate?: HarnessReplayGate },
 ) {
   return Layer.unwrap(
     makeReplayAdapter(transcript, { external: true, ...options }).pipe(
-      Effect.map((adapter) => ProviderAdapterRegistry.layerFromAdapters([adapter])),
+      Effect.map((adapter) => HarnessAdapterRegistry.layerFromAdapters([adapter])),
     ),
   ).pipe(
     Layer.provide(
@@ -332,7 +332,7 @@ function layerRegistry(
 }
 
 export const openCode2ReplayRuntime = (
-  entries: ReadonlyArray<ProviderReplayEntry>,
+  entries: ReadonlyArray<HarnessReplayEntry>,
   options?: {
     readonly external?: boolean;
     readonly processExit?: Effect.Effect<void>;
@@ -340,7 +340,7 @@ export const openCode2ReplayRuntime = (
     readonly version?: string;
     readonly onPrompt?: (input: unknown) => void;
     readonly borrowers?: { current: number };
-    readonly replayGate?: ProviderReplayGate;
+    readonly replayGate?: HarnessReplayGate;
     readonly attachmentsDir?: string;
     readonly resolveExtractedTextPath?: (path: string) => Effect.Effect<string | undefined>;
     readonly fileSystem?: FileSystem.FileSystem;
@@ -350,7 +350,7 @@ export const openCode2ReplayRuntime = (
     const fileSystem = options?.fileSystem ?? (yield* FileSystem.FileSystem);
     const adapter = yield* makeReplayAdapter(
       {
-        provider: OPENCODE_PROVIDER,
+        harness: OPENCODE_HARNESS,
         protocol: OPENCODE2_HTTP_PROTOCOL,
         version: options?.version ?? "2.0.18",
         scenario: "opencode2_adapter",
@@ -360,9 +360,9 @@ export const openCode2ReplayRuntime = (
     ).pipe(Effect.provideService(FileSystem.FileSystem, fileSystem));
     return yield* adapter.openSession({
       threadId: ThreadId.make("thread:opencode2-adapter"),
-      providerSessionId: ProviderSessionId.make("provider-session:opencode2-adapter"),
+      harnessSessionId: HarnessSessionId.make("harness-session:opencode2-adapter"),
       modelSelection: {
-        instanceId: ProviderInstanceId.make("opencode"),
+        instanceId: HarnessInstanceId.make("opencode"),
         model: "opencode/big-pickle",
       },
       runtimePolicy: {
@@ -387,22 +387,22 @@ export const openCode2ReplayRuntime = (
     ),
   );
 
-export const OpenCode2OrchestratorReplayHarness: OrchestratorV2ProviderReplayHarness<
+export const OpenCode2OrchestratorReplayHarness: OrchestratorV2HarnessReplayHarness<
   OpenCode2ReplayTranscript,
   OpenCodeReplayTranscriptDecodeError
 > = {
-  driver: OPENCODE_PROVIDER,
-  decodeTranscript: (transcript: ProviderReplayTranscript) =>
+  driver: OPENCODE_HARNESS,
+  decodeTranscript: (transcript: HarnessReplayTranscript) =>
     decodeOpenCode2ReplayTranscript(transcript).pipe(
       Effect.mapError(
         (cause) =>
           new OpenCodeReplayTranscriptDecodeError({
-            driver: transcript.provider,
+            driver: transcript.harness,
             protocol: transcript.protocol,
             scenario: transcript.scenario,
             cause,
           }),
       ),
     ),
-  makeProviderAdapterRegistryLayer: layerRegistry,
+  makeHarnessAdapterRegistryLayer: layerRegistry,
 };

@@ -2,7 +2,7 @@ import { expect, it } from "@effect/vitest";
 import {
   AuthOrchestrationOperateScope,
   AuthSettingsWriteScope,
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   WS_METHODS,
   clientRpcRequiredScopes,
   EnvironmentId,
@@ -68,7 +68,7 @@ it("requires the selected environment's current settings grant to save or test d
   }
 });
 
-it("preserves provider-only settings grants while requiring settings permission for destinations", () => {
+it("preserves harness-only settings grants while requiring settings permission for destinations", () => {
   expect(
     clientRpcRequiredScopes(WS_METHODS.serverUpdateSettings, {
       patch: { externalNotifications: { destinations: [] } },
@@ -76,28 +76,28 @@ it("preserves provider-only settings grants while requiring settings permission 
   ).toEqual([AuthSettingsWriteScope]);
   expect(
     clientRpcRequiredScopes(WS_METHODS.serverUpdateSettings, {
-      patch: { providerInstances: {} },
+      patch: { harnessInstances: {} },
     }),
-  ).toEqual([AuthProvidersManageScope]);
+  ).toEqual([AuthHarnessesManageScope]);
   expect(
     clientRpcRequiredScopes(WS_METHODS.serverUpdateSettings, {
-      patch: { providerInstances: {}, externalNotifications: { destinations: [] } },
+      patch: { harnessInstances: {}, externalNotifications: { destinations: [] } },
     }),
-  ).toEqual([AuthSettingsWriteScope, AuthProvidersManageScope]);
+  ).toEqual([AuthSettingsWriteScope, AuthHarnessesManageScope]);
 });
 
-it("keeps atomic provider-only mutations separate from mixed settings updates", () => {
-  const providerInstanceMutation = { operation: "remove", instanceId: "custom" };
+it("keeps atomic harness-only mutations separate from mixed settings updates", () => {
+  const harnessInstanceMutation = { operation: "remove", instanceId: "custom" };
   expect(
     clientRpcRequiredScopes(WS_METHODS.serverUpdateSettings, {
       patch: {},
-      providerInstanceMutation,
+      harnessInstanceMutation,
     }),
-  ).toEqual([AuthProvidersManageScope]);
+  ).toEqual([AuthHarnessesManageScope]);
   expect(
     clientRpcRequiredScopes(WS_METHODS.serverUpdateSettings, {
       patch: { externalNotifications: { destinations: [] } },
-      providerInstanceMutation,
+      harnessInstanceMutation,
     }),
-  ).toEqual([AuthSettingsWriteScope, AuthProvidersManageScope]);
+  ).toEqual([AuthSettingsWriteScope, AuthHarnessesManageScope]);
 });

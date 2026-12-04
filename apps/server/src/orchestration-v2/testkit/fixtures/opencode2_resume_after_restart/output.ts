@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -14,7 +14,7 @@ import {
 
 export function assertOpenCode2ResumeAfterRestartOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -35,12 +35,12 @@ export function assertOpenCode2ResumeAfterRestartOutput(
   );
   assert.deepInclude(shell, { status: "failed", input: "sleep 25 && echo RESUMED" });
   assert.deepEqual(
-    projection.providerTurns.map((turn) => turn.status),
+    projection.harnessTurns.map((turn) => turn.status),
     ["interrupted", "completed"],
   );
   const reply = projection.turnItems.find(
     (item) => item.type === "assistant_message" && item.runId === second?.id,
   );
   assert.include(reply?.type === "assistant_message" ? reply.text : "", "sleep 25");
-  assert.lengthOf(projection.providerThreads, 1);
+  assert.lengthOf(projection.harnessThreads, 1);
 }

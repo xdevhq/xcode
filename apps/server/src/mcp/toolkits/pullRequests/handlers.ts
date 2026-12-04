@@ -1,7 +1,7 @@
 import {
   CommandId,
   NonNegativeInt,
-  type ProviderApprovalPushHooks,
+  type HarnessApprovalPushHooks,
   type PullRequestActivity,
   PullRequestListCursors,
   type PullRequestRef,
@@ -312,7 +312,7 @@ const pushHooksApprovalKey = (hooks: GitManager.GitPushHooksUnapprovedError) => 
 const pushHooksNamed = (
   cwd: string,
   hooks: GitManager.GitPushHooksUnapprovedError,
-): ProviderApprovalPushHooks => ({
+): HarnessApprovalPushHooks => ({
   branch: hooks.branch,
   // Hooks kept in the checkout read as the person knows them, such as `.husky/pre-push`.
   files: hooks.files.map((file) =>
@@ -325,7 +325,7 @@ const pushHooksNamed = (
 
 /** What the person approves: the push, the hooks named, and the start of the approval's key. */
 const pushHooksQuestion = (
-  { branch, files, commands: configured }: ProviderApprovalPushHooks,
+  { branch, files, commands: configured }: HarnessApprovalPushHooks,
   hooks: GitManager.GitPushHooksUnapprovedError,
 ) => {
   const list = (one: string, many: string, items: ReadonlyArray<string>) =>
@@ -1051,7 +1051,7 @@ const make = Effect.gen(function* () {
           Effect.mapError((error) =>
             entry.project === undefined &&
             error._tag === "PullRequestUnavailableError" &&
-            (error.reason === "provider-unsupported" ||
+            (error.reason === "harness-unsupported" ||
               error.reason === "repository-without-project")
               ? new PullRequestProjectNotFoundError({ repository: target.repository })
               : new PullRequestGuideFailedError({

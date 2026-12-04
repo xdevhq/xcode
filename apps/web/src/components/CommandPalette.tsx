@@ -157,7 +157,7 @@ import { useNewProject } from "../hooks/useNewProject";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { reportProjectFailure, useProjectPin } from "../hooks/useProjectGroupUpdate";
 import {
-  useEnvironmentProviders,
+  useEnvironmentHarnesses,
   useEnvironments,
   usePrimaryEnvironmentId,
 } from "../state/environments";
@@ -542,7 +542,7 @@ function OpenCommandPaletteDialog(props: {
   const stopThreadSession = useAtomCommand(threadEnvironment.stopSession, {
     reportFailure: false,
   });
-  const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
+  const refreshHarnesses = useAtomCommand(serverEnvironment.refreshHarnesses, {
     reportFailure: false,
   });
   const { environments } = useEnvironments();
@@ -603,7 +603,7 @@ function OpenCommandPaletteDialog(props: {
       ),
   );
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const providersByEnvironment = useEnvironmentProviders();
+  const harnessesByEnvironment = useEnvironmentHarnesses();
   const { changeThemeItem, changeAppearanceItem, themeEditorItem } = useCommandPaletteThemeItems();
   const portForwardItem = useCommandPalettePortForwardItem({
     activeThread: activeThread ?? null,
@@ -1234,7 +1234,7 @@ function OpenCommandPaletteDialog(props: {
     environments.find((environment) => environment.environmentId === environmentId)?.serverConfig
       ?.newProjectsRoot ?? null;
 
-  const offeredProvidersFor = (environmentId: EnvironmentId | null) =>
+  const offeredHarnessesFor = (environmentId: EnvironmentId | null) =>
     environments.find((environment) => environment.environmentId === environmentId)?.serverConfig
       ?.settings.offeredSourceControlProviders;
 
@@ -1294,7 +1294,7 @@ function OpenCommandPaletteDialog(props: {
 
     const orderedSources: ReadonlyArray<AddProjectRemoteSource> = [
       "url",
-      ...sortAddProjectProviderSources(readinessBySource, offeredProvidersFor(environmentId)),
+      ...sortAddProjectProviderSources(readinessBySource, offeredHarnessesFor(environmentId)),
     ];
 
     for (const source of orderedSources) {
@@ -1622,9 +1622,9 @@ function OpenCommandPaletteDialog(props: {
               project.environmentId === promptLinkProjectRef?.environmentId &&
               project.id === promptLinkProjectRef.projectId,
           ),
-          providers:
+          harnesses:
             (promptLinkProjectRef
-              ? providersByEnvironment.get(promptLinkProjectRef.environmentId)
+              ? harnessesByEnvironment.get(promptLinkProjectRef.environmentId)
               : undefined) ?? [],
           threadModelSelection: activeThread?.modelSelection ?? null,
           threadStarted: threadHasStarted(activeThread),
@@ -1758,10 +1758,10 @@ function OpenCommandPaletteDialog(props: {
         });
         const project = projectByKey.get(`${environmentId}:${thread.projectId}`);
         if (!project) return;
-        const refreshed = await refreshProviders({
+        const refreshed = await refreshHarnesses({
           environmentId,
           input: {
-            instanceId: thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId,
+            instanceId: thread.runtime?.harnessInstanceId ?? thread.modelSelection.instanceId,
             cwd: thread.worktreePath ?? project.workspaceRoot,
             fresh: true,
           },
@@ -2456,7 +2456,7 @@ function OpenCommandPaletteDialog(props: {
       ? []
       : getNewProjectPublishTargets(
           sourceControlDiscovery.data ?? null,
-          offeredProvidersFor(newProjectFlow.environmentId),
+          offeredHarnessesFor(newProjectFlow.environmentId),
         );
   const newProjectPublishTarget = getNewProjectPublishTarget(
     newProjectPublishTargets,

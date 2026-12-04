@@ -6,20 +6,20 @@ import {
   resolveModelSwitchChange,
   type HandoffEndpoints,
 } from "@xcode/client-runtime/handoff";
-import { resolveModelShortName } from "@xcode/client-runtime/provider-clients";
+import { resolveModelShortName } from "@xcode/client-runtime/harness-clients";
 import {
-  normalizeProviderAccentColor,
-  resolveProviderInstanceDisplayName,
+  normalizeHarnessAccentColor,
+  resolveHarnessInstanceDisplayName,
   shouldShowInstanceBadge,
-} from "@xcode/client-runtime/state/provider-instance-display";
+} from "@xcode/client-runtime/state/harness-instance-display";
 import { resolveEnvironmentMachineKind } from "@xcode/contracts";
 import type {
   EnvironmentId,
   ModelSelection,
   OrchestrationV2ModelSwitch,
   OrchestrationV2ProjectedTurnItem,
-  ProviderInstanceId,
-  ServerProvider,
+  HarnessInstanceId,
+  ServerHarness,
 } from "@xcode/contracts";
 import { Atom } from "effect/reactivity";
 import { useGT } from "gt-react-native";
@@ -27,15 +27,15 @@ import { useMemo } from "react";
 import { Pressable, View, type ColorValue } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { ProviderIcon, ProviderInstanceIcon } from "../../components/ProviderIcon";
+import { HarnessIcon, HarnessInstanceIcon } from "../../components/HarnessIcon";
 import { environmentThreadDetails } from "../../state/threads";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { useEnvironments } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { ThreadContextDivider } from "./thread-context-divider";
 
-type HandoffProvider = ServerProvider & {
-  readonly driverKind: ServerProvider["driver"];
+type HandoffHarness = ServerHarness & {
+  readonly driverKind: ServerHarness["driver"];
   readonly acpRegistryAgentId: string | undefined;
 };
 
@@ -117,14 +117,14 @@ export function ThreadModelSwitchDivider(props: {
   modelSwitch: OrchestrationV2ModelSwitch;
   iconColor: ColorValue;
 }) {
-  const providers = useAtomValue(serverEnvironment.providersValueAtom(props.environmentId)) ?? [];
-  const change = resolveModelSwitchChange(props.modelSwitch, providers);
+  const harnesses = useAtomValue(serverEnvironment.harnessesValueAtom(props.environmentId)) ?? [];
+  const change = resolveModelSwitchChange(props.modelSwitch, harnesses);
   if (change === null) return null;
   const describe = (selection: ModelSelection, effort: string | undefined) => {
-    const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
-    const model = provider?.models.find((candidate) => candidate.slug === selection.model);
+    const harness = harnesses.find((candidate) => candidate.instanceId === selection.instanceId);
+    const model = harness?.models.find((candidate) => candidate.slug === selection.model);
     const modelName =
-      (model ? resolveModelShortName(model, provider?.driver) : undefined) ??
+      (model ? resolveModelShortName(model, harness?.driver) : undefined) ??
       model?.name ??
       selection.model;
     return [change.modelChanged ? modelName : null, effort].filter(Boolean).join(" ");
@@ -176,17 +176,17 @@ export function ThreadHandoffDivider(props: {
   const config = useAtomValue(serverEnvironment.configValueAtom(props.environmentId));
   const { endpoints } = props;
   const endpointProps = {
-    providers: (config?.providers ?? []).map((provider) => {
-      const rawConfig = config?.settings.providerInstances[provider.instanceId]?.config;
+    harnesses: (config?.harnesses ?? []).map((harness) => {
+      const rawConfig = config?.settings.harnessInstances[harness.instanceId]?.config;
       const instanceConfig =
         rawConfig !== null && typeof rawConfig === "object"
           ? (rawConfig as Readonly<Record<string, unknown>>)
           : null;
       const agentId = instanceConfig?.source === "local" ? undefined : instanceConfig?.agentId;
       return {
-        ...provider,
-        driverKind: provider.driver,
-        accentColor: normalizeProviderAccentColor(provider.accentColor),
+        ...harness,
+        driverKind: harness.driver,
+        accentColor: normalizeHarnessAccentColor(harness.accentColor),
         acpRegistryAgentId: typeof agentId === "string" ? agentId.trim() || undefined : undefined,
       };
     }),
@@ -223,48 +223,45 @@ export function ThreadHandoffDivider(props: {
 }
 
 function HandoffEndpoint(props: {
-  instanceId: ProviderInstanceId;
+  instanceId: HarnessInstanceId;
   model?: string | undefined;
-  providers: ReadonlyArray<HandoffProvider>;
+  harnesses: ReadonlyArray<HandoffHarness>;
   surfaceColor: string;
 }) {
   const gt = useGT();
-  const provider = props.providers.find((candidate) => candidate.instanceId === props.instanceId);
-  const model = provider?.models.find((candidate) => candidate.slug === props.model);
+  const harness = props.harnesses.find((candidate) => candidate.instanceId === props.instanceId);
+  const model = harness?.models.find((candidate) => candidate.slug === props.model);
   const label =
-    (model ? resolveModelShortName(model, provider?.driver) : undefined) ??
+    (model ? resolveModelShortName(model, harness?.driver) : undefined) ??
     model?.name ??
     props.model ??
-    (provider ? resolveProviderInstanceDisplayName(provider) : props.instanceId);
-  const showBadge = provider !== undefined && shouldShowInstanceBadge(provider, props.providers);
+    (harness ? resolveHarnessInstanceDisplayName(harness) : props.instanceId);
+  const showBadge = harness !== undefined && shouldShowInstanceBadge(harness, props.harnesses);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityHint={gt("Show provider account")}
+      accessibilityHint={gt("Show harness account")}
       className="min-h-6 max-w-full flex-row items-center justify-center gap-1.5"
       hitSlop={{ top: 8, bottom: 8 }}
       onPress={() =>
-        Dialog.alert(
-          label,
-          provider ? resolveProviderInstanceDisplayName(provider) : props.instanceId,
-        )
+        Dialog.alert(label, harness ? resolveHarnessInstanceDisplayName(harness) : props.instanceId)
       }
     >
-      {showBadge && provider !== undefined ? (
-        <ProviderInstanceIcon
-          provider={provider.driver}
-          iconUrl={provider.iconUrl}
+      {showBadge && harness !== undefined ? (
+        <HarnessInstanceIcon
+          harness={harness.driver}
+          iconUrl={harness.iconUrl}
           size={14}
-          displayName={resolveProviderInstanceDisplayName(provider)}
-          accentColor={provider.accentColor}
+          displayName={resolveHarnessInstanceDisplayName(harness)}
+          accentColor={harness.accentColor}
           showBadge
           surfaceColor={props.surfaceColor}
         />
       ) : (
-        <ProviderIcon
-          provider={provider?.driver ?? props.instanceId}
-          iconUrl={provider?.iconUrl}
+        <HarnessIcon
+          harness={harness?.driver ?? props.instanceId}
+          iconUrl={harness?.iconUrl}
           size={12}
         />
       )}

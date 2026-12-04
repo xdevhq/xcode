@@ -54,7 +54,7 @@ export function insertManagedSnippet(
   return replaceTextRange(draft, rangeStart, rangeEnd, snippet);
 }
 
-/** Keeps a managed resource separate from a provider-native item with the same key. */
+/** Keeps a managed resource separate from a harness-native item with the same key. */
 export function managedTextResourceMenuItemId(
   source: ManagedTextResourceMenuSource,
   key: string,

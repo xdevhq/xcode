@@ -28,7 +28,7 @@ describe("composerPromptLink", () => {
     const link = composerPromptLink({
       target,
       project: undefined,
-      providers: [],
+      harnesses: [],
       threadModelSelection: null,
       threadStarted: false,
       withContext: false,

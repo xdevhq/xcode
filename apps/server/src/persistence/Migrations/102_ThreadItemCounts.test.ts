@@ -24,7 +24,7 @@ layer("102_ThreadItemCounts", (it) => {
       `;
       const insertRun = (runId: string, threadId: string) => sql`
         INSERT INTO orchestration_v2_projection_runs (
-          run_id, thread_id, ordinal, provider, status, requested_at, payload_json
+          run_id, thread_id, ordinal, harness, status, requested_at, payload_json
         )
         VALUES (
           ${runId}, ${threadId},

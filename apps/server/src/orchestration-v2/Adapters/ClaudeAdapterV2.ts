@@ -2,14 +2,14 @@ import {
   freezeInstructionSnapshot,
   instructionSnapshotText,
   sameInstructionSnapshot,
-} from "@xcode/provider-core/server/instructionSnapshot";
-import * as DocumentText from "../../provider/DocumentText.ts";
+} from "@xcode/harness-core/server/instructionSnapshot";
+import * as DocumentText from "../../harness/DocumentText.ts";
 import {
   compactDynamicToolOutput,
   mcpToolResultOutput,
   toolOutputImages,
 } from "@xcode/shared/toolOutput";
-import { makeProviderTextDeltaCoalescer } from "./ProviderTextDeltaCoalescer.ts";
+import { makeHarnessTextDeltaCoalescer } from "./HarnessTextDeltaCoalescer.ts";
 import { claudeTaskOutputRoot, tailClaudeTaskOutput } from "./ClaudeTaskOutputTail.ts";
 import {
   dynamicToolTitle,
@@ -42,8 +42,8 @@ import {
   normalizeClaudeTurnTokenUsage,
   type ClaudeLedgerUsage,
   type ClaudeModelLedger,
-} from "../../provider/ClaudeTurnTokenUsage.ts";
-import { toMcpElicitationResponse } from "../../provider/CodexMcpElicitation.ts";
+} from "../../harness/ClaudeTurnTokenUsage.ts";
+import { toMcpElicitationResponse } from "../../harness/CodexMcpElicitation.ts";
 import {
   type CanUseTool,
   type ElicitationRequest,
@@ -91,7 +91,7 @@ import {
 } from "@xcode/shared/mcpApp";
 import { AgentScope } from "@xcode/shared/AgentScope";
 import * as LaunchedChild from "../../process/launchedChild.ts";
-import * as ProviderProcesses from "../../process/providerProcesses.ts";
+import * as HarnessProcesses from "../../process/harnessProcesses.ts";
 import * as SpawnWorker from "../../process/SpawnWorker.ts";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { applyClaudePromptEffortPrefix } from "@xcode/shared/model";
@@ -105,7 +105,7 @@ import {
 import {
   type AgentFeedbackMode,
   type ChatAttachment,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  HARNESS_SEND_TURN_MAX_FILE_BYTES,
   ClaudeSettings,
   TrimmedNonEmptyString,
   defaultInstanceIdForDriver,
@@ -116,16 +116,16 @@ import {
   type ModelSelection,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ExecutionNode,
-  type OrchestrationV2ProviderCapabilities,
-  type OrchestrationV2ProviderFailure,
-  OrchestrationV2ProviderGoal,
+  type OrchestrationV2HarnessCapabilities,
+  type OrchestrationV2HarnessFailure,
+  OrchestrationV2HarnessGoal,
   type OrchestrationV2PlanArtifact,
   type OrchestrationV2PlanStep,
   type OrchestrationV2PendingBackgroundTask,
-  type OrchestrationV2ProviderRetry,
-  type OrchestrationV2ProviderSession,
-  type OrchestrationV2ProviderThread,
-  type OrchestrationV2ProviderTurn,
+  type OrchestrationV2HarnessRetry,
+  type OrchestrationV2HarnessSession,
+  type OrchestrationV2HarnessThread,
+  type OrchestrationV2HarnessTurn,
   type OrchestrationV2RuntimeRequest,
   type OrchestrationV2UserInputQuestion,
   type OrchestrationV2Subagent,
@@ -134,17 +134,17 @@ import {
   type OrchestrationV2WorkflowRunHandles,
   type OrchestrationV2TurnItem,
   type OrchestrationV2WebSearchResult,
-  type ProviderApprovalDecision,
-  type ProviderApprovalFullAccessOverride,
-  ProviderMcpSignInError,
-  type ProviderApprovalOption,
-  type ProviderApprovalPushHooks,
-  ProviderDriverKind,
-  type ProviderInstanceId,
-  type ProviderRuntimeModeLimitReason,
-  type ProviderRequestKind,
-  type ProviderUserInputAnswers,
-  type ProviderThreadId,
+  type HarnessApprovalDecision,
+  type HarnessApprovalFullAccessOverride,
+  HarnessMcpSignInError,
+  type HarnessApprovalOption,
+  type HarnessApprovalPushHooks,
+  HarnessDriverKind,
+  type HarnessInstanceId,
+  type HarnessRuntimeModeLimitReason,
+  type HarnessRequestKind,
+  type HarnessUserInputAnswers,
+  type HarnessThreadId,
   type RunId,
   type ResolvedMcpServer,
   type ThreadId,
@@ -186,12 +186,12 @@ import {
   claudeProgramReader,
   claudeProgramWasReplaced,
   resolveClaudeSdkExecutablePath,
-} from "../../provider/Drivers/ClaudeExecutable.ts";
-import * as ProviderInstallationGate from "../../provider/ProviderInstallationGate.ts";
+} from "../../harness/Drivers/ClaudeExecutable.ts";
+import * as HarnessInstallationGate from "../../harness/HarnessInstallationGate.ts";
 import {
   planClaudeSkillDispatch,
   type ClaudeSkillTarget,
-} from "../../provider/Drivers/ClaudeSkillDispatch.ts";
+} from "../../harness/Drivers/ClaudeSkillDispatch.ts";
 import {
   claudeLaunchArgDirectories,
   claudeLaunchArgParseOptions,
@@ -199,7 +199,7 @@ import {
   customClaudeApiEndpointHost,
   discoverClaudeSkills,
   readClaudeSettingsEnv,
-} from "../../provider/Drivers/ClaudeSkills.ts";
+} from "../../harness/Drivers/ClaudeSkills.ts";
 import {
   compileClaudeModelSelection,
   type CompiledClaudeModelSelection,
@@ -209,16 +209,16 @@ import { NativeTelemetryClient } from "../../resourceTelemetry/NativeTelemetryCl
 import * as PortScanner from "../../preview/PortScanner.ts";
 import * as ProcessRunner from "../../processRunner.ts";
 import * as ServerSettings from "../../serverSettings.ts";
-import { expandHomePath } from "@xcode/provider-core/server/pathExpansion";
-import { spawnAndCollect } from "@xcode/provider-core/server/snapshotProbe";
-import { signalProcessGroup } from "@xcode/provider-core/server/processGroup";
+import { expandHomePath } from "@xcode/harness-core/server/pathExpansion";
+import { spawnAndCollect } from "@xcode/harness-core/server/snapshotProbe";
+import { signalProcessGroup } from "@xcode/harness-core/server/processGroup";
 import {
   claudeLocalSettingsDirectory,
   claudeSignedOutMessage,
   makeClaudeEnvironment,
   mergeClaudeProcessEnvironment,
   resolveClaudeHomePath,
-} from "../../provider/Drivers/ClaudeHome.ts";
+} from "../../harness/Drivers/ClaudeHome.ts";
 import {
   BUNDLED_CLAUDE_MODEL_CATALOG,
   resolveClaudeCatalogContextWindowTokens,
@@ -227,54 +227,54 @@ import {
   resolveClaudeModelSlug,
   resolveClaudeReportedModelSlug,
   scopeClaudeModelCatalog,
-} from "../../provider/ClaudeModelCatalog.ts";
+} from "../../harness/ClaudeModelCatalog.ts";
 import {
-  boundProviderEventForLogging,
-  shouldPersistProviderEvent,
-} from "../../provider/EventNdjsonLogger.ts";
-import * as ProviderEventLoggers from "@xcode/provider-core/server/ProviderEventLoggers";
+  boundHarnessEventForLogging,
+  shouldPersistHarnessEvent,
+} from "../../harness/EventNdjsonLogger.ts";
+import * as HarnessEventLoggers from "@xcode/harness-core/server/HarnessEventLoggers";
 import {
   claudeRateLimitEventToUpdate,
   type ClaudeScopedLimitNames,
-} from "../../provider/claudeUsageLimits.ts";
-import type { ManagedServerProvider } from "@xcode/provider-core/server/snapshot";
+} from "../../harness/claudeUsageLimits.ts";
+import type { ManagedServerHarness } from "@xcode/harness-core/server/snapshot";
 import {
   XCODEAPP_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
   XCODEAPP_ORCHESTRATION_INSTRUCTIONS,
-} from "@xcode/provider-core/server/orchestrationInstructions";
-import { buildRuntimeInstructions } from "@xcode/provider-core/server/runtimeInstructions";
+} from "@xcode/harness-core/server/orchestrationInstructions";
+import { buildRuntimeInstructions } from "@xcode/harness-core/server/runtimeInstructions";
 import {
   mcpToolPresentation,
   normalizeMcpText,
-} from "@xcode/provider-core/server/mcpToolPresentation";
-import * as McpProviderSession from "@xcode/provider-core/server/mcpSession";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+} from "@xcode/harness-core/server/mcpToolPresentation";
+import * as McpHarnessSession from "@xcode/harness-core/server/mcpSession";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import {
-  makeProviderFailure,
-  makeProviderRetryTurnItem,
-  PROVIDER_RETRY_BUDGET_MS,
-  providerProcessExitGuidance,
-} from "@xcode/provider-core/server/failure";
-import { turnScopedSelectionTransition } from "@xcode/provider-core/server/selectionTransition";
-import { providerMessageTextWithAttachmentPaths } from "@xcode/provider-core/server/attachmentPrompt";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+  makeHarnessFailure,
+  makeHarnessRetryTurnItem,
+  HARNESS_RETRY_BUDGET_MS,
+  harnessProcessExitGuidance,
+} from "@xcode/harness-core/server/failure";
+import { turnScopedSelectionTransition } from "@xcode/harness-core/server/selectionTransition";
+import { harnessMessageTextWithAttachmentPaths } from "@xcode/harness-core/server/attachmentPrompt";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import {
-  ProviderAdapterDriverCreateError,
-  type ProviderAdapterDriverCreateInput,
-} from "@xcode/provider-core/server/adapterDriver";
+  HarnessAdapterDriverCreateError,
+  type HarnessAdapterDriverCreateInput,
+} from "@xcode/harness-core/server/adapterDriver";
 import {
   type BackgroundWorkReport,
   backgroundWorkNotification,
-} from "@xcode/provider-core/server/notification";
-import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
+} from "@xcode/harness-core/server/notification";
+import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
 import {
   makeSubagentChildThread,
   makeSubagentConversationArtifacts,
   subagentThreadTitle,
-} from "@xcode/provider-core/server/subagentProjection";
+} from "@xcode/harness-core/server/subagentProjection";
 
-export const CLAUDE_PROVIDER = ProviderDriverKind.make("claudeAgent");
+export const CLAUDE_HARNESS = HarnessDriverKind.make("claudeAgent");
 /** The query exited before the turn attached, so the prompt was never offered. */
 export const CLAUDE_QUERY_ENDED_BEFORE_TURN_DETAIL =
   "Claude provider query ended before the turn could start.";
@@ -329,7 +329,7 @@ function claudeMessageInputTokens(usage: {
   );
 }
 
-export function claudeProviderTurnTokenUsage(
+export function claudeHarnessTurnTokenUsage(
   usage: {
     readonly iterations?: SDKAssistantMessage["message"]["usage"]["iterations"] | undefined;
     readonly input_tokens?: number | null | undefined;
@@ -368,7 +368,7 @@ export function claudeProviderTurnTokenUsage(
   };
 }
 
-type ClaudeMessageUsage = Parameters<typeof claudeProviderTurnTokenUsage>[0];
+type ClaudeMessageUsage = Parameters<typeof claudeHarnessTurnTokenUsage>[0];
 
 // message_delta usage is per-message cumulative; null or absent fields retain message_start values and zeros replace them.
 function mergeClaudeStreamUsage(
@@ -396,7 +396,7 @@ function mergeClaudeStreamUsage(
       0,
   };
 }
-export const CLAUDE_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(CLAUDE_PROVIDER);
+export const CLAUDE_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(CLAUDE_HARNESS);
 const CLAUDE_SCRIPT_EXTENSIONS = [".js", ".mjs", ".tsx", ".ts", ".jsx"];
 // The SDK has no control-request deadline; the CLI waits up to 30 s per MCP server.
 const CLAUDE_MCP_REGISTRATION_TIMEOUT = "90 seconds";
@@ -676,12 +676,12 @@ export function makeClaudeDescendantPoll(
   };
 }
 
-export const ClaudeProviderCapabilitiesV2 = {
+export const ClaudeHarnessCapabilitiesV2 = {
   instructionDelivery: { mode: "session", supportsSessionReplacement: true },
   sessions: {
-    supportsMultipleProviderThreadsPerSession: false,
+    supportsMultipleHarnessThreadsPerSession: false,
     supportsModelSwitchInSession: true,
-    supportsProviderSwitchingViaHandoff: true,
+    supportsHarnessSwitchingViaHandoff: true,
     supportsRuntimeModeSwitchInSession: false,
     pendingRequestsSurviveRestart: false,
   },
@@ -760,9 +760,9 @@ export const ClaudeProviderCapabilitiesV2 = {
   checkpointing: {
     appCanCheckpointFilesystem: true,
     supportsNestedCheckpointScopes: true,
-    providerCanRollbackConversation: true,
-    providerRollbackReturnsSnapshot: true,
-    providerCanReadConversationSnapshot: false,
+    harnessCanRollbackConversation: true,
+    harnessRollbackReturnsSnapshot: true,
+    harnessCanReadConversationSnapshot: false,
   },
   identity: {
     nativeThreadIds: "strong",
@@ -773,7 +773,7 @@ export const ClaudeProviderCapabilitiesV2 = {
   runtimePolicy: {
     enforcement: "native",
   },
-} satisfies OrchestrationV2ProviderCapabilities;
+} satisfies OrchestrationV2HarnessCapabilities;
 
 const CLAUDE_CODE_PRESET_TOOLS = {
   type: "preset",
@@ -828,7 +828,7 @@ export interface ClaudeAgentSdkQueryOpenInput {
   readonly resume?: true;
   readonly options: ClaudeAgentSdkQueryOptions;
   readonly threadId: ThreadId;
-  readonly providerSessionId: OrchestrationV2ProviderSession["id"];
+  readonly harnessSessionId: OrchestrationV2HarnessSession["id"];
   /** Reports the step the CLI is on before the turn can start, such as `mcp`; `undefined` ends it. */
   readonly onStartupPhase?: (phase: string | undefined) => Effect.Effect<void>;
 }
@@ -1020,7 +1020,7 @@ export interface ClaudeAgentSdkSessionForkInput {
   readonly options: ForkSessionOptions;
   readonly environment: NodeJS.ProcessEnv;
   readonly threadId: ThreadId;
-  readonly providerSessionId: OrchestrationV2ProviderSession["id"];
+  readonly harnessSessionId: OrchestrationV2HarnessSession["id"];
 }
 
 export interface ClaudeAgentSdkSubagentLookupInput {
@@ -1028,7 +1028,7 @@ export interface ClaudeAgentSdkSubagentLookupInput {
   readonly agentId: string;
   readonly dir: string | null;
   readonly threadId: ThreadId;
-  readonly providerSessionId: OrchestrationV2ProviderSession["id"];
+  readonly harnessSessionId: OrchestrationV2HarnessSession["id"];
 }
 
 const isClaudeAgentSdkQueryRunnerError = Schema.is(ClaudeAgentSdkQueryRunnerError);
@@ -1041,11 +1041,11 @@ const isClaudeConversationNotFound = (cause: Cause.Cause<ClaudeAgentSdkQueryRunn
   );
 };
 const isClaudeMcpRegistrationTimeoutError = Schema.is(ClaudeMcpRegistrationTimeoutError);
-const isProviderAdapterRuntimeRequestResponseError = Schema.is(
-  ProviderAdapter.ProviderAdapterRuntimeRequestResponseError,
+const isHarnessAdapterRuntimeRequestResponseError = Schema.is(
+  HarnessAdapter.HarnessAdapterRuntimeRequestResponseError,
 );
-const isProviderAdapterRollbackThreadError = Schema.is(
-  ProviderAdapter.ProviderAdapterRollbackThreadError,
+const isHarnessAdapterRollbackThreadError = Schema.is(
+  HarnessAdapter.HarnessAdapterRollbackThreadError,
 );
 
 function queryRunnerError(cause: unknown, method: string): ClaudeAgentSdkQueryRunnerError {
@@ -1237,9 +1237,7 @@ function claudeMcpToolForApps(
 }
 
 /** A model-turn MCP `tool_use_result` flattens text `content` to a string; app calls return MCP's raw `CallToolResult`. */
-function claudeMcpCallToolResult(
-  value: unknown,
-): ProviderAdapter.ProviderAdapterV2McpCallToolResult {
+function claudeMcpCallToolResult(value: unknown): HarnessAdapter.HarnessAdapterV2McpCallToolResult {
   const record = Predicate.isObject(value) && !Array.isArray(value) ? value : undefined;
   const content = record === undefined ? value : record.content;
   return {
@@ -1439,9 +1437,9 @@ export function loggedClaudeQueryOptions(
 }
 
 function makeClaudeAgentSdkProtocolLogger(input: {
-  readonly nativeEventLogger: ProviderEventLoggers.EventNdjsonLogger | undefined;
+  readonly nativeEventLogger: HarnessEventLoggers.EventNdjsonLogger | undefined;
   readonly threadId: ThreadId;
-  readonly providerSessionId: OrchestrationV2ProviderSession["id"];
+  readonly harnessSessionId: OrchestrationV2HarnessSession["id"];
 }): ClaudeAgentSdkProtocolLogger | undefined {
   const { nativeEventLogger } = input;
   if (nativeEventLogger === undefined) {
@@ -1449,15 +1447,15 @@ function makeClaudeAgentSdkProtocolLogger(input: {
   }
 
   return (event) => {
-    if (!shouldPersistProviderEvent("native", event)) return Effect.void;
+    if (!shouldPersistHarnessEvent("native", event)) return Effect.void;
     return nativeEventLogger
       .write(
         {
-          provider: CLAUDE_PROVIDER,
+          harness: CLAUDE_HARNESS,
           protocol: CLAUDE_AGENT_SDK_QUERY_PROTOCOL,
           kind: "protocol",
-          providerSessionId: input.providerSessionId,
-          event: boundProviderEventForLogging(event),
+          harnessSessionId: input.harnessSessionId,
+          event: boundHarnessEventForLogging(event),
         },
         input.threadId,
       )
@@ -1679,16 +1677,16 @@ export const layerQueryRunner: Layer.Layer<
   | SecureRandom.SecureRandom
   | Path.Path
   | PortScanner.PortDiscovery
-  | ProviderEventLoggers.ProviderEventLoggers
+  | HarnessEventLoggers.HarnessEventLoggers
 > = Layer.effect(
   ClaudeAgentSdkQueryRunner,
   Effect.gen(function* () {
     const random = yield* SecureRandom.SecureRandom;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const path = yield* Path.Path;
-    const { native: nativeEventLogger } = yield* ProviderEventLoggers.ProviderEventLoggers;
+    const { native: nativeEventLogger } = yield* HarnessEventLoggers.HarnessEventLoggers;
     const agentScope = yield* AgentScope;
-    const providerProcesses = yield* ProviderProcesses.ProviderProcesses;
+    const harnessProcesses = yield* HarnessProcesses.HarnessProcesses;
     const platform = yield* HostProcess.Platform;
     const runFork = Effect.runForkWith(yield* Effect.context<never>());
     // On Linux the server's spawner is the process launcher, so the CLI never forks the server.
@@ -1771,7 +1769,7 @@ export const layerQueryRunner: Layer.Layer<
       const protocolLogger = makeClaudeAgentSdkProtocolLogger({
         nativeEventLogger,
         threadId: input.threadId,
-        providerSessionId: input.providerSessionId,
+        harnessSessionId: input.harnessSessionId,
       });
       const logProtocolEvent = (event: ClaudeAgentSdkProtocolLogEvent) =>
         protocolLogger === undefined ? Effect.void : protocolLogger(event);
@@ -1869,7 +1867,7 @@ export const layerQueryRunner: Layer.Layer<
               stopScope,
               appendStderr,
               stderrDone,
-              providerProcesses.register,
+              harnessProcesses.register,
               launchChild,
             );
             if (unit === undefined) {
@@ -1931,7 +1929,7 @@ export const layerQueryRunner: Layer.Layer<
                   const timedOut = (phase: ClaudeMcpRegistrationTimeoutError["phase"]) => () =>
                     Effect.logWarning("orchestration-v2.claude-mcp-registration-timeout", {
                       threadId: input.threadId,
-                      providerSessionId: input.providerSessionId,
+                      harnessSessionId: input.harnessSessionId,
                       phase,
                     }).pipe(
                       Effect.andThen(
@@ -2057,7 +2055,7 @@ export const layerQueryRunner: Layer.Layer<
                       : startupExit !== undefined
                         ? new ClaudeCodeStartupExitError({
                             status: startupExit.status,
-                            guidance: providerProcessExitGuidance(stderrTail),
+                            guidance: harnessProcessExitGuidance(stderrTail),
                             cause,
                           })
                         : cause,
@@ -2338,7 +2336,7 @@ export const layerQueryRunner: Layer.Layer<
         const protocolLogger = makeClaudeAgentSdkProtocolLogger({
           nativeEventLogger,
           threadId: input.threadId,
-          providerSessionId: input.providerSessionId,
+          harnessSessionId: input.harnessSessionId,
         });
         const logProtocolEvent = (event: ClaudeAgentSdkProtocolLogEvent) =>
           protocolLogger === undefined ? Effect.void : protocolLogger(event);
@@ -2401,7 +2399,7 @@ export const layerQueryRunner: Layer.Layer<
           const protocolLogger = makeClaudeAgentSdkProtocolLogger({
             nativeEventLogger,
             threadId: input.threadId,
-            providerSessionId: input.providerSessionId,
+            harnessSessionId: input.harnessSessionId,
           });
           const logProtocolEvent = (event: ClaudeAgentSdkProtocolLogEvent) =>
             protocolLogger === undefined ? Effect.void : protocolLogger(event);
@@ -2636,7 +2634,7 @@ export function makeClaudeQueryOptions(input: {
   readonly resumeSessionAt?: string;
   readonly cwd: string | null;
   /** The thread's other folders: listed in the system prompt and granted as directories. */
-  readonly workspace?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["workspace"];
+  readonly workspace?: HarnessAdapter.HarnessAdapterV2RuntimePolicy["workspace"];
   readonly attachmentsDir?: string;
   readonly settings?: ClaudeSettings;
   readonly promptSuggestions?: boolean;
@@ -2657,7 +2655,7 @@ export function makeClaudeQueryOptions(input: {
   readonly supportedDialogKinds?: ClaudeQueryOptions["supportedDialogKinds"];
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly appendSystemPromptFileText?: string;
-  readonly instructionSnapshot?: ProviderAdapter.ProviderAdapterV2TurnInput["instructionSnapshot"];
+  readonly instructionSnapshot?: HarnessAdapter.HarnessAdapterV2TurnInput["instructionSnapshot"];
   // Flag settings, because a user's settings.json env beats the process env in Claude Code.
   readonly toolSearchOverride?: "true";
 }): ClaudeAgentSdkQueryOptions {
@@ -2965,7 +2963,7 @@ export const CLAUDE_XCODEAPP_MCP_TOOL_TIMEOUT_MS = 65 * 60 * 1_000;
 // limited to annotated read-only tools in read-only sandboxes.
 
 export function claudeMcpQueryOverrides(input: {
-  readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
+  readonly mcpSession: McpHarnessSession.McpHarnessSessionConfig | undefined;
   readonly readOnlySandbox: boolean;
   readonly allowedTools?: ReadonlyArray<string>;
 }): {
@@ -2977,7 +2975,7 @@ export function claudeMcpQueryOverrides(input: {
   if (session === undefined) {
     return input.allowedTools === undefined ? {} : { allowedTools: input.allowedTools };
   }
-  const tools = session.tools ?? McpProviderSession.EMPTY_MCP_PROVIDER_SESSION_TOOLS;
+  const tools = session.tools ?? McpHarnessSession.EMPTY_MCP_HARNESS_SESSION_TOOLS;
   const mcpAllowedTools = input.readOnlySandbox
     ? CLAUDE_READ_ONLY_XCODEAPP_MCP_ALLOWED_TOOLS
     : [CLAUDE_XCODEAPP_MCP_TOOL_WILDCARD];
@@ -3065,21 +3063,21 @@ function claudeHttpMcpServer(transport: Extract<ResolvedMcpServer["transport"], 
   } as ClaudeHttpMcpServer;
 }
 
-function providerSession(input: {
-  readonly providerSessionId: OrchestrationV2ProviderSession["id"];
-  readonly providerInstanceId: ProviderInstanceId;
+function harnessSession(input: {
+  readonly harnessSessionId: OrchestrationV2HarnessSession["id"];
+  readonly harnessInstanceId: HarnessInstanceId;
   readonly cwd: string | null;
   readonly model: string;
   readonly now: DateTime.Utc;
-}): OrchestrationV2ProviderSession {
+}): OrchestrationV2HarnessSession {
   return {
-    id: input.providerSessionId,
-    driver: CLAUDE_PROVIDER,
-    providerInstanceId: input.providerInstanceId,
+    id: input.harnessSessionId,
+    driver: CLAUDE_HARNESS,
+    harnessInstanceId: input.harnessInstanceId,
     status: "ready",
     cwd: input.cwd ?? process.cwd(),
     model: input.model,
-    capabilities: ClaudeProviderCapabilitiesV2,
+    capabilities: ClaudeHarnessCapabilitiesV2,
     createdAt: input.now,
     updatedAt: input.now,
     lastError: null,
@@ -3103,9 +3101,9 @@ const CLAUDE_GOAL_SET_PREFIX = "Goal set: ";
 const CLAUDE_GOAL_ACTIVE = /^Goal active: ([\s\S]+?) \((?:not yet evaluated|(\d+) turns?)\)/u;
 
 function nextClaudeGoal(
-  current: OrchestrationV2ProviderGoal | null,
+  current: OrchestrationV2HarnessGoal | null,
   message: SDKMessage,
-): OrchestrationV2ProviderGoal | null | undefined {
+): OrchestrationV2HarnessGoal | null | undefined {
   // The CLI drops a goal on a context-limit, auth, or billing failure and reports it only here.
   if (
     message.type === "system" &&
@@ -3176,7 +3174,7 @@ function isClaudeGoalAcknowledgement(message: SDKMessage): boolean {
   return text.startsWith(CLAUDE_GOAL_SET_PREFIX) || text.startsWith("Goal cleared: ");
 }
 
-const providerGoalsEqual = Schema.toEquivalence(Schema.NullOr(OrchestrationV2ProviderGoal));
+const harnessGoalsEqual = Schema.toEquivalence(Schema.NullOr(OrchestrationV2HarnessGoal));
 
 function normalizeClaudeResultText(text: string): string {
   return text.replace(/\s+/g, " ").trim();
@@ -3212,29 +3210,29 @@ function normalizeClaudeSessionTitle(title: string | null | undefined): string |
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function makeProviderThread(input: {
+function makeHarnessThread(input: {
   readonly idAllocator: IdAllocator.IdAllocatorV2["Service"];
-  readonly providerInstanceId: ProviderInstanceId;
-  readonly appThreadId: OrchestrationV2ProviderThread["appThreadId"];
-  readonly ownerNodeId?: OrchestrationV2ProviderThread["ownerNodeId"];
-  readonly providerSessionId: OrchestrationV2ProviderThread["providerSessionId"];
+  readonly harnessInstanceId: HarnessInstanceId;
+  readonly appThreadId: OrchestrationV2HarnessThread["appThreadId"];
+  readonly ownerNodeId?: OrchestrationV2HarnessThread["ownerNodeId"];
+  readonly harnessSessionId: OrchestrationV2HarnessThread["harnessSessionId"];
   readonly nativeThreadId: string;
-  readonly forkedFrom?: NonNullable<OrchestrationV2ProviderThread["forkedFrom"]>;
-  readonly nativeMetadata?: NonNullable<OrchestrationV2ProviderThread["nativeMetadata"]>;
+  readonly forkedFrom?: NonNullable<OrchestrationV2HarnessThread["forkedFrom"]>;
+  readonly nativeMetadata?: NonNullable<OrchestrationV2HarnessThread["nativeMetadata"]>;
   readonly now: DateTime.Utc;
-}): OrchestrationV2ProviderThread {
+}): OrchestrationV2HarnessThread {
   return {
-    id: input.idAllocator.derive.providerThread({
-      driver: CLAUDE_PROVIDER,
+    id: input.idAllocator.derive.harnessThread({
+      driver: CLAUDE_HARNESS,
       nativeThreadId: input.nativeThreadId,
     }),
-    driver: CLAUDE_PROVIDER,
-    providerInstanceId: input.providerInstanceId,
-    providerSessionId: input.providerSessionId,
+    driver: CLAUDE_HARNESS,
+    harnessInstanceId: input.harnessInstanceId,
+    harnessSessionId: input.harnessSessionId,
     appThreadId: input.appThreadId,
     ownerNodeId: input.ownerNodeId ?? null,
     nativeThreadRef: {
-      driver: CLAUDE_PROVIDER,
+      driver: CLAUDE_HARNESS,
       nativeId: input.nativeThreadId,
       strength: "strong",
     },
@@ -3261,13 +3259,13 @@ const isClaudeConversationLine = (line: string): boolean =>
   });
 
 const getNativeThreadId = Effect.fnUntraced(function* (
-  providerThread: OrchestrationV2ProviderThread,
+  harnessThread: OrchestrationV2HarnessThread,
 ) {
-  const nativeThreadId = providerThread.nativeThreadRef?.nativeId;
+  const nativeThreadId = harnessThread.nativeThreadRef?.nativeId;
   if (nativeThreadId === undefined || nativeThreadId === null) {
-    return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-      driver: CLAUDE_PROVIDER,
-      detail: `Provider thread ${providerThread.id} is missing a native Claude session id.`,
+    return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+      driver: CLAUDE_HARNESS,
+      detail: `Provider thread ${harnessThread.id} is missing a native Claude session id.`,
     });
   }
   return nativeThreadId;
@@ -3275,59 +3273,59 @@ const getNativeThreadId = Effect.fnUntraced(function* (
 
 const isSyntheticClaudeTurnId = (nativeTurnId: string): boolean => nativeTurnId.startsWith("turn:");
 
-const claudeTurnCursor = (turn: OrchestrationV2ProviderTurn): string | null => {
+const claudeTurnCursor = (turn: OrchestrationV2HarnessTurn): string | null => {
   const ref = turn.nativeTurnRef;
   return ref !== null &&
-    ref.driver === CLAUDE_PROVIDER &&
+    ref.driver === CLAUDE_HARNESS &&
     ref.nativeId !== null &&
     !isSyntheticClaudeTurnId(ref.nativeId)
     ? ref.nativeId
     : null;
 };
 
-const isTerminalProviderTurn = (turn: OrchestrationV2ProviderTurn): boolean =>
+const isTerminalHarnessTurn = (turn: OrchestrationV2HarnessTurn): boolean =>
   turn.status === "completed" ||
   turn.status === "interrupted" ||
   turn.status === "failed" ||
   turn.status === "cancelled";
 
 const getNativeConversationHeadId = Effect.fnUntraced(function* (
-  providerThread: OrchestrationV2ProviderThread,
+  harnessThread: OrchestrationV2HarnessThread,
 ) {
-  const nativeHeadRef = providerThread.nativeConversationHeadRef;
+  const nativeHeadRef = harnessThread.nativeConversationHeadRef;
   if (nativeHeadRef === null) {
     return undefined;
   }
-  if (nativeHeadRef.driver !== CLAUDE_PROVIDER) {
-    return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-      driver: CLAUDE_PROVIDER,
-      detail: `Provider thread ${providerThread.id} has a non-Claude native conversation head reference.`,
+  if (nativeHeadRef.driver !== CLAUDE_HARNESS) {
+    return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+      driver: CLAUDE_HARNESS,
+      detail: `Provider thread ${harnessThread.id} has a non-Claude native conversation head reference.`,
     });
   }
   if (nativeHeadRef.nativeId === null) {
-    return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-      driver: CLAUDE_PROVIDER,
-      detail: `Provider thread ${providerThread.id} has a Claude native conversation head reference without a native id.`,
+    return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+      driver: CLAUDE_HARNESS,
+      detail: `Provider thread ${harnessThread.id} has a Claude native conversation head reference without a native id.`,
     });
   }
   return nativeHeadRef.nativeId;
 });
 
 const resolveClaudeForkUpToMessageId = Effect.fn("ClaudeAdapterV2.resolveForkUpToMessageId")(
-  function* (input: ProviderAdapter.ProviderAdapterV2ForkThreadInput) {
-    if (input.providerTurnId === undefined || input.sourceProviderTurns === undefined) {
+  function* (input: HarnessAdapter.HarnessAdapterV2ForkThreadInput) {
+    if (input.harnessTurnId === undefined || input.sourceHarnessTurns === undefined) {
       return undefined;
     }
 
-    const sourceTurns = input.sourceProviderTurns
-      .filter((turn) => turn.providerThreadId === input.sourceProviderThread.id)
+    const sourceTurns = input.sourceHarnessTurns
+      .filter((turn) => turn.harnessThreadId === input.sourceHarnessThread.id)
       .toSorted((left, right) => left.ordinal - right.ordinal);
-    const boundaryIndex = sourceTurns.findIndex((turn) => turn.id === input.providerTurnId);
+    const boundaryIndex = sourceTurns.findIndex((turn) => turn.id === input.harnessTurnId);
     if (boundaryIndex < 0) {
-      return yield* new ProviderAdapter.ProviderAdapterForkThreadError({
-        driver: CLAUDE_PROVIDER,
-        providerThreadId: input.sourceProviderThread.id,
-        cause: `Cannot fork Claude thread from provider turn ${input.providerTurnId}: source turn was not found in provider thread ${input.sourceProviderThread.id}.`,
+      return yield* new HarnessAdapter.HarnessAdapterForkThreadError({
+        driver: CLAUDE_HARNESS,
+        harnessThreadId: input.sourceHarnessThread.id,
+        cause: `Cannot fork Claude thread from provider turn ${input.harnessTurnId}: source turn was not found in provider thread ${input.sourceHarnessThread.id}.`,
       });
     }
 
@@ -3343,49 +3341,49 @@ const resolveClaudeForkUpToMessageId = Effect.fn("ClaudeAdapterV2.resolveForkUpT
     // The head only marks this boundary when no later turn, finished or still running, wrote after it.
     if (sourceTurns.length === boundaryIndex + 1) {
       // Rollback pins the head but leaves the rolled-back turns in Claude's transcript.
-      return yield* getNativeConversationHeadId(input.sourceProviderThread);
+      return yield* getNativeConversationHeadId(input.sourceHarnessThread);
     }
 
-    return yield* new ProviderAdapter.ProviderAdapterForkThreadError({
-      driver: CLAUDE_PROVIDER,
-      providerThreadId: input.sourceProviderThread.id,
-      cause: `Cannot fork Claude thread from prior provider turn ${input.providerTurnId}: no SDK assistant message cursor was recorded for that turn.`,
+    return yield* new HarnessAdapter.HarnessAdapterForkThreadError({
+      driver: CLAUDE_HARNESS,
+      harnessThreadId: input.sourceHarnessThread.id,
+      cause: `Cannot fork Claude thread from prior provider turn ${input.harnessTurnId}: no SDK assistant message cursor was recorded for that turn.`,
     });
   },
 );
 
 const resolveClaudeRollbackResumeSessionAt = Effect.fn(
   "ClaudeAdapterV2.resolveRollbackResumeSessionAt",
-)(function* (input: ProviderAdapter.ProviderAdapterV2RollbackThreadInput) {
+)(function* (input: HarnessAdapter.HarnessAdapterV2RollbackThreadInput) {
   switch (input.target.type) {
     case "thread_start":
-      return input.providerThread.nativeMetadata?.forkHeadMessageId ?? null;
-    case "provider_turn": {
+      return input.harnessThread.nativeMetadata?.forkHeadMessageId ?? null;
+    case "harness_turn": {
       const target = input.target;
-      if (target.providerTurn.providerThreadId !== input.providerThread.id) {
-        return yield* new ProviderAdapter.ProviderAdapterRollbackThreadError({
-          driver: CLAUDE_PROVIDER,
-          providerThreadId: input.providerThread.id,
-          cause: `Cannot roll back Claude thread ${input.providerThread.id} to provider turn ${target.providerTurn.id}: target turn belongs to provider thread ${target.providerTurn.providerThreadId}.`,
+      if (target.harnessTurn.harnessThreadId !== input.harnessThread.id) {
+        return yield* new HarnessAdapter.HarnessAdapterRollbackThreadError({
+          driver: CLAUDE_HARNESS,
+          harnessThreadId: input.harnessThread.id,
+          cause: `Cannot roll back Claude thread ${input.harnessThread.id} to provider turn ${target.harnessTurn.id}: target turn belongs to provider thread ${target.harnessTurn.harnessThreadId}.`,
         });
       }
 
-      const cursor = claudeTurnCursor(target.providerTurn);
+      const cursor = claudeTurnCursor(target.harnessTurn);
       if (cursor !== null) {
         return cursor;
       }
 
-      const providerTurnsAfterTarget = input.providerThreadTurns.filter(
-        (turn) => turn.ordinal > target.providerTurn.ordinal && isTerminalProviderTurn(turn),
+      const harnessTurnsAfterTarget = input.harnessThreadTurns.filter(
+        (turn) => turn.ordinal > target.harnessTurn.ordinal && isTerminalHarnessTurn(turn),
       );
-      if (providerTurnsAfterTarget.length === 0) {
+      if (harnessTurnsAfterTarget.length === 0) {
         return null;
       }
 
       // Only compaction can be omitted without dropping a retained user prompt.
       if (target.message !== undefined && isCompactionCommandMessage(target.message)) {
-        const earlierTurn = input.providerThreadTurns
-          .filter((turn) => turn.ordinal < target.providerTurn.ordinal)
+        const earlierTurn = input.harnessThreadTurns
+          .filter((turn) => turn.ordinal < target.harnessTurn.ordinal)
           .toSorted((left, right) => left.ordinal - right.ordinal)
           .at(-1);
         const earlierCursor = earlierTurn === undefined ? null : claudeTurnCursor(earlierTurn);
@@ -3394,10 +3392,10 @@ const resolveClaudeRollbackResumeSessionAt = Effect.fn(
         }
       }
 
-      return yield* new ProviderAdapter.ProviderAdapterRollbackThreadError({
-        driver: CLAUDE_PROVIDER,
-        providerThreadId: input.providerThread.id,
-        cause: `Cannot roll back Claude thread ${input.providerThread.id} to provider turn ${target.providerTurn.id}: no SDK assistant message cursor was recorded for that turn.`,
+      return yield* new HarnessAdapter.HarnessAdapterRollbackThreadError({
+        driver: CLAUDE_HARNESS,
+        harnessThreadId: input.harnessThread.id,
+        cause: `Cannot roll back Claude thread ${input.harnessThread.id} to provider turn ${target.harnessTurn.id}: no SDK assistant message cursor was recorded for that turn.`,
       });
     }
   }
@@ -3600,7 +3598,7 @@ const reserveClaudePdfBudget = (
       }).pipe(Effect.andThen(persist)),
   );
 
-type ClaudeAppContext = NonNullable<ProviderAdapter.ProviderAdapterV2TurnInput["appContext"]>;
+type ClaudeAppContext = NonNullable<HarnessAdapter.HarnessAdapterV2TurnInput["appContext"]>;
 
 // Digests keep the persisted record of delivered notes small; notes can be 16 KiB each.
 const claudeAppContextDigests = (appContext: ClaudeAppContext): ReadonlyMap<string, string> =>
@@ -3680,7 +3678,7 @@ const makeClaudeUserMessageWithAttachments = Effect.fnUntraced(function* (input:
     return message;
   }
 
-  const textWithAttachmentPaths = yield* providerMessageTextWithAttachmentPaths({
+  const textWithAttachmentPaths = yield* harnessMessageTextWithAttachmentPaths({
     text: input.text,
     attachments: input.attachments,
     resolveExtractedTextPath: (path) =>
@@ -3724,8 +3722,8 @@ const makeClaudeUserMessageWithAttachments = Effect.fnUntraced(function* (input:
   for (const [index, attachment] of input.attachments.entries()) {
     if (attachment.type !== "image") continue;
     if (!isSupportedClaudeImageMimeType(attachment.mimeType)) {
-      return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-        driver: CLAUDE_PROVIDER,
+      return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+        driver: CLAUDE_HARNESS,
         detail: `Unsupported Claude image attachment type '${attachment.mimeType}'`,
       });
     }
@@ -3734,16 +3732,16 @@ const makeClaudeUserMessageWithAttachments = Effect.fnUntraced(function* (input:
       attachment,
     });
     if (attachmentPath === null) {
-      return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-        driver: CLAUDE_PROVIDER,
+      return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+        driver: CLAUDE_HARNESS,
         detail: `Invalid attachment id '${attachment.id}'`,
       });
     }
     const bytes = yield* input.fileSystem.readFile(attachmentPath).pipe(
       Effect.mapError(
         (cause) =>
-          new ProviderAdapter.ProviderAdapterProtocolError({
-            driver: CLAUDE_PROVIDER,
+          new HarnessAdapter.HarnessAdapterProtocolError({
+            driver: CLAUDE_HARNESS,
             detail: `Failed to read attachment '${attachment.id}'`,
             reason: "attachment_unreadable",
             payload: cause,
@@ -3782,7 +3780,7 @@ const makeClaudeUserMessageWithAttachments = Effect.fnUntraced(function* (input:
       });
       if (attachmentPath === null) continue;
       const remainingBytes = Math.min(
-        PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+        HARNESS_SEND_TURN_MAX_FILE_BYTES,
         20 * 1024 * 1024,
         Math.floor(((input.pdfReservation.budget.remainingBytes - 1024) * 3) / 4),
       );
@@ -3905,7 +3903,7 @@ const isClaudeRuntimeReadOnlyFullAccessSandboxPolicy = Schema.is(
 );
 
 function sandboxPolicyKindForClaudeRuntimePolicy(
-  runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+  runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy,
 ): ClaudeRuntimeSandboxPolicyKindName | undefined {
   return runtimePolicy.sandboxPolicy !== undefined &&
     isClaudeRuntimeSandboxPolicyKind(runtimePolicy.sandboxPolicy)
@@ -3914,7 +3912,7 @@ function sandboxPolicyKindForClaudeRuntimePolicy(
 }
 
 function readOnlyPolicyAllowsGlobalReads(
-  runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+  runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy,
 ): boolean {
   return (
     runtimePolicy.sandboxPolicy !== undefined &&
@@ -3923,7 +3921,7 @@ function readOnlyPolicyAllowsGlobalReads(
 }
 
 function permissionModeForClaudeRuntimePolicy(
-  runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+  runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy,
 ): PermissionMode {
   if (runtimePolicy.interactionMode === "plan") {
     return "plan";
@@ -3983,7 +3981,7 @@ interface ClaudeBypassAvailability {
   readonly bypassDisabled: boolean;
   readonly autoDisabled: boolean;
   /** The settings that turn auto mode off; the broadest one when several do. */
-  readonly autoDisabledBy?: ProviderRuntimeModeLimitReason;
+  readonly autoDisabledBy?: HarnessRuntimeModeLimitReason;
 }
 
 const CLAUDE_BYPASS_FULLY_AVAILABLE: ClaudeBypassAvailability = {
@@ -3992,7 +3990,7 @@ const CLAUDE_BYPASS_FULLY_AVAILABLE: ClaudeBypassAvailability = {
 };
 
 export function claudeRuntimeQueryPolicyForRuntimePolicy(
-  runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+  runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy,
   availability: ClaudeBypassAvailability = CLAUDE_BYPASS_FULLY_AVAILABLE,
 ): ClaudeRuntimeQueryPolicy {
   const requestedMode = permissionModeForClaudeRuntimePolicy(runtimePolicy);
@@ -4148,7 +4146,7 @@ const CLAUDE_AUTO_DISABLED_BY_ORDER = [
   "managed-settings",
   "user-settings",
   "project-settings",
-] as const satisfies ReadonlyArray<ProviderRuntimeModeLimitReason>;
+] as const satisfies ReadonlyArray<HarnessRuntimeModeLimitReason>;
 
 /**
  * Which of Claude's permission modes its settings turn off for `cwd`, read from the settings
@@ -4194,7 +4192,7 @@ export const resolveClaudeModeAvailability = Effect.fn("ClaudeAdapterV2.resolveM
     });
     const launch = yield* decodeClaudeLaunchArgBypassSettings(launchArgSettings ?? {});
     const sources = [resolved.effective, home, remote, launch].map(claudeBypassAvailability);
-    const autoDisabledBy = new Set<ProviderRuntimeModeLimitReason>();
+    const autoDisabledBy = new Set<HarnessRuntimeModeLimitReason>();
     if (claudeBypassAvailability(remote).autoDisabled) autoDisabledBy.add("managed-settings");
     // X Code's own launch arguments and a custom Claude home are the person's, like user settings.
     if ([home, launch].some((source) => claudeBypassAvailability(source).autoDisabled)) {
@@ -4232,7 +4230,7 @@ export const resolveClaudeModeAvailability = Effect.fn("ClaudeAdapterV2.resolveM
  * one line, so the consequence and the reason come first.
  */
 export function claudeAutoModeUnavailableNotice(
-  reason: ProviderRuntimeModeLimitReason | undefined,
+  reason: HarnessRuntimeModeLimitReason | undefined,
 ): string {
   const switchMode = "Switch this thread to Supervised or Auto-accept edits";
   switch (reason) {
@@ -4275,7 +4273,7 @@ export function claudeEffectiveQueryPolicyKey(
     readonly sdkSettings?: ClaudeSdkSettings;
   },
   // Folders are fixed when a query starts, so a changed list needs a new one.
-  workspace?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["workspace"],
+  workspace?: HarnessAdapter.HarnessAdapterV2RuntimePolicy["workspace"],
 ): string {
   return JSON.stringify({
     workspace,
@@ -4299,7 +4297,7 @@ type ClaudeToolItemType = Extract<
 interface ClaudeToolClassification {
   readonly normalizedName: string;
   readonly itemType: ClaudeToolItemType;
-  readonly requestKind: ProviderRequestKind;
+  readonly requestKind: HarnessRequestKind;
 }
 
 function normalizedClaudeToolName(toolName: string): string {
@@ -4310,7 +4308,7 @@ const CLAUDE_KNOWN_TOOL_CLASSIFICATIONS: Record<
   string,
   {
     readonly itemType: ClaudeToolItemType;
-    readonly requestKind: ProviderRequestKind;
+    readonly requestKind: HarnessRequestKind;
   }
 > = {
   agent: { itemType: "dynamic_tool", requestKind: "command" },
@@ -4348,7 +4346,7 @@ function classifyClaudeNativeTool(toolName: string): ClaudeToolClassification {
       };
 }
 
-function providerRequestKindFromClaudeTool(toolName: string): ProviderRequestKind {
+function harnessRequestKindFromClaudeTool(toolName: string): HarnessRequestKind {
   return classifyClaudeNativeTool(toolName).requestKind;
 }
 
@@ -5073,7 +5071,7 @@ function parentToolUseIdFromSdkMessage(message: SDKMessage): string | null {
 const CLAUDE_NO_STANDING_GRANT_OPTIONS = [
   { decision: "decline", label: "Decline" },
   { decision: "accept", label: "Approve" },
-] satisfies ReadonlyArray<ProviderApprovalOption>;
+] satisfies ReadonlyArray<HarnessApprovalOption>;
 
 export function claudeApprovalPresentation(input: {
   readonly permissionMode: PermissionMode;
@@ -5084,8 +5082,8 @@ export function claudeApprovalPresentation(input: {
   >;
 }): {
   readonly reason?: string;
-  readonly fullAccessOverride?: ProviderApprovalFullAccessOverride;
-  readonly options?: ReadonlyArray<ProviderApprovalOption>;
+  readonly fullAccessOverride?: HarnessApprovalFullAccessOverride;
+  readonly options?: ReadonlyArray<HarnessApprovalOption>;
 } {
   // The reason can carry terminal escapes from the CLI's own prompt renderer.
   const reason = NodeUtil.stripVTControlCharacters(
@@ -5094,11 +5092,11 @@ export function claudeApprovalPresentation(input: {
   // Bypass auto-allows everything it can, so any ask that still reaches the
   // callback is one bypass refused. The SDK drops the CLI's decision_reason_type,
   // leaving the matched ask rule as the only way to tell the two causes apart.
-  const fullAccessOverride: ProviderApprovalFullAccessOverride | undefined =
+  const fullAccessOverride: HarnessApprovalFullAccessOverride | undefined =
     input.permissionMode !== "bypassPermissions"
       ? undefined
       : input.callbackOptions.matchedAskRule === undefined
-        ? "provider_check"
+        ? "harness_check"
         : "ask_rule";
   return {
     ...(reason === "" || reason === input.prompt ? {} : { reason }),
@@ -5111,7 +5109,7 @@ export function claudeApprovalPresentation(input: {
 
 export function permissionResultFromDecision(input: {
   readonly toolName: string;
-  readonly decision: ProviderApprovalDecision;
+  readonly decision: HarnessApprovalDecision;
   readonly toolInput: Record<string, unknown>;
   readonly toolUseID: string;
   readonly suggestions?: Parameters<CanUseTool>[2]["suggestions"];
@@ -5191,7 +5189,7 @@ export const awaitClaudeApprovalDecision = Effect.fn("awaitClaudeApprovalDecisio
 
 // MCP servers such as Computer Use ask on every call and expect the client to
 // remember a session grant, as Codex does. The CLI drops a reply's `_meta.persist`.
-const CLAUDE_MCP_ELICITATION_OPTIONS: ReadonlyArray<ProviderApprovalOption> = [
+const CLAUDE_MCP_ELICITATION_OPTIONS: ReadonlyArray<HarnessApprovalOption> = [
   { decision: "cancel", label: "Cancel" },
   { decision: "decline", label: "Decline" },
   { decision: "acceptForSession", label: "Always allow this session" },
@@ -5254,10 +5252,10 @@ export function claudeMcpElicitationAcceptance(
 }
 
 const awaitClaudeUserInputAnswers = Effect.fn("awaitClaudeUserInputAnswers")(function* (
-  answers: Deferred.Deferred<ProviderUserInputAnswers>,
+  answers: Deferred.Deferred<HarnessUserInputAnswers>,
   signal: AbortSignal,
 ) {
-  const cancellation = Effect.callback<ProviderUserInputAnswers>((resume) => {
+  const cancellation = Effect.callback<HarnessUserInputAnswers>((resume) => {
     const abort = () => resume(Effect.succeed({}));
     signal.addEventListener("abort", abort, { once: true });
     if (signal.aborted) abort();
@@ -5321,7 +5319,7 @@ function terminalStatusFromResult(
   message: SDKResultMessage,
   failureHint?: string,
 ): Extract<
-  OrchestrationV2ProviderTurn["status"],
+  OrchestrationV2HarnessTurn["status"],
   "completed" | "interrupted" | "failed" | "cancelled"
 > {
   // Explicit abort reasons override success envelopes with is_error=false.
@@ -5356,10 +5354,8 @@ function isClaudeActiveSteeringAbortResult(message: SDKResultMessage): boolean {
   );
 }
 
-function isClaudeProviderContinuationTurn(
-  input: ProviderAdapter.ProviderAdapterV2TurnInput,
-): boolean {
-  return input.message.createdBy === "agent" && input.message.creationSource === "provider";
+function isClaudeHarnessContinuationTurn(input: HarnessAdapter.HarnessAdapterV2TurnInput): boolean {
+  return input.message.createdBy === "agent" && input.message.creationSource === "harness";
 }
 
 function isClaudePromptEchoGatedFrame(message: SDKMessage): boolean {
@@ -5515,12 +5511,12 @@ function claudeRewrittenVersion(
     : undefined;
 }
 
-function providerFailureFromResult(
+function harnessFailureFromResult(
   message: SDKResultMessage,
   receivedAt: DateTime.Utc,
   failureHint?: string,
   usageLimited = false,
-): OrchestrationV2ProviderFailure | null {
+): OrchestrationV2HarnessFailure | null {
   const gatewayResetAt =
     failureHint === undefined &&
     message.subtype === "success" &&
@@ -5535,7 +5531,7 @@ function providerFailureFromResult(
         )
       : undefined;
   if (gatewayResetAt !== undefined) {
-    return makeProviderFailure({
+    return makeHarnessFailure({
       class: "usage_limit",
       message: "Claude API rate limit reached. Try again later.",
       code: "api_error_429",
@@ -5546,14 +5542,14 @@ function providerFailureFromResult(
   const failureClass =
     (message.subtype === "success" && message.api_error_status === 429) || usageLimited
       ? "usage_limit"
-      : "provider_error";
+      : "harness_error";
   const listedError = resultUserFacingError(message);
   const apiErrorMessage =
     message.subtype === "success" &&
     message.terminal_reason === "api_error" &&
     message.result.trim().startsWith("API Error:")
       ? withoutTrailingHighSurrogate(
-          makeProviderFailure({ message: message.result }).message.slice(0, 500),
+          makeHarnessFailure({ message: message.result }).message.slice(0, 500),
         )
       : undefined;
   const structuredError = isOverloadedResult(message)
@@ -5562,7 +5558,7 @@ function providerFailureFromResult(
       ? "Claude API rate limit reached. Try again later."
       : terminalResultError(message.terminal_reason, failureHint ?? apiErrorMessage);
   if (message.subtype !== "success") {
-    return makeProviderFailure({
+    return makeHarnessFailure({
       message: listedError ?? structuredError ?? message.errors.join("\n"),
       code: message.subtype,
       class: failureClass,
@@ -5590,7 +5586,7 @@ function providerFailureFromResult(
           receivedAt,
         )
       : undefined;
-  return makeProviderFailure({
+  return makeHarnessFailure({
     message: listedError ?? structuredError ?? failureHint ?? message.result,
     code:
       apiErrorStatus === null
@@ -5602,9 +5598,9 @@ function providerFailureFromResult(
   });
 }
 
-function providerFailureFromApiRetry(message: SDKAPIRetryMessage): OrchestrationV2ProviderFailure {
+function harnessFailureFromApiRetry(message: SDKAPIRetryMessage): OrchestrationV2HarnessFailure {
   const errorName = message.error.replaceAll("_", " ");
-  return makeProviderFailure({
+  return makeHarnessFailure({
     message: `Claude API ${errorName}.`,
     code:
       message.error_status === null
@@ -5615,15 +5611,15 @@ function providerFailureFromApiRetry(message: SDKAPIRetryMessage): Orchestration
         ? "usage_limit"
         : message.error_status === null
           ? "transport_error"
-          : "provider_error",
+          : "harness_error",
     retryable: true,
   });
 }
 
 function buildAssistantArtifacts(input: {
   readonly idAllocator: IdAllocator.IdAllocatorV2["Service"];
-  readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
-  readonly providerTurnId: OrchestrationV2ProviderTurn["id"];
+  readonly turnInput: HarnessAdapter.HarnessAdapterV2TurnInput;
+  readonly harnessTurnId: OrchestrationV2HarnessTurn["id"];
   readonly nativeItemId: string;
   readonly text: string;
   readonly ordinal: number;
@@ -5638,20 +5634,20 @@ function buildAssistantArtifacts(input: {
   readonly message: OrchestrationV2ConversationMessage;
   readonly turnItem: OrchestrationV2TurnItem;
 } {
-  const nodeId = input.idAllocator.derive.nodeFromProviderItem({
-    driver: CLAUDE_PROVIDER,
+  const nodeId = input.idAllocator.derive.nodeFromHarnessItem({
+    driver: CLAUDE_HARNESS,
     nativeItemId: input.nativeItemId,
   });
-  const messageId = input.idAllocator.derive.messageFromProviderItem({
-    driver: CLAUDE_PROVIDER,
+  const messageId = input.idAllocator.derive.messageFromHarnessItem({
+    driver: CLAUDE_HARNESS,
     nativeItemId: input.nativeItemId,
   });
-  const turnItemId = input.idAllocator.derive.turnItemFromProviderItem({
-    driver: CLAUDE_PROVIDER,
+  const turnItemId = input.idAllocator.derive.turnItemFromHarnessItem({
+    driver: CLAUDE_HARNESS,
     nativeItemId: input.nativeItemId,
   });
   const nativeItemRef = {
-    driver: CLAUDE_PROVIDER,
+    driver: CLAUDE_HARNESS,
     nativeId: input.nativeItemId,
     strength: "strong" as const,
   };
@@ -5669,8 +5665,8 @@ function buildAssistantArtifacts(input: {
       kind: "assistant_message",
       status,
       countsForRun: false,
-      providerThreadId: input.turnInput.providerThread.id,
-      providerTurnId: input.providerTurnId,
+      harnessThreadId: input.turnInput.harnessThread.id,
+      harnessTurnId: input.harnessTurnId,
       nativeItemRef,
       runtimeRequestId: null,
       checkpointScopeId: null,
@@ -5679,7 +5675,7 @@ function buildAssistantArtifacts(input: {
     },
     message: {
       createdBy: "agent",
-      creationSource: "provider",
+      creationSource: "harness",
       id: messageId,
       threadId: input.turnInput.threadId,
       runId: input.turnInput.runId,
@@ -5696,8 +5692,8 @@ function buildAssistantArtifacts(input: {
       threadId: input.turnInput.threadId,
       runId: input.turnInput.runId,
       nodeId,
-      providerThreadId: input.turnInput.providerThread.id,
-      providerTurnId: input.providerTurnId,
+      harnessThreadId: input.turnInput.harnessThread.id,
+      harnessTurnId: input.harnessTurnId,
       nativeItemRef,
       parentItemId: null,
       ordinal: input.ordinal,
@@ -5758,19 +5754,19 @@ function formatClaudeUsageLimitWait(waitMs: number): string {
 }
 
 interface ActiveClaudeTurnContext {
-  retryBudgetFailure?: OrchestrationV2ProviderFailure;
+  retryBudgetFailure?: OrchestrationV2HarnessFailure;
   // Set when the prompt starts or a request goes out; cleared by the turn's next frame.
   unansweredRequestSince?: DateTime.Utc | undefined;
   // Interrupted once the silence clears, so the session scope stops holding this context.
   unansweredRequestWatch?: Fiber.Fiber<unknown> | undefined;
   readonly queryPolicy: ClaudeRuntimeQueryPolicy;
-  readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
+  readonly input: HarnessAdapter.HarnessAdapterV2TurnInput;
   readonly autoCompactWindow: string;
   readonly nativeThreadId: string;
   readonly nativeTurnId: string;
   nativeMessageCursor: string | null;
-  readonly providerTurnId: OrchestrationV2ProviderTurn["id"];
-  readonly providerTurnOrdinal: number;
+  readonly harnessTurnId: OrchestrationV2HarnessTurn["id"];
+  readonly harnessTurnOrdinal: number;
   readonly startedAt: DateTime.Utc;
   readonly itemOrdinals: Map<string, number>;
   readonly planIds: Map<string, OrchestrationV2PlanArtifact["id"]>;
@@ -5887,9 +5883,9 @@ interface ActiveClaudeTurnContext {
   executedModel: string | undefined;
 }
 
-interface ActiveClaudeProviderRetry {
-  readonly retry: OrchestrationV2ProviderRetry;
-  readonly failure: OrchestrationV2ProviderFailure;
+interface ActiveClaudeHarnessRetry {
+  readonly retry: OrchestrationV2HarnessRetry;
+  readonly failure: OrchestrationV2HarnessFailure;
   readonly startedAt: DateTime.Utc;
   readonly itemOrdinal: number;
 }
@@ -5897,7 +5893,7 @@ interface ActiveClaudeProviderRetry {
 interface ActiveClaudeSubagent {
   task: OrchestrationV2Subagent;
   readonly nativeTaskType: string | undefined;
-  readonly confirmedOutcome: ProviderAdapter.ProviderAdapterV2SubagentOutcome | undefined;
+  readonly confirmedOutcome: HarnessAdapter.HarnessAdapterV2SubagentOutcome | undefined;
   readonly rootNodeId: OrchestrationV2ExecutionNode["id"];
   readonly childThreadId: ThreadId;
   childThread: OrchestrationV2AppThread | null;
@@ -5905,7 +5901,7 @@ interface ActiveClaudeSubagent {
   readonly turnItemId: OrchestrationV2TurnItem["id"];
   readonly turnItemOrdinal: number;
   // Clients group cards by launching turn; later updates can arrive during another turn.
-  readonly providerTurnId: OrchestrationV2ProviderTurn["id"];
+  readonly harnessTurnId: OrchestrationV2HarnessTurn["id"];
   readonly runToolUseId: string | null;
   readonly effort: string | undefined;
   nextChildItemOrdinal: number;
@@ -5965,7 +5961,7 @@ interface ActiveClaudeToolCall {
   readonly classification: ClaudeToolClassification;
   readonly input: ClaudeNativeToolInput;
   readonly threadId: ThreadId;
-  readonly runId: ProviderAdapter.ProviderAdapterV2TurnInput["runId"] | null;
+  readonly runId: HarnessAdapter.HarnessAdapterV2TurnInput["runId"] | null;
   readonly rootNodeId: OrchestrationV2ExecutionNode["id"];
   readonly parentNodeId: OrchestrationV2ExecutionNode["id"];
   readonly ordinal: number;
@@ -6077,19 +6073,19 @@ function rememberClaudeSubagentLaunch(
 }
 
 type ClaudeApprovalResponse = {
-  readonly decision: ProviderApprovalDecision;
+  readonly decision: HarnessApprovalDecision;
   readonly feedback?: string;
 };
 
 type PendingClaudeRuntimeRequest =
   | {
       readonly type: "approval";
-      readonly requestKind: ProviderRequestKind;
+      readonly requestKind: HarnessRequestKind;
       readonly decision: Deferred.Deferred<ClaudeApprovalResponse, never>;
     }
   | {
       readonly type: "user_input";
-      readonly answers: Deferred.Deferred<ProviderUserInputAnswers, never>;
+      readonly answers: Deferred.Deferred<HarnessUserInputAnswers, never>;
     };
 
 export function claudeUserInputQuestions(
@@ -6143,7 +6139,7 @@ export function claudeUserInputQuestions(
 }
 
 export function claudeSdkUserInputAnswers(
-  answers: ProviderUserInputAnswers,
+  answers: HarnessUserInputAnswers,
 ): NonNullable<AskUserQuestionInput["answers"]> {
   return Object.fromEntries(
     Object.entries(answers).map(([question, answer]) => [
@@ -6349,7 +6345,7 @@ function claudeProposedPlan(input: unknown): string | null {
 }
 
 export interface ClaudeAdapterV2Options {
-  readonly instanceId: ProviderInstanceId;
+  readonly instanceId: HarnessInstanceId;
   readonly settings: ClaudeSettings;
   readonly modelCatalog?: Effect.Effect<ClaudeModelCatalog>;
   readonly environment: NodeJS.ProcessEnv;
@@ -6360,7 +6356,7 @@ export interface ClaudeAdapterV2Options {
   readonly idAllocator: IdAllocator.IdAllocatorV2["Service"];
   readonly queryRunner: ClaudeAgentSdkQueryRunnerShape;
   readonly scopedLimitNames?: Ref.Ref<ClaudeScopedLimitNames>;
-  readonly onUsageLimits?: ManagedServerProvider["applyUsageLimits"];
+  readonly onUsageLimits?: ManagedServerHarness["applyUsageLimits"];
   /**
    * Called with the requested cwd on a process's first init message, after its synchronous
    * SessionStart hooks have run, so cwd-keyed workspace scans can be refreshed.
@@ -6377,16 +6373,16 @@ export interface ClaudeAdapterV2Options {
   ) => Effect.Effect<ClaudeModelCatalog>;
   readonly continuationRequests?: {
     readonly offer: (
-      request: ProviderContinuationRequests.ProviderContinuationRequest,
+      request: HarnessContinuationRequests.HarnessContinuationRequest,
     ) => Effect.Effect<void>;
   };
-  readonly installationGate?: ProviderInstallationGate.ProviderInstallationGate["Service"];
+  readonly installationGate?: HarnessInstallationGate.HarnessInstallationGate["Service"];
 }
 
 export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
   adapterOptions: ClaudeAdapterV2Options,
 ) {
-  const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+  const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
   // `onElicitation` shows X Code's own requests and passes on the person's answer to each.
   yield* mcpSessions.showsApprovalRequests(adapterOptions.instanceId);
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -6606,17 +6602,17 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
   const mcpSignInKey = (nativeThreadId: string, server: string) =>
     `${nativeThreadId}\u0000${server}`;
 
-  return ProviderAdapter.ProviderAdapterV2.of({
+  return HarnessAdapter.HarnessAdapterV2.of({
     instanceId: adapterOptions.instanceId,
-    driver: CLAUDE_PROVIDER,
+    driver: CLAUDE_HARNESS,
     getCapabilities: Effect.fn("ClaudeAdapterV2.getCapabilities")(function () {
-      return Effect.succeed(ClaudeProviderCapabilitiesV2);
+      return Effect.succeed(ClaudeHarnessCapabilitiesV2);
     }),
     planSelectionTransition: Effect.fn("ClaudeAdapterV2.planSelectionTransition")(function () {
       return Effect.succeed(turnScopedSelectionTransition());
     }),
     openSession: Effect.fn("ClaudeAdapterV2.openSession")(
-      function* (input: ProviderAdapter.ProviderAdapterV2OpenSessionInput) {
+      function* (input: HarnessAdapter.HarnessAdapterV2OpenSessionInput) {
         const instructionSnapshot =
           input.instructionSnapshot === undefined
             ? undefined
@@ -6625,9 +6621,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
         const sessionScope = yield* Effect.scope;
         const now = yield* DateTime.now;
-        const session = providerSession({
-          providerSessionId: input.providerSessionId,
-          providerInstanceId: adapterOptions.instanceId,
+        const session = harnessSession({
+          harnessSessionId: input.harnessSessionId,
+          harnessInstanceId: adapterOptions.instanceId,
           cwd: input.runtimePolicy.cwd,
           model: input.modelSelection.model,
           now,
@@ -6636,7 +6632,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           adapterOptions.settings.binaryPath,
           adapterOptions.environment,
         );
-        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
         const activeTurn = yield* Ref.make<ActiveClaudeTurnContext | null>(null);
         const taskOutputTails = new Map<
           string,
@@ -6685,8 +6681,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             }
           >(),
         );
-        const interruptedTurns = yield* Ref.make(new Set<OrchestrationV2ProviderTurn["id"]>());
-        const steeredTurns = yield* Ref.make(new Set<OrchestrationV2ProviderTurn["id"]>());
+        const interruptedTurns = yield* Ref.make(new Set<OrchestrationV2HarnessTurn["id"]>());
+        const steeredTurns = yield* Ref.make(new Set<OrchestrationV2HarnessTurn["id"]>());
         const queryContext = yield* Ref.make<ClaudeLiveQueryContext | null>(null);
         // Wake buffers replay result frames, so ledger growth is measured once on arrival.
         const resultLedgerUsage = new WeakMap<SDKMessage, ClaudeLedgerUsage>();
@@ -6695,7 +6691,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         let bypassCache: { cwd: string | null; availability: ClaudeBypassAvailability } | null =
           null;
         const queryPolicyForTurn = Effect.fnUntraced(function* (
-          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+          turnInput: HarnessAdapter.HarnessAdapterV2TurnInput,
         ) {
           if (
             permissionModeForClaudeRuntimePolicy(turnInput.runtimePolicy) !== "bypassPermissions"
@@ -6731,7 +6727,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             live.requestedPermissionMode !== "auto" ||
             live.openedPermissionMode === "auto" ||
             turn.nativeThreadId !== live.nativeThreadId ||
-            isClaudeProviderContinuationTurn(turn.input) ||
+            isClaudeHarnessContinuationTurn(turn.input) ||
             permissionModeForClaudeRuntimePolicy(turn.input.runtimePolicy) !== "auto" ||
             announcedAutoFallbacks.has(nativeSessionId)
           ) {
@@ -6748,23 +6744,23 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           const notice = claudeAutoModeUnavailableNotice(
             Option.getOrUndefined(availability)?.autoDisabledBy,
           );
-          const nativeItemId = `auto-mode-unavailable:${turn.providerTurnId}`;
+          const nativeItemId = `auto-mode-unavailable:${turn.harnessTurnId}`;
           const now = yield* DateTime.now;
-          yield* emitProviderEvent({
+          yield* emitHarnessEvent({
             type: "turn_item.updated",
-            driver: CLAUDE_PROVIDER,
+            driver: CLAUDE_HARNESS,
             turnItem: {
-              id: idAllocator.derive.turnItemFromProviderItem({
-                driver: CLAUDE_PROVIDER,
+              id: idAllocator.derive.turnItemFromHarnessItem({
+                driver: CLAUDE_HARNESS,
                 nativeItemId,
               }),
               threadId: turn.input.threadId,
               runId: turn.input.runId,
               nodeId: turn.input.rootNodeId,
-              providerThreadId: turn.input.providerThread.id,
-              providerTurnId: turn.providerTurnId,
+              harnessThreadId: turn.input.harnessThread.id,
+              harnessTurnId: turn.harnessTurnId,
               nativeItemRef: {
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 nativeId: nativeItemId,
                 strength: "weak",
               },
@@ -6792,8 +6788,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         const taskListsByNativeThread = yield* Ref.make(
           new Map<string, ClaudeTaskList | undefined>(),
         );
-        const providerRetries = yield* Ref.make(
-          new Map<OrchestrationV2ProviderTurn["id"], ActiveClaudeProviderRetry>(),
+        const harnessRetries = yield* Ref.make(
+          new Map<OrchestrationV2HarnessTurn["id"], ActiveClaudeHarnessRetry>(),
         );
         const pendingRuntimeRequests = yield* Ref.make(
           new Map<string, PendingClaudeRuntimeRequest>(),
@@ -6803,7 +6799,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         const lastTurnRouteByNativeThread = yield* Ref.make(
           new Map<
             string,
-            { readonly threadId: ThreadId; readonly providerThreadId: ProviderThreadId }
+            { readonly threadId: ThreadId; readonly harnessThreadId: HarnessThreadId }
           >(),
         );
         const pendingBackgroundTasksByNativeThread = yield* Ref.make(
@@ -6833,10 +6829,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         const opaqueBackgroundTaskReplayTombstonesByNativeThread = yield* Ref.make(
           new Map<string, Set<string>>(),
         );
-        const lastProviderThreadByNativeThread = yield* Ref.make(
-          new Map<string, OrchestrationV2ProviderThread>(),
+        const lastHarnessThreadByNativeThread = yield* Ref.make(
+          new Map<string, OrchestrationV2HarnessThread>(),
         );
-        const goalsByNativeThread = new Map<string, OrchestrationV2ProviderGoal | null>();
+        const goalsByNativeThread = new Map<string, OrchestrationV2HarnessGoal | null>();
         // The title X Code last applied to each native session, so a turn renames it only when the
         // thread title changed. A native `/rename` X Code never applied survives later turns.
         const appliedSessionTitles = new Map<string, string>();
@@ -6851,7 +6847,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         const settledTurnByNativeThread = new Map<string, ActiveClaudeTurnContext>();
         const subagentStopOutcomes = new Map<
           string,
-          Deferred.Deferred<ProviderAdapter.ProviderAdapterV2SubagentOutcome>
+          Deferred.Deferred<HarnessAdapter.HarnessAdapterV2SubagentOutcome>
         >();
         // Claude reports a stopped workflow's members as failed; this is the only evidence it was Stop.
         const workflowStopRequestedAt = new Map<string, number>();
@@ -7143,12 +7139,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
 
         // Overlays state the adapter owns per native session onto persisted provider metadata.
         const withAdapterNativeMetadata = (
-          providerThread: OrchestrationV2ProviderThread,
+          harnessThread: OrchestrationV2HarnessThread,
           nativeThreadId: string,
-        ): OrchestrationV2ProviderThread => {
+        ): OrchestrationV2HarnessThread => {
           const budget = pdfBudgets.get(nativeThreadId);
           const hasAppliedTitle = appliedSessionTitles.has(nativeThreadId);
-          const recordedTitle = providerThread.nativeMetadata?.title;
+          const recordedTitle = harnessThread.nativeMetadata?.title;
           const delivered = deliveredAppContext.get(nativeThreadId);
           if (
             budget === undefined &&
@@ -7156,14 +7152,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             recordedTitle === undefined &&
             delivered === undefined
           ) {
-            return providerThread;
+            return harnessThread;
           }
           const { claudeDeliveredAppContext: _recorded, ...nativeMetadata } =
-            providerThread.nativeMetadata ?? {};
+            harnessThread.nativeMetadata ?? {};
           return {
-            ...providerThread,
+            ...harnessThread,
             nativeMetadata: {
-              ...(delivered === undefined ? providerThread.nativeMetadata : nativeMetadata),
+              ...(delivered === undefined ? harnessThread.nativeMetadata : nativeMetadata),
               ...(delivered === undefined || delivered.size === 0
                 ? {}
                 : { claudeDeliveredAppContext: Object.fromEntries(delivered) }),
@@ -7185,21 +7181,21 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           };
         };
 
-        const emitProviderEvent = (event: ProviderAdapter.ProviderAdapterV2Event) => {
-          if (event.type === "provider_thread.updated") {
-            const nativeThreadId = event.providerThread.nativeThreadRef?.nativeId ?? "";
+        const emitHarnessEvent = (event: HarnessAdapter.HarnessAdapterV2Event) => {
+          if (event.type === "harness_thread.updated") {
+            const nativeThreadId = event.harnessThread.nativeThreadRef?.nativeId ?? "";
             event = {
               ...event,
-              providerThread: withAdapterNativeMetadata(event.providerThread, nativeThreadId),
+              harnessThread: withAdapterNativeMetadata(event.harnessThread, nativeThreadId),
             };
             const nativeSessionId = clearedNativeSessions.get(nativeThreadId);
             if (nativeSessionId !== undefined) {
               event = {
                 ...event,
-                providerThread: {
-                  ...event.providerThread,
+                harnessThread: {
+                  ...event.harnessThread,
                   nativeThreadRef: {
-                    driver: CLAUDE_PROVIDER,
+                    driver: CLAUDE_HARNESS,
                     nativeId: nativeSessionId,
                     strength: "strong",
                   },
@@ -7223,10 +7219,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           const phase = requested ?? (nextTurnLaunches() ? "launch" : undefined);
           if (phase === reportedStartupPhase) return;
           reportedStartupPhase = phase;
-          yield* emitProviderEvent({
-            type: "provider_session.updated",
-            driver: CLAUDE_PROVIDER,
-            providerSession: {
+          yield* emitHarnessEvent({
+            type: "harness_session.updated",
+            driver: CLAUDE_HARNESS,
+            harnessSession: {
               ...session,
               ...(phase === undefined ? {} : { startupPhase: phase }),
               updatedAt: yield* DateTime.now,
@@ -7241,17 +7237,17 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         const requestedQueries = new WeakSet<ClaudeAgentSdkQuerySession>();
 
         const persistAttachmentBudget = Effect.fnUntraced(function* (nativeThreadId: string) {
-          const providerThread = (yield* Ref.get(lastProviderThreadByNativeThread)).get(
+          const harnessThread = (yield* Ref.get(lastHarnessThreadByNativeThread)).get(
             nativeThreadId,
           );
-          if (providerThread === undefined) return;
+          if (harnessThread === undefined) return;
           const active = yield* Ref.get(activeTurn);
-          yield* emitProviderEvent({
-            type: "provider_thread.updated",
-            driver: CLAUDE_PROVIDER,
-            providerThread: {
-              ...providerThread,
-              status: active?.nativeThreadId === nativeThreadId ? "active" : providerThread.status,
+          yield* emitHarnessEvent({
+            type: "harness_thread.updated",
+            driver: CLAUDE_HARNESS,
+            harnessThread: {
+              ...harnessThread,
+              status: active?.nativeThreadId === nativeThreadId ? "active" : harnessThread.status,
               updatedAt: yield* DateTime.now,
             },
           });
@@ -7276,7 +7272,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   ...claudeAutoCompactThreshold(context.autoCompactWindow, maxTokens),
                   updatedAt: DateTime.formatIso(now),
                 }
-              : claudeProviderTurnTokenUsage(
+              : claudeHarnessTurnTokenUsage(
                   usage,
                   maxTokens,
                   DateTime.formatIso(now),
@@ -7287,21 +7283,21 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             if (tokenUsage.inputTokens <= 0) return;
             context.compactionTokens = undefined;
           }
-          yield* emitProviderEvent({
-            type: "provider_turn.updated",
-            driver: CLAUDE_PROVIDER,
+          yield* emitHarnessEvent({
+            type: "harness_turn.updated",
+            driver: CLAUDE_HARNESS,
             threadId: context.input.threadId,
-            providerTurn: {
-              id: context.providerTurnId,
-              providerThreadId: context.input.providerThread.id,
+            harnessTurn: {
+              id: context.harnessTurnId,
+              harnessThreadId: context.input.harnessThread.id,
               nodeId: context.input.rootNodeId,
               runAttemptId: context.input.attemptId,
               nativeTurnRef: {
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 nativeId: context.nativeTurnId,
                 strength: "strong",
               },
-              ordinal: context.providerTurnOrdinal,
+              ordinal: context.harnessTurnOrdinal,
               status: "running",
               startedAt: context.startedAt,
               completedAt: null,
@@ -7313,48 +7309,48 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
 
         // Claude has no recovered frame; the next assistant message proves recovery.
         // Runs on every model output frame and is almost always a no-op; only a pending retry gets a span.
-        const completeProviderRetry = Effect.fnUntraced(function* (
+        const completeHarnessRetry = Effect.fnUntraced(function* (
           context: ActiveClaudeTurnContext,
           updatedAt: DateTime.Utc,
         ) {
-          const providerRetry = yield* Ref.modify(providerRetries, (current) => {
-            const retry = current.get(context.providerTurnId);
+          const harnessRetry = yield* Ref.modify(harnessRetries, (current) => {
+            const retry = current.get(context.harnessTurnId);
             if (retry === undefined) {
               return [undefined, current] as const;
             }
             const updated = new Map(current);
-            updated.delete(context.providerTurnId);
+            updated.delete(context.harnessTurnId);
             return [retry, updated] as const;
           });
-          if (providerRetry === undefined) {
+          if (harnessRetry === undefined) {
             return;
           }
-          yield* emitProviderEvent({
+          yield* emitHarnessEvent({
             type: "turn_item.updated",
-            driver: CLAUDE_PROVIDER,
-            turnItem: makeProviderRetryTurnItem({
-              driver: CLAUDE_PROVIDER,
+            driver: CLAUDE_HARNESS,
+            turnItem: makeHarnessRetryTurnItem({
+              driver: CLAUDE_HARNESS,
               threadId: context.input.threadId,
               runId: context.input.runId,
               nodeId: context.input.rootNodeId,
-              providerThreadId: context.input.providerThread.id,
-              providerTurnId: context.providerTurnId,
-              itemOrdinal: providerRetry.itemOrdinal,
-              failure: providerRetry.failure,
-              retry: providerRetry.retry,
+              harnessThreadId: context.input.harnessThread.id,
+              harnessTurnId: context.harnessTurnId,
+              itemOrdinal: harnessRetry.itemOrdinal,
+              failure: harnessRetry.failure,
+              retry: harnessRetry.retry,
               status: "completed",
-              startedAt: providerRetry.startedAt,
+              startedAt: harnessRetry.startedAt,
               updatedAt,
             }),
-          }).pipe(Effect.withSpan("ClaudeAdapterV2.completeProviderRetry"));
+          }).pipe(Effect.withSpan("ClaudeAdapterV2.completeHarnessRetry"));
         });
 
         // A hung request can take many minutes per attempt, so the budget spans the
         // whole retry window rather than counting attempts.
-        const failExpiredProviderRetry = Effect.fn("ClaudeAdapterV2.failExpiredProviderRetry")(
+        const failExpiredHarnessRetry = Effect.fn("ClaudeAdapterV2.failExpiredHarnessRetry")(
           function* (context: ActiveClaudeTurnContext, startedAt: DateTime.Utc) {
             const isCurrentRetry = Effect.gen(function* () {
-              const retry = (yield* Ref.get(providerRetries)).get(context.providerTurnId);
+              const retry = (yield* Ref.get(harnessRetries)).get(context.harnessTurnId);
               return retry?.startedAt === startedAt && (yield* Ref.get(activeTurn)) === context
                 ? retry
                 : undefined;
@@ -7382,10 +7378,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           if (!(yield* isUnanswered)) return;
           yield* failStalledTurn(
             context,
-            makeProviderFailure({
+            makeHarnessFailure({
               class: "transport_error",
               code: "claude_request_unanswered",
-              message: `Claude sent nothing for ${PROVIDER_RETRY_BUDGET_MS / 60_000} minutes. The API or a gateway in front of it is not responding.`,
+              message: `Claude sent nothing for ${HARNESS_RETRY_BUDGET_MS / 60_000} minutes. The API or a gateway in front of it is not responding.`,
               retryable: false,
             }),
             // Once the stop is sent, a frame clearing the silence must not skip forced settlement.
@@ -7401,16 +7397,16 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
 
         const failStalledTurn = Effect.fn("ClaudeAdapterV2.failStalledTurn")(function* (
           context: ActiveClaudeTurnContext,
-          failure: OrchestrationV2ProviderFailure,
+          failure: OrchestrationV2HarnessFailure,
           stillStalled: Effect.Effect<boolean>,
         ) {
           // A user Stop already in flight keeps its interrupted outcome.
-          if ((yield* Ref.get(interruptedTurns)).has(context.providerTurnId)) return;
+          if ((yield* Ref.get(interruptedTurns)).has(context.harnessTurnId)) return;
           context.retryBudgetFailure = failure;
           const liveQuery = yield* Ref.get(queryContext);
           yield* interruptTurn({
-            providerThread: context.input.providerThread,
-            providerTurnId: context.providerTurnId,
+            harnessThread: context.input.harnessThread,
+            harnessTurnId: context.harnessTurnId,
           }).pipe(
             Effect.timeoutOption(CLAUDE_STOP_CONFIRM_TIMEOUT_MS),
             Effect.catch((cause) =>
@@ -7433,15 +7429,15 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           yield* Deferred.succeed(liveQuery.closed, undefined);
         });
 
-        const rememberProviderThread =
+        const rememberHarnessThread =
           /* Provider events include streaming deltas; avoid a span for each update. */
-          Effect.fnUntraced(function* (providerThread: OrchestrationV2ProviderThread) {
-            const nativeThreadId = providerThread.nativeThreadRef?.nativeId;
+          Effect.fnUntraced(function* (harnessThread: OrchestrationV2HarnessThread) {
+            const nativeThreadId = harnessThread.nativeThreadRef?.nativeId;
             if (nativeThreadId === undefined || nativeThreadId === null) {
               return;
             }
-            const enriched = withAdapterNativeMetadata(providerThread, nativeThreadId);
-            yield* Ref.update(lastProviderThreadByNativeThread, (current) =>
+            const enriched = withAdapterNativeMetadata(harnessThread, nativeThreadId);
+            yield* Ref.update(lastHarnessThreadByNativeThread, (current) =>
               new Map(current).set(nativeThreadId, enriched),
             );
           });
@@ -7462,9 +7458,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           } else {
             appliedSessionTitles.delete(nativeThreadId);
           }
-          const remembered = (yield* Ref.get(lastProviderThreadByNativeThread)).get(nativeThreadId);
+          const remembered = (yield* Ref.get(lastHarnessThreadByNativeThread)).get(nativeThreadId);
           if (remembered !== undefined) {
-            yield* rememberProviderThread(remembered);
+            yield* rememberHarnessThread(remembered);
           }
         });
 
@@ -7616,7 +7612,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
 
         // Untraced with roster emission: this runs for each streamed roster update.
         const owedWakeTasksForNativeThread = Effect.fnUntraced(function* (nativeThreadId: string) {
-          const previous = (yield* Ref.get(lastProviderThreadByNativeThread)).get(nativeThreadId);
+          const previous = (yield* Ref.get(lastHarnessThreadByNativeThread)).get(nativeThreadId);
           const roster = rosterForNativeThread(
             yield* Ref.get(pendingBackgroundTasksByNativeThread),
             nativeThreadId,
@@ -7635,10 +7631,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           return tasks;
         });
 
-        const emitProviderThreadRoster = Effect.fnUntraced(function* (input: {
+        const emitHarnessThreadRoster = Effect.fnUntraced(function* (input: {
           readonly nativeThreadId: string;
-          readonly providerThread: OrchestrationV2ProviderThread;
-          readonly status?: OrchestrationV2ProviderThread["status"];
+          readonly harnessThread: OrchestrationV2HarnessThread;
+          readonly status?: OrchestrationV2HarnessThread["status"];
         }) {
           const roster = rosterForNativeThread(
             yield* Ref.get(pendingBackgroundTasksByNativeThread),
@@ -7650,9 +7646,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           );
           const owedWakeTasks = yield* owedWakeTasksForNativeThread(input.nativeThreadId);
           const now = yield* DateTime.now;
-          const providerThread: OrchestrationV2ProviderThread = {
-            ...input.providerThread,
-            providerSessionId: session.id,
+          const harnessThread: OrchestrationV2HarnessThread = {
+            ...input.harnessThread,
+            harnessSessionId: session.id,
             ...(input.status === undefined ? {} : { status: input.status }),
             pendingBackgroundTasks: [
               ...publishedPendingBackgroundTasks(input.nativeThreadId, roster, awaitedTaskIds),
@@ -7663,11 +7659,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               : {}),
             updatedAt: now,
           };
-          yield* rememberProviderThread(providerThread);
-          yield* emitProviderEvent({
-            type: "provider_thread.updated",
-            driver: CLAUDE_PROVIDER,
-            providerThread,
+          yield* rememberHarnessThread(harnessThread);
+          yield* emitHarnessEvent({
+            type: "harness_thread.updated",
+            driver: CLAUDE_HARNESS,
+            harnessThread,
             pendingBackgroundWork: owedWakeTasks.length > 0,
           });
         });
@@ -7684,21 +7680,21 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             input.message.parent_tool_use_id === null &&
             input.message.message.model !== "<synthetic>"
           ) {
-            goalCheckedTurns.add(input.context.providerTurnId);
+            goalCheckedTurns.add(input.context.harnessTurnId);
           }
           const next = nextClaudeGoal(current, input.message);
-          if (next === undefined || providerGoalsEqual(current, next)) return;
+          if (next === undefined || harnessGoalsEqual(current, next)) return;
           goalsByNativeThread.set(input.nativeThreadId, next);
-          const providerThread = (yield* Ref.get(lastProviderThreadByNativeThread)).get(
+          const harnessThread = (yield* Ref.get(lastHarnessThreadByNativeThread)).get(
             input.nativeThreadId,
           );
-          if (providerThread === undefined) return;
-          const updated = { ...providerThread, goal: next, updatedAt: yield* DateTime.now };
-          yield* rememberProviderThread(updated);
-          yield* emitProviderEvent({
-            type: "provider_thread.updated",
-            driver: CLAUDE_PROVIDER,
-            providerThread: updated,
+          if (harnessThread === undefined) return;
+          const updated = { ...harnessThread, goal: next, updatedAt: yield* DateTime.now };
+          yield* rememberHarnessThread(updated);
+          yield* emitHarnessEvent({
+            type: "harness_thread.updated",
+            driver: CLAUDE_HARNESS,
+            harnessThread: updated,
           });
         });
 
@@ -7895,7 +7891,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         const resetBackgroundTaskStateForNativeThreadProcess = Effect.fnUntraced(function* (
           nativeThreadId: string,
           options?: {
-            readonly status?: OrchestrationV2ProviderThread["status"];
+            readonly status?: OrchestrationV2HarnessThread["status"];
             /** The process exited on its own, taking work whose outcome had not reached the agent. */
             readonly exitedUnexpectedly?: boolean;
           },
@@ -7905,7 +7901,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             nativeThreadId,
           );
           const hadRoster = roster.size > 0;
-          const remembered = (yield* Ref.get(lastProviderThreadByNativeThread)).get(nativeThreadId);
+          const remembered = (yield* Ref.get(lastHarnessThreadByNativeThread)).get(nativeThreadId);
           const hadPersistedRoster = (remembered?.pendingBackgroundTasks?.length ?? 0) > 0;
           const priorOpaqueTombstones = taskIdSetForNativeThread(
             yield* Ref.get(opaqueBackgroundTaskReplayTombstonesByNativeThread),
@@ -7961,11 +7957,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             return;
           }
           if (lostBackgroundTasks.length > 0 && remembered.appThreadId !== null) {
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "background_work.lost",
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
               threadId: remembered.appThreadId,
-              providerThreadId: remembered.id,
+              harnessThreadId: remembered.id,
               tasks: lostBackgroundTasks,
             });
           }
@@ -7980,28 +7976,28 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               : remembered.status === "idle"
                 ? ("active" as const)
                 : remembered.status);
-          yield* emitProviderThreadRoster({
+          yield* emitHarnessThreadRoster({
             nativeThreadId,
-            providerThread: remembered,
+            harnessThread: remembered,
             status,
           });
         });
 
         const claudeSubagentIds = (context: ActiveClaudeTurnContext, taskId: string) => ({
-          nodeId: idAllocator.derive.nodeFromProviderItem({
-            driver: CLAUDE_PROVIDER,
+          nodeId: idAllocator.derive.nodeFromHarnessItem({
+            driver: CLAUDE_HARNESS,
             nativeItemId: `task:${taskId}`,
           }),
-          childRootNodeId: idAllocator.derive.nodeFromProviderItem({
-            driver: CLAUDE_PROVIDER,
+          childRootNodeId: idAllocator.derive.nodeFromHarnessItem({
+            driver: CLAUDE_HARNESS,
             nativeItemId: `task:${taskId}:thread-root`,
           }),
           childThreadId: idAllocator.derive.subagentThread({
-            driver: CLAUDE_PROVIDER,
-            nativeThreadId: `${context.input.providerThread.id}:${taskId}`,
+            driver: CLAUDE_HARNESS,
+            nativeThreadId: `${context.input.harnessThread.id}:${taskId}`,
           }),
-          turnItemId: idAllocator.derive.turnItemFromProviderItem({
-            driver: CLAUDE_PROVIDER,
+          turnItemId: idAllocator.derive.turnItemFromHarnessItem({
+            driver: CLAUDE_HARNESS,
             nativeItemId: `task:${taskId}:subagent`,
           }),
         });
@@ -8012,26 +8008,26 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             if (existing !== undefined) {
               return existing;
             }
-            const ordinal = context.input.providerTurnOrdinal * 100 + context.itemOrdinals.size + 1;
+            const ordinal = context.input.harnessTurnOrdinal * 100 + context.itemOrdinals.size + 1;
             context.itemOrdinals.set(nativeItemId, ordinal);
             return ordinal;
           });
 
-        const providerTurnPayload = (input: {
+        const harnessTurnPayload = (input: {
           readonly context: ActiveClaudeTurnContext;
-          readonly status: OrchestrationV2ProviderTurn["status"];
+          readonly status: OrchestrationV2HarnessTurn["status"];
           readonly completedAt: DateTime.Utc | null;
-        }): OrchestrationV2ProviderTurn => ({
-          id: input.context.providerTurnId,
-          providerThreadId: input.context.input.providerThread.id,
+        }): OrchestrationV2HarnessTurn => ({
+          id: input.context.harnessTurnId,
+          harnessThreadId: input.context.input.harnessThread.id,
           nodeId: input.context.input.rootNodeId,
           runAttemptId: input.context.input.attemptId,
           nativeTurnRef: {
-            driver: CLAUDE_PROVIDER,
+            driver: CLAUDE_HARNESS,
             nativeId: input.context.nativeMessageCursor ?? input.context.nativeTurnId,
             strength: "weak",
           },
-          ordinal: input.context.providerTurnOrdinal,
+          ordinal: input.context.harnessTurnOrdinal,
           status: input.status,
           startedAt: input.context.startedAt,
           completedAt: input.completedAt,
@@ -8047,7 +8043,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           readonly classification: ClaudeToolClassification;
           readonly toolInput: ClaudeNativeToolInput;
           readonly threadId: ThreadId;
-          readonly runId: ProviderAdapter.ProviderAdapterV2TurnInput["runId"] | null;
+          readonly runId: HarnessAdapter.HarnessAdapterV2TurnInput["runId"] | null;
           readonly rootNodeId: OrchestrationV2ExecutionNode["id"];
           readonly parentNodeId: OrchestrationV2ExecutionNode["id"];
           readonly ordinal: number;
@@ -8062,16 +8058,16 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           readonly toolNonExecutionKind?: string;
         }) => {
           const completedAt = input.status === "running" ? null : input.updatedAt;
-          const nodeId = idAllocator.derive.nodeFromProviderItem({
-            driver: CLAUDE_PROVIDER,
+          const nodeId = idAllocator.derive.nodeFromHarnessItem({
+            driver: CLAUDE_HARNESS,
             nativeItemId: input.nativeItemId,
           });
-          const turnItemId = idAllocator.derive.turnItemFromProviderItem({
-            driver: CLAUDE_PROVIDER,
+          const turnItemId = idAllocator.derive.turnItemFromHarnessItem({
+            driver: CLAUDE_HARNESS,
             nativeItemId: input.nativeItemId,
           });
           const nativeItemRef = {
-            driver: CLAUDE_PROVIDER,
+            driver: CLAUDE_HARNESS,
             nativeId: input.nativeItemId,
             strength: "strong" as const,
           };
@@ -8084,9 +8080,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             kind: "tool_call",
             status: input.status,
             countsForRun: false,
-            providerThreadId:
-              input.runId === null ? null : (input.context?.input.providerThread.id ?? null),
-            providerTurnId: input.runId === null ? null : (input.context?.providerTurnId ?? null),
+            harnessThreadId:
+              input.runId === null ? null : (input.context?.input.harnessThread.id ?? null),
+            harnessTurnId: input.runId === null ? null : (input.context?.harnessTurnId ?? null),
             nativeItemRef,
             runtimeRequestId: null,
             checkpointScopeId: null,
@@ -8115,9 +8111,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             threadId: input.threadId,
             runId: input.runId,
             nodeId,
-            providerThreadId:
-              input.runId === null ? null : (input.context?.input.providerThread.id ?? null),
-            providerTurnId: input.runId === null ? null : (input.context?.providerTurnId ?? null),
+            harnessThreadId:
+              input.runId === null ? null : (input.context?.input.harnessThread.id ?? null),
+            harnessTurnId: input.runId === null ? null : (input.context?.harnessTurnId ?? null),
             nativeItemRef,
             parentItemId: null,
             ordinal: input.ordinal,
@@ -8138,8 +8134,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             | "threadId"
             | "runId"
             | "nodeId"
-            | "providerThreadId"
-            | "providerTurnId"
+            | "harnessThreadId"
+            | "harnessTurnId"
             | "nativeItemRef"
             | "parentItemId"
             | "ordinal"
@@ -8229,14 +8225,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           readonly node: OrchestrationV2ExecutionNode;
           readonly turnItem: OrchestrationV2TurnItem;
         }) {
-          yield* emitProviderEvent({
+          yield* emitHarnessEvent({
             type: "node.updated",
-            driver: CLAUDE_PROVIDER,
+            driver: CLAUDE_HARNESS,
             node: artifacts.node,
           });
-          yield* emitProviderEvent({
+          yield* emitHarnessEvent({
             type: "turn_item.updated",
-            driver: CLAUDE_PROVIDER,
+            driver: CLAUDE_HARNESS,
             turnItem: artifacts.turnItem,
           });
         });
@@ -8262,7 +8258,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               agentId: taskId,
               dir: context.input.runtimePolicy.cwd,
               threadId: context.input.threadId,
-              providerSessionId: input.providerSessionId,
+              harnessSessionId: input.harnessSessionId,
             })
             .pipe(
               Effect.catch(() =>
@@ -8298,7 +8294,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               agentId: resume.taskId,
               dir: resume.context.input.runtimePolicy.cwd,
               threadId: resume.context.input.threadId,
-              providerSessionId: input.providerSessionId,
+              harnessSessionId: input.harnessSessionId,
             })
             .pipe(
               Effect.catch(() =>
@@ -8321,14 +8317,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               threadId: resume.context.input.threadId,
               runId: resume.context.input.runId,
               parentNodeId: resume.context.input.rootNodeId,
-              origin: "provider_native",
+              origin: "harness_native",
               createdBy: "agent",
-              driver: CLAUDE_PROVIDER,
-              providerInstanceId: resume.context.input.modelSelection.instanceId,
-              providerThreadId: null,
+              driver: CLAUDE_HARNESS,
+              harnessInstanceId: resume.context.input.modelSelection.instanceId,
+              harnessThreadId: null,
               childThreadId: ids.childThreadId,
               nativeTaskRef: {
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 nativeId: resume.taskId,
                 strength: "strong",
               },
@@ -8349,7 +8345,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               resume.context,
               `task:${resume.taskId}:subagent`,
             ),
-            providerTurnId: resume.context.providerTurnId,
+            harnessTurnId: resume.context.harnessTurnId,
             runToolUseId: launchToolUseId,
             effort: undefined,
             nextChildItemOrdinal: 100,
@@ -8374,7 +8370,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           agents: workflow.agents.map((member) => ({
             ...member,
             childThreadId: idAllocator.derive.subagentThread({
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
               nativeThreadId: `${coordinatorChildThreadId}:agent:${member.index}`,
             }),
           })),
@@ -8392,21 +8388,21 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           readonly now: DateTime.Utc;
         }) {
           const artifacts = makeSubagentConversationArtifacts({
-            messageId: idAllocator.derive.messageFromProviderItem({
-              driver: CLAUDE_PROVIDER,
+            messageId: idAllocator.derive.messageFromHarnessItem({
+              driver: CLAUDE_HARNESS,
               nativeItemId: input.nativeItemId,
             }),
-            turnItemId: idAllocator.derive.turnItemFromProviderItem({
-              driver: CLAUDE_PROVIDER,
+            turnItemId: idAllocator.derive.turnItemFromHarnessItem({
+              driver: CLAUDE_HARNESS,
               nativeItemId: input.nativeItemId,
             }),
             threadId: input.threadId,
             ...(input.senderThreadId === undefined ? {} : { senderThreadId: input.senderThreadId }),
             rootNodeId: input.rootNodeId,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: {
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
               nativeId: input.nativeItemId,
               strength: "strong",
             },
@@ -8416,14 +8412,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             ordinal: input.ordinal,
             now: input.now,
           });
-          yield* emitProviderEvent({
+          yield* emitHarnessEvent({
             type: "message.updated",
-            driver: CLAUDE_PROVIDER,
+            driver: CLAUDE_HARNESS,
             message: artifacts.message,
           });
-          yield* emitProviderEvent({
+          yield* emitHarnessEvent({
             type: "turn_item.updated",
-            driver: CLAUDE_PROVIDER,
+            driver: CLAUDE_HARNESS,
             turnItem: artifacts.turnItem,
           });
         });
@@ -8497,12 +8493,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               status === "running" && transcriptDir !== undefined && agentId !== undefined;
             if (!changed && !readTranscript && !readLiveTranscript) continue;
 
-            const nodeId = idAllocator.derive.nodeFromProviderItem({
-              driver: CLAUDE_PROVIDER,
+            const nodeId = idAllocator.derive.nodeFromHarnessItem({
+              driver: CLAUDE_HARNESS,
               nativeItemId: memberKey,
             });
-            const childRootNodeId = idAllocator.derive.nodeFromProviderItem({
-              driver: CLAUDE_PROVIDER,
+            const childRootNodeId = idAllocator.derive.nodeFromHarnessItem({
+              driver: CLAUDE_HARNESS,
               nativeItemId: `${memberKey}:thread-root`,
             });
             const childThreadId = member.childThreadId;
@@ -8513,20 +8509,20 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               previous.label !== member.label ||
               previous.model !== model
             ) {
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "app_thread.created",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 appThread: makeSubagentChildThread({
                   parentThread,
                   childThreadId,
                   parentNodeId: nodeId,
-                  activeProviderThreadId: null,
-                  providerInstanceId: parentThread.providerInstanceId,
-                  modelSelection: { instanceId: parentThread.providerInstanceId, model },
+                  activeHarnessThreadId: null,
+                  harnessInstanceId: parentThread.harnessInstanceId,
+                  modelSelection: { instanceId: parentThread.harnessInstanceId, model },
                   title: member.label,
                   now: createdAt,
                   createdBy: "agent",
-                  creationSource: "provider",
+                  creationSource: "harness",
                 }),
               });
             }
@@ -8547,14 +8543,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               threadId: parentThread.id,
               runId: null,
               parentNodeId: input.coordinator.childRootNodeId,
-              origin: "provider_native" as const,
+              origin: "harness_native" as const,
               createdBy: "agent" as const,
-              driver: CLAUDE_PROVIDER,
-              providerInstanceId: parentThread.providerInstanceId,
-              providerThreadId: null,
+              driver: CLAUDE_HARNESS,
+              harnessInstanceId: parentThread.harnessInstanceId,
+              harnessThreadId: null,
               childThreadId,
               nativeTaskRef: {
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 nativeId: memberKey,
                 strength: "strong" as const,
               },
@@ -8572,8 +8568,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               runId: null,
               status,
               countsForRun: false,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: task.nativeTaskRef,
               runtimeRequestId: null,
               checkpointScopeId: null,
@@ -8599,11 +8595,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   kind: "root_turn" as const,
                 },
               ]) {
-                yield* emitProviderEvent({ type: "node.updated", driver: CLAUDE_PROVIDER, node });
+                yield* emitHarnessEvent({ type: "node.updated", driver: CLAUDE_HARNESS, node });
               }
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "subagent.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 subagent: task,
               });
             }
@@ -8781,9 +8777,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               ...input.coordinator.task,
               workflow: { ...input.workflow, agents: membersWithMetadata },
             };
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "subagent.updated",
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
               subagent: input.coordinator.task,
             });
           }
@@ -9017,14 +9013,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               threadId: input.context.input.threadId,
               runId: input.context.input.runId,
               parentNodeId: input.owner?.task.id ?? input.context.input.rootNodeId,
-              origin: "provider_native" as const,
+              origin: "harness_native" as const,
               createdBy: "agent" as const,
-              driver: CLAUDE_PROVIDER,
-              providerInstanceId: input.context.input.modelSelection.instanceId,
-              providerThreadId: null,
+              driver: CLAUDE_HARNESS,
+              harnessInstanceId: input.context.input.modelSelection.instanceId,
+              harnessThreadId: null,
               childThreadId,
               nativeTaskRef: {
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 nativeId: input.taskId,
                 strength: "strong" as const,
               },
@@ -9070,10 +9066,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             childRootNodeId,
             turnItemId: existingSubagent?.turnItemId ?? derivedIds.turnItemId,
             turnItemOrdinal,
-            providerTurnId:
+            harnessTurnId:
               existingSubagent === undefined || movesToCurrentRun
-                ? input.context.providerTurnId
-                : existingSubagent.providerTurnId,
+                ? input.context.harnessTurnId
+                : existingSubagent.harnessTurnId,
             runToolUseId:
               existingSubagent === undefined
                 ? (input.toolUseId ?? null)
@@ -9141,8 +9137,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               parentThread: input.context.input.appThread,
               childThreadId,
               parentNodeId: nodeId,
-              activeProviderThreadId: null,
-              providerInstanceId: input.context.input.modelSelection.instanceId,
+              activeHarnessThreadId: null,
+              harnessInstanceId: input.context.input.modelSelection.instanceId,
               modelSelection: task.modelSelection ?? input.context.input.modelSelection,
               title: subagentThreadTitle({
                 parentTitle: input.context.input.appThread.title,
@@ -9155,12 +9151,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               }),
               now,
               createdBy: "agent",
-              creationSource: "provider",
+              creationSource: "harness",
             });
             // Recovery cannot tell whether the child thread was already persisted.
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "app_thread.created",
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
               appThread: childThread,
               ...(existingSubagent === undefined ? {} : { createOnly: true }),
             });
@@ -9168,9 +9164,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           }
 
           if (lifecycleChanged) {
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
               node: {
                 id: nodeId,
                 threadId: task.threadId,
@@ -9180,10 +9176,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 kind: "subagent",
                 status: input.status,
                 countsForRun: false,
-                providerThreadId: input.context.input.providerThread.id,
-                providerTurnId: input.context.providerTurnId,
+                harnessThreadId: input.context.input.harnessThread.id,
+                harnessTurnId: input.context.harnessTurnId,
                 nativeItemRef: {
-                  driver: CLAUDE_PROVIDER,
+                  driver: CLAUDE_HARNESS,
                   nativeId: input.taskId,
                   strength: "strong",
                 },
@@ -9195,15 +9191,15 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             });
           }
           // Emit before child records so the resumed run can adopt the child thread.
-          yield* emitProviderEvent({
+          yield* emitHarnessEvent({
             type: "subagent.updated",
-            driver: CLAUDE_PROVIDER,
+            driver: CLAUDE_HARNESS,
             subagent: task,
           });
           if (lifecycleChanged) {
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
               node: {
                 id: childRootNodeId,
                 threadId: childThreadId,
@@ -9213,8 +9209,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 kind: "root_turn",
                 status: input.status,
                 countsForRun: false,
-                providerThreadId: null,
-                providerTurnId: null,
+                harnessThreadId: null,
+                harnessTurnId: null,
                 nativeItemRef: task.nativeTaskRef,
                 runtimeRequestId: null,
                 checkpointScopeId: null,
@@ -9252,16 +9248,16 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             });
             if ((yield* Ref.get(sessionSubagentsByTaskId)).get(input.taskId) !== subagent) return;
           }
-          yield* emitProviderEvent({
+          yield* emitHarnessEvent({
             type: "turn_item.updated",
-            driver: CLAUDE_PROVIDER,
+            driver: CLAUDE_HARNESS,
             turnItem: {
               id: subagent.turnItemId,
               threadId: task.threadId,
               runId: task.runId,
               nodeId: task.id,
-              providerThreadId: input.context.input.providerThread.id,
-              providerTurnId: subagent.providerTurnId,
+              harnessThreadId: input.context.input.harnessThread.id,
+              harnessTurnId: subagent.harnessTurnId,
               nativeItemRef: task.nativeTaskRef,
               parentItemId: null,
               ordinal: subagent.turnItemOrdinal,
@@ -9274,7 +9270,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               subagentId: task.id,
               origin: task.origin,
               driver: task.driver,
-              providerInstanceId: task.providerInstanceId,
+              harnessInstanceId: task.harnessInstanceId,
               childThreadId: task.childThreadId,
               prompt: task.prompt,
               ...(task.progress === undefined ? {} : { progress: task.progress }),
@@ -9327,15 +9323,15 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             (yield* idAllocator.allocate.plan({
               threadId: input.context.input.threadId,
               runId: input.context.input.runId,
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
             }));
           input.context.planIds.set(projectionNativeItemId, planId);
-          const nodeId = idAllocator.derive.nodeFromProviderItem({
-            driver: CLAUDE_PROVIDER,
+          const nodeId = idAllocator.derive.nodeFromHarnessItem({
+            driver: CLAUDE_HARNESS,
             nativeItemId: projectionNativeItemId,
           });
           const nativeItemRef = {
-            driver: CLAUDE_PROVIDER,
+            driver: CLAUDE_HARNESS,
             nativeId: input.nativeItemId,
             strength: "strong" as const,
           };
@@ -9373,8 +9369,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             kind: input.kind === "todo_list" ? "todo_list" : "plan",
             status: "completed",
             countsForRun: false,
-            providerThreadId: input.context.input.providerThread.id,
-            providerTurnId: input.context.providerTurnId,
+            harnessThreadId: input.context.input.harnessThread.id,
+            harnessTurnId: input.context.harnessTurnId,
             nativeItemRef,
             runtimeRequestId: null,
             checkpointScopeId: null,
@@ -9382,15 +9378,15 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             completedAt: updatedAt,
           };
           const common = {
-            id: idAllocator.derive.turnItemFromProviderItem({
-              driver: CLAUDE_PROVIDER,
+            id: idAllocator.derive.turnItemFromHarnessItem({
+              driver: CLAUDE_HARNESS,
               nativeItemId: projectionNativeItemId,
             }),
             threadId: input.context.input.threadId,
             runId: input.context.input.runId,
             nodeId,
-            providerThreadId: input.context.input.providerThread.id,
-            providerTurnId: input.context.providerTurnId,
+            harnessThreadId: input.context.input.harnessThread.id,
+            harnessTurnId: input.context.harnessTurnId,
             nativeItemRef,
             parentItemId: null,
             ordinal,
@@ -9419,15 +9415,15 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               (previousPlan.kind !== "todo_list" && previousPlan.status === "completed")
                 ? []
                 : [
-                    emitProviderEvent({
+                    emitHarnessEvent({
                       type: "plan.updated" as const,
-                      driver: CLAUDE_PROVIDER,
+                      driver: CLAUDE_HARNESS,
                       plan: { ...previousPlan, status: "superseded" as const },
                     }),
                   ]),
-              emitProviderEvent({ type: "node.updated", driver: CLAUDE_PROVIDER, node }),
-              emitProviderEvent({ type: "plan.updated", driver: CLAUDE_PROVIDER, plan }),
-              emitProviderEvent({ type: "turn_item.updated", driver: CLAUDE_PROVIDER, turnItem }),
+              emitHarnessEvent({ type: "node.updated", driver: CLAUDE_HARNESS, node }),
+              emitHarnessEvent({ type: "plan.updated", driver: CLAUDE_HARNESS, plan }),
+              emitHarnessEvent({ type: "turn_item.updated", driver: CLAUDE_HARNESS, turnItem }),
             ],
             { concurrency: 1 },
           );
@@ -9525,7 +9521,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           readonly toolInput: ClaudeNativeToolInput;
           readonly presentation: ClaudeToolPresentation | undefined;
           readonly threadId: ThreadId;
-          readonly runId: ProviderAdapter.ProviderAdapterV2TurnInput["runId"] | null;
+          readonly runId: HarnessAdapter.HarnessAdapterV2TurnInput["runId"] | null;
           readonly rootNodeId: OrchestrationV2ExecutionNode["id"];
           readonly ordinal: number;
           readonly startedAt: DateTime.Utc;
@@ -9597,10 +9593,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           });
 
         const liveQueryForThread = Effect.fn("ClaudeAdapterV2.liveQueryForThread")(function* (
-          providerThread: OrchestrationV2ProviderThread,
+          harnessThread: OrchestrationV2HarnessThread,
         ) {
           const liveQuery = yield* Ref.get(queryContext);
-          const nativeId = providerThread.nativeThreadRef?.nativeId;
+          const nativeId = harnessThread.nativeThreadRef?.nativeId;
           // After /clear the thread carries the new session id; the live query keeps the old one.
           if (
             liveQuery === null ||
@@ -9608,8 +9604,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             (liveQuery.nativeThreadId !== nativeId &&
               clearedNativeSessions.get(liveQuery.nativeThreadId) !== nativeId)
           ) {
-            return yield* new ProviderAdapter.ProviderAdapterSessionStoppedError({
-              driver: CLAUDE_PROVIDER,
+            return yield* new HarnessAdapter.HarnessAdapterSessionStoppedError({
+              driver: CLAUDE_HARNESS,
             });
           }
           return liveQuery;
@@ -9636,23 +9632,23 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             if (status.status !== "needs-auth" || status.scope === "claudeai") continue;
             if (announcedMcpSignIns.has(key)) continue;
             announcedMcpSignIns.add(key);
-            const nativeItemId = `mcp-sign-in:${context.providerTurnId}:${status.name}`;
+            const nativeItemId = `mcp-sign-in:${context.harnessTurnId}:${status.name}`;
             const now = yield* DateTime.now;
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
               turnItem: {
-                id: idAllocator.derive.turnItemFromProviderItem({
-                  driver: CLAUDE_PROVIDER,
+                id: idAllocator.derive.turnItemFromHarnessItem({
+                  driver: CLAUDE_HARNESS,
                   nativeItemId,
                 }),
                 threadId: context.input.threadId,
                 runId: context.input.runId,
                 nodeId: context.input.rootNodeId,
-                providerThreadId: context.input.providerThread.id,
-                providerTurnId: context.providerTurnId,
+                harnessThreadId: context.input.harnessThread.id,
+                harnessTurnId: context.harnessTurnId,
                 nativeItemRef: {
-                  driver: CLAUDE_PROVIDER,
+                  driver: CLAUDE_HARNESS,
                   nativeId: nativeItemId,
                   strength: "weak",
                 },
@@ -9673,21 +9669,21 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
 
         // App requests never start a CLI; they reuse the live process that ran the tool.
         const mcpAppQuery = Effect.fn("ClaudeAdapterV2.mcpAppQuery")(function* (
-          providerThread: OrchestrationV2ProviderThread,
+          harnessThread: OrchestrationV2HarnessThread,
         ) {
           const liveQuery = yield* Ref.get(queryContext);
           if (
             liveQuery === null ||
             liveQuery.stopping ||
-            liveQuery.nativeThreadId !== providerThread.nativeThreadRef?.nativeId
+            liveQuery.nativeThreadId !== harnessThread.nativeThreadRef?.nativeId
           ) {
-            return yield* new ProviderAdapter.ProviderAdapterSessionStoppedError({
-              driver: CLAUDE_PROVIDER,
+            return yield* new HarnessAdapter.HarnessAdapterSessionStoppedError({
+              driver: CLAUDE_HARNESS,
             });
           }
           if (!claudeSupportsMcpApps(liveQuery.capabilities)) {
-            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-              driver: CLAUDE_PROVIDER,
+            return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+              driver: CLAUDE_HARNESS,
               detail: "This Claude process does not support MCP Apps.",
             });
           }
@@ -9696,23 +9692,23 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
 
         // Servers can connect after capture, and a forged app reference can name a colliding server.
         const mcpAppServerStatuses = Effect.fn("ClaudeAdapterV2.mcpAppServerStatuses")(function* (
-          providerThread: OrchestrationV2ProviderThread,
+          harnessThread: OrchestrationV2HarnessThread,
           server: string,
         ) {
-          const liveQuery = yield* mcpAppQuery(providerThread);
+          const liveQuery = yield* mcpAppQuery(harnessThread);
           const statuses = yield* liveQuery.query.mcpServerStatus.pipe(
             Effect.mapError(
               (cause) =>
-                new ProviderAdapter.ProviderAdapterProtocolError({
-                  driver: CLAUDE_PROVIDER,
+                new HarnessAdapter.HarnessAdapterProtocolError({
+                  driver: CLAUDE_HARNESS,
                   detail: "Failed to list Claude MCP tools.",
                   cause,
                 }),
             ),
           );
           if (claudeMcpServerPrefixOverlaps(statuses, server)) {
-            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-              driver: CLAUDE_PROVIDER,
+            return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+              driver: CLAUDE_HARNESS,
               detail: "Another MCP server's tool names overlap this app's server.",
             });
           }
@@ -9793,7 +9789,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             input.stopped === true ||
             (toolNonExecutionKind === "user-rejected" &&
               input.context !== null &&
-              (yield* Ref.get(interruptedTurns)).has(input.context.providerTurnId));
+              (yield* Ref.get(interruptedTurns)).has(input.context.harnessTurnId));
           yield* stopTaskOutputTail(toolCall.nativeItemId);
           yield* emitToolCallArtifacts(
             buildToolCallArtifacts({
@@ -9835,21 +9831,21 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           );
           for (const [index, text] of thinking.entries()) {
             const nativeItemId = `${message.uuid}:thinking:${index}`;
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
               turnItem: {
-                id: idAllocator.derive.turnItemFromProviderItem({
-                  driver: CLAUDE_PROVIDER,
+                id: idAllocator.derive.turnItemFromHarnessItem({
+                  driver: CLAUDE_HARNESS,
                   nativeItemId,
                 }),
                 threadId: target.childThreadId,
                 runId: null,
                 nodeId: target.childRootNodeId,
-                providerThreadId: null,
-                providerTurnId: null,
+                harnessThreadId: null,
+                harnessTurnId: null,
                 nativeItemRef: {
-                  driver: CLAUDE_PROVIDER,
+                  driver: CLAUDE_HARNESS,
                   nativeId: nativeItemId,
                   strength: "strong",
                 },
@@ -10020,24 +10016,24 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           readonly requestKind: OrchestrationV2RuntimeRequest["kind"];
           readonly prompt?: string;
           readonly appName?: string;
-          readonly pushHooks?: ProviderApprovalPushHooks | undefined;
-          readonly options?: ReadonlyArray<ProviderApprovalOption>;
+          readonly pushHooks?: HarnessApprovalPushHooks | undefined;
+          readonly options?: ReadonlyArray<HarnessApprovalOption>;
           readonly presentation?: ReturnType<typeof claudeApprovalPresentation>;
 
           readonly questions?: ReadonlyArray<OrchestrationV2UserInputQuestion>;
         }) {
           const createdAt = yield* DateTime.now;
           const requestId = yield* idAllocator.allocate.runtimeRequest({
-            driver: CLAUDE_PROVIDER,
-            providerTurnId: input.context.providerTurnId,
+            driver: CLAUDE_HARNESS,
+            harnessTurnId: input.context.harnessTurnId,
             nativeRequestId: input.nativeRequestId,
           });
           const nodeId = idAllocator.derive.approvalNode({ requestId });
-          const providerSessionId = input.context.input.providerThread.providerSessionId;
-          if (providerSessionId === null) {
-            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-              driver: CLAUDE_PROVIDER,
-              detail: `Provider thread ${input.context.input.providerThread.id} is missing a provider session id.`,
+          const harnessSessionId = input.context.input.harnessThread.harnessSessionId;
+          if (harnessSessionId === null) {
+            return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+              driver: CLAUDE_HARNESS,
+              detail: `Provider thread ${input.context.input.harnessThread.id} is missing a provider session id.`,
             });
           }
           const ordinal = yield* resolveItemOrdinal(
@@ -10045,7 +10041,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             `${input.nativeItemId}:approval:${input.nativeRequestId}`,
           );
           const nativeItemRef = {
-            driver: CLAUDE_PROVIDER,
+            driver: CLAUDE_HARNESS,
             nativeId: input.nativeRequestId,
             strength: "strong" as const,
           };
@@ -10055,16 +10051,16 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             runId: input.context.input.runId,
             parentNodeId:
               input.parentNodeId ??
-              idAllocator.derive.nodeFromProviderItem({
-                driver: CLAUDE_PROVIDER,
+              idAllocator.derive.nodeFromHarnessItem({
+                driver: CLAUDE_HARNESS,
                 nativeItemId: input.nativeItemId,
               }),
             rootNodeId: input.context.input.rootNodeId,
             kind: input.questions === undefined ? "approval_request" : "user_input_request",
             status: "waiting",
             countsForRun: false,
-            providerThreadId: input.context.input.providerThread.id,
-            providerTurnId: input.context.providerTurnId,
+            harnessThreadId: input.context.input.harnessThread.id,
+            harnessTurnId: input.context.harnessTurnId,
             nativeItemRef,
             runtimeRequestId: requestId,
             checkpointScopeId: null,
@@ -10074,9 +10070,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           const request: OrchestrationV2RuntimeRequest = {
             id: requestId,
             nodeId,
-            providerTurnId: input.context.providerTurnId,
+            harnessTurnId: input.context.harnessTurnId,
             nativeRequestRef: {
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
               nativeId: input.nativeRequestId,
               strength: "strong",
             },
@@ -10084,7 +10080,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             status: "pending",
             responseCapability: {
               type: "live",
-              providerSessionId,
+              harnessSessionId,
               ...(input.questions === undefined && input.requestKind !== "mcp-elicitation"
                 ? { supportsFeedback: true }
                 : {}),
@@ -10097,8 +10093,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             threadId: input.context.input.threadId,
             runId: input.context.input.runId,
             nodeId,
-            providerThreadId: input.context.input.providerThread.id,
-            providerTurnId: input.context.providerTurnId,
+            harnessThreadId: input.context.input.harnessThread.id,
+            harnessTurnId: input.context.harnessTurnId,
             nativeItemRef,
             parentItemId: null,
             ordinal,
@@ -10111,7 +10107,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               ? {
                   type: "approval_request" as const,
                   requestId,
-                  requestKind: input.requestKind as ProviderRequestKind,
+                  requestKind: input.requestKind as HarnessRequestKind,
                   ...(input.prompt === undefined ? {} : { prompt: input.prompt }),
                   ...(input.appName === undefined ? {} : { appName: input.appName }),
                   ...(input.pushHooks === undefined ? {} : { pushHooks: input.pushHooks }),
@@ -10136,19 +10132,19 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           const now = yield* DateTime.now;
           yield* Effect.all(
             [
-              emitProviderEvent({
+              emitHarnessEvent({
                 type: "runtime_request.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 runtimeRequest: { ...artifacts.request, status: "cancelled", resolvedAt: now },
               }),
-              emitProviderEvent({
+              emitHarnessEvent({
                 type: "node.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 node: { ...artifacts.node, status: "cancelled", completedAt: now },
               }),
-              emitProviderEvent({
+              emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 turnItem: {
                   ...artifacts.turnItem,
                   status: "cancelled",
@@ -10173,7 +10169,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             });
           }
         });
-        const reasoningDeltas = yield* makeProviderTextDeltaCoalescer({
+        const reasoningDeltas = yield* makeHarnessTextDeltaCoalescer({
           flushIntervalMs: 50,
           emit:
             /* Provider events include streaming deltas; avoid a span for each update. */
@@ -10184,21 +10180,21 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               if (block === undefined || update.text.length === 0) return;
               block.text = update.text;
               const now = yield* DateTime.now;
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 turnItem: {
-                  id: idAllocator.derive.turnItemFromProviderItem({
-                    driver: CLAUDE_PROVIDER,
+                  id: idAllocator.derive.turnItemFromHarnessItem({
+                    driver: CLAUDE_HARNESS,
                     nativeItemId: update.itemId,
                   }),
                   threadId: context.input.threadId,
                   runId: context.input.runId,
                   nodeId: context.input.rootNodeId,
-                  providerThreadId: context.input.providerThread.id,
-                  providerTurnId: context.providerTurnId,
+                  harnessThreadId: context.input.harnessThread.id,
+                  harnessTurnId: context.harnessTurnId,
                   nativeItemRef: {
-                    driver: CLAUDE_PROVIDER,
+                    driver: CLAUDE_HARNESS,
                     nativeId: update.itemId,
                     strength: "strong",
                   },
@@ -10235,7 +10231,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           const artifacts = buildAssistantArtifacts({
             idAllocator,
             turnInput: input.context.input,
-            providerTurnId: input.context.providerTurnId,
+            harnessTurnId: input.context.harnessTurnId,
             nativeItemId: input.nativeItemId,
             text: input.text,
             ordinal,
@@ -10247,19 +10243,19 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           });
           yield* Effect.all(
             [
-              emitProviderEvent({
+              emitHarnessEvent({
                 type: "node.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 node: artifacts.node,
               }),
-              emitProviderEvent({
+              emitHarnessEvent({
                 type: "message.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 message: artifacts.message,
               }),
-              emitProviderEvent({
+              emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 turnItem: artifacts.turnItem,
               }),
             ],
@@ -10267,7 +10263,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           );
         });
 
-        const assistantDeltas = yield* makeProviderTextDeltaCoalescer({
+        const assistantDeltas = yield* makeHarnessTextDeltaCoalescer({
           flushIntervalMs: 50,
           emit:
             /* Provider events include streaming deltas; avoid a span for each update. */
@@ -10302,7 +10298,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           readonly context: ActiveClaudeTurnContext | null;
           readonly toolCalls: ReadonlyArray<ActiveClaudeToolCall>;
           readonly status: Extract<
-            OrchestrationV2ProviderTurn["status"],
+            OrchestrationV2HarnessTurn["status"],
             "interrupted" | "failed" | "cancelled"
           >;
           readonly completedAt: DateTime.Utc;
@@ -10353,9 +10349,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           status: "pending" | "completed" | "cancelled",
           atPromptStart = false,
         ) =>
-          emitProviderEvent({
+          emitHarnessEvent({
             type: "steer.updated",
-            driver: CLAUDE_PROVIDER,
+            driver: CLAUDE_HARNESS,
             threadId: context.input.threadId,
             runId: context.input.runId,
             messageId,
@@ -10444,11 +10440,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         const finalizeActiveTurn = Effect.fnUntraced(function* (requested: {
           readonly context: ActiveClaudeTurnContext;
           readonly status: Extract<
-            OrchestrationV2ProviderTurn["status"],
+            OrchestrationV2HarnessTurn["status"],
             "completed" | "interrupted" | "failed" | "cancelled"
           >;
           readonly completedAt: DateTime.Utc;
-          readonly failure?: OrchestrationV2ProviderFailure;
+          readonly failure?: OrchestrationV2HarnessFailure;
           readonly threadDisposition?: "reusable" | "broken";
           readonly result?: SDKResultMessage;
         }) {
@@ -10459,7 +10455,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               ? { ...requested, status: "failed" as const, failure: retryBudgetFailure }
               : requested;
           input.context.steersClosed = true;
-          if ((yield* Ref.get(activeTurn))?.providerTurnId === input.context.providerTurnId) {
+          if ((yield* Ref.get(activeTurn))?.harnessTurnId === input.context.harnessTurnId) {
             yield* reportStartupPhase(undefined);
           }
           if (input.status === "completed") {
@@ -10487,9 +10483,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           }
           if (input.context.compaction?.status === "running") {
             const reason = input.result?.subtype === "success" ? input.result.result.trim() : "";
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
               turnItem: {
                 ...input.context.compaction,
                 status: input.status === "completed" ? "failed" : input.status,
@@ -10564,7 +10560,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             const artifacts = buildAssistantArtifacts({
               idAllocator,
               turnInput: input.context.input,
-              providerTurnId: input.context.providerTurnId,
+              harnessTurnId: input.context.harnessTurnId,
               nativeItemId: input.context.assistant.fallbackNativeItemId,
               text: fallbackText,
               ordinal,
@@ -10573,19 +10569,19 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             });
             yield* Effect.all(
               [
-                emitProviderEvent({
+                emitHarnessEvent({
                   type: "node.updated",
-                  driver: CLAUDE_PROVIDER,
+                  driver: CLAUDE_HARNESS,
                   node: artifacts.node,
                 }),
-                emitProviderEvent({
+                emitHarnessEvent({
                   type: "message.updated",
-                  driver: CLAUDE_PROVIDER,
+                  driver: CLAUDE_HARNESS,
                   message: artifacts.message,
                 }),
-                emitProviderEvent({
+                emitHarnessEvent({
                   type: "turn_item.updated",
-                  driver: CLAUDE_PROVIDER,
+                  driver: CLAUDE_HARNESS,
                   turnItem: artifacts.turnItem,
                 }),
               ],
@@ -10593,31 +10589,31 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             );
           }
 
-          const providerRetry = yield* Ref.modify(providerRetries, (current) => {
-            const retry = current.get(input.context.providerTurnId);
+          const harnessRetry = yield* Ref.modify(harnessRetries, (current) => {
+            const retry = current.get(input.context.harnessTurnId);
             if (retry === undefined) {
               return [undefined, current] as const;
             }
             const updated = new Map(current);
-            updated.delete(input.context.providerTurnId);
+            updated.delete(input.context.harnessTurnId);
             return [retry, updated] as const;
           });
-          if (providerRetry !== undefined && input.status !== "failed") {
-            yield* emitProviderEvent({
+          if (harnessRetry !== undefined && input.status !== "failed") {
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CLAUDE_PROVIDER,
-              turnItem: makeProviderRetryTurnItem({
-                driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
+              turnItem: makeHarnessRetryTurnItem({
+                driver: CLAUDE_HARNESS,
                 threadId: input.context.input.threadId,
                 runId: input.context.input.runId,
                 nodeId: input.context.input.rootNodeId,
-                providerThreadId: input.context.input.providerThread.id,
-                providerTurnId: input.context.providerTurnId,
-                itemOrdinal: providerRetry.itemOrdinal,
-                failure: providerRetry.failure,
-                retry: providerRetry.retry,
+                harnessThreadId: input.context.input.harnessThread.id,
+                harnessTurnId: input.context.harnessTurnId,
+                itemOrdinal: harnessRetry.itemOrdinal,
+                failure: harnessRetry.failure,
+                retry: harnessRetry.retry,
                 status: input.status,
-                startedAt: providerRetry.startedAt,
+                startedAt: harnessRetry.startedAt,
                 updatedAt: input.completedAt,
               }),
             });
@@ -10634,21 +10630,21 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               }
               const nativeItemId = `unread-steer:${uuid}`;
               const notice = `Claude did not confirm reading your steer before Stop. It may not have been delivered. Resend it if needed: "${text}"`;
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 turnItem: {
-                  id: idAllocator.derive.turnItemFromProviderItem({
-                    driver: CLAUDE_PROVIDER,
+                  id: idAllocator.derive.turnItemFromHarnessItem({
+                    driver: CLAUDE_HARNESS,
                     nativeItemId,
                   }),
                   threadId: input.context.input.threadId,
                   runId: input.context.input.runId,
                   nodeId: input.context.input.rootNodeId,
-                  providerThreadId: input.context.input.providerThread.id,
-                  providerTurnId: input.context.providerTurnId,
+                  harnessThreadId: input.context.input.harnessThread.id,
+                  harnessTurnId: input.context.harnessTurnId,
                   nativeItemRef: {
-                    driver: CLAUDE_PROVIDER,
+                    driver: CLAUDE_HARNESS,
                     nativeId: nativeItemId,
                     strength: "weak",
                   },
@@ -10667,33 +10663,33 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           }
 
           const threadDisposition = input.threadDisposition ?? "reusable";
-          const terminalEvent: ProviderAdapter.ProviderAdapterV2Event =
+          const terminalEvent: HarnessAdapter.HarnessAdapterV2Event =
             input.status === "failed"
               ? {
                   type: "turn.terminal",
-                  driver: CLAUDE_PROVIDER,
-                  providerThreadId: input.context.input.providerThread.id,
-                  providerTurnId: input.context.providerTurnId,
+                  driver: CLAUDE_HARNESS,
+                  harnessThreadId: input.context.input.harnessThread.id,
+                  harnessTurnId: input.context.harnessTurnId,
                   runOrdinal: input.context.input.runOrdinal,
                   failureItemOrdinal: yield* resolveItemOrdinal(
                     input.context,
-                    `terminal-failure:${input.context.providerTurnId}`,
+                    `terminal-failure:${input.context.harnessTurnId}`,
                   ),
                   status: input.status,
-                  failure: input.failure ?? makeProviderFailure({ class: "provider_error" }),
-                  ...(providerRetry === undefined
+                  failure: input.failure ?? makeHarnessFailure({ class: "harness_error" }),
+                  ...(harnessRetry === undefined
                     ? {}
                     : {
-                        retry: providerRetry.retry,
-                        retryStartedAt: providerRetry.startedAt,
+                        retry: harnessRetry.retry,
+                        retryStartedAt: harnessRetry.startedAt,
                       }),
                   threadDisposition,
                 }
               : {
                   type: "turn.terminal",
-                  driver: CLAUDE_PROVIDER,
-                  providerThreadId: input.context.input.providerThread.id,
-                  providerTurnId: input.context.providerTurnId,
+                  driver: CLAUDE_HARNESS,
+                  harnessThreadId: input.context.input.harnessThread.id,
+                  harnessTurnId: input.context.harnessTurnId,
                   runOrdinal: input.context.input.runOrdinal,
                   status: input.status,
                   failure: null,
@@ -10701,11 +10697,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 };
           yield* Effect.all(
             [
-              emitProviderEvent({
-                type: "provider_turn.updated",
-                driver: CLAUDE_PROVIDER,
-                providerTurn: {
-                  ...providerTurnPayload({
+              emitHarnessEvent({
+                type: "harness_turn.updated",
+                driver: CLAUDE_HARNESS,
+                harnessTurn: {
+                  ...harnessTurnPayload({
                     context: input.context,
                     status: input.status,
                     completedAt: input.completedAt,
@@ -10733,7 +10729,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               // Emit the roster before root settlement so writeFinalRunEvents preserves it.
               Effect.gen(function* () {
                 const nativeThreadId =
-                  input.context.input.providerThread.nativeThreadRef?.nativeId ?? null;
+                  input.context.input.harnessThread.nativeThreadRef?.nativeId ?? null;
                 const liveQuery = yield* Ref.get(queryContext);
                 // Background tasks outlive a failed turn while the process that ran it stays open.
                 const processKeepsTasks =
@@ -10789,10 +10785,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 // A stopped turn that wrote to the transcript moved past the pinned head.
                 const clearConversationHead =
                   (input.status === "completed" || input.context.nativeMessageCursor !== null) &&
-                  input.context.input.providerThread.nativeConversationHeadRef !== null;
+                  input.context.input.harnessThread.nativeConversationHeadRef !== null;
                 const goal =
                   nativeThreadId === null ? undefined : goalsByNativeThread.get(nativeThreadId);
-                const goalChecked = goalCheckedTurns.delete(input.context.providerTurnId);
+                const goalChecked = goalCheckedTurns.delete(input.context.harnessTurnId);
                 const terminalReason = input.result?.terminal_reason;
                 if (
                   nativeThreadId !== null &&
@@ -10812,15 +10808,15 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                     ...(goal.checks === undefined ? {} : { checks: goal.checks }),
                   });
                 }
-                const providerThread: OrchestrationV2ProviderThread = {
-                  ...input.context.input.providerThread,
-                  providerSessionId: session.id,
+                const harnessThread: OrchestrationV2HarnessThread = {
+                  ...input.context.input.harnessThread,
+                  harnessSessionId: session.id,
                   ...(clearConversationHead ? { nativeConversationHeadRef: null } : {}),
                   ...(nativeThreadId !== null && goalsByNativeThread.has(nativeThreadId)
                     ? { goal: goalsByNativeThread.get(nativeThreadId) ?? null }
                     : {}),
                   firstRunOrdinal:
-                    input.context.input.providerThread.firstRunOrdinal ??
+                    input.context.input.harnessThread.firstRunOrdinal ??
                     input.context.input.runOrdinal,
                   lastRunOrdinal: input.context.input.runOrdinal,
                   pendingBackgroundTasks: [
@@ -10830,20 +10826,20 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   status: input.status === "completed" ? "active" : "idle",
                   updatedAt: input.completedAt,
                 };
-                yield* rememberProviderThread(providerThread);
-                yield* emitProviderEvent({
-                  type: "provider_thread.updated" as const,
-                  driver: CLAUDE_PROVIDER,
-                  providerThread,
+                yield* rememberHarnessThread(harnessThread);
+                yield* emitHarnessEvent({
+                  type: "harness_thread.updated" as const,
+                  driver: CLAUDE_HARNESS,
+                  harnessThread,
                   pendingBackgroundWork: owedWakeTasks.length > 0,
                 });
               }),
-              emitProviderEvent(terminalEvent),
+              emitHarnessEvent(terminalEvent),
             ],
             { concurrency: 1 },
           );
           yield* Ref.update(activeTurn, (current) =>
-            current?.providerTurnId === input.context.providerTurnId ? null : current,
+            current?.harnessTurnId === input.context.harnessTurnId ? null : current,
           );
           const live = yield* Ref.get(queryContext);
           const pendingSelection = live?.pendingSelection;
@@ -10867,7 +10863,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           }
           yield* Ref.update(interruptedTurns, (current) => {
             const next = new Set(current);
-            next.delete(input.context.providerTurnId);
+            next.delete(input.context.harnessTurnId);
             return next;
           });
         });
@@ -10949,8 +10945,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             ),
             buffered: (yield* Ref.get(wakeBuffers)).get(closedQuery.nativeThreadId)?.messages,
             interrupted:
-              closedQuery.stopping ||
-              (yield* Ref.get(interruptedTurns)).has(context.providerTurnId),
+              closedQuery.stopping || (yield* Ref.get(interruptedTurns)).has(context.harnessTurnId),
           });
         });
 
@@ -10964,7 +10959,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           const context = closedQuery.lastTurn;
           if (context === null) return;
           const interrupted =
-            closedQuery.stopping || (yield* Ref.get(interruptedTurns)).has(context.providerTurnId);
+            closedQuery.stopping || (yield* Ref.get(interruptedTurns)).has(context.harnessTurnId);
           // Finalization can yield to a replacement process; capture ownership and outcomes first.
           const subagents = yield* Ref.get(sessionSubagentsByTaskId);
           const buffered = (yield* Ref.get(wakeBuffers)).get(closedQuery.nativeThreadId)?.messages;
@@ -10976,7 +10971,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               ...(interrupted
                 ? {}
                 : {
-                    failure: makeProviderFailure({
+                    failure: makeHarnessFailure({
                       cause: cause === undefined ? undefined : Cause.squash(cause),
                       ...(cause === undefined ? {} : claudeProcessExitFailure(cause)),
                       class: "transport_error",
@@ -10998,14 +10993,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           });
           yield* Ref.update(interruptedTurns, (current) => {
             const next = new Set(current);
-            next.delete(context.providerTurnId);
+            next.delete(context.harnessTurnId);
             return next;
           });
           if (cause !== undefined) {
             yield* Effect.logWarning("orchestration-v2.claude-query-stream-failed", {
-              providerSessionId: input.providerSessionId,
-              providerThreadId: context.input.providerThread.id,
-              providerTurnId: context.providerTurnId,
+              harnessSessionId: input.harnessSessionId,
+              harnessThreadId: context.input.harnessThread.id,
+              harnessTurnId: context.harnessTurnId,
               cause,
             });
           }
@@ -11048,9 +11043,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             return [true, new Map(current).set(taskId, coordinator)] as const;
           });
           if (!accepted) return;
-          yield* emitProviderEvent({
+          yield* emitHarnessEvent({
             type: "subagent.updated",
-            driver: CLAUDE_PROVIDER,
+            driver: CLAUDE_HARNESS,
             subagent: task,
           });
           yield* projectClaudeWorkflowMembers({
@@ -11273,7 +11268,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           const route = (yield* Ref.get(lastTurnRouteByNativeThread)).get(nativeThreadId);
           if (route === undefined) {
             yield* Effect.logWarning("orchestration-v2.claude-wake-turn-unroutable", {
-              providerSessionId: input.providerSessionId,
+              harnessSessionId: input.harnessSessionId,
               nativeThreadId,
             });
             return;
@@ -11309,17 +11304,17 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               : [...(reports?.values() ?? [])].map((entry) => entry.report),
           );
           yield* Effect.logInfo("orchestration-v2.claude-wake-turn-detected", {
-            providerSessionId: input.providerSessionId,
+            harnessSessionId: input.harnessSessionId,
             threadId: route.threadId,
-            providerThreadId: route.providerThreadId,
+            harnessThreadId: route.harnessThreadId,
           });
           // A process reset can clear and re-latch this thread; a stale request must not retire the newer wake.
           const retire = (): Effect.Effect<void> =>
             sdkMessageLock.withPermits(1)(retireOfferedWake(nativeThreadId, token));
           yield* continuationRequests.offer({
             threadId: route.threadId,
-            providerThreadId: route.providerThreadId,
-            driver: CLAUDE_PROVIDER,
+            harnessThreadId: route.harnessThreadId,
+            driver: CLAUDE_HARNESS,
             detail: buffered?.detail ?? null,
             ...(notification === null ? {} : { notification }),
             clearIfCurrent: retire,
@@ -11376,11 +11371,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             yield* releaseHeldTurnNotifications(nativeThreadId);
           }
           yield* endClaudeMonitorTasks((taskId) => retiredTaskIds.has(taskId));
-          const providerThread = (yield* Ref.get(lastProviderThreadByNativeThread)).get(
+          const harnessThread = (yield* Ref.get(lastHarnessThreadByNativeThread)).get(
             nativeThreadId,
           );
-          if (providerThread !== undefined)
-            yield* emitProviderThreadRoster({ nativeThreadId, providerThread });
+          if (harnessThread !== undefined)
+            yield* emitHarnessThreadRoster({ nativeThreadId, harnessThread });
           if (latch.end === undefined) {
             // A lifecycle result closes the root frames before it without opening the wake's turn.
             const sinceLifecycleResult = retired.slice(
@@ -11498,8 +11493,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           activeContext: ActiveClaudeTurnContext | null,
         ) {
           const baseThread =
-            activeContext?.input.providerThread ??
-            (yield* Ref.get(lastProviderThreadByNativeThread)).get(nativeThreadId);
+            activeContext?.input.harnessThread ??
+            (yield* Ref.get(lastHarnessThreadByNativeThread)).get(nativeThreadId);
           if (baseThread === undefined) {
             return;
           }
@@ -11509,9 +11504,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               : baseThread.status === "idle"
                 ? ("active" as const)
                 : baseThread.status;
-          yield* emitProviderThreadRoster({
+          yield* emitHarnessThreadRoster({
             nativeThreadId,
-            providerThread: baseThread,
+            harnessThread: baseThread,
             status,
           });
         });
@@ -11533,8 +11528,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           if (launch === undefined || command === undefined) return {};
           return {
             command,
-            itemId: idAllocator.derive.turnItemFromProviderItem({
-              driver: CLAUDE_PROVIDER,
+            itemId: idAllocator.derive.turnItemFromHarnessItem({
+              driver: CLAUDE_HARNESS,
               nativeItemId: launch.nativeItemId,
             }),
             sourceThreadId: launch.threadId,
@@ -11647,7 +11642,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                     yield* Ref.get(pendingBackgroundTasksByNativeThread),
                     input.nativeThreadId,
                   ).get(message.task_id) ??
-                  (yield* Ref.get(lastProviderThreadByNativeThread))
+                  (yield* Ref.get(lastHarnessThreadByNativeThread))
                     .get(input.nativeThreadId)
                     ?.pendingBackgroundTasks?.find((task) => task.taskId === message.task_id))
                 : undefined;
@@ -11764,13 +11759,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             const text = message.suggestion.trim();
             if (
               settled !== undefined &&
-              !isClaudeProviderContinuationTurn(settled.input) &&
+              !isClaudeHarnessContinuationTurn(settled.input) &&
               text.length > 0 &&
               (yield* Ref.get(activeTurn)) === null
             ) {
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "prompt_suggestion.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 threadId: settled.input.threadId,
                 runId: settled.input.runId,
                 text,
@@ -11839,27 +11834,27 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               const limitKey = `${limitType}:${rateLimitInfo.resetsAt ?? "unknown"}`;
               if (!context.announcedUsageLimits.has(limitKey)) {
                 context.announcedUsageLimits.add(limitKey);
-                const nativeItemId = `usage-limit:${context.providerTurnId}:${limitKey}`;
+                const nativeItemId = `usage-limit:${context.harnessTurnId}:${limitKey}`;
                 const notice = describeClaudeUsageLimit(
                   rateLimitInfo,
                   DateTime.toEpochMillis(now),
                   names,
                 );
-                yield* emitProviderEvent({
+                yield* emitHarnessEvent({
                   type: "turn_item.updated",
-                  driver: CLAUDE_PROVIDER,
+                  driver: CLAUDE_HARNESS,
                   turnItem: {
-                    id: idAllocator.derive.turnItemFromProviderItem({
-                      driver: CLAUDE_PROVIDER,
+                    id: idAllocator.derive.turnItemFromHarnessItem({
+                      driver: CLAUDE_HARNESS,
                       nativeItemId,
                     }),
                     threadId: context.input.threadId,
                     runId: context.input.runId,
                     nodeId: context.input.rootNodeId,
-                    providerThreadId: context.input.providerThread.id,
-                    providerTurnId: context.providerTurnId,
+                    harnessThreadId: context.input.harnessThread.id,
+                    harnessTurnId: context.harnessTurnId,
                     nativeItemRef: {
-                      driver: CLAUDE_PROVIDER,
+                      driver: CLAUDE_HARNESS,
                       nativeId: nativeItemId,
                       strength: "weak",
                     },
@@ -11964,7 +11959,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               context.unansweredRequestSince = since;
               const previousWatch = context.unansweredRequestWatch;
               // Only the wait is interruptible: a fired failure runs on its own fiber.
-              context.unansweredRequestWatch = yield* Effect.sleep(PROVIDER_RETRY_BUDGET_MS).pipe(
+              context.unansweredRequestWatch = yield* Effect.sleep(HARNESS_RETRY_BUDGET_MS).pipe(
                 Effect.andThen(
                   failUnansweredRequest(context, since).pipe(Effect.forkIn(sessionScope)),
                 ),
@@ -11993,7 +11988,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           const focusedPlugin = claudeFocusRequestedPanePlugin(message);
           if (focusedPlugin !== null && context === (yield* Ref.get(activeTurn))) {
             yield* Effect.logWarning("orchestration-v2.claude-mod-pane-focus-unsupported", {
-              providerTurnId: context.providerTurnId,
+              harnessTurnId: context.harnessTurnId,
               plugin: focusedPlugin,
             });
             liveQuery.stopping = true;
@@ -12001,8 +11996,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               context,
               status: "failed",
               completedAt: yield* DateTime.now,
-              failure: makeProviderFailure({
-                class: "provider_error",
+              failure: makeHarnessFailure({
+                class: "harness_error",
                 code: "claude_mod_ui_unsupported",
                 message: `The Claude Code mod "${focusedPlugin}" is waiting for input in its terminal pane, which X Code cannot show. Disable the mod for sessions run from X Code, or run the task in the Claude Code terminal.`,
               }),
@@ -12033,22 +12028,22 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               });
             }
             const nativeItemId =
-              message.uuid ?? `stop-hook:${context.providerTurnId}:${context.itemOrdinals.size}`;
-            yield* emitProviderEvent({
+              message.uuid ?? `stop-hook:${context.harnessTurnId}:${context.itemOrdinals.size}`;
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
               turnItem: {
-                id: idAllocator.derive.turnItemFromProviderItem({
-                  driver: CLAUDE_PROVIDER,
+                id: idAllocator.derive.turnItemFromHarnessItem({
+                  driver: CLAUDE_HARNESS,
                   nativeItemId,
                 }),
                 threadId: context.input.threadId,
                 runId: context.input.runId,
                 nodeId: context.input.rootNodeId,
-                providerThreadId: context.input.providerThread.id,
-                providerTurnId: context.providerTurnId,
+                harnessThreadId: context.input.harnessThread.id,
+                harnessTurnId: context.harnessTurnId,
                 nativeItemRef: {
-                  driver: CLAUDE_PROVIDER,
+                  driver: CLAUDE_HARNESS,
                   nativeId: nativeItemId,
                   strength: message.uuid === undefined ? "weak" : "strong",
                 },
@@ -12302,7 +12297,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             // The CLI reports a compaction it aborted for our interrupt as failed.
             const failed =
               message.compact_result === "failed" &&
-              !(yield* Ref.get(interruptedTurns)).has(context.providerTurnId);
+              !(yield* Ref.get(interruptedTurns)).has(context.harnessTurnId);
             if (message.compact_result !== undefined) {
               context.compactionFailure = failed ? { message: message.compact_error } : null;
             }
@@ -12326,9 +12321,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 completedAt: now,
                 updatedAt: now,
               };
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 turnItem: context.compaction,
               });
               if (message.compact_result !== "success") {
@@ -12360,24 +12355,24 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             const compaction =
               (message.subtype === "compact_boundary" ? context.compaction : null) ??
               ({
-                id: idAllocator.derive.turnItemFromProviderItem({
-                  driver: CLAUDE_PROVIDER,
+                id: idAllocator.derive.turnItemFromHarnessItem({
+                  driver: CLAUDE_HARNESS,
                   nativeItemId,
                 }),
                 threadId: context.input.threadId,
                 runId: context.input.runId,
                 nodeId: context.input.rootNodeId,
-                providerThreadId: context.input.providerThread.id,
-                providerTurnId: context.providerTurnId,
+                harnessThreadId: context.input.harnessThread.id,
+                harnessTurnId: context.harnessTurnId,
                 nativeItemRef: {
-                  driver: CLAUDE_PROVIDER,
+                  driver: CLAUDE_HARNESS,
                   nativeId: nativeItemId,
                   strength: "strong",
                 },
                 parentItemId: null,
                 ordinal: yield* resolveItemOrdinal(context, nativeItemId),
                 type: "compaction",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 status: "running",
                 title: "Compacting context",
                 startedAt: now,
@@ -12390,9 +12385,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               // removes. Pending reservations must survive its boundary too.
               if (budget !== undefined) budget.compacting = { ...budget.committed };
               context.compaction = compaction;
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 turnItem: compaction,
               });
               return;
@@ -12422,9 +12417,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 : undefined;
             context.compactionTokens = afterTokenCount;
             if (afterTokenCount !== undefined) yield* emitContextUsage(context, afterTokenCount);
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
               turnItem: {
                 ...compaction,
                 status: "completed",
@@ -12459,21 +12454,21 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             }
             const now = yield* DateTime.now;
             const nativeItemId = message.uuid;
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
               turnItem: {
-                id: idAllocator.derive.turnItemFromProviderItem({
-                  driver: CLAUDE_PROVIDER,
+                id: idAllocator.derive.turnItemFromHarnessItem({
+                  driver: CLAUDE_HARNESS,
                   nativeItemId,
                 }),
                 threadId: context.input.threadId,
                 runId: context.input.runId,
                 nodeId: context.input.rootNodeId,
-                providerThreadId: context.input.providerThread.id,
-                providerTurnId: context.providerTurnId,
+                harnessThreadId: context.input.harnessThread.id,
+                harnessTurnId: context.harnessTurnId,
                 nativeItemRef: {
-                  driver: CLAUDE_PROVIDER,
+                  driver: CLAUDE_HARNESS,
                   nativeId: nativeItemId,
                   strength: "strong",
                 },
@@ -12493,37 +12488,37 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
 
           if (message.type === "system" && message.subtype === "api_retry") {
             const updatedAt = yield* DateTime.now;
-            const previous = (yield* Ref.get(providerRetries)).get(context.providerTurnId);
-            const retry: OrchestrationV2ProviderRetry = {
+            const previous = (yield* Ref.get(harnessRetries)).get(context.harnessTurnId);
+            const retry: OrchestrationV2HarnessRetry = {
               attempt: Math.max(1, Math.trunc(message.attempt)),
               maxAttempts: Math.max(1, Math.trunc(message.max_retries)),
               retryDelayMs: Math.max(0, Math.trunc(message.retry_delay_ms)),
             };
-            const failure = providerFailureFromApiRetry(message);
+            const failure = harnessFailureFromApiRetry(message);
             const itemOrdinal =
               previous?.itemOrdinal ??
-              (yield* resolveItemOrdinal(context, `terminal-failure:${context.providerTurnId}`));
-            const state: ActiveClaudeProviderRetry = {
+              (yield* resolveItemOrdinal(context, `terminal-failure:${context.harnessTurnId}`));
+            const state: ActiveClaudeHarnessRetry = {
               retry,
               failure,
               startedAt: previous?.startedAt ?? updatedAt,
               itemOrdinal,
             };
-            yield* Ref.update(providerRetries, (current) => {
+            yield* Ref.update(harnessRetries, (current) => {
               const updated = new Map(current);
-              updated.set(context.providerTurnId, state);
+              updated.set(context.harnessTurnId, state);
               return updated;
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CLAUDE_PROVIDER,
-              turnItem: makeProviderRetryTurnItem({
-                driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
+              turnItem: makeHarnessRetryTurnItem({
+                driver: CLAUDE_HARNESS,
                 threadId: context.input.threadId,
                 runId: context.input.runId,
                 nodeId: context.input.rootNodeId,
-                providerThreadId: context.input.providerThread.id,
-                providerTurnId: context.providerTurnId,
+                harnessThreadId: context.input.harnessThread.id,
+                harnessTurnId: context.harnessTurnId,
                 itemOrdinal,
                 failure,
                 retry,
@@ -12533,8 +12528,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               }),
             });
             if (previous === undefined) {
-              yield* failExpiredProviderRetry(context, state.startedAt).pipe(
-                Effect.delay(PROVIDER_RETRY_BUDGET_MS),
+              yield* failExpiredHarnessRetry(context, state.startedAt).pipe(
+                Effect.delay(HARNESS_RETRY_BUDGET_MS),
                 Effect.forkIn(sessionScope),
               );
             }
@@ -12544,7 +12539,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           if (message.type === "assistant" && input.replayed !== true) {
             if (message.message.model !== "<synthetic>") {
               const now = yield* DateTime.now;
-              yield* completeProviderRetry(context, now);
+              yield* completeHarnessRetry(context, now);
             }
             // CLI-generated <synthetic> frames report zero usage, not context usage.
             if (
@@ -12623,7 +12618,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             );
             if (droppedToolUseId !== null) {
               yield* Effect.logWarning("orchestration-v2.claude-subagent-frames-dropped", {
-                providerTurnId: context.providerTurnId,
+                harnessTurnId: context.harnessTurnId,
                 parentToolUseId: droppedToolUseId,
               });
             }
@@ -12653,8 +12648,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 tailedCall?.classification.itemType === "command_execution" &&
                 !taskOutputTails.has(tailedCall.nativeItemId)
               ) {
-                const itemId = idAllocator.derive.turnItemFromProviderItem({
-                  driver: CLAUDE_PROVIDER,
+                const itemId = idAllocator.derive.turnItemFromHarnessItem({
+                  driver: CLAUDE_HARNESS,
                   nativeItemId: tailedCall.nativeItemId,
                 });
                 const stop = yield* Deferred.make<void>();
@@ -12664,9 +12659,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   taskId: message.task_id,
                   stop,
                   onChunk: (chunk) =>
-                    emitProviderEvent({
+                    emitHarnessEvent({
                       type: "command_output.delta",
-                      driver: CLAUDE_PROVIDER,
+                      driver: CLAUDE_HARNESS,
                       threadId: tailedCall.threadId,
                       itemId,
                       chunk,
@@ -12798,9 +12793,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             // The native session already has this title; the next turn must not send it back.
             appliedSessionTitles.set(liveQuery.nativeThreadId, title);
             if (title !== context.input.appThread.title) {
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "app_thread.created",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 appThread: { ...context.input.appThread, title },
               });
             }
@@ -12869,7 +12864,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               liveQuery.nativeThreadId,
               message.task_id,
             );
-            if (!isClaudeProviderContinuationTurn(context.input)) {
+            if (!isClaudeHarnessContinuationTurn(context.input)) {
               if (wasBackgroundTask) {
                 yield* recordWakeReport(
                   liveQuery.nativeThreadId,
@@ -13080,7 +13075,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               if (taskList !== undefined) {
                 yield* emitClaudePlanProjection({
                   context,
-                  nativeItemId: `claude-tasks:${context.providerTurnId}`,
+                  nativeItemId: `claude-tasks:${context.harnessTurnId}`,
                   kind: "todo_list",
                   steps: claudeTaskSteps(taskList),
                 }).pipe(Effect.orDie);
@@ -13177,11 +13172,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
 
           if (
             isClaudeTaskNotificationOriginResult(message) &&
-            !isClaudeProviderContinuationTurn(context.input) &&
+            !isClaudeHarnessContinuationTurn(context.input) &&
             message.num_turns === 0
           ) {
             yield* Effect.logDebug("orchestration-v2.claude-task-notification-result-dropped", {
-              providerTurnId: context.providerTurnId,
+              harnessTurnId: context.harnessTurnId,
               num_turns: message.num_turns,
               stop_reason: message.stop_reason,
               terminal_reason: message.terminal_reason,
@@ -13195,11 +13190,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
 
           if (
             isClaudeTaskNotificationOriginResult(message) &&
-            !isClaudeProviderContinuationTurn(context.input)
+            !isClaudeHarnessContinuationTurn(context.input)
           ) {
             yield* clearWakeReports(liveQuery.nativeThreadId);
             yield* Effect.logInfo("orchestration-v2.claude-task-notification-result-accepted", {
-              providerTurnId: context.providerTurnId,
+              harnessTurnId: context.harnessTurnId,
               num_turns: message.num_turns,
               stop_reason: message.stop_reason,
               terminal_reason: message.terminal_reason,
@@ -13244,8 +13239,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               yield* emitContextUsage(context, contextUsage);
             }
             const completedAt = yield* DateTime.now;
-            const interrupted = (yield* Ref.get(interruptedTurns)).has(context.providerTurnId);
-            const wasSteered = (yield* Ref.get(steeredTurns)).has(context.providerTurnId);
+            const interrupted = (yield* Ref.get(interruptedTurns)).has(context.harnessTurnId);
+            const wasSteered = (yield* Ref.get(steeredTurns)).has(context.harnessTurnId);
             absorbHeldResult(context);
             if (!interrupted && wasSteered && isClaudeActiveSteeringAbortResult(message)) {
               const cutOffReply = context.assistant.lastReply;
@@ -13270,7 +13265,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             }
             yield* Ref.update(steeredTurns, (current) => {
               const next = new Set(current);
-              next.delete(context.providerTurnId);
+              next.delete(context.harnessTurnId);
               return next;
             });
             for (const taskId of context.subagentsByTaskId.keys()) {
@@ -13283,7 +13278,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 yield* updateClaudeSubagentNode({ context, taskId, model, status });
               }
             }
-            if (!isClaudeProviderContinuationTurn(context.input)) {
+            if (!isClaudeHarnessContinuationTurn(context.input)) {
               yield* markAbsorbedWake(liveQuery.nativeThreadId);
             }
             const usageLimited =
@@ -13331,12 +13326,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             const resultFailure = interrupted
               ? null
               : limitedCompaction !== null
-                ? makeProviderFailure({
+                ? makeHarnessFailure({
                     class: "usage_limit",
                     message: limitedCompaction.message ?? failureHint,
                     code: "compaction_failed",
                   })
-                : providerFailureFromResult(
+                : harnessFailureFromResult(
                     message,
                     bufferedResultArrivals.get(message) ?? completedAt,
                     failureHint,
@@ -13528,7 +13523,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             message.type === "stream_event" &&
             message.event.type === "message_start"
           ) {
-            yield* completeProviderRetry(context, yield* DateTime.now);
+            yield* completeHarnessRetry(context, yield* DateTime.now);
           }
           if (
             context !== null &&
@@ -13578,15 +13573,15 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             // Previously recorded prompt uuids complete without starting a turn.
             if (lifecycle.state === "completed" && !context.promptStarted) {
               yield* Effect.logWarning("orchestration-v2.claude-prompt-completed-without-turn", {
-                providerTurnId: context.providerTurnId,
+                harnessTurnId: context.harnessTurnId,
                 promptUuid: context.promptUuid,
               });
               yield* finalizeActiveTurn({
                 context,
                 status: "failed",
                 completedAt: yield* DateTime.now,
-                failure: makeProviderFailure({
-                  class: "provider_error",
+                failure: makeHarnessFailure({
+                  class: "harness_error",
                   message: "Claude acknowledged the message but never started a turn for it.",
                 }),
               });
@@ -13619,7 +13614,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             if (message.num_turns === 0) {
               context.heldRootFrames.push(...held);
               yield* Effect.logDebug("orchestration-v2.claude-result-for-other-turn-dropped", {
-                providerTurnId: context.providerTurnId,
+                harnessTurnId: context.harnessTurnId,
                 origin: message.origin?.kind,
                 uuid: message.uuid,
               });
@@ -13627,7 +13622,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             }
             if (liveQuery.promptEchoMode === "early") {
               yield* Effect.logInfo("orchestration-v2.claude-wake-turn-before-prompt", {
-                providerTurnId: context.providerTurnId,
+                harnessTurnId: context.harnessTurnId,
                 origin: message.origin?.kind,
                 heldFrames: held.length,
               });
@@ -13644,7 +13639,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               yield* clearWakeReports(liveQuery.nativeThreadId);
             }
             yield* Effect.logInfo("orchestration-v2.claude-result-for-other-turn", {
-              providerTurnId: context.providerTurnId,
+              harnessTurnId: context.harnessTurnId,
               origin: message.origin?.kind,
               num_turns: message.num_turns,
               uuid: message.uuid,
@@ -13732,7 +13727,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               requestKind: "user_input",
               questions,
             });
-            const answers = yield* Deferred.make<ProviderUserInputAnswers, never>();
+            const answers = yield* Deferred.make<HarnessUserInputAnswers, never>();
             yield* Ref.update(pendingRuntimeRequests, (current) => {
               const updated = new Map(current);
               updated.set(String(artifacts.request.id), {
@@ -13743,19 +13738,19 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             });
             yield* Effect.all(
               [
-                emitProviderEvent({
+                emitHarnessEvent({
                   type: "node.updated",
-                  driver: CLAUDE_PROVIDER,
+                  driver: CLAUDE_HARNESS,
                   node: artifacts.node,
                 }),
-                emitProviderEvent({
+                emitHarnessEvent({
                   type: "runtime_request.updated",
-                  driver: CLAUDE_PROVIDER,
+                  driver: CLAUDE_HARNESS,
                   runtimeRequest: artifacts.request,
                 }),
-                emitProviderEvent({
+                emitHarnessEvent({
                   type: "turn_item.updated",
-                  driver: CLAUDE_PROVIDER,
+                  driver: CLAUDE_HARNESS,
                   turnItem: artifacts.turnItem,
                 }),
               ],
@@ -13851,7 +13846,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             } satisfies PermissionResult;
           }
 
-          const requestKind = providerRequestKindFromClaudeTool(toolName);
+          const requestKind = harnessRequestKindFromClaudeTool(toolName);
           // The user approves the command itself; Claude's title and description only summarize it.
           const command = inputRecordValue(nativeToolInput, "command");
           const prompt =
@@ -13884,19 +13879,19 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           });
           yield* Effect.all(
             [
-              emitProviderEvent({
+              emitHarnessEvent({
                 type: "node.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 node: artifacts.node,
               }),
-              emitProviderEvent({
+              emitHarnessEvent({
                 type: "runtime_request.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 runtimeRequest: artifacts.request,
               }),
-              emitProviderEvent({
+              emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 turnItem: artifacts.turnItem,
               }),
             ],
@@ -14007,19 +14002,19 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           });
           yield* Effect.all(
             [
-              emitProviderEvent({
+              emitHarnessEvent({
                 type: "node.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 node: artifacts.node,
               }),
-              emitProviderEvent({
+              emitHarnessEvent({
                 type: "runtime_request.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 runtimeRequest: artifacts.request,
               }),
-              emitProviderEvent({
+              emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CLAUDE_PROVIDER,
+                driver: CLAUDE_HARNESS,
                 turnItem: artifacts.turnItem,
               }),
             ],
@@ -14042,14 +14037,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           );
           if (resolved === "cancel" && callbackOptions.signal.aborted) {
             const now = yield* DateTime.now;
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
               node: { ...artifacts.node, status: "cancelled", completedAt: now },
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
               turnItem: {
                 ...artifacts.turnItem,
                 status: "cancelled",
@@ -14057,9 +14052,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 updatedAt: now,
               },
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "runtime_request.updated",
-              driver: CLAUDE_PROVIDER,
+              driver: CLAUDE_HARNESS,
               runtimeRequest: { ...artifacts.request, status: "cancelled", resolvedAt: now },
             });
           }
@@ -14341,7 +14336,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           );
 
         const openQuery = Effect.fnUntraced(function* (
-          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+          turnInput: HarnessAdapter.HarnessAdapterV2TurnInput,
           nativeThreadId: string,
           queryPolicy: Effect.Success<ReturnType<typeof queryPolicyForTurn>>,
         ) {
@@ -14369,7 +14364,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             mcpOverrides,
             turnInput.runtimePolicy.workspace,
           );
-          const resumeSessionAt = yield* getNativeConversationHeadId(turnInput.providerThread);
+          const resumeSessionAt = yield* getNativeConversationHeadId(turnInput.harnessThread);
           const existing = yield* Ref.get(queryContext);
           // Continuations keep the live process regardless of selection; one the process can
           // run live still applies, so a thread that only wakes follows its model change.
@@ -14377,7 +14372,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             existing !== null &&
             existing.nativeThreadId === nativeThreadId &&
             !existing.stopping &&
-            isClaudeProviderContinuationTurn(turnInput)
+            isClaudeHarnessContinuationTurn(turnInput)
           ) {
             const continuationSelection = compileClaudeModelSelection(
               turnInput.modelSelection,
@@ -14550,10 +14545,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
 
           const openedWithResume = (yield* Ref.get(openedNativeThreads)).has(nativeThreadId);
           // Idle release loses openedNativeThreads; persisted turns still require resume to avoid "already in use".
-          const hasPersistedProviderTurn =
-            turnInput.nativeThreadHasTurns ?? turnInput.providerTurnOrdinal > 1;
+          const hasPersistedHarnessTurn =
+            turnInput.nativeThreadHasTurns ?? turnInput.harnessTurnOrdinal > 1;
           const shouldResume =
-            resumeSessionAt !== undefined || openedWithResume || hasPersistedProviderTurn;
+            resumeSessionAt !== undefined || openedWithResume || hasPersistedHarnessTurn;
           const sdkSettings = withThreadSkillSettings(
             launchArgSettings === undefined
               ? undefined
@@ -14624,7 +14619,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               queryRunner
                 .open({
                   threadId: turnInput.threadId,
-                  providerSessionId: input.providerSessionId,
+                  harnessSessionId: input.harnessSessionId,
                   options: queryOptions,
                   ...(turnInput.resume ? { resume: true } : {}),
                   onStartupPhase: reportStartupPhase,
@@ -14878,41 +14873,41 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         });
 
         const startTurn = Effect.fn("ClaudeAdapterV2.startTurn")(
-          function* (turnInput: ProviderAdapter.ProviderAdapterV2TurnInput) {
+          function* (turnInput: HarnessAdapter.HarnessAdapterV2TurnInput) {
             if (!sameInstructionSnapshot(instructionSnapshot, turnInput.instructionSnapshot)) {
-              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                driver: CLAUDE_PROVIDER,
+              return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                driver: CLAUDE_HARNESS,
                 detail: "Instruction changes require replacing the Claude provider session.",
               });
             }
             modelCatalog = yield* loadModelCatalog;
             const startedAt = yield* DateTime.now;
-            const nativeThreadId = yield* getNativeThreadId(turnInput.providerThread);
+            const nativeThreadId = yield* getNativeThreadId(turnInput.harnessThread);
             const nativeTurnId = `turn:${turnInput.attemptId}`;
             // Use fresh uuids: native sessions can outlive this database, and Claude skips previously recorded prompts.
-            const promptUuid = isClaudeProviderContinuationTurn(turnInput)
+            const promptUuid = isClaudeHarnessContinuationTurn(turnInput)
               ? null
               : yield* random.uuidV4().pipe(
                   Effect.filterOrFail(isClaudePromptUuid),
                   Effect.mapError(
                     (cause) =>
-                      new ProviderAdapter.ProviderAdapterProtocolError({
-                        driver: CLAUDE_PROVIDER,
+                      new HarnessAdapter.HarnessAdapterProtocolError({
+                        driver: CLAUDE_HARNESS,
                         detail: "Failed to allocate a Claude prompt uuid.",
                         payload: cause,
                       }),
                   ),
                 );
-            const providerTurnId = idAllocator.derive.providerTurn({
-              driver: CLAUDE_PROVIDER,
+            const harnessTurnId = idAllocator.derive.harnessTurn({
+              driver: CLAUDE_HARNESS,
               nativeTurnId,
             });
-            const providerTurnOrdinal = turnInput.providerTurnOrdinal;
+            const harnessTurnOrdinal = turnInput.harnessTurnOrdinal;
             const currentTurn = yield* Ref.get(activeTurn);
             if (currentTurn !== null) {
-              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                driver: CLAUDE_PROVIDER,
-                detail: `Claude provider turn ${currentTurn.providerTurnId} is still active.`,
+              return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                driver: CLAUDE_HARNESS,
+                detail: `Claude provider turn ${currentTurn.harnessTurnId} is still active.`,
                 reason: "previous_turn_active",
               });
             }
@@ -14920,22 +14915,22 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               const updated = new Map(current);
               updated.set(nativeThreadId, {
                 threadId: turnInput.threadId,
-                providerThreadId: turnInput.providerThread.id,
+                harnessThreadId: turnInput.harnessThread.id,
               });
               return updated;
             });
             // A queued turn's snapshot can predate another task's exit.
             const owedWakeTasks = yield* owedWakeTasksForNativeThread(nativeThreadId);
-            yield* rememberProviderThread(
+            yield* rememberHarnessThread(
               owedWakeTasks.length === 0
-                ? turnInput.providerThread
+                ? turnInput.harnessThread
                 : {
-                    ...turnInput.providerThread,
+                    ...turnInput.harnessThread,
                     pendingBackgroundTasks: [
-                      ...(turnInput.providerThread.pendingBackgroundTasks ?? []),
+                      ...(turnInput.harnessThread.pendingBackgroundTasks ?? []),
                       ...owedWakeTasks.filter(
                         (task) =>
-                          !(turnInput.providerThread.pendingBackgroundTasks ?? []).some(
+                          !(turnInput.harnessThread.pendingBackgroundTasks ?? []).some(
                             (current) => current.taskId === task.taskId,
                           ),
                       ),
@@ -14943,22 +14938,22 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   },
             );
             if (!goalsByNativeThread.has(nativeThreadId)) {
-              goalsByNativeThread.set(nativeThreadId, turnInput.providerThread.goal ?? null);
+              goalsByNativeThread.set(nativeThreadId, turnInput.harnessThread.goal ?? null);
             }
             if (!pdfBudgets.has(nativeThreadId)) {
               // Older sessions did not record retained attachments. Keep their
               // existing native-image allowance rather than disabling images.
-              const used = turnInput.providerThread.nativeMetadata?.claudeAttachmentBudget;
+              const used = turnInput.harnessThread.nativeMetadata?.claudeAttachmentBudget;
               pdfBudgets.set(nativeThreadId, makeClaudeAttachmentBudget(used));
             }
             if (!deliveredAppContext.has(nativeThreadId)) {
-              const recorded = turnInput.providerThread.nativeMetadata?.claudeDeliveredAppContext;
+              const recorded = turnInput.harnessThread.nativeMetadata?.claudeDeliveredAppContext;
               if (recorded !== undefined) {
                 deliveredAppContext.set(nativeThreadId, new Map(Object.entries(recorded)));
               }
             }
             if (!appliedSessionTitles.has(nativeThreadId)) {
-              const recordedTitle = turnInput.providerThread.nativeMetadata?.title;
+              const recordedTitle = turnInput.harnessThread.nativeMetadata?.title;
               if (recordedTitle !== undefined && recordedTitle !== null) {
                 appliedSessionTitles.set(nativeThreadId, recordedTitle);
               }
@@ -15037,8 +15032,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               nativeThreadId,
               nativeTurnId,
               nativeMessageCursor: null,
-              providerTurnId,
-              providerTurnOrdinal,
+              harnessTurnId,
+              harnessTurnOrdinal,
               startedAt,
               itemOrdinals: new Map(),
               planIds: new Map(),
@@ -15083,7 +15078,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               subagentsByToolUseId: new Map(),
               promptUuid,
               promptEcho:
-                isClaudeProviderContinuationTurn(turnInput) || turnInput.resume
+                isClaudeHarnessContinuationTurn(turnInput) || turnInput.resume
                   ? "confirmed"
                   : "pending",
               promptStarted: false,
@@ -15107,8 +15102,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               });
               if (!attached) {
                 yield* Ref.update(activeTurn, (current) => (current === context ? null : current));
-                return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                  driver: CLAUDE_PROVIDER,
+                return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                  driver: CLAUDE_HARNESS,
                   detail: CLAUDE_QUERY_ENDED_BEFORE_TURN_DETAIL,
                   ...(querySession.exitCause === undefined
                     ? {}
@@ -15116,7 +15111,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 });
               }
               if (
-                !isClaudeProviderContinuationTurn(turnInput) &&
+                !isClaudeHarnessContinuationTurn(turnInput) &&
                 permissionModeForClaudeRuntimePolicy(turnInput.runtimePolicy) ===
                   "bypassPermissions" &&
                 context.queryPolicy.permissionMode !== "bypassPermissions" &&
@@ -15127,24 +15122,24 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   const oldest = announcedBypassDowngrades.values().next().value;
                   if (oldest !== undefined) announcedBypassDowngrades.delete(oldest);
                 }
-                const nativeItemId = `bypass-policy-downgrade:${context.providerTurnId}`;
+                const nativeItemId = `bypass-policy-downgrade:${context.harnessTurnId}`;
                 const notice =
                   "X Code could not confirm Claude bypass permissions here, so Full access is running with approval checks.";
-                yield* emitProviderEvent({
+                yield* emitHarnessEvent({
                   type: "turn_item.updated",
-                  driver: CLAUDE_PROVIDER,
+                  driver: CLAUDE_HARNESS,
                   turnItem: {
-                    id: idAllocator.derive.turnItemFromProviderItem({
-                      driver: CLAUDE_PROVIDER,
+                    id: idAllocator.derive.turnItemFromHarnessItem({
+                      driver: CLAUDE_HARNESS,
                       nativeItemId,
                     }),
                     threadId: turnInput.threadId,
                     runId: turnInput.runId,
                     nodeId: turnInput.rootNodeId,
-                    providerThreadId: turnInput.providerThread.id,
-                    providerTurnId: context.providerTurnId,
+                    harnessThreadId: turnInput.harnessThread.id,
+                    harnessTurnId: context.harnessTurnId,
                     nativeItemRef: {
-                      driver: CLAUDE_PROVIDER,
+                      driver: CLAUDE_HARNESS,
                       nativeId: nativeItemId,
                       strength: "weak",
                     },
@@ -15162,10 +15157,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               }
               // An init that arrived before this turn attached, as on a reused session.
               yield* announceAutoFallback(context, querySession);
-              yield* emitProviderEvent({
-                type: "provider_turn.updated",
-                driver: CLAUDE_PROVIDER,
-                providerTurn: providerTurnPayload({
+              yield* emitHarnessEvent({
+                type: "harness_turn.updated",
+                driver: CLAUDE_HARNESS,
+                harnessTurn: harnessTurnPayload({
                   context,
                   status: "running",
                   completedAt: null,
@@ -15304,13 +15299,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                             (yield* Ref.get(queryContext)) !== querySession ||
                             querySession.stopping ||
                             context.nativeWakeStarted ||
-                            (yield* Ref.get(interruptedTurns)).has(context.providerTurnId)
+                            (yield* Ref.get(interruptedTurns)).has(context.harnessTurnId)
                           )
                             return;
                           yield* Effect.logWarning(
                             "orchestration-v2.claude-wake-turn-never-opened",
                             {
-                              providerTurnId: context.providerTurnId,
+                              harnessTurnId: context.harnessTurnId,
                               nativeThreadId,
                             },
                           );
@@ -15337,7 +15332,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               Effect.scoped,
               Effect.tap(() => {
                 if (instructionSnapshot === undefined) return Effect.void;
-                appliedInstructions.set(turnInput.providerThread.id, instructionSnapshot);
+                appliedInstructions.set(turnInput.harnessThread.id, instructionSnapshot);
                 return turnInput.onInstructionsApplied?.(instructionSnapshot) ?? Effect.void;
               }),
               Effect.onError(() =>
@@ -15349,10 +15344,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               ),
               Effect.mapError(
                 (cause) =>
-                  new ProviderAdapter.ProviderAdapterTurnStartError({
-                    driver: CLAUDE_PROVIDER,
+                  new HarnessAdapter.HarnessAdapterTurnStartError({
+                    driver: CLAUDE_HARNESS,
                     threadId: turnInput.threadId,
-                    providerThreadId: turnInput.providerThread.id,
+                    harnessThreadId: turnInput.harnessThread.id,
                     runId: turnInput.runId,
                     cause,
                   }),
@@ -15361,10 +15356,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         );
 
         const interruptTurn = Effect.fn("ClaudeAdapterV2.interruptTurn")(
-          function* (turnInput: ProviderAdapter.ProviderAdapterV2InterruptInput) {
+          function* (turnInput: HarnessAdapter.HarnessAdapterV2InterruptInput) {
             const existing = yield* Ref.get(queryContext);
             const currentTurn = yield* Ref.get(activeTurn);
-            const nativeThreadId = turnInput.providerThread.nativeThreadRef?.nativeId ?? null;
+            const nativeThreadId = turnInput.harnessThread.nativeThreadRef?.nativeId ?? null;
             if (currentTurn === null && turnInput.requestRuntimeRestart === true) {
               if (nativeThreadId === null) return;
               if (existing === null || existing.nativeThreadId !== nativeThreadId) {
@@ -15385,20 +15380,20 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               return;
             }
             if (existing === null) {
-              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                driver: CLAUDE_PROVIDER,
-                detail: `Claude provider thread ${turnInput.providerThread.id} has no live query.`,
+              return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                driver: CLAUDE_HARNESS,
+                detail: `Claude provider thread ${turnInput.harnessThread.id} has no live query.`,
               });
             }
-            if (currentTurn?.providerTurnId !== turnInput.providerTurnId) {
-              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                driver: CLAUDE_PROVIDER,
-                detail: `Claude provider turn ${turnInput.providerTurnId} is not the active turn.`,
+            if (currentTurn?.harnessTurnId !== turnInput.harnessTurnId) {
+              return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                driver: CLAUDE_HARNESS,
+                detail: `Claude provider turn ${turnInput.harnessTurnId} is not the active turn.`,
               });
             }
             yield* Ref.update(interruptedTurns, (current) => {
               const next = new Set(current);
-              next.add(turnInput.providerTurnId);
+              next.add(turnInput.harnessTurnId);
               return next;
             });
             if (!(yield* Deferred.isDone(existing.closed))) {
@@ -15422,26 +15417,26 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             // The turn stays open: the CLI may still be working, and the user decides
             // whether to Force stop it.
             yield* Effect.logWarning("orchestration-v2.claude-query-interrupt-timeout", {
-              providerSessionId: input.providerSessionId,
-              providerThreadId: turnInput.providerThread.id,
-              providerTurnId: turnInput.providerTurnId,
+              harnessSessionId: input.harnessSessionId,
+              harnessThreadId: turnInput.harnessThread.id,
+              harnessTurnId: turnInput.harnessTurnId,
             });
-            return yield* new ProviderAdapter.ProviderAdapterInterruptTimeoutError({
-              driver: CLAUDE_PROVIDER,
-              providerThreadId: turnInput.providerThread.id,
-              providerTurnId: turnInput.providerTurnId,
+            return yield* new HarnessAdapter.HarnessAdapterInterruptTimeoutError({
+              driver: CLAUDE_HARNESS,
+              harnessThreadId: turnInput.harnessThread.id,
+              harnessTurnId: turnInput.harnessTurnId,
               timeoutMs: CLAUDE_STOP_CONFIRM_TIMEOUT_MS,
             });
           },
           (effect, turnInput) =>
             effect.pipe(
               Effect.mapError((cause) =>
-                cause._tag === "ProviderAdapterInterruptTimeoutError"
+                cause._tag === "HarnessAdapterInterruptTimeoutError"
                   ? cause
-                  : new ProviderAdapter.ProviderAdapterInterruptError({
-                      driver: CLAUDE_PROVIDER,
-                      providerThreadId: turnInput.providerThread.id,
-                      providerTurnId: turnInput.providerTurnId,
+                  : new HarnessAdapter.HarnessAdapterInterruptError({
+                      driver: CLAUDE_HARNESS,
+                      harnessThreadId: turnInput.harnessThread.id,
+                      harnessTurnId: turnInput.harnessTurnId,
                       cause,
                     }),
               ),
@@ -15512,7 +15507,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         });
 
         const steerTurn = Effect.fn("ClaudeAdapterV2.steerTurn")(
-          function* (turnInput: ProviderAdapter.ProviderAdapterV2SteerInput) {
+          function* (turnInput: HarnessAdapter.HarnessAdapterV2SteerInput) {
             modelCatalog = yield* loadModelCatalog;
             // Measured from the request, not from when the moves are forked:
             // building the message and the moves can take clock time a timer
@@ -15521,16 +15516,16 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               (yield* Clock.currentTimeMillis) + BACKGROUND_MOVE_TIMEOUT_MS;
             const existing = yield* Ref.get(queryContext);
             if (existing === null) {
-              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                driver: CLAUDE_PROVIDER,
-                detail: `Claude provider thread ${turnInput.providerThread.id} has no live query.`,
+              return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                driver: CLAUDE_HARNESS,
+                detail: `Claude provider thread ${turnInput.harnessThread.id} has no live query.`,
               });
             }
             const currentTurn = yield* Ref.get(activeTurn);
-            if (currentTurn?.providerTurnId !== turnInput.providerTurnId) {
-              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                driver: CLAUDE_PROVIDER,
-                detail: `Claude provider turn ${turnInput.providerTurnId} is not the active turn.`,
+            if (currentTurn?.harnessTurnId !== turnInput.harnessTurnId) {
+              return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                driver: CLAUDE_HARNESS,
+                detail: `Claude provider turn ${turnInput.harnessTurnId} is not the active turn.`,
               });
             }
             // Claude echoes this uuid once it accepts the steer.
@@ -15538,8 +15533,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               Effect.filterOrFail(isClaudePromptUuid),
               Effect.mapError(
                 (cause) =>
-                  new ProviderAdapter.ProviderAdapterProtocolError({
-                    driver: CLAUDE_PROVIDER,
+                  new HarnessAdapter.HarnessAdapterProtocolError({
+                    driver: CLAUDE_HARNESS,
                     detail: "Failed to allocate a Claude prompt uuid.",
                     payload: cause,
                   }),
@@ -15620,14 +15615,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             // A steer offered then would start a new turn the orchestrator never
             // asked for, so the steer fails and the orchestrator starts the follow-up turn.
             if (
-              (yield* Ref.get(activeTurn))?.providerTurnId !== turnInput.providerTurnId ||
+              (yield* Ref.get(activeTurn))?.harnessTurnId !== turnInput.harnessTurnId ||
               (yield* Ref.get(queryContext)) !== existing ||
               // No yield between this check and the set below.
               currentTurn.steersClosed
             ) {
-              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                driver: CLAUDE_PROVIDER,
-                detail: `Claude provider turn ${turnInput.providerTurnId} ended before the steer was sent.`,
+              return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                driver: CLAUDE_HARNESS,
+                detail: `Claude provider turn ${turnInput.harnessTurnId} ended before the steer was sent.`,
               });
             }
             // Register before offering: Claude can start the steer and end the turn before offer returns.
@@ -15643,7 +15638,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             });
             yield* Ref.update(steeredTurns, (current) => {
               const next = new Set(current);
-              next.add(turnInput.providerTurnId);
+              next.add(turnInput.harnessTurnId);
               return next;
             });
             yield* emitSteerStatus(currentTurn, messageId, "pending");
@@ -15664,10 +15659,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               Effect.scoped,
               Effect.mapError(
                 (cause) =>
-                  new ProviderAdapter.ProviderAdapterSteerRunError({
-                    driver: CLAUDE_PROVIDER,
-                    providerThreadId: turnInput.providerThread.id,
-                    providerTurnId: turnInput.providerTurnId,
+                  new HarnessAdapter.HarnessAdapterSteerRunError({
+                    driver: CLAUDE_HARNESS,
+                    harnessThreadId: turnInput.harnessThread.id,
+                    harnessTurnId: turnInput.harnessTurnId,
                     cause,
                   }),
               ),
@@ -15686,7 +15681,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           yield* queryRunner.assertComplete.pipe(
             Effect.catchCause((cause) =>
               Effect.logWarning("orchestration-v2.claude-query-runner-incomplete", {
-                providerSessionId: input.providerSessionId,
+                harnessSessionId: input.harnessSessionId,
                 cause,
               }),
             ),
@@ -15713,7 +15708,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           }
 
           yield* Effect.logWarning("orchestration-v2.claude-query-close-timeout-before-fork", {
-            providerSessionId: input.providerSessionId,
+            harnessSessionId: input.harnessSessionId,
             nativeThreadId,
           });
           const ownedLiveQuery = yield* Ref.modify(queryContext, (current) =>
@@ -15766,11 +15761,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           return found && !unreadable ? ("empty" as const) : ("missing" as const);
         });
 
-        const runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
+        const runtime: HarnessAdapter.HarnessAdapterV2SessionRuntime = {
           instanceId: adapterOptions.instanceId,
-          driver: CLAUDE_PROVIDER,
-          providerSessionId: input.providerSessionId,
-          get providerSession() {
+          driver: CLAUDE_HARNESS,
+          harnessSessionId: input.harnessSessionId,
+          get harnessSession() {
             const phase = reportedStartupPhase ?? (nextTurnLaunches() ? "launch" : undefined);
             return phase === undefined ? session : { ...session, startupPhase: phase };
           },
@@ -15811,8 +15806,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             return false;
           }),
           // Untraced: the run's event stream calls this once per provider event.
-          hasPendingBackgroundWorkForThread: Effect.fnUntraced(function* (providerThread, options) {
-            const nativeThreadId = providerThread.nativeThreadRef?.nativeId;
+          hasPendingBackgroundWorkForThread: Effect.fnUntraced(function* (harnessThread, options) {
+            const nativeThreadId = harnessThread.nativeThreadRef?.nativeId;
             if (nativeThreadId === undefined || nativeThreadId === null) {
               return false;
             }
@@ -15834,32 +15829,32 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             );
           }),
           ensureThread: Effect.fn("ClaudeAdapterV2.ensureThread")(
-            function* (threadInput: ProviderAdapter.ProviderAdapterV2EnsureThreadInput) {
+            function* (threadInput: HarnessAdapter.HarnessAdapterV2EnsureThreadInput) {
               const createdAt = yield* DateTime.now;
               const nativeThreadId = yield* queryRunner.allocateSessionId;
               if (threadInput.title !== undefined) {
                 appliedSessionTitles.set(nativeThreadId, threadInput.title);
               }
-              const providerThread = makeProviderThread({
+              const harnessThread = makeHarnessThread({
                 idAllocator,
-                providerInstanceId: adapterOptions.instanceId,
+                harnessInstanceId: adapterOptions.instanceId,
                 appThreadId: threadInput.threadId,
-                providerSessionId: input.providerSessionId,
+                harnessSessionId: input.harnessSessionId,
                 nativeThreadId,
                 ...(threadInput.title !== undefined
                   ? { nativeMetadata: { title: normalizeClaudeSessionTitle(threadInput.title) } }
                   : {}),
                 now: createdAt,
               });
-              yield* rememberProviderThread(providerThread);
-              return providerThread;
+              yield* rememberHarnessThread(harnessThread);
+              return harnessThread;
             },
             (effect, threadInput) =>
               effect.pipe(
                 Effect.mapError(
                   (cause) =>
-                    new ProviderAdapter.ProviderAdapterEnsureThreadError({
-                      driver: CLAUDE_PROVIDER,
+                    new HarnessAdapter.HarnessAdapterEnsureThreadError({
+                      driver: CLAUDE_HARNESS,
                       threadId: threadInput.threadId,
                       cause,
                     }),
@@ -15868,12 +15863,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           ),
           resumeThread: Effect.fn("ClaudeAdapterV2.resumeThread")(
             function* (threadInput: {
-              readonly providerThread: OrchestrationV2ProviderThread;
+              readonly harnessThread: OrchestrationV2HarnessThread;
               readonly importedNativeSession?: boolean;
             }) {
-              const nativeThreadId = threadInput.providerThread.nativeThreadRef?.nativeId;
+              const nativeThreadId = threadInput.harnessThread.nativeThreadRef?.nativeId;
               if (nativeThreadId !== undefined && nativeThreadId !== null) {
-                const recordedTitle = threadInput.providerThread.nativeMetadata?.title;
+                const recordedTitle = threadInput.harnessThread.nativeMetadata?.title;
                 if (recordedTitle !== undefined && recordedTitle !== null) {
                   appliedSessionTitles.set(nativeThreadId, recordedTitle);
                 }
@@ -15885,8 +15880,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 (yield* Ref.get(queryContext))?.nativeThreadId !== nativeThreadId
               ) {
                 if (missingNativeThreads.has(nativeThreadId)) {
-                  return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                    driver: CLAUDE_PROVIDER,
+                  return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                    driver: CLAUDE_HARNESS,
                     detail: `Claude Code has no conversation ${nativeThreadId} to resume.`,
                   });
                 }
@@ -15899,8 +15894,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   transcript === "empty" ||
                   (transcript === "missing" && threadInput.importedNativeSession === true)
                 ) {
-                  return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                    driver: CLAUDE_PROVIDER,
+                  return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                    driver: CLAUDE_HARNESS,
                     detail: `Claude session ${nativeThreadId} has no conversation to resume.`,
                   });
                 }
@@ -15917,39 +15912,39 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 nativeThreadId !== undefined && nativeThreadId !== null
                   ? appliedSessionTitles.get(nativeThreadId)
                   : undefined;
-              const providerThread: OrchestrationV2ProviderThread = {
-                ...threadInput.providerThread,
-                providerSessionId: input.providerSessionId,
+              const harnessThread: OrchestrationV2HarnessThread = {
+                ...threadInput.harnessThread,
+                harnessSessionId: input.harnessSessionId,
                 status: "idle" as const,
                 ...(appliedTitle !== undefined
                   ? {
                       nativeMetadata: {
-                        ...threadInput.providerThread.nativeMetadata,
+                        ...threadInput.harnessThread.nativeMetadata,
                         title: normalizeClaudeSessionTitle(appliedTitle),
                       },
                     }
                   : {}),
                 updatedAt,
               };
-              yield* rememberProviderThread(providerThread);
-              return providerThread;
+              yield* rememberHarnessThread(harnessThread);
+              return harnessThread;
             },
             (effect, threadInput) =>
               effect.pipe(
                 Effect.mapError(
                   (cause) =>
-                    new ProviderAdapter.ProviderAdapterResumeThreadError({
-                      driver: CLAUDE_PROVIDER,
-                      providerSessionId: input.providerSessionId,
-                      providerThreadId: threadInput.providerThread.id,
+                    new HarnessAdapter.HarnessAdapterResumeThreadError({
+                      driver: CLAUDE_HARNESS,
+                      harnessSessionId: input.harnessSessionId,
+                      harnessThreadId: threadInput.harnessThread.id,
                       cause,
                     }),
                 ),
               ),
           ),
-          getAppliedInstructions: ({ providerThread }) =>
-            Effect.sync(() => appliedInstructions.get(providerThread.id)),
-          resumeTurn: (input) => startTurn(ProviderAdapter.resumeTurnInput(input)),
+          getAppliedInstructions: ({ harnessThread }) =>
+            Effect.sync(() => appliedInstructions.get(harnessThread.id)),
+          resumeTurn: (input) => startTurn(HarnessAdapter.resumeTurnInput(input)),
           startTurn,
           compactThread: (turnInput) =>
             startTurn({
@@ -15959,10 +15954,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           steerTurn,
           mcpApps: {
             listTools: Effect.fn("ClaudeAdapterV2.listMcpTools")(function* ({
-              providerThread,
+              harnessThread,
               server,
             }) {
-              const { liveQuery, statuses } = yield* mcpAppServerStatuses(providerThread, server);
+              const { liveQuery, statuses } = yield* mcpAppServerStatuses(harnessThread, server);
               const status = statuses.find((candidate) => candidate.name === server);
               const rules = yield* liveQuery.query.listPermissionRules.pipe(
                 Effect.orElseSucceed(() => null),
@@ -15971,7 +15966,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             }),
             callTool: Effect.fn("ClaudeAdapterV2.callMcpTool")(function* (call) {
               const { liveQuery, statuses } = yield* mcpAppServerStatuses(
-                call.providerThread,
+                call.harnessThread,
                 call.server,
               );
               const tool = claudeMcpToolName(call.server, call.tool);
@@ -15980,8 +15975,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               ).filter((candidate) => claudeMcpToolName(call.server, candidate.name) === tool);
               // `refresh.weather` and `refresh_weather` reach Claude as one name, so the checked tool may not be the one run.
               if (sameName.length > 1) {
-                return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                  driver: CLAUDE_PROVIDER,
+                return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                  driver: CLAUDE_HARNESS,
                   detail: "Another tool on this MCP server has the same Claude tool name.",
                 });
               }
@@ -15989,16 +15984,16 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               const rules = yield* liveQuery.query.listPermissionRules.pipe(
                 Effect.mapError(
                   (cause) =>
-                    new ProviderAdapter.ProviderAdapterProtocolError({
-                      driver: CLAUDE_PROVIDER,
+                    new HarnessAdapter.HarnessAdapterProtocolError({
+                      driver: CLAUDE_HARNESS,
                       detail: `Claude's permission rules could not be read, so ${tool} was not called.`,
                       cause,
                     }),
                 ),
               );
               if (claudeRulesMayCoverMcpTools(rules, ["deny"])) {
-                return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                  driver: CLAUDE_PROVIDER,
+                return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                  driver: CLAUDE_HARNESS,
                   detail: `A Claude deny rule may cover ${tool}, so it was not called.`,
                 });
               }
@@ -16011,8 +16006,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   .pipe(
                     Effect.mapError(
                       (cause) =>
-                        new ProviderAdapter.ProviderAdapterProtocolError({
-                          driver: CLAUDE_PROVIDER,
+                        new HarnessAdapter.HarnessAdapterProtocolError({
+                          driver: CLAUDE_HARNESS,
                           detail: "Claude MCP tool call failed.",
                           cause,
                         }),
@@ -16021,14 +16016,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               );
             }),
             readResource: Effect.fn("ClaudeAdapterV2.readMcpResource")(function* (read) {
-              const { liveQuery } = yield* mcpAppServerStatuses(read.providerThread, read.server);
+              const { liveQuery } = yield* mcpAppServerStatuses(read.harnessThread, read.server);
               return yield* liveQuery.query
                 .readMcpResource({ server: read.server, uri: read.uri })
                 .pipe(
                   Effect.mapError(
                     (cause) =>
-                      new ProviderAdapter.ProviderAdapterProtocolError({
-                        driver: CLAUDE_PROVIDER,
+                      new HarnessAdapter.HarnessAdapterProtocolError({
+                        driver: CLAUDE_HARNESS,
                         detail: "Claude MCP resource read failed.",
                         cause,
                       }),
@@ -16037,7 +16032,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             }),
           },
           applyModelSelection: Effect.fn("ClaudeAdapterV2.applyModelSelection")(function* ({
-            providerThread,
+            harnessThread,
             modelSelection,
           }) {
             yield* awaitSelectionApply;
@@ -16045,7 +16040,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             if (
               live === null ||
               live.stopping ||
-              live.nativeThreadId !== providerThread.nativeThreadRef?.nativeId
+              live.nativeThreadId !== harnessThread.nativeThreadRef?.nativeId
             ) {
               return;
             }
@@ -16076,14 +16071,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             );
           }),
           applyThreadTitle: Effect.fn("ClaudeAdapterV2.applyThreadTitle")(function* ({
-            providerThread,
+            harnessThread,
             title,
           }) {
             const live = yield* Ref.get(queryContext);
             if (
               live === null ||
               live.stopping ||
-              live.nativeThreadId !== providerThread.nativeThreadRef?.nativeId
+              live.nativeThreadId !== harnessThread.nativeThreadRef?.nativeId
             ) {
               return;
             }
@@ -16091,14 +16086,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           }),
           mcpSignIn: {
             start: Effect.fn("ClaudeAdapterV2.mcpSignIn.start")(function* ({
-              providerThread,
+              harnessThread,
               server,
             }) {
-              const liveQuery = yield* liveQueryForThread(providerThread);
+              const liveQuery = yield* liveQueryForThread(harnessThread);
               const authorizationUrl = yield* liveQuery.query.mcpAuthenticate(server).pipe(
                 Effect.mapError(
                   () =>
-                    new ProviderMcpSignInError({
+                    new HarnessMcpSignInError({
                       server,
                       detail: `Claude couldn't start the sign-in to ${server}.`,
                     }),
@@ -16107,12 +16102,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               return { authorizationUrl };
             }),
             complete: Effect.fn("ClaudeAdapterV2.mcpSignIn.complete")(function* ({
-              providerThread,
+              harnessThread,
               server,
               callbackUrl,
             }) {
-              const fail = (detail: string) => new ProviderMcpSignInError({ server, detail });
-              const liveQuery = yield* liveQueryForThread(providerThread);
+              const fail = (detail: string) => new HarnessMcpSignInError({ server, detail });
+              const liveQuery = yield* liveQueryForThread(harnessThread);
               const statuses = yield* liveQuery.query.mcpServerStatus.pipe(
                 Effect.mapError(() => fail(`Claude couldn't finish the sign-in to ${server}.`)),
               );
@@ -16144,21 +16139,21 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 );
             }),
           },
-          stopTask: Effect.fn("ClaudeAdapterV2.stopTask")(function* ({ providerThread, taskId }) {
+          stopTask: Effect.fn("ClaudeAdapterV2.stopTask")(function* ({ harnessThread, taskId }) {
             const liveQuery = yield* Ref.get(queryContext);
             const task = (yield* Ref.get(sessionSubagentsByTaskId)).get(taskId);
             if (
               liveQuery === null ||
               liveQuery.stopping ||
-              liveQuery.nativeThreadId !== providerThread.nativeThreadRef?.nativeId ||
+              liveQuery.nativeThreadId !== harnessThread.nativeThreadRef?.nativeId ||
               task === undefined ||
-              task.task.threadId !== providerThread.appThreadId ||
+              task.task.threadId !== harnessThread.appThreadId ||
               task.task.workflow === undefined ||
               task.task.status !== "running" ||
               liveQuery.subagentsFromEarlierProcesses.has(task)
             ) {
-              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                driver: CLAUDE_PROVIDER,
+              return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                driver: CLAUDE_HARNESS,
                 detail: "No running workflow task belongs to this provider thread",
               });
             }
@@ -16166,8 +16161,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             yield* liveQuery.query.stopTask(taskId).pipe(
               Effect.mapError(
                 (cause) =>
-                  new ProviderAdapter.ProviderAdapterProtocolError({
-                    driver: CLAUDE_PROVIDER,
+                  new HarnessAdapter.HarnessAdapterProtocolError({
+                    driver: CLAUDE_HARNESS,
                     detail: "Workflow stop request failed",
                     cause,
                   }),
@@ -16176,10 +16171,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             );
           }),
           stopBackgroundTask: Effect.fn("ClaudeAdapterV2.stopBackgroundTask")(function* ({
-            providerThread,
+            harnessThread,
             taskId,
           }) {
-            const nativeThreadId = providerThread.nativeThreadRef?.nativeId;
+            const nativeThreadId = harnessThread.nativeThreadRef?.nativeId;
             if (nativeThreadId == null) return false;
             const roster = rosterForNativeThread(
               yield* Ref.get(pendingBackgroundTasksByNativeThread),
@@ -16197,8 +16192,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             yield* liveQuery.query.stopTask(taskId).pipe(
               Effect.mapError(
                 (cause) =>
-                  new ProviderAdapter.ProviderAdapterProtocolError({
-                    driver: CLAUDE_PROVIDER,
+                  new HarnessAdapter.HarnessAdapterProtocolError({
+                    driver: CLAUDE_HARNESS,
                     detail: "Background task stop request failed",
                     cause,
                   }),
@@ -16207,8 +16202,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             return true;
           }),
           awaitBackgroundTasks: Effect.fn("ClaudeAdapterV2.awaitBackgroundTasks")(
-            function* ({ providerThread, taskIds, awaited }) {
-              const nativeThreadId = providerThread.nativeThreadRef?.nativeId;
+            function* ({ harnessThread, taskIds, awaited }) {
+              const nativeThreadId = harnessThread.nativeThreadRef?.nativeId;
               if (nativeThreadId == null) return { matched: [] };
               const roster = rosterForNativeThread(
                 yield* Ref.get(pendingBackgroundTasksByNativeThread),
@@ -16243,11 +16238,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           interruptTurn,
           stopSubagent: Effect.fn("ClaudeAdapterV2.stopSubagent")(function* (input) {
             const existing = yield* Ref.get(queryContext);
-            const nativeThreadId = input.providerThread.nativeThreadRef?.nativeId;
+            const nativeThreadId = input.harnessThread.nativeThreadRef?.nativeId;
             const subagent = (yield* Ref.get(sessionSubagentsByTaskId)).get(input.nativeTaskId);
-            if (subagent?.task.threadId !== input.providerThread.appThreadId) {
-              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                driver: CLAUDE_PROVIDER,
+            if (subagent?.task.threadId !== input.harnessThread.appThreadId) {
+              return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                driver: CLAUDE_HARNESS,
                 detail: "Claude subagent has no known owning task to confirm its outcome.",
               });
             }
@@ -16265,14 +16260,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               existing.nativeThreadId !== nativeThreadId ||
               existing.subagentsFromEarlierProcesses.has(subagent)
             ) {
-              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                driver: CLAUDE_PROVIDER,
+              return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                driver: CLAUDE_HARNESS,
                 detail: "Claude subagent has no live owning query with task stopping support.",
               });
             }
             const outcome =
               subagentStopOutcomes.get(input.nativeTaskId) ??
-              (yield* Deferred.make<ProviderAdapter.ProviderAdapterV2SubagentOutcome>());
+              (yield* Deferred.make<HarnessAdapter.HarnessAdapterV2SubagentOutcome>());
             subagentStopOutcomes.set(input.nativeTaskId, outcome);
             const recorded = (yield* Ref.get(sessionSubagentsByTaskId)).get(input.nativeTaskId);
             if (
@@ -16288,8 +16283,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               Effect.timeout("2 seconds"),
               Effect.mapError(
                 (cause) =>
-                  new ProviderAdapter.ProviderAdapterProtocolError({
-                    driver: CLAUDE_PROVIDER,
+                  new HarnessAdapter.HarnessAdapterProtocolError({
+                    driver: CLAUDE_HARNESS,
                     detail: "Claude subagent Stop was not confirmed by a native outcome.",
                     cause,
                   }),
@@ -16312,11 +16307,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 String(requestInput.requestId),
               );
               if (pending === undefined) {
-                return yield* new ProviderAdapter.ProviderAdapterRuntimeRequestResponseError({
-                  driver: CLAUDE_PROVIDER,
+                return yield* new HarnessAdapter.HarnessAdapterRuntimeRequestResponseError({
+                  driver: CLAUDE_HARNESS,
                   requestId: requestInput.requestId,
-                  cause: new ProviderAdapter.ProviderAdapterProtocolError({
-                    driver: CLAUDE_PROVIDER,
+                  cause: new HarnessAdapter.HarnessAdapterProtocolError({
+                    driver: CLAUDE_HARNESS,
                     detail: `No pending Claude runtime request ${requestInput.requestId}.`,
                   }),
                 });
@@ -16326,11 +16321,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 return;
               }
               if (requestInput.decision === undefined) {
-                return yield* new ProviderAdapter.ProviderAdapterRuntimeRequestResponseError({
-                  driver: CLAUDE_PROVIDER,
+                return yield* new HarnessAdapter.HarnessAdapterRuntimeRequestResponseError({
+                  driver: CLAUDE_HARNESS,
                   requestId: requestInput.requestId,
-                  cause: new ProviderAdapter.ProviderAdapterProtocolError({
-                    driver: CLAUDE_PROVIDER,
+                  cause: new HarnessAdapter.HarnessAdapterProtocolError({
+                    driver: CLAUDE_HARNESS,
                     detail: `Claude ${pending.requestKind} request ${requestInput.requestId} requires an approval decision.`,
                   }),
                 });
@@ -16343,10 +16338,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             (effect, requestInput) =>
               effect.pipe(
                 Effect.mapError((cause) =>
-                  isProviderAdapterRuntimeRequestResponseError(cause)
+                  isHarnessAdapterRuntimeRequestResponseError(cause)
                     ? cause
-                    : new ProviderAdapter.ProviderAdapterRuntimeRequestResponseError({
-                        driver: CLAUDE_PROVIDER,
+                    : new HarnessAdapter.HarnessAdapterRuntimeRequestResponseError({
+                        driver: CLAUDE_HARNESS,
                         requestId: requestInput.requestId,
                         cause,
                       }),
@@ -16355,9 +16350,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           ),
           readThreadSnapshot: (snapshotInput) =>
             Effect.fail(
-              new ProviderAdapter.ProviderAdapterReadThreadSnapshotError({
-                driver: CLAUDE_PROVIDER,
-                providerThreadId: snapshotInput.providerThread.id,
+              new HarnessAdapter.HarnessAdapterReadThreadSnapshotError({
+                driver: CLAUDE_HARNESS,
+                harnessThreadId: snapshotInput.harnessThread.id,
                 cause: "Claude V2 adapter does not implement snapshots.",
               }),
             ),
@@ -16365,13 +16360,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             function* (rollbackInput) {
               const currentTurn = yield* Ref.get(activeTurn);
               if (currentTurn !== null) {
-                return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                  driver: CLAUDE_PROVIDER,
-                  detail: `Cannot roll back Claude provider thread ${rollbackInput.providerThread.id} while provider turn ${currentTurn.providerTurnId} is active.`,
+                return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                  driver: CLAUDE_HARNESS,
+                  detail: `Cannot roll back Claude provider thread ${rollbackInput.harnessThread.id} while provider turn ${currentTurn.harnessTurnId} is active.`,
                 });
               }
 
-              const nativeThreadId = yield* getNativeThreadId(rollbackInput.providerThread);
+              const nativeThreadId = yield* getNativeThreadId(rollbackInput.harnessThread);
               yield* closeLiveQueryForNativeThread(nativeThreadId);
               // The rewound history may no longer hold the turns that carried app notes.
               deliveredAppContext.set(nativeThreadId, new Map());
@@ -16381,22 +16376,22 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               if (rollbackInput.target.type === "thread_start" && resumeSessionAt === null) {
                 const resetNativeThreadId = yield* queryRunner.allocateSessionId;
                 return {
-                  providerThread: {
-                    ...makeProviderThread({
+                  harnessThread: {
+                    ...makeHarnessThread({
                       idAllocator,
-                      providerInstanceId: adapterOptions.instanceId,
-                      appThreadId: rollbackInput.providerThread.appThreadId,
-                      ...(rollbackInput.providerThread.ownerNodeId === null
+                      harnessInstanceId: adapterOptions.instanceId,
+                      appThreadId: rollbackInput.harnessThread.appThreadId,
+                      ...(rollbackInput.harnessThread.ownerNodeId === null
                         ? {}
-                        : { ownerNodeId: rollbackInput.providerThread.ownerNodeId }),
-                      providerSessionId: input.providerSessionId,
+                        : { ownerNodeId: rollbackInput.harnessThread.ownerNodeId }),
+                      harnessSessionId: input.harnessSessionId,
                       nativeThreadId: resetNativeThreadId,
-                      ...(rollbackInput.providerThread.forkedFrom === null
+                      ...(rollbackInput.harnessThread.forkedFrom === null
                         ? {}
-                        : { forkedFrom: rollbackInput.providerThread.forkedFrom }),
+                        : { forkedFrom: rollbackInput.harnessThread.forkedFrom }),
                       now,
                     }),
-                    handoffIds: rollbackInput.providerThread.handoffIds,
+                    handoffIds: rollbackInput.harnessThread.handoffIds,
                   },
                   messages: [],
                   runtimeRequests: [],
@@ -16404,19 +16399,19 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               }
 
               const { claudeDeliveredAppContext: _delivered, ...nativeMetadata } =
-                rollbackInput.providerThread.nativeMetadata ?? {};
+                rollbackInput.harnessThread.nativeMetadata ?? {};
               return {
-                providerThread: {
-                  ...rollbackInput.providerThread,
-                  ...(rollbackInput.providerThread.nativeMetadata === null
+                harnessThread: {
+                  ...rollbackInput.harnessThread,
+                  ...(rollbackInput.harnessThread.nativeMetadata === null
                     ? {}
                     : { nativeMetadata }),
-                  providerSessionId: input.providerSessionId,
+                  harnessSessionId: input.harnessSessionId,
                   nativeConversationHeadRef:
                     resumeSessionAt === null
                       ? null
                       : {
-                          driver: CLAUDE_PROVIDER,
+                          driver: CLAUDE_HARNESS,
                           nativeId: resumeSessionAt,
                           strength: "weak" as const,
                         },
@@ -16431,11 +16426,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             (effect, rollbackInput) =>
               effect.pipe(
                 Effect.mapError((cause) =>
-                  isProviderAdapterRollbackThreadError(cause)
+                  isHarnessAdapterRollbackThreadError(cause)
                     ? cause
-                    : new ProviderAdapter.ProviderAdapterRollbackThreadError({
-                        driver: CLAUDE_PROVIDER,
-                        providerThreadId: rollbackInput.providerThread.id,
+                    : new HarnessAdapter.HarnessAdapterRollbackThreadError({
+                        driver: CLAUDE_HARNESS,
+                        harnessThreadId: rollbackInput.harnessThread.id,
                         cause,
                       }),
                 ),
@@ -16445,13 +16440,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             function* (forkInput) {
               const currentTurn = yield* Ref.get(activeTurn);
               if (currentTurn !== null) {
-                return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                  driver: CLAUDE_PROVIDER,
-                  detail: `Cannot fork Claude provider thread ${forkInput.sourceProviderThread.id} while provider turn ${currentTurn.providerTurnId} is active.`,
+                return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                  driver: CLAUDE_HARNESS,
+                  detail: `Cannot fork Claude provider thread ${forkInput.sourceHarnessThread.id} while provider turn ${currentTurn.harnessTurnId} is active.`,
                 });
               }
 
-              const sourceNativeThreadId = yield* getNativeThreadId(forkInput.sourceProviderThread);
+              const sourceNativeThreadId = yield* getNativeThreadId(forkInput.sourceHarnessThread);
               yield* closeLiveQueryForNativeThread(sourceNativeThreadId);
               const upToMessageId = yield* resolveClaudeForkUpToMessageId(forkInput);
               // A moved project still has its transcript under the original cwd.
@@ -16463,7 +16458,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 options: forkOptions,
                 environment: adapterOptions.environment,
                 threadId: forkInput.targetThreadId,
-                providerSessionId: input.providerSessionId,
+                harnessSessionId: input.harnessSessionId,
               });
               yield* Ref.update(openedNativeThreads, (current) => {
                 const updated = new Set(current);
@@ -16474,19 +16469,19 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               // Native forks retain document/image history. Inherit full current
               // usage even at an earlier fork point; this is conservative.
               const claudeAttachmentBudget =
-                forkInput.sourceProviderThread.nativeMetadata?.claudeAttachmentBudget;
-              return makeProviderThread({
+                forkInput.sourceHarnessThread.nativeMetadata?.claudeAttachmentBudget;
+              return makeHarnessThread({
                 idAllocator,
-                providerInstanceId: adapterOptions.instanceId,
+                harnessInstanceId: adapterOptions.instanceId,
                 appThreadId: forkInput.targetThreadId,
                 ownerNodeId: forkInput.ownerNodeId ?? null,
-                providerSessionId: input.providerSessionId,
+                harnessSessionId: input.harnessSessionId,
                 nativeThreadId: forked.sessionId,
                 forkedFrom: {
-                  providerThreadId: forkInput.sourceProviderThread.id,
-                  ...(forkInput.providerTurnId === undefined
+                  harnessThreadId: forkInput.sourceHarnessThread.id,
+                  ...(forkInput.harnessTurnId === undefined
                     ? {}
-                    : { providerTurnId: forkInput.providerTurnId }),
+                    : { harnessTurnId: forkInput.harnessTurnId }),
                 },
                 ...(forked.headMessageId === undefined && claudeAttachmentBudget === undefined
                   ? {}
@@ -16505,9 +16500,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               effect.pipe(
                 Effect.mapError(
                   (cause) =>
-                    new ProviderAdapter.ProviderAdapterForkThreadError({
-                      driver: CLAUDE_PROVIDER,
-                      providerThreadId: forkInput.sourceProviderThread.id,
+                    new HarnessAdapter.HarnessAdapterForkThreadError({
+                      driver: CLAUDE_HARNESS,
+                      harnessThreadId: forkInput.sourceHarnessThread.id,
                       cause,
                     }),
                 ),
@@ -16521,9 +16516,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         effect.pipe(
           Effect.mapError(
             (cause) =>
-              new ProviderAdapter.ProviderAdapterOpenSessionError({
-                driver: CLAUDE_PROVIDER,
-                providerSessionId: input.providerSessionId,
+              new HarnessAdapter.HarnessAdapterOpenSessionError({
+                driver: CLAUDE_HARNESS,
+                harnessSessionId: input.harnessSessionId,
                 cause,
               }),
           ),
@@ -16538,14 +16533,14 @@ export type ClaudeAdapterV2DriverEnv =
   | SecureRandom.SecureRandom
   | FileSystem.FileSystem
   | IdAllocator.IdAllocatorV2
-  | McpProviderSessions.McpProviderSessions
+  | McpHarnessSessions.McpHarnessSessions
   | Path.Path
-  | ProviderInstallationGate.ProviderInstallationGate
+  | HarnessInstallationGate.HarnessInstallationGate
   | ServerConfig.ServerConfig;
 
 export const createClaudeAdapterV2 = Effect.fn("ClaudeAdapterV2Driver.create")(
   function* (
-    input: ProviderAdapterDriverCreateInput<ClaudeSettings>,
+    input: HarnessAdapterDriverCreateInput<ClaudeSettings>,
     hooks: Pick<
       ClaudeAdapterV2Options,
       "scopedLimitNames" | "onUsageLimits" | "onSessionInit" | "modelCatalog" | "routeModelCatalog"
@@ -16557,8 +16552,8 @@ export const createClaudeAdapterV2 = Effect.fn("ClaudeAdapterV2Driver.create")(
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
     const queryRunner = yield* ClaudeAgentSdkQueryRunner;
     const serverConfig = yield* ServerConfig.ServerConfig;
-    const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
-    const installationGate = yield* ProviderInstallationGate.ProviderInstallationGate;
+    const continuationRequests = yield* HarnessContinuationRequests.HarnessContinuationRequests;
+    const installationGate = yield* HarnessInstallationGate.HarnessInstallationGate;
     const baseEnvironment = yield* mergeClaudeProcessEnvironment(
       { ...config, enabled },
       environment,
@@ -16590,8 +16585,8 @@ export const createClaudeAdapterV2 = Effect.fn("ClaudeAdapterV2Driver.create")(
     effect.pipe(
       Effect.mapError(
         (cause) =>
-          new ProviderAdapterDriverCreateError({
-            driver: CLAUDE_PROVIDER,
+          new HarnessAdapterDriverCreateError({
+            driver: CLAUDE_HARNESS,
             instanceId: input.instanceId,
             detail: "Failed to create Claude Agent SDK adapter.",
             cause,

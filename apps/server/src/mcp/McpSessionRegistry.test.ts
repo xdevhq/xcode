@@ -2,7 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Layer from "effect/Layer";
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId, ProviderInstanceId, ThreadId } from "@xcode/contracts";
+import { EnvironmentId, HarnessInstanceId, ThreadId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
@@ -45,7 +45,7 @@ it.effect("stores only a token hash, resolves the bearer token, and revokes by t
     const threadId = ThreadId.make("thread-1");
     const issued = yield* registry.issue({
       threadId,
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       capabilities: new Set(["preview"]),
     });
     expect(issued.config.endpoint).toBe("http://127.0.0.1:43123/mcp");
@@ -70,17 +70,17 @@ it.effect("always grants pull-requests and gates browser and device access indep
     const registry = yield* makeRegistry(() => 1_000);
     const withPreview = yield* registry.issue({
       threadId: ThreadId.make("thread-preview"),
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       capabilities: new Set(["preview"]),
     });
     const withoutPreview = yield* registry.issue({
       threadId: ThreadId.make("thread-no-preview"),
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       capabilities: new Set(),
     });
     const withDevice = yield* registry.issue({
       threadId: ThreadId.make("thread-device"),
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       capabilities: new Set(["device"]),
     });
     const capabilitiesOf = (issued: typeof withPreview) =>
@@ -129,7 +129,7 @@ it.effect("builds MCP endpoints from the bound server host", () =>
       const registry = yield* makeRegistry(() => 1_000, makeFakeHttpServer(hostname));
       const issued = yield* registry.issue({
         threadId: ThreadId.make(`thread-${hostname}`),
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        harnessInstanceId: HarnessInstanceId.make("codex"),
         capabilities: new Set(["preview"]),
       });
       expect(issued.config.endpoint).toBe(expectedEndpoint);
@@ -143,7 +143,7 @@ it.effect("expires credentials once their session stops showing signs of life", 
     const registry = yield* makeRegistry(() => timestamp);
     const issued = yield* registry.issue({
       threadId: ThreadId.make("thread-2"),
-      providerInstanceId: ProviderInstanceId.make("claude"),
+      harnessInstanceId: HarnessInstanceId.make("claude"),
       capabilities: new Set(["preview"]),
     });
     const token = issued.config.authorizationHeader.replace(/^Bearer\s+/, "");
@@ -164,7 +164,7 @@ it.effect("a backward wall clock step neither extends nor revives credentials", 
       registry
         .issue({
           threadId: ThreadId.make(threadId),
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessInstanceId: HarnessInstanceId.make("codex"),
           capabilities: new Set(["preview"]),
         })
         .pipe(Effect.map((issued) => issued.config.authorizationHeader.replace(/^Bearer\s+/, "")));
@@ -192,7 +192,7 @@ it.effect("does not keep credentials of other threads alive", () =>
     const registry = yield* makeRegistry(() => timestamp);
     const issued = yield* registry.issue({
       threadId: ThreadId.make("thread-4"),
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       capabilities: new Set(["preview"]),
     });
     const token = issued.config.authorizationHeader.replace(/^Bearer\s+/, "");
@@ -212,7 +212,7 @@ it.effect("only a trusted touch restores an expired token with its original scop
     const threadId = ThreadId.make("thread-idle");
     const issued = yield* registry.issue({
       threadId,
-      providerInstanceId: ProviderInstanceId.make("claude"),
+      harnessInstanceId: HarnessInstanceId.make("claude"),
       capabilities: new Set(["preview"]),
     });
     const token = issued.config.authorizationHeader.replace(/^Bearer\s+/, "");
@@ -224,7 +224,7 @@ it.effect("only a trusted touch restores an expired token with its original scop
     const otherThreadId = ThreadId.make("thread-active");
     const other = yield* registry.issue({
       threadId: otherThreadId,
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       capabilities: new Set(["device"]),
     });
     yield* registry.touch(otherThreadId);
@@ -242,7 +242,7 @@ it.effect("only a trusted touch restores an expired token with its original scop
   }),
 );
 
-it.effect.each(["provider-session", "thread", "all"] as const)(
+it.effect.each(["harness-session", "thread", "all"] as const)(
   "never restores an expired token after %s revocation",
   (revocation) =>
     Effect.gen(function* () {
@@ -251,14 +251,14 @@ it.effect.each(["provider-session", "thread", "all"] as const)(
       const threadId = ThreadId.make("thread-revoked");
       const issued = yield* registry.issue({
         threadId,
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        harnessInstanceId: HarnessInstanceId.make("codex"),
         capabilities: new Set(["preview"]),
       });
       const token = issued.config.authorizationHeader.replace(/^Bearer\s+/, "");
 
       timestamp += 101;
       yield* {
-        "provider-session": registry.revokeProviderSession(issued.config.providerSessionId),
+        "harness-session": registry.revokeHarnessSession(issued.config.harnessSessionId),
         thread: registry.revokeThread(threadId),
         all: registry.revokeAll,
       }[revocation];
@@ -271,12 +271,12 @@ it.effect("a native binding paused in cleanup cannot resurrect a revoked credent
   Effect.gen(function* () {
     const registry = yield* makeRegistry(() => 1000);
     const threadId = ThreadId.make("binding-race");
-    const providerInstanceId = ProviderInstanceId.make("codex");
-    const issued = yield* registry.issue({ threadId, providerInstanceId });
+    const harnessInstanceId = HarnessInstanceId.make("codex");
+    const issued = yield* registry.issue({ threadId, harnessInstanceId });
     const binding = {
       threadId,
-      providerInstanceId,
-      providerSessionId: issued.config.providerSessionId,
+      harnessInstanceId,
+      harnessSessionId: issued.config.harnessSessionId,
       runtimeId: "native1",
     };
     yield* registry.bindNativeRuntime(binding);
@@ -296,10 +296,10 @@ it.effect("a native binding paused in cleanup cannot resurrect a revoked credent
       .bindNativeRuntime({ ...binding, runtimeId: "native2" })
       .pipe(Effect.forkChild);
     yield* Deferred.await(entered);
-    yield* registry.revokeProviderSession(binding.providerSessionId);
+    yield* registry.revokeHarnessSession(binding.harnessSessionId);
     yield* Deferred.succeed(resume, undefined);
     yield* Fiber.join(replacing);
-    expect(yield* registry.resolveNativeRuntime(binding.providerSessionId)).toBeUndefined();
+    expect(yield* registry.resolveNativeRuntime(binding.harnessSessionId)).toBeUndefined();
     expect(
       yield* registry.resolve(issued.config.authorizationHeader.replace(/^Bearer\s+/, "")),
     ).toBeUndefined();
@@ -309,12 +309,12 @@ it.effect("an older paused replacement cannot overwrite a newer native binding",
   Effect.gen(function* () {
     const registry = yield* makeRegistry(() => 1000);
     const threadId = ThreadId.make("binding-replacement-race");
-    const providerInstanceId = ProviderInstanceId.make("codex");
-    const issued = yield* registry.issue({ threadId, providerInstanceId });
+    const harnessInstanceId = HarnessInstanceId.make("codex");
+    const issued = yield* registry.issue({ threadId, harnessInstanceId });
     const binding = {
       threadId,
-      providerInstanceId,
-      providerSessionId: issued.config.providerSessionId,
+      harnessInstanceId,
+      harnessSessionId: issued.config.harnessSessionId,
       runtimeId: "native1",
     };
     yield* registry.bindNativeRuntime(binding);
@@ -337,7 +337,7 @@ it.effect("an older paused replacement cannot overwrite a newer native binding",
     yield* registry.bindNativeRuntime({ ...binding, runtimeId: "native3" });
     yield* Deferred.succeed(resume, undefined);
     yield* Fiber.join(replacing);
-    expect((yield* registry.resolveNativeRuntime(binding.providerSessionId))?.runtimeId).toBe(
+    expect((yield* registry.resolveNativeRuntime(binding.harnessSessionId))?.runtimeId).toBe(
       "native3",
     );
   }),

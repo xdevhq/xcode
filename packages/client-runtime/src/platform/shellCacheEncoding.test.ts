@@ -2,7 +2,7 @@ import {
   CommandId,
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   type OrchestrationV2ShellSnapshot,
 } from "@xcode/contracts";
@@ -20,7 +20,7 @@ import { makeStoredShellSnapshotEncoder } from "./shellCacheEncoding.ts";
 const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
 const PROJECT_ID = ProjectId.make("project-1");
 const THREAD_ID = ThreadId.make("thread-1");
-const PROVIDER_INSTANCE_ID = ProviderInstanceId.make("codex");
+const HARNESS_INSTANCE_ID = HarnessInstanceId.make("codex");
 const NOW = DateTime.makeUnsafe("2026-07-29T12:00:00.000Z");
 const SHELL_SNAPSHOT: OrchestrationV2ShellSnapshot = {
   schemaVersion: 1,
@@ -42,16 +42,16 @@ const SHELL_SNAPSHOT: OrchestrationV2ShellSnapshot = {
       id: THREAD_ID,
       projectId: PROJECT_ID,
       title: "Thread",
-      providerInstanceId: PROVIDER_INSTANCE_ID,
+      harnessInstanceId: HARNESS_INSTANCE_ID,
       modelSelection: {
-        instanceId: PROVIDER_INSTANCE_ID,
+        instanceId: HARNESS_INSTANCE_ID,
         model: "gpt-5.4",
       },
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       lineage: {
         rootThreadId: THREAD_ID,
         parentThreadId: null,
@@ -112,7 +112,7 @@ describe("cooperative shell cache encoding", () => {
         activityRunStartedAt: index % 2 === 0 ? NOW : null,
         unsettledAt: index % 2 === 0 ? NOW : null,
         modelSelection: {
-          instanceId: PROVIDER_INSTANCE_ID,
+          instanceId: HARNESS_INSTANCE_ID,
           model: "  gpt-5.4  ",
           unexpected: "drop this field",
         },

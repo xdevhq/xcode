@@ -2,8 +2,8 @@ import { useNativeFileDrag } from "../useNativeFileDrag";
 import { resolvePathLinkTarget } from "@xcode/shared/fileLinks";
 import { useAtomValue } from "@effect/atom-react";
 import { documentChipKindForFileName } from "~/pierre-icons";
-import { isProviderSkillUserInvocable } from "@xcode/client-runtime/providerSkills";
-import { formatProviderSkillDisplayName } from "@xcode/shared/inlineSkills";
+import { isHarnessSkillUserInvocable } from "@xcode/client-runtime/harnessSkills";
+import { formatHarnessSkillDisplayName } from "@xcode/shared/inlineSkills";
 import {
   Extension,
   findChildren,
@@ -39,7 +39,7 @@ import {
 import type {
   AssistantCitation,
   ComposerContextClipboardFragment,
-  ServerProviderSkill,
+  ServerHarnessSkill,
 } from "@xcode/contracts";
 import {
   serializeAssistantCitation,
@@ -193,7 +193,7 @@ export interface ComposerPromptEditorProps {
   importContextFragment?:
     | ((fragment: ComposerContextClipboardFragment) => ReadonlyMap<string, string>)
     | undefined;
-  skills: ReadonlyArray<ServerProviderSkill>;
+  skills: ReadonlyArray<ServerHarnessSkill>;
   disabled: boolean;
   placeholder: string;
   /** Rendered after the placeholder text, such as a key hint. */
@@ -259,7 +259,7 @@ const ComposerCitationCommentContext = createContext<{
   onSubmitAndSend: () => false,
 });
 
-const RichComposerSkillsContext = createContext<ReadonlyArray<ServerProviderSkill>>([]);
+const RichComposerSkillsContext = createContext<ReadonlyArray<ServerHarnessSkill>>([]);
 
 const SURROUND_CLOSE: Record<string, string> = {
   "(": ")",
@@ -417,16 +417,16 @@ const ComposerModelExtension = Node.create({
 
 /** Chip presentation for `$name`, or null when the provider does not offer it to users. */
 function composerSkillMeta(
-  skills: ReadonlyArray<ServerProviderSkill>,
+  skills: ReadonlyArray<ServerHarnessSkill>,
   name: string,
 ): SkillMeta | null {
   const skill = skills.find(
-    (candidate) => candidate.name === name && isProviderSkillUserInvocable(candidate),
+    (candidate) => candidate.name === name && isHarnessSkillUserInvocable(candidate),
   );
   if (!skill) return null;
   const shortDescription = skill.shortDescription?.trim();
   return {
-    label: formatProviderSkillDisplayName(skill),
+    label: formatHarnessSkillDisplayName(skill),
     description: shortDescription || skill.description?.trim() || null,
   };
 }
@@ -437,11 +437,11 @@ function ComposerSkillNodeView({ node }: NodeViewProps) {
   const skillName = (node.attrs.skillName as string) ?? "";
   const skillDescription = (node.attrs.skillDescription as string | null) ?? null;
   const skill = skills.find(
-    (candidate) => candidate.name === skillName && isProviderSkillUserInvocable(candidate),
+    (candidate) => candidate.name === skillName && isHarnessSkillUserInvocable(candidate),
   );
   // The node outlives a provider switch, so its stored label can be another provider's.
   const skillLabel = skill
-    ? formatProviderSkillDisplayName(skill)
+    ? formatHarnessSkillDisplayName(skill)
     : (node.attrs.skillLabel as string) || skillName;
   return (
     <NodeViewWrapper as="span" className={CHIP_NODE_SELECTION_CLASS_NAME}>

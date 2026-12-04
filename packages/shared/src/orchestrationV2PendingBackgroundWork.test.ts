@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ProviderInstanceId, ProviderThreadId } from "@xcode/contracts";
+import { HarnessInstanceId, HarnessThreadId } from "@xcode/contracts";
 import {
   backgroundWorkHoldsCompletion,
   derivePendingBackgroundWork,
@@ -32,14 +32,14 @@ describe("turnItemUpdateCanEndBackgroundWork", () => {
 
 describe("derivePendingBackgroundWork", () => {
   it("takes each subagent item's instance from its joined owner", () => {
-    const owner = ProviderInstanceId.make("claude-owner");
+    const owner = HarnessInstanceId.make("claude-owner");
     const tasks = derivePendingBackgroundWork({
       latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
-      providerThreads: [],
+      harnessThreads: [],
       turnItems: [
         {
           id: "owned-item",
-          owningProviderInstanceId: owner,
+          owningHarnessInstanceId: owner,
           type: "subagent",
           status: "running",
           title: null,
@@ -48,37 +48,37 @@ describe("derivePendingBackgroundWork", () => {
       ],
     });
     expect(tasks).toEqual([
-      { taskId: "owned-item", kind: "subagent", providerInstanceId: owner },
+      { taskId: "owned-item", kind: "subagent", harnessInstanceId: owner },
       { taskId: "unknown-item", kind: "subagent" },
     ]);
   });
 
   it("takes a roster subagent's instance from its owning provider thread", () => {
-    const owner = ProviderInstanceId.make("claude-owner");
+    const owner = HarnessInstanceId.make("claude-owner");
     const tasks = derivePendingBackgroundWork({
       latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
-      providerThreads: [
+      harnessThreads: [
         {
-          id: ProviderThreadId.make("pt-owner"),
-          providerInstanceId: owner,
+          id: HarnessThreadId.make("pt-owner"),
+          harnessInstanceId: owner,
           pendingBackgroundTasks: [
             {
               taskId: "roster-item",
               kind: "subagent",
-              providerInstanceId: ProviderInstanceId.make("other"),
+              harnessInstanceId: HarnessInstanceId.make("other"),
             },
           ],
         },
       ],
       turnItems: [],
     });
-    expect(tasks).toEqual([{ taskId: "roster-item", kind: "subagent", providerInstanceId: owner }]);
+    expect(tasks).toEqual([{ taskId: "roster-item", kind: "subagent", harnessInstanceId: owner }]);
   });
 
   it("returns empty while the latest run is not settled", () => {
     const tasks = derivePendingBackgroundWork({
       latestRun: { id: "run-1" as never, ordinal: 1, status: "running" },
-      providerThreads: [
+      harnessThreads: [
         {
           id: "pt-1" as never,
           pendingBackgroundTasks: [{ taskId: "bg-1", description: "sleep 20", kind: "command" }],
@@ -102,7 +102,7 @@ describe("derivePendingBackgroundWork", () => {
     expect(
       derivePendingBackgroundWork({
         latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
-        providerThreads: [],
+        harnessThreads: [],
         turnItems: [{ id: "idle-child", type: "subagent", status: "idle", title: "Review" }],
       }),
     ).toEqual([]);
@@ -111,7 +111,7 @@ describe("derivePendingBackgroundWork", () => {
   it("returns pending work when the latest run is waiting (post-success, pre-checkpoint)", () => {
     const tasks = derivePendingBackgroundWork({
       latestRun: { id: "run-1" as never, ordinal: 1, status: "waiting" },
-      providerThreads: [{ id: "pt-1" as never }],
+      harnessThreads: [{ id: "pt-1" as never }],
       turnItems: [
         {
           id: "item-1" as never,
@@ -129,7 +129,7 @@ describe("derivePendingBackgroundWork", () => {
   it("excludes rolled_back items when the latest run is waiting", () => {
     const tasks = derivePendingBackgroundWork({
       latestRun: { id: "run-2" as never, ordinal: 2, status: "waiting" },
-      providerThreads: [{ id: "pt-1" as never }],
+      harnessThreads: [{ id: "pt-1" as never }],
       runs: [
         { id: "run-1" as never, ordinal: 1, status: "rolled_back" },
         { id: "run-2" as never, ordinal: 2, status: "waiting" },
@@ -167,7 +167,7 @@ describe("derivePendingBackgroundWork", () => {
   it("includes nonterminal turn items and excludes completed ones", () => {
     const tasks = derivePendingBackgroundWork({
       latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
-      providerThreads: [{ id: "pt-1" as never }],
+      harnessThreads: [{ id: "pt-1" as never }],
       turnItems: [
         {
           id: "item-1" as never,
@@ -193,7 +193,7 @@ describe("derivePendingBackgroundWork", () => {
   it("dedupes roster entries against turn items by native task id", () => {
     const tasks = derivePendingBackgroundWork({
       latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
-      providerThreads: [
+      harnessThreads: [
         {
           id: "pt-1" as never,
           pendingBackgroundTasks: [
@@ -220,7 +220,7 @@ describe("derivePendingBackgroundWork", () => {
   it("excludes Grok persistent monitors", () => {
     const tasks = derivePendingBackgroundWork({
       latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
-      providerThreads: [{ id: "pt-1" as never }],
+      harnessThreads: [{ id: "pt-1" as never }],
       turnItems: [
         {
           id: "item-1" as never,
@@ -248,7 +248,7 @@ describe("derivePendingBackgroundWork", () => {
   it("returns empty when the latest run is rolled_back even with a nonempty roster", () => {
     const tasks = derivePendingBackgroundWork({
       latestRun: { id: "run-1" as never, ordinal: 1, status: "rolled_back" },
-      providerThreads: [
+      harnessThreads: [
         {
           id: "pt-1" as never,
           pendingBackgroundTasks: [{ taskId: "bg-1", description: "sleep 20", kind: "command" }],
@@ -272,10 +272,10 @@ describe("derivePendingBackgroundWork", () => {
   it("does not reclassify an older active run as background work", () => {
     const tasks = derivePendingBackgroundWork({
       latestRun: { id: "run-2" as never, ordinal: 2, status: "cancelled" },
-      providerThreads: [
+      harnessThreads: [
         {
           id: "pt-1" as never,
-          pendingBackgroundTasks: [{ taskId: "provider-task", kind: "background_task" }],
+          pendingBackgroundTasks: [{ taskId: "harness-task", kind: "background_task" }],
         },
       ],
       runs: [
@@ -301,7 +301,7 @@ describe("derivePendingBackgroundWork", () => {
   it("includes items with a null run id even when runs list has rolled_back rows", () => {
     const tasks = derivePendingBackgroundWork({
       latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
-      providerThreads: [{ id: "pt-1" as never }],
+      harnessThreads: [{ id: "pt-1" as never }],
       runs: [{ id: "run-1" as never, ordinal: 1, status: "rolled_back" }],
       turnItems: [
         {
@@ -329,7 +329,7 @@ describe("derivePendingBackgroundWork kinds", () => {
   it("keeps the roster's kinds and names turn items by their type", () => {
     const tasks = derivePendingBackgroundWork({
       latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
-      providerThreads: [
+      harnessThreads: [
         {
           id: "pt-1" as never,
           pendingBackgroundTasks: [
@@ -439,7 +439,7 @@ describe("derivePendingBackgroundWork kinds", () => {
     it("keeps a settled run waiting on each visible watch, as an awaited monitor", () => {
       const tasks = derivePendingBackgroundWork({
         latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
-        providerThreads: [],
+        harnessThreads: [],
         turnItems: [],
         pullRequests,
       });
@@ -470,7 +470,7 @@ describe("derivePendingBackgroundWork kinds", () => {
       expect(
         derivePendingBackgroundWork({
           latestRun: null,
-          providerThreads: [],
+          harnessThreads: [],
           turnItems: [],
           pullRequests,
         }).map((task) => task.taskId),
@@ -484,7 +484,7 @@ describe("derivePendingBackgroundWork kinds", () => {
     it("keeps watching after a rewind while dropping the rolled-back run's work", () => {
       const tasks = derivePendingBackgroundWork({
         latestRun: { id: "run-2" as never, ordinal: 2, status: "rolled_back" },
-        providerThreads: [
+        harnessThreads: [
           {
             id: "pt-1" as never,
             pendingBackgroundTasks: [{ taskId: "bg-1", description: "sleep 20", kind: "command" }],
@@ -517,7 +517,7 @@ describe("derivePendingBackgroundWork kinds", () => {
     it("stops a watch whose checks all finished from holding the thread, while still listing it", () => {
       const tasks = derivePendingBackgroundWork({
         latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
-        providerThreads: [],
+        harnessThreads: [],
         turnItems: [],
         pullRequests: [{ ...link(1, {}), watch: { ...watch, passed: true, checksPending: false } }],
       });
@@ -545,7 +545,7 @@ describe("derivePendingBackgroundWork kinds", () => {
 
       const running = derivePendingBackgroundWork({
         latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
-        providerThreads: [],
+        harnessThreads: [],
         turnItems: [],
         pullRequests: [{ ...link(1, {}), watch: { ...watch, checksPending: true } }],
       });
@@ -554,7 +554,7 @@ describe("derivePendingBackgroundWork kinds", () => {
       // Its watch has yet to wake the agent with the merge, so settling on merge waits for it.
       const merged = derivePendingBackgroundWork({
         latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
-        providerThreads: [],
+        harnessThreads: [],
         turnItems: [],
         pullRequests: [
           {
@@ -567,7 +567,7 @@ describe("derivePendingBackgroundWork kinds", () => {
 
       const untilMerged = derivePendingBackgroundWork({
         latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
-        providerThreads: [],
+        harnessThreads: [],
         turnItems: [],
         pullRequests: [
           {
@@ -583,7 +583,7 @@ describe("derivePendingBackgroundWork kinds", () => {
       expect(
         derivePendingBackgroundWork({
           latestRun: { id: "run-1" as never, ordinal: 1, status: "running" },
-          providerThreads: [],
+          harnessThreads: [],
           turnItems: [],
           pullRequests,
         }),

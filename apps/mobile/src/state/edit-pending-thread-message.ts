@@ -1,4 +1,4 @@
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@xcode/contracts";
+import { HARNESS_SEND_TURN_MAX_ATTACHMENTS } from "@xcode/contracts";
 import { msg } from "gt-react-native";
 import { m } from "../i18n/messages";
 import { scopedThreadKey } from "../lib/scopedEntities";
@@ -46,7 +46,7 @@ export async function editPendingThreadMessage(message: QueuedThreadMessage): Pr
     const snapshot = getComposerDraftSnapshot(draftKey);
     const attachmentIds = new Set(snapshot.attachments.map((attachment) => attachment.id));
     for (const attachment of message.attachments) attachmentIds.add(attachment.id);
-    if (attachmentIds.size > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
+    if (attachmentIds.size > HARNESS_SEND_TURN_MAX_ATTACHMENTS) {
       throw new Error(m(msg("Remove attachments from the composer before editing this message.")));
     }
     try {

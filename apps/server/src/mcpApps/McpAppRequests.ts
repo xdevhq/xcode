@@ -21,8 +21,8 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import * as HarnessSessionManager from "../orchestration-v2/HarnessSessionManager.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as McpAppModelContext from "./McpAppModelContext.ts";
 
@@ -48,10 +48,10 @@ export class McpAppRequests extends Context.Service<
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const utf8 = new TextEncoder();
 
-const readOnlyHint = (tool: ProviderAdapter.ProviderAdapterV2McpTool) =>
+const readOnlyHint = (tool: HarnessAdapter.HarnessAdapterV2McpTool) =>
   Predicate.isObject(tool.annotations) && tool.annotations.readOnlyHint === true;
 
-const toolTitle = (tool: ProviderAdapter.ProviderAdapterV2McpTool) =>
+const toolTitle = (tool: HarnessAdapter.HarnessAdapterV2McpTool) =>
   Predicate.isObject(tool.annotations) && typeof tool.annotations.title === "string"
     ? tool.annotations.title
     : undefined;
@@ -59,15 +59,15 @@ const toolTitle = (tool: ProviderAdapter.ProviderAdapterV2McpTool) =>
 const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
-  const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+  const harnessSessions = yield* HarnessSessionManager.HarnessSessionManagerV2;
   const modelContext = yield* McpAppModelContext.McpAppModelContext;
 
   const fail = (threadId: ThreadId, reason: McpAppRequestError["reason"], cause?: unknown) =>
     new McpAppRequestError({ threadId, reason, ...(cause === undefined ? {} : { cause }) });
-  const adapterFailure = (threadId: ThreadId) => (cause: ProviderAdapter.ProviderAdapterV2Error) =>
+  const adapterFailure = (threadId: ThreadId) => (cause: HarnessAdapter.HarnessAdapterV2Error) =>
     fail(
       threadId,
-      cause._tag === "ProviderAdapterSessionStoppedError" ? "session-stopped" : "request-failed",
+      cause._tag === "HarnessAdapterSessionStoppedError" ? "session-stopped" : "request-failed",
       cause,
     );
 
@@ -80,35 +80,35 @@ const make = Effect.gen(function* () {
       .pipe(Effect.mapError((cause) => fail(input.threadId, "request-failed", cause)));
     const app: McpAppReference | undefined =
       item?.type === "dynamic_tool" ? mcpAppFromToolItem(item) : undefined;
-    if (item === null || app === undefined || item.providerThreadId === null) {
+    if (item === null || app === undefined || item.harnessThreadId === null) {
       return yield* fail(input.threadId, "not-an-app");
     }
-    return { app, providerThreadId: item.providerThreadId };
+    return { app, harnessThreadId: item.harnessThreadId };
   });
 
   const resolve = Effect.fn("McpAppRequests.resolve")(function* (input: {
     readonly threadId: ThreadId;
     readonly itemId: TurnItemId;
   }) {
-    const { app, providerThreadId } = yield* resolveApp(input);
+    const { app, harnessThreadId } = yield* resolveApp(input);
     const projection = yield* threadManagement
-      .getThreadRecords(input.threadId, ["providerThreads"])
+      .getThreadRecords(input.threadId, ["harnessThreads"])
       .pipe(Effect.mapError((cause) => fail(input.threadId, "request-failed", cause)));
-    const providerThread = projection.providerThreads.find(
-      (candidate) => candidate.id === providerThreadId,
+    const harnessThread = projection.harnessThreads.find(
+      (candidate) => candidate.id === harnessThreadId,
     );
-    if (providerThread?.providerSessionId == null) {
+    if (harnessThread?.harnessSessionId == null) {
       return yield* fail(input.threadId, "session-stopped");
     }
     const runtime = Option.getOrUndefined(
-      yield* providerSessions
-        .get(providerThread.providerSessionId)
+      yield* harnessSessions
+        .get(harnessThread.harnessSessionId)
         .pipe(Effect.mapError((cause) => fail(input.threadId, "request-failed", cause))),
     );
     if (runtime === undefined) return yield* fail(input.threadId, "session-stopped");
-    const mcpApps: ProviderAdapter.ProviderAdapterV2McpApps | undefined = runtime.mcpApps;
-    if (mcpApps === undefined) return yield* fail(input.threadId, "provider-unsupported");
-    return { app, providerThread, mcpApps };
+    const mcpApps: HarnessAdapter.HarnessAdapterV2McpApps | undefined = runtime.mcpApps;
+    if (mcpApps === undefined) return yield* fail(input.threadId, "harness-unsupported");
+    return { app, harnessThread, mcpApps };
   });
 
   const findTool = Effect.fn("McpAppRequests.findTool")(function* (
@@ -117,7 +117,7 @@ const make = Effect.gen(function* () {
     name: string,
   ) {
     const tools = yield* resolved.mcpApps
-      .listTools({ providerThread: resolved.providerThread, server: resolved.app.server })
+      .listTools({ harnessThread: resolved.harnessThread, server: resolved.app.server })
       .pipe(Effect.mapError(adapterFailure(threadId)));
     return tools.find((tool) => tool.name === name);
   });
@@ -143,7 +143,7 @@ const make = Effect.gen(function* () {
     }
     return yield* resolved.mcpApps
       .callTool({
-        providerThread: resolved.providerThread,
+        harnessThread: resolved.harnessThread,
         server: resolved.app.server,
         tool: input.name,
         arguments: input.arguments,
@@ -157,7 +157,7 @@ const make = Effect.gen(function* () {
     const resolved = yield* resolve(input);
     return yield* resolved.mcpApps
       .readResource({
-        providerThread: resolved.providerThread,
+        harnessThread: resolved.harnessThread,
         server: resolved.app.server,
         uri: input.uri,
       })

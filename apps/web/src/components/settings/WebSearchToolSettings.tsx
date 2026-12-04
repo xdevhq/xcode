@@ -20,7 +20,7 @@ const WEB_SEARCH_TOOL_CONFIG: DelegatedModelToolConfig = {
   modelLabel: "Search model",
   modelDescription:
     "The model that runs the search. Claude and Codex models only. Agents don't get the tool until you choose one.",
-  noProviderMessage: "Add a Claude or Codex provider to choose a search model.",
+  noHarnessMessage: "Add a Claude or Codex provider to choose a search model.",
   noEnvironmentMessage: "Connect an environment to choose its search model.",
   patchEnabled: (enabled) => ({ webSearchToolEnabled: enabled }),
   patchModel: (selection) => ({ webSearchModelSelection: selection }),

@@ -35,8 +35,8 @@ it("appends one native notice with no run or provider attribution", () => {
   assert.equal(item?.type, "notification");
   assert.equal(item?.runId, null);
   assert.equal(item?.nodeId, null);
-  assert.equal(item?.providerThreadId, null);
-  assert.equal(item?.providerTurnId, null);
+  assert.equal(item?.harnessThreadId, null);
+  assert.equal(item?.harnessTurnId, null);
   assert.equal(
     projectTerminalNoticeItem({ ...input, existingItemIds: new Set([command.turnItemId]) }),
     null,

@@ -12,7 +12,7 @@ import {
   type ComposerContextClipboardFragment,
   type ComposerContextRecord,
   type EnvironmentId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
 } from "@xcode/contracts";
 import {
   type ComposerFileAttachment,
@@ -273,7 +273,7 @@ export function useComposerContextImport(input: {
     if (
       !replacesFileMarker &&
       (pendingThreadImportsRef.current.get(importTargetKey) ?? 0) > 0 &&
-      countReservedAttachments() >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS
+      countReservedAttachments() >= HARNESS_SEND_TURN_MAX_ATTACHMENTS
     ) {
       fail(m(msg("The attachment limit has been reached.")));
       return;

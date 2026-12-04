@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ProviderDriverKind } from "@xcode/contracts";
+import type { EnvironmentId, HarnessDriverKind } from "@xcode/contracts";
 import { T, Var } from "gt-react";
 import { InfoIcon } from "lucide-react";
 
@@ -7,9 +7,9 @@ import { serverEnvironment } from "../../state/server";
 import { Alert, AlertDescription } from "../ui/alert";
 
 const MULTIPLE_ACCOUNTS_FAQ_URL =
-  "https://github.com/xdevhq/xcode/blob/main/docs/user/faq.md#can-i-add-a-bunch-of-accounts-for-one-provider";
+  "https://github.com/xdevhq/xcode/blob/main/docs/user/faq.md#can-i-add-a-bunch-of-accounts-for-one-harness";
 
-const PROVIDER_NAMES = new Map<string, string>([
+const HARNESS_NAMES = new Map<string, string>([
   ["codex", "Codex"],
   ["claudeAgent", "Claude"],
 ]);
@@ -20,14 +20,14 @@ export function MultipleAccountsNote({
   driver,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly driver: ProviderDriverKind;
+  readonly driver: HarnessDriverKind;
 }) {
-  const providers = useAtomValue(serverEnvironment.providersValueAtom(environmentId));
-  const providerName = PROVIDER_NAMES.get(driver);
+  const harnesses = useAtomValue(serverEnvironment.harnessesValueAtom(environmentId));
+  const providerName = HARNESS_NAMES.get(driver);
   const hasSignedInAccount =
     providerName !== undefined &&
-    providers?.some(
-      (provider) => provider.driver === driver && provider.auth.status === "authenticated",
+    harnesses?.some(
+      (harness) => harness.driver === driver && harness.auth.status === "authenticated",
     );
   if (!hasSignedInAccount) return null;
   return (

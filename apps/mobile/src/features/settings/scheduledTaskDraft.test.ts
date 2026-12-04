@@ -2,8 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   DEFAULT_SERVER_SETTINGS,
   type ServerConfig,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   ProjectId,
   ScheduledTaskId,
   type ScheduledTask,
@@ -125,7 +125,7 @@ describe("scheduleFromDraft", () => {
 });
 
 describe("scheduled task model defaults", () => {
-  const instanceId = ProviderInstanceId.make("codex");
+  const instanceId = HarnessInstanceId.make("codex");
   const projectId = ProjectId.make("project");
   const environmentSelection = {
     instanceId,
@@ -135,7 +135,7 @@ describe("scheduled task model defaults", () => {
   const projectSelection = { instanceId, model: "project-model" };
   const config = {
     settings: { ...DEFAULT_SERVER_SETTINGS, defaultModelSelection: environmentSelection },
-    providers: [
+    harnesses: [
       {
         instanceId,
         driver: "codex",
@@ -145,16 +145,35 @@ describe("scheduled task model defaults", () => {
         status: "ready",
         auth: { status: "authenticated" },
         models: [
-          { slug: "first-model", name: "First", isCustom: false, capabilities: null },
+          {
+            slug: "first-model",
+            name: "First",
+            provider: "test",
+            isCustom: false,
+            capabilities: null,
+          },
           {
             slug: "catalog-default",
             name: "Default",
             isDefault: true,
+            provider: "test",
             isCustom: false,
             capabilities: null,
           },
-          { slug: "environment-model", name: "Environment", isCustom: false, capabilities: null },
-          { slug: "project-model", name: "Project", isCustom: false, capabilities: null },
+          {
+            slug: "environment-model",
+            name: "Environment",
+            provider: "test",
+            isCustom: false,
+            capabilities: null,
+          },
+          {
+            slug: "project-model",
+            name: "Project",
+            provider: "test",
+            isCustom: false,
+            capabilities: null,
+          },
         ],
       },
     ],
@@ -189,7 +208,7 @@ describe("scheduled task model defaults", () => {
       resolve(config, {
         id: projectId,
         defaultModelSelection: {
-          instanceId: ProviderInstanceId.make("unavailable"),
+          instanceId: HarnessInstanceId.make("unavailable"),
           model: "missing",
         },
       }),
@@ -202,11 +221,11 @@ describe("scheduled task model defaults", () => {
           ...config,
           settings: {
             ...config.settings,
-            providerInstances: {
-              [instanceId]: { driver: ProviderDriverKind.make("codex"), enabled: false },
+            harnessInstances: {
+              [instanceId]: { driver: HarnessDriverKind.make("codex"), enabled: false },
             },
           },
-          providers: config.providers.map((provider) => ({ ...provider, enabled: false })),
+          harnesses: config.harnesses.map((harness) => ({ ...harness, enabled: false })),
         },
         null,
       ),
@@ -233,7 +252,7 @@ describe("scheduled task worktree base", () => {
     projectId: ProjectId.make("project"),
     threadId: null,
     workspaceStrategy: { type: "root" },
-    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+    modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
     runtimeMode: "full-access",
     interactionMode: "default",
     createdBy: "user",

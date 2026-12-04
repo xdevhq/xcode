@@ -30,9 +30,9 @@ export function rankComposerModelMentions<T>(
       const haystack = [
         model.name,
         model.shortName,
-        model.subProvider,
+        model.provider,
         model.driverKind,
-        model.providerDisplayName,
+        model.harnessDisplayName,
       ]
         .join(" ")
         .toLowerCase();
@@ -57,7 +57,7 @@ export interface ComposerModelMentionOccurrence {
   readonly end: number;
 }
 
-// Instance ids match ProviderInstanceId; model slugs may contain `/`, as in `opencode/anthropic/opus`.
+// Instance ids match HarnessInstanceId; model slugs may contain `/`, as in `opencode/anthropic/opus`.
 const MODEL_MENTION_PATTERN = /(?<![^\s,(["'])model:([a-zA-Z][a-zA-Z0-9_-]*)\/([^\s,"']+)/gu;
 const SENTENCE_PUNCTUATION = ".;:!?";
 const CLOSING_BRACKETS: Readonly<Record<string, string>> = { ")": "(", "]": "[" };

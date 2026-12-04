@@ -1,8 +1,8 @@
 import { it } from "@effect/vitest";
 import {
   type ManagedPolicySummary,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   TextGeneratorConfig,
 } from "@xcode/contracts";
 import * as SecretResolver from "@xcode/secret-provider-core/server/SecretResolver";
@@ -17,7 +17,7 @@ import { SECRET_REDACTED } from "../settingsSecrets.ts";
 import { TEXT_GENERATOR_DRIVERS } from "./textGeneratorDrivers.ts";
 import * as TextGenerators from "./TextGenerators.ts";
 
-const ID = ProviderInstanceId.make("router");
+const ID = HarnessInstanceId.make("router");
 const decodeTextGeneratorConfig = Schema.decodeUnknownEffect(TextGeneratorConfig);
 
 const layer = (generator: Partial<TextGeneratorConfig>, policy?: ManagedPolicySummary) =>
@@ -77,7 +77,7 @@ it.effect.each([
       Effect.provideService(FetchHttpClient.Fetch, upstream),
     );
     expect(result).toEqual({ title: "Fix login" });
-    expect(yield* generators.runner(ProviderInstanceId.make("codex"))).toBeUndefined();
+    expect(yield* generators.runner(HarnessInstanceId.make("codex"))).toBeUndefined();
 
     upstream.mockResolvedValueOnce(
       Response.json({ error: { message: "Incorrect API key provided" } }, { status: 401 }),
@@ -187,7 +187,7 @@ it.effect("checks unsaved settings, keeping the saved key behind a redaction mar
     const list = (id: string, config: Partial<TextGeneratorConfig>) =>
       generators
         .listModels({
-          id: ProviderInstanceId.make(id),
+          id: HarnessInstanceId.make(id),
           config: {
             kind: "openaiCompatible",
             baseUrl: "https://new.test/v1",
@@ -229,8 +229,8 @@ it.effect("checks unsaved settings, keeping the saved key behind a redaction mar
             organization: "Example Corp",
             lockedSettings: [],
             limits: {
-              providers: {
-                allowedDrivers: [ProviderDriverKind.make("codex")],
+              harnesses: {
+                allowedDrivers: [HarnessDriverKind.make("codex")],
                 lockedInstanceFields: {},
               },
             },
@@ -241,7 +241,7 @@ it.effect("checks unsaved settings, keeping the saved key behind a redaction mar
     const requestsBefore = seen.length;
     const refused = yield* managed
       .listModels({
-        id: ProviderInstanceId.make("draft"),
+        id: HarnessInstanceId.make("draft"),
         config: {
           kind: "openaiCompatible",
           baseUrl: "https://new.test/v1",

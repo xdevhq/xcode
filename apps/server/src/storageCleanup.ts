@@ -4,7 +4,7 @@ import {
   CheckpointScopeId,
   GitCommandError,
   OrchestrationV2AppThreadJson,
-  OrchestrationV2ProviderSessionJson,
+  OrchestrationV2HarnessSessionJson,
   StorageCleanupReportEntry,
   trimAsciiWhitespace,
 } from "@xcode/contracts";
@@ -49,9 +49,9 @@ import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
 import { scratchFolderRoot } from "./project/ManagedProjectFolders.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "./orchestration-v2/ProjectionStore.ts";
-import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
+import * as HarnessSessionManager from "./orchestration-v2/HarnessSessionManager.ts";
 import { checkpointRefForScopeOrdinal } from "./orchestration-v2/CheckpointService.ts";
-import { providerThreadLogPath } from "./provider/EventNdjsonLogger.ts";
+import { harnessThreadLogPath } from "./harness/EventNdjsonLogger.ts";
 import * as PendingSettleScripts from "./orchestration-v2/PendingSettleScripts.ts";
 import { threadHasQueuedTurnStart } from "./orchestration-v2/ThreadSettlementService.ts";
 import { MAX_OVERDUE_ARM_MS } from "./orchestration-v2/UsageLimitRecoveryWorker.ts";
@@ -74,7 +74,7 @@ const decodeCleanupThread = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2AppThreadJson),
 );
 const decodeCleanupSession = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(OrchestrationV2ProviderSessionJson),
+  Schema.fromJsonString(OrchestrationV2HarnessSessionJson),
 );
 const decodeWorktreeLeftovers = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
@@ -333,7 +333,7 @@ const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.ProjectStoreV2;
   const engine = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
-  const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+  const harnessSessions = yield* HarnessSessionManager.HarnessSessionManagerV2;
   const sql = yield* SqlClient.SqlClient;
   const git = yield* GitVcsDriver.GitVcsDriver;
   const gitManager = yield* GitManager.GitManager;
@@ -1631,7 +1631,7 @@ const make = Effect.gen(function* () {
           }
           // Sessions can outlive their run and can be shared across app threads.
           const sessionRows = yield* sql<{ payload_json: string }>`
-            SELECT payload_json FROM orchestration_v2_projection_provider_sessions
+            SELECT payload_json FROM orchestration_v2_projection_harness_sessions
             WHERE status != 'stopped'
           `.pipe(NodeSqliteClient.readOnly);
           const sessions = yield* Effect.forEach(sessionRows, (row) =>
@@ -1641,7 +1641,7 @@ const make = Effect.gen(function* () {
           for (const session of sessions) {
             if (
               (yield* occupies(guardedPaths, session.cwd)) &&
-              (yield* providerSessions.isLive(session.id))
+              (yield* harnessSessions.isLive(session.id))
             )
               return waitForStop("provider session is still open");
           }
@@ -1964,7 +1964,7 @@ const make = Effect.gen(function* () {
             }).pipe(Effect.tapError(() => noteLeftover(adminDir, entry)));
             entries.push({ ...entry, outcome: "removed", reason: sentence(removalReason), bytes });
             yield* gitManager.invalidateStatus(project.workspaceRoot);
-            // Preserve branch/path so ProviderTurnStartService can recreate the checkout on resume.
+            // Preserve branch/path so HarnessTurnStartService can recreate the checkout on resume.
             yield* Effect.logInfo("storage cleanup removed worktree", { threadId: thread.id });
           }),
         );
@@ -1996,24 +1996,24 @@ const make = Effect.gen(function* () {
   });
 
   // A deleted thread's base provider log is never rotated, so only its tombstone marks it as expired.
-  const deletedThreadProviderLogs = Effect.fn("StorageCleanup.deletedThreadProviderLogs")(
-    function* (logsRoot: string) {
-      const rows = yield* sql<{ threadId: string; deleted: number }>`
+  const deletedThreadHarnessLogs = Effect.fn("StorageCleanup.deletedThreadHarnessLogs")(function* (
+    logsRoot: string,
+  ) {
+    const rows = yield* sql<{ threadId: string; deleted: number }>`
         SELECT thread_id AS "threadId", deleted_at IS NOT NULL AS deleted
         FROM orchestration_v2_projection_threads
       `.pipe(NodeSqliteClient.readOnly);
-      const relative = (threadId: string) =>
-        path.relative(logsRoot, providerThreadLogPath(config.providerEventLogPath, threadId));
-      // Thread ids that normalize to the same file name keep it while any of them is live.
-      const live = new Set(rows.filter((row) => !row.deleted).map((row) => relative(row.threadId)));
-      return new Set(
-        rows
-          .filter((row) => row.deleted)
-          .map((row) => relative(row.threadId))
-          .filter((file) => !live.has(file)),
-      );
-    },
-  );
+    const relative = (threadId: string) =>
+      path.relative(logsRoot, harnessThreadLogPath(config.harnessEventLogPath, threadId));
+    // Thread ids that normalize to the same file name keep it while any of them is live.
+    const live = new Set(rows.filter((row) => !row.deleted).map((row) => relative(row.threadId)));
+    return new Set(
+      rows
+        .filter((row) => row.deleted)
+        .map((row) => relative(row.threadId))
+        .filter((file) => !live.has(file)),
+    );
+  });
 
   const cleanFiles = Effect.fn("StorageCleanup.cleanFiles")(function* (
     root: string,
@@ -2023,7 +2023,7 @@ const make = Effect.gen(function* () {
     removed: { files: number; bytes: number },
   ) {
     if (days === null || !(yield* fs.exists(root))) return removed;
-    const deletedThreadLogs = rotatedLogs ? yield* deletedThreadProviderLogs(root) : new Set();
+    const deletedThreadLogs = rotatedLogs ? yield* deletedThreadHarnessLogs(root) : new Set();
     // A symlinked parent (a linked X Code home) is fine; a symlinked folder is not.
     const realRoot = yield* fs.realPath(root);
     const realParent = yield* fs.realPath(path.dirname(root));
@@ -2361,7 +2361,7 @@ const make = Effect.gen(function* () {
       Stream.runForEach(events, (event) => {
         if (event.type === "thread.deleted") deletions++;
         else if (
-          event.type !== "provider-session.updated" ||
+          event.type !== "harness-session.updated" ||
           (event.payload.status !== "stopped" && event.payload.status !== "error")
         )
           return Effect.void;
@@ -2376,8 +2376,8 @@ const make = Effect.gen(function* () {
         }
         if (event.type === "thread.deleted") return requestSweep;
         if (!anyWorktreePolicy(lastSettings, (rules) => rules.worktreeOnDelete)) return Effect.void;
-        return event.type === "provider-session.updated" && event.payload.status === "error"
-          ? providerSessions
+        return event.type === "harness-session.updated" && event.payload.status === "error"
+          ? harnessSessions
               .isLive(event.payload.id)
               .pipe(Effect.flatMap((live) => (live ? Effect.void : requestSweep)))
           : requestSweep;

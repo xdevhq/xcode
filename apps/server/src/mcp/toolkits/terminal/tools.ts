@@ -199,7 +199,7 @@ const TerminalKillTool = Tool.make("terminal_kill", {
 
 const TerminalSubscribeCompletionTool = Tool.make("terminal_subscribe_completion", {
   description:
-    "Receive one activity in this calling thread when a shared project terminal exits. Use noticeAndWake to also ask that thread's agent to review the result; supported providers can receive the prompt during a turn, while other providers wait until the turn settles. Completion subscriptions are durable and identify the terminal generation and recipient thread.",
+    "Receive one activity in this calling thread when a shared project terminal exits. Use noticeAndWake to also ask that thread's agent to review the result; supported harnesses can receive the prompt during a turn, while other providers wait until the turn settles. Completion subscriptions are durable and identify the terminal generation and recipient thread.",
   parameters: ProjectTerminalSubscribeCompletionInput,
   success: TerminalCompletionSubscriptionResult,
   failure: TerminalToolkitError,

@@ -13,10 +13,10 @@ import {
   type OrchestrationV2DelegatedFrom,
   type OrchestrationV2WorkflowOrigin,
   type OrchestrationV2LinkOrigin,
-  type OrchestrationV2ProviderThreadNativeMetadata,
+  type OrchestrationV2HarnessThreadNativeMetadata,
   type OrchestrationV2ThreadProjection,
-  type ProviderDriverKind,
-  type ProviderInteractionMode,
+  type HarnessDriverKind,
+  type HarnessInteractionMode,
   type ThreadToolOverrides,
   ProjectId,
   type RunId,
@@ -62,16 +62,16 @@ import { parseGitCloneProgressLine } from "../project/gitCloneProgress.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as Orchestrator from "./Orchestrator.ts";
-import { makeProviderFailure } from "@xcode/provider-core/server/failure";
-import { randomUuidV4 } from "@xcode/provider-core/server/randomUuid";
+import { makeHarnessFailure } from "@xcode/harness-core/server/failure";
+import { randomUuidV4 } from "@xcode/harness-core/server/randomUuid";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
@@ -117,17 +117,17 @@ export interface ThreadLaunchInput {
   readonly titleRenamed?: boolean;
   readonly modelSelection: ModelSelection;
   readonly runtimeMode: RuntimeMode;
-  readonly interactionMode: ProviderInteractionMode;
+  readonly interactionMode: HarnessInteractionMode;
   readonly toolOverrides?: ThreadToolOverrides;
   readonly workspaceStrategy: ThreadLaunchWorkspaceStrategy;
   readonly initialMessage?: ThreadLaunchInitialMessage;
   readonly importedNativeThread?: {
     readonly ref: {
-      readonly driver: ProviderDriverKind;
+      readonly driver: HarnessDriverKind;
       readonly nativeId: string;
       readonly strength: "strong";
     };
-    readonly metadata?: OrchestrationV2ProviderThreadNativeMetadata;
+    readonly metadata?: OrchestrationV2HarnessThreadNativeMetadata;
   };
   readonly createdBy: OrchestrationV2Actor;
   readonly creationSource: OrchestrationV2CreationSource;
@@ -263,7 +263,7 @@ export class ThreadLaunchService extends Context.Service<
       input: ThreadLaunchInput,
     ) => Effect.Effect<
       ThreadLaunchResult,
-      ThreadLaunchError | ThreadManagement.ThreadManagementProviderInstanceDisabledError
+      ThreadLaunchError | ThreadManagement.ThreadManagementHarnessInstanceDisabledError
     >;
     /** Check a new worktree's base ref and branch name before creation for early errors; launch otherwise accepts and reports these failures inside the thread. */
     readonly checkWorktreeBase: (
@@ -301,7 +301,7 @@ export class ThreadLaunchService extends Context.Service<
     ) => Effect.Effect<
       Orchestrator.OrchestratorV2DispatchResult,
       | Orchestrator.OrchestratorV2Error
-      | ThreadManagement.ThreadManagementProviderInstanceDisabledError
+      | ThreadManagement.ThreadManagementHarnessInstanceDisabledError
     >;
     readonly prepareRun: (input: ThreadLaunchPreparationInput) => Effect.Effect<void>;
     readonly preparationActive: (threadId: ThreadId) => Effect.Effect<boolean>;
@@ -336,7 +336,7 @@ const make = Effect.gen(function* () {
   const git = yield* GitWorkflow.GitWorkflowService;
   const checkpointStore = yield* CheckpointStore.CheckpointStore;
   const setupScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
-  const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
+  const harnessRegistry = yield* HarnessRegistry.HarnessRegistry;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const textGeneration = yield* TextGeneration.TextGeneration;
   const receipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
@@ -477,8 +477,8 @@ const make = Effect.gen(function* () {
               threadId,
               runId,
               nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               // EventSink allocates the real position, after the run's existing items.
@@ -776,7 +776,7 @@ const make = Effect.gen(function* () {
               ? settings.textGenerationModelSelection
               : ServerSettings.resolveSourceControlWriterModelSelection(
                   settings,
-                  yield* providerRegistry.getProviders,
+                  yield* harnessRegistry.getHarnesses,
                   input.projectId,
                 );
           return yield* textGeneration
@@ -1480,7 +1480,7 @@ const make = Effect.gen(function* () {
       commandId: CommandId.make(`${input.commandId}:fail`),
       threadId,
       runId,
-      failure: makeProviderFailure({
+      failure: makeHarnessFailure({
         cause,
         message: failureDetail(cause),
         class: "validation_error",
@@ -1741,7 +1741,7 @@ const make = Effect.gen(function* () {
       }
 
       const launchReceipt = yield* readReceipt(input, input.commandId);
-      yield* threads.assertProviderInstanceEnabled({
+      yield* threads.assertHarnessInstanceEnabled({
         projectId: input.projectId,
         commandId: input.commandId,
         instanceId: input.modelSelection.instanceId,

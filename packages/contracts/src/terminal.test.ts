@@ -9,10 +9,10 @@ import {
   TERMINAL_WRITE_MAX_LENGTH,
   TerminalError,
   TerminalOpenInput,
-  TerminalProviderEnvironmentError,
+  TerminalHarnessEnvironmentError,
   terminalSequenceStateAfter,
 } from "./terminal.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { HarnessInstanceId } from "./harnessInstance.ts";
 
 const encodeTerminalError = Schema.encodeUnknownSync(TerminalError);
 const decodeTerminalError = Schema.decodeUnknownSync(TerminalError);
@@ -70,19 +70,19 @@ function decodeSync<S extends Schema.Top>(schema: S, input: unknown): Schema.Sch
   return Schema.decodeUnknownSync(schema as never)(input) as Schema.Schema.Type<S>;
 }
 
-describe("TerminalProviderEnvironmentError", () => {
+describe("TerminalHarnessEnvironmentError", () => {
   it("round-trips its required cause without exposing it in the message", () => {
     const cause = { operation: "read-secret", detail: "secret backend unavailable" };
-    const error = new TerminalProviderEnvironmentError({
-      providerInstanceId: ProviderInstanceId.make("codex_work"),
+    const error = new TerminalHarnessEnvironmentError({
+      harnessInstanceId: HarnessInstanceId.make("codex_work"),
       cause,
     });
     const encoded = encodeTerminalError(error);
     const decoded = decodeTerminalError(encoded);
 
     expect(decoded).toMatchObject({
-      _tag: "TerminalProviderEnvironmentError",
-      providerInstanceId: "codex_work",
+      _tag: "TerminalHarnessEnvironmentError",
+      harnessInstanceId: "codex_work",
       cause,
     });
     expect(decoded.message).toBe(

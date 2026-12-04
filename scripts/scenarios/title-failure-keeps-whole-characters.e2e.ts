@@ -32,7 +32,7 @@ test(
       }),
     );
     const settings = JSON.parse(originalSettings);
-    settings.providerInstances.codex = {
+    settings.harnessInstances.codex = {
       driver: "codex",
       enabled: true,
       config: { binaryPath: fakeCodex },

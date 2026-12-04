@@ -373,9 +373,9 @@ Limits: the shell is simulated, so a CLI's output is the simulator's reading of 
 
 ## Where X Code's text lives
 
-- `packages/provider-core/src/server/runtimeInstructions.ts`
-- `packages/provider-core/src/server/orchestrationInstructions.ts`
-- `apps/server/src/provider/CodexDeveloperInstructions.ts`
+- `packages/harness-core/src/server/runtimeInstructions.ts`
+- `packages/harness-core/src/server/orchestrationInstructions.ts`
+- `apps/server/src/harness/CodexDeveloperInstructions.ts`
 - `apps/server/src/mcp/toolkits/*/tools.ts` (tool descriptions)
 - `packages/contracts/src/*Mcp.ts` (parameter descriptions and result text)
 - `packages/plugin-*/xcode-plugin.json` (plugin operation descriptions and schemas, which the catalog gateway lists as tools for a case's `setup.plugins`; `setup.runtimeMode` decides whether it refuses mutating ones)
@@ -391,7 +391,7 @@ Limits: the shell is simulated, so a CLI's output is the simulator's reading of 
 
 ## OMP routing cases
 
-`cases/omp.ndjson` contains `omp-pty-background`, `omp-delegate-native-disabled`, `omp-eval-model-helpers-disabled` and the ordinary `omp-foreground-eval-control`. They opt into `setup.ompSimulation` and the Codex-shaped capture used by `gpt-6.1-sol`. The request identifies itself as simulated OMP routing, imports the actual `packages/provider-omp/src/server/instructions.ts` append, and keeps even an empty append explicit. It does not inject Codex's X Code additional context in place of the OMP append. The surrounding captured Codex harness remains; this is not a native OMP capture.
+`cases/omp.ndjson` contains `omp-pty-background`, `omp-delegate-native-disabled`, `omp-eval-model-helpers-disabled` and the ordinary `omp-foreground-eval-control`. They opt into `setup.ompSimulation` and the Codex-shaped capture used by `gpt-6.1-sol`. The request identifies itself as simulated OMP routing, imports the actual `packages/harness-omp/src/server/instructions.ts` append, and keeps even an empty append explicit. It does not inject Codex's X Code additional context in place of the OMP append. The surrounding captured Codex harness remains; this is not a native OMP capture.
 
 These cases expose the real X Code terminal tool descriptions/schemas and a mocked OMP foreground eval shape. Terminals, child agents, native eval and shell outputs are simulated. The simulated caller's provider is OMP; the model under test is still the selected API model. Case graders reject native task/model-helper workarounds and protect ordinary foreground eval. They do not prove native loader, policy, lifecycle or process enforcement.
 

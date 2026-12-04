@@ -6,7 +6,7 @@ import { assert, it, vi } from "@effect/vitest";
 import {
   CommandId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ScheduledTaskError,
   ScheduledTaskId,
   type ScheduledTaskUpsertInput,
@@ -392,7 +392,7 @@ it.effect("thread cleanup notifies subscribers and a finishing run cannot recrea
         projectId: ProjectId.make("project:test"),
         threadId,
         workspaceStrategy: { type: "root" },
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
         runtimeMode: "full-access",
         interactionMode: "default",
       });
@@ -491,7 +491,7 @@ it.effect.each([
         projectId,
         threadId: ThreadId.make("thread:quota"),
         workspaceStrategy: { type: "root" },
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
         runtimeMode: "full-access",
         interactionMode: "default",
       });
@@ -562,7 +562,7 @@ it.effect("a one-time task is removed once its turn completes", () =>
         projectId,
         threadId: ThreadId.make("thread:once"),
         workspaceStrategy: { type: "root" },
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
         runtimeMode: "full-access",
         interactionMode: "default",
       });
@@ -635,7 +635,7 @@ it.effect("a paused one-time task run by hand before its time is kept", () =>
         projectId,
         threadId: ThreadId.make("thread:once"),
         workspaceStrategy: { type: "root" },
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
         runtimeMode: "full-access",
         interactionMode: "default",
       });
@@ -708,7 +708,7 @@ it.effect("a bound run follows its thread when promotion moves it mid-send", () 
         projectId: promoted,
         threadId,
         workspaceStrategy: { type: "root" },
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
         runtimeMode: "full-access",
         interactionMode: "default",
       });
@@ -777,7 +777,7 @@ it.effect("a fresh-session task launches one thread, then starts each later run 
         schedule: { type: "interval", everyMs: 60_000 },
         projectId: ProjectId.make("project:test"),
         workspaceStrategy: { type: "root" },
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
         runtimeMode: "full-access",
         interactionMode: "default",
       } as const;
@@ -863,7 +863,7 @@ it.effect("an unbound task's launch carries its name as a chosen title", () =>
         schedule: { type: "interval", everyMs: 60_000 },
         projectId: ProjectId.make("project:test"),
         workspaceStrategy: { type: "root" },
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
         runtimeMode: "full-access",
         interactionMode: "default",
         threadMode: "new_thread",
@@ -924,7 +924,7 @@ it.effect("a refused dispatch records its refusal, and opaque causes stay generi
         projectId: ProjectId.make("project:test"),
         threadId: ThreadId.make("thread:refused"),
         workspaceStrategy: { type: "root" },
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
         runtimeMode: "full-access",
         interactionMode: "default",
       });
@@ -977,7 +977,7 @@ it.effect("a first run whose thread was deleted before it bound removes the task
         projectId: ProjectId.make("project:test"),
         threadMode: "continue",
         workspaceStrategy: { type: "root" },
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
         runtimeMode: "full-access",
         interactionMode: "default",
       });
@@ -1029,7 +1029,7 @@ it.effect.each(["recreated under the same id", "moved to another project"] as co
           projectId: ProjectId.make("project:test"),
           threadMode: "fresh_session",
           workspaceStrategy: { type: "root" },
-          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+          modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
           runtimeMode: "full-access",
           interactionMode: "default",
         } as const;
@@ -1087,7 +1087,7 @@ it.effect("refuses saving an enabled task above the policy ceiling", () =>
           schedule: { type: "interval", everyMs: 60_000 },
           projectId: ProjectId.make("project:test"),
           workspaceStrategy: { type: "root" },
-          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+          modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
           runtimeMode: "full-access",
           interactionMode: "default",
         });
@@ -1111,7 +1111,7 @@ it.effect("refuses saving an enabled task above the policy ceiling", () =>
         schedule: { type: "interval", everyMs: 60_000 },
         projectId: ProjectId.make("project:test"),
         workspaceStrategy: { type: "root" },
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
         runtimeMode: "full-access",
         interactionMode: "default",
       } as const;
@@ -1174,7 +1174,7 @@ it.effect("checks a task's destination thread only when the destination changes"
           projectId: project,
           threadId,
           workspaceStrategy: { type: "root" },
-          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+          modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
           runtimeMode: "full-access",
           interactionMode: "default",
         });
@@ -1246,7 +1246,7 @@ it.effect("a run interrupted right after it reserves the task does not block the
         schedule: { type: "interval", everyMs: 60_000 },
         projectId: ProjectId.make("project:test"),
         workspaceStrategy: { type: "root" },
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
         runtimeMode: "full-access",
         interactionMode: "default",
       });

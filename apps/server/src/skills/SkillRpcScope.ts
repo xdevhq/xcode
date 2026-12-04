@@ -1,7 +1,7 @@
 import {
   type ProjectId,
   SkillRpcError,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type ThreadId,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
@@ -10,7 +10,7 @@ import * as Option from "effect/Option";
 export interface SkillScopeInput {
   readonly threadId?: ThreadId | undefined;
   readonly projectId?: ProjectId | undefined;
-  readonly providerInstanceId?: ProviderInstanceId | undefined;
+  readonly harnessInstanceId?: HarnessInstanceId | undefined;
 }
 
 export interface SkillScopeProjection<E> {
@@ -18,7 +18,7 @@ export interface SkillScopeProjection<E> {
     Option.Option<{
       readonly projectId: ProjectId;
       readonly worktreePath: string | null;
-      readonly session?: { readonly providerInstanceId?: ProviderInstanceId | undefined } | null;
+      readonly session?: { readonly harnessInstanceId?: HarnessInstanceId | undefined } | null;
     }>,
     E
   >;
@@ -31,7 +31,7 @@ export interface ResolvedSkillScope {
   readonly projectId?: ProjectId;
   readonly projectRoot?: string;
   readonly threadId?: ThreadId;
-  readonly providerInstanceId?: ProviderInstanceId;
+  readonly harnessInstanceId?: HarnessInstanceId;
 }
 
 /** Resolves opaque IDs against the server projection; no client path participates. */
@@ -58,9 +58,9 @@ export const resolveAuthoritativeSkillScope = Effect.fn("resolveAuthoritativeSki
     }
     if (
       Option.isSome(thread) &&
-      input.providerInstanceId !== undefined &&
-      thread.value.session?.providerInstanceId !== undefined &&
-      thread.value.session.providerInstanceId !== input.providerInstanceId
+      input.harnessInstanceId !== undefined &&
+      thread.value.session?.harnessInstanceId !== undefined &&
+      thread.value.session.harnessInstanceId !== input.harnessInstanceId
     ) {
       return yield* new SkillRpcError({
         code: "scope_mismatch",

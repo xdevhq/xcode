@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -16,7 +16,7 @@ import {
 /** session.compact queues a compaction execution that ends /compact; the next turn uses its summary. */
 export function assertOpenCode2CompactionOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -49,7 +49,7 @@ export function assertOpenCode2CompactionOutput(
   );
   assertAssistantTextIncludes(projection, "PAPAYA");
   assert.deepEqual(
-    projection.providerTurns.map((turn) => turn.status),
+    projection.harnessTurns.map((turn) => turn.status),
     ["completed", "completed", "completed"],
   );
 }

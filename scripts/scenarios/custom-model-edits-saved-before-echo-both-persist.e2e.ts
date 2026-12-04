@@ -33,7 +33,7 @@ const settingsFile = Effect.gen(function* () {
   const settingsPath = (yield* Path.Path).join(XCODEAPP_HOME, "userdata/settings.json");
   const original = yield* fs.readFileString(settingsPath);
   const settings = yield* decodeSettings(original);
-  const instances = settings.providerInstances as Record<string, CodexInstance>;
+  const instances = settings.harnessInstances as Record<string, CodexInstance>;
   const codex = instances.codex!;
   const customModels = [
     { slug: "model-a", name: "Original A" },
@@ -44,7 +44,7 @@ const settingsFile = Effect.gen(function* () {
       settingsPath,
       yield* encodeSettings({
         ...settings,
-        providerInstances: {
+        harnessInstances: {
           ...instances,
           codex: { ...codex, config: { ...codex.config, customModels } },
         },
@@ -53,7 +53,7 @@ const settingsFile = Effect.gen(function* () {
     savedNames: fs.readFileString(settingsPath).pipe(
       Effect.flatMap(decodeSettings),
       Effect.map((saved) => {
-        const config = (saved.providerInstances as Record<string, CodexInstance>).codex?.config;
+        const config = (saved.harnessInstances as Record<string, CodexInstance>).codex?.config;
         const models = (config?.customModels ?? []) as ReadonlyArray<{ readonly name: string }>;
         return models.map((model) => model.name);
       }),
@@ -138,7 +138,7 @@ test(
     const settings = await runPromise(settingsFile);
     try {
       await runPromise(settings.seed);
-      await xcode.open("/settings/providers?instanceId=codex");
+      await xcode.open("/settings/harnesses?instanceId=codex");
       await expect(screen.getByRole("button", "Edit model-a", { exact: true })).toBeVisible();
 
       const before = await saveReplies();

@@ -2,10 +2,10 @@ import {
   MessageId,
   RuntimeRequestId,
   NodeId,
-  ProviderInstanceId,
-  ProviderDriverKind,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessInstanceId,
+  HarnessDriverKind,
+  HarnessThreadId,
+  HarnessTurnId,
   RunId,
   RunAttemptId,
   ThreadId,
@@ -157,7 +157,7 @@ it("shows a compact command as one mobile divider before, during, and after comp
       {
         ...base("compaction", "2026-06-20T00:00:02.000Z", 1),
         type: "compaction",
-        driver: ProviderDriverKind.make("claude"),
+        driver: HarnessDriverKind.make("claude"),
         status,
         beforeTokenCount: 100_000,
         ...(status === "completed" ? { afterTokenCount: 20_000 } : {}),
@@ -179,7 +179,7 @@ it("shows a skipped compaction as one stopped row, without a separate interrupte
     {
       ...base("compaction", "2026-06-20T00:00:02.000Z", 1),
       type: "compaction",
-      driver: ProviderDriverKind.make("claude"),
+      driver: HarnessDriverKind.make("claude"),
       status: "interrupted",
     },
     1,
@@ -311,7 +311,7 @@ it.each(["/compact", "Continue"])(
           {
             ...base("compaction", "2026-06-20T00:00:03.000Z", 2),
             type: "compaction",
-            driver: ProviderDriverKind.make("claude"),
+            driver: HarnessDriverKind.make("claude"),
             status: "completed",
             beforeTokenCount: 100_000,
             afterTokenCount: 20_000,
@@ -349,7 +349,7 @@ it("keeps only the latest compaction divider visible when a turn that compacted 
   const compaction = (id: string, ordinal: number, beforeTokenCount: number) => ({
     ...base(id, "2026-06-20T00:00:03.000Z", ordinal),
     type: "compaction" as const,
-    driver: ProviderDriverKind.make("claude"),
+    driver: HarnessDriverKind.make("claude"),
     status: "completed" as const,
     beforeTokenCount,
     afterTokenCount: 20_000,
@@ -407,7 +407,7 @@ it("binds a persisted resume answer only to the next compaction in its run", () 
       {
         ...base(id, `2026-06-20T00:00:0${position + 1}.000Z`, position),
         type: "compaction",
-        driver: ProviderDriverKind.make("claude"),
+        driver: HarnessDriverKind.make("claude"),
         status,
         beforeTokenCount: 200_000,
       },
@@ -443,8 +443,8 @@ function base(id: string, updatedAt: string, ordinal: number) {
     threadId,
     runId,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal,
@@ -822,9 +822,9 @@ describe("buildThreadFeed", () => {
         runId,
         attemptOrdinal: 1,
         rootNodeId: firstRootNodeId,
-        providerInstanceId: ProviderInstanceId.make("provider-instance-1"),
-        providerThreadId: ProviderThreadId.make("provider-thread-1"),
-        providerTurnId: null,
+        harnessInstanceId: HarnessInstanceId.make("harness-instance-1"),
+        harnessThreadId: HarnessThreadId.make("harness-thread-1"),
+        harnessTurnId: null,
         reason: "initial",
         status: "completed",
         startedAt: DateTime.makeUnsafe("2026-06-20T00:00:01.000Z"),
@@ -835,9 +835,9 @@ describe("buildThreadFeed", () => {
         runId,
         attemptOrdinal: 2,
         rootNodeId: secondRootNodeId,
-        providerInstanceId: ProviderInstanceId.make("provider-instance-1"),
-        providerThreadId: ProviderThreadId.make("provider-thread-1"),
-        providerTurnId: null,
+        harnessInstanceId: HarnessInstanceId.make("harness-instance-1"),
+        harnessThreadId: HarnessThreadId.make("harness-thread-1"),
+        harnessTurnId: null,
         reason: "retry",
         status: "completed",
         startedAt: DateTime.makeUnsafe("2026-06-20T00:00:02.000Z"),
@@ -859,7 +859,7 @@ describe("buildThreadFeed", () => {
 
   it("retains inherited and synthetic rows with their original projected identity", () => {
     const inherited = projected(command(), 0, "inherited");
-    const { providerThreadId: _providerThreadId, ...forkBase } = base(
+    const { harnessThreadId: _harnessThreadId, ...forkBase } = base(
       "item-fork",
       "2026-06-20T00:00:03.000Z",
       2,
@@ -895,7 +895,7 @@ describe("buildThreadFeed", () => {
   ] as const)(
     "labels a %s fork row with title %s without exposing its target ID",
     (visibility, title) => {
-      const { providerThreadId: _providerThreadId, ...forkBase } = base(
+      const { harnessThreadId: _harnessThreadId, ...forkBase } = base(
         "item-fork",
         "2026-06-20T00:00:03.000Z",
         2,
@@ -1114,7 +1114,7 @@ describe("buildThreadFeed", () => {
   });
 
   it("folds subagents while keeping created-thread and fork cards visible", () => {
-    const { providerThreadId: _providerThreadId, ...forkBase } = base(
+    const { harnessThreadId: _harnessThreadId, ...forkBase } = base(
       "item-fork",
       "2026-06-20T00:00:02.000Z",
       2,
@@ -1125,8 +1125,8 @@ describe("buildThreadFeed", () => {
         type: "subagent",
         subagentId: NodeId.make("child-agent"),
         origin: "app_owned",
-        driver: ProviderDriverKind.make("codex"),
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
+        harnessInstanceId: HarnessInstanceId.make("codex"),
         childThreadId: sourceThreadId,
         prompt: "Inspect the deployment configuration",
         result: "Configuration is valid",
@@ -1142,7 +1142,7 @@ describe("buildThreadFeed", () => {
         type: "thread_created",
         targetThreadId: sourceThreadId,
         targetRunId: null,
-        targetProviderInstanceId: ProviderInstanceId.make("codex"),
+        targetHarnessInstanceId: HarnessInstanceId.make("codex"),
         targetModel: "gpt-5.4",
       },
     ] satisfies ReadonlyArray<OrchestrationV2TurnItem>;
@@ -1197,14 +1197,14 @@ describe("buildThreadFeed", () => {
       status: OrchestrationV2TurnItem["status"],
     ): OrchestrationV2TurnItem => ({
       ...base(id, updatedAt, ordinal),
-      providerTurnId: ProviderTurnId.make("provider-turn-1"),
+      harnessTurnId: HarnessTurnId.make("harness-turn-1"),
       status,
       completedAt: status === "running" ? null : DateTime.makeUnsafe(updatedAt),
       type: "subagent",
       subagentId: NodeId.make(id),
       origin: "app_owned",
-      driver: ProviderDriverKind.make("codex"),
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      driver: HarnessDriverKind.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       childThreadId: sourceThreadId,
       prompt: `Inspect ${id}`,
       result: null,
@@ -1256,7 +1256,7 @@ describe("buildThreadFeed", () => {
     expect(finished.map((entry) => entry.type)).toEqual(["message", "run-fold", "message"]);
   });
 
-  it("folds each run of a provider-native subagent thread like a normal turn", () => {
+  it("folds each run of a harness-native subagent thread like a normal turn", () => {
     const runless = <T extends OrchestrationV2TurnItem>(item: T, id: string, ordinal: number) => ({
       ...item,
       id: TurnItemId.make(id),
@@ -1265,7 +1265,7 @@ describe("buildThreadFeed", () => {
     });
     const prompt = (id: string, ordinal: number, at: string) =>
       runless(
-        { ...userMessage(at), messageId: MessageId.make(id), creationSource: "provider" as const },
+        { ...userMessage(at), messageId: MessageId.make(id), creationSource: "harness" as const },
         id,
         ordinal,
       );
@@ -1396,7 +1396,7 @@ describe("buildThreadFeed", () => {
     ).toEqual(["user", "run-fold", "assistant"]);
   });
 
-  it("keeps a provider-native subagent's runless tool call live while it works", () => {
+  it("keeps a harness-native subagent's runless tool call live while it works", () => {
     const startedAt = "2026-06-20T00:00:01.000Z";
     const { exitCode: _exitCode, ...completedCommand } = command();
     const runningCommand: OrchestrationV2TurnItem = {
@@ -1439,9 +1439,9 @@ describe("buildThreadFeed", () => {
         status === "running" ? null : DateTime.makeUnsafe(`2026-06-20T00:00:0${ordinal}.000Z`),
       type: "subagent",
       subagentId: NodeId.make(id),
-      origin: "provider_native",
-      driver: ProviderDriverKind.make("antigravity"),
-      providerInstanceId: ProviderInstanceId.make("antigravity"),
+      origin: "harness_native",
+      driver: HarnessDriverKind.make("antigravity"),
+      harnessInstanceId: HarnessInstanceId.make("antigravity"),
       childThreadId: null,
       prompt: `Read ${id}`,
       result: null,
@@ -1680,7 +1680,7 @@ describe("retained v2 feed presentation", () => {
       const agent = (
         id: string,
         index: number,
-        origin = "app_owned" as "app_owned" | "provider_native",
+        origin = "app_owned" as "app_owned" | "harness_native",
       ) =>
         projected(
           {
@@ -1688,8 +1688,8 @@ describe("retained v2 feed presentation", () => {
             type: "subagent",
             subagentId: NodeId.make(id),
             origin,
-            driver: ProviderDriverKind.make("codex"),
-            providerInstanceId: ProviderInstanceId.make("codex"),
+            driver: HarnessDriverKind.make("codex"),
+            harnessInstanceId: HarnessInstanceId.make("codex"),
             childThreadId: ThreadId.make(`child-${id}`),
             prompt: "Identical task",
             result: "Done",
@@ -1721,7 +1721,7 @@ describe("retained v2 feed presentation", () => {
         delegation("failed", 6, { status: "failed" }),
         delegation("error-output", 7, { output: { taskId: "a", isError: true } }),
         delegation("other-run", 8, { runId: RunId.make("other-run") }),
-        agent("native", 9, "provider_native"),
+        agent("native", 9, "harness_native"),
         delegation("native-delegation", 10, { output: { taskId: "native" } }),
       ]);
       const groups = feed.flatMap((entry) =>
@@ -1764,8 +1764,8 @@ describe("retained v2 feed presentation", () => {
           runId: agentRunId,
           subagentId: NodeId.make(id),
           origin: "app_owned",
-          driver: ProviderDriverKind.make("codex"),
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          driver: HarnessDriverKind.make("codex"),
+          harnessInstanceId: HarnessInstanceId.make("codex"),
           childThreadId: ThreadId.make(`child-${id}`),
           prompt: "Solve the puzzle",
           result: "Done",
@@ -1841,9 +1841,9 @@ describe("subagent continued by a later turn", () => {
       ...item("subagent", run2, 1_000_003, 2),
       type: "subagent",
       subagentId: NodeId.make("subagent"),
-      origin: "provider_native",
-      driver: ProviderDriverKind.make("claudeAgent"),
-      providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+      origin: "harness_native",
+      driver: HarnessDriverKind.make("claudeAgent"),
+      harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
       childThreadId: null,
       prompt: "Research the bug",
       result: "Found it",
@@ -1984,7 +1984,7 @@ it("stops stranded thinking after a steer and follows the next thought or tool",
   expect(first.status).toBe("running");
 });
 
-it.each(["provider_error", "usage_limit"] as const)(
+it.each(["harness_error", "usage_limit"] as const)(
   "keeps a historical %s failure and preceding work visible without disclosures",
   (failureClass) => {
     const at = "2026-06-20T00:00:03.000Z";
@@ -2106,8 +2106,8 @@ describe("streamed feed updates", () => {
     type: "subagent",
     subagentId: NodeId.make("child"),
     origin: "app_owned",
-    driver: ProviderDriverKind.make("codex"),
-    providerInstanceId: ProviderInstanceId.make("codex"),
+    driver: HarnessDriverKind.make("codex"),
+    harnessInstanceId: HarnessInstanceId.make("codex"),
     childThreadId: sourceThreadId,
     prompt: "Check",
     result: "Fine",
@@ -2116,7 +2116,7 @@ describe("streamed feed updates", () => {
     ...lateChild,
     ...item("resumed", 3, runs[2]),
     subagentId: NodeId.make("resumed"),
-    origin: "provider_native",
+    origin: "harness_native",
     childThreadId: null,
   };
   const history: OrchestrationV2TurnItem[] = [

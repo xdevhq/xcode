@@ -200,7 +200,7 @@ export function ompEvalArtifacts(
   return artifacts.map((artifact) => {
     const id = artifact.id ?? "";
     const candidate = {
-      _tag: "provider-output-artifact" as const,
+      _tag: "harness-output-artifact" as const,
       threadId: item.threadId,
       turnItemId: item.id,
       artifactId: id,

@@ -15,9 +15,9 @@ import { SpawnExecutableResolution } from "@xcode/shared/shell";
 import { mergeUsage } from "@xcode/shared/usageMerge";
 import {
   EnvironmentId,
-  ProviderDriverKind,
-  type ProviderInstanceConfig,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  type HarnessInstanceConfig,
+  HarnessInstanceId,
   UsageDay,
   type UsageSource,
   type UsageSummary,
@@ -44,21 +44,21 @@ import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as CodexUsageHistory from "./CodexUsageHistory.ts";
-import * as CursorAccountReader from "@xcode/provider-cursor/server/CursorAccountReader";
-import * as CursorUsageAccounts from "@xcode/provider-cursor/server/CursorUsageAccounts";
+import * as CursorAccountReader from "@xcode/harness-cursor/server/CursorAccountReader";
+import * as CursorUsageAccounts from "@xcode/harness-cursor/server/CursorUsageAccounts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
-import * as AntigravityUsage from "../provider/Drivers/AntigravityUsage.ts";
-import * as ProviderHostLive from "../provider/ProviderHostLive.ts";
-import { totalTokens, type UsageRecord } from "@xcode/provider-core/server/usage";
+import * as AntigravityUsage from "../harness/Drivers/AntigravityUsage.ts";
+import * as HarnessHostLive from "../harness/HarnessHostLive.ts";
+import { totalTokens, type UsageRecord } from "@xcode/harness-core/server/usage";
 import * as UsageService from "./UsageService.ts";
 import { DESKTOP_HOST_SCOPE_ENV, physicalSourceIdOf } from "./usageTranscriptReader.ts";
-import * as MuseSdk from "../../../../packages/provider-muse/src/server/sdk.ts";
-import { MuseUsageHome } from "@xcode/provider-muse/server";
+import * as MuseSdk from "../../../../packages/harness-muse/src/server/sdk.ts";
+import { MuseUsageHome } from "@xcode/harness-muse/server";
 import { makeScanCacheWriter, SCAN_CACHE_FILE_NAME } from "./usageScanCache.ts";
 
 vi.mock("node:fs/promises", { spy: true });
-vi.mock("../../../../packages/provider-muse/src/server/sdk.ts", async (importOriginal) => {
+vi.mock("../../../../packages/harness-muse/src/server/sdk.ts", async (importOriginal) => {
   const original = await importOriginal<typeof MuseSdk>();
   return {
     ...original,
@@ -151,13 +151,13 @@ const setup = Effect.gen(function* () {
     home,
     transcript: NodePath.join(transcriptDir, "session.jsonl"),
     settings: {
-      providerInstances: {
-        [ProviderInstanceId.make("claudeAgent")]: {
-          driver: ProviderDriverKind.make("claudeAgent"),
+      harnessInstances: {
+        [HarnessInstanceId.make("claudeAgent")]: {
+          driver: HarnessDriverKind.make("claudeAgent"),
           config: { homePath: NodePath.join(home, "claude") },
         },
-        [ProviderInstanceId.make("codex")]: {
-          driver: ProviderDriverKind.make("codex"),
+        [HarnessInstanceId.make("codex")]: {
+          driver: HarnessDriverKind.make("codex"),
           config: { homePath: NodePath.join(home, "codex") },
         },
       },
@@ -207,12 +207,12 @@ const makeWithCursor = (read: CursorAccountReader.CursorAccountReader["Service"]
 const grantUsageAccess = (
   settings: Parameters<typeof ServerSettings.layerTest>[0],
 ): Parameters<typeof ServerSettings.layerTest>[0] =>
-  settings?.providerInstances === undefined
+  settings?.harnessInstances === undefined
     ? settings
     : {
         ...settings,
-        providerInstances: Object.fromEntries(
-          Object.entries(settings.providerInstances).map(([id, instance]) => [
+        harnessInstances: Object.fromEntries(
+          Object.entries(settings.harnessInstances).map(([id, instance]) => [
             id,
             { enabled: true, usageAccess: "allowed", ...instance },
           ]),
@@ -220,19 +220,19 @@ const grantUsageAccess = (
       };
 
 // Usage never reads an unconfigured default instance, so cases that read one add it explicitly.
-const withDefaultInstances = <S extends { readonly providerInstances: object }>(
+const withDefaultInstances = <S extends { readonly harnessInstances: object }>(
   settings: S,
   ...drivers: ReadonlyArray<string>
 ): S => ({
   ...settings,
-  providerInstances: {
+  harnessInstances: {
     ...Object.fromEntries(
       drivers.map((driver) => [
-        ProviderInstanceId.make(driver),
-        { driver: ProviderDriverKind.make(driver) },
+        HarnessInstanceId.make(driver),
+        { driver: HarnessDriverKind.make(driver) },
       ]),
     ),
-    ...settings.providerInstances,
+    ...settings.harnessInstances,
   },
 });
 
@@ -254,7 +254,7 @@ const layerService = (input: {
   layerCursorUsageAccounts(CursorAccountReader.layer).pipe(
     Layer.provideMerge(AntigravityUsage.layer),
     Layer.provideMerge(MuseUsageHome.layer),
-    Layer.provideMerge(ProviderHostLive.layer),
+    Layer.provideMerge(HarnessHostLive.layer),
     Layer.provideMerge(CodexUsageHistory.layer.pipe(Layer.provideMerge(Sqlite.layerMemory))),
     Layer.provideMerge(Layer.mock(BackgroundPolicy.BackgroundPolicy)({})),
     Layer.provideMerge(
@@ -352,7 +352,7 @@ function makeFakeCursor() {
           const occurrence = occurrences.get(key) ?? 0;
           occurrences.set(key, occurrence + 1);
           return {
-            provider: "cursor",
+            harness: "cursor",
             timestampMs,
             model: "claude-fable-5",
             sessionId: "conversation-1",
@@ -374,11 +374,11 @@ function makeFakeCursor() {
 }
 
 function cursorSource(summary: { readonly sources: readonly UsageSource[] }) {
-  return summary.sources.find((source) => source.fingerprint.provider === "cursor");
+  return summary.sources.find((source) => source.fingerprint.harness === "cursor");
 }
 
 function cursorSources(summary: { readonly sources: readonly UsageSource[] }) {
-  return summary.sources.filter((source) => source.fingerprint.provider === "cursor");
+  return summary.sources.filter((source) => source.fingerprint.harness === "cursor");
 }
 
 const seedCodexHistory = (input: {
@@ -408,16 +408,16 @@ const seedCodexHistory = (input: {
       run_id: run.id,
       attempt_ordinal: 1,
       root_node_id: `node-${id}`,
-      provider: "codex",
-      provider_thread_id: `provider-thread-${id}`,
-      provider_turn_id: `turn-${id}`,
+      harness: "codex",
+      harness_thread_id: `harness-thread-${id}`,
+      harness_turn_id: `turn-${id}`,
       status: "completed",
       payload_json: encodeUnknownJsonString({ nativeThreadId: input.sessionId ?? "session" }),
     })}`;
-    yield* sql`INSERT INTO orchestration_v2_projection_provider_turns ${sql.insert({
-      provider_turn_id: `turn-${id}`,
+    yield* sql`INSERT INTO orchestration_v2_projection_harness_turns ${sql.insert({
+      harness_turn_id: `turn-${id}`,
       thread_id: `thread-${id}`,
-      provider_thread_id: `provider-thread-${id}`,
+      harness_thread_id: `harness-thread-${id}`,
       node_id: `node-${id}`,
       run_attempt_id: run.activeAttemptId,
       ordinal: 1,
@@ -435,8 +435,8 @@ const seedCodexHistory = (input: {
       run_id: run.id,
       thread_id: `thread-${id}`,
       ordinal: 1,
-      provider: "codex",
-      provider_thread_id: `provider-thread-${id}`,
+      harness: "codex",
+      harness_thread_id: `harness-thread-${id}`,
       status: "completed",
       requested_at: "2026-08-01T10:00:00Z",
       payload_json: encodeUnknownJsonString({
@@ -520,8 +520,8 @@ describe("Codex usage history", () => {
       yield* seedCodexHistory({ id: "wrong-model", model: "other-model" });
       yield* seedCodexHistory({ id: "wrong-session", sessionId: "other-session" });
       const sql = yield* SqlClient.SqlClient;
-      yield* sql`UPDATE orchestration_v2_projection_provider_turns
-        SET run_attempt_id = NULL WHERE provider_turn_id = 'turn-imported'`;
+      yield* sql`UPDATE orchestration_v2_projection_harness_turns
+        SET run_attempt_id = NULL WHERE harness_turn_id = 'turn-imported'`;
       yield* sql`DELETE FROM orchestration_v2_projection_run_attempts WHERE attempt_id = 'attempt-imported'`;
       yield* sql`UPDATE orchestration_events SET application_event_version = 1
         WHERE stream_id = 'thread-v1-event'`;
@@ -672,7 +672,7 @@ describe("UsageService", () => {
         const first = yield* service.readSummary(WINDOW);
         assert.strictEqual(totalOutputTokens(first), 40);
         assert.strictEqual(
-          first.sources.find((source) => source.fingerprint.provider === "codex")?.distinctSessions,
+          first.sources.find((source) => source.fingerprint.harness === "codex")?.distinctSessions,
           2,
         );
         assert.deepStrictEqual((yield* service.readSummary(WINDOW)).buckets, first.buckets);
@@ -720,7 +720,7 @@ describe("UsageService", () => {
         const restored = yield* restarted.readSummary(WINDOW);
         assert.deepStrictEqual(restored.buckets, rewritten.buckets);
         assert.strictEqual(
-          restored.sources.find((source) => source.fingerprint.provider === "codex")
+          restored.sources.find((source) => source.fingerprint.harness === "codex")
             ?.malformedRecords,
           0,
         );
@@ -736,7 +736,7 @@ describe("UsageService", () => {
         const retained = yield* removed.readSummary(WINDOW);
         assert.deepStrictEqual(retained.buckets, rewritten.buckets);
         assert.strictEqual(
-          retained.sources.find((source) => source.fingerprint.provider === "codex")
+          retained.sources.find((source) => source.fingerprint.harness === "codex")
             ?.malformedRecords,
           0,
         );
@@ -773,7 +773,7 @@ describe("UsageService", () => {
             }),
           ),
         );
-        const source = summary.sources.find((source) => source.fingerprint.provider === "claude");
+        const source = summary.sources.find((source) => source.fingerprint.harness === "claude");
         assert.strictEqual(source?.fingerprint.hostId, expected);
       }
     }),
@@ -829,7 +829,7 @@ describe("UsageService", () => {
         Effect.provide(layerService({ prefix, home, settings, hostname: "container-c" })),
       );
       for (const summary of [...summaries, restarted]) {
-        const source = summary.sources.find((source) => source.fingerprint.provider === "claude");
+        const source = summary.sources.find((source) => source.fingerprint.harness === "claude");
         assert.strictEqual(source?.fingerprint.hostId, hostId);
       }
     }),
@@ -1171,7 +1171,7 @@ describe("UsageService", () => {
         yield* Effect.gen(function* () {
           const service = yield* UsageService.make;
           const first = yield* service.readSummary(WINDOW);
-          const pi = first.buckets.filter((bucket) => bucket.provider === "pi");
+          const pi = first.buckets.filter((bucket) => bucket.harness === "pi");
           assert.strictEqual(
             pi.reduce((total, bucket) => total + bucket.costUsd, 0),
             44,
@@ -1194,7 +1194,7 @@ describe("UsageService", () => {
             cacheCreationTokens: 3,
             reasoningTokens: 2,
           });
-          assert.strictEqual(assistant?.costSource, "providerReported");
+          assert.strictEqual(assistant?.costSource, "harnessReported");
           assert.approximately(assistant?.categoryCostUsd?.input ?? NaN, 10 / 38, 1e-6);
           assert.approximately(assistant?.categoryCostUsd?.cacheRead ?? NaN, 2 / 38, 1e-6);
           assert.approximately(assistant?.categoryCostUsd?.cacheWrite ?? NaN, 6 / 38, 1e-6);
@@ -1211,7 +1211,7 @@ describe("UsageService", () => {
           });
           assert.strictEqual(warm?.cacheSavingsUsd, 18);
           assert.strictEqual(
-            first.sources.filter((source) => source.fingerprint.provider === "pi").length,
+            first.sources.filter((source) => source.fingerprint.harness === "pi").length,
             1,
           );
           yield* Effect.promise(() =>
@@ -1228,7 +1228,7 @@ describe("UsageService", () => {
           const grown = yield* service.readSummary(WINDOW);
           assert.strictEqual(
             grown.buckets
-              .filter((bucket) => bucket.provider === "pi")
+              .filter((bucket) => bucket.harness === "pi")
               .reduce((total, bucket) => total + bucket.costUsd, 0),
             45,
           );
@@ -1251,10 +1251,10 @@ describe("UsageService", () => {
               },
               settings: {
                 ...settings,
-                providerInstances: {
-                  ...withDefaultInstances(settings, "pi").providerInstances,
-                  [ProviderInstanceId.make("pi-extra")]: {
-                    driver: ProviderDriverKind.make("pi"),
+                harnessInstances: {
+                  ...withDefaultInstances(settings, "pi").harnessInstances,
+                  [HarnessInstanceId.make("pi-extra")]: {
+                    driver: HarnessDriverKind.make("pi"),
                     environment: [
                       {
                         name: "PI_CODING_AGENT_DIR",
@@ -1320,7 +1320,7 @@ describe("UsageService", () => {
       );
       assert.deepStrictEqual(
         summary.buckets
-          .filter((bucket) => bucket.provider === "pi")
+          .filter((bucket) => bucket.harness === "pi")
           .map(({ model, records, unpricedRecords, costUsd, costSource }) => ({
             model,
             records,
@@ -1446,7 +1446,7 @@ describe("UsageService", () => {
             untilDay: UsageDay.make("2026-08-01"),
           };
           const muse = (summary: UsageSummary) =>
-            summary.buckets.filter((bucket) => bucket.provider === "muse");
+            summary.buckets.filter((bucket) => bucket.harness === "muse");
           const first = yield* service.readSummary({ ...window, awaitRefresh: true });
           const buckets = muse(first);
           assert.strictEqual(
@@ -1471,7 +1471,7 @@ describe("UsageService", () => {
           assert.strictEqual(priced?.costSource, "modelPriced");
           assert.closeTo(priced?.costUsd ?? NaN, 0.000172, 1e-12);
           assert.closeTo(priced?.cacheSavingsUsd ?? NaN, 0.000108, 1e-12);
-          const sources = first.sources.filter((source) => source.fingerprint.provider === "muse");
+          const sources = first.sources.filter((source) => source.fingerprint.harness === "muse");
           assert.strictEqual(sources.length, 1);
           assert.strictEqual(sources[0]?.scannedFiles, 2);
           assert.strictEqual(sources[0]?.distinctSessions, 2);
@@ -1537,13 +1537,13 @@ describe("UsageService", () => {
               environment: { XDG_DATA_HOME: NodePath.dirname(museHome) },
               settings: {
                 ...settings,
-                providerInstances: {
-                  ...settings.providerInstances,
-                  [ProviderInstanceId.make("muse")]: {
-                    driver: ProviderDriverKind.make("muse"),
+                harnessInstances: {
+                  ...settings.harnessInstances,
+                  [HarnessInstanceId.make("muse")]: {
+                    driver: HarnessDriverKind.make("muse"),
                   },
-                  [ProviderInstanceId.make("muse-alias")]: {
-                    driver: ProviderDriverKind.make("muse"),
+                  [HarnessInstanceId.make("muse-alias")]: {
+                    driver: HarnessDriverKind.make("muse"),
                   },
                 },
               },
@@ -1578,7 +1578,7 @@ describe("UsageService", () => {
         );
       const museSources = (summary: UsageSummary) =>
         summary.sources
-          .filter((source) => source.fingerprint.provider === "muse")
+          .filter((source) => source.fingerprint.harness === "muse")
           .map((source) => [source.fingerprint.resolvedHomePath, source.status, source.refreshing]);
       const [pending, refreshed] = yield* Effect.gen(function* () {
         const service = yield* UsageService.make;
@@ -1602,10 +1602,10 @@ describe("UsageService", () => {
             home,
             settings: {
               ...settings,
-              providerInstances: {
-                ...settings.providerInstances,
-                [ProviderInstanceId.make("muse")]: {
-                  driver: ProviderDriverKind.make("muse"),
+              harnessInstances: {
+                ...settings.harnessInstances,
+                [HarnessInstanceId.make("muse")]: {
+                  driver: HarnessDriverKind.make("muse"),
                 },
               },
             },
@@ -1628,7 +1628,7 @@ describe("UsageService", () => {
       yield* Effect.gen(function* () {
         const service = yield* UsageService.make;
         const piFingerprint = (summary: UsageSummary) =>
-          summary.sources.find((source) => source.fingerprint.provider === "pi")?.fingerprint;
+          summary.sources.find((source) => source.fingerprint.harness === "pi")?.fingerprint;
         const missing = piFingerprint(yield* service.readSummary(WINDOW));
         assert.strictEqual(missing?.resolvedHomePath, dir);
         assert.isUndefined(missing?.physicalSourceId);
@@ -1662,7 +1662,7 @@ describe("UsageService", () => {
           const service = yield* UsageService.make;
           const missing = yield* service.readSummary(WINDOW);
           assert.strictEqual(
-            missing.sources.find((source) => source.fingerprint.provider === "pi")?.status,
+            missing.sources.find((source) => source.fingerprint.harness === "pi")?.status,
             "missing",
           );
           const dir = NodePath.join(home, "pi", "sessions");
@@ -1706,7 +1706,7 @@ describe("UsageService", () => {
             );
           });
           const summary = yield* service.readSummary(WINDOW);
-          const pi = summary.buckets.filter((bucket) => bucket.provider === "pi");
+          const pi = summary.buckets.filter((bucket) => bucket.harness === "pi");
           assert.strictEqual(pi.length, 1);
           assert.strictEqual(pi[0] && totalTokens(pi[0].totals), 7);
           assert.strictEqual(pi[0]?.totals.reasoningTokens, 7);
@@ -1781,11 +1781,11 @@ describe("UsageService", () => {
         yield* Effect.gen(function* () {
           const service = yield* UsageService.make;
           const summary = yield* service.readSummary(WINDOW);
-          const pi = summary.buckets.filter((bucket) => bucket.provider === "pi");
+          const pi = summary.buckets.filter((bucket) => bucket.harness === "pi");
           assert.strictEqual(pi.length, 1);
           assert.strictEqual(pi[0]?.totals.uncachedInputTokens, 7);
           assert.strictEqual(
-            summary.sources.find((source) => source.fingerprint.provider === "pi")?.fingerprint
+            summary.sources.find((source) => source.fingerprint.harness === "pi")?.fingerprint
               .resolvedHomePath,
             dir,
           );
@@ -1800,10 +1800,10 @@ describe("UsageService", () => {
                   ? withDefaultInstances(settings, "pi")
                   : {
                       ...settings,
-                      providerInstances: {
-                        ...settings.providerInstances,
-                        [ProviderInstanceId.make("pi")]: {
-                          driver: ProviderDriverKind.make("pi"),
+                      harnessInstances: {
+                        ...settings.harnessInstances,
+                        [HarnessInstanceId.make("pi")]: {
+                          driver: HarnessDriverKind.make("pi"),
                           config: launchArgs === undefined ? {} : { launchArgs },
                           environment:
                             instanceHome === undefined
@@ -1871,17 +1871,17 @@ describe("UsageService", () => {
             home,
             settings: {
               ...settings,
-              providerInstances: {
-                ...settings.providerInstances,
-                [ProviderInstanceId.make("codex")]: {
-                  driver: ProviderDriverKind.make("codex"),
+              harnessInstances: {
+                ...settings.harnessInstances,
+                [HarnessInstanceId.make("codex")]: {
+                  driver: HarnessDriverKind.make("codex"),
                   config: {
                     setupMode: "managed",
                     homePath: NodePath.join(home, "shared-codex"),
                   },
                 },
-                [ProviderInstanceId.make("codex-personal")]: {
-                  driver: ProviderDriverKind.make("codex"),
+                [HarnessInstanceId.make("codex-personal")]: {
+                  driver: HarnessDriverKind.make("codex"),
                   enabled: false,
                   config: {
                     setupMode: "managed",
@@ -1904,7 +1904,7 @@ describe("UsageService", () => {
       assert.strictEqual(totalOutputTokens(summary), 40);
       assert.strictEqual(
         summary.sources.filter(
-          (source) => source.fingerprint.provider === "codex" && source.status === "ok",
+          (source) => source.fingerprint.harness === "codex" && source.status === "ok",
         ).length,
         1,
       );
@@ -1992,7 +1992,7 @@ describe("UsageService", () => {
       const input = {
         instances: [
           {
-            instanceId: ProviderInstanceId.make("cursor"),
+            instanceId: HarnessInstanceId.make("cursor"),
             environment: { CURSOR_API_KEY: "test-key" },
           },
         ],
@@ -2100,12 +2100,12 @@ describe("UsageService", () => {
       yield* Effect.gen(function* () {
         const service = yield* makeWithCursor(cursor.read);
         const first = yield* service.readSummary({ ...WINDOW, awaitRefresh: true });
-        assert.isTrue(first.buckets.some((bucket) => bucket.provider === "cursor"));
+        assert.isTrue(first.buckets.some((bucket) => bucket.harness === "cursor"));
 
         apiKey = "second-account-key";
         cursor.state.error = "Cursor account usage could not be read.";
         const second = yield* service.readSummary({ ...WINDOW, awaitRefresh: true });
-        assert.isFalse(second.buckets.some((bucket) => bucket.provider === "cursor"));
+        assert.isFalse(second.buckets.some((bucket) => bucket.harness === "cursor"));
       }).pipe(
         Effect.provide(
           layerService({
@@ -2236,19 +2236,19 @@ describe("UsageService", () => {
           accounts.scan({
             instances: [
               {
-                instanceId: ProviderInstanceId.make("cursor"),
+                instanceId: HarnessInstanceId.make("cursor"),
                 environment: { CURSOR_API_KEY: "failing-key" },
               },
               {
-                instanceId: ProviderInstanceId.make("cursor-work"),
+                instanceId: HarnessInstanceId.make("cursor-work"),
                 environment: { CURSOR_API_KEY: "new-key" },
               },
               {
-                instanceId: ProviderInstanceId.make("cursor-third"),
+                instanceId: HarnessInstanceId.make("cursor-third"),
                 environment: { CURSOR_API_KEY: "third-key" },
               },
               {
-                instanceId: ProviderInstanceId.make("cursor-fourth"),
+                instanceId: HarnessInstanceId.make("cursor-fourth"),
                 environment: { CURSOR_API_KEY: "fourth-key" },
               },
             ],
@@ -2320,14 +2320,14 @@ describe("UsageService", () => {
             home,
             settings: {
               ...settings,
-              providerInstances: {
-                ...settings.providerInstances,
-                [ProviderInstanceId.make("cursor")]: {
-                  driver: ProviderDriverKind.make("cursor"),
+              harnessInstances: {
+                ...settings.harnessInstances,
+                [HarnessInstanceId.make("cursor")]: {
+                  driver: HarnessDriverKind.make("cursor"),
                   environment: [{ name: "CURSOR_API_KEY", value: "first-key", sensitive: true }],
                 },
-                [ProviderInstanceId.make("cursor-work")]: {
-                  driver: ProviderDriverKind.make("cursor"),
+                [HarnessInstanceId.make("cursor-work")]: {
+                  driver: HarnessDriverKind.make("cursor"),
                   environment: [{ name: "CURSOR_API_KEY", value: "second-key", sensitive: true }],
                 },
               },
@@ -2387,16 +2387,16 @@ describe("UsageService", () => {
           ),
         );
         const summary = yield* service.readSummary(WINDOW);
-        assert.strictEqual(summary.buckets[0]?.provider, "opencode");
-        assert.isFalse(summary.buckets.some((bucket) => bucket.provider === "cursor"));
-        assert.isFalse(summary.sources.some((source) => source.fingerprint.provider === "cursor"));
+        assert.strictEqual(summary.buckets[0]?.harness, "opencode");
+        assert.isFalse(summary.buckets.some((bucket) => bucket.harness === "cursor"));
+        assert.isFalse(summary.sources.some((source) => source.fingerprint.harness === "cursor"));
         assert.strictEqual(
           summary.buckets[0]?.sourcePath,
           yield* Effect.promise(() => NodeFSP.realpath(root)),
         );
         assert.strictEqual(summary.buckets[0]?.totals.outputTokens, 7);
         assert.strictEqual(
-          summary.sources.find((source) => source.fingerprint.provider === "opencode")
+          summary.sources.find((source) => source.fingerprint.harness === "opencode")
             ?.distinctSessions,
           1,
         );
@@ -2483,10 +2483,10 @@ describe("UsageService", () => {
             environment: { XDG_DATA_HOME: dataHome },
             settings: {
               ...settings,
-              providerInstances: {
-                ...withDefaultInstances(settings, "opencode").providerInstances,
-                [ProviderInstanceId.make("opencode-work")]: {
-                  driver: ProviderDriverKind.make("opencode"),
+              harnessInstances: {
+                ...withDefaultInstances(settings, "opencode").harnessInstances,
+                [HarnessInstanceId.make("opencode-work")]: {
+                  driver: HarnessDriverKind.make("opencode"),
                   environment: [
                     {
                       name: "OPENCODE_DATA_DIR",
@@ -2495,8 +2495,8 @@ describe("UsageService", () => {
                     },
                   ],
                 },
-                [ProviderInstanceId.make("opencode-xdg")]: {
-                  driver: ProviderDriverKind.make("opencode"),
+                [HarnessInstanceId.make("opencode-xdg")]: {
+                  driver: HarnessDriverKind.make("opencode"),
                   environment: [{ name: "OPENCODE_DATA_DIR", value: "", sensitive: false }],
                 },
               },
@@ -2505,9 +2505,7 @@ describe("UsageService", () => {
         ),
       );
       const summary = yield* service.readSummary(WINDOW);
-      const sources = summary.sources.filter(
-        (source) => source.fingerprint.provider === "opencode",
-      );
+      const sources = summary.sources.filter((source) => source.fingerprint.harness === "opencode");
       const expectedRoots = yield* Effect.promise(() =>
         Promise.all(histories.map(({ root }) => NodeFSP.realpath(root))),
       );
@@ -2517,7 +2515,7 @@ describe("UsageService", () => {
       );
       assert.deepStrictEqual(
         summary.buckets
-          .filter((bucket) => bucket.provider === "opencode")
+          .filter((bucket) => bucket.harness === "opencode")
           .map((bucket) => bucket.totals.outputTokens)
           .sort((a, b) => a - b),
         [5, 7, 11],
@@ -2564,10 +2562,10 @@ describe("UsageService", () => {
         ),
       );
       const summary = yield* service.readSummary(WINDOW);
-      const sourcesFor = (provider: "opencode" | "antigravity") =>
+      const sourcesFor = (harness: "opencode" | "antigravity") =>
         summary.sources.filter(
           (source) =>
-            source.fingerprint.provider === provider &&
+            source.fingerprint.harness === harness &&
             !source.fingerprint.resolvedHomePath.endsWith("antigravity-acp"),
         );
       assert.strictEqual(sourcesFor("opencode").length, 1);
@@ -2616,7 +2614,7 @@ describe("UsageService", () => {
         }
       });
       const instance = (dataDir: string) => ({
-        driver: ProviderDriverKind.make("antigravity"),
+        driver: HarnessDriverKind.make("antigravity"),
         environment: [{ name: "ANTIGRAVITY_DATA_DIR", value: dataDir, sensitive: false }],
       });
       const service = yield* UsageService.make.pipe(
@@ -2625,10 +2623,10 @@ describe("UsageService", () => {
             prefix: "usage-service-antigravity-instances-test",
             home,
             settings: {
-              providerInstances: {
-                ...settings.providerInstances,
-                [ProviderInstanceId.make("antigravity-first")]: instance(first),
-                [ProviderInstanceId.make("antigravity-second")]: instance(` ${second}, `),
+              harnessInstances: {
+                ...settings.harnessInstances,
+                [HarnessInstanceId.make("antigravity-first")]: instance(first),
+                [HarnessInstanceId.make("antigravity-second")]: instance(` ${second}, `),
               },
             },
           }),
@@ -2636,7 +2634,7 @@ describe("UsageService", () => {
       );
       const summary = yield* service.readSummary(WINDOW);
       const roots = summary.sources
-        .filter((source) => source.fingerprint.provider === "antigravity")
+        .filter((source) => source.fingerprint.harness === "antigravity")
         .map((source) => source.fingerprint.resolvedHomePath);
       for (const [dir, outputTokens] of [
         [first, 7],
@@ -2646,7 +2644,7 @@ describe("UsageService", () => {
         assert.include(roots, root);
         assert.strictEqual(
           summary.buckets
-            .filter((bucket) => bucket.provider === "antigravity" && bucket.sourcePath === root)
+            .filter((bucket) => bucket.harness === "antigravity" && bucket.sourcePath === root)
             .reduce((sum, bucket) => sum + bucket.totals.outputTokens, 0),
           outputTokens,
         );
@@ -2676,13 +2674,13 @@ describe("UsageService", () => {
         const root = yield* Effect.promise(() => NodeFSP.realpath(conversations));
         assert.include(
           summary.sources
-            .filter((source) => source.fingerprint.provider === "antigravity")
+            .filter((source) => source.fingerprint.harness === "antigravity")
             .map((source) => source.fingerprint.resolvedHomePath),
           root,
         );
         assert.strictEqual(
           summary.buckets
-            .filter((bucket) => bucket.provider === "antigravity" && bucket.sourcePath === root)
+            .filter((bucket) => bucket.harness === "antigravity" && bucket.sourcePath === root)
             .reduce((sum, bucket) => sum + bucket.totals.outputTokens, 0),
           7,
         );
@@ -2703,20 +2701,20 @@ describe("UsageService", () => {
         stateDir,
         "providers",
         "antigravity",
-        // sha256("antigravity-2"), a profile whose instance is no longer in providerInstances.
+        // sha256("antigravity-2"), a profile whose instance is no longer in harnessInstances.
         "97f81140feefaccf1e7435718682af520bf6d1a03bfba6ea2eed5c2cabf8be73",
         "antigravity-acp",
         "conversations",
       );
       yield* Effect.promise(() => writeAntigravityStep(conversations));
       yield* Effect.gen(function* () {
-        assert.notProperty(settings.providerInstances, "antigravity-2");
+        assert.notProperty(settings.harnessInstances, "antigravity-2");
         const service = yield* UsageService.make;
         const summary = yield* service.readSummary(WINDOW);
         const root = yield* Effect.promise(() => NodeFSP.realpath(conversations));
         assert.strictEqual(
           summary.buckets
-            .filter((bucket) => bucket.provider === "antigravity" && bucket.sourcePath === root)
+            .filter((bucket) => bucket.harness === "antigravity" && bucket.sourcePath === root)
             .reduce((sum, bucket) => sum + bucket.totals.outputTokens, 0),
           7,
         );
@@ -2748,21 +2746,21 @@ describe("UsageService", () => {
         yield* Effect.promise(() => writeAntigravityStep(conversations));
         const denied = {
           ...settings,
-          providerInstances: {
-            ...settings.providerInstances,
-            [ProviderInstanceId.make("antigravity")]: {
-              driver: ProviderDriverKind.make("antigravity"),
+          harnessInstances: {
+            ...settings.harnessInstances,
+            [HarnessInstanceId.make("antigravity")]: {
+              driver: HarnessDriverKind.make("antigravity"),
               usageAccess: "denied" as const,
             },
             // Allowed, so the scan runs and has to skip the denied instance's profile.
-            [ProviderInstanceId.make("antigravity-work")]: {
-              driver: ProviderDriverKind.make("antigravity"),
+            [HarnessInstanceId.make("antigravity-work")]: {
+              driver: HarnessDriverKind.make("antigravity"),
             },
           },
         };
         yield* Effect.gen(function* () {
           const summary = yield* (yield* UsageService.make).readSummary(WINDOW);
-          assert.isFalse(summary.buckets.some((bucket) => bucket.provider === "antigravity"));
+          assert.isFalse(summary.buckets.some((bucket) => bucket.harness === "antigravity"));
           assert.notInclude(
             summary.sources.map((source) => source.fingerprint.resolvedHomePath),
             conversations,
@@ -2828,24 +2826,24 @@ describe("UsageService", () => {
             home,
             settings: {
               ...settings,
-              providerInstances: {
-                ...settings.providerInstances,
-                [ProviderInstanceId.make("claude-work")]: {
-                  driver: ProviderDriverKind.make("claudeAgent"),
+              harnessInstances: {
+                ...settings.harnessInstances,
+                [HarnessInstanceId.make("claude-work")]: {
+                  driver: HarnessDriverKind.make("claudeAgent"),
                   enabled: false,
                   environment: [{ name: "CLAUDE_CONFIG_DIR", value: claudeHome, sensitive: false }],
                 },
-                [ProviderInstanceId.make("codex-work")]: {
-                  driver: ProviderDriverKind.make("codex"),
+                [HarnessInstanceId.make("codex-work")]: {
+                  driver: HarnessDriverKind.make("codex"),
                   config: { shadowHomePath: NodePath.join(home, "work-shadow") },
                   environment: [{ name: "CODEX_HOME", value: codexHome, sensitive: false }],
                 },
-                [ProviderInstanceId.make("codex-alias")]: {
-                  driver: ProviderDriverKind.make("codex"),
+                [HarnessInstanceId.make("codex-alias")]: {
+                  driver: HarnessDriverKind.make("codex"),
                   config: { homePath: alias },
                 },
-                [ProviderInstanceId.make("codex-shadow")]: {
-                  driver: ProviderDriverKind.make("codex"),
+                [HarnessInstanceId.make("codex-shadow")]: {
+                  driver: HarnessDriverKind.make("codex"),
                   config: { homePath: codexHome, shadowHomePath: NodePath.join(home, "shadow") },
                   environment: [
                     {
@@ -2855,8 +2853,8 @@ describe("UsageService", () => {
                     },
                   ],
                 },
-                [ProviderInstanceId.make("grok-work")]: {
-                  driver: ProviderDriverKind.make("grok"),
+                [HarnessInstanceId.make("grok-work")]: {
+                  driver: HarnessDriverKind.make("grok"),
                   config: { customModels: "not-a-list" },
                   environment: [{ name: "GROK_HOME", value: grokHome, sensitive: false }],
                 },
@@ -2895,7 +2893,7 @@ describe("UsageService", () => {
         3,
       );
       assert.strictEqual(
-        sources.filter((source) => source.fingerprint.provider === "codex").length,
+        sources.filter((source) => source.fingerprint.harness === "codex").length,
         1,
       );
     }),
@@ -2935,17 +2933,17 @@ describe("UsageService", () => {
       const { transcript, settings, home } = yield* setup;
       yield* Effect.promise(() => NodeFSP.writeFile(transcript, claudeLine(1, 5)));
       const claude = {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         config: { homePath: NodePath.join(home, "claude") },
       };
       yield* Effect.gen(function* () {
         const settingsService = yield* ServerSettings.ServerSettingsService;
-        const setClaude = (instance: ProviderInstanceConfig) =>
+        const setClaude = (instance: HarnessInstanceConfig) =>
           Effect.flatMap(settingsService.getSettings, (current) =>
             settingsService.updateSettings({
-              providerInstances: {
-                ...current.providerInstances,
-                [ProviderInstanceId.make("claudeAgent")]: instance,
+              harnessInstances: {
+                ...current.harnessInstances,
+                [HarnessInstanceId.make("claudeAgent")]: instance,
               },
             }),
           );
@@ -2953,13 +2951,13 @@ describe("UsageService", () => {
         yield* setClaude({ ...claude, enabled: true });
         const service = yield* UsageService.make;
         const asked = yield* service.readSummary(WINDOW);
-        assert.isFalse(asked.buckets.some((bucket) => bucket.provider === "claude"));
-        assert.isFalse(asked.sources.some((source) => source.fingerprint.provider === "claude"));
+        assert.isFalse(asked.buckets.some((bucket) => bucket.harness === "claude"));
+        assert.isFalse(asked.sources.some((source) => source.fingerprint.harness === "claude"));
         assert.deepStrictEqual(asked.accessRequests, [
           {
-            instanceId: ProviderInstanceId.make("claudeAgent"),
-            driver: ProviderDriverKind.make("claudeAgent"),
-            provider: "claude",
+            instanceId: HarnessInstanceId.make("claudeAgent"),
+            driver: HarnessDriverKind.make("claudeAgent"),
+            harness: "claude",
             paths: [NodePath.join(home, "claude", "projects")],
           },
         ]);
@@ -2972,7 +2970,7 @@ describe("UsageService", () => {
         // Denying stops counting history already scanned, and a denied agent is not asked again.
         yield* setClaude({ ...claude, enabled: true, usageAccess: "denied" });
         const denied = yield* service.readSummary(WINDOW);
-        assert.isFalse(denied.buckets.some((bucket) => bucket.provider === "claude"));
+        assert.isFalse(denied.buckets.some((bucket) => bucket.harness === "claude"));
         assert.deepStrictEqual(denied.accessRequests, []);
       }).pipe(
         Effect.scoped,
@@ -3024,10 +3022,10 @@ describe("UsageService", () => {
             configuredProjects,
           );
           yield* settingsService.updateSettings({
-            providerInstances: {
-              ...settings.providerInstances,
-              [ProviderInstanceId.make("claudeAgent")]: {
-                driver: ProviderDriverKind.make("claudeAgent"),
+            harnessInstances: {
+              ...settings.harnessInstances,
+              [HarnessInstanceId.make("claudeAgent")]: {
+                driver: HarnessDriverKind.make("claudeAgent"),
                 enabled: true,
                 usageAccess: "allowed",
                 config: { homePath: "" },
@@ -3055,10 +3053,10 @@ describe("UsageService", () => {
               environment: { CLAUDE_CONFIG_DIR: NodePath.join(home, "host-ignored") },
               settings: {
                 ...settings,
-                providerInstances: {
-                  ...settings.providerInstances,
-                  [ProviderInstanceId.make("claudeAgent")]: {
-                    driver: ProviderDriverKind.make("claudeAgent"),
+                harnessInstances: {
+                  ...settings.harnessInstances,
+                  [HarnessInstanceId.make("claudeAgent")]: {
+                    driver: HarnessDriverKind.make("claudeAgent"),
                     config: { homePath: configured },
                     environment: [
                       { name: "CLAUDE_CONFIG_DIR", value: environmentHome, sensitive: false },
@@ -3089,16 +3087,16 @@ describe("UsageService", () => {
               },
               settings: {
                 ...settings,
-                providerInstances: {
-                  [ProviderInstanceId.make("codex")]: {
-                    driver: ProviderDriverKind.make("codex"),
+                harnessInstances: {
+                  [HarnessInstanceId.make("codex")]: {
+                    driver: HarnessDriverKind.make("codex"),
                     config: {},
                   },
-                  [ProviderInstanceId.make("claudeAgent")]: {
-                    driver: ProviderDriverKind.make("claudeAgent"),
+                  [HarnessInstanceId.make("claudeAgent")]: {
+                    driver: HarnessDriverKind.make("claudeAgent"),
                     config: {},
                   },
-                  [ProviderInstanceId.make("grok")]: { driver: ProviderDriverKind.make("grok") },
+                  [HarnessInstanceId.make("grok")]: { driver: HarnessDriverKind.make("grok") },
                 },
               },
             }),
@@ -3107,12 +3105,12 @@ describe("UsageService", () => {
         const summary = yield* service.readSummary(WINDOW);
         assert.strictEqual(totalOutputTokens(summary), 5);
         assert.strictEqual(
-          summary.sources.find((source) => source.fingerprint.provider === "codex")?.fingerprint
+          summary.sources.find((source) => source.fingerprint.harness === "codex")?.fingerprint
             .resolvedHomePath,
           NodePath.join(home, "inherited-codex", "sessions"),
         );
         assert.strictEqual(
-          summary.sources.find((source) => source.fingerprint.provider === "grok")?.fingerprint
+          summary.sources.find((source) => source.fingerprint.harness === "grok")?.fingerprint
             .resolvedHomePath,
           NodePath.join(home, "grok", "sessions"),
         );
@@ -3149,13 +3147,13 @@ describe("UsageService", () => {
 
   it.effect.each([false, true])(
     "answers a provisional read from the last scan, then the exact read adds what changed (shared provider directory: %s)",
-    (sharedProviderDirectory) =>
+    (sharedHarnessDirectory) =>
       Effect.gen(function* () {
         const { transcript, settings, home } = yield* setup;
         yield* Effect.promise(() => NodeFSP.writeFile(transcript, claudeLine(1, 5)));
         const provisional = { ...WINDOW, provisional: true };
         const claude = (summary: UsageSummary) =>
-          summary.sources.find((source) => source.fingerprint.provider === "claude");
+          summary.sources.find((source) => source.fingerprint.harness === "claude");
         yield* Effect.gen(function* () {
           // With nothing persisted, the first answer is a full scan.
           const service = yield* UsageService.make;
@@ -3170,8 +3168,8 @@ describe("UsageService", () => {
           yield* Effect.promise(() => NodeFSP.appendFile(transcript, claudeLine(2, 7)));
           const restarted = yield* UsageService.make;
           const saved = yield* restarted.readSummary(provisional);
-          assert.strictEqual(totalOutputTokens(saved), sharedProviderDirectory ? 12 : 5);
-          assert.strictEqual(claude(saved)?.refreshing, sharedProviderDirectory ? undefined : true);
+          assert.strictEqual(totalOutputTokens(saved), sharedHarnessDirectory ? 12 : 5);
+          assert.strictEqual(claude(saved)?.refreshing, sharedHarnessDirectory ? undefined : true);
           // A window that starts before the saved scan could only show part of its usage.
           const wider = yield* restarted.readSummary({
             ...provisional,
@@ -3215,9 +3213,9 @@ describe("UsageService", () => {
             layerService({
               prefix: "usage-service-provisional",
               home,
-              settings: sharedProviderDirectory ? withDefaultInstances(settings, "pi") : settings,
+              settings: sharedHarnessDirectory ? withDefaultInstances(settings, "pi") : settings,
               environment: {
-                PI_CODING_AGENT_SESSION_DIR: sharedProviderDirectory
+                PI_CODING_AGENT_SESSION_DIR: sharedHarnessDirectory
                   ? NodePath.join(home, "claude", "projects")
                   : undefined,
               },
@@ -3246,9 +3244,9 @@ describe("UsageService", () => {
       const include = {
         // The codex selector must not match the Claude drift-9 records.
         include: [
-          { provider: "claude", model: "orbit-1" },
+          { harness: "claude", model: "orbit-1" },
           { model: "orbit-2" },
-          { provider: "codex", model: "drift-9" },
+          { harness: "codex", model: "drift-9" },
         ],
       };
       const exclude = { exclude: [{ model: "drift-9" }] };
@@ -3313,8 +3311,8 @@ describe("UsageService", () => {
         assert.strictEqual(reordered, included);
         assert.deepStrictEqual(included.modelFilter, {
           include: [
-            { provider: "claude", model: "orbit-1" },
-            { provider: "codex", model: "drift-9" },
+            { harness: "claude", model: "orbit-1" },
+            { harness: "codex", model: "drift-9" },
             { model: "orbit-2" },
           ],
         });
@@ -3434,9 +3432,7 @@ describe("UsageService", () => {
               summary.buckets.reduce((sum, bucket) => sum + bucket.costUsd, 0),
               cost,
             );
-            const source = summary.sources.find(
-              (source) => source.fingerprint.provider === "codex",
-            );
+            const source = summary.sources.find((source) => source.fingerprint.harness === "codex");
             assert.strictEqual(source?.status, malformed === 0 ? "ok" : "partial");
             assert.strictEqual(source?.malformedRecords, malformed);
             if (malformed > 0) assert.match(source?.message ?? "", /1 malformed or inconsistent/);
@@ -3530,7 +3526,7 @@ describe("UsageService", () => {
       yield* Effect.gen(function* () {
         const first = yield* UsageService.make;
         const source = (summary: UsageSummary) =>
-          summary.sources.find((s) => s.fingerprint.provider === "codex")!;
+          summary.sources.find((s) => s.fingerprint.harness === "codex")!;
         assert.strictEqual(source(yield* first.readSummary(WINDOW)).malformedRecords, 1);
         const hour = {
           ...WINDOW,
@@ -3890,7 +3886,7 @@ describe("UsageService", () => {
           {
             tokens: tokens(summary),
             malformedRecords: summary.sources.find(
-              (source) => source.fingerprint.provider === "codex",
+              (source) => source.fingerprint.harness === "codex",
             )?.malformedRecords,
           },
           { tokens: 510, malformedRecords: 0 },
@@ -3994,10 +3990,10 @@ describe("UsageService", () => {
             prefix: "usage-service-cleanup-test",
             home,
             settings: {
-              providerInstances: {
-                ...settings.providerInstances,
-                [ProviderInstanceId.make("claudeAgent")]: {
-                  driver: ProviderDriverKind.make("claudeAgent"),
+              harnessInstances: {
+                ...settings.harnessInstances,
+                [HarnessInstanceId.make("claudeAgent")]: {
+                  driver: HarnessDriverKind.make("claudeAgent"),
                   config: { homePath: alias },
                 },
               },
@@ -4314,7 +4310,7 @@ describe("UsageService", () => {
                 {
                   size: 0,
                   mtimeMs,
-                  provider: "claude" as const,
+                  harness: "claude" as const,
                   records: [],
                   tailRecords: [],
                   malformedRecords: [mtimeMs, mtimeMs],
@@ -4329,7 +4325,7 @@ describe("UsageService", () => {
             await NodeFSP.writeFile(NodePath.join(stateDir, SCAN_CACHE_FILE_NAME), cache);
           });
           const summary = yield* (yield* UsageService.make).readSummary(WINDOW);
-          const source = summary.sources.find((source) => source.fingerprint.provider === "claude");
+          const source = summary.sources.find((source) => source.fingerprint.harness === "claude");
           assert.strictEqual(source?.status, "missing");
           assert.strictEqual(source?.scannedFiles, 0);
           assert.strictEqual(source?.malformedRecords, 2);

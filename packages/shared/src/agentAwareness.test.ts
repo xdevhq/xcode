@@ -6,7 +6,7 @@ import type {
   Project,
   ThreadId,
 } from "@xcode/contracts";
-import { ProviderInstanceId, RuntimeRequestId } from "@xcode/contracts";
+import { HarnessInstanceId, RuntimeRequestId } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 
 import { projectThreadAwarenessV2 } from "./agentAwareness.ts";
@@ -41,7 +41,7 @@ describe("projectThreadAwarenessV2", () => {
       relationshipToParent: null,
     },
     title: "Integrate orchestration",
-    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+    modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
     status: "running" as const,
     pendingRuntimeRequest: null,
     settledOverride: null,

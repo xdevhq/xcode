@@ -1,16 +1,16 @@
-import { ProviderOptionSelections } from "./model.ts";
+import { HarnessOptionSelections } from "./model.ts";
 import { MemoryOwner, MemoryOwnerRevision, memoryOwnerEquals } from "./memoryOwner.ts";
 import { MemoryProcessingConfiguration } from "./projectMemory.ts";
 import { ProjectVerificationCommandSelection } from "./projectVerification.ts";
 import { ProjectTeamBindingAccounting } from "./projectTeamSupervision.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { HarnessInstanceId } from "./harnessInstance.ts";
 import * as Schema from "effect/Schema";
 import {
   CommandId,
   RunId,
   RunAttemptId,
   NodeId,
-  ProviderSessionId,
+  HarnessSessionId,
   EnvironmentId,
   IsoDateTime,
   NonNegativeInt,
@@ -84,7 +84,7 @@ export const ProjectTeamTaskMembership = Schema.Struct({
       limitsRecordId: Schema.optionalKey(Text),
       limitsRevision: Schema.optionalKey(NonNegativeInt),
       configurationGeneration: Schema.optionalKey(NonNegativeInt),
-      providerInstanceId: Schema.optionalKey(ProviderInstanceId),
+      harnessInstanceId: Schema.optionalKey(HarnessInstanceId),
       model: Schema.optionalKey(Text),
       maximumDelegationDepth: NonNegativeInt,
       repairAllowance: NonNegativeInt,
@@ -129,8 +129,8 @@ export const ProjectTeamRoleRevision = Schema.Struct({
   model: Text,
   // Absent on roles recorded before members chose their own provider; those run on the
   // provider their limits record names.
-  providerInstanceId: Schema.optionalKey(ProviderInstanceId),
-  options: Schema.optionalKey(ProviderOptionSelections),
+  harnessInstanceId: Schema.optionalKey(HarnessInstanceId),
+  options: Schema.optionalKey(HarnessOptionSelections),
   memoryAccess: Schema.Literals(["none", "project", "shared"]),
   delegationDepth: NonNegativeInt.check(Schema.isLessThanOrEqualTo(8)),
 });
@@ -385,17 +385,17 @@ export const ProjectTeamRunBinding = Schema.Struct({
   attemptId: ProjectWorkAttemptId,
   memberId: Text,
   roleRevisionId: Text,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   threadId: ThreadId,
   runId: Schema.optionalKey(RunId),
   runAttemptId: Schema.optionalKey(RunAttemptId),
   nodeId: Schema.optionalKey(NodeId),
-  sessionId: Schema.optionalKey(ProviderSessionId),
+  sessionId: Schema.optionalKey(HarnessSessionId),
   parentRunId: Schema.optionalKey(RunId),
   environmentId: EnvironmentId,
   model: Text,
   configuration: Schema.Struct({
-    options: Schema.optionalKey(ProviderOptionSelections),
+    options: Schema.optionalKey(HarnessOptionSelections),
     instructionsHash: Text,
     toolIds: Ids,
     skillIds: Ids,
@@ -516,7 +516,7 @@ export const ProjectTeamLimits = Schema.Struct({
   model: Text,
   tokenLimit: NonNegativeInt,
   durationLimitMs: NonNegativeInt,
-  providerInstanceId: Schema.optionalKey(ProviderInstanceId),
+  harnessInstanceId: Schema.optionalKey(HarnessInstanceId),
   projectPriority: Schema.optionalKey(Priority),
   taskPriorities: Schema.optionalKey(
     Schema.Array(Schema.Struct({ taskId: ProjectWorkTaskId, priority: Priority })).check(
@@ -599,9 +599,9 @@ export const ProjectTeamReviewFindingProvenance = Schema.Struct({
   bindingId: FindingId,
   generation: NonNegativeInt,
   memberId: FindingId,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   threadId: ThreadId,
-  sessionId: ProviderSessionId,
+  sessionId: HarnessSessionId,
   runId: RunId,
   runAttemptId: RunAttemptId,
   nodeId: NodeId,
@@ -839,7 +839,7 @@ export const ProjectTeamCredential = Schema.Struct({
   projectId: ProjectId,
   bindingId: Text.check(Schema.isMaxLength(256)),
   generation: NonNegativeInt,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   threadId: ThreadId,
 });
 export type ProjectTeamCredential = typeof ProjectTeamCredential.Type;
@@ -863,9 +863,9 @@ const Profile = Schema.Struct({
   skills: Ids,
   tools: Ids,
   model: Text,
-  /** Defaults to the intent's `providerInstanceId`. */
-  providerInstanceId: Schema.optionalKey(ProviderInstanceId),
-  options: Schema.optionalKey(ProviderOptionSelections),
+  /** Defaults to the intent's `harnessInstanceId`. */
+  harnessInstanceId: Schema.optionalKey(HarnessInstanceId),
+  options: Schema.optionalKey(HarnessOptionSelections),
   memoryAccess: ProjectTeamRoleRevision.fields.memoryAccess,
   delegationDepth: ProjectTeamRoleRevision.fields.delegationDepth,
 });
@@ -880,7 +880,7 @@ export const ProjectTeamConfigurationIntent = Schema.Struct({
   ),
   enabled: Schema.Boolean,
   /** The default provider for profiles and model policies that don't name their own. */
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   projectPriority: Priority,
   taskPriorities: Schema.Array(
     Schema.Struct({ taskId: ProjectWorkTaskId, priority: Priority }),
@@ -895,7 +895,7 @@ export const ProjectTeamConfigurationIntent = Schema.Struct({
   modelPolicies: Schema.Array(
     Schema.Struct({
       model: Text,
-      providerInstanceId: Schema.optionalKey(ProviderInstanceId),
+      harnessInstanceId: Schema.optionalKey(HarnessInstanceId),
       tokenLimit: ConfiguredPositive,
       durationLimitMs: ConfiguredPositive,
       modelCalls: ConfiguredPositive.check(Schema.isLessThanOrEqualTo(128)),
@@ -905,7 +905,7 @@ export const ProjectTeamConfigurationIntent = Schema.Struct({
     Schema.isMaxLength(6),
     Schema.makeFilter(
       (policies) =>
-        new Set(policies.map((policy) => `${policy.providerInstanceId ?? ""}\u0000${policy.model}`))
+        new Set(policies.map((policy) => `${policy.harnessInstanceId ?? ""}\u0000${policy.model}`))
           .size === policies.length,
       {
         message: "Model policies must be unique per provider and model",

@@ -1,4 +1,4 @@
-import { CommandId, EventId, ProviderSessionId, ThreadId } from "@xcode/contracts";
+import { CommandId, EventId, HarnessSessionId, ThreadId } from "@xcode/contracts";
 import { assert, it } from "@effect/vitest";
 import * as Arr from "effect/Array";
 import * as DateTime from "effect/DateTime";
@@ -29,7 +29,7 @@ function eventRow(
     aggregate_kind: aggregateKind,
     stream_id: streamId,
     stream_version: ordinal,
-    event_type: aggregateKind === "project" ? "project.created" : "provider-session.detached",
+    event_type: aggregateKind === "project" ? "project.created" : "harness-session.detached",
     occurred_at: occurredAt,
     command_id: commandId,
     causation_event_id: null,
@@ -46,7 +46,7 @@ function eventRow(
             createdAt: occurredAt,
             updatedAt: occurredAt,
           }
-        : { providerSessionId: `session:${ordinal}`, detachedAt: occurredAt },
+        : { harnessSessionId: `session:${ordinal}`, detachedAt: occurredAt },
     ),
     metadata_json: "{}",
     application_event_version: version,
@@ -180,11 +180,11 @@ it.effect(
                   events: [
                     {
                       id: EventId.make("live-after-catch-up"),
-                      type: "provider-session.detached",
+                      type: "harness-session.detached",
                       threadId: ThreadId.make("target"),
                       occurredAt: DateTime.makeUnsafe(occurredAt),
                       payload: {
-                        providerSessionId: ProviderSessionId.make("live-session"),
+                        harnessSessionId: HarnessSessionId.make("live-session"),
                         detachedAt: DateTime.makeUnsafe(occurredAt),
                       },
                     },

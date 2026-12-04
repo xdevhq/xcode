@@ -1,18 +1,18 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { ProviderInstanceId, type ModelSelection } from "@xcode/contracts";
+import { HarnessInstanceId, type ModelSelection } from "@xcode/contracts";
 
 import { compileClaudeModelSelection } from "./claudeModelOptions.ts";
 import {
   BUNDLED_CLAUDE_MODEL_CATALOG,
   scopeClaudeModelCatalog,
-} from "./provider/ClaudeModelCatalog.ts";
+} from "./harness/ClaudeModelCatalog.ts";
 
 const selection = (
   model: string,
   options: NonNullable<ModelSelection["options"]>,
 ): ModelSelection => ({
-  instanceId: ProviderInstanceId.make("claude_test"),
+  instanceId: HarnessInstanceId.make("claude_test"),
   model,
   options,
 });

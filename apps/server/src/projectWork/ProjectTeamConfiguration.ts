@@ -5,7 +5,7 @@ import {
   type ProjectTeamRecord,
   type ProjectWorkAttribution,
   type ProjectWorkCommand,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
 } from "@xcode/contracts";
 import type { ProjectWorkReducerState } from "./ProjectWorkDecider.ts";
 import { ProjectWorkPolicyError } from "./ProjectWorkPolicy.ts";
@@ -30,7 +30,7 @@ const projectTeamConfigurationGeneration = (state: ProjectWorkReducerState) =>
   (state.foundationRecords ?? []).reduce(
     (generation, record) =>
       record.kind === "limits" &&
-      record.providerInstanceId !== undefined &&
+      record.harnessInstanceId !== undefined &&
       record.profileRecordIds !== undefined
         ? Math.max(generation, record.generation)
         : generation,
@@ -68,12 +68,12 @@ export const compileProjectTeamConfiguration = (
     priorities.add(entry.taskId);
   }
   // Each member may run on its own provider; a route is a model on one provider instance.
-  const providerOf = (entry: { readonly providerInstanceId?: ProviderInstanceId | undefined }) =>
-    entry.providerInstanceId ?? intent.providerInstanceId;
+  const harnessOf = (entry: { readonly harnessInstanceId?: HarnessInstanceId | undefined }) =>
+    entry.harnessInstanceId ?? intent.harnessInstanceId;
   const routeKey = (entry: {
     readonly model: string;
-    readonly providerInstanceId?: ProviderInstanceId;
-  }) => `${providerOf(entry)}\u0000${entry.model}`;
+    readonly harnessInstanceId?: HarnessInstanceId;
+  }) => `${harnessOf(entry)}\u0000${entry.model}`;
   const routes = new Set(intent.modelPolicies.map(routeKey));
   const selected = new Set(intent.profiles.map(routeKey));
   if (
@@ -120,7 +120,7 @@ export const compileProjectTeamConfiguration = (
     const role: Role = {
       ...fields(idFor(intent.projectId, `role:${profile.role}:${nextGeneration}`)),
       ...profile,
-      providerInstanceId: providerOf(profile),
+      harnessInstanceId: harnessOf(profile),
       kind: "role-revision",
       status: "available",
       roleId,
@@ -152,7 +152,7 @@ export const compileProjectTeamConfiguration = (
     });
   }
   const limitsIdFor = (policy: (typeof intent.modelPolicies)[number]) =>
-    idFor(intent.projectId, `limits:${providerOf(policy)}:${policy.model}`);
+    idFor(intent.projectId, `limits:${harnessOf(policy)}:${policy.model}`);
   const replacementIds = new Set(intent.modelPolicies.map(limitsIdFor));
   for (const old of current.filter(
     (record): record is Limits =>
@@ -178,7 +178,7 @@ export const compileProjectTeamConfiguration = (
         intent.projectWritableWorkers ?? PROJECT_TEAM_DEFAULT_LIMITS.projectWritableWorkers,
       delegationDepth: intent.delegationDepth ?? PROJECT_TEAM_DEFAULT_LIMITS.delegationDepth,
       repairAllowance: intent.repairAllowance ?? PROJECT_TEAM_DEFAULT_LIMITS.repairAllowance,
-      providerInstanceId: providerOf(policy),
+      harnessInstanceId: harnessOf(policy),
       projectPriority: intent.projectPriority,
       taskPriorities: intent.taskPriorities,
       profileRecordIds: roles.map((role) => role.recordId),

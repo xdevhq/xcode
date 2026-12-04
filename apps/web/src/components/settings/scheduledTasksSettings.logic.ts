@@ -13,7 +13,7 @@ import {
   scheduledTaskThreadMode,
   type ModelSelection,
   type RuntimeMode,
-  type ProviderInteractionMode,
+  type HarnessInteractionMode,
   type ServerSettings,
   type ThreadId,
 } from "@xcode/contracts";
@@ -34,7 +34,7 @@ import {
   type LegacyProjectSettingsFields,
 } from "@xcode/shared/projectSettings";
 import { getActiveLocale, m, type MessageResolver } from "../../i18n/messages";
-import type { ProviderInstanceEntry } from "../../providerInstances";
+import type { HarnessInstanceEntry } from "../../harnessInstances";
 import { formatDateTimeTimestamp, formatTimeOfDay } from "../../timestampFormat";
 
 import type { ResolvedSettingsScope } from "./settingsScope";
@@ -148,7 +148,7 @@ export interface DraftState {
   readonly existingWorktreePath: string;
   readonly modelSelection: ModelSelection | null;
   readonly runtimeMode: RuntimeMode;
-  readonly interactionMode: ProviderInteractionMode;
+  readonly interactionMode: HarnessInteractionMode;
   readonly signatureEnabled: boolean;
   readonly signatureHeader: string;
   readonly signatureEncoding: "hex" | "base64";
@@ -445,7 +445,7 @@ export function scheduledTaskDestinationThreads(
 export function scheduledTaskDefaultModel(
   settings: ServerSettings,
   project: (LegacyProjectSettingsFields & { readonly id: ProjectId }) | null,
-  entries: readonly ProviderInstanceEntry[],
+  entries: readonly HarnessInstanceEntry[],
 ): ModelSelection | null {
   const available = entries.filter(
     (entry) =>

@@ -5,7 +5,7 @@ import {
   type SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ProviderInstanceId, type ProviderReplayEntry } from "@xcode/contracts";
+import { HarnessInstanceId, type HarnessReplayEntry } from "@xcode/contracts";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -15,18 +15,18 @@ import {
   makeClaudeUserMessage,
   type ClaudeAgentSdkQueryOptions,
 } from "../src/orchestration-v2/Adapters/ClaudeAdapterV2.ts";
-import { randomUuidV4 } from "@xcode/provider-core/server/randomUuid";
-import { makeCheckpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
+import { randomUuidV4 } from "@xcode/harness-core/server/randomUuid";
+import { makeCheckpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
 
 const SCENARIO = "thread_fork_native_fork_local_rollback";
 const DEFAULT_OUTPUT = new URL(
   "../src/orchestration-v2/testkit/fixtures/thread_fork_native_fork_local_rollback/claude_transcript.ndjson",
   import.meta.url,
 ).pathname;
-const CLAUDE_PROVIDER = "claudeAgent" as const;
+const CLAUDE_HARNESS = "claudeAgent" as const;
 const PROTOCOL = "claude-agent-sdk.query" as const;
 const MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make(CLAUDE_PROVIDER),
+  instanceId: HarnessInstanceId.make(CLAUDE_HARNESS),
   model: process.env.XCODEAPP_CLAUDE_REPLAY_MODEL ?? "claude-sonnet-4-6",
 } as const;
 const SOURCE_PROMPT =
@@ -154,7 +154,7 @@ function queryOptions(input: {
 }
 
 async function recordTurn(input: {
-  readonly entries: Array<ProviderReplayEntry>;
+  readonly entries: Array<HarnessReplayEntry>;
   readonly iterator: AsyncIterator<SDKMessage>;
   readonly promptQueue: PromptQueue;
   readonly prompt: string;
@@ -194,13 +194,13 @@ async function recordTurn(input: {
 }
 
 function encodeTranscript(input: {
-  readonly entries: ReadonlyArray<ProviderReplayEntry>;
+  readonly entries: ReadonlyArray<HarnessReplayEntry>;
   readonly metadata: Record<string, unknown>;
 }): string {
   return [
     JSON.stringify({
       type: "transcript_start",
-      provider: CLAUDE_PROVIDER,
+      harness: CLAUDE_HARNESS,
       protocol: PROTOCOL,
       version: "0.2.111",
       scenario: SCENARIO,
@@ -228,7 +228,7 @@ const pathFragments = [
 ] as const;
 const sessionId =
   process.env.XCODEAPP_CLAUDE_REPLAY_SESSION_ID ?? (await Effect.runPromise(randomUuidV4));
-const entries: Array<ProviderReplayEntry> = [];
+const entries: Array<HarnessReplayEntry> = [];
 const metadata: Record<string, unknown> = {
   prompts: [SOURCE_PROMPT, FORK_FIRST_PROMPT, FORK_SECOND_PROMPT, FORK_AFTER_ROLLBACK_PROMPT],
   model: MODEL_SELECTION.model,

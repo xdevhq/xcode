@@ -1,15 +1,15 @@
 import * as Dialog from "../../components/ui/Dialog";
-import type { ServerProvider } from "@xcode/contracts";
+import type { ServerHarness } from "@xcode/contracts";
 import { CHATGPT_USAGE_URL, usesChatGptSharing } from "@xcode/shared/usageLimits";
 import { T, useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { AppText as Text } from "../../components/ui/AppText";
-import { ProviderIcon } from "../../components/ProviderIcon";
+import { HarnessIcon } from "../../components/HarnessIcon";
 
-export function ChatGptSharingStatus({ provider }: { provider: ServerProvider | null }) {
+export function ChatGptSharingStatus({ harness }: { harness: ServerHarness | null }) {
   const gt = useGT();
-  if (!usesChatGptSharing(provider)) return null;
+  if (!usesChatGptSharing(harness)) return null;
   return (
     <View className="flex-row items-center justify-between gap-3 px-3 py-1">
       <Pressable
@@ -20,7 +20,7 @@ export function ChatGptSharingStatus({ provider }: { provider: ServerProvider | 
           Dialog.alert(
             gt("ChatGPT sharing is on"),
             [
-              provider?.auth.email,
+              harness?.auth.email,
               gt(
                 "Eligible usage uses your ChatGPT plan. Credit settings and limits are managed in ChatGPT.",
               ),
@@ -33,7 +33,7 @@ export function ChatGptSharingStatus({ provider }: { provider: ServerProvider | 
           );
         }}
       >
-        <ProviderIcon provider="codex" size={14} />
+        <HarnessIcon harness="codex" size={14} />
         <Text className="text-xs text-foreground-muted">
           <T>Using ChatGPT plan</T>
         </Text>

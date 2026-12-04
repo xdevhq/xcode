@@ -70,7 +70,7 @@ test(
 
     await xcode.open(thread);
     await screen.getByRole("button", "New thread in demo", { exact: true }).tap();
-    const picker = browser.locator("[data-chat-provider-model-picker]");
+    const picker = browser.locator("[data-chat-harness-model-picker]");
     await picker.tap();
     await screen.getByPlaceholder("Search models...").fill("Multi turn");
     await browser.keyboard.down("Shift");

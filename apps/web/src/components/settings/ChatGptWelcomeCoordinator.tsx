@@ -29,21 +29,21 @@ function readAcknowledgedProfiles(): string[] {
 
 export function ChatGptWelcomeCoordinator() {
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
-  const providersByEnvironment = useAtomValue(environmentPresentations.providersByEnvironmentAtom);
+  const harnessesByEnvironment = useAtomValue(environmentPresentations.harnessesByEnvironmentAtom);
   const [acknowledged, setAcknowledged] = useState(readAcknowledgedProfiles);
   const profiles = [...presentations].flatMap(([environmentId, presentation]) =>
     presentation.connection.phase !== "connected"
       ? []
-      : (providersByEnvironment.get(environmentId) ?? [])
+      : (harnessesByEnvironment.get(environmentId) ?? [])
           .filter(usesChatGptSharing)
-          .map((provider) => ({
+          .map((harness) => ({
             key: JSON.stringify([
               environmentId,
-              provider.instanceId,
-              provider.auth.profileId ?? provider.auth.email ?? "default",
+              harness.instanceId,
+              harness.auth.profileId ?? harness.auth.email ?? "default",
             ]),
             environmentLabel: presentation.entry.target.label,
-            providerName: provider.displayName ?? "Codex",
+            providerName: harness.displayName ?? "Codex",
           })),
   );
   const next = profiles.find((profile) => !acknowledged.includes(profile.key));

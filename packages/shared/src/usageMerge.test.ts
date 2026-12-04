@@ -4,7 +4,7 @@ import {
   type EnvironmentId,
   type UsageBucket,
   type UsageDay,
-  type UsageProviderKind,
+  type UsageHarnessKind,
   UsageSummary,
 } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
@@ -17,7 +17,7 @@ const decodeSummary = Schema.decodeUnknownSync(UsageSummary);
 function bucket(overrides: Partial<UsageBucket> = {}): UsageBucket {
   return {
     day: "2026-08-07" as UsageDay,
-    provider: "claude",
+    harness: "claude",
     model: "claude-fable-5",
     totals: {
       uncachedInputTokens: 100,
@@ -39,7 +39,7 @@ function bucket(overrides: Partial<UsageBucket> = {}): UsageBucket {
 function summary(
   buckets: readonly UsageBucket[],
   sources: readonly {
-    provider: UsageProviderKind;
+    harness: UsageHarnessKind;
     hostId: string;
     homePath: string;
     volumeId?: string;
@@ -58,7 +58,7 @@ function summary(
     sources: sources.map((source) => ({
       fingerprint: {
         hostId: source.hostId,
-        provider: source.provider,
+        harness: source.harness,
         resolvedHomePath: source.homePath,
         volumeId: source.volumeId ?? `vol-${source.hostId}`,
         ...(source.physicalSourceId === undefined
@@ -84,7 +84,7 @@ function environment(id: string, usageSummary: UsageSummary): EnvironmentUsage {
 describe("mergeUsage", () => {
   it("counts a Cursor account once across servers while retaining each server's other providers", () => {
     const account = {
-      provider: "cursor" as const,
+      harness: "cursor" as const,
       hostId: "cursor.com",
       homePath: "cursor-account:account-hash",
       volumeId: "account-hash",
@@ -93,24 +93,22 @@ describe("mergeUsage", () => {
       [
         environment(
           "mac",
-          summary([bucket({ provider: "cursor", sourcePath: account.homePath })], [account]),
+          summary([bucket({ harness: "cursor", sourcePath: account.homePath })], [account]),
         ),
         environment(
           "linux",
           summary(
             [
-              bucket({ provider: "cursor", sourcePath: account.homePath }),
-              bucket({ provider: "opencode", sourcePath: "/opencode" }),
+              bucket({ harness: "cursor", sourcePath: account.homePath }),
+              bucket({ harness: "opencode", sourcePath: "/opencode" }),
             ],
-            [account, { provider: "opencode", hostId: "linux", homePath: "/opencode" }],
+            [account, { harness: "opencode", hostId: "linux", homePath: "/opencode" }],
           ),
         ),
       ],
       USAGE_CONTRACT_VERSION,
     );
-    expect(
-      merged.providers.map((provider) => [provider.provider, provider.costUsd]).sort(),
-    ).toEqual([
+    expect(merged.harnesses.map((harness) => [harness.harness, harness.costUsd]).sort()).toEqual([
       ["cursor", 10],
       ["opencode", 10],
     ]);
@@ -118,7 +116,7 @@ describe("mergeUsage", () => {
   });
 
   it("counts a shared transcript directory once", () => {
-    const shared = { provider: "claude" as const, hostId: "mac", homePath: "/home/riley/.claude" };
+    const shared = { harness: "claude" as const, hostId: "mac", homePath: "/home/riley/.claude" };
     const merged = mergeUsage(
       [
         environment("env-a", summary([bucket()], [shared])),
@@ -136,7 +134,7 @@ describe("mergeUsage", () => {
 
   it("drops only the duplicated provider, keeping the environment's other one", () => {
     const sharedClaude = {
-      provider: "claude" as const,
+      harness: "claude" as const,
       hostId: "mac",
       homePath: "/home/riley/.claude",
     };
@@ -146,8 +144,8 @@ describe("mergeUsage", () => {
         environment(
           "env-b",
           summary(
-            [bucket(), bucket({ provider: "codex", model: "gpt-5.6-sol", costUsd: 4 })],
-            [sharedClaude, { provider: "codex", hostId: "mac", homePath: "/home/riley/.codex" }],
+            [bucket(), bucket({ harness: "codex", model: "gpt-5.6-sol", costUsd: 4 })],
+            [sharedClaude, { harness: "codex", hostId: "mac", homePath: "/home/riley/.codex" }],
           ),
         ),
       ],
@@ -155,26 +153,21 @@ describe("mergeUsage", () => {
     );
 
     expect(merged.costUsd).toBe(14);
-    expect(merged.providers.map((provider) => provider.provider).sort()).toEqual([
-      "claude",
-      "codex",
-    ]);
+    expect(merged.harnesses.map((harness) => harness.harness).sort()).toEqual(["claude", "codex"]);
     expect(merged.sessions).toBe(2);
     expect(
-      Object.fromEntries(
-        merged.providers.map((provider) => [provider.provider, provider.sessions]),
-      ),
+      Object.fromEntries(merged.harnesses.map((harness) => [harness.harness, harness.sessions])),
     ).toEqual({ claude: 1, codex: 1 });
   });
 
   it("counts overlapping provider roots once while keeping each environment's unique root", () => {
     const source = (homePath: string) => ({
-      provider: "opencode" as const,
+      harness: "opencode" as const,
       hostId: "host",
       homePath,
     });
     const usage = (sourcePath: string, costUsd: number) =>
-      bucket({ provider: "opencode", sourcePath, costUsd });
+      bucket({ harness: "opencode", sourcePath, costUsd });
     const merged = mergeUsage(
       [
         environment(
@@ -193,7 +186,7 @@ describe("mergeUsage", () => {
   });
 
   it("uses the newest scan when environments share the same transcript directory", () => {
-    const source = { provider: "claude" as const, hostId: "mac", homePath: "/home/riley/.claude" };
+    const source = { harness: "claude" as const, hostId: "mac", homePath: "/home/riley/.claude" };
     const environments = [
       environment("env-a", summary([bucket({ costUsd: 4, records: 2 })], [source])),
       environment("env-b", {
@@ -213,7 +206,7 @@ describe("mergeUsage", () => {
   });
 
   it("prefers a complete scan over a newer partial scan of the same directory", () => {
-    const source = { provider: "claude" as const, hostId: "mac", homePath: "/home/riley/.claude" };
+    const source = { harness: "claude" as const, hostId: "mac", homePath: "/home/riley/.claude" };
     const incomplete = summary([bucket({ costUsd: 4, records: 2 })], [source]);
     const partial = environment("new", {
       ...incomplete,
@@ -235,7 +228,7 @@ describe("mergeUsage", () => {
   });
 
   it("keeps new cells from a later partial scan without recounting older cells", () => {
-    const source = { provider: "claude" as const, hostId: "mac", homePath: "/home/riley/.claude" };
+    const source = { harness: "claude" as const, hostId: "mac", homePath: "/home/riley/.claude" };
     const complete = environment(
       "old",
       summary([bucket()], [source], USAGE_MERGE_COMPATIBLE_SINCE),
@@ -286,7 +279,7 @@ describe("mergeUsage", () => {
   });
 
   it("retains a complete cell when a larger partial cell may have skipped old records", () => {
-    const source = { provider: "claude" as const, hostId: "mac", homePath: "/home/riley/.claude" };
+    const source = { harness: "claude" as const, hostId: "mac", homePath: "/home/riley/.claude" };
     const complete = environment("old", summary([bucket()], [source]));
     const partialSummary = summary(
       [
@@ -323,13 +316,13 @@ describe("mergeUsage", () => {
       [
         environment(
           "env-a",
-          summary([bucket()], [{ provider: "claude", hostId: "mac", homePath: "/a" }]),
+          summary([bucket()], [{ harness: "claude", hostId: "mac", homePath: "/a" }]),
         ),
         environment(
           "env-b",
           summary(
             [bucket()],
-            [{ provider: "claude", hostId: "linux", homePath: "/b" }],
+            [{ harness: "claude", hostId: "linux", homePath: "/b" }],
             USAGE_MERGE_COMPATIBLE_SINCE - 1,
           ),
         ),
@@ -354,7 +347,7 @@ describe("mergeUsage", () => {
           "env-a",
           summary(
             [bucket()],
-            [{ provider: "claude", hostId: "mac", homePath: "/a" }],
+            [{ harness: "claude", hostId: "mac", homePath: "/a" }],
             USAGE_CONTRACT_VERSION + 1,
           ),
         ),
@@ -379,14 +372,14 @@ describe("mergeUsage", () => {
           "env-a",
           summary(
             [bucket({ costUsd: 10 })],
-            [{ provider: "claude", hostId: "mac", homePath: "/a" }],
+            [{ harness: "claude", hostId: "mac", homePath: "/a" }],
           ),
         ),
         environment(
           "env-b",
           summary(
-            [bucket({ costUsd: 4, provider: "codex", model: "gpt-5.6-sol" })],
-            [{ provider: "codex", hostId: "linux", homePath: "/b" }],
+            [bucket({ costUsd: 4, harness: "codex", model: "gpt-5.6-sol" })],
+            [{ harness: "codex", hostId: "linux", homePath: "/b" }],
             USAGE_CONTRACT_VERSION - 1,
           ),
         ),
@@ -399,12 +392,12 @@ describe("mergeUsage", () => {
   });
 
   it("keeps known usage when newer providers and bucket variants cannot be decoded", () => {
-    const known = summary([bucket()], [{ provider: "claude", hostId: "mac", homePath: "/a" }]);
+    const known = summary([bucket()], [{ harness: "claude", hostId: "mac", homePath: "/a" }]);
     const decoded = decodeSummary({
       ...known,
       buckets: [
         ...known.buckets,
-        { ...bucket(), provider: "future-provider", costUsd: 100 },
+        { ...bucket(), harness: "future-harness", costUsd: 100 },
         { ...bucket(), costSource: "future-pricing", costUsd: 200 },
       ],
       sources: [
@@ -413,7 +406,7 @@ describe("mergeUsage", () => {
           ...known.sources[0],
           fingerprint: {
             ...known.sources[0]?.fingerprint,
-            provider: "future-provider",
+            harness: "future-harness",
           },
         },
       ],
@@ -429,10 +422,10 @@ describe("mergeUsage", () => {
     const decoded = decodeSummary(
       summary(
         [
-          bucket({ provider: "codex", model: " gpt-5 " }),
-          bucket({ provider: "codex", model: "gpt-5" }),
+          bucket({ harness: "codex", model: " gpt-5 " }),
+          bucket({ harness: "codex", model: "gpt-5" }),
         ],
-        [{ provider: "codex", hostId: "mac", homePath: "/a" }],
+        [{ harness: "codex", hostId: "mac", homePath: "/a" }],
       ),
     );
 
@@ -451,7 +444,7 @@ describe("mergeUsage", () => {
             [
               bucket({ costUsd: 75 }),
               bucket({
-                provider: "codex",
+                harness: "codex",
                 model: "unknown-model",
                 costUsd: 0,
                 costSource: "unpriced",
@@ -459,8 +452,8 @@ describe("mergeUsage", () => {
               }),
             ],
             [
-              { provider: "claude", hostId: "mac", homePath: "/a/.claude" },
-              { provider: "codex", hostId: "mac", homePath: "/a/.codex" },
+              { harness: "claude", hostId: "mac", homePath: "/a/.claude" },
+              { harness: "codex", hostId: "mac", homePath: "/a/.codex" },
             ],
           ),
         ),
@@ -488,22 +481,22 @@ describe("mergeUsage", () => {
                 speedPremiumUsd: 3,
               }),
               bucket({
-                provider: "codex",
+                harness: "codex",
                 model: "unknown-model",
                 costUsd: 0,
                 costSource: "unpriced",
                 unpricedRecords: 5,
               }),
               bucket({
-                provider: "codex",
+                harness: "codex",
                 model: "partly-reported",
                 costUsd: 0,
                 unpricedRecords: 4,
               }),
             ],
             [
-              { provider: "claude", hostId: "mac", homePath: "/a/.claude" },
-              { provider: "codex", hostId: "mac", homePath: "/a/.codex" },
+              { harness: "claude", hostId: "mac", homePath: "/a/.claude" },
+              { harness: "codex", hostId: "mac", homePath: "/a/.codex" },
             ],
           ),
         ),
@@ -511,7 +504,7 @@ describe("mergeUsage", () => {
           "env-b",
           summary(
             [bucket({ costUsd: 5 })],
-            [{ provider: "claude", hostId: "linux", homePath: "/b/.claude" }],
+            [{ harness: "claude", hostId: "linux", homePath: "/b/.claude" }],
             USAGE_MERGE_COMPATIBLE_SINCE,
           ),
         ),
@@ -535,7 +528,7 @@ describe("mergeUsage", () => {
   });
 
   it("keeps two machines apart when hostname and home path collide", () => {
-    const shape = { provider: "claude" as const, hostId: "mac", homePath: "/Users/riley/.claude" };
+    const shape = { harness: "claude" as const, hostId: "mac", homePath: "/Users/riley/.claude" };
     const merged = mergeUsage(
       [
         environment("env-a", summary([bucket()], [{ ...shape, volumeId: "16777220:1234" }])),
@@ -553,7 +546,7 @@ describe("mergeUsage", () => {
     // Windows and through the drvfs mount by WSL. Path and dev:ino both differ.
     const physicalSourceId = "physical-claude-projects";
     const windows = {
-      provider: "claude" as const,
+      harness: "claude" as const,
       hostId: "MainPC",
       homePath: "C:\\Users\\user\\.claude\\projects",
       volumeId: "1280555009:3659174697951285",
@@ -561,7 +554,7 @@ describe("mergeUsage", () => {
       distinctSessions: 142,
     };
     const wsl = {
-      provider: "claude" as const,
+      harness: "claude" as const,
       hostId: "MainPC",
       homePath: "/mnt/c/Users/user/.claude/projects",
       volumeId: "112:3659174697951287",
@@ -691,7 +684,7 @@ describe("mergeUsage", () => {
             [bucket({ day: "2026-08-06" as UsageDay }), bucket({ day: "2026-08-07" as UsageDay })],
             [
               {
-                provider: "claude",
+                harness: "claude",
                 hostId: "mac",
                 homePath: "/a/.claude",
                 distinctSessions: 1,
@@ -704,6 +697,6 @@ describe("mergeUsage", () => {
     );
 
     expect(merged.sessions).toBe(1);
-    expect(merged.providers[0]?.sessions).toBe(1);
+    expect(merged.harnesses[0]?.sessions).toBe(1);
   });
 });

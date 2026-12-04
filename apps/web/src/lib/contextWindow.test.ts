@@ -1,35 +1,35 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { ThreadStructureTurnItem } from "@xcode/client-runtime/state/shell";
-import { OrchestrationV2ProviderTurnTokenUsage } from "@xcode/contracts";
+import { OrchestrationV2HarnessTurnTokenUsage } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { formatContextWindowCompactionMessage } from "../components/chat/compaction.logic";
 import * as DateTime from "effect/DateTime";
 import {
   ContextTransferId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
   RunId,
   ThreadId,
 } from "@xcode/contracts";
 import { makeThreadProjectionFixture } from "../test-fixtures";
 import {
   deriveLatestContextWindowSnapshot,
-  latestProviderTurnTokenUsage,
+  latestHarnessTurnTokenUsage,
   shouldOfferResumeCompaction,
 } from "@xcode/client-runtime/state/context-window";
 
-const decodeTokenUsage = Schema.decodeSync(OrchestrationV2ProviderTurnTokenUsage);
+const decodeTokenUsage = Schema.decodeSync(OrchestrationV2HarnessTurnTokenUsage);
 
-const compactionEntry = (providerThreadId: string | null) =>
+const compactionEntry = (harnessThreadId: string | null) =>
   ({
     item: {
       id: "compaction-1" as never,
       threadId: "thread-1" as never,
       runId: null,
       nodeId: null,
-      providerThreadId: providerThreadId as never,
-      providerTurnId: null,
+      harnessThreadId: harnessThreadId as never,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 1,
@@ -53,20 +53,20 @@ describe("V2 context window presentation", () => {
   });
 
   it("ignores a retired provider thread's compaction after a provider switch", () => {
-    const activeProviderThread = {
-      id: ProviderThreadId.make("acp-thread"),
+    const activeHarnessThread = {
+      id: HarnessThreadId.make("acp-thread"),
       contextUsage: null,
       updatedAt: DateTime.makeUnsafe("2026-10-19T12:10:00.000Z"),
     };
-    const retired = compactionEntry(ProviderThreadId.make("pi-thread"));
-    const current = compactionEntry(ProviderThreadId.make("acp-thread"));
-    expect(deriveLatestContextWindowSnapshot([retired], null, activeProviderThread)).toBeNull();
+    const retired = compactionEntry(HarnessThreadId.make("pi-thread"));
+    const current = compactionEntry(HarnessThreadId.make("acp-thread"));
+    expect(deriveLatestContextWindowSnapshot([retired], null, activeHarnessThread)).toBeNull();
     expect(
-      deriveLatestContextWindowSnapshot([current], null, activeProviderThread)?.usedTokens,
+      deriveLatestContextWindowSnapshot([current], null, activeHarnessThread)?.usedTokens,
     ).toBe(2_000);
     // Items without a provider thread predate the split and stay visible.
     expect(
-      deriveLatestContextWindowSnapshot([compactionEntry(null)], null, activeProviderThread)
+      deriveLatestContextWindowSnapshot([compactionEntry(null)], null, activeHarnessThread)
         ?.usedTokens,
     ).toBe(2_000);
   });
@@ -109,7 +109,7 @@ describe("V2 context window presentation", () => {
     };
     expect(
       deriveLatestContextWindowSnapshot([olderCompaction, { item: withoutCount }], null, {
-        id: ProviderThreadId.make("thread"),
+        id: HarnessThreadId.make("thread"),
         contextUsage: null,
         updatedAt: DateTime.makeUnsafe("2026-06-21T00:00:00.000Z"),
       }),
@@ -117,7 +117,7 @@ describe("V2 context window presentation", () => {
   });
 });
 
-describe("live provider-turn usage (#8144)", () => {
+describe("live harness-turn usage (#8144)", () => {
   it("prefers the provider's live report over compaction items", () => {
     const usage = decodeTokenUsage({
       usedTokens: 42_000,
@@ -140,16 +140,16 @@ describe("live provider-turn usage (#8144)", () => {
   });
 });
 
-describe("latestProviderTurnTokenUsage", () => {
+describe("latestHarnessTurnTokenUsage", () => {
   it("picks the newest report, not the last turn in snapshot order", () => {
-    const providerThreadId = ProviderThreadId.make("provider-thread");
+    const harnessThreadId = HarnessThreadId.make("harness-thread");
     const usage = (usedTokens: number, updatedAt: string) => ({
-      providerThreadId,
+      harnessThreadId,
       tokenUsage: { usedTokens, updatedAt },
     });
-    const latest = latestProviderTurnTokenUsage([
+    const latest = latestHarnessTurnTokenUsage([
       usage(300_000, "2026-06-20T12:00:00.000Z"),
-      { providerThreadId },
+      { harnessThreadId },
       usage(90_000, "2026-06-20T09:00:00.000Z"),
     ]);
     expect(latest?.usedTokens).toBe(300_000);
@@ -178,9 +178,9 @@ describe("latestProviderTurnTokenUsage", () => {
           targetThreadId: projection.thread.id,
           sourcePoint: { threadId: sourceThreadId, runId },
           basePoint: null,
-          sourceProviderInstanceId: projection.thread.modelSelection.instanceId,
+          sourceHarnessInstanceId: projection.thread.modelSelection.instanceId,
           sourceTokenUsage: sourceUsage,
-          targetProviderInstanceId: null,
+          targetHarnessInstanceId: null,
           targetRunId: null,
           status: "pending" as const,
           resolution: null,
@@ -195,13 +195,13 @@ describe("latestProviderTurnTokenUsage", () => {
   }
 
   it("keeps fork-point context and its cache expiry before the fork reports usage", () => {
-    const usage = latestProviderTurnTokenUsage([], forkProjection());
+    const usage = latestHarnessTurnTokenUsage([], forkProjection());
     expect(usage).toEqual(sourceUsage);
     const snapshot = deriveLatestContextWindowSnapshot([], usage);
     expect(snapshot?.usedTokens).toBe(513_000);
     expect(
       shouldOfferResumeCompaction({
-        provider: "claudeAgent",
+        harness: "claudeAgent",
         usedTokens: snapshot?.usedTokens,
         updatedAt: snapshot?.updatedAt,
         promptCacheTtlMs: usage?.promptCacheTtlMs,
@@ -213,8 +213,8 @@ describe("latestProviderTurnTokenUsage", () => {
   it("replaces inherited usage with the fork's own report", () => {
     const tokenUsage = { usedTokens: 42_000, updatedAt: "2026-10-19T12:10:00.000Z" };
     expect(
-      latestProviderTurnTokenUsage(
-        [{ providerThreadId: ProviderThreadId.make("provider-thread"), tokenUsage }],
+      latestHarnessTurnTokenUsage(
+        [{ harnessThreadId: HarnessThreadId.make("harness-thread"), tokenUsage }],
         forkProjection(),
       ),
     ).toEqual(tokenUsage);
@@ -223,7 +223,7 @@ describe("latestProviderTurnTokenUsage", () => {
   it("prefers the active provider thread's older report over a newer retired one", () => {
     const turns = [
       {
-        providerThreadId: ProviderThreadId.make("pi-thread"),
+        harnessThreadId: HarnessThreadId.make("pi-thread"),
         tokenUsage: decodeTokenUsage({
           usedTokens: 180_000,
           maxTokens: 200_000,
@@ -231,7 +231,7 @@ describe("latestProviderTurnTokenUsage", () => {
         }),
       },
       {
-        providerThreadId: ProviderThreadId.make("acp-thread"),
+        harnessThreadId: HarnessThreadId.make("acp-thread"),
         tokenUsage: decodeTokenUsage({
           usedTokens: 12_000,
           maxTokens: 200_000,
@@ -239,18 +239,18 @@ describe("latestProviderTurnTokenUsage", () => {
         }),
       },
     ];
-    const liveUsage = latestProviderTurnTokenUsage(turns, null, {
-      id: ProviderThreadId.make("acp-thread"),
+    const liveUsage = latestHarnessTurnTokenUsage(turns, null, {
+      id: HarnessThreadId.make("acp-thread"),
       contextUsage: null,
     });
     expect(liveUsage?.usedTokens).toBe(12_000);
   });
 
   it.each([0, 42_000])(
-    "prefers target provider-thread usage of %d tokens over inherited usage",
+    "prefers target harness-thread usage of %d tokens over inherited usage",
     (usedTokens) => {
-      const providerThread = {
-        id: ProviderThreadId.make("provider-thread"),
+      const harnessThread = {
+        id: HarnessThreadId.make("harness-thread"),
         contextUsage: {
           usedTokens,
           maxTokens: 200_000,
@@ -258,8 +258,8 @@ describe("latestProviderTurnTokenUsage", () => {
         },
         updatedAt: DateTime.makeUnsafe("2026-10-19T12:10:00.000Z"),
       };
-      const usage = latestProviderTurnTokenUsage([], forkProjection(), providerThread);
-      const snapshot = deriveLatestContextWindowSnapshot([], usage, providerThread);
+      const usage = latestHarnessTurnTokenUsage([], forkProjection(), harnessThread);
+      const snapshot = deriveLatestContextWindowSnapshot([], usage, harnessThread);
 
       expect(snapshot).toMatchObject({
         usedTokens,
@@ -274,7 +274,7 @@ describe("latestProviderTurnTokenUsage", () => {
     const projection = forkProjection();
     const transfer = projection.contextTransfers[0]!;
     expect(
-      latestProviderTurnTokenUsage([], {
+      latestHarnessTurnTokenUsage([], {
         ...projection,
         contextTransfers: [
           {
@@ -282,8 +282,8 @@ describe("latestProviderTurnTokenUsage", () => {
             status: "consumed",
             resolution: {
               strategy: "native_fork",
-              providerThreadRef: {
-                driver: ProviderDriverKind.make("claudeAgent"),
+              harnessThreadRef: {
+                driver: HarnessDriverKind.make("claudeAgent"),
                 nativeId: "fork",
                 strength: "strong",
               },
@@ -301,10 +301,10 @@ describe("latestProviderTurnTokenUsage", () => {
       [],
       [{ ...transfer, sourceTokenUsage: undefined }],
       [{ ...transfer, status: "resolved_portable" as const }],
-      [{ ...transfer, sourceProviderInstanceId: ProviderInstanceId.make("other") }],
+      [{ ...transfer, sourceHarnessInstanceId: HarnessInstanceId.make("other") }],
       [{ ...transfer, sourcePoint: { ...transfer.sourcePoint, runId: RunId.make("later") } }],
     ]) {
-      expect(latestProviderTurnTokenUsage([], { ...projection, contextTransfers })).toBeNull();
+      expect(latestHarnessTurnTokenUsage([], { ...projection, contextTransfers })).toBeNull();
     }
   });
 });

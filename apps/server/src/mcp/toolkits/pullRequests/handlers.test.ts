@@ -1,7 +1,7 @@
 import {
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   type OrchestrationV2ServerCommand as OrchestrationCommand,
   PullRequestOperationError,
@@ -28,7 +28,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import { McpSchema, type Tool } from "effect/ai";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 
 import * as GitManager from "../../../git/GitManager.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
@@ -58,11 +58,11 @@ const invocation = (
   capabilities: ReadonlyArray<McpInvocationContext.McpCapability>,
 ): McpInvocationContext.McpInvocationScope => ({
   environmentId: EnvironmentId.make("environment-1"),
-  requestNamespace: "provider-session-1",
+  requestNamespace: "harness-session-1",
   thread: {
     threadId: THREAD_ID,
-    providerSessionId: "provider-session-1",
-    providerInstanceId: ProviderInstanceId.make("codex"),
+    harnessSessionId: "harness-session-1",
+    harnessInstanceId: HarnessInstanceId.make("codex"),
   },
   client: undefined,
   capabilities: new Set(capabilities),
@@ -100,7 +100,7 @@ function makeThread(pullRequests: ReadonlyArray<ThreadPullRequestLink>): PullReq
     id: THREAD_ID,
     projectId: PROJECT_ID,
     title: "Thread",
-    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
+    modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5" },
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: null,
@@ -1572,7 +1572,7 @@ describe("source control tools", () => {
 
     it.effect("leaves the branch and hooks it names with the thread's session until answered", () =>
       Effect.gen(function* () {
-        const sessions = yield* McpProviderSessions.McpProviderSessions;
+        const sessions = yield* McpHarnessSessions.McpHarnessSessions;
         const git: Pick<GitManager.GitManager["Service"], "createPullRequest"> = {
           createPullRequest: (input) =>
             input.pushHooks !== undefined &&
@@ -1617,12 +1617,12 @@ describe("source control tools", () => {
           .call("pull_request_create", args)
           .pipe(withSessions(answering), answering.provide);
         expect(yield* sessions.findApprovalRequest(THREAD_ID, message)).toBeUndefined();
-      }).pipe(Effect.provide(McpProviderSessions.layer)),
+      }).pipe(Effect.provide(McpHarnessSessions.layer)),
     );
 
     it.effect("an answer ends its own request and leaves another call's waiting", () =>
       Effect.gen(function* () {
-        const sessions = yield* McpProviderSessions.McpProviderSessions;
+        const sessions = yield* McpHarnessSessions.McpHarnessSessions;
         // Two branches of one repository: the same hooks, so the same digest and count.
         let branch = "tools";
         const git: Pick<GitManager.GitManager["Service"], "createPullRequest"> = {
@@ -1672,7 +1672,7 @@ describe("source control tools", () => {
         expect(yield* sessions.findApprovalRequest(THREAD_ID, question("tools"))).toMatchObject({
           pushHooks: { branch: "tools" },
         });
-      }).pipe(Effect.provide(McpProviderSessions.layer)),
+      }).pipe(Effect.provide(McpHarnessSessions.layer)),
     );
 
     it.effect("pushes with the hooks a person approved", () =>
@@ -1937,8 +1937,8 @@ describe("source control tools", () => {
         `Push ${branch} and run this repository's hook file .husky/pre-push (contents digest-1)?`;
       /** The thread's requests, kept for an adapter that passes on what the person answered. */
       const shown = Effect.gen(function* () {
-        const sessions = yield* McpProviderSessions.McpProviderSessions;
-        yield* sessions.showsApprovalRequests(ProviderInstanceId.make("codex"));
+        const sessions = yield* McpHarnessSessions.McpHarnessSessions;
+        yield* sessions.showsApprovalRequests(HarnessInstanceId.make("codex"));
         const provide =
           (client: ReturnType<typeof asClient>) =>
           <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -1976,7 +1976,7 @@ describe("source control tools", () => {
           // The attempt that asked, and none after the reply.
           expect(git.attempts).toEqual([{ approvedDigest: null }]);
           expect(yield* Ref.get(harness.commands)).toEqual([]);
-        }).pipe(Effect.provide(McpProviderSessions.layer)),
+        }).pipe(Effect.provide(McpHarnessSessions.layer)),
       );
 
       it.effect("pushes once the person approved the request in the app", () =>
@@ -1998,7 +1998,7 @@ describe("source control tools", () => {
             .pipe(provide(asClient(true, { action: "accept", state })), Effect.flip);
           expect(again).toMatchObject({ message: UNCONFIRMED });
           expect(git.attempts).toHaveLength(2);
-        }).pipe(Effect.provide(McpProviderSessions.layer)),
+        }).pipe(Effect.provide(McpHarnessSessions.layer)),
       );
 
       it.effect("a reply that accepts pushes nothing when the person declined in the app", () =>
@@ -2016,7 +2016,7 @@ describe("source control tools", () => {
             .pipe(provide(asClient(true, { action: "accept", state })), Effect.flip);
           expect(error).toMatchObject({ message: UNCONFIRMED });
           expect(git.attempts).toEqual([{ approvedDigest: null }]);
-        }).pipe(Effect.provide(McpProviderSessions.layer)),
+        }).pipe(Effect.provide(McpHarnessSessions.layer)),
       );
 
       it.effect.each(["decline", "cancel"])(
@@ -2038,7 +2038,7 @@ describe("source control tools", () => {
             });
             expect(git.attempts).toEqual([{ approvedDigest: null }]);
             expect(yield* sessions.findApprovalRequest(THREAD_ID, question())).toBeUndefined();
-          }).pipe(Effect.provide(McpProviderSessions.layer)),
+          }).pipe(Effect.provide(McpHarnessSessions.layer)),
       );
 
       it.effect("an approval of one request does not let another through", () =>
@@ -2088,7 +2088,7 @@ describe("source control tools", () => {
           );
           expect(mixed).toMatchObject({ message: UNCONFIRMED });
           expect(attempts).toEqual([{ approvedDigest: null }, { approvedDigest: null }]);
-        }).pipe(Effect.provide(McpProviderSessions.layer)),
+        }).pipe(Effect.provide(McpHarnessSessions.layer)),
       );
 
       it.effect("an approval given before the thread's session was replaced is not kept", () =>
@@ -2108,7 +2108,7 @@ describe("source control tools", () => {
           expect(git.attempts).toEqual([{ approvedDigest: null }]);
           // Calling again, without the reply, asks the person again.
           expect(yield* ask(harness, provide)).toMatch(/^digest-1 1 request=/);
-        }).pipe(Effect.provide(McpProviderSessions.layer)),
+        }).pipe(Effect.provide(McpHarnessSessions.layer)),
       );
 
       /** A client with a session; `answer` is what happens between the request and its reply. */
@@ -2151,7 +2151,7 @@ describe("source control tools", () => {
           expect(error).toMatchObject({ _tag: "PullRequestForgeError", message: UNCONFIRMED });
           expect(git.attempts).toEqual([{ approvedDigest: null }]);
           expect(yield* sessions.findApprovalRequest(THREAD_ID, question())).toBeUndefined();
-        }).pipe(Effect.provide(McpProviderSessions.layer)),
+        }).pipe(Effect.provide(McpHarnessSessions.layer)),
       );
 
       it.effect("over a session, pushes once the person approved the request in the app", () =>
@@ -2169,7 +2169,7 @@ describe("source control tools", () => {
           );
           expect(result).toMatchObject({ number: 43, created: true });
           expect(git.attempts).toEqual([{ approvedDigest: null }, { approvedDigest: "digest-1" }]);
-        }).pipe(Effect.provide(McpProviderSessions.layer)),
+        }).pipe(Effect.provide(McpHarnessSessions.layer)),
       );
     });
 

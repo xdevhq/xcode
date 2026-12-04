@@ -17,7 +17,7 @@ import {
   squashAtomCommandFailure,
 } from "@xcode/client-runtime/state/runtime";
 import {
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   type EnvironmentId,
   type OrchestrationV2ProjectedTurnItem,
   type SecretProviderId,
@@ -94,7 +94,7 @@ function PendingSecretRequestForm(props: {
   const multiple = item.fields !== undefined;
   const config = useAtomValue(serverEnvironment.configValueAtom(props.environmentId));
   // The server accepts a reference answer only with this scope; without it the card is typed.
-  const canUseReferences = useEnvironmentScope(props.environmentId, AuthProvidersManageScope);
+  const canUseReferences = useEnvironmentScope(props.environmentId, AuthHarnessesManageScope);
   // A reference answers one value, so a card with fields is always typed.
   const sources =
     multiple || !canUseReferences

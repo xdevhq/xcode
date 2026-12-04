@@ -1,4 +1,4 @@
-import type { ProviderDriverKind, ServerProvider } from "@xcode/contracts";
+import type { HarnessDriverKind, ServerHarness } from "@xcode/contracts";
 import { msg } from "gt-react";
 import { BotIcon, type LucideIcon } from "lucide-react";
 import { m, type MessageResolver } from "../../i18n/messages";
@@ -6,9 +6,9 @@ import { cn } from "../../lib/utils";
 import {
   hasInstanceBadge,
   shouldShowInstanceBadge,
-  type ProviderInstanceEntry,
-} from "../../providerInstances";
-import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+  type HarnessInstanceEntry,
+} from "../../harnessInstances";
+import { HarnessInstanceIcon } from "./HarnessInstanceIcon";
 
 export function threadRelationshipStatusLabel(
   status: string | null,
@@ -54,34 +54,34 @@ export function threadRelationshipStatusLabel(
 
 export function ThreadRelationshipIcon({
   driver,
-  provider,
-  providerEntries = [],
-  anyInstanceBadge = hasInstanceBadge(providerEntries),
+  harness,
+  harnessEntries = [],
+  anyInstanceBadge = hasInstanceBadge(harnessEntries),
   status,
   fallbackIcon: FallbackIcon = BotIcon,
 }: {
-  driver?: ProviderDriverKind | undefined;
-  provider?: ServerProvider | undefined;
-  providerEntries?: ReadonlyArray<ProviderInstanceEntry>;
-  /** For rows that can't take `providerEntries` but sit in the same list as rows that do. */
+  driver?: HarnessDriverKind | undefined;
+  harness?: ServerHarness | undefined;
+  harnessEntries?: ReadonlyArray<HarnessInstanceEntry>;
+  /** For rows that can't take `harnessEntries` but sit in the same list as rows that do. */
   anyInstanceBadge?: boolean;
   status: string | null;
   fallbackIcon?: LucideIcon;
 }) {
   const iconClassName = "size-4 shrink-0 text-muted-foreground";
   const entry = driver
-    ? providerEntries.find((candidate) => candidate.instanceId === provider?.instanceId)
+    ? harnessEntries.find((candidate) => candidate.instanceId === harness?.instanceId)
     : undefined;
-  const showInstanceBadge = entry !== undefined && shouldShowInstanceBadge(entry, providerEntries);
+  const showInstanceBadge = entry !== undefined && shouldShowInstanceBadge(entry, harnessEntries);
   return (
     <span className="relative inline-flex size-4 shrink-0 items-center justify-center">
       {driver ? (
-        <ProviderInstanceIcon
+        <HarnessInstanceIcon
           driverKind={driver}
-          displayName={entry?.displayName ?? provider?.displayName ?? driver}
+          displayName={entry?.displayName ?? harness?.displayName ?? driver}
           accentColor={entry?.accentColor}
           acpRegistryAgentId={entry?.acpRegistryAgentId}
-          acpRegistryIconUrl={entry?.acpRegistryIconUrl ?? provider?.iconUrl}
+          acpRegistryIconUrl={entry?.acpRegistryIconUrl ?? harness?.iconUrl}
           showBadge={showInstanceBadge}
           size="compact"
           iconClassName={iconClassName}

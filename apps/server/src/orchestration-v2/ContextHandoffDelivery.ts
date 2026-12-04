@@ -1,16 +1,13 @@
-import type {
-  OrchestrationV2ContextHandoff,
-  OrchestrationV2ProviderThread,
-} from "@xcode/contracts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import { ContextHandoffBudgetError } from "@xcode/provider-core/server/failure";
+import type { OrchestrationV2ContextHandoff, OrchestrationV2HarnessThread } from "@xcode/contracts";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import { ContextHandoffBudgetError } from "@xcode/harness-core/server/failure";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
   historyCost,
   renderHistory,
   selectHistory,
-} from "@xcode/provider-core/server/handoffBudget";
+} from "@xcode/harness-core/server/handoffBudget";
 
 // A first word with a second slash is a path, not a command.
 const SLASH_COMMAND = /^\s*\/[^\s/]+(?:\s|$)/u;
@@ -29,16 +26,16 @@ export const withInlineContext = (context: string, userText: string): string =>
 export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextHandoffs")(
   function* <InjectError = never, PersistError = never, BudgetError = never>(input: {
     readonly handoffs: ReadonlyArray<OrchestrationV2ContextHandoff>;
-    readonly providerThread: OrchestrationV2ProviderThread;
+    readonly harnessThread: OrchestrationV2HarnessThread;
     readonly budget: number | Effect.Effect<number, BudgetError>;
     readonly deferInline?: boolean;
     readonly alreadyDeliveredItemIds: ReadonlySet<string>;
     readonly inject?: (
-      history: ProviderAdapter.ProviderAdapterV2HistoricalContext,
+      history: HarnessAdapter.HarnessAdapterV2HistoricalContext,
     ) => Effect.Effect<boolean, InjectError>;
     readonly persist: (handoff: OrchestrationV2ContextHandoff) => Effect.Effect<void, PersistError>;
   }) {
-    const nativeThreadId = input.providerThread.nativeThreadRef?.nativeId ?? undefined;
+    const nativeThreadId = input.harnessThread.nativeThreadRef?.nativeId ?? undefined;
     const pending = input.handoffs.filter(
       (handoff) =>
         nativeThreadId === undefined ||
@@ -64,7 +61,7 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
           .join("\n");
     if (!protectedHistory && historyCost([], coverage) > Math.min(4_000, budget / 2)) {
       const strategies = Array.from(new Set(pending.map((handoff) => handoff.strategy)));
-      coverage = `Context handoff (${strategies.join(", ")}). ${pending.length} handoff records; detailed coverage references omitted. Recover an omitted item only when the request needs it, with xcode_thread_read({threadId:"${input.providerThread.appThreadId ?? pending[0]!.threadId}",view:"activity",itemId:"<omitted item ID>",maxCharsPerItem:4000}); continue long text with textOffset=nextTextOffset until null. Follow fork/handoff source references in activity. Items included below need no read.`;
+      coverage = `Context handoff (${strategies.join(", ")}). ${pending.length} handoff records; detailed coverage references omitted. Recover an omitted item only when the request needs it, with xcode_thread_read({threadId:"${input.harnessThread.appThreadId ?? pending[0]!.threadId}",view:"activity",itemId:"<omitted item ID>",maxCharsPerItem:4000}); continue long text with textOffset=nextTextOffset until null. Follow fork/handoff source references in activity. Items included below need no read.`;
     }
     const seen = new Set(input.alreadyDeliveredItemIds);
     const messages = pending

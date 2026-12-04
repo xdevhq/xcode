@@ -1,4 +1,4 @@
-import { normalizeProviderAccentColor } from "@xcode/client-runtime/state/provider-instance-display";
+import { normalizeHarnessAccentColor } from "@xcode/client-runtime/state/harness-instance-display";
 import {
   collectLimitAccounts,
   collectLimitPools,
@@ -11,7 +11,7 @@ import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../i18n/messages";
 
-import { providerColors } from "../features/usage/providerColors";
+import { harnessColors } from "../features/usage/harnessColors";
 import type { WidgetTheme } from "./widgetTheme";
 
 /**
@@ -31,7 +31,7 @@ export interface SubscriptionUsageText {
   noLimits: string;
   asOf: string;
   tapToConnect: string;
-  providerAccessibility: string;
+  harnessAccessibility: string;
   windowAccessibility: string;
   moreInApp: Record<string, string>;
 }
@@ -52,7 +52,7 @@ export interface SubscriptionUsageSnapshot {
   url?: string;
   text?: SubscriptionUsageText;
   checkedAt: number;
-  providers: Array<{
+  harnesses: Array<{
     name: string;
     colors?: { light: string; dark: string };
     detail: string;
@@ -127,7 +127,7 @@ function widgetAccounts(window: LimitPoolWindow, resolve: MessageResolver): Widg
       taken.add(name);
     }
     used.add(name);
-    const color = normalizeProviderAccentColor(column.account.accentColor);
+    const color = normalizeHarnessAccentColor(column.account.accentColor);
     // expo-widgets cannot convert an explicit undefined into a Kotlin value.
     const account = { name, ...(color && { color }) };
     if (column.window === null) return account;
@@ -181,7 +181,7 @@ function subscriptionUsageText(
     noLimits: resolve(msg("No subscription limits available.")),
     asOf: resolve(msg("As of {time}", { time: "{time}" })),
     tapToConnect: resolve(msg("Tap to connect in {app}", { app: "X Code" })),
-    providerAccessibility: resolve(
+    harnessAccessibility: resolve(
       // oxlint-disable-next-line xcode/no-untranslated-copy -- placeholders the widget fills in
       msg("{provider}. {detail}.", { provider: "{provider}", detail: "{detail}" }),
     ),
@@ -213,7 +213,7 @@ function subscriptionUsageProps(
   accounts: readonly LimitAccount[],
   now: number,
   configuredDrivers: ReadonlySet<string>,
-  maxWindowsPerProvider: number,
+  maxWindowsPerHarness: number,
   resolve: MessageResolver,
 ): SubscriptionUsageSnapshot {
   const pools = collectLimitPools(accounts, now);
@@ -222,7 +222,7 @@ function subscriptionUsageProps(
     .map((account) => Date.parse(account.limits.checkedAt));
   return {
     checkedAt: checked.length > 0 && checked.every(Number.isFinite) ? Math.min(...checked) : 0,
-    providers: (["codex", "claudeAgent"] as const)
+    harnesses: (["codex", "claudeAgent"] as const)
       .filter(
         (driver) =>
           configuredDrivers.has(driver) || accounts.some((account) => account.driver === driver),
@@ -231,7 +231,7 @@ function subscriptionUsageProps(
         const pool = pools.find((candidate) => candidate.driver === driver);
         const name = driver === "codex" ? "Codex" : "Claude";
         const kind = driver === "codex" ? "codex" : "claude";
-        const colors = { light: providerColors("light")[kind], dark: providerColors("dark")[kind] };
+        const colors = { light: harnessColors("light")[kind], dark: harnessColors("dark")[kind] };
         if (!pool)
           return {
             name,
@@ -260,7 +260,7 @@ function subscriptionUsageProps(
           ]),
         ]
           .filter((window) => window !== undefined)
-          .slice(0, maxWindowsPerProvider)
+          .slice(0, maxWindowsPerHarness)
           .sort((a, b) => a.remainingPercent - b.remainingPercent);
         return {
           name,
@@ -300,27 +300,27 @@ function subscriptionUsageProps(
 export function buildSubscriptionUsageSnapshot(
   presentations: LimitPresentations,
   url: string,
-  maxWindowsPerProvider = 6,
+  maxWindowsPerHarness = 6,
   resolve: MessageResolver = m,
 ): SubscriptionUsageSnapshot {
   const configuredDrivers = new Set(
     [...presentations.values()].flatMap((presentation) =>
-      (presentation.serverConfig?.providers ?? [])
+      (presentation.serverConfig?.harnesses ?? [])
         // Servers report default-enabled drivers even when their CLI is missing.
         .filter(
-          (provider) =>
-            provider.enabled &&
-            provider.installed &&
-            provider.usageLimits?.unavailable?.reason !== "unsupported",
+          (harness) =>
+            harness.enabled &&
+            harness.installed &&
+            harness.usageLimits?.unavailable?.reason !== "unsupported",
         )
-        .map((provider) => provider.driver),
+        .map((harness) => harness.driver),
     ),
   );
   const props = subscriptionUsageProps(
     collectLimitAccounts(presentations),
     0,
     configuredDrivers,
-    maxWindowsPerProvider,
+    maxWindowsPerHarness,
     resolve,
   );
   return {
@@ -329,28 +329,28 @@ export function buildSubscriptionUsageSnapshot(
     // The Android widget counts hidden rows across providers, a note row included.
     text: subscriptionUsageText(
       resolve,
-      props.providers.reduce((sum, provider) => sum + Math.max(1, provider.totalWindows), 0),
+      props.harnesses.reduce((sum, harness) => sum + Math.max(1, harness.totalWindows), 0),
     ),
   };
 }
 
 export function subscriptionUsageTimeline(snapshot: SubscriptionUsageSnapshot, now: number) {
-  const deadlines = [...new Set(snapshot.providers.map((p) => p.expiresAt))]
+  const deadlines = [...new Set(snapshot.harnesses.map((p) => p.expiresAt))]
     .filter((deadline) => deadline > now)
     .sort((a, b) => a - b);
   return [now, ...deadlines].map((date) => ({
     date: new Date(date),
     props: {
       ...snapshot,
-      providers: snapshot.providers.map((provider) =>
-        provider.windows.length > 0 && provider.expiresAt <= date
+      harnesses: snapshot.harnesses.map((harness) =>
+        harness.windows.length > 0 && harness.expiresAt <= date
           ? {
-              ...provider,
+              ...harness,
               detail: snapshot.text?.refresh ?? m(msg("Open {app} to refresh", { app: "X Code" })),
               windows: [],
               totalWindows: 0,
             }
-          : provider,
+          : harness,
       ),
     },
   }));

@@ -299,16 +299,16 @@ it.live(
         Record<string, string | number | null>
       >`SELECT * FROM orchestration_v2_projection_messages WHERE thread_id=${threadId}`;
       yield* sql`INSERT INTO orchestration_v2_projection_messages ${sql.insert({ ...messages[0]!, message_id: "future-parent-message", run_id: "future-parent-run", payload_json: JSON.stringify({ id: "future-parent-message", text: "future parent must not be inherited", role: "assistant" }) })}`;
-      yield* sql`INSERT INTO orchestration_v2_projection_provider_sessions(provider_session_id,thread_id,provider,status,updated_at,payload_json) VALUES('shared-session',${child},'codex','ready','2026-10-01T00:00:00.000Z','{}')`;
+      yield* sql`INSERT INTO orchestration_v2_projection_harness_sessions(harness_session_id,thread_id,harness,status,updated_at,payload_json) VALUES('shared-session',${child},'codex','ready','2026-10-01T00:00:00.000Z','{}')`;
       for (const boundThread of [threadId, child])
-        yield* sql`INSERT INTO orchestration_v2_projection_provider_session_bindings(provider_session_id,thread_id) VALUES('shared-session',${boundThread})`;
+        yield* sql`INSERT INTO orchestration_v2_projection_harness_session_bindings(harness_session_id,thread_id) VALUES('shared-session',${boundThread})`;
       const input = { threadId: child, archiveId: "fork-retained" };
       yield* archives.prepare({ ...input, reason: "rollback" });
-      yield* sql`DELETE FROM orchestration_v2_projection_provider_session_bindings WHERE provider_session_id='shared-session'`;
-      yield* sql`DELETE FROM orchestration_v2_projection_provider_sessions WHERE provider_session_id='shared-session'`;
+      yield* sql`DELETE FROM orchestration_v2_projection_harness_session_bindings WHERE harness_session_id='shared-session'`;
+      yield* sql`DELETE FROM orchestration_v2_projection_harness_sessions WHERE harness_session_id='shared-session'`;
       const sessions = yield* sql<{
         source_id: string;
-      }>`SELECT source_id FROM xcode_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='provider_sessions'`;
+      }>`SELECT source_id FROM xcode_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='harness_sessions'`;
       assert.deepEqual(
         sessions.map((row) => row.source_id),
         ["shared-session"],
@@ -316,7 +316,7 @@ it.live(
       const associations = yield* sql<{
         source_id: string;
         payload: string;
-      }>`SELECT source_id,payload FROM xcode_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='provider_session_bindings' ORDER BY source_id`;
+      }>`SELECT source_id,payload FROM xcode_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='harness_session_bindings' ORDER BY source_id`;
       assert.equal(associations.length, 2);
       assert.deepEqual(
         new Set(associations.map((row) => row.source_id)),

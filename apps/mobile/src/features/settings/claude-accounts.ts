@@ -2,21 +2,21 @@ import { msg } from "gt-react-native";
 import {
   deriveAvailableInstanceId,
   deriveInstanceId,
-} from "@xcode/client-runtime/provider-instance-ids";
+} from "@xcode/client-runtime/harness-instance-ids";
 import {
   defaultInstanceIdForDriver,
   isManagedSettingPath,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   type ManagedPolicySummary,
-  type ProviderInstanceConfig,
-  type ProviderInstanceMutation,
+  type HarnessInstanceConfig,
+  type HarnessInstanceMutation,
   type ServerSettings,
 } from "@xcode/contracts";
 
 import { m } from "../../i18n/messages";
 
-export const CLAUDE_DRIVER = ProviderDriverKind.make("claudeAgent");
+export const CLAUDE_DRIVER = HarnessDriverKind.make("claudeAgent");
 export const DEFAULT_CLAUDE_INSTANCE_ID = defaultInstanceIdForDriver(CLAUDE_DRIVER);
 
 export interface ClaudeAccountDraft {
@@ -24,23 +24,23 @@ export interface ClaudeAccountDraft {
   readonly configDir: string;
 }
 
-function configRecord(instance: ProviderInstanceConfig | undefined): Record<string, unknown> {
+function configRecord(instance: HarnessInstanceConfig | undefined): Record<string, unknown> {
   const config = instance?.config;
   return config !== null && typeof config === "object" ? (config as Record<string, unknown>) : {};
 }
 
-export function claudeConfigDir(instance: ProviderInstanceConfig | undefined): string {
+export function claudeConfigDir(instance: HarnessInstanceConfig | undefined): string {
   const homePath = configRecord(instance).homePath;
   return typeof homePath === "string" ? homePath : "";
 }
 
 /** Adds a Claude instance (`instanceId` null) or edits one, keeping every field the form doesn't show. */
 export function planClaudeAccountSave(input: {
-  readonly providerInstances: ServerSettings["providerInstances"];
+  readonly harnessInstances: ServerSettings["harnessInstances"];
   readonly policy: ManagedPolicySummary | undefined;
-  readonly instanceId: ProviderInstanceId | null;
+  readonly instanceId: HarnessInstanceId | null;
   readonly draft: ClaudeAccountDraft;
-}): { readonly mutation: ProviderInstanceMutation } | { readonly error: string } {
+}): { readonly mutation: HarnessInstanceMutation } | { readonly error: string } {
   const name = input.draft.name.trim();
   const configDir = input.draft.configDir.trim();
   const adding = input.instanceId === null;
@@ -56,25 +56,25 @@ export function planClaudeAccountSave(input: {
   }
   const instanceId =
     input.instanceId ??
-    ProviderInstanceId.make(
+    HarnessInstanceId.make(
       deriveAvailableInstanceId(
         (label) => deriveInstanceId(CLAUDE_DRIVER, label) || CLAUDE_DRIVER,
         name,
-        new Set([DEFAULT_CLAUDE_INSTANCE_ID, ...Object.keys(input.providerInstances)]),
+        new Set([DEFAULT_CLAUDE_INSTANCE_ID, ...Object.keys(input.harnessInstances)]),
       ),
     );
-  if (input.policy && isManagedSettingPath(input.policy, `providerInstances.${instanceId}`)) {
+  if (input.policy && isManagedSettingPath(input.policy, `harnessInstances.${instanceId}`)) {
     return {
       error: m(msg("Managed by {organization}.", { organization: input.policy.organization })),
     };
   }
-  const current: ProviderInstanceConfig = Object.hasOwn(input.providerInstances, instanceId)
-    ? input.providerInstances[instanceId]!
+  const current: HarnessInstanceConfig = Object.hasOwn(input.harnessInstances, instanceId)
+    ? input.harnessInstances[instanceId]!
     : { driver: CLAUDE_DRIVER };
   const { displayName: _displayName, config: _config, ...rest } = current;
   const { homePath: _homePath, ...config } = configRecord(current);
   const nextConfig = configDir ? { ...config, homePath: configDir } : config;
-  const instance: ProviderInstanceConfig = {
+  const instance: HarnessInstanceConfig = {
     ...rest,
     ...(adding ? { enabled: true } : {}),
     ...(name ? { displayName: name } : {}),

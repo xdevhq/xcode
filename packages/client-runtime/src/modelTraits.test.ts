@@ -1,4 +1,4 @@
-import type { ProviderOptionDescriptor } from "@xcode/contracts";
+import type { HarnessOptionDescriptor } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { buildTraitsTriggerDisplay, getDescriptorStringValue } from "./modelTraits.ts";
@@ -11,7 +11,7 @@ describe("buildTraitsTriggerDisplay", () => {
     { currentValue: "max", defaultValue: "high", value: "max", label: "Max" },
     { id: "effort", currentValue: undefined, defaultValue: undefined, value: null, label: "" },
   ])("labels Pi thinking without inventing a selection: $label ($value)", (input) => {
-    const descriptor: Extract<ProviderOptionDescriptor, { type: "select" }> = {
+    const descriptor: Extract<HarnessOptionDescriptor, { type: "select" }> = {
       id: input.id ?? "thinking",
       label: "Thinking",
       type: "select",

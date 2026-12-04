@@ -1,10 +1,10 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
-  ProviderReplayEntry,
-  ProviderInstanceId,
-  type ResolvedProviderInstanceEnvironment,
-  type ProviderReplayTranscript,
-  type ProviderReplayEntry as ProviderReplayEntryType,
+  HarnessReplayEntry,
+  HarnessInstanceId,
+  type ResolvedHarnessInstanceEnvironment,
+  type HarnessReplayTranscript,
+  type HarnessReplayEntry as HarnessReplayEntryType,
 } from "@xcode/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -15,23 +15,23 @@ import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import { ProviderAdapterDriverCreateError } from "@xcode/provider-core/server/adapterDriver";
-import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
-import type { OrchestratorV2ProviderReplayHarness } from "../testkit/ProviderReplayHarness.ts";
-import { PI_PROVIDER, PiAdapterV2Driver } from "@xcode/provider-pi/server";
+import * as TestHarnessHost from "@xcode/harness-testing/TestHarnessHost";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import { HarnessAdapterDriverCreateError } from "@xcode/harness-core/server/adapterDriver";
+import * as HarnessAdapterRegistry from "../HarnessAdapterRegistry.ts";
+import type { OrchestratorV2HarnessReplayHarness } from "../testkit/HarnessReplayHarness.ts";
+import { PI_HARNESS, PiAdapterV2Driver } from "@xcode/harness-pi/server";
 
 export const PI_RPC_REPLAY_PROTOCOL = "pi.rpc-jsonl";
 export const PI_REPLAY_ANY = "<any>";
 
 const PiRpcReplayTranscript = Schema.Struct({
-  provider: Schema.Literal(PI_PROVIDER),
+  harness: Schema.Literal(PI_HARNESS),
   protocol: Schema.Literal(PI_RPC_REPLAY_PROTOCOL),
   version: Schema.String,
   scenario: Schema.String,
   metadata: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
-  entries: Schema.Array(ProviderReplayEntry),
+  entries: Schema.Array(HarnessReplayEntry),
 });
 type PiRpcReplayTranscript = typeof PiRpcReplayTranscript.Type;
 const decodePiRpcReplayTranscript = Schema.decodeUnknownEffect(PiRpcReplayTranscript);
@@ -81,14 +81,14 @@ class PiReplayIncompleteError extends Schema.TaggedError<PiReplayIncompleteError
   }
 }
 
-function entryLabel(entry: ProviderReplayEntryType | undefined): string | undefined {
+function entryLabel(entry: HarnessReplayEntryType | undefined): string | undefined {
   if (entry === undefined) return undefined;
   return entry.type === "runtime_exit" ? "runtime_exit" : (entry.label ?? entry.type);
 }
 
 const PiOrchestratorReplayHarnessError = Schema.Union([
   PiReplayTranscriptDecodeError,
-  ProviderAdapterDriverCreateError,
+  HarnessAdapterDriverCreateError,
 ]);
 type PiOrchestratorReplayHarnessError = typeof PiOrchestratorReplayHarnessError.Type;
 
@@ -131,7 +131,7 @@ function withRequestId(expected: unknown, actual: unknown): unknown {
     : expected;
 }
 
-function startsTurn(entry: ProviderReplayEntryType): boolean {
+function startsTurn(entry: HarnessReplayEntryType): boolean {
   if (entry.type !== "expect_outbound") return false;
   const type = isRecord(entry.frame) ? entry.frame.type : undefined;
   return type === "prompt" || type === "compact" || type === "process_start";
@@ -142,7 +142,7 @@ function processStartFrame(command: ChildProcess.Command) {
   return { type: "process_start", args: [...args] };
 }
 
-function entryProcess(entry: ProviderReplayEntryType): number {
+function entryProcess(entry: HarnessReplayEntryType): number {
   const label = entry.type === "runtime_exit" ? undefined : entry.label;
   const match = label === undefined ? null : /@p(\d+)$/u.exec(label);
   return match === null ? 1 : Number(match[1]);
@@ -366,11 +366,11 @@ export function layer<E, R>(input: {
   readonly spawner: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner, E, R>;
   readonly binaryPath: string;
   readonly launchArgs: string;
-  readonly environment?: ResolvedProviderInstanceEnvironment;
+  readonly environment?: ResolvedHarnessInstanceEnvironment;
 }) {
-  return ProviderAdapterRegistry.layerFromAdaptersEffect(
+  return HarnessAdapterRegistry.layerFromAdaptersEffect(
     PiAdapterV2Driver.create({
-      instanceId: ProviderInstanceId.make(PI_PROVIDER),
+      instanceId: HarnessInstanceId.make(PI_HARNESS),
       environment: input.environment ?? [],
       displayName: undefined,
       enabled: true,
@@ -384,7 +384,7 @@ export function layer<E, R>(input: {
     Layer.provide(input.spawner),
     Layer.provide(
       Layer.mergeAll(
-        TestProviderHost.layer().pipe(Layer.provide(NodeServices.layer)),
+        TestHarnessHost.layer().pipe(Layer.provide(NodeServices.layer)),
         NodeServices.layer,
         IdAllocator.layer,
       ),
@@ -397,24 +397,24 @@ function metadataString(transcript: PiRpcReplayTranscript, key: string): string 
   return typeof value === "string" ? value : "";
 }
 
-export const PiOrchestratorReplayHarness: OrchestratorV2ProviderReplayHarness<
+export const PiOrchestratorReplayHarness: OrchestratorV2HarnessReplayHarness<
   PiRpcReplayTranscript,
   PiOrchestratorReplayHarnessError
 > = {
-  driver: PI_PROVIDER,
-  decodeTranscript: (transcript: ProviderReplayTranscript) =>
+  driver: PI_HARNESS,
+  decodeTranscript: (transcript: HarnessReplayTranscript) =>
     decodePiRpcReplayTranscript(transcript).pipe(
       Effect.mapError(
         (cause) =>
           new PiReplayTranscriptDecodeError({
-            driver: transcript.provider,
+            driver: transcript.harness,
             protocol: transcript.protocol,
             scenario: transcript.scenario,
             cause,
           }),
       ),
     ),
-  makeProviderAdapterRegistryLayer: (transcript) =>
+  makeHarnessAdapterRegistryLayer: (transcript) =>
     layer({
       scenario: transcript.scenario,
       binaryPath: "pi",
@@ -432,7 +432,7 @@ export const PiOrchestratorReplayHarness: OrchestratorV2ProviderReplayHarness<
 
 export function makePiRecordingSpawner(
   live: ChildProcessSpawner.ChildProcessSpawner["Service"],
-  entries: Array<ProviderReplayEntryType>,
+  entries: Array<HarnessReplayEntryType>,
 ): ChildProcessSpawner.ChildProcessSpawner["Service"] {
   let spawned = 0;
   return ChildProcessSpawner.make((command) =>

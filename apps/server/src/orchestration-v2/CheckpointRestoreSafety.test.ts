@@ -5,9 +5,9 @@ import {
   CheckpointId,
   CheckpointScopeId,
   ProjectId,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
   ThreadId,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
@@ -23,19 +23,19 @@ import { isCheckpointRestoreIsolated } from "./CheckpointRestoreSafety.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import { CheckpointServiceV2 } from "./CheckpointService.ts";
 import { EventSinkV2 } from "./EventSink.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import { ProjectionStoreV2, type ProjectionCheckpointRollbackContext } from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
-import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
+import { HarnessSessionManagerV2 } from "./HarnessSessionManager.ts";
 import { RuntimePolicyV2 } from "./RuntimePolicy.ts";
-import { layerNoTaskFolders } from "./ProviderTurnStartService.testkit.ts";
+import { layerNoTaskFolders } from "./HarnessTurnStartService.testkit.ts";
 
 it.effect.each([
   "nested",
   "ancestor",
   "provider",
   "sibling",
-  "shared-provider",
+  "shared-harness",
   "conversation",
 ] as const)("preserves overlapping workspace files, owner=%s", (owner) =>
   Effect.gen(function* () {
@@ -52,16 +52,16 @@ it.effect.each([
     const threadId = ThreadId.make("restore-current");
     const otherId = ThreadId.make("restore-other");
     const projectId = ProjectId.make("restore-project");
-    const providerThreadId = ProviderThreadId.make("restore-provider");
-    const providerSessionId = ProviderSessionId.make("restore-session");
-    const instanceId = ProviderInstanceId.make("restore-instance");
+    const harnessThreadId = HarnessThreadId.make("restore-harness");
+    const harnessSessionId = HarnessSessionId.make("restore-session");
+    const instanceId = HarnessInstanceId.make("restore-instance");
     const checkpointId = CheckpointId.make("restore-checkpoint");
     const scopeId = CheckpointScopeId.make("restore-scope");
     const calls: string[] = [];
-    const providerThread = {
-      id: providerThreadId,
-      providerSessionId,
-      providerInstanceId: instanceId,
+    const harnessThread = {
+      id: harnessThreadId,
+      harnessSessionId,
+      harnessInstanceId: instanceId,
     };
     const otherThread = {
       id: otherId,
@@ -80,13 +80,13 @@ it.effect.each([
         id: threadId,
         projectId,
         worktreePath: cwd,
-        activeProviderThreadId: providerThreadId,
+        activeHarnessThreadId: harnessThreadId,
         modelSelection: { instanceId, model: "test" },
         deletedAt: null,
       },
-      providerThread,
-      providerSession: undefined,
-      providerTurns: [],
+      harnessThread,
+      harnessSession: undefined,
+      harnessTurns: [],
       rootNodes: [],
       targetAttempt: undefined,
       rolledBackAttemptIds: [],
@@ -133,20 +133,19 @@ it.effect.each([
                 checkpoints: [],
                 checkpointScopes: [],
               }),
-            getThreadProviderContext: () =>
+            getThreadHarnessContext: () =>
               Effect.succeed({
                 thread: otherThread as never,
-                providerThreads: [],
-                providerSessions:
-                  owner === "provider" || owner === "shared-provider"
+                harnessThreads: [],
+                harnessSessions:
+                  owner === "provider" || owner === "shared-harness"
                     ? ([
                         {
-                          cwd: owner === "shared-provider" ? cwd : nested,
+                          cwd: owner === "shared-harness" ? cwd : nested,
                           status: "running",
                           capabilities: {
                             sessions: {
-                              supportsMultipleProviderThreadsPerSession:
-                                owner === "shared-provider",
+                              supportsMultipleHarnessThreadsPerSession: owner === "shared-harness",
                             },
                           },
                         },
@@ -163,13 +162,13 @@ it.effect.each([
               }),
           }),
           Layer.mock(EventSinkV2)({ write: () => Effect.succeed([]) }),
-          Layer.mock(ProviderSessionManagerV2)({
+          Layer.mock(HarnessSessionManagerV2)({
             open: () =>
               Effect.succeed({
                 rollbackThread: () =>
                   Effect.sync(() => {
                     calls.push("provider");
-                    return { providerThread };
+                    return { harnessThread };
                   }),
               } as never),
           }),
@@ -181,16 +180,16 @@ it.effect.each([
       Effect.provide(layerTest),
     );
     const restoreFiles = owner !== "conversation";
-    const rejected = !["sibling", "shared-provider", "conversation"].includes(owner);
+    const rejected = !["sibling", "shared-harness", "conversation"].includes(owner);
     if (rejected) {
       const error = yield* service
-        .execute({ threadId, providerThreadId, checkpointId, scopeId, restoreFiles })
+        .execute({ threadId, harnessThreadId, checkpointId, scopeId, restoreFiles })
         .pipe(Effect.flip);
       assert.equal(error.reason, "shared-workspace");
       assert.deepEqual(calls, []);
       assert.equal(yield* fs.readFileString(otherFile), "other thread's uncommitted work");
     } else {
-      yield* service.execute({ threadId, providerThreadId, checkpointId, scopeId, restoreFiles });
+      yield* service.execute({ threadId, harnessThreadId, checkpointId, scopeId, restoreFiles });
       assert.deepEqual(calls, restoreFiles ? ["provider", "files"] : ["provider"]);
       assert.equal(yield* fs.exists(otherFile), !restoreFiles);
     }
@@ -261,7 +260,7 @@ it.effect("counts a task folder's repository worktrees as part of what a restore
           projections: {
             getShellSnapshot: () => Effect.succeed({ threads: [other], archivedThreads: [] }),
             getCheckpointContext: () => Effect.succeed({ checkpointScopes: [] }),
-            getThreadProviderContext: () => Effect.succeed({ providerSessions: [] }),
+            getThreadHarnessContext: () => Effect.succeed({ harnessSessions: [] }),
           } as never,
           projects: {} as never,
         },
@@ -313,7 +312,7 @@ it.effect.each([
                 turnItems: Array.from({ length: toolItems }, () => ({ type: "command_execution" })),
               }),
             getCheckpointContext: () => Effect.succeed({ checkpointScopes: [] }),
-            getThreadProviderContext: () => Effect.succeed({ providerSessions: [] }),
+            getThreadHarnessContext: () => Effect.succeed({ harnessSessions: [] }),
           } as never,
           projects: {} as never,
         },
@@ -358,7 +357,7 @@ it.effect.each([
       activeRunId: name === "running child" ? "child-run" : null,
       activityRunStatus: null,
       latestRunId: name.includes("native child") ? null : "child-run",
-      creationSource: name.includes("native child") ? "provider" : "user",
+      creationSource: name.includes("native child") ? "harness" : "user",
       forkedFrom: { type: "node", nodeId: "child-task" },
       status: name.includes("native child")
         ? "idle"
@@ -411,23 +410,23 @@ it.effect.each([
           checkpointScopes: [],
           runs: name === "held queue" ? [{ status: "queued" }] : [],
         }),
-      getThreadProviderContext: () => Effect.succeed({ providerSessions: [] }),
+      getThreadHarnessContext: () => Effect.succeed({ harnessSessions: [] }),
       getThreadRecords: (
         _threadId: unknown,
         _fields: readonly string[],
         filter: { subagentIds?: string[]; turnItemStatuses?: string[] } = {},
       ) =>
         Effect.succeed({
-          providerThreads:
+          harnessThreads:
             _threadId === parentId &&
             (name.includes("parent") ||
               name === "native child grandchild with root background task") &&
             name.includes("native child")
               ? [
                   {
-                    providerInstanceId:
+                    harnessInstanceId:
                       name === "native child with another provider parent task"
-                        ? "other-provider"
+                        ? "other-harness"
                         : "claude",
                     status: "idle",
                     pendingBackgroundTasks: [{ taskId: "background", kind: "command" }],
@@ -446,7 +445,7 @@ it.effect.each([
               : [
                   {
                     id: filter.subagentIds?.[0],
-                    providerInstanceId: "claude",
+                    harnessInstanceId: "claude",
                     nativeTaskRef: { nativeId: "native-task" },
                     childThreadId:
                       name === "task belongs to another child"
@@ -454,7 +453,7 @@ it.effect.each([
                         : filter.subagentIds?.[0] === "ancestor-task"
                           ? ancestorId
                           : childId,
-                    origin: name.includes("native child") ? "provider_native" : "app_owned",
+                    origin: name.includes("native child") ? "harness_native" : "app_owned",
                     status: name === "completed child with pending task" ? "running" : "completed",
                   },
                 ],

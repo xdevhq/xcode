@@ -1,9 +1,9 @@
 import {
   isLiveSubagentShell,
-  isProviderNativeSubagentThread,
+  isHarnessNativeSubagentThread,
   type OrchestrationV2AppThread,
   type OrchestrationV2CheckpointScope,
-  type OrchestrationV2ProviderThread,
+  type OrchestrationV2HarnessThread,
   type OrchestrationV2ThreadShell,
   type TaskFolder,
 } from "@xcode/contracts";
@@ -80,9 +80,9 @@ export const isCheckpointRestoreIsolated = Effect.fn("orchestrationV2.isCheckpoi
           }
           return undefined;
         };
-        const ancestorProviders = new Map<
+        const ancestorHarnesses = new Map<
           OrchestrationV2AppThread["id"],
-          ReadonlyArray<OrchestrationV2ProviderThread>
+          ReadonlyArray<OrchestrationV2HarnessThread>
         >();
         const checkedPaths = new Set<string>();
         for (const otherThread of threads) {
@@ -103,7 +103,7 @@ export const isCheckpointRestoreIsolated = Effect.fn("orchestrationV2.isCheckpoi
             if (turnItems.length === 0) continue;
           }
           const other = yield* projections.getCheckpointContext(otherThread.id);
-          const nativeSubagent = isProviderNativeSubagentThread(otherThread);
+          const nativeSubagent = isHarnessNativeSubagentThread(otherThread);
           const ancestors = subagentAncestors(otherThread);
           // Native children can be runless; their completion lives on the parent's task record.
           if (
@@ -129,13 +129,13 @@ export const isCheckpointRestoreIsolated = Effect.fn("orchestrationV2.isCheckpoi
             );
             if (
               task?.status === "completed" &&
-              task.origin === (nativeSubagent ? "provider_native" : "app_owned")
+              task.origin === (nativeSubagent ? "harness_native" : "app_owned")
             ) {
               if (!nativeSubagent) continue;
               // Runless shells omit background work; inspect the raw records before restoring files.
-              const { providerThreads, turnItems } = yield* projections.getThreadRecords(
+              const { harnessThreads, turnItems } = yield* projections.getThreadRecords(
                 otherThread.id,
-                ["providerThreads", "turnItems"],
+                ["harnessThreads", "turnItems"],
                 {
                   turnItemTypes: ["command_execution", "file_change", "dynamic_tool", "subagent"],
                   turnItemStatuses: ["pending", "running", "waiting"],
@@ -143,28 +143,28 @@ export const isCheckpointRestoreIsolated = Effect.fn("orchestrationV2.isCheckpoi
               );
               if (
                 turnItems.length === 0 &&
-                !providerThreads.some(
-                  (providerThread) =>
-                    providerThread.status === "active" ||
-                    (providerThread.pendingBackgroundTasks?.length ?? 0) > 0,
+                !harnessThreads.some(
+                  (harnessThread) =>
+                    harnessThread.status === "active" ||
+                    (harnessThread.pendingBackgroundTasks?.length ?? 0) > 0,
                 )
               ) {
                 // Claude can keep a child's unattributed background commands on an ancestor session.
                 let pendingAncestorWork = false;
                 for (const ancestorId of ancestors) {
-                  let providers = ancestorProviders.get(ancestorId);
-                  if (providers === undefined) {
+                  let harnesses = ancestorHarnesses.get(ancestorId);
+                  if (harnesses === undefined) {
                     const records = yield* projections.getThreadRecords(ancestorId, [
-                      "providerThreads",
+                      "harnessThreads",
                     ]);
-                    providers = records.providerThreads;
-                    ancestorProviders.set(ancestorId, providers);
+                    harnesses = records.harnessThreads;
+                    ancestorHarnesses.set(ancestorId, harnesses);
                   }
                   if (
-                    providers.some(
-                      (provider) =>
-                        provider.providerInstanceId === task.providerInstanceId &&
-                        (provider.pendingBackgroundTasks?.length ?? 0) > 0,
+                    harnesses.some(
+                      (harness) =>
+                        harness.harnessInstanceId === task.harnessInstanceId &&
+                        (harness.pendingBackgroundTasks?.length ?? 0) > 0,
                     )
                   ) {
                     pendingAncestorWork = true;
@@ -175,17 +175,17 @@ export const isCheckpointRestoreIsolated = Effect.fn("orchestrationV2.isCheckpoi
               }
             }
           }
-          const providerContext = yield* projections.getThreadProviderContext(otherThread.id);
+          const harnessContext = yield* projections.getThreadHarnessContext(otherThread.id);
           const paths = [
             otherThread.worktreePath,
             ...other.checkpointScopes.map((candidate) => candidate.cwd),
             // Errored sessions can still stream. Shared sessions retain another thread's opening cwd;
             // turn worktrees and project roots are already covered here.
-            ...providerContext.providerSessions
+            ...harnessContext.harnessSessions
               .filter(
                 (session) =>
                   session.status !== "stopped" &&
-                  !session.capabilities.sessions.supportsMultipleProviderThreadsPerSession,
+                  !session.capabilities.sessions.supportsMultipleHarnessThreadsPerSession,
               )
               .map((session) => session.cwd),
           ].filter((value): value is string => value !== null);

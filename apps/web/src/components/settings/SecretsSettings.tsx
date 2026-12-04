@@ -21,9 +21,9 @@ import { SecretProviderDialog } from "./SecretProviderDialog";
 import { classifySecretProvider } from "./SecretProviderDialog.logic";
 import { secretProviderUses } from "./SecretsSettings.logic";
 import {
-  classifyProviderEnvironmentAccess,
+  classifyHarnessEnvironmentAccess,
   resolveRemoteOperateAccess,
-} from "./ProviderSettingsPanel.logic";
+} from "./HarnessSettingsPanel.logic";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { useSearchableSetting } from "./settingsSearch";
@@ -61,8 +61,7 @@ export function SecretsSettingsPanel() {
         <SettingsSection {...setting("secret-providers")}>
           <p className="px-4 py-3 text-sm text-muted-foreground">
             <T>
-              Connect an environment to manage the secret providers its provider variables read
-              from.
+              Connect an environment to manage the secret providers its harness variables read from.
             </T>
           </p>
         </SettingsSection>
@@ -83,7 +82,7 @@ function EnvironmentSecretProviders({
   const environmentId = environment.environmentId;
   const sessionState = useEnvironmentSessionState(environmentId);
   // The server requires the same grant for secret providers as for provider settings.
-  const access = classifyProviderEnvironmentAccess({
+  const access = classifyHarnessEnvironmentAccess({
     connectionPhase: environment.connection.phase,
     hasServerConfig: environment.serverConfig !== null,
     operateAccess: resolveRemoteOperateAccess({
@@ -126,7 +125,7 @@ function EnvironmentSecretProviders({
           <SettingsRow
             title={gt("No secret providers configured.")}
             description={gt(
-              "Add a 1Password account, then pick it as the source of a provider variable.",
+              "Add a 1Password account, then pick it as the source of a harness variable.",
             )}
           />
         ) : (

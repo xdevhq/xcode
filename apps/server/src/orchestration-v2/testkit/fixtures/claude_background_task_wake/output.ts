@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { OrchestrationV2ThreadProjection, ProviderReplayTranscript } from "@xcode/contracts";
+import type { OrchestrationV2ThreadProjection, HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -28,7 +28,7 @@ function runAssistantTexts(
 
 export function assertClaudeBackgroundTaskWakeOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -52,28 +52,28 @@ export function assertClaudeBackgroundTaskWakeOutput(
     const message = projection.messages.find((candidate) => candidate.id === run.userMessageId);
     return `${message?.createdBy}:${message?.creationSource}`;
   });
-  assert.deepEqual(creators, ["user:web", "agent:provider", "user:web"]);
+  assert.deepEqual(creators, ["user:web", "agent:harness", "user:web"]);
   const wakeMessage = projection.messages.find((message) => message.id === wakeRun?.userMessageId);
   assert.equal(wakeMessage?.text, WAKE_SUMMARY);
 
   const rosterIndex = result.domainEvents.findIndex(
     (event) =>
-      event.type === "provider-thread.updated" &&
+      event.type === "harness-thread.updated" &&
       event.payload.pendingBackgroundTasks?.some((task) => task.taskId === BACKGROUND_TASK_ID),
   );
   const clearedIndex = result.domainEvents.findIndex(
     (event, index) =>
       index > rosterIndex &&
-      event.type === "provider-thread.updated" &&
+      event.type === "harness-thread.updated" &&
       (event.payload.pendingBackgroundTasks?.length ?? 0) === 0,
   );
   assert.isAtLeast(rosterIndex, 0, "the running background task must reach the roster");
   assert.isAbove(clearedIndex, rosterIndex, "the completed task must leave the roster");
-  assert.deepEqual(projection.providerThreads[0]?.pendingBackgroundTasks ?? [], []);
+  assert.deepEqual(projection.harnessThreads[0]?.pendingBackgroundTasks ?? [], []);
 
   const rosterTask = result.domainEvents
     .flatMap((event) =>
-      event.type === "provider-thread.updated" ? (event.payload.pendingBackgroundTasks ?? []) : [],
+      event.type === "harness-thread.updated" ? (event.payload.pendingBackgroundTasks ?? []) : [],
     )
     .find((task) => task.taskId === BACKGROUND_TASK_ID);
   assert.deepEqual(rosterTask, {

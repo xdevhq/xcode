@@ -9,8 +9,8 @@ import {
   MessageId,
   NodeId,
   ProjectId,
-  ProviderInstanceId,
-  ProviderSessionId,
+  HarnessInstanceId,
+  HarnessSessionId,
   RunAttemptId,
   RunId,
   ThreadId,
@@ -42,18 +42,18 @@ import * as TestClock from "effect/testing/TestClock";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpErrors from "effect-acp/errors";
 
-import * as ProviderHost from "@xcode/provider-core/server/ProviderHost";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
-import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
-import type * as AcpSessionRuntime from "@xcode/provider-acp/server/AcpSessionRuntime";
-import { makeAcpAdapterV2 } from "@xcode/provider-acp/server/adapter";
-import { makeAntigravityAcpRuntime } from "../../provider/acp/AntigravityAcpSupport.ts";
-import { normalizeAntigravitySessionUpdate } from "../../provider/acp/AntigravityProtocol.ts";
-import { ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE } from "../../provider/antigravityAuthSupport.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import * as HarnessHost from "@xcode/harness-core/server/HarnessHost";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
+import * as TestHarnessHost from "@xcode/harness-testing/TestHarnessHost";
+import type * as AcpSessionRuntime from "@xcode/harness-acp/server/AcpSessionRuntime";
+import { makeAcpAdapterV2 } from "@xcode/harness-acp/server/adapter";
+import { makeAntigravityAcpRuntime } from "../../harness/acp/AntigravityAcpSupport.ts";
+import { normalizeAntigravitySessionUpdate } from "../../harness/acp/AntigravityProtocol.ts";
+import { ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE } from "../../harness/antigravityAuthSupport.ts";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import { makeTurnInput } from "./AcpAdapterV2.testkit.ts";
-import type * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
+import type * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
 import {
   type AntigravityAdapterV2Options,
   type AntigravityAdapterV2RuntimeInput,
@@ -62,7 +62,7 @@ import {
 } from "./AntigravityAdapterV2.ts";
 
 const flavor = makeAntigravityAcpAdapterFlavor({
-  instanceId: ProviderInstanceId.make("antigravity-test"),
+  instanceId: HarnessInstanceId.make("antigravity-test"),
   random: undefined as never,
   fileSystem: undefined as never,
   path: undefined as never,
@@ -210,10 +210,8 @@ const layerSession = Layer.mergeAll(
   NodeServices.layer,
   NodeCrypto.layer,
   IdAllocator.layer,
-  McpProviderSessions.layer,
-  TestProviderHost.layer().pipe(
-    Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-  ),
+  McpHarnessSessions.layer,
+  TestHarnessHost.layer().pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
 describe("AntigravityAdapterV2 compaction", () => {
@@ -234,7 +232,7 @@ describe("AntigravityAdapterV2 compaction", () => {
         );
         const logs = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-ag-compact-" });
         const requestLog = path.join(logs, "requests.ndjson");
-        const instanceId = ProviderInstanceId.make("antigravity-compaction-test");
+        const instanceId = HarnessInstanceId.make("antigravity-compaction-test");
         const goalSupport = yield* Ref.make(false);
         const startupMilestone = yield* Deferred.make<void>();
         const consumeStartupCommands = yield* Deferred.make<void>();
@@ -288,7 +286,7 @@ describe("AntigravityAdapterV2 compaction", () => {
         });
         const threadId = ThreadId.make("thread-antigravity-compaction");
         const modelSelection = { instanceId, model: "gemini-test-low" } as const;
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -296,7 +294,7 @@ describe("AntigravityAdapterV2 compaction", () => {
         const opening = yield* adapter
           .openSession({
             threadId,
-            providerSessionId: ProviderSessionId.make("provider-session-antigravity-compaction"),
+            harnessSessionId: HarnessSessionId.make("harness-session-antigravity-compaction"),
             modelSelection,
             runtimePolicy,
           })
@@ -310,16 +308,16 @@ describe("AntigravityAdapterV2 compaction", () => {
         });
         const compactThread = session.compactThread;
         assert.isDefined(compactThread);
-        assert.equal(session.providerSession.capabilities.turns.supportsNativeGoals, nativeGoals);
+        assert.equal(session.harnessSession.capabilities.turns.supportsNativeGoals, nativeGoals);
         assert.equal((yield* adapter.getCapabilities()).turns.supportsNativeGoals, nativeGoals);
-        const providerThread = yield* session.ensureThread({
+        const harnessThread = yield* session.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
         });
         const turnInput = makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           modelSelection,
           runtimePolicy,
@@ -342,8 +340,8 @@ describe("AntigravityAdapterV2 compaction", () => {
           );
         } else {
           const error = yield* compactThread!(turnInput).pipe(Effect.flip);
-          assert.instanceOf(error, ProviderAdapter.ProviderAdapterTurnStartError);
-          assert.instanceOf(error.cause, ProviderAdapter.ProviderCompactionUnsupportedError);
+          assert.instanceOf(error, HarnessAdapter.HarnessAdapterTurnStartError);
+          assert.instanceOf(error.cause, HarnessAdapter.HarnessCompactionUnsupportedError);
         }
         const prompts = (yield* fileSystem.readFileString(requestLog))
           .trim()
@@ -363,8 +361,8 @@ describe("AntigravityAdapterV2 compaction", () => {
           message: { ...turnInput.message, text: "/goal Count to 3" },
         });
         const goals = Array.from(yield* Fiber.join(goalEvents)).flatMap((event) =>
-          event.type === "provider_thread.updated" && event.providerThread.goal !== undefined
-            ? [event.providerThread.goal]
+          event.type === "harness_thread.updated" && event.harnessThread.goal !== undefined
+            ? [event.harnessThread.goal]
             : [],
         );
         assert.deepEqual(
@@ -400,7 +398,7 @@ describe("AntigravityAdapterV2 session open", () => {
     },
   ] as const)("classifies $name during session open", ({ cause, requiresSignIn }) =>
     Effect.gen(function* () {
-      const instanceId = ProviderInstanceId.make("antigravity-sign-in-test");
+      const instanceId = HarnessInstanceId.make("antigravity-sign-in-test");
       const adapter = yield* makeAntigravityAdapterV2({
         instanceId,
         selfInvocation: yield* resolveSelfInvocation(),
@@ -412,9 +410,9 @@ describe("AntigravityAdapterV2 session open", () => {
       const error = yield* adapter
         .openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-antigravity-sign-in"),
+          harnessSessionId: HarnessSessionId.make("harness-session-antigravity-sign-in"),
           modelSelection: { instanceId, model: "gemini-test-low" },
-          runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
             runtimeMode: "full-access",
             interactionMode: "default",
             cwd: process.cwd(),
@@ -422,9 +420,9 @@ describe("AntigravityAdapterV2 session open", () => {
         })
         .pipe(Effect.flip);
 
-      assert.equal(error._tag, "ProviderAdapterOpenSessionError");
+      assert.equal(error._tag, "HarnessAdapterOpenSessionError");
       assert.equal(
-        error._tag === "ProviderAdapterOpenSessionError" && error.requiresSignIn,
+        error._tag === "HarnessAdapterOpenSessionError" && error.requiresSignIn,
         requiresSignIn,
       );
     }).pipe(Effect.provide(layerSession)),
@@ -437,7 +435,7 @@ describe("AntigravityAdapterV2 client file system", () => {
       const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const host = yield* ProviderHost.ProviderHost;
+      const host = yield* HarnessHost.HarnessHost;
       const mockAgentPath = yield* path.fromFileUrl(
         new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
       );
@@ -448,7 +446,7 @@ describe("AntigravityAdapterV2 client file system", () => {
       const logs = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-antigravity-log-" });
       const requestLog = path.join(logs, "requests.ndjson");
       const crypto = yield* SecureRandom.SecureRandom;
-      const instanceId = ProviderInstanceId.make("antigravity-containment-test");
+      const instanceId = HarnessInstanceId.make("antigravity-containment-test");
       const adapter = yield* makeAntigravityAdapterV2({
         instanceId,
         selfInvocation: yield* resolveSelfInvocation(),
@@ -491,7 +489,7 @@ describe("AntigravityAdapterV2 client file system", () => {
       yield* fileSystem.writeFileString(attachment, "pasted");
 
       const threadId = ThreadId.make("thread-antigravity-containment");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: workspace,
@@ -499,7 +497,7 @@ describe("AntigravityAdapterV2 client file system", () => {
       const modelSelection = { instanceId, model: "gemini-test-low" } as const;
       const session = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-antigravity-containment"),
+        harnessSessionId: HarnessSessionId.make("harness-session-antigravity-containment"),
         modelSelection,
         runtimePolicy,
       });
@@ -615,7 +613,7 @@ describe("AntigravityAdapterV2 workspace changes", () => {
       );
       type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
       const promptReceived = yield* Deferred.make<Parameters<RuntimeService["prompt"]>[0]>();
-      const host = yield* ProviderHost.ProviderHost;
+      const host = yield* HarnessHost.HarnessHost;
       const document = ChatFileAttachment.make({
         type: "file",
         id: "native-pdf",
@@ -626,7 +624,7 @@ describe("AntigravityAdapterV2 workspace changes", () => {
       const documentPath = host.resolveAttachmentPath(document)!;
       yield* fileSystem.writeFileString(documentPath, "%PDF-1.7");
       let readTextFile: Parameters<RuntimeService["handleReadTextFile"]>[0] | undefined;
-      const instanceId = ProviderInstanceId.make("antigravity-workspace-change-test");
+      const instanceId = HarnessInstanceId.make("antigravity-workspace-change-test");
       const adapter = yield* makeAntigravityAdapterV2({
         instanceId,
         selfInvocation: yield* resolveSelfInvocation(),
@@ -675,7 +673,7 @@ describe("AntigravityAdapterV2 workspace changes", () => {
       yield* fileSystem.writeFileString(path.join(workspaceA, "a.txt"), "from a");
       yield* fileSystem.writeFileString(path.join(workspaceB, "b.txt"), "from b");
       const policyFor = (cwd: string) =>
-        ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd,
@@ -684,11 +682,11 @@ describe("AntigravityAdapterV2 workspace changes", () => {
       const modelSelection = { instanceId, model: "gemini-test-low" } as const;
       const session = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-antigravity-workspace-change"),
+        harnessSessionId: HarnessSessionId.make("harness-session-antigravity-workspace-change"),
         modelSelection,
         runtimePolicy: policyFor(workspaceA),
       });
-      const providerThread = yield* session.ensureThread({
+      const harnessThread = yield* session.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy: policyFor(workspaceA),
@@ -702,13 +700,13 @@ describe("AntigravityAdapterV2 workspace changes", () => {
             id: threadId,
             projectId: ProjectId.make("project-antigravity-workspace-change"),
             title: "Antigravity workspace change",
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             modelSelection,
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
             worktreePath: workspaceB,
-            activeProviderThreadId: providerThread.id,
+            activeHarnessThreadId: harnessThread.id,
             lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
             forkedFrom: null,
             createdAt: now,
@@ -722,10 +720,10 @@ describe("AntigravityAdapterV2 workspace changes", () => {
           threadId,
           runId: RunId.make("run-antigravity-workspace-change"),
           runOrdinal: 1,
-          providerTurnOrdinal: 1,
+          harnessTurnOrdinal: 1,
           attemptId: RunAttemptId.make("attempt-antigravity-workspace-change"),
           rootNodeId: NodeId.make("node-antigravity-workspace-change"),
-          providerThread,
+          harnessThread,
           message: {
             createdBy: "user",
             creationSource: "web",
@@ -738,7 +736,7 @@ describe("AntigravityAdapterV2 workspace changes", () => {
         })
         .pipe(Effect.forkScoped);
       yield* session.events.pipe(
-        Stream.filter((event) => event.type === "provider_turn.updated"),
+        Stream.filter((event) => event.type === "harness_turn.updated"),
         Stream.runHead,
       );
       const sent = yield* Deferred.await(promptReceived);
@@ -807,7 +805,7 @@ describe("AntigravityAdapterV2 silent prompts", () => {
       type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
       let sessionUpdate: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
       const replied = yield* Deferred.make<void>();
-      const instanceId = ProviderInstanceId.make("antigravity-silent-reply-test");
+      const instanceId = HarnessInstanceId.make("antigravity-silent-reply-test");
       const adapter = yield* makeAntigravityAdapterV2({
         instanceId,
         selfInvocation: yield* resolveSelfInvocation(),
@@ -855,7 +853,7 @@ describe("AntigravityAdapterV2 silent prompts", () => {
         withProcess: (_stop, task) => task,
         defaultModel: Effect.undefined,
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -864,11 +862,11 @@ describe("AntigravityAdapterV2 silent prompts", () => {
       const modelSelection = { instanceId, model: "gemini-test-low" } as const;
       const session = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-antigravity-silent-reply"),
+        harnessSessionId: HarnessSessionId.make("harness-session-antigravity-silent-reply"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* session.ensureThread({
+      const harnessThread = yield* session.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -883,7 +881,7 @@ describe("AntigravityAdapterV2 silent prompts", () => {
         .startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             modelSelection,
             runtimePolicy,
@@ -910,19 +908,19 @@ describe("AntigravityAdapterV2 html_render pages", () => {
       const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const path = yield* Path.Path;
       const crypto = yield* SecureRandom.SecureRandom;
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       const mockAgentPath = yield* path.fromFileUrl(
         new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
       );
       type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
       let sessionUpdate: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
-      const instanceId = ProviderInstanceId.make("antigravity-html-render-test");
+      const instanceId = HarnessInstanceId.make("antigravity-html-render-test");
       const threadId = ThreadId.make("thread-antigravity-html-render");
       yield* mcpSessions.set({
         environmentId: EnvironmentId.make("env-antigravity-html-render"),
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-antigravity-html-render"),
-        providerInstanceId: instanceId,
+        harnessSessionId: HarnessSessionId.make("harness-session-antigravity-html-render"),
+        harnessInstanceId: instanceId,
         endpoint: "http://127.0.0.1:3773/mcp",
         authorizationHeader: "Bearer antigravity-html-render-token",
         browserToolsAvailable: true,
@@ -1115,7 +1113,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
         withProcess: (_stop, task) => task,
         defaultModel: Effect.undefined,
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -1123,11 +1121,11 @@ describe("AntigravityAdapterV2 html_render pages", () => {
       const modelSelection = { instanceId, model: "gemini-test-low" } as const;
       const session = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-antigravity-html-render"),
+        harnessSessionId: HarnessSessionId.make("harness-session-antigravity-html-render"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* session.ensureThread({
+      const harnessThread = yield* session.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -1140,13 +1138,13 @@ describe("AntigravityAdapterV2 html_render pages", () => {
           id: threadId,
           projectId: ProjectId.make("project-antigravity-html-render"),
           title: "Antigravity html_render",
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: process.cwd(),
-          activeProviderThreadId: providerThread.id,
+          activeHarnessThreadId: harnessThread.id,
           lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
           forkedFrom: null,
           createdAt: now,
@@ -1160,10 +1158,10 @@ describe("AntigravityAdapterV2 html_render pages", () => {
         threadId,
         runId: RunId.make("run-antigravity-html-render"),
         runOrdinal: 1,
-        providerTurnOrdinal: 1,
+        harnessTurnOrdinal: 1,
         attemptId: RunAttemptId.make("attempt-antigravity-html-render"),
         rootNodeId: NodeId.make("node-antigravity-html-render"),
-        providerThread,
+        harnessThread,
         message: {
           createdBy: "user",
           creationSource: "web",
@@ -1285,7 +1283,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
         const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const path = yield* Path.Path;
         const crypto = yield* SecureRandom.SecureRandom;
-        const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+        const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
         const mockAgentPath = yield* path.fromFileUrl(
           new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
         );
@@ -1293,7 +1291,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
         let sessionUpdate: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
         let promptIndex = 0;
         let turn1Epoch = 0;
-        const instanceId = ProviderInstanceId.make("antigravity-mcp-result-test");
+        const instanceId = HarnessInstanceId.make("antigravity-mcp-result-test");
         const threadId = ThreadId.make("thread-antigravity-mcp-result");
         const statusUpdate = "### Current Status\n\nAll checks are passing.";
         const inProgressText = "Streamed while running.";
@@ -1521,7 +1519,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
           withProcess: (_stop, task) => task,
           defaultModel: Effect.undefined,
         });
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -1529,11 +1527,11 @@ describe("AntigravityAdapterV2 html_render pages", () => {
         const modelSelection = { instanceId, model: "gemini-test-low" } as const;
         const session = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-antigravity-mcp-result"),
+          harnessSessionId: HarnessSessionId.make("harness-session-antigravity-mcp-result"),
           modelSelection,
           runtimePolicy,
         });
-        const providerThread = yield* session.ensureThread({
+        const harnessThread = yield* session.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
@@ -1544,7 +1542,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
             yield* session.startTurn(
               makeTurnInput({
                 threadId,
-                providerThread,
+                harnessThread,
                 instanceId,
                 runtimePolicy,
                 now,
@@ -1687,9 +1685,9 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
   const releaseSteer = yield* Deferred.make<void>();
   let terminate: AntigravityAdapterV2RuntimeInput["onTermination"];
   const usage = { sessionUpdate: "usage_update", used: 9000, size: 1048576 } as const;
-  const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
+  const offers: Array<HarnessContinuationRequests.HarnessContinuationRequest> = [];
   const scheduledFinalizes = yield* Queue.unbounded<Duration.Input>();
-  const instanceId = ProviderInstanceId.make("antigravity-wake-test");
+  const instanceId = HarnessInstanceId.make("antigravity-wake-test");
   const threadId = ThreadId.make("thread-antigravity-wake");
   const selfInvocation = yield* resolveSelfInvocation();
   const profileDirectory = options?.profileDirectory ?? detachedChildProfile;
@@ -1788,7 +1786,7 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
               random: crypto,
               fileSystem: yield* FileSystem.FileSystem,
               path,
-              host: yield* ProviderHost.ProviderHost,
+              host: yield* HarnessHost.HarnessHost,
             }),
             ...(finalizeGate === undefined
               ? {}
@@ -1808,7 +1806,7 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
             onDeferredFinalizeScheduled: (debounce) => Queue.offer(scheduledFinalizes, debounce),
           },
         });
-  const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+  const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
     runtimeMode: "full-access",
     interactionMode: "default",
     cwd: process.cwd(),
@@ -1816,25 +1814,25 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
   const modelSelection = { instanceId, model: "gemini-test-low" } as const;
   const session = yield* adapter.openSession({
     threadId,
-    providerSessionId: ProviderSessionId.make("provider-session-antigravity-wake"),
+    harnessSessionId: HarnessSessionId.make("harness-session-antigravity-wake"),
     modelSelection,
     runtimePolicy,
   });
-  const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+  const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
   yield* session.events.pipe(
     Stream.runForEach((event) => Queue.offer(events, event)),
     Effect.forkScoped,
   );
-  const until = (done: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean) =>
+  const until = (done: (event: HarnessAdapter.HarnessAdapterV2Event) => boolean) =>
     Effect.gen(function* () {
-      const seen: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const seen: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
       while (true) {
         const event = yield* Queue.take(events);
         seen.push(event);
         if (done(event)) return seen;
       }
     });
-  const providerThread = yield* session.ensureThread({
+  const harnessThread = yield* session.ensureThread({
     threadId,
     modelSelection,
     runtimePolicy,
@@ -1848,13 +1846,13 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
         id: threadId,
         projectId: ProjectId.make("project-antigravity-wake"),
         title: "Antigravity wake",
-        providerInstanceId: instanceId,
+        harnessInstanceId: instanceId,
         modelSelection,
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
         worktreePath: process.cwd(),
-        activeProviderThreadId: providerThread.id,
+        activeHarnessThreadId: harnessThread.id,
         lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
         forkedFrom: null,
         createdAt: now,
@@ -1868,13 +1866,13 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
       threadId,
       runId: RunId.make(`run-antigravity-wake-${ordinal}`),
       runOrdinal: ordinal,
-      providerTurnOrdinal: ordinal,
+      harnessTurnOrdinal: ordinal,
       attemptId: RunAttemptId.make(`attempt-antigravity-wake-${ordinal}`),
       rootNodeId: NodeId.make(`node-antigravity-wake-${ordinal}`),
-      providerThread,
+      harnessThread,
       message: {
         ...(continuation
-          ? { createdBy: "agent" as const, creationSource: "provider" as const }
+          ? { createdBy: "agent" as const, creationSource: "harness" as const }
           : { createdBy: "user" as const, creationSource: "web" as const }),
         messageId: MessageId.make(`message-antigravity-wake-${ordinal}`),
         text: "chart the throughput",
@@ -1886,7 +1884,7 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
 
   return {
     session,
-    providerThread,
+    harnessThread,
     threadId,
     command,
     usage,
@@ -2450,10 +2448,10 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
   // xcode_background_wait, which must not fail since the adapter already holds the run open.
   it.effect("accepts xcode_background_wait for a command it already tracks", () =>
     Effect.gen(function* () {
-      const { session, providerThread, startTurn, throughPromptSettled } =
+      const { session, harnessThread, startTurn, throughPromptSettled } =
         yield* openSessionWithRunningCommand({ WaitMsBeforeAsync: 10000 });
       assert.isTrue(
-        session.providerSession.capabilities.tools.supportsBackgroundWait,
+        session.harnessSession.capabilities.tools.supportsBackgroundWait,
         "Antigravity must advertise supportsBackgroundWait so xcode_background_wait is exposed",
       );
       yield* startTurn(1, false);
@@ -2464,7 +2462,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
         "xcode_background_wait must not be unsupported",
       );
       const result = yield* session.awaitBackgroundTasks!({
-        providerThread,
+        harnessThread,
         taskIds,
         awaited: true,
       });
@@ -2475,7 +2473,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
   // `waiting=false` lets the run end while the command keeps running, as with a daemon.
   it.effect("ends the run when xcode_background_wait releases a running command", () =>
     Effect.gen(function* () {
-      const { session, providerThread, command, offers, send, startTurn, ...run } =
+      const { session, harnessThread, command, offers, send, startTurn, ...run } =
         yield* openSessionWithRunningCommand({ WaitMsBeforeAsync: 10000 });
       yield* startTurn(1, false);
       const beforeRelease = yield* run.throughPromptSettled;
@@ -2487,7 +2485,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
       assert.isDefined(originalCommandItem);
       const taskIds = ["mock-session-1/task-2"];
       const released = yield* session.awaitBackgroundTasks!({
-        providerThread,
+        harnessThread,
         taskIds,
         awaited: false,
       });
@@ -2536,14 +2534,14 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
         reached: yield* Deferred.make<void>(),
         release: yield* Deferred.make<void>(),
       };
-      const { session, providerThread, command, offers, send, startTurn, ...run } =
+      const { session, harnessThread, command, offers, send, startTurn, ...run } =
         yield* openSessionWithRunningCommand({ WaitMsBeforeAsync: 10000 }, undefined, undefined, {
           finalizeGate,
         });
       yield* startTurn(1, false);
       yield* run.throughPromptSettled;
       yield* session.awaitBackgroundTasks!({
-        providerThread,
+        harnessThread,
         taskIds: ["mock-session-1/task-2"],
         awaited: false,
       });
@@ -2563,12 +2561,12 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
 
   it.effect("fails a released command's row when its agent exits", () =>
     Effect.gen(function* () {
-      const { session, providerThread, command, startTurn, ...run } =
+      const { session, harnessThread, command, startTurn, ...run } =
         yield* openSessionWithRunningCommand({ WaitMsBeforeAsync: 10000 });
       yield* startTurn(1, false);
       yield* run.throughPromptSettled;
       yield* session.awaitBackgroundTasks!({
-        providerThread,
+        harnessThread,
         taskIds: ["mock-session-1/task-2"],
         awaited: false,
       });
@@ -2592,16 +2590,16 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
         agentVersion: "1.5.11",
         holdsFirstPrompt: true,
       });
-      const { session, providerThread, command, usage, send, startTurn, until } = opened;
-      assert.isTrue(session.providerSession.capabilities.turns.supportsActiveSteering);
+      const { session, harnessThread, command, usage, send, startTurn, until } = opened;
+      assert.isTrue(session.harnessSession.capabilities.turns.supportsActiveSteering);
       yield* startTurn(1, false);
       const started = yield* until(
         (event) =>
           event.type === "turn_item.updated" &&
           event.turnItem.nativeItemRef?.nativeId === command.toolCallId,
       );
-      const providerTurnId = started.flatMap((event) =>
-        event.type === "provider_turn.updated" ? [event.providerTurn.id] : [],
+      const harnessTurnId = started.flatMap((event) =>
+        event.type === "harness_turn.updated" ? [event.harnessTurn.id] : [],
       )[0]!;
       yield* send({
         sessionUpdate: "tool_call",
@@ -2615,8 +2613,8 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
       yield* session.steerTurn({
         threadId: ThreadId.make("thread-antigravity-wake"),
         runId: RunId.make("run-antigravity-wake-1"),
-        providerThread,
-        providerTurnId,
+        harnessThread,
+        harnessTurnId,
         message: {
           messageId: MessageId.make("message-antigravity-steer"),
           text: "Use opus subagents from now on",
@@ -2668,12 +2666,12 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
   );
 
   it.effect.each([
-    { label: "steers alone preserve the inactivity deadline", providerProgress: false },
+    { label: "steers alone preserve the inactivity deadline", harnessProgress: false },
     {
       label: "provider progress after a steer extends the inactivity deadline",
-      providerProgress: true,
+      harnessProgress: true,
     },
-  ])("$label", ({ providerProgress }) =>
+  ])("$label", ({ harnessProgress }) =>
     Effect.gen(function* () {
       const opened = yield* openSessionWithRunningCommand(
         {},
@@ -2686,7 +2684,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
         (event) =>
           event.type === "turn_item.updated" && event.turnItem.type === "assistant_message",
       );
-      const running = began.find((event) => event.type === "provider_turn.updated");
+      const running = began.find((event) => event.type === "harness_turn.updated");
       if (running === undefined) throw new Error("Missing provider turn");
       const terminal = yield* opened.throughTerminal.pipe(
         Effect.forkScoped({ startImmediately: true }),
@@ -2695,8 +2693,8 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
         opened.session.steerTurn({
           threadId: opened.threadId,
           runId: RunId.make("run-antigravity-wake-1"),
-          providerThread: opened.providerThread,
-          providerTurnId: running.providerTurn.id,
+          harnessThread: opened.harnessThread,
+          harnessTurnId: running.harnessTurn.id,
           message: {
             createdBy: "user",
             creationSource: "web",
@@ -2711,7 +2709,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
       yield* TestClock.adjust("1 minute");
       yield* steer("second-check-in");
       assert.lengthOf(opened.prompts, 3);
-      if (providerProgress) {
+      if (harnessProgress) {
         yield* opened.send({
           sessionUpdate: "agent_thought_chunk",
           content: { type: "text", text: "Still working." },
@@ -2721,7 +2719,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
       yield* TestClock.adjust("59999 millis");
       assert.isUndefined(terminal.pollUnsafe());
       yield* TestClock.adjust("1 millis");
-      if (providerProgress) {
+      if (harnessProgress) {
         assert.isUndefined(terminal.pollUnsafe());
         yield* TestClock.adjust("14 minutes");
       }
@@ -2754,7 +2752,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
         (event) =>
           event.type === "turn_item.updated" && event.turnItem.type === "assistant_message",
       );
-      const running = began.find((event) => event.type === "provider_turn.updated");
+      const running = began.find((event) => event.type === "harness_turn.updated");
       if (running === undefined) throw new Error("Missing provider turn");
       const terminal = yield* opened.throughTerminal.pipe(
         Effect.forkScoped({ startImmediately: true }),
@@ -2765,8 +2763,8 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
         .steerTurn({
           threadId: opened.threadId,
           runId: RunId.make("run-antigravity-wake-1"),
-          providerThread: opened.providerThread,
-          providerTurnId: running.providerTurn.id,
+          harnessThread: opened.harnessThread,
+          harnessTurnId: running.harnessTurn.id,
           message: {
             createdBy: "user",
             creationSource: "web",
@@ -2795,7 +2793,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
         undefined,
         { agentVersion: "1.5.11", holdsFirstPrompt: false },
       );
-      const { session, providerThread, command, offers, send, startTurn, until, throughTerminal } =
+      const { session, harnessThread, command, offers, send, startTurn, until, throughTerminal } =
         opened;
       yield* startTurn(1, false);
       yield* throughTerminal;
@@ -2815,16 +2813,16 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
           event.type === "turn_item.updated" &&
           event.turnItem.nativeItemRef?.nativeId === followUp.toolCallId,
       );
-      const providerTurnId = continued.flatMap((event) =>
-        event.type === "provider_turn.updated" ? [event.providerTurn.id] : [],
+      const harnessTurnId = continued.flatMap((event) =>
+        event.type === "harness_turn.updated" ? [event.harnessTurn.id] : [],
       )[0]!;
 
       const steer = yield* session
         .steerTurn({
           threadId: ThreadId.make("thread-antigravity-wake"),
           runId: RunId.make("run-antigravity-wake-2"),
-          providerThread,
-          providerTurnId,
+          harnessThread,
+          harnessTurnId,
           message: {
             messageId: MessageId.make("message-antigravity-steer"),
             text: "Skip the build",
@@ -2880,20 +2878,20 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
         agentVersion: "1.5.11",
         holdsFirstPrompt: false,
       });
-      const { session, providerThread, usage, send, startTurn, until, throughPromptSettled } =
+      const { session, harnessThread, usage, send, startTurn, until, throughPromptSettled } =
         opened;
       yield* startTurn(1, false);
       const prompt = yield* throughPromptSettled;
-      const providerTurnId = prompt.flatMap((event) =>
-        event.type === "provider_turn.updated" ? [event.providerTurn.id] : [],
+      const harnessTurnId = prompt.flatMap((event) =>
+        event.type === "harness_turn.updated" ? [event.harnessTurn.id] : [],
       )[0]!;
       yield* TestClock.adjust("10 minutes");
 
       yield* session.steerTurn({
         threadId: ThreadId.make("thread-antigravity-wake"),
         runId: RunId.make("run-antigravity-wake-1"),
-        providerThread,
-        providerTurnId,
+        harnessThread,
+        harnessTurnId,
         message: {
           messageId: MessageId.make("message-antigravity-steer"),
           text: "Also check the footnotes",
@@ -2951,12 +2949,12 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
         agentVersion: "1.5.11",
         holdsFirstPrompt: false,
       });
-      const { session, providerThread, usage, send, startTurn, until, throughPromptSettled } =
+      const { session, harnessThread, usage, send, startTurn, until, throughPromptSettled } =
         opened;
       yield* startTurn(1, false);
       const prompt = yield* throughPromptSettled;
-      const providerTurnId = prompt.flatMap((event) =>
-        event.type === "provider_turn.updated" ? [event.providerTurn.id] : [],
+      const harnessTurnId = prompt.flatMap((event) =>
+        event.type === "harness_turn.updated" ? [event.harnessTurn.id] : [],
       )[0]!;
       const launched = prompt.findLast((event) => event.type === "subagent.updated");
       assert.equal(launched?.type === "subagent.updated" && launched.subagent.status, "running");
@@ -2965,8 +2963,8 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
       yield* session.steerTurn({
         threadId: ThreadId.make("thread-antigravity-wake"),
         runId: RunId.make("run-antigravity-wake-1"),
-        providerThread,
-        providerTurnId,
+        harnessThread,
+        harnessTurnId,
         message: {
           messageId: MessageId.make("message-antigravity-steer"),
           text: "Also check the footnotes",
@@ -3035,7 +3033,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
       const { usage, offers, send, startTurn, until, throughPromptSettled } =
         yield* openSessionWithRunningCommand({}, profile);
       yield* startTurn(1, false);
-      const statuses = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
+      const statuses = (events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>) =>
         events.flatMap((event) =>
           event.type === "subagent.updated" ? [event.subagent.status] : [],
         );
@@ -3223,7 +3221,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
 
         const childItemsById = new Map<
           string,
-          Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn_item.updated" }>["turnItem"]
+          Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "turn_item.updated" }>["turnItem"]
         >();
         for (const event of allEvents) {
           if (event.type === "turn_item.updated" && event.turnItem.threadId === childThreadId) {
@@ -3352,9 +3350,9 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
           sender: "child-1",
         });
 
-        const { startTurn, until, throughPromptSettled, session, providerThread } =
+        const { startTurn, until, throughPromptSettled, session, harnessThread } =
           yield* openSessionWithRunningCommand({}, profile);
-        const runKeepsIngesting = session.hasPendingBackgroundWorkForThread!(providerThread);
+        const runKeepsIngesting = session.hasPendingBackgroundWorkForThread!(harnessThread);
         yield* startTurn(1, false);
         const promptEvents = yield* throughPromptSettled;
         const childThread = promptEvents.find((event) => event.type === "app_thread.created");
@@ -3456,14 +3454,14 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
         const opened = yield* openSessionWithRunningCommand({ WaitMsBeforeAsync: 10000 });
         yield* opened.startTurn(1, false);
         const started = yield* opened.throughPromptSettled;
-        const turn = started.find((event) => event.type === "provider_turn.updated");
-        if (turn?.type !== "provider_turn.updated") return assert.fail("the turn must start");
+        const turn = started.find((event) => event.type === "harness_turn.updated");
+        if (turn?.type !== "harness_turn.updated") return assert.fail("the turn must start");
         if (ending === "the agent exiting") {
           yield* opened.runtimeDies;
         } else {
           yield* opened.session.interruptTurn({
-            providerThread: opened.providerThread,
-            providerTurnId: turn.providerTurn.id,
+            harnessThread: opened.harnessThread,
+            harnessTurnId: turn.harnessTurn.id,
             ...(ending === "Stop" ? { requestRuntimeRestart: true } : {}),
           });
         }
@@ -3584,10 +3582,10 @@ describe("AntigravityAdapterV2 executed model", () => {
       assert.equal(terminal?.type === "turn.terminal" && terminal.status, "completed");
       const completed = run.findLast(
         (event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.status === "completed",
+          event.type === "harness_turn.updated" && event.harnessTurn.status === "completed",
       );
       assert.equal(
-        completed?.type === "provider_turn.updated" && completed.providerTurn.model,
+        completed?.type === "harness_turn.updated" && completed.harnessTurn.model,
         "gemini-test-high",
       );
     }).pipe(Effect.provide(layerSession)),
@@ -3634,11 +3632,11 @@ describe("AntigravityAdapterV2 executed model", () => {
       const run = yield* throughTerminal;
       const completed = run.findLast(
         (event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.status === "completed",
+          event.type === "harness_turn.updated" && event.harnessTurn.status === "completed",
       );
       const models =
-        completed?.type === "provider_turn.updated"
-          ? completed.providerTurn.turnTokenUsage?.models
+        completed?.type === "harness_turn.updated"
+          ? completed.harnessTurn.turnTokenUsage?.models
           : undefined;
       assert.equal(models?.length, 1);
     }).pipe(Effect.provide(layerSession)),
@@ -3713,7 +3711,7 @@ describe("AntigravityAdapterV2 subagent reads", () => {
       type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
       let sessionUpdate: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
       let readTextFile: Parameters<RuntimeService["handleReadTextFile"]>[0] | undefined;
-      const instanceId = ProviderInstanceId.make("antigravity-subagent-reads-test");
+      const instanceId = HarnessInstanceId.make("antigravity-subagent-reads-test");
       const threadId = ThreadId.make("thread-antigravity-subagent-reads");
       const adapter = yield* makeAntigravityAdapterV2({
         instanceId,
@@ -3798,7 +3796,7 @@ describe("AntigravityAdapterV2 subagent reads", () => {
         withProcess: (_stop, task) => task,
         defaultModel: Effect.undefined,
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: workspace,
@@ -3806,11 +3804,11 @@ describe("AntigravityAdapterV2 subagent reads", () => {
       const modelSelection = { instanceId, model: "gemini-test-low" } as const;
       const session = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-antigravity-subagent-reads"),
+        harnessSessionId: HarnessSessionId.make("harness-session-antigravity-subagent-reads"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* session.ensureThread({
+      const harnessThread = yield* session.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -3823,13 +3821,13 @@ describe("AntigravityAdapterV2 subagent reads", () => {
           id: threadId,
           projectId: ProjectId.make("project-antigravity-subagent-reads"),
           title: "Antigravity subagent reads",
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: workspace,
-          activeProviderThreadId: providerThread.id,
+          activeHarnessThreadId: harnessThread.id,
           lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
           forkedFrom: null,
           createdAt: now,
@@ -3843,10 +3841,10 @@ describe("AntigravityAdapterV2 subagent reads", () => {
         threadId,
         runId: RunId.make("run-antigravity-subagent-reads"),
         runOrdinal: 1,
-        providerTurnOrdinal: 1,
+        harnessTurnOrdinal: 1,
         attemptId: RunAttemptId.make("attempt-antigravity-subagent-reads"),
         rootNodeId: NodeId.make("node-antigravity-subagent-reads"),
-        providerThread,
+        harnessThread,
         message: {
           createdBy: "user",
           creationSource: "web",
@@ -3898,7 +3896,7 @@ describe("AntigravityAdapterV2 subagent reads", () => {
 describe("AntigravityAdapterV2 runtime mode ceiling", () => {
   const modesSetFor = (
     pickedMode: string,
-    modes: Pick<ProviderAdapter.ProviderAdapterV2RuntimePolicy, "runtimeMode" | "maxRuntimeMode">,
+    modes: Pick<HarnessAdapter.HarnessAdapterV2RuntimePolicy, "runtimeMode" | "maxRuntimeMode">,
   ) =>
     Effect.gen(function* () {
       const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -3909,7 +3907,7 @@ describe("AntigravityAdapterV2 runtime mode ceiling", () => {
       );
       type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
       const modesSet: Array<string> = [];
-      const instanceId = ProviderInstanceId.make("antigravity-ceiling-test");
+      const instanceId = HarnessInstanceId.make("antigravity-ceiling-test");
       const adapter = yield* makeAntigravityAdapterV2({
         instanceId,
         selfInvocation: yield* resolveSelfInvocation(),
@@ -3939,13 +3937,13 @@ describe("AntigravityAdapterV2 runtime mode ceiling", () => {
       const threadId = ThreadId.make("thread-antigravity-ceiling");
       yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-antigravity-ceiling"),
+        harnessSessionId: HarnessSessionId.make("harness-session-antigravity-ceiling"),
         modelSelection: {
           instanceId,
           model: "gemini-test-low",
           options: [{ id: "_xcode/session-mode", value: pickedMode }],
         },
-        runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           ...modes,
           interactionMode: "default",
           cwd: process.cwd(),
@@ -3983,7 +3981,7 @@ describe("AntigravityAdapterV2 runtime mode ceiling", () => {
         new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
       );
       let runtime: AcpSessionRuntime.AcpSessionRuntime["Service"] | undefined;
-      const instanceId = ProviderInstanceId.make("antigravity-plan-exit-test");
+      const instanceId = HarnessInstanceId.make("antigravity-plan-exit-test");
       const adapter = yield* makeAntigravityAdapterV2({
         instanceId,
         selfInvocation: yield* resolveSelfInvocation(),
@@ -4010,28 +4008,28 @@ describe("AntigravityAdapterV2 runtime mode ceiling", () => {
       });
       const threadId = ThreadId.make("thread-antigravity-plan-exit");
       const modelSelection = { instanceId, model: "gemini-test-low" } as const;
-      const planPolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const planPolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "plan",
         cwd: process.cwd(),
       });
       const session = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-antigravity-plan-exit"),
+        harnessSessionId: HarnessSessionId.make("harness-session-antigravity-plan-exit"),
         modelSelection,
         runtimePolicy: planPolicy,
       });
-      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
       yield* session.events.pipe(
         Stream.runForEach((event) => Queue.offer(events, event)),
         Effect.forkScoped,
       );
-      const providerThread = yield* session.ensureThread({
+      const harnessThread = yield* session.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy: planPolicy,
       });
-      const supervisedPolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const supervisedPolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -4039,7 +4037,7 @@ describe("AntigravityAdapterV2 runtime mode ceiling", () => {
       yield* session.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy: supervisedPolicy,
           modelSelection,
@@ -4073,7 +4071,7 @@ describe("AntigravityAdapterV2 session system prompt", () => {
         const requestLog = path.join(logs, "requests.ndjson");
         type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
         const promptReceived = yield* Deferred.make<Parameters<RuntimeService["prompt"]>[0]>();
-        const instanceId = ProviderInstanceId.make("antigravity-system-prompt-test");
+        const instanceId = HarnessInstanceId.make("antigravity-system-prompt-test");
         const adapter = yield* makeAntigravityAdapterV2({
           instanceId,
           selfInvocation: yield* resolveSelfInvocation(),
@@ -4106,7 +4104,7 @@ describe("AntigravityAdapterV2 session system prompt", () => {
           defaultModel: Effect.undefined,
         });
         const workspace = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-ag-sp-" });
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: workspace,
@@ -4115,11 +4113,11 @@ describe("AntigravityAdapterV2 session system prompt", () => {
         const modelSelection = { instanceId, model: "gemini-test-low" } as const;
         const session = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-antigravity-system-prompt"),
+          harnessSessionId: HarnessSessionId.make("harness-session-antigravity-system-prompt"),
           modelSelection,
           runtimePolicy,
         });
-        const providerThread = yield* session.ensureThread({
+        const harnessThread = yield* session.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
@@ -4133,13 +4131,13 @@ describe("AntigravityAdapterV2 session system prompt", () => {
               id: threadId,
               projectId: ProjectId.make("project-antigravity-system-prompt"),
               title: "Antigravity system prompt",
-              providerInstanceId: instanceId,
+              harnessInstanceId: instanceId,
               modelSelection,
               runtimeMode: "full-access",
               interactionMode: "default",
               branch: null,
               worktreePath: null,
-              activeProviderThreadId: providerThread.id,
+              activeHarnessThreadId: harnessThread.id,
               lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
               forkedFrom: null,
               createdAt: now,
@@ -4153,10 +4151,10 @@ describe("AntigravityAdapterV2 session system prompt", () => {
             threadId,
             runId: RunId.make("run-antigravity-system-prompt"),
             runOrdinal: 1,
-            providerTurnOrdinal: 1,
+            harnessTurnOrdinal: 1,
             attemptId: RunAttemptId.make("attempt-antigravity-system-prompt"),
             rootNodeId: NodeId.make("node-antigravity-system-prompt"),
-            providerThread,
+            harnessThread,
             message: {
               createdBy: "user",
               creationSource: "web",
@@ -4194,7 +4192,7 @@ describe("AntigravityAdapterV2 update_steps checklist", () => {
       );
       type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
       let sessionUpdate: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
-      const instanceId = ProviderInstanceId.make("antigravity-update-steps-test");
+      const instanceId = HarnessInstanceId.make("antigravity-update-steps-test");
       const threadId = ThreadId.make("thread-antigravity-update-steps");
       const adapter = yield* makeAntigravityAdapterV2({
         instanceId,
@@ -4262,7 +4260,7 @@ describe("AntigravityAdapterV2 update_steps checklist", () => {
         withProcess: (_stop, task) => task,
         defaultModel: Effect.undefined,
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -4270,11 +4268,11 @@ describe("AntigravityAdapterV2 update_steps checklist", () => {
       const modelSelection = { instanceId, model: "gemini-test-low" } as const;
       const session = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-antigravity-update-steps"),
+        harnessSessionId: HarnessSessionId.make("harness-session-antigravity-update-steps"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* session.ensureThread({
+      const harnessThread = yield* session.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -4287,13 +4285,13 @@ describe("AntigravityAdapterV2 update_steps checklist", () => {
           id: threadId,
           projectId: ProjectId.make("project-antigravity-update-steps"),
           title: "Antigravity update_steps",
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: process.cwd(),
-          activeProviderThreadId: providerThread.id,
+          activeHarnessThreadId: harnessThread.id,
           lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
           forkedFrom: null,
           createdAt: now,
@@ -4307,10 +4305,10 @@ describe("AntigravityAdapterV2 update_steps checklist", () => {
         threadId,
         runId: RunId.make("run-antigravity-update-steps"),
         runOrdinal: 1,
-        providerTurnOrdinal: 1,
+        harnessTurnOrdinal: 1,
         attemptId: RunAttemptId.make("attempt-antigravity-update-steps"),
         rootNodeId: NodeId.make("node-antigravity-update-steps"),
-        providerThread,
+        harnessThread,
         message: {
           createdBy: "user",
           creationSource: "web",

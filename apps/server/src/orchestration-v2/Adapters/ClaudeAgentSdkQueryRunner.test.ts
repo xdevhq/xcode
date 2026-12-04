@@ -9,7 +9,7 @@ import * as NodeStream from "node:stream";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { ProviderSessionId, ThreadId } from "@xcode/contracts";
+import { HarnessSessionId, ThreadId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Deferred from "effect/Deferred";
@@ -24,9 +24,9 @@ import { vi } from "vite-plus/test";
 
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { AgentScope } from "@xcode/shared/AgentScope";
-import { ProviderEventLoggers } from "@xcode/provider-core/server/ProviderEventLoggers";
-import { makeProviderFailure } from "@xcode/provider-core/server/failure";
-import { signalProcessGroup } from "@xcode/provider-core/server/processGroup";
+import { HarnessEventLoggers } from "@xcode/harness-core/server/HarnessEventLoggers";
+import { makeHarnessFailure } from "@xcode/harness-core/server/failure";
+import { signalProcessGroup } from "@xcode/harness-core/server/processGroup";
 import * as PortScanner from "../../preview/PortScanner.ts";
 import * as LaunchedChild from "../../process/launchedChild.ts";
 import {
@@ -75,7 +75,7 @@ const writeClaudeSession = Effect.fnUntraced(function* (
 
 const forkRunnerLayer = layerQueryRunner.pipe(
   Layer.provide(PortScanner.layerTest),
-  Layer.provide(Layer.succeed(ProviderEventLoggers, { native: undefined, canonical: undefined })),
+  Layer.provide(Layer.succeed(HarnessEventLoggers, { native: undefined, canonical: undefined })),
 );
 
 it.effect("forks a session stored under the instance's own CLAUDE_CONFIG_DIR", () =>
@@ -97,7 +97,7 @@ it.effect("forks a session stored under the instance's own CLAUDE_CONFIG_DIR", (
         options: { dir: "/repo" },
         environment: { ...process.env, CLAUDE_CONFIG_DIR: configDir },
         threadId: ThreadId.make("thread-fork-config-dir"),
-        providerSessionId: ProviderSessionId.make("session-fork-config-dir"),
+        harnessSessionId: HarnessSessionId.make("session-fork-config-dir"),
       });
 
       assert.notEqual(forked.sessionId, FORK_SESSION_ID);
@@ -172,7 +172,7 @@ it.effect("forked Claude sessions keep their compaction chain", () =>
         options: { dir: "/repo" },
         environment: { ...process.env, CLAUDE_CONFIG_DIR: configDir },
         threadId: ThreadId.make("thread-fork-compaction"),
-        providerSessionId: ProviderSessionId.make("session-fork-compaction"),
+        harnessSessionId: HarnessSessionId.make("session-fork-compaction"),
       });
 
       const entries: ReadonlyArray<{
@@ -208,7 +208,7 @@ it.effect("forked Claude sessions keep their compaction chain", () =>
 const realQueryRunner = layerQueryRunner.pipe(
   Layer.provide(PortScanner.layerTest),
   Layer.provide(
-    Layer.succeed(ProviderEventLoggers, {
+    Layer.succeed(HarnessEventLoggers, {
       native: undefined,
       canonical: undefined,
     }),
@@ -218,7 +218,7 @@ const realQueryRunner = layerQueryRunner.pipe(
 
 const resumedMcpQueryInput = {
   threadId: ThreadId.make("thread-restart-registration"),
-  providerSessionId: ProviderSessionId.make("session-restart-registration"),
+  harnessSessionId: HarnessSessionId.make("session-restart-registration"),
   options: {
     resume: FORK_SESSION_ID,
     model: "claude-sonnet-4-6",
@@ -459,8 +459,8 @@ it.effect("stops retrying MCP registration after two timeouts and reports the ca
     assert.equal(querySpy.mock.calls.length, 2);
     assert.equal(disposed.mock.calls.length, 2);
     assert.equal(
-      makeProviderFailure({
-        cause: { _tag: "ProviderAdapterTurnStartError", cause: result.failure },
+      makeHarnessFailure({
+        cause: { _tag: "HarnessAdapterTurnStartError", cause: result.failure },
       }).message,
       "Claude timed out while registering its MCP tools. Retry the turn; if it keeps failing, check Claude and the server logs.",
     );
@@ -617,8 +617,8 @@ it.effect.each([
     if (result._tag === "Success") yield* result.success.close;
     else
       assert.equal(
-        makeProviderFailure({
-          cause: { _tag: "ProviderAdapterTurnStartError", cause: result.failure },
+        makeHarnessFailure({
+          cause: { _tag: "HarnessAdapterTurnStartError", cause: result.failure },
         }).message,
         "Claude timed out while starting up. Retry the turn; if it keeps failing, check Claude and the server logs.",
       );
@@ -637,7 +637,7 @@ const openFakeCli = (cli: string) =>
     const runner = yield* ClaudeAgentSdkQueryRunner;
     return yield* runner.open({
       threadId: ThreadId.make("thread-fake-cli"),
-      providerSessionId: ProviderSessionId.make("session-fake-cli"),
+      harnessSessionId: HarnessSessionId.make("session-fake-cli"),
       options: {
         sessionId: "native-session-fake-cli",
         model: "claude-sonnet-4-6",
@@ -1003,7 +1003,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
             Layer.provide(countingSpawner),
             Layer.provide(PortScanner.layerTest),
             Layer.provide(
-              Layer.succeed(ProviderEventLoggers, { native: undefined, canonical: undefined }),
+              Layer.succeed(HarnessEventLoggers, { native: undefined, canonical: undefined }),
             ),
             Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
           ),
@@ -1047,7 +1047,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       const exit = yield* Stream.runDrain(session.messages).pipe(Effect.exit);
       assert.isTrue(Exit.isFailure(exit));
       return Exit.isFailure(exit)
-        ? makeProviderFailure({ cause: exit.cause, class: "transport_error" }).message
+        ? makeHarnessFailure({ cause: exit.cause, class: "transport_error" }).message
         : "";
     });
 
@@ -1105,7 +1105,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       assert.isTrue(Exit.isFailure(exit));
       if (Exit.isFailure(exit)) {
         assert.include(
-          makeProviderFailure({ cause: exit.cause, class: "transport_error" }).message,
+          makeHarnessFailure({ cause: exit.cause, class: "transport_error" }).message,
           "could not find this conversation",
         );
       }
@@ -1239,7 +1239,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
         }),
       ),
       Layer.provide(
-        Layer.succeed(ProviderEventLoggers, { native: undefined, canonical: undefined }),
+        Layer.succeed(HarnessEventLoggers, { native: undefined, canonical: undefined }),
       ),
       Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     );

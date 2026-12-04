@@ -4,7 +4,7 @@ import {
   type ModelSelection,
   type ScopedThreadRef,
   type ThreadId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
 } from "@xcode/contracts";
 import {
   wasBootstrapThreadDeleted,
@@ -36,8 +36,8 @@ import {
 } from "../../composerDraftStore";
 import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@xcode/shared/composerContextReferences";
 import { createModelSelection } from "@xcode/shared/model";
-import type { ProviderInstanceEntry } from "../../providerInstances";
-import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
+import type { HarnessInstanceEntry } from "../../harnessInstances";
+import { getComposerPromptInjectionState, getComposerHarnessState } from "./composerHarnessState";
 import {
   formatOutgoingPrompt,
   getAntigravitySendBlockReason,
@@ -212,7 +212,7 @@ export async function rewindToMessage(input: {
     const draft = store.getComposerDraft(draftTarget);
     if (
       (draft?.images.length ?? 0) + (draft?.files.length ?? 0) + files.length >
-      PROVIDER_SEND_TURN_MAX_ATTACHMENTS
+      HARNESS_SEND_TURN_MAX_ATTACHMENTS
     ) {
       throw new Error(
         m(msg("Make room for this message's attachments in the composer before rewinding.")),
@@ -387,23 +387,23 @@ export interface MultipleModelTarget {
  */
 export function resolveMultipleModelTargets(input: {
   readonly selections: ReadonlyArray<ModelSelection>;
-  readonly providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry>;
+  readonly harnessInstanceEntries: ReadonlyArray<HarnessInstanceEntry>;
   readonly messageText: string;
 }): Array<MultipleModelTarget | { readonly error: string }> {
   const { messageText } = input;
   return input.selections.map((selection) => {
-    const provider = input.providerInstanceEntries.find(
+    const harness = input.harnessInstanceEntries.find(
       (entry) => entry.instanceId === selection.instanceId,
     );
-    if (!provider?.enabled || !provider.isAvailable || provider.status !== "ready") {
-      return { error: m(msg("Provider for {model} is unavailable.", { model: selection.model })) };
+    if (!harness?.enabled || !harness.isAvailable || harness.status !== "ready") {
+      return { error: m(msg("Harness for {model} is unavailable.", { model: selection.model })) };
     }
-    const providerBlockReason = getAntigravitySendBlockReason(provider.snapshot, selection.model);
-    if (providerBlockReason) return { error: providerBlockReason };
-    const providerState = getComposerProviderState({
-      provider: provider.driverKind,
+    const harnessBlockReason = getAntigravitySendBlockReason(harness.snapshot, selection.model);
+    if (harnessBlockReason) return { error: harnessBlockReason };
+    const harnessState = getComposerHarnessState({
+      harness: harness.driverKind,
       model: selection.model,
-      models: provider.models,
+      models: harness.models,
       modelOptions: selection.options,
       promptInjectionState: getComposerPromptInjectionState(messageText),
     });
@@ -411,13 +411,13 @@ export function resolveMultipleModelTargets(input: {
       selection: createModelSelection(
         selection.instanceId,
         selection.model,
-        providerState.modelOptionsForDispatch,
+        harnessState.modelOptionsForDispatch,
       ),
       text: formatOutgoingPrompt({
-        provider: provider.driverKind,
+        harness: harness.driverKind,
         model: selection.model,
-        models: provider.models,
-        effort: providerState.promptEffort,
+        models: harness.models,
+        effort: harnessState.promptEffort,
         text: messageText || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
       }),
     };

@@ -94,26 +94,26 @@ import {
   type MessageId,
   type ModelSelection,
   type PreviewAnnotationPayload,
-  ProviderInstanceId,
-  type ServerProvider,
+  HarnessInstanceId,
+  type ServerHarness,
   type ScopedThreadRef,
   type ThreadId,
-  ProviderInteractionMode,
+  HarnessInteractionMode,
   resolveIdleCompaction,
   RuntimeMode,
 } from "@xcode/contracts";
 import {
   canResumeThread,
-  deriveProviderSubagentStatus,
-  deriveProviderExtensionStatuses,
+  deriveHarnessSubagentStatus,
+  deriveHarnessExtensionStatuses,
   deriveReportedModelSelection,
   deriveResumableRunId,
   formatModelSelectionEffort,
   deriveRunlessWorkStartedAt,
   deriveThreadActivityRun,
   deriveLatestThreadRun,
-  presentProviderStarting,
-  pendingProviderStartup,
+  presentHarnessStarting,
+  pendingHarnessStartup,
   deriveThreadStructureRuntime,
   limitRecoveryOwnsSnooze,
 } from "@xcode/client-runtime/state/thread-execution";
@@ -124,7 +124,7 @@ import {
 import {
   getUserQueuedThreadRuns,
   threadCanSteer,
-  threadSupportsProviderHandoff,
+  threadSupportsHarnessHandoff,
 } from "@xcode/client-runtime/state/thread-workflows";
 import { resolvePendingHandoff } from "@xcode/client-runtime/handoff";
 import { HandoffRow } from "./chat/V2LifecycleRow";
@@ -253,11 +253,11 @@ import {
   type SideChatParentPanel,
 } from "~/lib/sideChatPane";
 import {
-  NO_PROVIDER_MODEL_SELECTION,
-  providerInstanceEntriesFor,
-  resolveProjectDefaultProviderModelSelection,
+  NO_HARNESS_MODEL_SELECTION,
+  harnessInstanceEntriesFor,
+  resolveProjectDefaultHarnessModelSelection,
   shouldShowInstanceBadge,
-} from "../providerInstances";
+} from "../harnessInstances";
 import {
   useClientSettings,
   useClientSettingsHydrated,
@@ -300,14 +300,14 @@ import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server
 import { hostEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { threadEnvironment } from "../state/threads";
 import {
-  resolveProviderSkillsForCwd,
-  resolveProvidersForCwd,
-} from "@xcode/client-runtime/providerSkills";
+  resolveHarnessSkillsForCwd,
+  resolveHarnessesForCwd,
+} from "@xcode/client-runtime/harnessSkills";
 import { chatGitStatusAtom, NO_CHAT_GIT_STATUS_ATOM, vcsEnvironment } from "../state/vcs";
 import {
   type EnvironmentPresentation,
   useEnvironment,
-  useEnvironmentProviders,
+  useEnvironmentHarnesses,
   useEnvironments,
   usePrimaryEnvironment,
 } from "../state/environments";
@@ -343,10 +343,10 @@ import type { MessagesTimelineHistoryControls } from "./chat/MessagesTimeline";
 import { ThreadTimeline } from "./chat/ThreadTimeline";
 import { checklistProgressByRun } from "@xcode/client-runtime/state/thread-checklist";
 import { NativeChildWorkDialog } from "./chat/NativeChildWorkDialog";
-import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
+import { HarnessSubagentBar } from "./chat/HarnessSubagentBar";
 import { latestRunWork as deriveLatestRunWork } from "./chat/runWorkSummary";
 import { useAssistantThreadOwner } from "./assistants/useAssistantHome";
-import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
+import { getTriggerDisplayModelName } from "./chat/harnessIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
@@ -376,10 +376,10 @@ import {
   shouldShowEnvironmentIndicator,
 } from "./BranchToolbar.logic";
 import {
-  getProviderStatusDismissalKey,
-  shouldShowProviderStatusBanner,
-  useProviderStatusBannerDismissed,
-} from "./chat/ProviderStatusBanner";
+  getHarnessStatusDismissalKey,
+  shouldShowHarnessStatusBanner,
+  useHarnessStatusBannerDismissed,
+} from "./chat/HarnessStatusBanner";
 import {
   getThreadErrorBannerKey,
   isThreadErrorBannerDismissedForSession,
@@ -394,11 +394,11 @@ import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/Compos
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { ComposerSurface } from "./chat/ComposerSurface";
 import { resolveThreadSyncPhase } from "../threadSync";
-import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
+import { hasAvailableCompactionHarness } from "./chat/compaction.logic";
 import {
   deriveLatestContextWindowSnapshot,
   hasDismissedResumeCompaction,
-  latestProviderTurnTokenUsage,
+  latestHarnessTurnTokenUsage,
   shouldOfferResumeCompaction,
 } from "@xcode/client-runtime/state/context-window";
 import {
@@ -412,9 +412,9 @@ import {
   dismissBranchMismatchForSession,
   nextCompactLauncherThreadKey,
   shouldRenderPreviewMiniPlayer,
-  deriveLockedProvider,
+  deriveLockedHarness,
   resolveFileAttachmentUrl,
-  resolveComposerProviderSelection,
+  resolveComposerHarnessSelection,
   resolveThreadMetadataUpdateForNextTurn,
   resolveSendEnvMode,
   startNewThreadForProject,
@@ -455,7 +455,7 @@ import {
   makeThreadErrorSetter,
 } from "./ChatView.logic";
 
-const EMPTY_PROVIDERS: ServerProvider[] = [];
+const EMPTY_HARNESSES: ServerHarness[] = [];
 const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
   "preparing",
   "queued",
@@ -463,14 +463,14 @@ const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
   "running",
   "waiting",
 ]);
-const EMPTY_PROVIDER_MODELS: ServerProvider["models"] = [];
+const EMPTY_HARNESS_MODELS: ServerHarness["models"] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 const EMPTY_PLANS: ThreadStructure["plans"] = [];
 const EMPTY_RUNS: ThreadStructure["runs"] = [];
 import type { CodexArtifactTemplate } from "@xcode/shared/codexArtifactTemplates";
 
 const EMPTY_FEEDBACK_SUBMISSIONS: ReadonlyArray<CodexFeedbackSubmission> = [];
-const EMPTY_PROVIDER_SKILLS: ServerProvider["skills"] = [];
+const EMPTY_HARNESS_SKILLS: ServerHarness["skills"] = [];
 const EMPTY_TURN_ITEMS: ThreadStructure["turnItems"] = [];
 const EMPTY_AUTO_UPDATE_ENVIRONMENTS: ReadonlyArray<EnvironmentPresentation> = [];
 const EMPTY_COMPOSER_BANNER_ITEMS: ReadonlyArray<ComposerBannerStackItem> = [];
@@ -557,7 +557,7 @@ export default function ChatView(props: ChatViewProps) {
     reportFailure: false,
   });
   const { environments } = useEnvironments();
-  const providersByEnvironment = useEnvironmentProviders();
+  const harnessesByEnvironment = useEnvironmentHarnesses();
   const primaryEnvironment = usePrimaryEnvironment();
   const environmentById = new Map(
     environments.map((environment) => [environment.environmentId, environment]),
@@ -617,13 +617,13 @@ export default function ChatView(props: ChatViewProps) {
   const threadDetailLoading = threadSyncPhase === "loading";
   // Held back briefly, so a quick sync does not flash a status line at the end of the timeline.
   const delayedThreadSyncPhase = useDelayedStatus(routeThreadKey, threadSyncPhase);
-  const activeProviderThread = serverProjection?.providerThreads.find(
-    (thread) => thread.id === serverProjection.thread.activeProviderThreadId,
+  const activeHarnessThread = serverProjection?.harnessThreads.find(
+    (thread) => thread.id === serverProjection.thread.activeHarnessThreadId,
   );
-  const activeThreadLiveTokenUsage = latestProviderTurnTokenUsage(
-    serverProjection?.providerTurns ?? [],
+  const activeThreadLiveTokenUsage = latestHarnessTurnTokenUsage(
+    serverProjection?.harnessTurns ?? [],
     serverProjection,
-    activeProviderThread,
+    activeHarnessThread,
   );
   const serverVisibleTurnItems = useQuietThreadVisibleTurnItems(routeThreadDetailRef);
   const serverThreadHistory = useThreadHistory(routeThreadDetailRef);
@@ -693,16 +693,16 @@ export default function ChatView(props: ChatViewProps) {
   const composerRuntimeMode = useComposerDraftStore(
     (store) => store.getComposerDraft(composerDraftTarget)?.runtimeMode ?? null,
   );
-  const composerActiveProvider = useComposerDraftStore(
-    (store) => store.getComposerDraft(composerDraftTarget)?.activeProvider ?? null,
+  const composerActiveHarness = useComposerDraftStore(
+    (store) => store.getComposerDraft(composerDraftTarget)?.activeHarness ?? null,
   );
   const composerModelSelectionExplicit = useComposerDraftStore(
     (store) => store.getComposerDraft(composerDraftTarget)?.modelSelectionExplicit === true,
   );
   const composerSelectedModelSelection = useComposerDraftStore((store) => {
     const draft = store.getComposerDraft(composerDraftTarget);
-    return draft?.activeProvider
-      ? (draft.modelSelectionByProvider[draft.activeProvider] ?? null)
+    return draft?.activeHarness
+      ? (draft.modelSelectionByHarness[draft.activeHarness] ?? null)
       : null;
   });
   const composerHasAttachments = useComposerDraftStore((store) => {
@@ -896,13 +896,13 @@ export default function ChatView(props: ChatViewProps) {
     ? resolveNewThreadModelSelection({
         defaultSelection:
           draftDefaultModelSelection ??
-          resolveProjectDefaultProviderModelSelection(
-            providersByEnvironment.get(draftThread.environmentId) ?? [],
+          resolveProjectDefaultHarnessModelSelection(
+            harnessesByEnvironment.get(draftThread.environmentId) ?? [],
             settings,
             draftThread.projectId,
           ),
         fallbackSelection: settings.fallbackModelSelection,
-        providers: providersByEnvironment.get(draftThread.environmentId) ?? [],
+        harnesses: harnessesByEnvironment.get(draftThread.environmentId) ?? [],
         settings,
         projectId: draftThread.projectId,
         now: Date.parse(`${nowMinute}:00Z`),
@@ -914,7 +914,7 @@ export default function ChatView(props: ChatViewProps) {
         threadId,
         draftThread,
         (draftFallback ? draftFallback.selection : draftDefaultModelSelection) ??
-          NO_PROVIDER_MODEL_SELECTION,
+          NO_HARNESS_MODEL_SELECTION,
         messages,
       )
     : undefined;
@@ -934,18 +934,18 @@ export default function ChatView(props: ChatViewProps) {
           serverProjection,
           serverThread === null
             ? undefined
-            : providersByEnvironment.get(serverThread.environmentId),
+            : harnessesByEnvironment.get(serverThread.environmentId),
         );
   const serverRuntime =
     serverProjection === null ? null : deriveThreadStructureRuntime(serverProjection);
   const runlessWorkStartedAt =
     serverProjection === null ? null : deriveRunlessWorkStartedAt(serverProjection);
-  const providerSubagentStatus =
-    serverProjection === null ? null : deriveProviderSubagentStatus(serverProjection);
+  const harnessSubagentStatus =
+    serverProjection === null ? null : deriveHarnessSubagentStatus(serverProjection);
   const sideThreadKind = serverThread === null ? null : sideThreadKindOf(serverThread.source);
-  const isProviderSubagent =
+  const isHarnessSubagent =
     sideThreadKind !== null && sideThreadComposer(sideThreadKind) === "read-only";
-  const supportsProviderSwitchingViaHandoff = threadSupportsProviderHandoff(serverProjection);
+  const supportsHarnessSwitchingViaHandoff = threadSupportsHarnessHandoff(serverProjection);
   const activeLatestRun = isServerThread ? serverLatestRun : (activeThread?.latestRun ?? null);
   const activeActivityRun = isServerThread ? serverActivityRun : (activeThread?.latestRun ?? null);
   const activeRuntime = isServerThread ? serverRuntime : (activeThread?.runtime ?? null);
@@ -1454,7 +1454,7 @@ export default function ChatView(props: ChatViewProps) {
   const serverConfig = activeThread
     ? (activeEnvironment?.serverConfig ?? null)
     : (primaryEnvironment?.serverConfig ?? null);
-  const providerEnvironmentId = (activeThread ? activeEnvironment : primaryEnvironment)
+  const harnessEnvironmentId = (activeThread ? activeEnvironment : primaryEnvironment)
     ?.environmentId;
   const gitCwd = activeProject
     ? projectScriptCwd({
@@ -1462,35 +1462,35 @@ export default function ChatView(props: ChatViewProps) {
         worktreePath: activeThread?.worktreePath ?? null,
       })
     : null;
-  const providerStatuses = resolveProvidersForCwd(
-    (providerEnvironmentId === undefined
+  const harnessStatuses = resolveHarnessesForCwd(
+    (harnessEnvironmentId === undefined
       ? undefined
-      : providersByEnvironment.get(providerEnvironmentId)) ?? EMPTY_PROVIDERS,
+      : harnessesByEnvironment.get(harnessEnvironmentId)) ?? EMPTY_HARNESSES,
     gitCwd,
   );
   // Agent threads stay on the agent's provider instance, where its skills and tools are delivered.
-  const composerProviderStatuses =
+  const composerHarnessStatuses =
     isServerThread && activeThread && activeProject?.assistantId !== undefined
-      ? providerStatuses.filter(
+      ? harnessStatuses.filter(
           (status) => status.instanceId === activeThread.modelSelection.instanceId,
         )
-      : providerStatuses;
+      : harnessStatuses;
   const composerModelSelectionApplies = draftModelSelectionApplies(
     { modelSelectionExplicit: composerModelSelectionExplicit },
     threadHasStarted(activeThread),
   );
-  const selectedProviderByThreadId = composerModelSelectionApplies ? composerActiveProvider : null;
-  const threadProvider =
+  const selectedHarnessByThreadId = composerModelSelectionApplies ? composerActiveHarness : null;
+  const threadHarness =
     activeThread?.modelSelection.instanceId ??
     activeProjectDefaultModelSelection?.instanceId ??
     null;
-  const lockedProvider = deriveLockedProvider({
+  const lockedHarness = deriveLockedHarness({
     thread: activeThread,
-    selectedProvider: selectedProviderByThreadId,
-    threadProvider,
-    providers: providerStatuses,
+    selectedHarness: selectedHarnessByThreadId,
+    threadHarness,
+    harnesses: harnessStatuses,
   });
-  const modelPickerLockedProvider = supportsProviderSwitchingViaHandoff ? null : lockedProvider;
+  const modelPickerLockedHarness = supportsHarnessSwitchingViaHandoff ? null : lockedHarness;
   const pullRequestsCapabilityKnown = serverConfig !== null;
   const supportsPullRequests = serverConfig !== null;
   const attachmentEnvironmentConfig = environmentById.get(environmentId)?.serverConfig ?? null;
@@ -1508,7 +1508,7 @@ export default function ChatView(props: ChatViewProps) {
     isThreadEnvironmentLocked({
       messageCount: activeMessageCount,
       hasRuntime: activeRuntime !== null,
-      activeProviderThreadId: serverThread?.activeProviderThreadId ?? null,
+      activeHarnessThreadId: serverThread?.activeHarnessThreadId ?? null,
     });
   // onEnvironmentChange only retargets an unsent draft. envLocked alone does not
   // rule out a started thread: one whose machine is offline never loads its
@@ -1547,38 +1547,38 @@ export default function ChatView(props: ChatViewProps) {
     automaticEnvironment,
     autoUpdateEnvironments,
   });
-  const providerInstanceEntries = providerInstanceEntriesFor(
-    providerStatuses,
+  const harnessInstanceEntries = harnessInstanceEntriesFor(
+    harnessStatuses,
     settings,
     activeProject?.id ?? null,
   );
   const activeThreadModelInstanceId = activeThread?.modelSelection.instanceId;
-  const { selectedProviderEntry, requestedDriverKind } = resolveComposerProviderSelection({
-    entries: providerInstanceEntries,
+  const { selectedHarnessEntry, requestedDriverKind } = resolveComposerHarnessSelection({
+    entries: harnessInstanceEntries,
     candidateInstanceIds: [
-      selectedProviderByThreadId,
-      activeRuntime?.providerInstanceId,
+      selectedHarnessByThreadId,
+      activeRuntime?.harnessInstanceId,
       activeThreadModelInstanceId,
       activeProjectDefaultModelSelection?.instanceId,
     ],
-    lockedProvider,
-    lockedInstanceId: activeRuntime?.providerInstanceId ?? activeThreadModelInstanceId,
+    lockedHarness,
+    lockedInstanceId: activeRuntime?.harnessInstanceId ?? activeThreadModelInstanceId,
   });
-  const selectedProvider = selectedProviderEntry?.driverKind ?? requestedDriverKind;
-  const activeProviderInstanceId = selectedProviderEntry?.instanceId ?? null;
-  const activeProviderStatus = selectedProviderEntry?.snapshot ?? null;
+  const selectedHarness = selectedHarnessEntry?.driverKind ?? requestedDriverKind;
+  const activeHarnessInstanceId = selectedHarnessEntry?.instanceId ?? null;
+  const activeHarnessStatus = selectedHarnessEntry?.snapshot ?? null;
   const activeUsageModel =
     [
       composerModelSelectionApplies ? composerSelectedModelSelection : null,
       activeThread?.modelSelection,
-    ].find((selection) => selection?.instanceId === activeProviderInstanceId)?.model ?? null;
-  const conversationProviderStatus =
-    providerStatuses.find((status) => status.instanceId === activeRuntime?.providerInstanceId) ??
-    activeProviderStatus;
+    ].find((selection) => selection?.instanceId === activeHarnessInstanceId)?.model ?? null;
+  const conversationHarnessStatus =
+    harnessStatuses.find((status) => status.instanceId === activeRuntime?.harnessInstanceId) ??
+    activeHarnessStatus;
   const supportsConversationRollback =
     canOperateThread &&
-    conversationProviderStatus !== null &&
-    conversationProviderStatus.supportsConversationRollback !== false;
+    conversationHarnessStatus !== null &&
+    conversationHarnessStatus.supportsConversationRollback !== false;
   const phase = derivePhase(activeRuntime);
   const serverThreadId = serverThread?.id;
   const serverThreadEnvironmentId = serverThread?.environmentId;
@@ -1626,38 +1626,38 @@ export default function ChatView(props: ChatViewProps) {
   });
   // Answering an approval or question on any client resumes quota spending, so include it in the key.
   const usageLimitsKey =
-    activeProviderInstanceId === null || (isServerThread && activeThread === undefined)
+    activeHarnessInstanceId === null || (isServerThread && activeThread === undefined)
       ? null
       : [
           routeThreadKey,
-          activeProviderInstanceId,
+          activeHarnessInstanceId,
           activeThread?.latestRun?.runId ?? "",
           activePendingApproval?.requestId ?? activePendingUserInput?.requestId ?? "",
         ].join(":");
   const {
     banner: usageLimitsBanner,
-    offered: providerOffersUsageLimits,
+    offered: harnessOffersUsageLimits,
     open: openUsageLimits,
     clearFor: clearUsageLimitsFor,
   } = useUsageLimitsPanel({
     environmentId,
     threadKey: routeThreadKey,
     panelKey: usageLimitsKey,
-    providerInstanceId: activeProviderInstanceId,
+    harnessInstanceId: activeHarnessInstanceId,
     model: activeUsageModel,
-    providerDriver: activeProviderStatus?.driver ?? null,
-    providers: providerStatuses,
+    harnessDriver: activeHarnessStatus?.driver ?? null,
+    harnesses: harnessStatuses,
     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
   });
   // Updating a queued message saves `/usage-limits` as its text.
-  const usageLimitsOffered = providerOffersUsageLimits && !queuedRunEdit.isEditing;
+  const usageLimitsOffered = harnessOffersUsageLimits && !queuedRunEdit.isEditing;
   const {
     beginLocalDispatch,
     resetLocalDispatch,
     localDispatchStartedAt,
     isPreparingWorktree: isLocallyPreparingWorktree,
     isSendBusy,
-    localDispatchProviderInstanceId,
+    localDispatchHarnessInstanceId,
     backgroundSubmissionPending,
   } = useLocalDispatchState({
     environmentId,
@@ -1717,7 +1717,7 @@ export default function ChatView(props: ChatViewProps) {
   const activeContextWindow = deriveLatestContextWindowSnapshot(
     serverVisibleTurnItems ?? [],
     activeThreadLiveTokenUsage,
-    activeProviderThread,
+    activeHarnessThread,
   );
   // Counts come from the rows this view already holds; no extra reads per row.
   const latestRunWork =
@@ -1733,24 +1733,24 @@ export default function ChatView(props: ChatViewProps) {
     deriveActiveWorkStartedAt(activeActivityRun, activeRuntime, localDispatchStartedAt) ??
     runlessWorkStartedAt;
   // Until the server has the run, a send shows the provider it is starting, not the thinking brain.
-  const dispatchedProviderEntry =
-    providerInstanceEntries.find((entry) => entry.instanceId === localDispatchProviderInstanceId) ??
-    selectedProviderEntry;
-  const dispatchedProviderStartup =
-    dispatchedProviderEntry === undefined
+  const dispatchedHarnessEntry =
+    harnessInstanceEntries.find((entry) => entry.instanceId === localDispatchHarnessInstanceId) ??
+    selectedHarnessEntry;
+  const dispatchedHarnessStartup =
+    dispatchedHarnessEntry === undefined
       ? null
-      : pendingProviderStartup(serverProjection, dispatchedProviderEntry.instanceId);
-  const providerStartingRun =
-    activeActivityRun?.providerStartingLabelMsg !== undefined
+      : pendingHarnessStartup(serverProjection, dispatchedHarnessEntry.instanceId);
+  const harnessStartingRun =
+    activeActivityRun?.harnessStartingLabelMsg !== undefined
       ? activeActivityRun
       : isSendBusy &&
-          dispatchedProviderEntry !== undefined &&
-          dispatchedProviderStartup !== null &&
+          dispatchedHarnessEntry !== undefined &&
+          dispatchedHarnessStartup !== null &&
           (activeActivityRun === null || !ACTIVE_RUN_STATUSES.has(activeActivityRun.status))
-        ? presentProviderStarting({
-            instanceId: dispatchedProviderEntry.instanceId,
-            driver: dispatchedProviderEntry.driverKind,
-            phase: dispatchedProviderStartup.phase,
+        ? presentHarnessStarting({
+            instanceId: dispatchedHarnessEntry.instanceId,
+            driver: dispatchedHarnessEntry.driverKind,
+            phase: dispatchedHarnessStartup.phase,
           })
         : null;
   const activeRunPreparing = activeActivityRun?.status === "preparing";
@@ -1970,17 +1970,17 @@ export default function ChatView(props: ChatViewProps) {
     availableEditors,
     openInCwd: gitCwd,
   });
-  const manualCompactionProviderAvailable = hasAvailableCompactionProvider({
-    providers: providerInstanceEntries,
-    driverKind: selectedProvider,
-    instanceId: activeProviderInstanceId,
-    lockedInstanceId: lockedProvider
-      ? (activeRuntime?.providerInstanceId ?? activeThread?.modelSelection.instanceId ?? null)
+  const manualCompactionHarnessAvailable = hasAvailableCompactionHarness({
+    harnesses: harnessInstanceEntries,
+    driverKind: selectedHarness,
+    instanceId: activeHarnessInstanceId,
+    lockedInstanceId: lockedHarness
+      ? (activeRuntime?.harnessInstanceId ?? activeThread?.modelSelection.instanceId ?? null)
       : null,
   });
   const [resumeCompactionPermanentlyDismissed, setResumeCompactionPermanentlyDismissed] =
     useLocalStorage(
-      `xcode:resume-compaction-dismissed:${environmentId}:${activeProviderInstanceId ?? "claudeAgent"}`,
+      `xcode:resume-compaction-dismissed:${environmentId}:${activeHarnessInstanceId ?? "claudeAgent"}`,
       false,
       Schema.Boolean,
     );
@@ -2007,18 +2007,18 @@ export default function ChatView(props: ChatViewProps) {
     null,
     DismissedFallbackWindowSchema,
   );
-  const providerStatusDismissalKey = getProviderStatusDismissalKey(
-    providerEnvironmentId,
-    activeProviderStatus,
+  const harnessStatusDismissalKey = getHarnessStatusDismissalKey(
+    harnessEnvironmentId,
+    activeHarnessStatus,
   );
-  const providerStatusDismissed = useProviderStatusBannerDismissed(providerStatusDismissalKey);
-  const visibleProviderStatus = shouldShowProviderStatusBanner(
-    activeProviderStatus,
-    providerStatusDismissed,
+  const harnessStatusDismissed = useHarnessStatusBannerDismissed(harnessStatusDismissalKey);
+  const visibleHarnessStatus = shouldShowHarnessStatusBanner(
+    activeHarnessStatus,
+    harnessStatusDismissed,
   )
-    ? activeProviderStatus
+    ? activeHarnessStatus
     : null;
-  const hasTimelineTopBanner = Boolean(timelineThreadError) || visibleProviderStatus !== null;
+  const hasTimelineTopBanner = Boolean(timelineThreadError) || visibleHarnessStatus !== null;
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;
   const activeThreadWorktreePath = activeThread?.worktreePath ?? null;
   const activeWorkspaceRoot = activeThreadWorktreePath ?? activeProjectCwd ?? undefined;
@@ -2038,30 +2038,30 @@ export default function ChatView(props: ChatViewProps) {
     isGitRepo ||
     (activeProject?.trackedFolders?.length ?? 0) > 0 ||
     turnDiffSummaries.some((summary) => summary.repositories !== undefined);
-  // Provider-native subagents cannot take messages; approvals and questions go to the top-level parent.
-  const showProviderSubagentBar = isProviderSubagent;
-  const composerMounted = !showProviderSubagentBar;
-  const providerSubagentModels = selectedProviderEntry?.models ?? EMPTY_PROVIDER_MODELS;
+  // Harness-native subagents cannot take messages; approvals and questions go to the top-level parent.
+  const showHarnessSubagentBar = isHarnessSubagent;
+  const composerMounted = !showHarnessSubagentBar;
+  const harnessSubagentModels = selectedHarnessEntry?.models ?? EMPTY_HARNESS_MODELS;
   // Providers can report dated model ids or aliases.
-  const providerSubagentModelSlug = selectedProviderEntry
+  const harnessSubagentModelSlug = selectedHarnessEntry
     ? resolveSelectableModel(
-        selectedProviderEntry.driverKind,
+        selectedHarnessEntry.driverKind,
         activeThread?.modelSelection.model,
-        providerSubagentModels,
+        harnessSubagentModels,
       )
     : null;
-  const providerSubagentCatalogModel = providerSubagentModels.find(
-    (model) => model.slug === providerSubagentModelSlug,
+  const harnessSubagentCatalogModel = harnessSubagentModels.find(
+    (model) => model.slug === harnessSubagentModelSlug,
   );
-  const providerSubagentModelLabel = providerSubagentCatalogModel
-    ? getTriggerDisplayModelName(providerSubagentCatalogModel, selectedProviderEntry?.driverKind)
+  const harnessSubagentModelLabel = harnessSubagentCatalogModel
+    ? getTriggerDisplayModelName(harnessSubagentCatalogModel, selectedHarnessEntry?.driverKind)
     : formatModelSlugName(activeThread?.modelSelection.model ?? "");
-  const providerSubagentEffortLabel =
+  const harnessSubagentEffortLabel =
     activeThread === undefined
       ? null
       : formatModelSelectionEffort(
           activeThread.modelSelection,
-          providerSubagentModels,
+          harnessSubagentModels,
           reportedModelSelection,
         );
   // Started threads keep the strip with plain machine and workspace labels; the setting keeps the pickers.
@@ -2071,7 +2071,7 @@ export default function ChatView(props: ChatViewProps) {
     shouldShowComposerContextStrip({
       isDraftHeroState,
       persistInActiveThreads: true,
-      hasActiveProject: activeProject !== null && !showProviderSubagentBar,
+      hasActiveProject: activeProject !== null && !showHarnessSubagentBar,
       isGitRepo,
       showEnvironmentIndicator: showComposerEnvironmentIndicator || composerContextStripReadOnly,
     });
@@ -2118,11 +2118,11 @@ export default function ChatView(props: ChatViewProps) {
     automaticEnvironment,
     logicalProjectEnvironments,
     environmentById,
-    providersByEnvironment,
+    harnessesByEnvironment,
     loadBalancingSettings,
     referencedThreadContexts,
-    activeProviderInstanceId,
-    selectedProvider,
+    activeHarnessInstanceId,
+    selectedHarness,
     composerHasAttachments,
     activeProjectKey,
     activeProjectIsScratch,
@@ -2398,7 +2398,7 @@ export default function ChatView(props: ChatViewProps) {
     createdAt: string;
     branch?: string;
     runtimeMode: RuntimeMode;
-    interactionMode: ProviderInteractionMode;
+    interactionMode: HarnessInteractionMode;
   }): Promise<AtomCommandResult<void, unknown>> => {
     if (!serverThread) {
       return AsyncResult.success(undefined);
@@ -2861,7 +2861,7 @@ export default function ChatView(props: ChatViewProps) {
   const pendingHandoffSelection =
     (composerModelSelectionApplies ? composerSelectedModelSelection : null) ??
     activeThread?.modelSelection;
-  const pendingHandoffSelectionUsable = providerInstanceEntries.some(
+  const pendingHandoffSelectionUsable = harnessInstanceEntries.some(
     (entry) =>
       entry.instanceId === pendingHandoffSelection?.instanceId &&
       entry.enabled &&
@@ -2870,7 +2870,7 @@ export default function ChatView(props: ChatViewProps) {
   const pendingHandoff = resolvePendingHandoff(
     serverProjection,
     pendingHandoffSelectionUsable ? pendingHandoffSelection : null,
-    providerStatuses,
+    harnessStatuses,
   );
   const compactThreadUnavailable =
     !canOperateThread ||
@@ -2878,7 +2878,7 @@ export default function ChatView(props: ChatViewProps) {
     !activeThreadHasCompactableConversation ||
     !activeProject ||
     !isServerThread ||
-    !manualCompactionProviderAvailable ||
+    !manualCompactionHarnessAvailable ||
     isRevertingCheckpoint ||
     threadDetailLoading ||
     isPreparingWorktree ||
@@ -2893,8 +2893,8 @@ export default function ChatView(props: ChatViewProps) {
       ? gt("This connection cannot change threads.")
       : !activeProject
         ? gt("Choose a project before compacting")
-        : !manualCompactionProviderAvailable
-          ? gt("Compaction is unavailable for this provider")
+        : !manualCompactionHarnessAvailable
+          ? gt("Compaction is unavailable for this harness")
           : gt("Compacting is unavailable right now")
     : null;
   const freshSessionAvailable =
@@ -2909,7 +2909,7 @@ export default function ChatView(props: ChatViewProps) {
     !freshSessionPending &&
     resolveIdleCompaction(
       settings,
-      activeProviderInstanceId ?? ProviderInstanceId.make("claudeAgent"),
+      activeHarnessInstanceId ?? HarnessInstanceId.make("claudeAgent"),
     ) !== "off" &&
     !resumeCompactionPermanentlyDismissed &&
     !nativeResumeCompactionDismissed &&
@@ -2917,7 +2917,7 @@ export default function ChatView(props: ChatViewProps) {
     !hasHeldQueuedRuns &&
     multipleModelSelections === null &&
     shouldOfferResumeCompaction({
-      provider: selectedProvider,
+      harness: selectedHarness,
       usedTokens: activeContextWindow.usedTokens,
       updatedAt: activeContextWindow.updatedAt,
       promptCacheTtlMs: activeThreadLiveTokenUsage?.promptCacheTtlMs,
@@ -3009,8 +3009,8 @@ export default function ChatView(props: ChatViewProps) {
     const fallbackSelection = draftFallback?.selection;
     const defaultSelection =
       draftDefaultModelSelection ??
-      resolveProjectDefaultProviderModelSelection(
-        providerStatuses,
+      resolveProjectDefaultHarnessModelSelection(
+        harnessStatuses,
         settings,
         draftThread?.projectId ?? null,
       );
@@ -3025,7 +3025,7 @@ export default function ChatView(props: ChatViewProps) {
         ? draftFallback.fallback
         : null;
     const fallbackWindow = fallback
-      ? `${fallback.provider.instanceId}:${fallback.resetsAt ?? ""}`
+      ? `${fallback.harness.instanceId}:${fallback.resetsAt ?? ""}`
       : null;
     const fallbackItems: ComposerBannerStackItem[] =
       fallback &&
@@ -3036,18 +3036,18 @@ export default function ChatView(props: ChatViewProps) {
             modelFallbackBannerItem(
               {
                 fallbackModelName:
-                  providerStatuses
-                    .find((provider) => provider.instanceId === fallbackSelection.instanceId)
+                  harnessStatuses
+                    .find((harness) => harness.instanceId === fallbackSelection.instanceId)
                     ?.models.find((model) => model.slug === fallbackSelection.model)?.name ??
                   fallbackSelection.model,
-                defaultProviderName: fallback.provider.displayName ?? fallback.provider.driver,
+                defaultHarnessName: fallback.harness.displayName ?? fallback.harness.driver,
                 defaultModelName:
-                  fallback.provider.models.find((model) => model.slug === defaultSelection.model)
+                  fallback.harness.models.find((model) => model.slug === defaultSelection.model)
                     ?.name ?? defaultSelection.model,
                 resetsAt: fallback.resetsAt,
                 timestampFormat,
                 onUseDefault: () =>
-                  onProviderModelSelectStable(defaultSelection.instanceId, defaultSelection.model),
+                  onHarnessModelSelectStable(defaultSelection.instanceId, defaultSelection.model),
                 onDismiss: () => setDismissedFallbackWindow(fallbackWindow),
               },
               messages,
@@ -3056,7 +3056,7 @@ export default function ChatView(props: ChatViewProps) {
         : [];
     const limitRecoveryItems = limitRecoveryBanner === null ? [] : [limitRecoveryBanner];
     const extensionStatusBanner = extensionStatusBannerItem(
-      deriveProviderExtensionStatuses(serverProjection),
+      deriveHarnessExtensionStatuses(serverProjection),
     );
     const extensionStatusItems = extensionStatusBanner === null ? [] : [extensionStatusBanner];
     const usageLimitsItems = usageLimitsBanner === null ? [] : [usageLimitsBanner];
@@ -3154,9 +3154,9 @@ export default function ChatView(props: ChatViewProps) {
     isDesktop: isElectron,
   });
   const getShortcutContextStable = useStableCallback(getShortcutContext);
-  const timelineSkills = activeProviderStatus
-    ? resolveProviderSkillsForCwd(activeProviderStatus, gitCwd)
-    : EMPTY_PROVIDER_SKILLS;
+  const timelineSkills = activeHarnessStatus
+    ? resolveHarnessSkillsForCwd(activeHarnessStatus, gitCwd)
+    : EMPTY_HARNESS_SKILLS;
   const threadFindEnabled = isServerThread && serverConfig?.threadFind === true;
   const isThreadFindActive = useThreadFindOpen(activeThreadRef, threadFindEnabled);
   const openThreadFindStable = useStableCallback((threadRef: ScopedThreadRef) => {
@@ -3326,9 +3326,9 @@ export default function ChatView(props: ChatViewProps) {
     getModelDisabledReason,
     handleRuntimeModeChangeStable,
     onEnvModeChangeStable,
-    onProviderModelSelectStable,
+    onHarnessModelSelectStable,
     onStartFromOriginChange,
-    openProviderSetupStable,
+    openHarnessSetupStable,
   } = useComposerSelection({
     environmentId,
     composerDraftTarget,
@@ -3337,9 +3337,9 @@ export default function ChatView(props: ChatViewProps) {
     activeRuntime,
     activeProjectSettings,
     settings,
-    providerStatuses,
-    lockedProvider,
-    supportsProviderSwitchingViaHandoff,
+    harnessStatuses,
+    lockedHarness,
+    supportsHarnessSwitchingViaHandoff,
     multipleModelSelections,
     runtimeMode,
     isLocalDraftThread,
@@ -3392,7 +3392,7 @@ export default function ChatView(props: ChatViewProps) {
     startFromOrigin,
     localCheckoutBranchMismatch,
     logicalProjectEnvironments,
-    providerInstanceEntries,
+    harnessInstanceEntries,
     composerRef,
     composerDraftTarget,
     promptRef,
@@ -3607,7 +3607,7 @@ export default function ChatView(props: ChatViewProps) {
             <HandoffRow
               environmentId={environmentId}
               endpoints={pendingHandoff}
-              providers={providerStatuses}
+              harnesses={harnessStatuses}
               pending
             />
           </div>
@@ -3947,9 +3947,9 @@ export default function ChatView(props: ChatViewProps) {
             {isWorkspaceFileDragActive ? <WorkspaceFileDropOverlay /> : null}
             <ChatBannerLane
               environmentId={activeThread.environmentId}
-              providerStatus={visibleProviderStatus}
-              providerStatusDismissalKey={providerStatusDismissalKey}
-              onOpenProviderSetup={openProviderSetupStable}
+              harnessStatus={visibleHarnessStatus}
+              harnessStatusDismissalKey={harnessStatusDismissalKey}
+              onOpenHarnessSetup={openHarnessSetupStable}
               threadId={activeThread.id}
               threadError={timelineThreadError}
               threadErrorClass={
@@ -4004,14 +4004,14 @@ export default function ChatView(props: ChatViewProps) {
                     activePendingApproval?.requestId ?? activePendingUserInput?.requestId ?? null
                   }
                   activeTurnStartedAt={activeWorkStartedAt}
-                  providerStartingLabel={
-                    providerStartingRun?.providerStartingLabelMsg
-                      ? messages(providerStartingRun.providerStartingLabelMsg)
+                  harnessStartingLabel={
+                    harnessStartingRun?.harnessStartingLabelMsg
+                      ? messages(harnessStartingRun.harnessStartingLabelMsg)
                       : null
                   }
-                  providerStarting={
-                    providerStartingRun?.providerStartingLabelMsg
-                      ? (providerStartingRun.providerStarting ?? null)
+                  harnessStarting={
+                    harnessStartingRun?.harnessStartingLabelMsg
+                      ? (harnessStartingRun.harnessStarting ?? null)
                       : null
                   }
                   worktreeSetup={worktreeSetup}
@@ -4040,7 +4040,7 @@ export default function ChatView(props: ChatViewProps) {
                   }
                   routeThreadKey={displayedTimelineKey}
                   displayThreadKey={displayedTimelineKey}
-                  announceTurnStatus={!isProviderSubagent}
+                  announceTurnStatus={!isHarnessSubagent}
                   onOpenToolDiff={parentPanel?.openToolDiff ?? onOpenToolDiffStable}
                   // Side chat runs keep no checkpoints to diff, and a fork would promote the side chat.
                   {...(embedded
@@ -4094,7 +4094,7 @@ export default function ChatView(props: ChatViewProps) {
               {...workspaceAreaProps(
                 "composer",
                 2,
-                showProviderSubagentBar ? "Subagent" : undefined,
+                showHarnessSubagentBar ? "Subagent" : undefined,
               )}
               ref={(overlay: HTMLDivElement | null) => {
                 setComposerOverlayElement(overlay);
@@ -4148,27 +4148,27 @@ export default function ChatView(props: ChatViewProps) {
                           aria-busy={queuedRunEdit.isSaving}
                         >
                           <div className="relative z-10">
-                            {showProviderSubagentBar ? (
-                              <ProviderSubagentBar
-                                provider={selectedProviderEntry ?? null}
+                            {showHarnessSubagentBar ? (
+                              <HarnessSubagentBar
+                                harness={selectedHarnessEntry ?? null}
                                 showInstanceBadge={
-                                  selectedProviderEntry !== undefined &&
+                                  selectedHarnessEntry !== undefined &&
                                   shouldShowInstanceBadge(
-                                    selectedProviderEntry,
-                                    providerInstanceEntries,
+                                    selectedHarnessEntry,
+                                    harnessInstanceEntries,
                                   )
                                 }
-                                modelLabel={providerSubagentModelLabel}
+                                modelLabel={harnessSubagentModelLabel}
                                 workLabel={
                                   latestRunWork === null
                                     ? null
                                     : `${latestRunWork.label} · ${latestRunWork.retentionLabel}`
                                 }
-                                effortLabel={providerSubagentEffortLabel}
-                                status={providerSubagentStatus}
+                                effortLabel={harnessSubagentEffortLabel}
+                                status={harnessSubagentStatus}
                                 onOpenParent={parentThreadLink?.open ?? null}
                                 actions={
-                                  selectedProviderEntry?.driverKind === "antigravity" ? (
+                                  selectedHarnessEntry?.driverKind === "antigravity" ? (
                                     <NativeChildWorkDialog
                                       environmentId={environmentId}
                                       threadId={threadId}
@@ -4265,9 +4265,9 @@ export default function ChatView(props: ChatViewProps) {
                                 respondingRequestIds={respondingRequestIds}
                                 runtimeMode={runtimeMode}
                                 defaultRuntimeMode={defaultRuntimeMode}
-                                lockedProvider={modelPickerLockedProvider}
-                                providerStatuses={composerProviderStatuses as ServerProvider[]}
-                                providerCatalogKnown={serverConfig !== null}
+                                lockedHarness={modelPickerLockedHarness}
+                                harnessStatuses={composerHarnessStatuses as ServerHarness[]}
+                                harnessCatalogKnown={serverConfig !== null}
                                 activeProjectDefaultModelSelection={
                                   activeProjectDefaultModelSelection
                                 }
@@ -4322,8 +4322,8 @@ export default function ChatView(props: ChatViewProps) {
                                 onChangeActivePendingUserInputCustomAnswer={
                                   onChangeActivePendingUserInputCustomAnswer
                                 }
-                                onProviderModelSelect={onProviderModelSelectStable}
-                                onOpenProviderSetup={openProviderSetupStable}
+                                onHarnessModelSelect={onHarnessModelSelectStable}
+                                onOpenHarnessSetup={openHarnessSetupStable}
                                 getModelDisabledReason={getModelDisabledReason}
                                 handleRuntimeModeChange={handleRuntimeModeChangeStable}
                                 focusComposer={focusComposerStable}
@@ -4405,12 +4405,12 @@ export default function ChatView(props: ChatViewProps) {
                                             environmentId={environmentId}
                                             runtimeMode={runtimeMode}
                                             supportedRuntimeModes={draftSupportedRuntimeModes(
-                                              activeProviderStatus?.supportedRuntimeModes,
+                                              activeHarnessStatus?.supportedRuntimeModes,
                                               multipleModelSelections,
-                                              providerStatuses,
+                                              harnessStatuses,
                                             )}
                                             instanceId={draftRuntimeModeLimitsInstance(
-                                              activeProviderStatus?.instanceId,
+                                              activeHarnessStatus?.instanceId,
                                               multipleModelSelections,
                                             )}
                                             cwd={gitCwd}
@@ -4504,12 +4504,12 @@ export default function ChatView(props: ChatViewProps) {
                     compactDisabledReason,
                   }}
                   usageModel={activeUsageModel}
-                  providers={providerStatuses}
+                  harnesses={harnessStatuses}
                   usageLimitSources={serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES}
-                  providerInstanceId={activeProviderInstanceId}
-                  usageProviderInstanceId={
+                  harnessInstanceId={activeHarnessInstanceId}
+                  usageHarnessInstanceId={
                     (pendingHandoffSelectionUsable ? pendingHandoffSelection?.instanceId : null) ??
-                    activeProviderInstanceId
+                    activeHarnessInstanceId
                   }
                   branch={activeThreadBranch}
                   plans={serverProjection?.plans ?? EMPTY_PLANS}

@@ -2,12 +2,12 @@
 
 X Code keeps execution in the environment that owns the workspace. Web, desktop, and mobile
 clients control it over authenticated RPC. A remote client must never substitute its own filesystem,
-provider credentials, or machine state for the environment's. The desktop app bundles a server,
+harness credentials, or machine state for the environment's. The desktop app bundles a server,
 but its renderer follows the same boundary.
 
 ## Ownership boundaries
 
-- **Server (`apps/server`).** Owns provider processes, terminals, Git, checkpoints, durable state,
+- **Server (`apps/server`).** Owns harness processes, terminals, Git, checkpoints, durable state,
   and project files.
 - **Client runtime (`packages/client-runtime`).** Owns shared connection management and domain
   state across web, desktop, and mobile so reconnect and multi-environment behavior do not diverge.
@@ -16,9 +16,9 @@ but its renderer follows the same boundary.
 - **Contracts (`packages/contracts`).** The typed wire boundary between independently versioned
   clients and servers. Subscriptions send only the state a client needs. Authentication of a socket
   does not authorize every method on it; see [environment auth](./04_environment-auth.md).
-- **Providers (`packages/provider-*`).** Provider-specific protocols and quirks stay behind an
-  adapter. Orchestration and clients read capabilities, never provider names. See
-  [providers](./03_providers.md).
+- **Harnesses (`packages/harness-*`).** Harness-specific protocols and quirks stay behind an
+  adapter. Orchestration and clients read capabilities, never harness names. See
+  [harnesses](./03_harnesses.md).
 
 ## Settings ownership
 
@@ -38,8 +38,8 @@ subscribers.
 
 The [effect worker](../../apps/server/src/orchestration-v2/EffectWorker.ts) runs side effects after
 commit and feeds results back as commands. A command acknowledgement therefore means intent
-committed, not that provider, checkpoint, or follow-up work finished. Never put external I/O in
-command decisions or the database transaction. Effects tied to a lost provider process are retired
+committed, not that harness, checkpoint, or follow-up work finished. Never put external I/O in
+command decisions or the database transaction. Effects tied to a lost harness process are retired
 on recovery rather than replayed.
 
 The event log retains only a bounded replay window, so projections cannot be rebuilt from scratch
@@ -48,18 +48,18 @@ history at startup, not just live RPC traffic.
 
 ## Turn completion and checkpoints
 
-A provider turn ending and follow-up work settling (checkpoints, diffs, PR sync) are separate
-milestones. Late finalization must not keep the client showing provider work as active or extend
-recorded provider duration.
+A harness turn ending and follow-up work settling (checkpoints, diffs, PR sync) are separate
+milestones. Late finalization must not keep the client showing harness work as active or extend
+recorded harness duration.
 
-A run is `completed` when its provider turn ends; the turn-end checkpoint is captured afterwards as
+A run is `completed` when its harness turn ends; the turn-end checkpoint is captured afterwards as
 an outbox effect on the thread's effect lane. Until that capture commits, readers treat the missing
 checkpoint as pending, and command decisions still see the run as `waiting`, so steers, queued
 turns, rollback and restore line up behind the capture.
 
 Checkpoints use hidden Git refs so workspace snapshots never add commits to the user's branch.
-Reverting a checkpoint must coordinate workspace state with the provider conversation: if the
-provider cannot roll back its conversation, reject the revert before touching the filesystem.
+Reverting a checkpoint must coordinate workspace state with the harness conversation: if the
+harness cannot roll back its conversation, reject the revert before touching the filesystem.
 
 Thread settlement is server-owned. Clients render persisted settlement state rather than deriving it
 from local clocks or PR caches.

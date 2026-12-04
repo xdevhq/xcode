@@ -1,5 +1,5 @@
-import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@xcode/contracts";
-import { expandAssistantCitationsForProvider } from "@xcode/shared/assistantCitations";
+import { HARNESS_SEND_TURN_MAX_INPUT_CHARS } from "@xcode/contracts";
+import { expandAssistantCitationsForHarness } from "@xcode/shared/assistantCitations";
 import { msg } from "gt-react";
 
 import { getActiveLocale, m, type MessageResolver } from "../../i18n/messages";
@@ -8,8 +8,8 @@ type ComposerSubmitEvent = { preventDefault: () => void };
 
 type ComposerSubmissionInput = {
   prompt: string;
-  providerInput?: string;
-  submissionTarget: "provider-turn" | "pending-user-input";
+  harnessInput?: string;
+  submissionTarget: "harness-turn" | "pending-user-input";
 };
 
 export function getComposerPromptLengthValidationMessage(
@@ -20,9 +20,9 @@ export function getComposerPromptLengthValidationMessage(
   const normalizedPrompt = prompt.trim();
   const inputLength = Math.max(
     normalizedPrompt.length,
-    expandAssistantCitationsForProvider(normalizedPrompt).length,
+    expandAssistantCitationsForHarness(normalizedPrompt).length,
   );
-  const excessCharacters = inputLength - PROVIDER_SEND_TURN_MAX_INPUT_CHARS;
+  const excessCharacters = inputLength - HARNESS_SEND_TURN_MAX_INPUT_CHARS;
   if (excessCharacters <= 0) return null;
 
   return resolve(
@@ -31,7 +31,7 @@ export function getComposerPromptLengthValidationMessage(
       {
         count: excessCharacters,
         excess: excessCharacters.toLocaleString(locale),
-        limit: PROVIDER_SEND_TURN_MAX_INPUT_CHARS.toLocaleString(locale),
+        limit: HARNESS_SEND_TURN_MAX_INPUT_CHARS.toLocaleString(locale),
       },
     ),
   );
@@ -41,8 +41,8 @@ export function getComposerSubmissionValidationMessage(
   options: ComposerSubmissionInput,
   resolve: MessageResolver = m,
 ): string | null {
-  return options.submissionTarget === "provider-turn"
-    ? getComposerPromptLengthValidationMessage(options.providerInput ?? options.prompt, resolve)
+  return options.submissionTarget === "harness-turn"
+    ? getComposerPromptLengthValidationMessage(options.harnessInput ?? options.prompt, resolve)
     : null;
 }
 
@@ -50,14 +50,14 @@ export function getComposerSubmissionValidationMessage(
 // provider and turn-send state must not block it. Its own attachments and connection still do.
 export function isComposerSubmissionBlocked(input: {
   submissionTarget: ComposerSubmissionInput["submissionTarget"];
-  noProviderAvailable: boolean;
+  noHarnessAvailable: boolean;
   sendDisabledReason: string | null;
   attachmentBlockReason: string | null;
   environmentUnavailable: boolean;
 }): boolean {
   return input.submissionTarget === "pending-user-input"
     ? input.attachmentBlockReason !== null || input.environmentUnavailable
-    : input.noProviderAvailable || input.sendDisabledReason !== null;
+    : input.noHarnessAvailable || input.sendDisabledReason !== null;
 }
 
 export function submitComposerDraft(

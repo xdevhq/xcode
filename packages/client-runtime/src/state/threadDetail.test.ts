@@ -37,8 +37,8 @@ const assistant: OrchestrationV2TurnItem = {
   threadId: v2ThreadId,
   runId: RunId.make("run-1"),
   nodeId: null,
-  providerThreadId: null,
-  providerTurnId: null,
+  harnessThreadId: null,
+  harnessTurnId: null,
   nativeItemRef: null,
   parentItemId: null,
   ordinal: 1,
@@ -55,7 +55,7 @@ const assistant: OrchestrationV2TurnItem = {
 
 const assistantMessage: OrchestrationV2ConversationMessage = {
   createdBy: "agent",
-  creationSource: "provider",
+  creationSource: "harness",
   id: MessageId.make("message-assistant"),
   threadId: v2ThreadId,
   runId: RunId.make("run-1"),
@@ -329,7 +329,7 @@ describe("derived thread state through a streamed message", () => {
     attachments: [],
     streaming: true,
     createdBy: "agent",
-    creationSource: "provider",
+    creationSource: "harness",
     createdAt: v2Now,
     updatedAt: v2Now,
   };
@@ -347,9 +347,9 @@ describe("derived thread state through a streamed message", () => {
     id: RunId.make("run-2"),
     threadId: v2ThreadId,
     ordinal: 2,
-    providerInstanceId: v2Projection.thread.providerInstanceId,
+    harnessInstanceId: v2Projection.thread.harnessInstanceId,
     modelSelection: v2Projection.thread.modelSelection,
-    providerThreadId: null,
+    harnessThreadId: null,
     userMessageId: queuedMessage.id,
     rootNodeId: null,
     activeAttemptId: null,
@@ -453,20 +453,20 @@ it("blocks promoting a queued message when only the Stop marker arrives", () => 
   const ref = { environmentId: EnvironmentId.make("environment-1"), threadId: v2ThreadId };
   const running = {
     ...v2Projection,
-    thread: { ...v2Projection.thread, activeProviderThreadId: "provider-thread" },
+    thread: { ...v2Projection.thread, activeHarnessThreadId: "harness-thread" },
     runs: [
       { id: "active", ordinal: 1, status: "running", userMessageId: "first", activeAttemptId: "a" },
       { id: "queued", ordinal: 2, status: "queued", userMessageId: "second" },
     ],
-    providerThreads: [{ id: "provider-thread", providerSessionId: "session" }],
-    providerSessions: [
+    harnessThreads: [{ id: "harness-thread", harnessSessionId: "session" }],
+    harnessSessions: [
       {
         id: "session",
         status: "running",
         capabilities: { turns: { supportsActiveSteering: true } },
       },
     ],
-    providerTurns: [{ runAttemptId: "a", status: "running" }],
+    harnessTurns: [{ runAttemptId: "a", status: "running" }],
   } as unknown as OrchestrationV2ThreadProjection;
   const state = (projection: OrchestrationV2ThreadProjection) =>
     AsyncResult.success({ ...EMPTY_ENVIRONMENT_THREAD_STATE, data: Option.some(projection) });

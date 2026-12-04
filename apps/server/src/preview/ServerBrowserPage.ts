@@ -2,7 +2,7 @@
 
 import {
   type BrowserRecordingFrameRate,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  HARNESS_SEND_TURN_MAX_FILE_BYTES,
   type PreviewAutomationClickInput,
   type PreviewAutomationConsoleEntry,
   type PreviewAutomationDragInput,
@@ -1349,7 +1349,7 @@ export const recordingEncoderScript = (frameRate: BrowserRecordingFrameRate) => 
         stopped = new Promise((resolve) => { recorder.onstop = resolve; });
         recorder.ondataavailable = (event) => {
           if (tooLarge || event.data.size === 0) return;
-          if (sizeBytes + event.data.size > ${PROVIDER_SEND_TURN_MAX_FILE_BYTES}) {
+          if (sizeBytes + event.data.size > ${HARNESS_SEND_TURN_MAX_FILE_BYTES}) {
             // Keep the chunks under the attachment limit; a prefix of the stream still plays.
             tooLarge = true;
             clearInterval(ringTimer);

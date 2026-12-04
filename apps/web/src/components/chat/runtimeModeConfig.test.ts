@@ -18,7 +18,7 @@ describe("draftSupportedRuntimeModes", () => {
     supportedRuntimeModes: ["approval-required", "full-access"],
   } as const;
   const everyMode = { instanceId: "codex" };
-  const providers = [supervisedOnly, noAuto, everyMode];
+  const harnesses = [supervisedOnly, noAuto, everyMode];
 
   it.each([
     { label: "one provider that supports it", selections: [supervisedOnly, noAuto] },
@@ -27,13 +27,13 @@ describe("draftSupportedRuntimeModes", () => {
     const modes = draftSupportedRuntimeModes(
       supervisedOnly.supportedRuntimeModes,
       selections,
-      providers,
+      harnesses,
     );
     expect(resolveCompatibleRuntimeMode("full-access", modes).mode).toBe("full-access");
   });
 
   it("falls back only when no selected provider can run the mode", () => {
-    const modes = draftSupportedRuntimeModes(undefined, [supervisedOnly, noAuto], providers);
+    const modes = draftSupportedRuntimeModes(undefined, [supervisedOnly, noAuto], harnesses);
     expect(resolveCompatibleRuntimeMode("auto", modes).mode).toBe("approval-required");
   });
 });

@@ -145,7 +145,7 @@ const make = Effect.gen(function* () {
           projectId: binding.backingProjectId,
           resourceRoot: record.workspaceRoot,
           threadId: binding.canonicalThreadId,
-          providerInstanceId: configuration.modelSelection.instanceId,
+          harnessInstanceId: configuration.modelSelection.instanceId,
           configuration: {
             skillIds: skillKeys,
             toolIds: assistantToolIds(configuration.resources),

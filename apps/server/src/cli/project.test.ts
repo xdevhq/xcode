@@ -12,7 +12,7 @@ import {
   EnvironmentId,
   CommandId,
   EventId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   type OrchestrationV2AppThread,
   type ProjectId,
@@ -497,7 +497,7 @@ const seedNativeThreads = Effect.fn("ProjectCliTest.seedNativeThreads")(function
 ) {
   const layer = yield* makeThreadPersistenceLayer(baseDir);
   const createdAt = DateTime.makeUnsafe("2026-09-04T12:00:00.000Z");
-  const providerInstanceId = ProviderInstanceId.make("codex");
+  const harnessInstanceId = HarnessInstanceId.make("codex");
   yield* Effect.gen(function* () {
     const eventSink = yield* EventSink.EventSinkV2;
     yield* eventSink.write({
@@ -509,13 +509,13 @@ const seedNativeThreads = Effect.fn("ProjectCliTest.seedNativeThreads")(function
           id,
           projectId,
           title: id,
-          providerInstanceId,
-          modelSelection: { instanceId: providerInstanceId, model: "gpt-5" },
+          harnessInstanceId,
+          modelSelection: { instanceId: harnessInstanceId, model: "gpt-5" },
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: id },
           forkedFrom: null,
           createdAt,
@@ -530,7 +530,7 @@ const seedNativeThreads = Effect.fn("ProjectCliTest.seedNativeThreads")(function
           id: EventId.make(`project-cli-create-${id}`),
           type: "thread.created" as const,
           threadId: id,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: createdAt,
           payload,
         };

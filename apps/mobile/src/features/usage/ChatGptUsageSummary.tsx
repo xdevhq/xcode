@@ -6,7 +6,7 @@ import { use } from "react";
 import { Pressable, View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { AppText as Text } from "../../components/ui/AppText";
-import { ProviderIcon } from "../../components/ProviderIcon";
+import { HarnessIcon } from "../../components/HarnessIcon";
 import { environmentPresentations } from "../../state/presentation";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
@@ -17,7 +17,7 @@ export function ChatGptUsageSummary({
   selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
 }) {
   const presentations = useAtomValueWhileVisible(
-    environmentPresentations.presentationsWithProvidersAtom,
+    environmentPresentations.presentationsWithHarnessesAtom,
     use(NativeWorkspaceTabActivityContext)?.active ?? true,
   );
   const m = useMessages();
@@ -33,7 +33,7 @@ export function ChatGptUsageSummary({
     <View className="gap-1">
       <View className="flex-row items-center justify-between gap-3">
         <View className="flex-row items-center gap-2">
-          <ProviderIcon provider="codex" size={16} />
+          <HarnessIcon harness="codex" size={16} />
           <Text className="text-sm text-foreground">
             <T>ChatGPT shared usage</T>
           </Text>

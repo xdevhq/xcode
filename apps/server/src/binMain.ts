@@ -37,7 +37,7 @@ export async function runCliCommand() {
   ignoreMacosTypeOfServiceEinval();
   extendConnectionAttemptTimeout();
   if (command === "__document-text") {
-    const { extractDocumentText } = await import("./provider/documentTextWorker.ts");
+    const { extractDocumentText } = await import("./harness/documentTextWorker.ts");
     try {
       process.stdout.write(await extractDocumentText(process.argv[3]!, process.argv[4]!));
     } catch (error) {
@@ -63,7 +63,7 @@ export async function runCliCommand() {
   } else if (command === "__cursor-sdk-worker") {
     const [NodeServices, { runCursorSdkWorker }] = await Promise.all([
       import("@effect/platform-node/NodeServices"),
-      import("@xcode/provider-cursor/server/worker"),
+      import("@xcode/harness-cursor/server/worker"),
     ]);
     await runCursorSdkWorker(NodeServices.layer);
   } else if (relayIndex !== -1) {

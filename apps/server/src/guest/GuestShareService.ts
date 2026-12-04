@@ -54,8 +54,8 @@ import {
   projectTurnItemForDetail,
   threadStreamEventItem,
 } from "../orchestration-v2/WireProjection.ts";
-import * as DocumentText from "../provider/DocumentText.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as DocumentText from "../harness/DocumentText.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
 import { guestShareView, guestThreadModel } from "./guestView.ts";
@@ -223,7 +223,7 @@ const threadOf = (event: OrchestrationV2DomainEvent): OrchestrationV2AppThread |
     case "thread.guest-share-updated":
     case "thread.metadata-updated":
     case "thread.model-selection-updated":
-    case "thread.provider-switched":
+    case "thread.harness-switched":
       return event.payload;
     default:
       return null;
@@ -243,7 +243,7 @@ const rowWithoutFileText = <Row extends { readonly item: OrchestrationV2TurnItem
 const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const commandOutputs = yield* CommandOutputHub.CommandOutputHub;
-  const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
+  const harnessRegistry = yield* HarnessRegistry.HarnessRegistry;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const linkHost = yield* GuestLinkHost;
   const { attachmentsDir } = yield* ServerConfig.ServerConfig;
@@ -572,9 +572,9 @@ const make = Effect.gen(function* () {
       return yield* inactive;
     }
     // Read once; a provider configured mid-share shows after the guest reconnects.
-    const providers = yield* providerRegistry.getProviders;
+    const harnesses = yield* harnessRegistry.getHarnesses;
     const viewOf = (current: OrchestrationV2AppThread) =>
-      guestShareView(current, guestThreadModel(current.modelSelection, providers));
+      guestShareView(current, guestThreadModel(current.modelSelection, harnesses));
     const initialView = viewOf(snapshot.projection.thread);
     if (initialView === null) return yield* inactive;
 

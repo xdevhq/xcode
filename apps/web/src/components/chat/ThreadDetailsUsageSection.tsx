@@ -1,9 +1,9 @@
 import {
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   type EnvironmentId,
-  type ProviderInstanceId,
-  type ServerProvider,
-  type ServerProviderUsageWindow,
+  type HarnessInstanceId,
+  type ServerHarness,
+  type ServerHarnessUsageWindow,
   type UsageLimitSourceSnapshots,
 } from "@xcode/contracts";
 import {
@@ -27,13 +27,13 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { useEnvironmentSettings, usePrimarySettings } from "~/hooks/useSettings";
 import { formatUpcomingTimestamp } from "~/timestampFormat";
 
-import { providerClients } from "../settings/providerDriverMeta";
+import { harnessClients } from "../settings/harnessDriverMeta";
 import { useEnvironmentScope } from "../../state/session";
 import { Button } from "../ui/button";
 import { barColor } from "../usage/UsageLimits";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { HarnessInstanceIcon } from "./HarnessInstanceIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsRing } from "./ThreadDetailsRing";
 import { ThreadDetailsSection, ThreadDetailsSummary } from "./ThreadDetailsSection";
@@ -52,12 +52,12 @@ function UsageAccessRow({
   driver,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly instanceId: ProviderInstanceId;
-  readonly driver: ServerProvider["driver"];
+  readonly instanceId: HarnessInstanceId;
+  readonly driver: ServerHarness["driver"];
 }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
-  const canAnswer = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const canAnswer = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
   return (
     <>
       <div className="flex h-6 items-center justify-between gap-2 text-xs">
@@ -171,7 +171,7 @@ function UsageBarRow(props: {
 }
 
 function LimitWindowRow(props: {
-  readonly window: ServerProviderUsageWindow;
+  readonly window: ServerHarnessUsageWindow;
   readonly color: string;
   readonly now: number;
   readonly accountLabel?: string;
@@ -265,15 +265,15 @@ function PoolWindowRow(props: {
 }
 
 function AccountHeader(props: {
-  readonly driver: ServerProvider["driver"];
+  readonly driver: ServerHarness["driver"];
   readonly name: string | null;
   readonly plan: string | undefined;
 }) {
-  const driverLabel = providerClients.get(props.driver)?.label ?? String(props.driver);
+  const driverLabel = harnessClients.get(props.driver)?.label ?? String(props.driver);
   const plan = props.plan ? shortPlanLabel(props.plan, driverLabel) : null;
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <ProviderInstanceIcon
+      <HarnessInstanceIcon
         driverKind={props.driver}
         displayName={driverLabel}
         className="size-4"
@@ -309,18 +309,18 @@ function AccountLimits(props: { readonly account: LimitAccount; readonly now: nu
 /** The thread provider's plan limits first; the environment's other accounts behind a toggle. */
 export default function ThreadDetailsUsageSection(props: {
   readonly environmentId: EnvironmentId;
-  readonly providers: readonly ServerProvider[];
+  readonly harnesses: readonly ServerHarness[];
   readonly usageLimitSources: UsageLimitSourceSnapshots;
-  readonly providerInstanceId: ProviderInstanceId | null;
+  readonly harnessInstanceId: HarnessInstanceId | null;
   /** The thread's model: a hub routes accounts, and Antigravity reads limits, per model. */
   readonly model: string | null;
 }) {
   const gt = useGT();
   const m = useMessages();
   const mapping = useEnvironmentSettings(props.environmentId, (settings) =>
-    props.providerInstanceId === null
+    props.harnessInstanceId === null
       ? undefined
-      : settings.usageLimitMappings[props.providerInstanceId],
+      : settings.usageLimitMappings[props.harnessInstanceId],
   );
   const [showAll, setShowAll] = useState(false);
   // The minute tick is a UTC ISO prefix without a zone; parse it as UTC.
@@ -331,25 +331,25 @@ export default function ThreadDetailsUsageSection(props: {
         props.environmentId,
         {
           entry: { target: { label: "" } },
-          serverConfig: { providers: props.providers, usageLimitSources: props.usageLimitSources },
+          serverConfig: { harnesses: props.harnesses, usageLimitSources: props.usageLimitSources },
         },
       ],
     ]),
   ).filter((account) => account.limits.windows.length > 0);
-  const provider = props.providers.find((entry) => entry.instanceId === props.providerInstanceId);
+  const harness = props.harnesses.find((entry) => entry.instanceId === props.harnessInstanceId);
   const resolved = resolveThreadDetailsLimits(
-    props.providerInstanceId,
+    props.harnessInstanceId,
     props.model,
-    props.providers,
+    props.harnesses,
     props.usageLimitSources,
     now,
   );
-  const quotas = resolveThreadHttpQuotas(props.providerInstanceId, props.usageLimitSources);
+  const quotas = resolveThreadHttpQuotas(props.harnessInstanceId, props.usageLimitSources);
   const needsUsageAccess = resolved?.kind === "instance" && resolved.limits.needsUsageAccess;
   const usage = resolveThreadUsage(needsUsageAccess ? [] : accounts, {
     environmentId: props.environmentId,
-    instanceId: props.providerInstanceId,
-    driver: resolveUsageLimitDriver({ provider, mapping }),
+    instanceId: props.harnessInstanceId,
+    driver: resolveUsageLimitDriver({ harness, mapping }),
     ownLimits: resolved,
     quotas,
     now,
@@ -357,7 +357,7 @@ export default function ThreadDetailsUsageSection(props: {
   const threadAccount = usage.account;
   const pool = usage.pool;
   const ownNotice = usage.notice === null ? null : limitsNotice(usage.notice, m);
-  const threadDriver = threadAccount?.driver ?? provider?.driver ?? null;
+  const threadDriver = threadAccount?.driver ?? harness?.driver ?? null;
   const showsThread = usage.shown || needsUsageAccess;
   const summaryWindows = usageSummaryWindows(usage.summaryWindows);
   const others = showsThread
@@ -366,7 +366,7 @@ export default function ThreadDetailsUsageSection(props: {
   const threadDriverLabel =
     threadDriver === null
       ? null
-      : (providerClients.get(threadDriver)?.label ?? String(threadDriver));
+      : (harnessClients.get(threadDriver)?.label ?? String(threadDriver));
   return (
     <ThreadDetailsSection
       headingId="thread-details-usage-heading"
@@ -374,7 +374,7 @@ export default function ThreadDetailsUsageSection(props: {
       collapsedSummary={
         threadDriver && threadDriverLabel && summaryWindows.length > 0 ? (
           <ThreadDetailsSummary>
-            <ProviderInstanceIcon
+            <HarnessInstanceIcon
               driverKind={threadDriver}
               displayName={threadDriverLabel}
               className="size-3.5"
@@ -405,7 +405,7 @@ export default function ThreadDetailsUsageSection(props: {
     >
       {!showsThread && accounts.length === 0 ? (
         <p className="px-2.5 py-1 text-2xs text-muted-foreground">
-          <T>No provider here reports plan limits.</T>
+          <T>No harness here reports plan limits.</T>
         </p>
       ) : (
         <div className="flex flex-col gap-3 px-2.5 pt-0.5">
@@ -413,7 +413,7 @@ export default function ThreadDetailsUsageSection(props: {
             <div className="flex flex-col gap-1.5">
               <AccountHeader
                 driver={threadDriver}
-                name={threadAccount?.displayName ?? provider?.displayName ?? null}
+                name={threadAccount?.displayName ?? harness?.displayName ?? null}
                 plan={threadAccount?.plan}
               />
               {pool !== null ? (
@@ -425,11 +425,11 @@ export default function ThreadDetailsUsageSection(props: {
                     now={now}
                   />
                 ))
-              ) : needsUsageAccess && provider ? (
+              ) : needsUsageAccess && harness ? (
                 <UsageAccessRow
                   environmentId={props.environmentId}
-                  instanceId={provider.instanceId}
-                  driver={provider.driver}
+                  instanceId={harness.instanceId}
+                  driver={harness.driver}
                 />
               ) : ownNotice !== null ? (
                 <Link

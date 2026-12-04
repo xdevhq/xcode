@@ -5,11 +5,11 @@ import {
   MessageId,
   NodeId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunAttemptId,
   RunId,
   ThreadId,
@@ -20,45 +20,45 @@ import * as Effect from "effect/Effect";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
+import * as HarnessReplayHarness from "./testkit/HarnessReplayHarness.ts";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 
-const instanceId = ProviderInstanceId.make("codex");
+const instanceId = HarnessInstanceId.make("codex");
 const modelSelection = { instanceId, model: "gpt-5.1-codex" };
 const adapter = {
   instanceId,
-  driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  driver: HarnessDriverKind.make("codex"),
+  getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("No provider process needed for record controls"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
+} as HarnessAdapter.HarnessAdapterV2["Service"];
 const layerDatabase = SqlitePersistence.layerMemory;
 const layerTest = Layer.mergeAll(
   layerDatabase,
   ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest), Layer.provide(layerDatabase)),
   EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
-  ProviderReplayHarness.layerWithRegistry(
+  HarnessReplayHarness.layerWithRegistry(
     { name: "secret-request-record" },
-    ProviderAdapterRegistry.layerFromAdapters([adapter]),
+    HarnessAdapterRegistry.layerFromAdapters([adapter]),
     { databaseLayer: layerDatabase, runEffectWorker: false },
   ),
 );
 
 const projectId = ProjectId.make("project:secret-request-record");
 const threadId = ThreadId.make("thread:secret-request-record");
-const sessionId = ProviderSessionId.make("session:secret-request-record");
-const providerThreadId = ProviderThreadId.make("provider-thread:secret-request-record");
+const sessionId = HarnessSessionId.make("session:secret-request-record");
+const harnessThreadId = HarnessThreadId.make("harness-thread:secret-request-record");
 const runId = RunId.make("run:secret-request-record");
 const firstAttemptId = RunAttemptId.make("attempt:secret-request-record:1");
 const steeredAttemptId = RunAttemptId.make("attempt:secret-request-record:2");
 const originalRoot = NodeId.make("node:secret-request-record:original");
 const steeredRoot = NodeId.make("node:secret-request-record:steered");
-const originalTurnId = ProviderTurnId.make("provider-turn:secret-request-record:original");
+const originalTurnId = HarnessTurnId.make("harness-turn:secret-request-record:original");
 const messageId = MessageId.make("message:secret-request-record");
 const cardId = TurnItemId.make("turn-item:secret-request:secret-request-record");
 const staleCardId = TurnItemId.make("turn-item:secret-request:secret-request-record:stale");
@@ -89,32 +89,32 @@ it.effect("closes a secret card recorded under an earlier root after a steering 
     });
     yield* projections.apply({
       id: EventId.make("secret-request-record:session"),
-      type: "provider-session.attached",
+      type: "harness-session.attached",
       threadId,
       occurredAt: now,
       payload: {
         id: sessionId,
         driver: adapter.driver,
-        providerInstanceId: instanceId,
+        harnessInstanceId: instanceId,
         status: "ready",
         cwd: "/repo",
         model: modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: CodexHarnessCapabilitiesV2,
         createdAt: now,
         updatedAt: now,
         lastError: null,
       },
     });
     yield* projections.apply({
-      id: EventId.make("secret-request-record:provider-thread"),
-      type: "provider-thread.updated",
+      id: EventId.make("secret-request-record:harness-thread"),
+      type: "harness-thread.updated",
       threadId,
       occurredAt: now,
       payload: {
-        id: providerThreadId,
+        id: harnessThreadId,
         driver: adapter.driver,
-        providerInstanceId: instanceId,
-        providerSessionId: sessionId,
+        harnessInstanceId: instanceId,
+        harnessSessionId: sessionId,
         appThreadId: threadId,
         ownerNodeId: null,
         nativeThreadRef: { driver: adapter.driver, nativeId: "native-thread", strength: "strong" },
@@ -137,9 +137,9 @@ it.effect("closes a secret card recorded under an earlier root after a steering 
         id: runId,
         threadId,
         ordinal: 1,
-        providerInstanceId: instanceId,
+        harnessInstanceId: instanceId,
         modelSelection,
-        providerThreadId,
+        harnessThreadId,
         userMessageId: messageId,
         rootNodeId: originalRoot,
         activeAttemptId: firstAttemptId,
@@ -161,9 +161,9 @@ it.effect("closes a secret card recorded under an earlier root after a steering 
         runId,
         attemptOrdinal: 1,
         rootNodeId: originalRoot,
-        providerInstanceId: instanceId,
-        providerThreadId,
-        providerTurnId: null,
+        harnessInstanceId: instanceId,
+        harnessThreadId,
+        harnessTurnId: null,
         reason: "initial",
         status: "running",
         startedAt: now,
@@ -174,12 +174,12 @@ it.effect("closes a secret card recorded under an earlier root after a steering 
     // The first attempt reached the provider; the card is asked on that turn.
     yield* projections.apply({
       id: EventId.make("secret-request-record:turn"),
-      type: "provider-turn.updated",
+      type: "harness-turn.updated",
       threadId,
       occurredAt: now,
       payload: {
         id: originalTurnId,
-        providerThreadId,
+        harnessThreadId,
         nodeId: originalRoot,
         runAttemptId: firstAttemptId,
         nativeTurnRef: null,
@@ -218,7 +218,7 @@ it.effect("closes a secret card recorded under an earlier root after a steering 
     yield* record("secret-request-record:open", originalRoot, cardId);
     const opened = yield* readCard(cardId);
     assert.equal(opened?.secretStatus, "pending");
-    assert.equal(opened?.providerTurnId, originalTurnId);
+    assert.equal(opened?.harnessTurnId, originalTurnId);
 
     // The user steers while the card waits: the run's root moves to a new attempt.
     yield* projections.apply({
@@ -230,9 +230,9 @@ it.effect("closes a secret card recorded under an earlier root after a steering 
         id: runId,
         threadId,
         ordinal: 1,
-        providerInstanceId: instanceId,
+        harnessInstanceId: instanceId,
         modelSelection,
-        providerThreadId,
+        harnessThreadId,
         userMessageId: messageId,
         rootNodeId: steeredRoot,
         activeAttemptId: steeredAttemptId,
@@ -254,9 +254,9 @@ it.effect("closes a secret card recorded under an earlier root after a steering 
         runId,
         attemptOrdinal: 2,
         rootNodeId: steeredRoot,
-        providerInstanceId: instanceId,
-        providerThreadId,
-        providerTurnId: null,
+        harnessInstanceId: instanceId,
+        harnessThreadId,
+        harnessTurnId: null,
         reason: "steering_restart",
         status: "pending",
         startedAt: null,
@@ -282,7 +282,7 @@ it.effect("closes a secret card recorded under an earlier root after a steering 
     // Closing through the card's own node keeps the identity it was asked with,
     // even though the run's active attempt has no provider turn of its own.
     assert.equal(cancelled?.nodeId, originalRoot);
-    assert.equal(cancelled?.providerTurnId, originalTurnId);
+    assert.equal(cancelled?.harnessTurnId, originalTurnId);
 
     // A new card may not be opened under the stale root.
     const stale = yield* Effect.flip(

@@ -2,7 +2,7 @@ import {
   CommandId,
   type RunId,
   idleCompactionOf,
-  isProviderAvailable,
+  isHarnessAvailable,
   MessageId,
   type ModelSelection,
   NodeId,
@@ -51,23 +51,23 @@ import {
   type OrchestratorMcpThreadTimelineItem,
   type OrchestratorMcpThreadWaitInput,
   type OrchestratorMcpThreadWaitResult,
-  type ProviderInteractionMode,
-  type ProviderOptionDescriptor,
-  type ProviderOptionSelection,
-  ProviderRequestKind,
+  type HarnessInteractionMode,
+  type HarnessOptionDescriptor,
+  type HarnessOptionSelection,
+  HarnessRequestKind,
   type RuntimeMode,
   type ScheduledTask,
   type ScheduledTaskUpsertInput,
   scheduledTaskThreadMode,
-  type ServerProvider,
-  type ServerProviderModel,
+  type ServerHarness,
+  type ServerHarnessModel,
   ThreadId,
   isOrchestrationV2WorkActive,
-  latestProviderTurnForAttempt,
-  resolveProjectProviderInstanceEnabled,
+  latestHarnessTurnForAttempt,
+  resolveProjectHarnessInstanceEnabled,
   SECRET_REQUEST_UNSAVED_NOTE,
 } from "@xcode/contracts";
-import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@xcode/shared/model";
+import { getHarnessOptionCurrentValue, withLegacyUltracodeEffort } from "@xcode/shared/model";
 import { backgroundWorkHoldsCompletion } from "@xcode/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@xcode/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@xcode/shared/projectSettings";
@@ -90,7 +90,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
-import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as HarnessAdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
 import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
   subagentResultForRun,
@@ -98,7 +98,7 @@ import {
   delegatedTaskProgress,
   delegatedTaskReportRuns,
   monitorUpdateRunIds,
-} from "@xcode/provider-core/server/subagentProjection";
+} from "@xcode/harness-core/server/subagentProjection";
 import {
   DispatchModeLimit,
   type DispatchModeRefusal,
@@ -122,7 +122,7 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ProjectService from "../project/ProjectService.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
@@ -156,7 +156,7 @@ const TASK_WAKE_EVENTS = [
   { thread: "parent", eventType: "subagent.updated" },
   { thread: "child", eventType: "run.updated" },
   { thread: "child", eventType: "subagent.updated" },
-  { thread: "child", eventType: "provider-thread.updated" },
+  { thread: "child", eventType: "harness-thread.updated" },
   { thread: "child", eventType: "runtime-request.updated" },
 ] as const;
 const SECRET_REQUEST_POLL_INTERVAL_MS = 500;
@@ -278,7 +278,7 @@ export function threadManagementFailure(error: unknown): OrchestratorMcpFailure 
     case "ThreadManagementProjectThreadsListError":
     case "ThreadManagementDurableRunProjectionError":
       return failure("orchestration_error", error.message);
-    case "ThreadManagementProviderInstanceDisabledError":
+    case "ThreadManagementHarnessInstanceDisabledError":
       return failure("invalid_request", error.message);
   }
 }
@@ -329,31 +329,31 @@ const LISTED_MODEL_LIMIT = 8;
  * Whole provider words select the provider; partial words filter models when any match.
  */
 function listCapabilityModels(input: {
-  readonly provider: ServerProvider;
+  readonly harness: ServerHarness;
   readonly preferences:
     | { readonly hiddenModels: ReadonlyArray<string>; readonly modelOrder: ReadonlyArray<string> }
     | undefined;
-  readonly isPinned: (model: ServerProviderModel) => boolean;
+  readonly isPinned: (model: ServerHarnessModel) => boolean;
   readonly searchTerms: ReadonlyArray<string>;
 }) {
   const rank = new Map(input.preferences?.modelOrder?.map((slug, index) => [slug, index]));
-  const visible = input.provider.models
+  const visible = input.harness.models
     .filter((model) => model.isCustom || !input.preferences?.hiddenModels?.includes(model.slug))
     .toSorted((a, b) => (rank.get(a.slug) ?? rank.size) - (rank.get(b.slug) ?? rank.size));
-  const { instanceId, driver, displayName } = input.provider;
-  const providerText = `${instanceId} ${driver} ${displayName ?? ""}`.toLowerCase();
+  const { instanceId, driver, displayName } = input.harness;
+  const harnessText = `${instanceId} ${driver} ${displayName ?? ""}`.toLowerCase();
   // Whole ids like "codex-work" and their parts both name the provider.
-  const providerWords = new Set([
-    ...providerText.split(/\s+/),
-    ...providerText.split(/[^\p{L}\p{N}]+/u),
+  const harnessWords = new Set([
+    ...harnessText.split(/\s+/),
+    ...harnessText.split(/[^\p{L}\p{N}]+/u),
   ]);
-  const modelText = (model: ServerProviderModel) =>
-    `${model.slug} ${model.name} ${model.subProvider ?? ""}`.toLowerCase();
+  const modelText = (model: ServerHarnessModel) =>
+    `${model.slug} ${model.name} ${model.provider ?? ""}`.toLowerCase();
   // Part of a provider word ("agent" in "claudeAgent") names the provider unless a model matches it.
   const modelTerms = input.searchTerms.filter(
     (term) =>
-      !providerWords.has(term) &&
-      (!providerText.includes(term) || visible.some((model) => modelText(model).includes(term))),
+      !harnessWords.has(term) &&
+      (!harnessText.includes(term) || visible.some((model) => modelText(model).includes(term))),
   );
   if (modelTerms.length > 0) {
     const matches = visible.filter((model) => {
@@ -365,16 +365,14 @@ function listCapabilityModels(input: {
   }
   const current = visible.filter((model) => !model.isLegacy);
   const shown = new Set(
-    FULL_CATALOG_DRIVERS.has(input.provider.driver)
-      ? current
-      : current.slice(0, LISTED_MODEL_LIMIT),
+    FULL_CATALOG_DRIVERS.has(input.harness.driver) ? current : current.slice(0, LISTED_MODEL_LIMIT),
   );
   const listed = visible.filter((model) => input.isPinned(model) || shown.has(model));
   return { listed, omitted: visible.length - listed.length };
 }
 
 /** Names advertised slugs to retry with: same last `/` segment first, else a short list. */
-function advertisedModelsHint(models: ReadonlyArray<ServerProviderModel>, requested: string) {
+function advertisedModelsHint(models: ReadonlyArray<ServerHarnessModel>, requested: string) {
   const lastSegment = (slug: string) => slug.slice(slug.lastIndexOf("/") + 1).toLowerCase();
   const wanted = lastSegment(requested);
   const close = models.filter((model) => lastSegment(model.slug) === wanted);
@@ -394,8 +392,8 @@ function advertisedModelsHint(models: ReadonlyArray<ServerProviderModel>, reques
 }
 
 /** Option ids and allowed values are all a delegating agent needs; labels are UI copy. */
-function capabilityModelOption(descriptor: ProviderOptionDescriptor): OrchestratorMcpModelOption {
-  const defaultValue = getProviderOptionCurrentValue(descriptor);
+function capabilityModelOption(descriptor: HarnessOptionDescriptor): OrchestratorMcpModelOption {
+  const defaultValue = getHarnessOptionCurrentValue(descriptor);
   return {
     id: descriptor.id,
     values:
@@ -404,20 +402,20 @@ function capabilityModelOption(descriptor: ProviderOptionDescriptor): Orchestrat
   };
 }
 
-const advertisedModel = (provider: ServerProvider, model: string) =>
-  provider.models.find((candidate) => candidate.slug === model) ??
-  provider.models.find((candidate) =>
+const advertisedModel = (harness: ServerHarness, model: string) =>
+  harness.models.find((candidate) => candidate.slug === model) ??
+  harness.models.find((candidate) =>
     candidate.aliases?.some((alias) => alias.toLowerCase() === model.toLowerCase()),
   );
 
 /** Antigravity 1.3 IDs append the thinking level (`gemini-3.8-flash-high`); the agent still accepts them. */
-function antigravitySuffixedModel(provider: ServerProvider, model: string) {
-  if (provider.driver !== "antigravity" || advertisedModel(provider, model)) return;
+function antigravitySuffixedModel(harness: ServerHarness, model: string) {
+  if (harness.driver !== "antigravity" || advertisedModel(harness, model)) return;
   const separator = model.lastIndexOf("-");
   if (separator === -1) return;
   const family = model.slice(0, separator);
   const value = model.slice(separator + 1);
-  const thinking = provider.models
+  const thinking = harness.models
     .find((candidate) => candidate.slug === family)
     ?.capabilities?.optionDescriptors?.find(
       (descriptor) => descriptor.type === "select" && descriptor.role === "reasoning",
@@ -429,79 +427,77 @@ function antigravitySuffixedModel(provider: ServerProvider, model: string) {
 
 /** A folder's own provider config can add models that only its workspace snapshot lists. */
 export const withWorkspaceModels = (
-  providers: ReadonlyArray<ServerProvider>,
+  harnesses: ReadonlyArray<ServerHarness>,
   cwd: string | undefined,
-): ReadonlyArray<ServerProvider> =>
+): ReadonlyArray<ServerHarness> =>
   cwd === undefined
-    ? providers
-    : providers.map((provider) => {
-        const models = provider.workspaceSnapshots?.find(
-          (snapshot) => snapshot.cwd === cwd,
-        )?.models;
-        return models === undefined ? provider : { ...provider, models };
+    ? harnesses
+    : harnesses.map((harness) => {
+        const models = harness.workspaceSnapshots?.find((snapshot) => snapshot.cwd === cwd)?.models;
+        return models === undefined ? harness : { ...harness, models };
       });
 
 const withV = (version: string) => (version.startsWith("v") ? version : `v${version}`);
 
 /** A provider that lists no models accepts any slug. */
-export const requireAdvertisedModel = (provider: ServerProvider, model: string) => {
-  if (provider.models.length === 0 || advertisedModel(provider, model) !== undefined) {
+export const requireAdvertisedModel = (harness: ServerHarness, model: string) => {
+  if (harness.models.length === 0 || advertisedModel(harness, model) !== undefined) {
     return Effect.void;
   }
-  const updateRequired = provider.updateRequiredModels?.find(
+  const updateRequired = harness.updateRequiredModels?.find(
     (candidate) => candidate.slug === model,
   );
-  const detectedVersion = provider.installedVersion ?? provider.version;
+  const detectedVersion = harness.installedVersion ?? harness.version;
   return Effect.fail(
     failure(
       "model_unavailable",
       updateRequired === undefined
-        ? `Model ${model} is not advertised by provider ${provider.instanceId}. ${advertisedModelsHint(provider.models, model)}`
-        : `Model ${model} needs provider ${provider.instanceId} at ${withV(updateRequired.minVersion)} or newer, but the detected CLI is ${detectedVersion === null ? "an unknown version" : withV(detectedVersion)}. Ask the user to update it or point the provider's binary path at a newer install.`,
+        ? `Model ${model} is not advertised by harness ${harness.instanceId}. ${advertisedModelsHint(harness.models, model)}`
+        : `Model ${model} needs harness ${harness.instanceId} at ${withV(updateRequired.minVersion)} or newer, but the detected CLI is ${detectedVersion === null ? "an unknown version" : withV(detectedVersion)}. Ask the user to update it or point the harness's binary path at a newer install.`,
     ),
   );
 };
 
-function providerConstraints(
-  provider: ServerProvider | undefined,
+function harnessConstraints(
+  harness: ServerHarness | undefined,
   supportsOrchestrationV2: boolean,
 ): ReadonlyArray<string> {
   const constraints: Array<string> = [];
   if (!supportsOrchestrationV2) {
-    constraints.push("No V2 provider adapter is registered.");
+    constraints.push("No V2 harness adapter is registered.");
   }
-  if (provider === undefined) return constraints;
-  if (!isProviderAvailable(provider)) {
-    constraints.push(provider.unavailableReason ?? "Provider driver is unavailable.");
+  if (harness === undefined) return constraints;
+  if (!isHarnessAvailable(harness)) {
+    constraints.push(harness.unavailableReason ?? "Harness driver is unavailable.");
   }
-  if (!provider.enabled) {
-    constraints.push("Provider instance is disabled.");
+  if (!harness.enabled) {
+    constraints.push("Harness instance is disabled.");
     // Disabled snapshots contain placeholders for installation, health, and auth.
     return constraints;
   }
-  if (!provider.installed) constraints.push("Provider executable is not installed.");
-  if (provider.status === "error" || provider.status === "disabled") {
-    constraints.push(provider.message ?? `Provider status is ${provider.status}.`);
+  if (!harness.installed) constraints.push("Harness executable is not installed.");
+  if (harness.status === "error" || harness.status === "disabled") {
+    constraints.push(harness.message ?? `Harness status is ${harness.status}.`);
   }
-  if (provider.auth.status === "unauthenticated") {
-    constraints.push("Provider is not authenticated.");
+  if (harness.auth.status === "unauthenticated") {
+    constraints.push("Harness is not authenticated.");
   }
   return constraints;
 }
 
 /** Older persisted selections or providers without descriptors can still hold options a model does not declare. */
 function knownOptions(
-  options: ReadonlyArray<ProviderOptionSelection> | undefined,
-  descriptors: ReadonlyArray<ProviderOptionDescriptor> | undefined,
-): ReadonlyArray<ProviderOptionSelection> | undefined {
+  options: ReadonlyArray<HarnessOptionSelection> | undefined,
+  descriptors: ReadonlyArray<HarnessOptionDescriptor> | undefined,
+): ReadonlyArray<HarnessOptionSelection> | undefined {
   if (options === undefined || descriptors === undefined) return options;
   return options.filter((option) => descriptors.some((descriptor) => descriptor.id === option.id));
 }
 
 /** Skip checks without descriptors; reject duplicate IDs because consumers disagree on precedence. */
 function invalidOptionSelections(
-  selections: ReadonlyArray<ProviderOptionSelection>,
-  descriptors: ReadonlyArray<ProviderOptionDescriptor> | undefined,
+  selections: ReadonlyArray<HarnessOptionSelection>,
+  descriptors: ReadonlyArray<HarnessOptionDescriptor> | undefined,
 ): ReadonlyArray<string> {
   const problems: Array<string> = [];
   const seen = new Set<string>();
@@ -535,11 +531,11 @@ function invalidOptionSelections(
 
 /** Validate and normalize requested options against the model's advertised option descriptors. */
 export const validateModelOptions = (
-  provider: ServerProvider,
+  harness: ServerHarness,
   model: string,
-  options: ReadonlyArray<ProviderOptionSelection> | undefined,
-): Effect.Effect<ReadonlyArray<ProviderOptionSelection> | undefined, OrchestratorMcpFailure> => {
-  const descriptors = advertisedModel(provider, model)?.capabilities?.optionDescriptors;
+  options: ReadonlyArray<HarnessOptionSelection> | undefined,
+): Effect.Effect<ReadonlyArray<HarnessOptionSelection> | undefined, OrchestratorMcpFailure> => {
+  const descriptors = advertisedModel(harness, model)?.capabilities?.optionDescriptors;
   const normalized = withLegacyUltracodeEffort(descriptors, options);
   if (normalized === undefined) return Effect.undefined;
   const invalid = invalidOptionSelections(normalized, descriptors);
@@ -547,7 +543,7 @@ export const validateModelOptions = (
     ? Effect.fail(
         failure(
           "invalid_request",
-          `Model ${model} on provider ${provider.instanceId} rejected options: ${invalid.join(" ")}`,
+          `Model ${model} on harness ${harness.instanceId} rejected options: ${invalid.join(" ")}`,
         ),
       )
     : Effect.succeed(normalized);
@@ -630,7 +626,7 @@ function endsTaskWait(result: OrchestratorMcpDelegateTaskResult): boolean {
   );
 }
 
-const isApprovalRequestKind = Schema.is(ProviderRequestKind);
+const isApprovalRequestKind = Schema.is(HarnessRequestKind);
 
 function pendingTaskApproval(
   child: Pick<OrchestrationV2ThreadProjection, "runs" | "nodes" | "runtimeRequests">,
@@ -749,7 +745,7 @@ function pageIncludesTerminalTaskResult(input: {
   readonly task: OrchestrationV2Subagent;
   readonly target: Pick<
     OrchestrationV2ThreadProjection,
-    "thread" | "runs" | "contextTransfers" | "messages" | "turnItems" | "providerTurns"
+    "thread" | "runs" | "contextTransfers" | "messages" | "turnItems" | "harnessTurns"
   >;
 }): boolean {
   const transfer = taskResultTransfer(input.parentThreadId, input.target, input.task);
@@ -946,7 +942,7 @@ function threadSnooze(
   };
 }
 
-// Provider-internal links (parentTaskId, providerInstanceId) stay out of agent results.
+// Harness-internal links (parentTaskId, harnessInstanceId) stay out of agent results.
 function threadBackgroundWork(
   thread: Pick<OrchestrationV2ThreadShell, "blockedOnThreadWait" | "pendingBackgroundTasks">,
 ): Required<Pick<OrchestratorMcpThreadListItem, "blockedOnThreadWait" | "pendingBackgroundTasks">> {
@@ -1030,7 +1026,7 @@ function listItemFromShell(
     creationSource: shell.creationSource,
     status: threadStatus(shell),
     latestRunId: shell.latestRunId,
-    providerInstanceId: shell.modelSelection.instanceId,
+    harnessInstanceId: shell.modelSelection.instanceId,
     model: shell.modelSelection.model,
     runtimeMode: shell.runtimeMode,
     interactionMode: shell.interactionMode,
@@ -1082,7 +1078,7 @@ function threadDetail(
     status: threadStatus(shell),
     latestRunId: shell.latestRunId,
     activeRunId: detailActiveRunId(shell, projection),
-    providerInstanceId: projection.thread.modelSelection.instanceId,
+    harnessInstanceId: projection.thread.modelSelection.instanceId,
     model: projection.thread.modelSelection.model,
     runtimeMode: projection.thread.runtimeMode,
     interactionMode: projection.thread.interactionMode,
@@ -1126,23 +1122,23 @@ function threadDetail(
 }
 
 function runExecutedModel(
-  projection: Pick<OrchestrationV2ThreadProjection, "providerTurns">,
+  projection: Pick<OrchestrationV2ThreadProjection, "harnessTurns">,
   run: Pick<OrchestrationV2Run, "activeAttemptId"> | undefined,
 ): string | null {
   return run === undefined
     ? null
-    : (latestProviderTurnForAttempt(projection.providerTurns, run.activeAttemptId)?.model ?? null);
+    : (latestHarnessTurnForAttempt(projection.harnessTurns, run.activeAttemptId)?.model ?? null);
 }
 
 function threadRun(
-  projection: Pick<OrchestrationV2ThreadProjection, "providerTurns">,
+  projection: Pick<OrchestrationV2ThreadProjection, "harnessTurns">,
   run: OrchestrationV2Run,
 ): OrchestratorMcpThreadRun {
   return {
     runId: run.id,
     ordinal: run.ordinal,
     status: run.status,
-    providerInstanceId: run.modelSelection.instanceId,
+    harnessInstanceId: run.modelSelection.instanceId,
     model: run.modelSelection.model,
     executedModel: runExecutedModel(projection, run),
     requestedAt: DateTime.formatIso(run.requestedAt),
@@ -1246,11 +1242,11 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
     case "compaction":
       return item.summary ?? null;
     case "handoff":
-      return item.summary ?? `${item.strategy} handoff to ${item.toProviderInstanceId}`;
+      return item.summary ?? `${item.strategy} handoff to ${item.toHarnessInstanceId}`;
     case "fork":
       return `Forked to thread ${item.targetThreadId}.`;
     case "thread_created":
-      return `Created thread ${item.targetThreadId} with ${item.targetProviderInstanceId} (${item.targetModel}).`;
+      return `Created thread ${item.targetThreadId} with ${item.targetHarnessInstanceId} (${item.targetModel}).`;
     case "secret_request":
       return `Asked the user for ${item.label}: ${item.secretStatus}.`;
     case "feedback_request":
@@ -1407,8 +1403,8 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const admission = yield* RunAdmission.RunAdmission;
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
-  const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
-  const providerAdapters = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
+  const harnessRegistry = yield* HarnessRegistry.HarnessRegistry;
+  const harnessAdapters = yield* HarnessAdapterRegistry.HarnessAdapterRegistryV2;
   const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
   const projects = yield* ProjectService.ProjectService;
   const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
@@ -1611,7 +1607,7 @@ const make = Effect.gen(function* () {
   ) => {
     const notActive = failure(
       "parent_not_active",
-      "The calling provider no longer owns an active thread run.",
+      "The calling harness no longer owns an active thread run.",
     );
     const activeRun = ThreadManagementService.latestActiveRun(parent);
     if (parent.thread.archivedAt === null && activeRun === undefined) {
@@ -1619,7 +1615,7 @@ const make = Effect.gen(function* () {
       return threadManagement.getThreadShell(parent.thread.id).pipe(
         Effect.mapError(threadManagementFailure),
         Effect.flatMap((shell) =>
-          isLiveCallerShell(shell, scope.thread?.providerInstanceId)
+          isLiveCallerShell(shell, scope.thread?.harnessInstanceId)
             ? Effect.void
             : Effect.fail(notActive),
         ),
@@ -1627,7 +1623,7 @@ const make = Effect.gen(function* () {
     }
     return parent.thread.archivedAt !== null ||
       activeRun === undefined ||
-      activeRun.providerInstanceId !== scope.thread?.providerInstanceId
+      activeRun.harnessInstanceId !== scope.thread?.harnessInstanceId
       ? Effect.fail(notActive)
       : Effect.void;
   };
@@ -1642,7 +1638,7 @@ const make = Effect.gen(function* () {
       if (
         shell?.activeRunId !== null ||
         shell.latestRunId === null ||
-        !isLiveCallerShell(shell, scope.thread?.providerInstanceId)
+        !isLiveCallerShell(shell, scope.thread?.harnessInstanceId)
       ) {
         return undefined;
       }
@@ -1680,7 +1676,7 @@ const make = Effect.gen(function* () {
       const target = yield* threadManagement
         .getProjectThreadRecords(input, [
           "runs",
-          "providerTurns",
+          "harnessTurns",
           "runtimeRequests",
           "contextTransfers",
         ])
@@ -1696,16 +1692,16 @@ const make = Effect.gen(function* () {
       }),
       threadManagement.getRunCount(threadId),
     ]).pipe(Effect.mapError(threadManagementFailure));
-    const { providerTurns } = yield* threadManagement
-      .getProjectThreadRecords(input, ["providerTurns"], {
-        providerTurnAttemptIds: records.runs.flatMap((run) => run.activeAttemptId ?? []),
+    const { harnessTurns } = yield* threadManagement
+      .getProjectThreadRecords(input, ["harnessTurns"], {
+        harnessTurnAttemptIds: records.runs.flatMap((run) => run.activeAttemptId ?? []),
       })
       .pipe(Effect.mapError(threadManagementFailure));
-    const target = { ...records, providerTurns, contextTransfers: [] };
+    const target = { ...records, harnessTurns, contextTransfers: [] };
     return { parent, target, shell, runCount } as const;
   });
 
-  const loadProviders = providerRegistry.getProviders;
+  const loadHarnesses = harnessRegistry.getHarnesses;
 
   /** The folder the composer's model picker scans for this thread. */
   const parentWorkspaceCwd = (parent: Pick<OrchestrationV2ThreadProjection, "thread">) =>
@@ -1718,17 +1714,17 @@ const make = Effect.gen(function* () {
           Effect.orElseSucceed(() => undefined),
         );
 
-  const scanWorkspace = (instanceId: ServerProvider["instanceId"], cwd: string) =>
+  const scanWorkspace = (instanceId: ServerHarness["instanceId"], cwd: string) =>
     projects
       .workspaceScanDirectory(cwd)
       .pipe(
         Effect.flatMap((scanCwd) =>
-          providerRegistry.refreshWorkspaceSnapshot({ instanceId, cwd, scanCwd }),
+          harnessRegistry.refreshWorkspaceSnapshot({ instanceId, cwd, scanCwd }),
         ),
       );
 
   const loadOrchestrationCapableInstanceIds = () =>
-    providerAdapters.list().pipe(Effect.map((instanceIds) => new Set(instanceIds)));
+    harnessAdapters.list().pipe(Effect.map((instanceIds) => new Set(instanceIds)));
 
   /** Background agents miss foreground-only health probes; re-probe once before refusing. */
   const assertTargetEnabledForProject = (
@@ -1737,7 +1733,7 @@ const make = Effect.gen(function* () {
     target: ResolvedTarget,
   ) =>
     threadManagement
-      .assertProviderInstanceEnabled({
+      .assertHarnessInstanceEnabled({
         projectId: parent.thread.projectId,
         commandId,
         instanceId: target.modelSelection.instanceId,
@@ -1748,27 +1744,27 @@ const make = Effect.gen(function* () {
     input: Parameters<typeof resolveTarget>[0] & { readonly cwd: string | undefined },
   ) => {
     const instanceId =
-      input.target?.providerInstanceId ??
+      input.target?.harnessInstanceId ??
       (input.target?.driverKind === undefined
         ? input.parent.thread.modelSelection.instanceId
         : undefined);
     const resolved = resolveTarget({
       ...input,
-      providers: withWorkspaceModels(input.providers, input.cwd),
+      harnesses: withWorkspaceModels(input.harnesses, input.cwd),
     });
     if (instanceId === undefined) return resolved;
     return resolved.pipe(
       Effect.catchIf(
-        (error) => error.code === "provider_unavailable" || error.code === "model_unavailable",
+        (error) => error.code === "harness_unavailable" || error.code === "model_unavailable",
         () =>
           (input.cwd === undefined
-            ? providerRegistry.refreshInstance(instanceId)
-            : providerRegistry
+            ? harnessRegistry.refreshInstance(instanceId)
+            : harnessRegistry
                 .refreshInstance(instanceId)
                 .pipe(Effect.andThen(scanWorkspace(instanceId, input.cwd)))
           ).pipe(
-            Effect.flatMap((providers) =>
-              resolveTarget({ ...input, providers: withWorkspaceModels(providers, input.cwd) }),
+            Effect.flatMap((harnesses) =>
+              resolveTarget({ ...input, harnesses: withWorkspaceModels(harnesses, input.cwd) }),
             ),
           ),
       ),
@@ -1778,31 +1774,31 @@ const make = Effect.gen(function* () {
   const resolveTarget = Effect.fn("OrchestratorMcpService.resolveTarget")(function* (input: {
     readonly parent: Pick<OrchestrationV2ThreadProjection, "thread">;
     readonly target: OrchestratorMcpTarget | undefined;
-    readonly providers: ReadonlyArray<ServerProvider>;
+    readonly harnesses: ReadonlyArray<ServerHarness>;
     /** Receipt replays bypass current settings because they start no work. Dispatch must reuse the checked command ID. */
     readonly skipProjectEnablementFilter?: boolean;
     /** A retry replays its accepted command; refusing it here would lose that replay. */
     readonly skipAgentModeRefusal?: boolean;
   }): Effect.fn.Return<ResolvedTarget, OrchestratorMcpFailure> {
-    const requestedInstanceId = input.target?.providerInstanceId;
+    const requestedInstanceId = input.target?.harnessInstanceId;
     const requestedDriver = input.target?.driverKind;
     const orchestrationCapableInstanceIds = yield* loadOrchestrationCapableInstanceIds();
     let instanceId = requestedInstanceId;
 
     if (instanceId === undefined && requestedDriver !== undefined) {
-      const candidates = input.providers.filter(
-        (provider) =>
-          provider.driver === requestedDriver &&
-          orchestrationCapableInstanceIds.has(provider.instanceId),
+      const candidates = input.harnesses.filter(
+        (harness) =>
+          harness.driver === requestedDriver &&
+          orchestrationCapableInstanceIds.has(harness.instanceId),
       );
       if (candidates.length === 0) {
         return yield* failure(
-          "provider_unavailable",
-          `No V2 provider adapter is registered for driver ${requestedDriver}.`,
+          "harness_unavailable",
+          `No V2 harness adapter is registered for driver ${requestedDriver}.`,
         );
       }
       const healthyCandidates = candidates.filter(
-        (candidate) => providerConstraints(candidate, true).length === 0,
+        (candidate) => harnessConstraints(candidate, true).length === 0,
       );
       const inheritedCandidate = healthyCandidates.find(
         (candidate) => candidate.instanceId === input.parent.thread.modelSelection.instanceId,
@@ -1814,7 +1810,7 @@ const make = Effect.gen(function* () {
       for (const candidate of orderedCandidates) {
         const enabledForProject =
           input.skipProjectEnablementFilter === true ||
-          (yield* threadManagement.isProviderInstanceEnabledForProject({
+          (yield* threadManagement.isHarnessInstanceEnabledForProject({
             projectId: input.parent.thread.projectId,
             instanceId: candidate.instanceId,
           }));
@@ -1825,59 +1821,59 @@ const make = Effect.gen(function* () {
       }
       if (instanceId === undefined) {
         return yield* failure(
-          "provider_unavailable",
+          "harness_unavailable",
           healthyCandidates.length === 0
-            ? `No available V2 provider instance for driver ${requestedDriver}.`
+            ? `No available V2 harness instance for driver ${requestedDriver}.`
             : `No instance of driver ${requestedDriver} is enabled for this project.`,
         );
       }
     }
     instanceId ??= input.parent.thread.modelSelection.instanceId;
 
-    const provider = input.providers.find((candidate) => candidate.instanceId === instanceId);
-    if (provider === undefined) {
+    const harness = input.harnesses.find((candidate) => candidate.instanceId === instanceId);
+    if (harness === undefined) {
       return yield* failure(
-        "provider_unavailable",
-        `Provider instance ${instanceId} is not registered.`,
+        "harness_unavailable",
+        `Harness instance ${instanceId} is not registered.`,
       );
     }
-    if (requestedDriver !== undefined && provider.driver !== requestedDriver) {
+    if (requestedDriver !== undefined && harness.driver !== requestedDriver) {
       return yield* failure(
         "invalid_request",
-        `Provider instance ${instanceId} uses driver ${provider.driver}, not ${requestedDriver}.`,
+        `Harness instance ${instanceId} uses driver ${harness.driver}, not ${requestedDriver}.`,
       );
     }
-    const constraints = providerConstraints(
-      provider,
-      orchestrationCapableInstanceIds.has(provider.instanceId),
+    const constraints = harnessConstraints(
+      harness,
+      orchestrationCapableInstanceIds.has(harness.instanceId),
     );
     if (constraints.length > 0) {
       return yield* failure(
-        "provider_unavailable",
-        `Provider ${instanceId} cannot run a child task: ${constraints.join(" ")}`,
+        "harness_unavailable",
+        `Harness ${instanceId} cannot run a child task: ${constraints.join(" ")}`,
       );
     }
 
     const inheritedSelection = input.parent.thread.modelSelection;
     const requestedModel = input.target?.model;
     const antigravityTarget =
-      requestedModel === undefined ? undefined : antigravitySuffixedModel(provider, requestedModel);
+      requestedModel === undefined ? undefined : antigravitySuffixedModel(harness, requestedModel);
     const model =
       antigravityTarget?.model ??
       requestedModel ??
       (instanceId === inheritedSelection.instanceId
         ? inheritedSelection.model
-        : provider.models[0]?.slug);
+        : harness.models[0]?.slug);
     if (model === undefined) {
       return yield* failure(
         "model_unavailable",
-        `Provider ${instanceId} has no model available for inheritance.`,
+        `Harness ${instanceId} has no model available for inheritance.`,
       );
     }
-    if (requestedModel !== undefined) yield* requireAdvertisedModel(provider, model);
-    const advertised = advertisedModel(provider, model);
+    if (requestedModel !== undefined) yield* requireAdvertisedModel(harness, model);
+    const advertised = advertisedModel(harness, model);
     const descriptors = advertised?.capabilities?.optionDescriptors;
-    const requestedOptions = yield* validateModelOptions(provider, model, input.target?.options);
+    const requestedOptions = yield* validateModelOptions(harness, model, input.target?.options);
     if (input.skipAgentModeRefusal !== true) {
       yield* refuseAgentModePick({
         callerRuntimeMode: input.parent.thread.runtimeMode,
@@ -1893,7 +1889,7 @@ const make = Effect.gen(function* () {
     const inheritsOptions =
       instanceId === inheritedSelection.instanceId &&
       (advertised?.slug ?? model) ===
-        (advertisedModel(provider, inheritedSelection.model)?.slug ?? inheritedSelection.model);
+        (advertisedModel(harness, inheritedSelection.model)?.slug ?? inheritedSelection.model);
     let options = inheritsOptions
       ? knownOptions(
           withLegacyUltracodeEffort(descriptors, inheritedSelection.options),
@@ -1917,7 +1913,7 @@ const make = Effect.gen(function* () {
     }
     return {
       modelSelection: { instanceId, model, ...(options === undefined ? {} : { options }) },
-      supportedRuntimeModes: provider.supportedRuntimeModes,
+      supportedRuntimeModes: harness.supportedRuntimeModes,
     };
   });
 
@@ -1979,8 +1975,8 @@ const make = Effect.gen(function* () {
           "messages",
           "contextTransfers",
           "subagents",
-          "providerThreads",
-          "providerTurns",
+          "harnessThreads",
+          "harnessTurns",
           "runtimeRequests",
           "nodes",
         ],
@@ -2102,7 +2098,7 @@ const make = Effect.gen(function* () {
           childRun);
     const modelSelection = executionRun?.modelSelection ??
       childControls.thread.modelSelection ?? {
-        instanceId: task.providerInstanceId,
+        instanceId: task.harnessInstanceId,
         model: task.model,
       };
     const result = {
@@ -2117,7 +2113,7 @@ const make = Effect.gen(function* () {
       status,
       workState,
       hasPendingChildRuns: hasPendingChildRuns(childProjection, childRun),
-      providerInstanceId: modelSelection.instanceId,
+      harnessInstanceId: modelSelection.instanceId,
       model: modelSelection.model,
       executedModel: runExecutedModel(childControls, executionRun),
       options: modelSelection.options ?? [],
@@ -2158,7 +2154,7 @@ const make = Effect.gen(function* () {
       const parentProjection = yield* loadCallerRecords(scope.thread.threadId, ["runs"]);
       const observingRun = ThreadManagementService.latestActiveRun({
         runs: parentProjection.runs.filter(
-          (run) => run.providerInstanceId === scope.thread.providerInstanceId,
+          (run) => run.harnessInstanceId === scope.thread.harnessInstanceId,
         ),
       });
       const acknowledgementRequestKey = yield* requestKey(undefined);
@@ -2278,7 +2274,7 @@ const make = Effect.gen(function* () {
       const parentProjection = yield* loadCallerRecords(scope.thread.threadId, ["runs"]);
       const observingRun = ThreadManagementService.latestActiveRun({
         runs: parentProjection.runs.filter(
-          (run) => run.providerInstanceId === scope.thread.providerInstanceId,
+          (run) => run.harnessInstanceId === scope.thread.harnessInstanceId,
         ),
       });
       yield* threadManagement
@@ -2316,7 +2312,7 @@ const make = Effect.gen(function* () {
       status,
       workState: terminal ? "result_available" : "working",
       hasPendingChildRuns: false,
-      providerInstanceId: task.providerInstanceId,
+      harnessInstanceId: task.harnessInstanceId,
       model: task.model,
       executedModel: task.executedModel ?? null,
       summary: task.result,
@@ -2448,9 +2444,9 @@ const make = Effect.gen(function* () {
   const withinLimits = (
     limits: {
       readonly runtimeMode: RuntimeMode;
-      readonly interactionMode: ProviderInteractionMode;
+      readonly interactionMode: HarnessInteractionMode;
     },
-    modes: { readonly runtimeMode: RuntimeMode; readonly interactionMode: ProviderInteractionMode },
+    modes: { readonly runtimeMode: RuntimeMode; readonly interactionMode: HarnessInteractionMode },
   ) =>
     runtimeModeRank(modes.runtimeMode) <= runtimeModeRank(limits.runtimeMode) &&
     interactionModeRank(modes.interactionMode) <= interactionModeRank(limits.interactionMode);
@@ -2466,7 +2462,7 @@ const make = Effect.gen(function* () {
         readonly parent: Pick<OrchestrationV2ThreadProjection, "thread" | "runs"> | undefined;
         readonly limits: {
           readonly runtimeMode: RuntimeMode;
-          readonly interactionMode: ProviderInteractionMode;
+          readonly interactionMode: HarnessInteractionMode;
         };
       },
       task: ScheduledTask,
@@ -2491,7 +2487,7 @@ const make = Effect.gen(function* () {
     task: ScheduledTask,
     limits: {
       readonly runtimeMode: RuntimeMode;
-      readonly interactionMode: ProviderInteractionMode;
+      readonly interactionMode: HarnessInteractionMode;
     },
   ) {
     for (const modes of yield* scheduledTaskRunModes(task)) {
@@ -2509,7 +2505,7 @@ const make = Effect.gen(function* () {
     scheduledTaskId: ScheduledTask["id"],
     limits: {
       readonly runtimeMode: RuntimeMode;
-      readonly interactionMode: ProviderInteractionMode;
+      readonly interactionMode: HarnessInteractionMode;
     },
   ): Effect.fn.Return<ScheduledTask, OrchestratorMcpFailure> {
     const { tasks } = yield* scheduledTasks
@@ -2739,8 +2735,8 @@ const make = Effect.gen(function* () {
             : yield* threadManagement
                 .getThreadRecords(scope.thread.threadId, [
                   "runs",
-                  "providerThreads",
-                  "providerSessions",
+                  "harnessThreads",
+                  "harnessSessions",
                 ])
                 .pipe(Effect.option);
         const checked = yield* admission
@@ -2750,11 +2746,11 @@ const make = Effect.gen(function* () {
               ? {}
               : {
                   runId: execution.runId,
-                  originSessionId: execution.providerSessionId,
+                  originSessionId: execution.harnessSessionId,
                   nativeTarget: {
                     runAttemptId: execution.runAttemptId,
-                    providerThreadId: execution.providerThreadId,
-                    providerSessionId: execution.providerSessionId,
+                    harnessThreadId: execution.harnessThreadId,
+                    harnessSessionId: execution.harnessSessionId,
                     nodeId: execution.nodeId,
                   },
                 }),
@@ -2765,11 +2761,11 @@ const make = Effect.gen(function* () {
         if (Option.isSome(checked) && checked.value._tag === "ordinary") return;
         const current = records !== undefined && Option.isSome(records) ? records.value : undefined;
         const run = current?.runs.find((run) => run.id === execution?.runId);
-        const providerThread = current?.providerThreads.find(
-          (thread) => thread.id === execution?.providerThreadId,
+        const harnessThread = current?.harnessThreads.find(
+          (thread) => thread.id === execution?.harnessThreadId,
         );
-        const session = current?.providerSessions.find(
-          (session) => session.id === execution?.providerSessionId,
+        const session = current?.harnessSessions.find(
+          (session) => session.id === execution?.harnessSessionId,
         );
         if (
           execution !== undefined &&
@@ -2781,8 +2777,8 @@ const make = Effect.gen(function* () {
           !ThreadManagementService.isTerminalRunStatus(run.status) &&
           run.activeAttemptId === execution.runAttemptId &&
           run.rootNodeId === execution.nodeId &&
-          run.providerThreadId === execution.providerThreadId &&
-          providerThread?.providerSessionId === execution.providerSessionId &&
+          run.harnessThreadId === execution.harnessThreadId &&
+          harnessThread?.harnessSessionId === execution.harnessSessionId &&
           session !== undefined &&
           session.status !== "stopped" &&
           session.status !== "error"
@@ -2798,8 +2794,8 @@ const make = Effect.gen(function* () {
               runId: execution.runId,
               runAttemptId: execution.runAttemptId,
               rootNodeId: execution.nodeId,
-              providerThreadId: execution.providerThreadId,
-              providerSessionId: execution.providerSessionId,
+              harnessThreadId: execution.harnessThreadId,
+              harnessSessionId: execution.harnessSessionId,
             })
             .pipe(
               Effect.catch(() =>
@@ -2820,34 +2816,34 @@ const make = Effect.gen(function* () {
         const threadScope = yield* requireThreadScope(scope, "request_secret");
         const threadId = threadScope.thread.threadId;
         // Owned-run guards need the provider thread and the latest run, active or not.
-        const parent = yield* loadThreadRecords(threadId, ["runs", "providerThreads"]);
+        const parent = yield* loadThreadRecords(threadId, ["runs", "harnessThreads"]);
         const run = ThreadManagementService.latestActiveRun(parent);
         const retained =
-          (run?.providerInstanceId === threadScope.thread.providerInstanceId ? run : undefined) ??
+          (run?.harnessInstanceId === threadScope.thread.harnessInstanceId ? run : undefined) ??
           parent.runs
             .filter(
-              (candidate) => candidate.providerInstanceId === threadScope.thread.providerInstanceId,
+              (candidate) => candidate.harnessInstanceId === threadScope.thread.harnessInstanceId,
             )
             .reduce<OrchestrationV2Run | undefined>(
               (latest, candidate) =>
                 latest === undefined || candidate.ordinal > latest.ordinal ? candidate : latest,
               undefined,
             );
-        const retainedProviderThread = parent.providerThreads.find(
-          (thread) => thread.id === retained?.providerThreadId,
+        const retainedHarnessThread = parent.harnessThreads.find(
+          (thread) => thread.id === retained?.harnessThreadId,
         );
         if (
           retained !== undefined &&
           retained.rootNodeId !== null &&
           retained.activeAttemptId !== null &&
-          retainedProviderThread?.providerSessionId != null
+          retainedHarnessThread?.harnessSessionId != null
         ) {
           originalExecution = {
             runId: retained.id,
             runAttemptId: retained.activeAttemptId,
             nodeId: retained.rootNodeId,
-            providerThreadId: retainedProviderThread.id,
-            providerSessionId: retainedProviderThread.providerSessionId,
+            harnessThreadId: retainedHarnessThread.id,
+            harnessSessionId: retainedHarnessThread.harnessSessionId,
           };
         }
         if (scope.client?.access === "read-only")
@@ -2856,11 +2852,11 @@ const make = Effect.gen(function* () {
         if (
           run === undefined ||
           run.rootNodeId === null ||
-          run.providerInstanceId !== threadScope.thread.providerInstanceId
+          run.harnessInstanceId !== threadScope.thread.harnessInstanceId
         ) {
           return yield* failure(
             "parent_not_active",
-            "Asking for a secret requires an active run owned by this MCP provider session.",
+            "Asking for a secret requires an active run owned by this MCP harness session.",
           );
         }
         if (
@@ -3039,23 +3035,23 @@ const make = Effect.gen(function* () {
     capabilities: Effect.fn("OrchestratorMcpService.capabilities")(function* (scope, input = {}) {
       const { parent, limits } = yield* loadCaller(scope, []);
       const cwd = parent === undefined ? undefined : yield* parentWorkspaceCwd(parent);
-      const machineProviders = yield* loadProviders;
+      const machineHarnesses = yield* loadHarnesses;
       const unscanned =
         cwd === undefined
           ? []
-          : machineProviders.filter(
-              (provider) =>
-                provider.enabled &&
-                !provider.workspaceSnapshots?.some((snapshot) => snapshot.cwd === cwd),
+          : machineHarnesses.filter(
+              (harness) =>
+                harness.enabled &&
+                !harness.workspaceSnapshots?.some((snapshot) => snapshot.cwd === cwd),
             );
       if (cwd !== undefined && unscanned.length > 0) {
-        yield* Effect.forEach(unscanned, (provider) => scanWorkspace(provider.instanceId, cwd), {
+        yield* Effect.forEach(unscanned, (harness) => scanWorkspace(harness.instanceId, cwd), {
           concurrency: "unbounded",
           discard: true,
         });
       }
-      const providers = withWorkspaceModels(
-        unscanned.length > 0 ? yield* loadProviders : machineProviders,
+      const harnesses = withWorkspaceModels(
+        unscanned.length > 0 ? yield* loadHarnesses : machineHarnesses,
         cwd,
       );
       const orchestrationCapableInstanceIds = yield* loadOrchestrationCapableInstanceIds();
@@ -3066,49 +3062,49 @@ const make = Effect.gen(function* () {
       const searchTerms = input.search?.toLowerCase().split(/\s+/).filter(Boolean) ?? [];
       return {
         parentThreadId: parent?.thread.id ?? null,
-        inheritedProviderInstanceId: inherited?.instanceId ?? null,
+        inheritedHarnessInstanceId: inherited?.instanceId ?? null,
         inheritedModel: inherited?.model ?? null,
         inheritedOptions:
           knownOptions(
             inherited?.options,
-            providers
-              .find((provider) => provider.instanceId === inherited?.instanceId)
+            harnesses
+              .find((harness) => harness.instanceId === inherited?.instanceId)
               ?.models.find((model) => model.slug === inherited?.model)?.capabilities
               ?.optionDescriptors,
           ) ?? [],
         runtimeMode: limits.runtimeMode,
         interactionMode: limits.interactionMode,
-        providers: providers.map((provider) => {
+        harnesses: harnesses.map((harness) => {
           // Snapshots list instances any project enables; delegate_task checks the caller's project.
           const enabledForCaller =
             parent === undefined ||
-            resolveProjectProviderInstanceEnabled(
+            resolveProjectHarnessInstanceEnabled(
               settings,
               parent.thread.projectId,
-              provider.instanceId,
+              harness.instanceId,
             );
-          const constraints = providerConstraints(
-            enabledForCaller ? provider : { ...provider, enabled: false },
-            orchestrationCapableInstanceIds.has(provider.instanceId),
+          const constraints = harnessConstraints(
+            enabledForCaller ? harness : { ...harness, enabled: false },
+            orchestrationCapableInstanceIds.has(harness.instanceId),
           );
-          const isFavorite = (model: ServerProviderModel) =>
+          const isFavorite = (model: ServerHarnessModel) =>
             (settings.favorites ?? []).some(
               (favorite) =>
-                favorite.provider === provider.instanceId && favorite.model === model.slug,
+                favorite.harness === harness.instanceId && favorite.model === model.slug,
             );
           const { listed, omitted } = listCapabilityModels({
-            provider,
-            preferences: settings.providerModelPreferences?.[provider.instanceId],
+            harness,
+            preferences: settings.harnessModelPreferences?.[harness.instanceId],
             searchTerms,
             isPinned: (model) =>
               model.isCustom ||
-              (inherited?.instanceId === provider.instanceId && inherited.model === model.slug) ||
+              (inherited?.instanceId === harness.instanceId && inherited.model === model.slug) ||
               isFavorite(model),
           });
           return {
-            providerInstanceId: provider.instanceId,
-            driverKind: provider.driver,
-            displayName: provider.displayName ?? null,
+            harnessInstanceId: harness.instanceId,
+            driverKind: harness.driver,
+            displayName: harness.displayName ?? null,
             models: listed.map((model) => {
               const options = model.capabilities?.optionDescriptors ?? [];
               return {
@@ -3121,12 +3117,12 @@ const make = Effect.gen(function* () {
               };
             }),
             ...(omitted === 0 ? {} : { omittedModels: omitted }),
-            ...(provider.supportedRuntimeModes === undefined ||
-            provider.supportedRuntimeModes.length === 0
+            ...(harness.supportedRuntimeModes === undefined ||
+            harness.supportedRuntimeModes.length === 0
               ? {}
-              : { runtimeModes: [...provider.supportedRuntimeModes] }),
+              : { runtimeModes: [...harness.supportedRuntimeModes] }),
             canRunChildTask: constraints.length === 0,
-            canRunCrossProviderChildTask: constraints.length === 0,
+            canRunCrossHarnessChildTask: constraints.length === 0,
             constraints: [...constraints],
           };
         }),
@@ -3177,14 +3173,14 @@ const make = Effect.gen(function* () {
       if (
         parentRun === undefined ||
         parentRun.rootNodeId === null ||
-        parentRun.providerInstanceId !== scope.thread.providerInstanceId
+        parentRun.harnessInstanceId !== scope.thread.harnessInstanceId
       ) {
         return yield* failure(
           "parent_not_active",
-          "Delegated tasks require an active run owned by this MCP provider session.",
+          "Delegated tasks require an active run owned by this MCP harness session.",
         );
       }
-      const providers = yield* loadProviders;
+      const harnesses = yield* loadHarnesses;
       const key = yield* requestKey(input.clientRequestId);
       const commandId = stableCommandId({
         scope,
@@ -3195,7 +3191,7 @@ const make = Effect.gen(function* () {
       const target = yield* resolveTargetRechecking({
         parent,
         target: input.target,
-        providers,
+        harnesses,
         cwd: yield* parentWorkspaceCwd(parent),
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
@@ -3309,7 +3305,7 @@ const make = Effect.gen(function* () {
             })
             .pipe(
               Effect.mapError((error) =>
-                error._tag === "ThreadManagementProviderInstanceDisabledError"
+                error._tag === "ThreadManagementHarnessInstanceDisabledError"
                   ? threadManagementFailure(error)
                   : failure(
                       "orchestration_error",
@@ -3583,15 +3579,15 @@ const make = Effect.gen(function* () {
         if (
           parentRun === undefined ||
           parentRun.rootNodeId === null ||
-          parentRun.providerInstanceId !== scope.thread.providerInstanceId
+          parentRun.harnessInstanceId !== scope.thread.harnessInstanceId
         ) {
           return yield* failure(
             "parent_not_active",
-            "Thread creation requires an active run owned by this MCP provider session.",
+            "Thread creation requires an active run owned by this MCP harness session.",
           );
         }
         const parentNodeId = parentRun.rootNodeId;
-        const providers = yield* loadProviders;
+        const harnesses = yield* loadHarnesses;
         const cwd = yield* parentWorkspaceCwd(parent);
         const key = yield* requestKey(input.clientRequestId);
         const created = yield* Effect.forEach(
@@ -3622,9 +3618,9 @@ const make = Effect.gen(function* () {
                     ? request.target
                     : {
                         ...request.target,
-                        providerInstanceId: committedThread.modelSelection.instanceId,
+                        harnessInstanceId: committedThread.modelSelection.instanceId,
                       },
-                providers,
+                harnesses,
                 cwd,
                 skipProjectEnablementFilter: isRetryOfAcceptedCreation,
                 skipAgentModeRefusal: isRetryOfAcceptedCreation,
@@ -3723,7 +3719,7 @@ const make = Effect.gen(function* () {
                       refused,
                     }),
                     Effect.mapError((error) =>
-                      error._tag === "ThreadManagementProviderInstanceDisabledError"
+                      error._tag === "ThreadManagementHarnessInstanceDisabledError"
                         ? threadManagementFailure(error)
                         : failure(
                             "orchestration_error",
@@ -3782,7 +3778,7 @@ const make = Effect.gen(function* () {
                 title: projection.thread.title,
                 createdBy: projection.thread.createdBy,
                 creationSource: projection.thread.creationSource,
-                providerInstanceId: resolvedModelSelection.instanceId,
+                harnessInstanceId: resolvedModelSelection.instanceId,
                 model: resolvedModelSelection.model,
               } satisfies OrchestratorMcpCreatedThread;
             }),
@@ -4168,7 +4164,7 @@ const make = Effect.gen(function* () {
             (event.type === "run.updated" && event.payload.status === "interrupted") ||
             (event.type === "turn-item.updated" &&
               event.payload.type === "run_interrupt_request" &&
-              event.payload.providerTurnId !== null),
+              event.payload.harnessTurnId !== null),
         )?.event.runId;
         return {
           threadId: input.threadId,
@@ -4222,8 +4218,8 @@ export const layer: Layer.Layer<
   | ThreadManagementService.ThreadManagementService
   | ThreadLaunchService.ThreadLaunchService
   | GitVcsDriver.GitVcsDriver
-  | ProviderRegistry.ProviderRegistry
-  | ProviderAdapterRegistry.ProviderAdapterRegistryV2
+  | HarnessRegistry.HarnessRegistry
+  | HarnessAdapterRegistry.HarnessAdapterRegistryV2
   | ScheduledTaskService.ScheduledTaskService
   | ProjectService.ProjectService
   | SecretRequests.SecretRequests

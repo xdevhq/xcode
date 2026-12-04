@@ -5,7 +5,7 @@ import {
   MessageId,
   NodeId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -39,7 +39,7 @@ const layerTest = Layer.mergeAll(
   ProjectStore.layer,
 ).pipe(Layer.provideMerge(SqlitePersistence.layerMemory));
 
-const providerInstanceId = ProviderInstanceId.make("codex");
+const harnessInstanceId = HarnessInstanceId.make("codex");
 const at = (minute: number) => DateTime.makeUnsafe(Date.UTC(2026, 8, 27, 0, minute));
 
 const createProject = (projectId: ProjectId) =>
@@ -84,7 +84,7 @@ const thread = (
   id: EventId.make(`created:${threadId}`),
   type: "thread.created",
   threadId,
-  providerInstanceId,
+  harnessInstanceId,
   occurredAt: at(0),
   payload: {
     createdBy: "user",
@@ -92,15 +92,15 @@ const thread = (
     id: threadId,
     projectId,
     title: overrides.title ?? threadId,
-    providerInstanceId,
-    modelSelection: { instanceId: providerInstanceId, model: "gpt-5" },
+    harnessInstanceId,
+    modelSelection: { instanceId: harnessInstanceId, model: "gpt-5" },
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: null,
     worktreePath: null,
     linkedPullRequest: overrides.linkedPullRequest ?? null,
     branchPullRequest: overrides.branchPullRequest ?? null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: overrides.subagentOf
       ? {
           parentThreadId: overrides.subagentOf,
@@ -141,11 +141,11 @@ const message = (
   id: EventId.make(`message:${id}`),
   type: "message.updated",
   threadId,
-  providerInstanceId,
+  harnessInstanceId,
   occurredAt: at(options.minute ?? 1),
   payload: {
     createdBy: options.createdBy ?? (role === "user" ? "user" : "agent"),
-    creationSource: role === "user" ? "web" : "provider",
+    creationSource: role === "user" ? "web" : "harness",
     id: MessageId.make(id),
     threadId,
     runId: options.runId ?? null,
@@ -827,15 +827,15 @@ it.layer(layerTest)("ThreadSearch filters before it ranks", (it) => {
           threadId: owner,
           runId: RunId.make(`run:${owner}`),
           nodeId: NodeId.make(`node:${owner}`),
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: at(2),
           payload: {
             id: RunId.make(`run:${owner}`),
             threadId: owner,
             ordinal: 1,
-            providerInstanceId,
-            modelSelection: { instanceId: providerInstanceId, model: "gpt-5" },
-            providerThreadId: null,
+            harnessInstanceId,
+            modelSelection: { instanceId: harnessInstanceId, model: "gpt-5" },
+            harnessThreadId: null,
             userMessageId: MessageId.make(`${owner}:prompt`),
             rootNodeId: NodeId.make(`node:${owner}`),
             activeAttemptId: null,
@@ -858,8 +858,8 @@ it.layer(layerTest)("ThreadSearch filters before it ranks", (it) => {
             threadId: owner,
             runId: RunId.make(`run:${owner}`),
             nodeId: null,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: 1,

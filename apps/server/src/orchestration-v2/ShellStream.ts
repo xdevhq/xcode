@@ -546,7 +546,7 @@ const ACKNOWLEDGED_THREAD_EVENTS: ReadonlySet<string> = new Set<
   "thread.pin-reordered",
   "thread.active-reordered",
   "thread.model-selection-updated",
-  "thread.provider-switched",
+  "thread.harness-switched",
 ]);
 
 /** Focused subagents receive these updates through their thread subscription. */
@@ -573,7 +573,7 @@ export function shouldPublishShellApplicationEvent(
     subagentThreadIds.has(event.threadId) &&
     (event.type === "node.updated" ||
       event.type === "turn-item.updated" ||
-      event.type === "provider-turn.updated" ||
+      event.type === "harness-turn.updated" ||
       event.type === "message.updated")
   );
 }

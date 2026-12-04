@@ -1,4 +1,4 @@
-import type { ProviderDriverKind } from "@xcode/contracts";
+import type { HarnessDriverKind } from "@xcode/contracts";
 export const TRANSFER_HISTORY_TURN_COUNT = 10;
 export const TRANSFER_HISTORY_TOOLS_PER_TURN = 5;
 export const TRANSFER_MEASURED_TOOLS = 20;
@@ -16,8 +16,8 @@ const sourceModules = [
   "orchestration/http.ts",
   "orchestration/Normalizer.ts",
   "orchestration/ActivityPayloadProjection.ts",
-  "provider/ProviderService.ts",
-  "provider/ProviderRuntimeIngestion.ts",
+  "provider/HarnessService.ts",
+  "provider/HarnessRuntimeIngestion.ts",
   "persistence/ProjectionSnapshotQuery.ts",
   "persistence/OrchestrationEventStore.ts",
   "checkpointing/CheckpointStore.ts",
@@ -46,20 +46,20 @@ function digest(seed: number): string {
 }
 
 export function diagnosticOutput(input: {
-  readonly provider: ProviderDriverKind;
+  readonly harness: HarnessDriverKind;
   readonly turnIndex: number;
   readonly toolIndex: number;
   readonly targetBytes: number;
 }): string {
   const chunks: string[] = [];
-  const providerSeed = input.provider === "codex" ? 0x43_4f_44_45 : 0x43_4c_41_55;
+  const harnessSeed = input.harness === "codex" ? 0x43_4f_44_45 : 0x43_4c_41_55;
   let length = 0;
   let lineIndex = 0;
 
   while (length < input.targetBytes) {
     const modulePath = sourceModules[(input.toolIndex + lineIndex) % sourceModules.length];
     const seed =
-      providerSeed + input.turnIndex * 100_003 + input.toolIndex * 10_007 + lineIndex * 101;
+      harnessSeed + input.turnIndex * 100_003 + input.toolIndex * 10_007 + lineIndex * 101;
     const line =
       `${String(lineIndex + 1).padStart(6, "0")} ${modulePath} ` +
       `operation=project-transfer-${input.turnIndex + 1}-${input.toolIndex + 1} ` +

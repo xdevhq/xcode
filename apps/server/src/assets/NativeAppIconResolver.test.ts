@@ -47,7 +47,7 @@ it.effect("resolves the exact bundle path without Spotlight and caches the conve
           new TextEncoder().encode(`${canonicalBundle}\0AppIcon\0${sourceIcon}`),
         )
         .pipe(Effect.map(Hex.encode), Effect.orDie);
-      const cacheDirectory = path.join(config.providerStatusCacheDir, "native-app-icons");
+      const cacheDirectory = path.join(config.harnessStatusCacheDir, "native-app-icons");
       yield* fs.makeDirectory(cacheDirectory, { recursive: true });
       const legacyIcon = path.join(cacheDirectory, `${legacyKey}.png`);
       yield* fs.writeFileString(legacyIcon, "legacy 64px icon");

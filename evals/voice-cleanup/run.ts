@@ -4,7 +4,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   CodexSettings,
   DEFAULT_SPEECH_POST_PROCESSING_PROMPT,
-  ProviderInstanceId,
+  HarnessInstanceId,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -24,13 +24,13 @@ const { values } = NodeUtil.parseArgs({
   options: {
     out: { type: "string" },
     model: { type: "string" },
-    provider: { type: "string", default: "codex" },
+    harness: { type: "string", default: "codex" },
     baseline: { type: "string" },
     case: { type: "string" },
     samples: { type: "string", default: "3" },
   },
 });
-const { out, model, provider } = values;
+const { out, model, harness } = values;
 const samples = Number(values.samples);
 const fixtures = cases.filter((fixture) => !values.case || fixture.id === values.case);
 if (
@@ -39,10 +39,10 @@ if (
   !fixtures.length ||
   !Number.isSafeInteger(samples) ||
   samples < 1 ||
-  (provider !== "codex" && provider !== "opencode")
+  (harness !== "codex" && harness !== "opencode")
 ) {
   throw new Error(
-    "Use --out <directory> --model <configured model> [--provider codex|opencode] [--case <id>] [--samples <count>].",
+    "Use --out <directory> --model <configured model> [--harness codex|opencode] [--case <id>] [--samples <count>].",
   );
 }
 const Results = Schema.fromJsonString(
@@ -64,7 +64,7 @@ await Effect.runPromise(
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-voice-eval-" });
-    const service = yield* provider === "opencode"
+    const service = yield* harness === "opencode"
       ? makeOpenCodeTextGeneration(cwd)
       : makeCodexTextGeneration(yield* decodeSettings({}));
     const baseline = values.baseline
@@ -97,7 +97,7 @@ await Effect.runPromise(
           .generateTranscriptionPostProcessing({
             cwd,
             prompt,
-            modelSelection: { instanceId: ProviderInstanceId.make(provider), model },
+            modelSelection: { instanceId: HarnessInstanceId.make(harness), model },
           })
           .pipe(Effect.result);
         const output = Result.isSuccess(generated)

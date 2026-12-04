@@ -1,11 +1,11 @@
-import { ProviderInstanceId, RunId, ThreadId, TurnItemId } from "@xcode/contracts";
+import { HarnessInstanceId, RunId, ThreadId, TurnItemId } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { deriveTurnWorkCounts } from "./turnWorkCounts.ts";
 
 const threadId = ThreadId.make("thread");
 const runId = RunId.make("run");
 const modelSelection = {
-  instanceId: ProviderInstanceId.make("codex"),
+  instanceId: HarnessInstanceId.make("codex"),
   model: "historical-model",
   options: [{ id: "reasoningEffort", value: "high" }],
 };

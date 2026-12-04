@@ -13,11 +13,11 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
   type OrchestrationV2UserMessageInputIntent,
-  ProviderInstanceId,
-  type ProviderInteractionMode,
-  type ProviderDriverKind,
-  type ProviderReplayTranscript,
-  type ProviderUserInputAnswers,
+  HarnessInstanceId,
+  type HarnessInteractionMode,
+  type HarnessDriverKind,
+  type HarnessReplayTranscript,
+  type HarnessUserInputAnswers,
   type RuntimeMode,
 } from "@xcode/contracts";
 import type * as Duration from "effect/Duration";
@@ -28,15 +28,15 @@ import type {
   OrchestratorV2ScenarioResult,
   OrchestratorV2ScenarioStep,
 } from "../OrchestratorScenario.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import type { RuntimePolicyV2Override } from "../../RuntimePolicy.ts";
 
 export const SIMPLE_PROMPT = "Respond with the following text: fixture simple ok";
 export const MULTI_TURN_FIRST_PROMPT = "Respond with exactly: first fixture turn complete";
 export const MULTI_TURN_SECOND_PROMPT = "Respond with exactly: second fixture turn complete";
-export const PROVIDER_THREAD_RESUME_FIRST_PROMPT =
+export const HARNESS_THREAD_RESUME_FIRST_PROMPT =
   "Respond with exactly: provider thread resume fixture first turn complete";
-export const PROVIDER_THREAD_RESUME_SECOND_PROMPT =
+export const HARNESS_THREAD_RESUME_SECOND_PROMPT =
   "Using the conversation history available in this resumed thread, first repeat the exact final answer you gave in the previous turn. Then on a new line write exactly: provider thread resume fixture second turn complete";
 export const TOOL_CALL_READ_ONLY_WORKSPACE_ROOT = "/tmp/claude-replay-tool_call_read_only";
 export const TOOL_CALL_READ_ONLY_PROMPT = `Read ${TOOL_CALL_READ_ONLY_WORKSPACE_ROOT}/package.json and ${TOOL_CALL_READ_ONLY_WORKSPACE_ROOT}/tsconfig.json, then answer exactly: read only tool fixture complete`;
@@ -262,7 +262,7 @@ export type OrchestratorFixtureInputStep =
     }
   | {
       readonly type: "answer_next_user_input_request";
-      readonly answers: ProviderUserInputAnswers;
+      readonly answers: HarnessUserInputAnswers;
     }
   | {
       readonly type: "rollback";
@@ -273,7 +273,7 @@ export type OrchestratorFixtureInputStep =
       readonly type: "advance_clock";
       readonly duration: Duration.Input;
       /** The jump idle-releases the provider session; later steps wait for that release. */
-      readonly releasesProviderSession?: boolean;
+      readonly releasesHarnessSession?: boolean;
     }
   | {
       /** Picks another model of the same provider instance; later messages use it. */
@@ -282,15 +282,15 @@ export type OrchestratorFixtureInputStep =
     };
 
 export interface OrchestratorFixtureInput {
-  readonly interactionMode?: ProviderInteractionMode;
+  readonly interactionMode?: HarnessInteractionMode;
   readonly runtimeMode?: RuntimeMode;
   /** Files committed before replay, keyed by relative path; seed the same files when recording so workspace reads match. */
   readonly workspaceFiles?: Readonly<Record<string, string>>;
   readonly steps: ReadonlyArray<OrchestratorFixtureInputStep>;
 }
 
-export interface ProviderOrchestratorReplayVariant {
-  readonly driver: ProviderDriverKind;
+export interface HarnessOrchestratorReplayVariant {
+  readonly driver: HarnessDriverKind;
   readonly transcriptFile: URL;
   readonly recordedScenario?: string;
   readonly transcriptEntriesThroughLabel?: string;
@@ -300,14 +300,14 @@ export interface ProviderOrchestratorReplayVariant {
   readonly expectedAbsentWorkspacePaths?: ReadonlyArray<string>;
   readonly assertOutput: (
     result: OrchestratorV2ScenarioResult,
-    transcript: ProviderReplayTranscript,
+    transcript: HarnessReplayTranscript,
   ) => void;
 }
 
 export interface OrchestratorReplayFixture {
   readonly name: string;
   readonly buildInput: () => OrchestratorFixtureInput;
-  readonly providers: ReadonlyArray<ProviderOrchestratorReplayVariant>;
+  readonly harnesses: ReadonlyArray<HarnessOrchestratorReplayVariant>;
 }
 
 export interface MaterializedOrchestratorFixtureInput {
@@ -322,61 +322,61 @@ export interface FixtureIds {
 }
 
 export const CODEX_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("codex"),
+  instanceId: HarnessInstanceId.make("codex"),
   model: "gpt-6-luna",
 } satisfies ModelSelection;
 
 export const CLAUDE_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("claudeAgent"),
+  instanceId: HarnessInstanceId.make("claudeAgent"),
   model: "claude-sonnet-4-6",
 } satisfies ModelSelection;
 
 export const CURSOR_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("cursor"),
+  instanceId: HarnessInstanceId.make("cursor"),
   model: "composer-2.5",
 } satisfies ModelSelection;
 
 export const MUSE_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("muse"),
+  instanceId: HarnessInstanceId.make("muse"),
   model: "muse-spark-1.3-contributor",
 } satisfies ModelSelection;
 
 export const GROK_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("grok"),
+  instanceId: HarnessInstanceId.make("grok"),
   model: "grok-build",
 } satisfies ModelSelection;
 
 /** fx fixtures run on fx's Default; the replay adapter has no probed model, so it writes none. */
 export const FX_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("fx"),
+  instanceId: HarnessInstanceId.make("fx"),
   model: "default",
 } satisfies ModelSelection;
 
 /** Kiro's cheapest listed model, so recordings stay cheap and do not depend on "auto" routing. */
 export const KIRO_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("kiro"),
+  instanceId: HarnessInstanceId.make("kiro"),
   model: "claude-haiku-4.5",
 } satisfies ModelSelection;
 
 export const OPENCODE_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("opencode"),
+  instanceId: HarnessInstanceId.make("opencode"),
   model: "openai/gpt-5.4-mini",
   options: [{ id: "agent", value: "build" }],
 } satisfies ModelSelection;
 
 export const OPENCODE2_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("opencode"),
+  instanceId: HarnessInstanceId.make("opencode"),
   model: "opencode/space-bunny-free",
   options: [{ id: "variant", value: "high" }],
 } satisfies ModelSelection;
 
 export const PI_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("pi"),
+  instanceId: HarnessInstanceId.make("pi"),
   model: "openrouter/deepseek/deepseek-v4-flash",
 } satisfies ModelSelection;
 
 export const ACP_REGISTRY_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("acpRegistry"),
+  instanceId: HarnessInstanceId.make("acpRegistry"),
   model: "default",
 } satisfies ModelSelection;
 
@@ -434,7 +434,7 @@ function createThreadCommand(input: {
   readonly ids: FixtureIds;
   readonly scenario: string;
   readonly modelSelection: ModelSelection;
-  readonly interactionMode?: ProviderInteractionMode;
+  readonly interactionMode?: HarnessInteractionMode;
   readonly runtimeMode?: RuntimeMode;
 }): OrchestrationV2Command {
   return {
@@ -490,7 +490,7 @@ function dispatchMessageCommand(input: {
 export function materializeFixtureInput(input: {
   readonly scenario: string;
   readonly fixtureInput: OrchestratorFixtureInput;
-  readonly driver: ProviderDriverKind;
+  readonly driver: HarnessDriverKind;
   readonly modelSelection: ModelSelection;
 }): Effect.Effect<
   MaterializedOrchestratorFixtureInput,
@@ -892,8 +892,8 @@ export function materializeFixtureInput(input: {
           steps.push({
             type: "advance_clock",
             duration: step.duration,
-            ...(step.releasesProviderSession === true
-              ? { awaitProviderSessionRelease: ids.threadId }
+            ...(step.releasesHarnessSession === true
+              ? { awaitHarnessSessionRelease: ids.threadId }
               : {}),
           });
           break;
@@ -1007,23 +1007,23 @@ export function projectionFor(
 
 export function assertBaseProjection(input: {
   readonly result: OrchestratorV2ScenarioResult;
-  readonly transcript: ProviderReplayTranscript;
+  readonly transcript: HarnessReplayTranscript;
   readonly runCount: number;
-  readonly providerTurnCountAtLeast?: number;
+  readonly harnessTurnCountAtLeast?: number;
   readonly runStatuses?: ReadonlyArray<OrchestrationV2RunStatus>;
 }) {
   const projection = projectionFor(input.result, input.transcript.scenario);
 
   assert.equal(
-    projection.thread.providerInstanceId,
-    ProviderInstanceId.make(input.transcript.provider),
+    projection.thread.harnessInstanceId,
+    HarnessInstanceId.make(input.transcript.harness),
   );
   assert.lengthOf(projection.runs, input.runCount);
-  assert.isAtLeast(projection.providerThreads.length, 1);
+  assert.isAtLeast(projection.harnessThreads.length, 1);
   assert.isAtLeast(
-    projection.providerTurns.length,
-    input.providerTurnCountAtLeast ?? input.runCount,
-    `expected provider turns; runs=${projection.runs.map((run) => `${run.id}:${run.status}`).join(",")}; sessions=${projection.providerSessions.map((session) => `${session.id}:${session.status}`).join(",")}; items=${projection.turnItems.map((item) => (item.type === "error" ? `${item.type}:${item.failure.message}` : item.type)).join(",")}`,
+    projection.harnessTurns.length,
+    input.harnessTurnCountAtLeast ?? input.runCount,
+    `expected provider turns; runs=${projection.runs.map((run) => `${run.id}:${run.status}`).join(",")}; sessions=${projection.harnessSessions.map((session) => `${session.id}:${session.status}`).join(",")}; items=${projection.turnItems.map((item) => (item.type === "error" ? `${item.type}:${item.failure.message}` : item.type)).join(",")}`,
   );
   assert.isAtLeast(input.result.domainEvents.length, 1);
   assert.deepEqual(
@@ -1071,15 +1071,15 @@ function assertRootNodesCountForRuns(projection: OrchestrationV2ThreadProjection
   }
 }
 
-function assertProviderTurnsReferenceNodes(projection: OrchestrationV2ThreadProjection) {
-  for (const providerTurn of projection.providerTurns) {
+function assertHarnessTurnsReferenceNodes(projection: OrchestrationV2ThreadProjection) {
+  for (const harnessTurn of projection.harnessTurns) {
     assert.isTrue(
-      projection.nodes.some((node) => node.id === providerTurn.nodeId),
-      `provider turn ${providerTurn.id} must reference an execution node`,
+      projection.nodes.some((node) => node.id === harnessTurn.nodeId),
+      `provider turn ${harnessTurn.id} must reference an execution node`,
     );
     assert.isTrue(
-      projection.providerThreads.some((thread) => thread.id === providerTurn.providerThreadId),
-      `provider turn ${providerTurn.id} must reference a provider thread`,
+      projection.harnessThreads.some((thread) => thread.id === harnessTurn.harnessThreadId),
+      `provider turn ${harnessTurn.id} must reference a provider thread`,
     );
   }
 }
@@ -1106,9 +1106,9 @@ function assertTurnItemsReferenceProjection(projection: OrchestrationV2ThreadPro
         `turn item ${item.id} must reference an existing node`,
       );
     }
-    if (item.providerTurnId !== null) {
+    if (item.harnessTurnId !== null) {
       assert.isTrue(
-        projection.providerTurns.some((turn) => turn.id === item.providerTurnId),
+        projection.harnessTurns.some((turn) => turn.id === item.harnessTurnId),
         `turn item ${item.id} must reference an existing provider turn`,
       );
     }
@@ -1169,9 +1169,9 @@ function assertRuntimeRequestsReferenceProjection(projection: OrchestrationV2Thr
         `runtime request ${request.id} must reference an approval request node`,
       );
     }
-    if (request.providerTurnId !== null) {
+    if (request.harnessTurnId !== null) {
       assert.isTrue(
-        projection.providerTurns.some((turn) => turn.id === request.providerTurnId),
+        projection.harnessTurns.some((turn) => turn.id === request.harnessTurnId),
         `runtime request ${request.id} must reference an existing provider turn`,
       );
     }
@@ -1181,26 +1181,26 @@ function assertRuntimeRequestsReferenceProjection(projection: OrchestrationV2Thr
 export function assertSemanticProjectionIntegrity(projection: OrchestrationV2ThreadProjection) {
   assertRunsHaveRootNodes(projection);
   assertRootNodesCountForRuns(projection);
-  assertProviderTurnsReferenceNodes(projection);
+  assertHarnessTurnsReferenceNodes(projection);
   assertTurnItemsAreOrdered(projection);
   assertTurnItemsReferenceProjection(projection);
   assertMessagesReferenceProjection(projection);
   assertRuntimeRequestsReferenceProjection(projection);
 }
 
-export function assertRunProviderTurnCardinality(input: {
+export function assertRunHarnessTurnCardinality(input: {
   readonly projection: OrchestrationV2ThreadProjection;
   readonly rootRunCount: number;
-  readonly providerTurnCountAtLeast?: number;
+  readonly harnessTurnCountAtLeast?: number;
 }) {
   assert.lengthOf(input.projection.runs, input.rootRunCount);
   assert.isAtLeast(
-    input.projection.providerTurns.length,
-    input.providerTurnCountAtLeast ?? input.rootRunCount,
+    input.projection.harnessTurns.length,
+    input.harnessTurnCountAtLeast ?? input.rootRunCount,
   );
 }
 
-export function assertNoExtraAppRunsForProviderChildren(input: {
+export function assertNoExtraAppRunsForHarnessChildren(input: {
   readonly projection: OrchestrationV2ThreadProjection;
   readonly expectedAppRuns: number;
 }) {
@@ -1211,18 +1211,18 @@ export function assertNoExtraAppRunsForProviderChildren(input: {
   );
 }
 
-export function assertProviderNativeSubagentRootTurns(result: OrchestratorV2ScenarioResult) {
+export function assertHarnessNativeSubagentRootTurns(result: OrchestratorV2ScenarioResult) {
   const activity = (statuses: ReadonlyArray<OrchestrationV2ExecutionNode["status"]>) =>
     statuses
       .map((status) => (isOrchestrationV2WorkActive(status) ? "active" : status))
       .filter((status, index, all) => status !== all[index - 1]);
   for (const projection of result.projections.values()) {
     for (const subagent of projection.subagents) {
-      if (subagent.origin !== "provider_native" || subagent.childThreadId === null) continue;
+      if (subagent.origin !== "harness_native" || subagent.childThreadId === null) continue;
       const childThreadId = subagent.childThreadId;
       const child = result.projections.get(childThreadId);
       assert.isDefined(child, `missing child thread for subagent ${subagent.id}`);
-      assert.equal(child.thread.creationSource, "provider");
+      assert.equal(child.thread.creationSource, "harness");
       assert.deepEqual(child.thread.forkedFrom, { type: "node", nodeId: subagent.id });
       assert.lengthOf(child.runs, 0);
       const roots = child.nodes.filter((node) => node.kind === "root_turn");
@@ -1381,14 +1381,14 @@ export function assertRuntimeRequestCounts(
   }
 }
 
-function countReplayLabelsWithPrefix(transcript: ProviderReplayTranscript, prefix: string): number {
+function countReplayLabelsWithPrefix(transcript: HarnessReplayTranscript, prefix: string): number {
   return transcript.entries.filter(
     (entry) => entry.type !== "runtime_exit" && (entry.label?.startsWith(prefix) ?? false),
   ).length;
 }
 
 export function assertReplayLabelPrefixCount(
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
   prefix: string,
   expected: number,
 ) {
@@ -1422,7 +1422,7 @@ export function assertConversationMessageRoles(
   );
 }
 
-export function assertNoAcpClientFileOrTerminalRequests(transcript: ProviderReplayTranscript) {
+export function assertNoAcpClientFileOrTerminalRequests(transcript: HarnessReplayTranscript) {
   const frames = transcript.entries.flatMap((entry) =>
     entry.type === "runtime_exit"
       ? []

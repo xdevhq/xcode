@@ -13,7 +13,7 @@ const encodeSubject = Schema.encodeSync(
 );
 
 it.effect(
-  "uses provider-selected links, deduplicates anchors, and bounds lookups and summaries",
+  "uses harness-selected links, deduplicates anchors, and bounds lookups and summaries",
   () =>
     Effect.gen(function* () {
       const calls: string[] = [];

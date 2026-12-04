@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import * as NodeUtil from "node:util";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { CodexSettings, ProviderInstanceId } from "@xcode/contracts";
+import { CodexSettings, HarnessInstanceId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -143,7 +143,7 @@ await Effect.runPromise(
       for (let sample = 0; sample < 3; sample++) {
         const generated = yield* generation.generatePrContent({
           cwd,
-          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model },
+          modelSelection: { instanceId: HarnessInstanceId.make("codex"), model },
           baseBranch: "main",
           headBranch: "fix/retire-legacy-models",
           commitSummary: fixture.commitSummary,

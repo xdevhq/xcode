@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { OrchestrationV2ThreadProjection, ProviderReplayTranscript } from "@xcode/contracts";
+import type { OrchestrationV2ThreadProjection, HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -17,7 +17,7 @@ const runTexts = (projection: OrchestrationV2ThreadProjection, runId: string | u
 
 export function assertOpenCodeBackgroundWakeOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -33,7 +33,7 @@ export function assertOpenCodeBackgroundWakeOutput(
   assert.lengthOf(projection.subagents, 1);
   const subagent = projection.subagents[0]!;
   assert.deepInclude(subagent, {
-    origin: "provider_native",
+    origin: "harness_native",
     status: "completed",
     runId: rootRun!.id,
   });
@@ -44,7 +44,7 @@ export function assertOpenCodeBackgroundWakeOutput(
   );
 
   const wakeMessage = projection.messages.find((message) => message.id === wakeRun?.userMessageId);
-  assert.equal(`${wakeMessage?.createdBy}:${wakeMessage?.creationSource}`, "agent:provider");
+  assert.equal(`${wakeMessage?.createdBy}:${wakeMessage?.creationSource}`, "agent:harness");
   assert.deepEqual(runTexts(projection, rootRun?.id), ["PARENT_OK"]);
   assert.deepEqual(
     runTexts(projection, wakeRun?.id),

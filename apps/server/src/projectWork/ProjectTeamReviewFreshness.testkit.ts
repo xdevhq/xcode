@@ -133,7 +133,7 @@ export function fixture() {
     memberId: "implementer",
     threadId: "source-thread",
     status: "settled",
-    providerInstanceId: "codex",
+    harnessInstanceId: "codex",
     runId: "source-run",
     runAttemptId: "source-run-attempt",
     nodeId: "source-node",
@@ -148,7 +148,7 @@ export function fixture() {
     memberId: "reviewer",
     threadId: "review-thread",
     status: "reserved",
-    providerInstanceId: "codex",
+    harnessInstanceId: "codex",
   });
   const assignment = decodeSyncProjectTeamTaskMembership({
     kind: "task-membership",

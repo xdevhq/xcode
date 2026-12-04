@@ -25,7 +25,7 @@ import { isAssistantHomeThread } from "@xcode/client-runtime/state/assistants";
 import { type EnvironmentThreadSearchMatch } from "@xcode/client-runtime/state/thread-search";
 import {
   formatWorkingDurationLabel,
-  resolveThreadProviderStack,
+  resolveThreadHarnessStack,
 } from "@xcode/client-runtime/state/models";
 import { scopeThreadRef, scopedThreadKey } from "@xcode/client-runtime/environment";
 import { toServerClock } from "@xcode/client-runtime/clock";
@@ -132,9 +132,9 @@ import { useThreadShell } from "../../state/entities";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
-import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
+import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
+import { getTriggerDisplayModelName } from "../chat/harnessIconUtils";
+import { shouldShowInstanceBadge, type HarnessInstanceEntry } from "../../harnessInstances";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
@@ -163,8 +163,8 @@ import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
 // environment's map, and every memoized row, stable across them.
-export type SidebarProviderEntry = Pick<
-  ProviderInstanceEntry,
+export type SidebarHarnessEntry = Pick<
+  HarnessInstanceEntry,
   | "instanceId"
   | "driverKind"
   | "enabled"
@@ -250,20 +250,20 @@ function terminalProcessLabel(count: number, resolve: MessageResolver): string {
 // A clipped line ending in it keeps that much room past its right edge without moving its items.
 const LINE_BADGE_ROOM_CLASS_NAME = "-mr-0.75 pr-0.75";
 
-function SidebarProviderStack(props: {
+function SidebarHarnessStack(props: {
   thread: SidebarThreadSummary;
-  providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
+  harnessEntryByInstanceId: ReadonlyMap<string, SidebarHarnessEntry>;
 }) {
-  const stack = resolveThreadProviderStack(props.thread);
+  const stack = resolveThreadHarnessStack(props.thread);
   const currentInstanceId = stack[stack.length - 1]!;
-  const currentEntry = props.providerEntryByInstanceId.get(currentInstanceId) ?? null;
+  const currentEntry = props.harnessEntryByInstanceId.get(currentInstanceId) ?? null;
   if (currentEntry === null) return null;
   const showInstanceBadge = shouldShowInstanceBadge(
     currentEntry,
-    props.providerEntryByInstanceId.values(),
+    props.harnessEntryByInstanceId.values(),
   );
   const current = (
-    <ProviderInstanceIcon
+    <HarnessInstanceIcon
       driverKind={currentEntry.driverKind}
       displayName={currentEntry.displayName}
       accentColor={currentEntry.accentColor}
@@ -280,10 +280,10 @@ function SidebarProviderStack(props: {
   return (
     <span className="inline-flex shrink-0 items-center">
       {stack.slice(0, -1).map((instanceId) => {
-        const entry = props.providerEntryByInstanceId.get(instanceId);
+        const entry = props.harnessEntryByInstanceId.get(instanceId);
         if (entry === undefined) return null;
         return (
-          <ProviderInstanceIcon
+          <HarnessInstanceIcon
             key={instanceId}
             // The next icon overlaps this one. The mask cuts a circle around that icon's whole box
             // out of it, in rem so the cut follows the interface font size.
@@ -307,8 +307,8 @@ function SidebarThreadTooltip({
   projectDisplayName,
   environmentLabel,
   environmentMachine,
-  providerEntry,
-  providerEntryByInstanceId,
+  harnessEntry,
+  harnessEntryByInstanceId,
   showInstanceBadge,
   modelInstanceId,
   modelLabel,
@@ -321,8 +321,8 @@ function SidebarThreadTooltip({
   projectDisplayName: string | null;
   environmentLabel: string | null;
   environmentMachine: EnvironmentMachineKind;
-  providerEntry: SidebarProviderEntry | null;
-  providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
+  harnessEntry: SidebarHarnessEntry | null;
+  harnessEntryByInstanceId: ReadonlyMap<string, SidebarHarnessEntry>;
   showInstanceBadge: boolean;
   modelInstanceId: string;
   modelLabel: string;
@@ -333,11 +333,11 @@ function SidebarThreadTooltip({
   terminalStatus: TerminalStatusIndicator | null;
   terminalProcessCount: number;
 }) {
-  const driverKind = providerEntry?.driverKind ?? null;
+  const driverKind = harnessEntry?.driverKind ?? null;
   const worktreePath = thread.worktreePath?.trim();
-  const previousProviderNames = thread.providerInstanceHistory
+  const previousHarnessNames = thread.harnessInstanceHistory
     .filter((instanceId) => instanceId !== modelInstanceId)
-    .map((instanceId) => providerEntryByInstanceId.get(instanceId)?.displayName ?? instanceId);
+    .map((instanceId) => harnessEntryByInstanceId.get(instanceId)?.displayName ?? instanceId);
   const supportsMultiplePullRequests = useSupportsMultiplePullRequests(thread.environmentId);
   const gt = useGT();
   const m = useMessages();
@@ -391,32 +391,32 @@ function SidebarThreadTooltip({
         ) : null}
         {driverKind ? (
           <div className="flex min-w-0 items-center gap-2">
-            <ProviderInstanceIcon
+            <HarnessInstanceIcon
               driverKind={driverKind}
               displayName={
-                providerEntry?.displayName ?? thread.runtime?.providerName ?? modelInstanceId
+                harnessEntry?.displayName ?? thread.runtime?.harnessName ?? modelInstanceId
               }
-              accentColor={providerEntry?.accentColor}
-              acpRegistryAgentId={providerEntry?.acpRegistryAgentId}
-              acpRegistryIconUrl={providerEntry?.acpRegistryIconUrl}
-              showBadge={showInstanceBadge && providerEntry?.accentColor !== undefined}
+              accentColor={harnessEntry?.accentColor}
+              acpRegistryAgentId={harnessEntry?.acpRegistryAgentId}
+              acpRegistryIconUrl={harnessEntry?.acpRegistryIconUrl}
+              showBadge={showInstanceBadge && harnessEntry?.accentColor !== undefined}
               badgeContent="none"
               badgeClassName="h-2 min-w-2 px-0"
               iconClassName="size-3 shrink-0 opacity-60"
             />
             <div className="min-w-0 truncate text-foreground/75">
-              {showInstanceBadge && providerEntry
-                ? `${modelLabel} · ${providerEntry.displayName}`
+              {showInstanceBadge && harnessEntry
+                ? `${modelLabel} · ${harnessEntry.displayName}`
                 : modelLabel}
             </div>
           </div>
         ) : null}
-        {previousProviderNames.length > 0 ? (
+        {previousHarnessNames.length > 0 ? (
           <div className="flex min-w-0 items-center gap-2">
             <ArrowRightLeftIcon className="size-3 shrink-0 stroke-muted-foreground" />
             <div className="min-w-0 truncate text-foreground/75">
               <T>
-                Handed off from <Var>{previousProviderNames.join(", ")}</Var>
+                Handed off from <Var>{previousHarnessNames.join(", ")}</Var>
               </T>
             </div>
           </div>
@@ -678,7 +678,7 @@ type SidebarThreadRowProps = {
   environmentMachine: EnvironmentMachineKind;
   project: EnvironmentProject | null;
   projectDisplayName: string | null;
-  providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
+  harnessEntryByInstanceId: ReadonlyMap<string, SidebarHarnessEntry>;
   timestampFormat: TimestampFormat;
   onThreadClick: (event: ReactMouseEvent, threadRef: ScopedThreadRef) => void;
   onThreadActivate: (threadRef: ScopedThreadRef) => void;
@@ -972,16 +972,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   });
   const prStatus = prStatusIndicator(pr, linkedPullRequestStatus?.sourceControlProvider, messages);
 
-  const modelInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
-  const providerEntry = props.providerEntryByInstanceId.get(modelInstanceId) ?? null;
+  const modelInstanceId = thread.runtime?.harnessInstanceId ?? thread.modelSelection.instanceId;
+  const harnessEntry = props.harnessEntryByInstanceId.get(modelInstanceId) ?? null;
   const showInstanceBadge =
-    providerEntry !== null &&
-    shouldShowInstanceBadge(providerEntry, props.providerEntryByInstanceId.values());
-  const selectedModel = providerEntry?.models.find(
+    harnessEntry !== null &&
+    shouldShowInstanceBadge(harnessEntry, props.harnessEntryByInstanceId.values());
+  const selectedModel = harnessEntry?.models.find(
     (model) => model.slug === thread.modelSelection.model,
   );
   const modelLabel = selectedModel
-    ? getTriggerDisplayModelName(selectedModel, providerEntry?.driverKind)
+    ? getTriggerDisplayModelName(selectedModel, harnessEntry?.driverKind)
     : thread.modelSelection.model;
 
   const detailsTooltip = (
@@ -991,8 +991,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       projectDisplayName={props.projectDisplayName}
       environmentLabel={props.environmentLabel}
       environmentMachine={props.environmentMachine}
-      providerEntry={providerEntry}
-      providerEntryByInstanceId={props.providerEntryByInstanceId}
+      harnessEntry={harnessEntry}
+      harnessEntryByInstanceId={props.harnessEntryByInstanceId}
       showInstanceBadge={showInstanceBadge}
       modelInstanceId={modelInstanceId}
       modelLabel={modelLabel}
@@ -1439,10 +1439,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const branchName = checkoutThread.branch ? (
     <MiddleTruncate value={checkoutThread.branch} showTitle={false} />
   ) : null;
-  const providerIcon = (
-    <SidebarProviderStack
+  const harnessIcon = (
+    <SidebarHarnessStack
       thread={thread}
-      providerEntryByInstanceId={props.providerEntryByInstanceId}
+      harnessEntryByInstanceId={props.harnessEntryByInstanceId}
     />
   );
   const activityTime = <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />;
@@ -1578,7 +1578,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "agents":
         return (
           <span aria-hidden className="pointer-events-none inline-flex shrink-0 items-center gap-1">
-            {providerIcon}
+            {harnessIcon}
           </span>
         );
       case "spacer":
@@ -2118,7 +2118,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   projectDisplayName: string | null;
   environmentLabel: string | null;
   environmentMachine: EnvironmentMachineKind;
-  providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
+  harnessEntryByInstanceId: ReadonlyMap<string, SidebarHarnessEntry>;
   isHighlighted: boolean;
   isRouteActive: boolean;
   resultId: string;
@@ -2182,16 +2182,16 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
     activeThreadBranch: thread.branch,
     currentGitBranch: visibleGitStatus?.refName ?? null,
   });
-  const modelInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
-  const providerEntry = props.providerEntryByInstanceId.get(modelInstanceId) ?? null;
+  const modelInstanceId = thread.runtime?.harnessInstanceId ?? thread.modelSelection.instanceId;
+  const harnessEntry = props.harnessEntryByInstanceId.get(modelInstanceId) ?? null;
   const showInstanceBadge =
-    providerEntry !== null &&
-    shouldShowInstanceBadge(providerEntry, props.providerEntryByInstanceId.values());
-  const selectedModel = providerEntry?.models.find(
+    harnessEntry !== null &&
+    shouldShowInstanceBadge(harnessEntry, props.harnessEntryByInstanceId.values());
+  const selectedModel = harnessEntry?.models.find(
     (model) => model.slug === thread.modelSelection.model,
   );
   const modelLabel = selectedModel
-    ? getTriggerDisplayModelName(selectedModel, providerEntry?.driverKind)
+    ? getTriggerDisplayModelName(selectedModel, harnessEntry?.driverKind)
     : thread.modelSelection.model;
   const runningTerminalIds = useThreadRunningTerminalIds({
     environmentId: thread.environmentId,
@@ -2222,8 +2222,8 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
             projectDisplayName={props.projectDisplayName}
             environmentLabel={props.environmentLabel}
             environmentMachine={props.environmentMachine}
-            providerEntry={providerEntry}
-            providerEntryByInstanceId={props.providerEntryByInstanceId}
+            harnessEntry={harnessEntry}
+            harnessEntryByInstanceId={props.harnessEntryByInstanceId}
             showInstanceBadge={showInstanceBadge}
             modelInstanceId={modelInstanceId}
             modelLabel={modelLabel}

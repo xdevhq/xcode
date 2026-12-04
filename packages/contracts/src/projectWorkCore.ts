@@ -89,7 +89,7 @@ export const ProjectWorkSourceKind = Schema.Literals([
   "desktop",
   "mobile",
   "mcp",
-  "provider",
+  "harness",
   "import",
   "system",
   "external",

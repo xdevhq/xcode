@@ -20,7 +20,7 @@ const snapshotAtoms = new Map<string, ReturnType<typeof makeSnapshotAtom>>();
 function makeSnapshotAtom(resolve: MessageResolver) {
   return Atom.make((get) =>
     buildSubscriptionUsageSnapshot(
-      get(environmentPresentations.presentationsWithProvidersAtom),
+      get(environmentPresentations.presentationsWithHarnessesAtom),
       Linking.createURL("settings/usage", { queryParams: { tab: "limits" } }),
       Platform.OS === "android" ? Infinity : 6,
       resolve,

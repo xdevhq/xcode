@@ -12,8 +12,8 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   CommandId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   ScheduledTaskId,
   ScheduledTaskUpsertInput,
   ThreadId,
@@ -32,13 +32,13 @@ import * as AssistantRepository from "../assistants/AssistantRepository.ts";
 import * as AssistantRoutines from "../assistants/AssistantRoutineRepository.ts";
 import { environmentId, input as assistantInput } from "../assistants/AssistantTestHelpers.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as HarnessAdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
-import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
+import * as HarnessReplayHarness from "../orchestration-v2/testkit/HarnessReplayHarness.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
@@ -48,7 +48,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as ScheduledTasks from "./ScheduledTaskService.ts";
 
 const projectId = ProjectId.make("project:relay-crash");
-const instanceId = ProviderInstanceId.make("codex");
+const instanceId = HarnessInstanceId.make("codex");
 const modelSelection = { instanceId, model: "gpt-5.4" };
 const taskId = ScheduledTaskId.make("scheduled-task:relay-crash");
 const decodeTaskInput = Schema.decodeEffect(ScheduledTaskUpsertInput);
@@ -82,16 +82,16 @@ const trackedSpan = (span: Tracer.Span, name: string) =>
 
 const runFixture = (dbPath: string, stage: Stage, scenario: Stage) => {
   const database = Sqlite.layerFromPath(dbPath).pipe(Layer.provide(NodeServices.layer));
-  const adapters = ProviderAdapterRegistry.layerFromAdapters([
+  const adapters = HarnessAdapterRegistry.layerFromAdapters([
     {
       instanceId,
-      driver: ProviderDriverKind.make("codex"),
-      getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+      driver: HarnessDriverKind.make("codex"),
+      getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
       planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
       openSession: () => Effect.die("The crash fixture does not start providers."),
     },
   ]);
-  const runtime = ProviderReplayHarness.layerWithRegistry(
+  const runtime = HarnessReplayHarness.layerWithRegistry(
     { name: "relay-webhook-crash" },
     adapters,
     {

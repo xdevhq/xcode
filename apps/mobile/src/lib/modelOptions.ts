@@ -1,8 +1,8 @@
 import {
-  normalizeProviderAccentColor,
-  resolveProviderInstanceDisplayName,
+  normalizeHarnessAccentColor,
+  resolveHarnessInstanceDisplayName,
   shouldShowInstanceBadge,
-} from "@xcode/client-runtime/state/provider-instance-display";
+} from "@xcode/client-runtime/state/harness-instance-display";
 import { msg } from "gt-react-native";
 import { m } from "../i18n/messages";
 
@@ -15,22 +15,23 @@ import type {
 } from "@xcode/contracts";
 import {
   isManagedDriverAllowed,
-  isProviderDriverKind,
-  resolveProjectProviderInstanceEnabled,
+  isHarnessDriverKind,
+  modelProviderLabel,
+  resolveProjectHarnessInstanceEnabled,
 } from "@xcode/contracts";
 import {
-  buildExplicitProviderOptionSelectionsFromDescriptors,
-  getProviderOptionDescriptors,
+  buildExplicitHarnessOptionSelectionsFromDescriptors,
+  getHarnessOptionDescriptors,
 } from "@xcode/shared/model";
-import { resolveModelShortName } from "@xcode/client-runtime/provider-clients";
-import { resolveProvidersForCwd } from "@xcode/client-runtime/providerSkills";
+import { resolveModelShortName } from "@xcode/client-runtime/harness-clients";
+import { resolveHarnessesForCwd } from "@xcode/client-runtime/harnessSkills";
 
-/** The contracts `disallowedProviderMessage` English, as translatable sentences. */
-function disallowedProviderText(organization: string | undefined, label: string): string {
+/** The contracts `disallowedHarnessMessage` English, as translatable sentences. */
+function disallowedHarnessText(organization: string | undefined, label: string): string {
   return organization === undefined
-    ? m(msg("Your organization policy does not allow the {label} provider.", { label }))
+    ? m(msg("Your organization policy does not allow the {label} harness.", { label }))
     : m(
-        msg("{organization}''s policy does not allow the {label} provider.", {
+        msg("{organization}''s policy does not allow the {label} harness.", {
           organization,
           label,
         }),
@@ -41,12 +42,12 @@ export type ModelOption = {
   readonly label: string;
   readonly shortName?: string;
   readonly subtitle: string;
-  readonly providerKey: string;
-  readonly providerLabel: string;
-  readonly providerDriver: string;
+  readonly harnessKey: string;
+  readonly harnessLabel: string;
+  readonly harnessDriver: string;
   readonly supportedRuntimeModes?: ReadonlyArray<RuntimeMode>;
-  readonly providerIconUrl?: string | undefined;
-  readonly providerBadge?: {
+  readonly harnessIconUrl?: string | undefined;
+  readonly harnessBadge?: {
     readonly displayName: string;
     readonly accentColor?: string;
     readonly showBadge: boolean;
@@ -58,48 +59,48 @@ export type ModelOption = {
   readonly canHide?: boolean;
   readonly capabilities: ModelCapabilities | null;
   readonly selection: ModelSelection;
-  readonly providerUpdateRequired?: ProviderUpdateRequired;
-  readonly providerSubProviders?: XcodeServerConfig["providers"][number]["subProviders"];
+  readonly harnessUpdateRequired?: HarnessUpdateRequired;
+  readonly harnessProviders?: XcodeServerConfig["harnesses"][number]["providers"];
 };
 
-type ProviderUpdateRequired = Pick<
-  XcodeServerConfig["providers"][number],
+type HarnessUpdateRequired = Pick<
+  XcodeServerConfig["harnesses"][number],
   "driver" | "updateRequiredModels" | "versionAdvisory"
 >;
 
-export type ProviderGroup = {
-  readonly providerKey: string;
-  readonly providerLabel: string;
+export type HarnessGroup = {
+  readonly harnessKey: string;
+  readonly harnessLabel: string;
   readonly models: ReadonlyArray<ModelOption>;
-  readonly updateRequired?: ProviderUpdateRequired;
-  readonly subProviders?: ModelOption["providerSubProviders"];
+  readonly updateRequired?: HarnessUpdateRequired;
+  readonly providers?: ModelOption["harnessProviders"];
 };
 
-function providerDisplayLabel(provider: {
+function harnessDisplayLabel(harness: {
   readonly displayName?: string | undefined;
   readonly driver: string;
   readonly instanceId: string;
 }): string {
-  if (provider.displayName) return provider.displayName;
-  if (provider.driver === "codex") return "Codex";
-  if (provider.driver === "claudeAgent") return "Claude";
-  if (provider.driver === "pi") return "Pi";
-  return provider.instanceId;
+  if (harness.displayName) return harness.displayName;
+  if (harness.driver === "codex") return "Codex";
+  if (harness.driver === "claudeAgent") return "Claude";
+  if (harness.driver === "pi") return "Pi";
+  return harness.instanceId;
 }
 
-function isProviderEnabledForProject(
+function isHarnessEnabledForProject(
   config: XcodeServerConfig | null | undefined,
-  provider:
+  harness:
     | { readonly instanceId: ModelSelection["instanceId"]; readonly enabled: boolean }
     | undefined,
   projectId: ProjectId | null,
 ): boolean {
-  if (!provider) {
+  if (!harness) {
     return false;
   }
   return config?.settings
-    ? resolveProjectProviderInstanceEnabled(config.settings, projectId, provider.instanceId)
-    : provider.enabled;
+    ? resolveProjectHarnessInstanceEnabled(config.settings, projectId, harness.instanceId)
+    : harness.enabled;
 }
 
 function isProjectDisabledOverride(
@@ -111,14 +112,14 @@ function isProjectDisabledOverride(
     return false;
   }
   return (
-    config.settings.projectSettingsOverrides[projectId]?.providerInstances?.[instanceId]
-      ?.enabled === false
+    config.settings.projectSettingsOverrides[projectId]?.harnessInstances?.[instanceId]?.enabled ===
+    false
   );
 }
 
 function isDisabledForProject(
   config: XcodeServerConfig | null | undefined,
-  provider:
+  harness:
     | { readonly instanceId: ModelSelection["instanceId"]; readonly enabled: boolean }
     | undefined,
   instanceId: ModelSelection["instanceId"],
@@ -127,7 +128,7 @@ function isDisabledForProject(
   if (isProjectDisabledOverride(config, instanceId, projectId)) {
     return true;
   }
-  return provider !== undefined && !isProviderEnabledForProject(config, provider, projectId);
+  return harness !== undefined && !isHarnessEnabledForProject(config, harness, projectId);
 }
 
 function selectionDriver(
@@ -135,8 +136,8 @@ function selectionDriver(
   instanceId: ModelSelection["instanceId"],
 ): string | undefined {
   return (
-    config?.providers.find((candidate) => candidate.instanceId === instanceId)?.driver ??
-    config?.settings?.providerInstances[instanceId]?.driver
+    config?.harnesses.find((candidate) => candidate.instanceId === instanceId)?.driver ??
+    config?.settings?.harnessInstances[instanceId]?.driver
   );
 }
 
@@ -147,7 +148,7 @@ function isDriverDisallowed(
 ) {
   return (
     driver !== undefined &&
-    isProviderDriverKind(driver) &&
+    isHarnessDriverKind(driver) &&
     !isManagedDriverAllowed(config?.managedPolicy, driver)
   );
 }
@@ -162,8 +163,8 @@ function normalizeSelectionOptions(
   if (!selection.options?.length) {
     return { instanceId: selection.instanceId, model: selection.model };
   }
-  const options = buildExplicitProviderOptionSelectionsFromDescriptors(
-    getProviderOptionDescriptors({
+  const options = buildExplicitHarnessOptionSelectionsFromDescriptors(
+    getHarnessOptionDescriptors({
       caps: capabilities,
       selections: selection.options,
     }),
@@ -183,8 +184,8 @@ export function serverConfigForCwd<C extends XcodeServerConfig | null | undefine
   cwd: string | null,
 ): C {
   if (!config) return config;
-  const providers = resolveProvidersForCwd(config.providers, cwd);
-  return providers === config.providers ? config : { ...config, providers };
+  const harnesses = resolveHarnessesForCwd(config.harnesses, cwd);
+  return harnesses === config.harnesses ? config : { ...config, harnesses };
 }
 
 /** Require explicit projectId or null so omissions cannot bypass project provider disablement. */
@@ -196,24 +197,23 @@ export function isModelSelectionUnavailable(
   if (!config || !selection) {
     return false;
   }
-  const provider = config.providers.find(
+  const harness = config.harnesses.find(
     (candidate) => candidate.instanceId === selection.instanceId,
   );
-  if (isDisabledForProject(config, provider, selection.instanceId, projectId)) {
+  if (isDisabledForProject(config, harness, selection.instanceId, projectId)) {
     return true;
   }
-  const driver =
-    provider?.driver ?? config.settings?.providerInstances[selection.instanceId]?.driver;
+  const driver = harness?.driver ?? config.settings?.harnessInstances[selection.instanceId]?.driver;
   if (isDriverDisallowed(config, driver)) {
     return true;
   }
   return (
     driver === "antigravity" &&
-    (!provider ||
-      !provider.installed ||
-      provider.auth.status === "unauthenticated" ||
-      provider.availability === "unavailable" ||
-      !provider.models.some((model) => model.slug === selection.model))
+    (!harness ||
+      !harness.installed ||
+      harness.auth.status === "unauthenticated" ||
+      harness.availability === "unavailable" ||
+      !harness.models.some((model) => model.slug === selection.model))
   );
 }
 
@@ -222,28 +222,28 @@ export function describeUnavailableModelSelection(
   selection: ModelSelection,
   projectId: ProjectId | null,
 ): { readonly title: string; readonly detail: string } {
-  const provider = config?.providers.find(
+  const harness = config?.harnesses.find(
     (candidate) => candidate.instanceId === selection.instanceId,
   );
   const driver = selectionDriver(config, selection.instanceId);
   if (isDriverDisallowed(config, driver)) {
-    const label = providerDisplayLabel({
+    const label = harnessDisplayLabel({
       driver: driver ?? selection.instanceId,
       displayName:
-        provider?.displayName ??
-        config?.settings?.providerInstances[selection.instanceId]?.displayName,
+        harness?.displayName ??
+        config?.settings?.harnessInstances[selection.instanceId]?.displayName,
       instanceId: selection.instanceId,
     });
     return {
-      title: m(msg("Provider not allowed")),
+      title: m(msg("Harness not allowed")),
       detail: m(
         msg("{message} Choose another model.", {
-          message: disallowedProviderText(config?.managedPolicy?.organization, label),
+          message: disallowedHarnessText(config?.managedPolicy?.organization, label),
         }),
       ),
     };
   }
-  return isDisabledForProject(config, provider, selection.instanceId, projectId)
+  return isDisabledForProject(config, harness, selection.instanceId, projectId)
     ? {
         title: m(msg("Model turned off for this project")),
         detail: m(msg("Turn it back on from web or desktop, or choose another model.")),
@@ -266,18 +266,17 @@ export function resolveSelectableModelSelection(
   if (!selection || !config) {
     return selection;
   }
-  const provider = config.providers.find(
+  const harness = config.harnesses.find(
     (candidate) => candidate.instanceId === selection.instanceId,
   );
-  const driver =
-    provider?.driver ?? config.settings?.providerInstances[selection.instanceId]?.driver;
+  const driver = harness?.driver ?? config.settings?.harnessInstances[selection.instanceId]?.driver;
   if (driver === "antigravity") {
     return isProjectDisabledOverride(config, selection.instanceId, projectId) ? null : selection;
   }
-  return provider &&
-    isProviderEnabledForProject(config, provider, projectId) &&
-    provider.installed &&
-    provider.auth.status !== "unauthenticated"
+  return harness &&
+    isHarnessEnabledForProject(config, harness, projectId) &&
+    harness.installed &&
+    harness.auth.status !== "unauthenticated"
     ? selection
     : null;
 }
@@ -291,9 +290,9 @@ export function resolveDefaultableModelSelection(
   if (!usable || !config) {
     return usable;
   }
-  const provider = config.providers.find((candidate) => candidate.instanceId === usable.instanceId);
-  const model = provider?.models.find((candidate) => candidate.slug === usable.model);
-  return provider?.driver !== "antigravity" && model?.isLegacy === true ? null : usable;
+  const harness = config.harnesses.find((candidate) => candidate.instanceId === usable.instanceId);
+  const model = harness?.models.find((candidate) => candidate.slug === usable.model);
+  return harness?.driver !== "antigravity" && model?.isLegacy === true ? null : usable;
 }
 
 export function resolveNewTaskModelSelection(input: {
@@ -331,23 +330,23 @@ export function withStoredThreadModelOptions(
 export function buildModelOptions(
   config: XcodeServerConfig | null | undefined,
   fallbackModelSelection: ModelSelection | null,
-  providerInstanceId: ModelSelection["instanceId"] | undefined,
+  harnessInstanceId: ModelSelection["instanceId"] | undefined,
   projectId: ProjectId | null,
   includeHidden = false,
 ): ReadonlyArray<ModelOption> {
   const options = new Map<string, ModelOption>();
-  const lockedProvider = config?.providers.find(
-    (provider) => provider.instanceId === providerInstanceId,
+  const lockedHarness = config?.harnesses.find(
+    (harness) => harness.instanceId === harnessInstanceId,
   );
-  const matchesLockedProvider = (provider: XcodeServerConfig["providers"][number]) => {
-    if (providerInstanceId === undefined || provider.instanceId === providerInstanceId) return true;
-    if (!lockedProvider || provider.driver !== lockedProvider.driver) return false;
-    const groupKey = lockedProvider.continuation?.groupKey;
-    if (groupKey) return provider.continuation?.groupKey === groupKey;
-    return provider.driver !== "antigravity";
+  const matchesLockedHarness = (harness: XcodeServerConfig["harnesses"][number]) => {
+    if (harnessInstanceId === undefined || harness.instanceId === harnessInstanceId) return true;
+    if (!lockedHarness || harness.driver !== lockedHarness.driver) return false;
+    const groupKey = lockedHarness.continuation?.groupKey;
+    if (groupKey) return harness.continuation?.groupKey === groupKey;
+    return harness.driver !== "antigravity";
   };
   const registryAgentId = (instanceId: ModelSelection["instanceId"]) => {
-    const configValue = config?.settings?.providerInstances[instanceId]?.config;
+    const configValue = config?.settings?.harnessInstances[instanceId]?.config;
     if (configValue === null || typeof configValue !== "object") return undefined;
     const agentId = "agentId" in configValue ? configValue.agentId : undefined;
     return "source" in configValue && configValue.source === "local"
@@ -356,21 +355,19 @@ export function buildModelOptions(
         ? agentId.trim() || undefined
         : undefined;
   };
-  const badgeEntries = (config?.providers ?? []).map((provider) => ({
-    driverKind: provider.driver,
-    enabled: provider.enabled,
-    acpRegistryAgentId: registryAgentId(provider.instanceId),
+  const badgeEntries = (config?.harnesses ?? []).map((harness) => ({
+    driverKind: harness.driver,
+    enabled: harness.enabled,
+    acpRegistryAgentId: registryAgentId(harness.instanceId),
   }));
-  const providerBadgeFor = (instanceId: ModelSelection["instanceId"]) => {
-    const snapshot = config?.providers.find((provider) => provider.instanceId === instanceId);
-    const instance = config?.settings?.providerInstances[instanceId];
+  const harnessBadgeFor = (instanceId: ModelSelection["instanceId"]) => {
+    const snapshot = config?.harnesses.find((harness) => harness.instanceId === instanceId);
+    const instance = config?.settings?.harnessInstances[instanceId];
     const driver = snapshot?.driver ?? instance?.driver;
     if (!driver) return undefined;
-    const accentColor = normalizeProviderAccentColor(
-      snapshot?.accentColor ?? instance?.accentColor,
-    );
+    const accentColor = normalizeHarnessAccentColor(snapshot?.accentColor ?? instance?.accentColor);
     return {
-      displayName: resolveProviderInstanceDisplayName({
+      displayName: resolveHarnessInstanceDisplayName({
         instanceId,
         driver,
         displayName: snapshot?.displayName ?? instance?.displayName,
@@ -388,61 +385,61 @@ export function buildModelOptions(
     };
   };
 
-  for (const provider of config?.providers ?? []) {
+  for (const harness of config?.harnesses ?? []) {
     if (
-      !matchesLockedProvider(provider) ||
-      isDriverDisallowed(config, provider.driver) ||
-      !isProviderEnabledForProject(config, provider, projectId) ||
-      !provider.installed ||
-      provider.auth.status === "unauthenticated" ||
-      (provider.driver === "antigravity" && provider.availability === "unavailable")
+      !matchesLockedHarness(harness) ||
+      isDriverDisallowed(config, harness.driver) ||
+      !isHarnessEnabledForProject(config, harness, projectId) ||
+      !harness.installed ||
+      harness.auth.status === "unauthenticated" ||
+      (harness.driver === "antigravity" && harness.availability === "unavailable")
     ) {
       continue;
     }
 
-    const providerLabel = providerDisplayLabel(provider);
-    const providerBadge = providerBadgeFor(provider.instanceId);
-    const updateRequired = provider.updateRequiredModels?.length
+    const harnessLabel = harnessDisplayLabel(harness);
+    const harnessBadge = harnessBadgeFor(harness.instanceId);
+    const updateRequired = harness.updateRequiredModels?.length
       ? {
-          driver: provider.driver,
-          updateRequiredModels: provider.updateRequiredModels,
-          ...(provider.versionAdvisory ? { versionAdvisory: provider.versionAdvisory } : {}),
+          driver: harness.driver,
+          updateRequiredModels: harness.updateRequiredModels,
+          ...(harness.versionAdvisory ? { versionAdvisory: harness.versionAdvisory } : {}),
         }
       : undefined;
-    const preferences = config?.settings?.providerModelPreferences?.[provider.instanceId];
+    const preferences = config?.settings?.harnessModelPreferences?.[harness.instanceId];
     const hiddenModels = new Set(preferences?.hiddenModels ?? []);
     const order = new Map((preferences?.modelOrder ?? []).map((slug, index) => [slug, index]));
-    const models = provider.models.filter(
+    const models = harness.models.filter(
       (model) => includeHidden || model.isCustom || !hiddenModels.has(model.slug),
     );
     if (order.size > 0)
       models.sort((a, b) => (order.get(a.slug) ?? Infinity) - (order.get(b.slug) ?? Infinity));
     for (const model of models) {
-      const key = `${provider.instanceId}:${model.slug}`;
-      const shortName = resolveModelShortName(model, provider.driver);
+      const key = `${harness.instanceId}:${model.slug}`;
+      const shortName = resolveModelShortName(model, harness.driver);
       options.set(key, {
         key,
         label: model.name,
         ...(shortName ? { shortName } : {}),
-        subtitle: model.subProvider ?? "",
-        providerKey: provider.instanceId,
-        providerLabel,
-        providerDriver: provider.driver,
-        providerBadge,
-        ...(provider.supportedRuntimeModes === undefined
+        subtitle: modelProviderLabel(harness.driver, model) ?? "",
+        harnessKey: harness.instanceId,
+        harnessLabel,
+        harnessDriver: harness.driver,
+        harnessBadge,
+        ...(harness.supportedRuntimeModes === undefined
           ? {}
-          : { supportedRuntimeModes: provider.supportedRuntimeModes }),
-        ...(provider.iconUrl ? { providerIconUrl: provider.iconUrl } : {}),
+          : { supportedRuntimeModes: harness.supportedRuntimeModes }),
+        ...(harness.iconUrl ? { harnessIconUrl: harness.iconUrl } : {}),
         isHidden: !model.isCustom && hiddenModels.has(model.slug),
         canHide: !model.isCustom,
         isDefault: model.isDefault === true,
         isLegacy: model.isLegacy === true,
-        ...(updateRequired ? { providerUpdateRequired: updateRequired } : {}),
-        ...(provider.subProviders?.length ? { providerSubProviders: provider.subProviders } : {}),
+        ...(updateRequired ? { harnessUpdateRequired: updateRequired } : {}),
+        ...(harness.providers?.length ? { harnessProviders: harness.providers } : {}),
         capabilities: model.capabilities,
         selection: normalizeSelectionOptions(
           {
-            instanceId: provider.instanceId,
+            instanceId: harness.instanceId,
             model: model.slug,
           },
           model.capabilities,
@@ -453,13 +450,12 @@ export function buildModelOptions(
 
   if (
     fallbackModelSelection &&
-    (providerInstanceId === undefined ||
-      fallbackModelSelection.instanceId === providerInstanceId) &&
-    (!config?.settings?.providerModelPreferences?.[
+    (harnessInstanceId === undefined || fallbackModelSelection.instanceId === harnessInstanceId) &&
+    (!config?.settings?.harnessModelPreferences?.[
       fallbackModelSelection.instanceId
     ]?.hiddenModels?.includes(fallbackModelSelection.model) ||
-      config?.providers
-        .find((provider) => provider.instanceId === fallbackModelSelection.instanceId)
+      config?.harnesses
+        .find((harness) => harness.instanceId === fallbackModelSelection.instanceId)
         ?.models.find((model) => model.slug === fallbackModelSelection.model)?.isCustom)
   ) {
     const key = `${fallbackModelSelection.instanceId}:${fallbackModelSelection.model}`;
@@ -468,42 +464,45 @@ export function buildModelOptions(
       options.set(key, {
         ...existing,
         selection:
-          existing.providerDriver === "antigravity"
+          existing.harnessDriver === "antigravity"
             ? fallbackModelSelection
             : normalizeSelectionOptions(fallbackModelSelection, existing.capabilities),
       });
     } else {
-      const provider = config?.providers.find(
+      const harness = config?.harnesses.find(
         (candidate) => candidate.instanceId === fallbackModelSelection.instanceId,
       );
-      const instanceConfig = config?.settings?.providerInstances[fallbackModelSelection.instanceId];
-      const model = provider?.models.find(
+      const instanceConfig = config?.settings?.harnessInstances[fallbackModelSelection.instanceId];
+      const model = harness?.models.find(
         (candidate) => candidate.slug === fallbackModelSelection.model,
       );
-      const providerDriver =
-        provider?.driver ?? instanceConfig?.driver ?? fallbackModelSelection.instanceId;
-      const providerLabel = providerDisplayLabel({
-        driver: providerDriver,
-        displayName: provider?.displayName ?? instanceConfig?.displayName,
+      const harnessDriver =
+        harness?.driver ?? instanceConfig?.driver ?? fallbackModelSelection.instanceId;
+      const harnessLabel = harnessDisplayLabel({
+        driver: harnessDriver,
+        displayName: harness?.displayName ?? instanceConfig?.displayName,
         instanceId: fallbackModelSelection.instanceId,
       });
       const shortName = model
-        ? resolveModelShortName(model, isProviderDriverKind(providerDriver) ? providerDriver : null)
+        ? resolveModelShortName(model, isHarnessDriverKind(harnessDriver) ? harnessDriver : null)
         : undefined;
       options.set(key, {
         key,
         label: model?.name ?? fallbackModelSelection.model,
         ...(shortName ? { shortName } : {}),
-        subtitle: model?.subProvider ?? "",
-        providerKey: fallbackModelSelection.instanceId,
-        providerLabel,
-        providerDriver,
-        providerBadge: providerBadgeFor(fallbackModelSelection.instanceId),
+        subtitle:
+          model && isHarnessDriverKind(harnessDriver)
+            ? (modelProviderLabel(harnessDriver, model) ?? "")
+            : "",
+        harnessKey: fallbackModelSelection.instanceId,
+        harnessLabel,
+        harnessDriver,
+        harnessBadge: harnessBadgeFor(fallbackModelSelection.instanceId),
         isDefault: false,
         isLegacy: model?.isLegacy === true,
         ...(isModelSelectionUnavailable(config, fallbackModelSelection, projectId) ||
-        (provider !== undefined && !isProviderEnabledForProject(config, provider, projectId)) ||
-        provider?.updateRequiredModels?.some((gated) => gated.slug === fallbackModelSelection.model)
+        (harness !== undefined && !isHarnessEnabledForProject(config, harness, projectId)) ||
+        harness?.updateRequiredModels?.some((gated) => gated.slug === fallbackModelSelection.model)
           ? { isUnavailable: true }
           : {}),
         capabilities: model?.capabilities ?? null,
@@ -515,37 +514,37 @@ export function buildModelOptions(
   return [...options.values()];
 }
 
-export function groupByProvider(options: ReadonlyArray<ModelOption>): ReadonlyArray<ProviderGroup> {
+export function groupByHarness(options: ReadonlyArray<ModelOption>): ReadonlyArray<HarnessGroup> {
   const groups = new Map<
     string,
     {
-      providerLabel: string;
+      harnessLabel: string;
       models: ModelOption[];
-      updateRequired: ProviderUpdateRequired | undefined;
-      subProviders: ModelOption["providerSubProviders"];
+      updateRequired: HarnessUpdateRequired | undefined;
+      providers: ModelOption["harnessProviders"];
     }
   >();
   for (const option of options) {
-    const existing = groups.get(option.providerKey);
+    const existing = groups.get(option.harnessKey);
     if (existing) {
       existing.models.push(option);
-      existing.updateRequired ??= option.providerUpdateRequired;
-      existing.subProviders ??= option.providerSubProviders;
+      existing.updateRequired ??= option.harnessUpdateRequired;
+      existing.providers ??= option.harnessProviders;
     } else {
-      groups.set(option.providerKey, {
-        providerLabel: option.providerLabel,
+      groups.set(option.harnessKey, {
+        harnessLabel: option.harnessLabel,
         models: [option],
-        updateRequired: option.providerUpdateRequired,
-        subProviders: option.providerSubProviders,
+        updateRequired: option.harnessUpdateRequired,
+        providers: option.harnessProviders,
       });
     }
   }
 
-  return [...groups.entries()].map(([providerKey, group]) => ({
-    providerKey,
-    providerLabel: group.providerLabel,
+  return [...groups.entries()].map(([harnessKey, group]) => ({
+    harnessKey,
+    harnessLabel: group.harnessLabel,
     models: group.models,
     ...(group.updateRequired ? { updateRequired: group.updateRequired } : {}),
-    ...(group.subProviders ? { subProviders: group.subProviders } : {}),
+    ...(group.providers ? { providers: group.providers } : {}),
   }));
 }

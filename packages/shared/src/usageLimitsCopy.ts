@@ -1,8 +1,8 @@
 import type {
-  ProviderConsumeResetCreditInput,
-  ServerProviderResetCredits,
-  ServerProviderUsageLimits,
-  ServerProviderUsageWindow,
+  HarnessConsumeResetCreditInput,
+  ServerHarnessResetCredits,
+  ServerHarnessUsageLimits,
+  ServerHarnessUsageWindow,
 } from "@xcode/contracts";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
@@ -12,7 +12,7 @@ import {
   cursorUsageWindowDetails as cursorUsageWindowDetailsBase,
   type LimitPool,
   type LimitPresentations,
-  providersWithLimits,
+  harnessesWithLimits,
   type ResetCreditChoice,
   resetCountdown,
   unshownFailedHubAccounts,
@@ -60,14 +60,14 @@ export function collectExternalUsageLinks(
   presentations: LimitPresentations,
   resolve: MFunctionType = mFallback,
 ) {
-  return collectExternalUsageLinksWith(presentations, (provider, environment) =>
-    resolve(msg("{provider} on {environment}", { provider, environment })),
+  return collectExternalUsageLinksWith(presentations, (harness, environment) =>
+    resolve(msg("{provider} on {environment}", { provider: harness, environment })),
   );
 }
 
 /** @public */
 export function limitsNotice(
-  limits: ServerProviderUsageLimits,
+  limits: ServerHarnessUsageLimits,
   resolve: MFunctionType = mFallback,
 ): string | null {
   if (limits.needsUsageAccess) {
@@ -94,8 +94,8 @@ export function collectLimitNotices(
   const failedAccounts = unshownFailedHubAccounts(presentations);
   for (const presentation of presentations.values()) {
     const environmentLabel = presentation.entry.target.label;
-    for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {
-      const limits = provider.usageLimits;
+    for (const harness of harnessesWithLimits(presentation.serverConfig?.harnesses ?? [])) {
+      const limits = harness.usageLimits;
       // A bare unsupported means the account has no limits; an external usage link shows its message.
       if (
         limits?.unavailable?.reason === "unsupported" &&
@@ -104,7 +104,7 @@ export function collectLimitNotices(
         continue;
       }
       const notice = limits ? limitsNotice(limits, resolve) : null;
-      const name = provider.displayName?.trim() || String(provider.driver);
+      const name = harness.displayName?.trim() || String(harness.driver);
       if (notice) notices.add(`${label(environmentLabel, name)}: ${notice}`);
     }
     for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
@@ -155,8 +155,8 @@ export function formatDuration(ms: number, resolve: MFunctionType = mFallback): 
 
 /** @public */
 export function resetCreditChoices(
-  credits: ServerProviderResetCredits,
-  input: ProviderConsumeResetCreditInput,
+  credits: ServerHarnessResetCredits,
+  input: HarnessConsumeResetCreditInput,
   now: number,
   compact = false,
   resolve: MFunctionType = mFallback,
@@ -226,7 +226,7 @@ export function resetCreditChoices(
  * @public
  */
 export function formatResetsIn(
-  window: ServerProviderUsageWindow,
+  window: ServerHarnessUsageWindow,
   now: number,
   resolve: MFunctionType = mFallback,
   style: "full" | "in" | "refill" = "full",

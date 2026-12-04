@@ -132,7 +132,7 @@ export const WINDOWS_POLICY_VALUES = {
   BrowserCookieImport: { type: "boolean", path: ["limits", "browserCookieImport"] },
   PreviewTunnel: { type: "boolean", path: ["limits", "previewTunnel"] },
   WorktreeLayoutCommands: { type: "boolean", path: ["limits", "worktreeLayoutCommands"] },
-  ProviderInstances: { type: "json", path: ["limits", "providers", "instances"] },
+  HarnessInstances: { type: "json", path: ["limits", "harnesses", "instances"] },
   UpdatesMode: { type: "string", path: ["limits", "updates", "mode"] },
   UpdatesFeedUrl: { type: "string", path: ["limits", "updates", "feedUrl"] },
 } as const satisfies Record<
@@ -146,7 +146,7 @@ const RETIRED_WINDOWS_POLICY_VALUES = new Set(["allownightly"]);
 /** Subkeys of checkboxes: every value set to 1 is one entry of the list at `path`. */
 export const WINDOWS_POLICY_LISTS = {
   Clients: ["limits", "clients"],
-  AllowedDrivers: ["limits", "providers", "allowedDrivers"],
+  AllowedDrivers: ["limits", "harnesses", "allowedDrivers"],
 } as const satisfies Record<string, ReadonlyArray<string>>;
 // A disabled policy still writes its checkboxes' falseValue; its own DWORD disambiguates it.
 export const WINDOWS_POLICY_GROUPS = {

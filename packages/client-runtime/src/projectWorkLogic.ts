@@ -16,10 +16,10 @@ import {
   type ProjectWorkRelationshipRead,
   type ProjectWorkTaskContext,
   type ProjectWorkTaskId,
-  type ProviderOptionDescriptor,
-  type ProviderOptionSelection,
+  type HarnessOptionDescriptor,
+  type HarnessOptionSelection,
 } from "@xcode/contracts";
-import { isReasoningSelect, selectableProviderOptionChoices } from "./modelTraits.ts";
+import { isReasoningSelect, selectableHarnessOptionChoices } from "./modelTraits.ts";
 import {
   projectWorkSelectionIsCurrent,
   type ProjectWorkSelection,
@@ -227,7 +227,7 @@ export function recordedTeamConfiguration(
   const installed = records
     .filter(isLimits)
     .filter(
-      (record) => record.providerInstanceId !== undefined && record.profileRecordIds !== undefined,
+      (record) => record.harnessInstanceId !== undefined && record.profileRecordIds !== undefined,
     );
   const generation = installed.reduce((value, record) => Math.max(value, record.generation), 0);
   if (installed.length === 0) return { kind: "none", generation };
@@ -270,10 +270,10 @@ export function recordedTeamConfiguration(
       tools: role.tools,
       model: role.model,
       // Roles from before members chose a provider ran on their model's team policy.
-      providerInstanceId:
-        role.providerInstanceId ??
-        policies.find((policy) => policy.model === role.model)?.providerInstanceId ??
-        first.providerInstanceId!,
+      harnessInstanceId:
+        role.harnessInstanceId ??
+        policies.find((policy) => policy.model === role.model)?.harnessInstanceId ??
+        first.harnessInstanceId!,
       ...(role.options === undefined ? {} : { options: role.options }),
       memoryAccess: role.memoryAccess as (typeof MEMORY_ACCESS)[number],
       delegationDepth: role.delegationDepth,
@@ -281,14 +281,14 @@ export function recordedTeamConfiguration(
   }
   const values: TeamConfigurationValues = {
     enabled: status === "configured",
-    providerInstanceId: first.providerInstanceId!,
+    harnessInstanceId: first.harnessInstanceId!,
     projectPriority: first.projectPriority ?? 0,
     taskPriorities: first.taskPriorities ?? [],
     profiles: TEAM_ROLES.map((role) => profiles.find((profile) => profile.role === role)!),
     modelPolicies: policies.map(
-      ({ model, providerInstanceId, tokenLimit, durationLimitMs, modelCalls }) => ({
+      ({ model, harnessInstanceId, tokenLimit, durationLimitMs, modelCalls }) => ({
         model,
-        providerInstanceId: providerInstanceId ?? first.providerInstanceId!,
+        harnessInstanceId: harnessInstanceId ?? first.harnessInstanceId!,
         tokenLimit,
         durationLimitMs,
         modelCalls,
@@ -305,7 +305,7 @@ export function recordedTeamConfiguration(
 export function emptyTeamConfiguration(): TeamConfigurationValues {
   return {
     enabled: false,
-    providerInstanceId: "" as TeamConfigurationValues["providerInstanceId"],
+    harnessInstanceId: "" as TeamConfigurationValues["harnessInstanceId"],
     projectPriority: 0,
     taskPriorities: [],
     profiles: TEAM_ROLES.map((role) => ({
@@ -335,21 +335,21 @@ export function fillPresetNames(values: TeamConfigurationValues): TeamConfigurat
   };
 }
 
-type EffortDescriptor = Extract<ProviderOptionDescriptor, { type: "select" }>;
+type EffortDescriptor = Extract<HarnessOptionDescriptor, { type: "select" }>;
 
 /** The reasoning effort control a model offers, with the choices a picker may show. */
 export function teamEffortControl(
-  descriptors: ReadonlyArray<ProviderOptionDescriptor> | undefined,
+  descriptors: ReadonlyArray<HarnessOptionDescriptor> | undefined,
 ): { readonly descriptor: EffortDescriptor; readonly choices: EffortDescriptor["options"] } | null {
   const descriptor = descriptors?.find(isReasoningSelect);
   return descriptor === undefined
     ? null
-    : { descriptor, choices: selectableProviderOptionChoices(descriptor) };
+    : { descriptor, choices: selectableHarnessOptionChoices(descriptor) };
 }
 
 /** A member's chosen effort, or null when it runs at the model's default. */
 export function teamEffortValue(
-  options: ReadonlyArray<ProviderOptionSelection> | undefined,
+  options: ReadonlyArray<HarnessOptionSelection> | undefined,
   descriptorId?: string,
 ): string | null {
   const selection = options?.find((option) =>
@@ -360,32 +360,32 @@ export function teamEffortValue(
 
 /** Sets or clears one effort selection, keeping a member's other options. */
 export function withTeamEffort(
-  options: ReadonlyArray<ProviderOptionSelection> | undefined,
+  options: ReadonlyArray<HarnessOptionSelection> | undefined,
   descriptorId: string,
   value: string | null,
-): ReadonlyArray<ProviderOptionSelection> | undefined {
+): ReadonlyArray<HarnessOptionSelection> | undefined {
   const rest = (options ?? []).filter((option) => option.id !== descriptorId);
   const next = value === null ? rest : [...rest, { id: descriptorId, value }];
   return next.length === 0 ? undefined : next;
 }
 
 /** The provider catalog labels come from: the same entries the model pickers offer. */
-export interface WorkProviderCatalogEntry {
+export interface WorkHarnessCatalogEntry {
   readonly instanceId: string;
   readonly displayName?: string | undefined;
   readonly models: ReadonlyArray<{
     readonly slug: string;
     readonly name: string;
     readonly capabilities?:
-      | { readonly optionDescriptors?: ReadonlyArray<ProviderOptionDescriptor> | undefined }
+      | { readonly optionDescriptors?: ReadonlyArray<HarnessOptionDescriptor> | undefined }
       | null
       | undefined;
   }>;
 }
 
 /** A provider's display name; its id when the catalog doesn't know it, such as when it's disabled. */
-function workProviderLabel(
-  catalog: ReadonlyArray<WorkProviderCatalogEntry>,
+function workHarnessLabel(
+  catalog: ReadonlyArray<WorkHarnessCatalogEntry>,
   instanceId: string,
 ): string {
   return catalog.find((entry) => entry.instanceId === instanceId)?.displayName ?? instanceId;
@@ -393,7 +393,7 @@ function workProviderLabel(
 
 /** A model's display name on its provider; its slug when the catalog doesn't know it. */
 function workModelLabel(
-  catalog: ReadonlyArray<WorkProviderCatalogEntry>,
+  catalog: ReadonlyArray<WorkHarnessCatalogEntry>,
   instanceId: string | null | undefined,
   model: string,
 ): string {
@@ -406,21 +406,21 @@ function workModelLabel(
 
 /** "Provider · Model · Effort", e.g. "Claude · Claude Opus 5.5 · High". */
 export function workRouteLabel(
-  catalog: ReadonlyArray<WorkProviderCatalogEntry>,
+  catalog: ReadonlyArray<WorkHarnessCatalogEntry>,
   route: {
-    readonly providerInstanceId: string | null | undefined;
+    readonly harnessInstanceId: string | null | undefined;
     readonly model: string;
-    readonly options?: ReadonlyArray<ProviderOptionSelection> | undefined;
+    readonly options?: ReadonlyArray<HarnessOptionSelection> | undefined;
   },
 ): string {
-  const provider = catalog.find((entry) => entry.instanceId === route.providerInstanceId);
+  const harness = catalog.find((entry) => entry.instanceId === route.harnessInstanceId);
   const effort = teamEffortControl(
-    provider?.models.find((model) => model.slug === route.model)?.capabilities?.optionDescriptors,
+    harness?.models.find((model) => model.slug === route.model)?.capabilities?.optionDescriptors,
   );
   const value = teamEffortValue(route.options, effort?.descriptor.id);
   return [
-    route.providerInstanceId ? workProviderLabel(catalog, route.providerInstanceId) : null,
-    workModelLabel(catalog, route.providerInstanceId, route.model),
+    route.harnessInstanceId ? workHarnessLabel(catalog, route.harnessInstanceId) : null,
+    workModelLabel(catalog, route.harnessInstanceId, route.model),
     value === null ? null : (effort?.choices.find((choice) => choice.id === value)?.label ?? value),
   ]
     .filter(Boolean)
@@ -428,25 +428,25 @@ export function workRouteLabel(
 }
 
 /** The provider a profile or policy runs on: its own, else the team default. */
-export const teamProviderOf = (
-  values: Pick<TeamConfigurationValues, "providerInstanceId">,
-  entry: { readonly providerInstanceId?: TeamConfigurationValues["providerInstanceId"] },
-): TeamConfigurationValues["providerInstanceId"] =>
-  entry.providerInstanceId ?? values.providerInstanceId;
+export const teamHarnessOf = (
+  values: Pick<TeamConfigurationValues, "harnessInstanceId">,
+  entry: { readonly harnessInstanceId?: TeamConfigurationValues["harnessInstanceId"] },
+): TeamConfigurationValues["harnessInstanceId"] =>
+  entry.harnessInstanceId ?? values.harnessInstanceId;
 
 /** One policy per selected provider and model, keeping limits already entered for that pair. */
 export function syncModelPolicies(values: TeamConfigurationValues): TeamConfigurationValues {
-  const routes = new Map<string, Pick<TeamModelPolicy, "model" | "providerInstanceId">>();
+  const routes = new Map<string, Pick<TeamModelPolicy, "model" | "harnessInstanceId">>();
   for (const profile of values.profiles) {
-    const providerInstanceId = teamProviderOf(values, profile);
-    if (!profile.model || !providerInstanceId) continue;
-    routes.set(`${providerInstanceId}\u0000${profile.model}`, {
+    const harnessInstanceId = teamHarnessOf(values, profile);
+    if (!profile.model || !harnessInstanceId) continue;
+    routes.set(`${harnessInstanceId}\u0000${profile.model}`, {
       model: profile.model,
-      providerInstanceId,
+      harnessInstanceId,
     });
   }
   const routeKey = (policy: TeamModelPolicy) =>
-    `${teamProviderOf(values, policy)}\u0000${policy.model}`;
+    `${teamHarnessOf(values, policy)}\u0000${policy.model}`;
   // Existing policies keep their place, so the limit rows being edited never reorder.
   const kept = values.modelPolicies.filter((policy) => routes.has(routeKey(policy)));
   const keptKeys = new Set(kept.map(routeKey));
@@ -492,10 +492,10 @@ export function buildTeamConfigurationIntent(input: {
   // New teams have no team default yet; the first member's provider becomes it.
   const values: TeamConfigurationValues = {
     ...input.values,
-    providerInstanceId:
-      input.values.providerInstanceId ||
-      (input.values.profiles.find((profile) => profile.providerInstanceId)?.providerInstanceId ??
-        input.values.providerInstanceId),
+    harnessInstanceId:
+      input.values.harnessInstanceId ||
+      (input.values.profiles.find((profile) => profile.harnessInstanceId)?.harnessInstanceId ??
+        input.values.harnessInstanceId),
   };
   const profiles = values.profiles.map((profile) => ({
     ...profile,
@@ -505,13 +505,13 @@ export function buildTeamConfigurationIntent(input: {
   const names = profiles.map((profile) => profile.name.toLocaleLowerCase());
   if (new Set(names).size !== names.length)
     return { reason: "Give each team member a different name." };
-  if (values.profiles.some((profile) => !teamProviderOf(values, profile)))
+  if (values.profiles.some((profile) => !teamHarnessOf(values, profile)))
     return { reason: "Choose a provider for every member." };
   if (values.profiles.some((profile) => !profile.model))
     return { reason: "Choose a model for every member." };
   if (!isRecordedTeamDisable(input.values, input.recorded)) {
     for (const profile of values.profiles) {
-      const offered = availableModels.get(teamProviderOf(values, profile));
+      const offered = availableModels.get(teamHarnessOf(values, profile));
       if (offered === undefined)
         return {
           reason: `${profile.name?.trim() || profile.role}'s provider isn't available on this environment. Choose another.`,

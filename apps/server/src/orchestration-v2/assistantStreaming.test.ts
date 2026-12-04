@@ -1,5 +1,5 @@
-import { MessageId, ProviderDriverKind, ThreadId } from "@xcode/contracts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import { MessageId, HarnessDriverKind, ThreadId } from "@xcode/contracts";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import * as DateTime from "effect/DateTime";
 import { assert, describe, expect, it, vi } from "vite-plus/test";
 import { makeAssistantStreamingFilter, splitBufferedAssistantText } from "./assistantStreaming.ts";
@@ -69,10 +69,10 @@ const createdAt = DateTime.makeUnsafe(0);
 const snapshot = (id: string, text: string, streaming: boolean) =>
   ({
     type: "message.updated",
-    driver: ProviderDriverKind.make("codex"),
+    driver: HarnessDriverKind.make("codex"),
     message: {
       createdBy: "agent",
-      creationSource: "provider",
+      creationSource: "harness",
       id: MessageId.make(id),
       threadId: ThreadId.make("thread"),
       runId: null,
@@ -84,8 +84,8 @@ const snapshot = (id: string, text: string, streaming: boolean) =>
       createdAt,
       updatedAt: createdAt,
     },
-  }) satisfies ProviderAdapter.ProviderAdapterV2Event;
-const shown = (event: ProviderAdapter.ProviderAdapterV2Event | null) =>
+  }) satisfies HarnessAdapter.HarnessAdapterV2Event;
+const shown = (event: HarnessAdapter.HarnessAdapterV2Event | null) =>
   event?.type === "message.updated" ? event.message.text : null;
 
 it.each<{ readonly name: string; readonly mode?: "turn"; readonly steps: ReadonlyArray<Step> }>([

@@ -6,7 +6,7 @@ import {
   type ModelSelection,
   type OrchestrationMessageContext,
   type ProjectId,
-  type ProviderInteractionMode,
+  type HarnessInteractionMode,
   type RuntimeMode,
 } from "@xcode/contracts";
 import { deriveThreadTitleSeed, threadTitleTextFromPrompt } from "@xcode/client-runtime/operations";
@@ -29,7 +29,7 @@ export interface ProjectThreadStartTurnSpec {
   readonly uploadedAttachments: ReadonlyArray<UploadedMobileAttachment | ChatAttachment>;
   readonly modelSelection: ModelSelection;
   readonly runtimeMode: RuntimeMode;
-  readonly interactionMode: ProviderInteractionMode;
+  readonly interactionMode: HarnessInteractionMode;
   readonly workspaceMode: "local" | "worktree";
   readonly branch: string | null;
   readonly worktreePath: string | null;

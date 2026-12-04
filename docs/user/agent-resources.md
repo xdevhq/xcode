@@ -14,8 +14,8 @@ its management section; **MCP**, **Skills**, **Commands** and **Snippets** show 
 
 ## MCP servers
 
-Add a server with its URL or local command and assign it to the providers that should receive
-it. **All providers** also covers providers you add later. A server assigned to no provider reaches no session. Type a secret header or environment
+Add a server with its URL or local command and assign it to the harnesses that should receive
+it. **All harnesses** also covers harnesses you add later. A server assigned to no harness reaches no session. Type a secret header or environment
 variable into its masked field; it is sent privately when you test or save and is never shown
 again. A stored secret stays as it is until you replace it. **Test** connects with the form as
 it is, before you save, and lists the server's tools or says why it couldn't connect; an OAuth
@@ -28,29 +28,29 @@ reachable right now.
 
 A thread's MCP servers belong to its agent session. Until the agent has run, the thread has no
 session and shows its project's servers. Once it has one, the thread view shows what the session
-wants, what its provider confirmed, and whether it needs a restart, and **Use project servers
+wants, what its harness confirmed, and whether it needs a restart, and **Use project servers
 again** drops the thread's own changes. Saving changes what sessions should receive; each session
-applies it on its next delivery, and some providers need a restart. MCP servers are edited on web
+applies it on its next delivery, and some harnesses need a restart. MCP servers are edited on web
 and desktop.
 
 ## Skills
 
-Managed skills are instructions X Code delivers to providers that support them. **History**
-restores an earlier revision as a new one. **Install to provider** copies a revision into a
-provider's own skills folder and never overwrites a copy someone edited there. **Installed
+Managed skills are instructions X Code delivers to harnesses that support them. **History**
+restores an earlier revision as a new one. **Install to harness** copies a revision into a
+harness's own skills folder and never overwrites a copy someone edited there. **Installed
 copies** lists those folders, so you can remove a copy whose skill was renamed or deleted. In a
 thread, turning a skill off or on changes only that thread; **Follow project and environment**
 undoes it. Choosing a managed skill after `$` in the composer adds its instructions to your
-message, labeled with where they came from. Skills a provider finds on its own are listed with
-their provider; you can view them and import one as a managed skill. When a managed skill and a provider skill share a name, both stay listed with their source.
+message, labeled with where they came from. Skills a harness finds on its own are listed with
+their harness; you can view them and import one as a managed skill. When a managed skill and a harness skill share a name, both stay listed with their source.
 
 ## Commands and snippets
 
 In the composer, type `/` to find them. Choosing a command replaces it with its text, and
 `$ARGUMENTS` becomes whatever follows the command on that line; choosing a snippet inserts its
 text. The result is ordinary draft text you can edit before sending. If the command changed
-while it loaded, or you moved on by typing, moving the cursor, selecting text, switching provider
-or pressing Escape, nothing is inserted. A managed command with the same name as a provider command is labeled, so you pick
+while it loaded, or you moved on by typing, moving the cursor, selecting text, switching harness
+or pressing Escape, nothing is inserted. A managed command with the same name as a harness command is labeled, so you pick
 which one you mean. A thread's setting for a command or snippet that was later removed stays
 listed for that thread, so you can reset it before the name is reused.
 

@@ -16,7 +16,7 @@ const modelMentionsAtom = Atom.family((key: string) => {
   const wanted = new Set(sources);
   return Atom.make((get) => {
     const models = buildEnrichedModelReferences(
-      get(serverEnvironment.providersValueAtom(environmentId as EnvironmentId)) ?? [],
+      get(serverEnvironment.harnessesValueAtom(environmentId as EnvironmentId)) ?? [],
       wanted,
     );
     const previous = Option.getOrUndefined(get.self<ReadonlyArray<SelectableMarkdownModel>>());
@@ -27,7 +27,7 @@ const modelMentionsAtom = Atom.family((key: string) => {
         return (
           model.source === next.source &&
           model.label === next.label &&
-          model.providerLabel === next.providerLabel &&
+          model.harnessLabel === next.harnessLabel &&
           model.iconUrl === next.iconUrl
         );
       })

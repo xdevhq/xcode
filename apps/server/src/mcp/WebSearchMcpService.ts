@@ -1,5 +1,5 @@
 import { OrchestratorMcpFailure } from "@xcode/contracts";
-import type { WebSearchResult } from "@xcode/provider-core/server/textGeneration";
+import type { WebSearchResult } from "@xcode/harness-core/server/textGeneration";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

@@ -1,24 +1,24 @@
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@xcode/contracts";
+import { HarnessDriverKind, HarnessInstanceId, type ServerHarness } from "@xcode/contracts";
 import { DEFAULT_UNIFIED_SETTINGS, type UnifiedSettings } from "@xcode/contracts/settings";
 import { createModelSelection } from "@xcode/shared/model";
 import { describe, expect, it } from "vite-plus/test";
 
-import { providerInstanceEntriesFor } from "../../providerInstances";
+import { harnessInstanceEntriesFor } from "../../harnessInstances";
 import { resolveDefaultModelSettingsPresentation } from "./ProjectDefaultsSettings.logic";
 
-const claudeId = ProviderInstanceId.make("claudeAgent");
+const claudeId = HarnessInstanceId.make("claudeAgent");
 const high = [{ id: "effort", value: "high" }];
 const savedClaude = createModelSelection(claudeId, "claude-opus-4-8", high);
-function provider(input: {
+function harness(input: {
   instanceId: string;
   driver: string;
   enabled?: boolean;
-  availability?: ServerProvider["availability"];
+  availability?: ServerHarness["availability"];
   models: ReadonlyArray<string>;
-}): ServerProvider {
+}): ServerHarness {
   return {
-    instanceId: ProviderInstanceId.make(input.instanceId),
-    driver: ProviderDriverKind.make(input.driver),
+    instanceId: HarnessInstanceId.make(input.instanceId),
+    driver: HarnessDriverKind.make(input.driver),
     enabled: input.enabled ?? true,
     installed: true,
     version: null,
@@ -29,6 +29,7 @@ function provider(input: {
     models: input.models.map((slug, index) => ({
       slug,
       name: slug,
+      provider: "test",
       isCustom: false,
       ...(index === 0 ? { isDefault: true } : {}),
       capabilities: {},
@@ -39,12 +40,12 @@ function provider(input: {
 }
 
 const claudeAndCodex = [
-  provider({ instanceId: "codex", driver: "codex", models: ["gpt-5.6"] }),
-  provider({ instanceId: "claudeAgent", driver: "claudeAgent", models: ["claude-opus-4-8"] }),
+  harness({ instanceId: "codex", driver: "codex", models: ["gpt-5.6"] }),
+  harness({ instanceId: "claudeAgent", driver: "claudeAgent", models: ["claude-opus-4-8"] }),
 ];
 
 function present(
-  providers: ReadonlyArray<ServerProvider>,
+  harnesses: ReadonlyArray<ServerHarness>,
   overrides: Partial<UnifiedSettings> = {},
 ) {
   const settings = {
@@ -53,16 +54,16 @@ function present(
     ...overrides,
   };
   return resolveDefaultModelSettingsPresentation({
-    entries: providerInstanceEntriesFor(providers, settings, null),
-    providers,
+    entries: harnessInstanceEntriesFor(harnesses, settings, null),
+    harnesses,
     settings,
     projectId: null,
   });
 }
 
 const claudeOff: Partial<UnifiedSettings> = {
-  providerInstances: {
-    [claudeId]: { driver: ProviderDriverKind.make("claudeAgent"), enabled: false },
+  harnessInstances: {
+    [claudeId]: { driver: HarnessDriverKind.make("claudeAgent"), enabled: false },
   },
 };
 
@@ -75,38 +76,38 @@ describe("resolveDefaultModelSettingsPresentation", () => {
     // Settings turn Claude off before the server snapshot reflects it.
     expect(present(claudeAndCodex, claudeOff)).toEqual({
       selection: savedClaude,
-      providerNote: "Claude is turned off.",
+      harnessNote: "Claude is turned off.",
     });
     expect(present(claudeUnavailable)).toEqual({
       selection: savedClaude,
-      providerNote: "Claude is unavailable.",
+      harnessNote: "Claude is unavailable.",
     });
     expect(present(withoutClaude)).toEqual({
       selection: savedClaude,
-      providerNote: "This provider is not available on this environment.",
+      harnessNote: "This harness is not available on this environment.",
     });
   });
 
   it("leaves effort editable when the saved provider can run", () => {
-    expect(present(claudeAndCodex)).toEqual({ selection: savedClaude, providerNote: null });
+    expect(present(claudeAndCodex)).toEqual({ selection: savedClaude, harnessNote: null });
   });
 
   it("still follows a hidden model on the same provider", () => {
     const row = present(
       [
-        provider({
+        harness({
           instanceId: "claudeAgent",
           driver: "claudeAgent",
           models: ["claude-sonnet-5", "claude-opus-4-8"],
         }),
       ],
       {
-        providerModelPreferences: {
+        harnessModelPreferences: {
           [claudeId]: { hiddenModels: ["claude-opus-4-8"], modelOrder: [] },
         },
       },
     );
-    expect(row.providerNote).toBeNull();
+    expect(row.harnessNote).toBeNull();
     expect(row.selection).toMatchObject({ instanceId: claudeId, model: "claude-sonnet-5" });
   });
 });

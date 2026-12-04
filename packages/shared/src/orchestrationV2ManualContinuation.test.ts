@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type {
-  OrchestrationV2ProviderTurn,
+  OrchestrationV2HarnessTurn,
   OrchestrationV2Run,
   OrchestrationV2RunAttempt,
   OrchestrationV2ThreadProjection,
@@ -19,16 +19,16 @@ const attempt = (id: string, runId: string, ordinal: number, reason = "initial")
   ({ id, runId, attemptOrdinal: ordinal, reason }) as unknown as OrchestrationV2RunAttempt;
 
 const turn = (runAttemptId: string | null) =>
-  ({ runAttemptId: runAttemptId as RunAttemptId | null }) as OrchestrationV2ProviderTurn;
+  ({ runAttemptId: runAttemptId as RunAttemptId | null }) as OrchestrationV2HarnessTurn;
 
 const projection = (
   runs: OrchestrationV2Run[],
   attempts: OrchestrationV2RunAttempt[],
-  providerTurns: OrchestrationV2ProviderTurn[],
+  harnessTurns: OrchestrationV2HarnessTurn[],
 ) =>
-  ({ runs, attempts, providerTurns }) as Pick<
+  ({ runs, attempts, harnessTurns }) as Pick<
     OrchestrationV2ThreadProjection,
-    "runs" | "attempts" | "providerTurns"
+    "runs" | "attempts" | "harnessTurns"
   >;
 
 describe("unsentManualContinuationSource", () => {

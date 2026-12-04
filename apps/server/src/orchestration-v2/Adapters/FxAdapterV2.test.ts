@@ -5,20 +5,20 @@ import {
   MessageId,
   NodeId,
   ProjectId,
-  ProviderInstanceId,
-  ProviderSessionId,
+  HarnessInstanceId,
+  HarnessSessionId,
   RunAttemptId,
   RunId,
   type RuntimeMode,
   ThreadId,
 } from "@xcode/contracts";
-import { ACP_PROTOCOL } from "@xcode/provider-acp/server/adapter";
-import { FxSettings } from "@xcode/provider-fx/settings";
-import { FX_DRIVER_KIND, makeFxAdapterV2 } from "@xcode/provider-fx/testing";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
-import { ProviderAdapterV2RuntimePolicy } from "@xcode/provider-core/server/ProviderAdapter";
-import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
+import { ACP_PROTOCOL } from "@xcode/harness-acp/server/adapter";
+import { FxSettings } from "@xcode/harness-fx/settings";
+import { FX_DRIVER_KIND, makeFxAdapterV2 } from "@xcode/harness-fx/testing";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
+import { HarnessAdapterV2RuntimePolicy } from "@xcode/harness-core/server/HarnessAdapter";
+import * as TestHarnessHost from "@xcode/harness-testing/TestHarnessHost";
 import { resolveSelfInvocation } from "@xcode/shared/nodeRuntime";
 import * as DateTime from "effect/DateTime";
 import * as Cause from "effect/Cause";
@@ -41,10 +41,8 @@ const testLayer = Layer.mergeAll(
   NodeServices.layer,
   NodeCrypto.layer,
   IdAllocator.layer,
-  McpProviderSessions.layer,
-  TestProviderHost.layer().pipe(
-    Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-  ),
+  McpHarnessSessions.layer,
+  TestHarnessHost.layer().pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
 const SESSION_ID = "fx-session-01";
@@ -171,7 +169,7 @@ const openFxSession = Effect.fn("openFxSession")(function* (input: {
   const statusPath = path.join(replayDir, "status.json");
   const transcript = yield* decodeAcpReplayTranscript(
     {
-      provider: FX_DRIVER_KIND,
+      harness: FX_DRIVER_KIND,
       protocol: ACP_PROTOCOL,
       version: "1",
       scenario: input.scenario,
@@ -179,7 +177,7 @@ const openFxSession = Effect.fn("openFxSession")(function* (input: {
     },
     FX_DRIVER_KIND,
   );
-  const instanceId = ProviderInstanceId.make(`fx-${input.scenario}`);
+  const instanceId = HarnessInstanceId.make(`fx-${input.scenario}`);
   const adapter = yield* makeFxAdapterV2({
     instanceId,
     settings: ENABLED_FX_SETTINGS,
@@ -210,7 +208,7 @@ const openFxSession = Effect.fn("openFxSession")(function* (input: {
     options: [{ id: "effort", value: "xhigh" }, ...(input.modeOptions ?? [])],
   });
   const modelSelection = selectionOn(input.model ?? "default");
-  const runtimePolicy = ProviderAdapterV2RuntimePolicy.make({
+  const runtimePolicy = HarnessAdapterV2RuntimePolicy.make({
     runtimeMode: input.runtimeMode,
     interactionMode: "default",
     cwd: replayDir,
@@ -218,13 +216,13 @@ const openFxSession = Effect.fn("openFxSession")(function* (input: {
   yield* Effect.gen(function* () {
     const session = yield* adapter.openSession({
       threadId,
-      providerSessionId: ProviderSessionId.make(`provider-session-fx-${input.scenario}`),
+      harnessSessionId: HarnessSessionId.make(`harness-session-fx-${input.scenario}`),
       modelSelection,
       runtimePolicy,
       ...(input.loadSessionId === undefined ? {} : { initialNativeThreadId: input.loadSessionId }),
     });
     if (input.turnModel === undefined) return;
-    const providerThread = yield* session.ensureThread({ threadId, modelSelection, runtimePolicy });
+    const harnessThread = yield* session.ensureThread({ threadId, modelSelection, runtimePolicy });
     const now = yield* DateTime.now;
     const turnSelection = selectionOn(input.turnModel);
     yield* session.startTurn({
@@ -234,13 +232,13 @@ const openFxSession = Effect.fn("openFxSession")(function* (input: {
         id: threadId,
         projectId: ProjectId.make(`project:${threadId}`),
         title: "fx adapter test",
-        providerInstanceId: instanceId,
+        harnessInstanceId: instanceId,
         modelSelection: turnSelection,
         runtimeMode: runtimePolicy.runtimeMode,
         interactionMode: "default",
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: providerThread.id,
+        activeHarnessThreadId: harnessThread.id,
         lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
         forkedFrom: null,
         createdAt: now,
@@ -254,10 +252,10 @@ const openFxSession = Effect.fn("openFxSession")(function* (input: {
       threadId,
       runId: RunId.make(`run:${threadId}:1`),
       runOrdinal: 1,
-      providerTurnOrdinal: 1,
+      harnessTurnOrdinal: 1,
       attemptId: RunAttemptId.make(`attempt:${threadId}:1`),
       rootNodeId: NodeId.make(`node:${threadId}:1`),
-      providerThread,
+      harnessThread,
       message: {
         createdBy: "user",
         creationSource: "web",

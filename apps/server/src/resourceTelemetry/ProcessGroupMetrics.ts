@@ -26,7 +26,7 @@ const processCount = Metric.gauge("xcode_process_group_count", {
 
 // Each direct child of the server names the group of its whole subtree. A fixed set keeps one
 // series per group per server, however many agents and processes come and go.
-const PROVIDER_GROUPS: ReadonlyArray<readonly [RegExp, string]> = [
+const HARNESS_GROUPS: ReadonlyArray<readonly [RegExp, string]> = [
   [/codex/, "codex"],
   [/claude/, "claude"],
   [/cursor/, "cursor"],
@@ -50,8 +50,8 @@ const match = (groups: ReadonlyArray<readonly [RegExp, string]>, text: string) =
 const childGroup = (name: string, command: string) => {
   const lowerName = name.toLowerCase();
   if (SCRIPT_RUNTIME.test(lowerName))
-    return match(PROVIDER_GROUPS, command.toLowerCase()) ?? "other";
-  return match(PROVIDER_GROUPS, lowerName) ?? match(OTHER_GROUPS, lowerName) ?? "other";
+    return match(HARNESS_GROUPS, command.toLowerCase()) ?? "other";
+  return match(HARNESS_GROUPS, lowerName) ?? match(OTHER_GROUPS, lowerName) ?? "other";
 };
 
 export interface ProcessGroupTotals {

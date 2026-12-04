@@ -6,7 +6,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { vi } from "vite-plus/test";
-import { ProviderInstanceId } from "@xcode/contracts";
+import { HarnessInstanceId } from "@xcode/contracts";
 import { RegistryContext } from "@effect/atom-react";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -140,22 +140,22 @@ describe("mobile preferences state", () => {
         createElement(RegistryContext.Provider, { value: registry }, createElement(CaptureSetter)),
       );
       const savePreferences = setters[0]!;
-      const provider = ProviderInstanceId.make("codex");
+      const harness = HarnessInstanceId.make("codex");
       const first = savePreferences({
         transform: (current) => ({
-          modelFavorites: [...(current.modelFavorites ?? []), { provider, model: "astra" }],
+          modelFavorites: [...(current.modelFavorites ?? []), { harness, model: "astra" }],
         }),
       });
       const second = savePreferences({
         transform: (current) => ({
-          modelFavorites: [...(current.modelFavorites ?? []), { provider, model: "sol" }],
+          modelFavorites: [...(current.modelFavorites ?? []), { harness, model: "sol" }],
         }),
       });
       yield* Effect.promise(() => Promise.all([first, second]));
 
       expect(persisted.modelFavorites).toEqual([
-        { provider, model: "astra" },
-        { provider, model: "sol" },
+        { harness, model: "astra" },
+        { harness, model: "sol" },
       ]);
 
       yield* Effect.promise(() =>
@@ -167,7 +167,7 @@ describe("mobile preferences state", () => {
           }),
         }),
       );
-      expect(persisted.modelFavorites).toEqual([{ provider, model: "sol" }]);
+      expect(persisted.modelFavorites).toEqual([{ harness, model: "sol" }]);
 
       unmountPreferences();
       registry.dispose();

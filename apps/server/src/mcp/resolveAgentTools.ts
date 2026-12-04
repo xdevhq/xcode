@@ -4,16 +4,16 @@ import {
   type AgentToolsSkill,
   mcpServerTransportSummary,
   type ProjectId,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type ResolvedMcpServer,
-  type ServerProvider,
+  type ServerHarness,
   type ServerSettings,
   type ThreadToolOverrides,
 } from "@xcode/contracts";
 import { applyThreadToolOverrides, isSkillDisabled } from "@xcode/shared/agentTools";
 import { resolveProjectSettings } from "@xcode/shared/projectSettings";
 
-import type { McpProviderSessionTools } from "@xcode/provider-core/server/mcpSession";
+import type { McpHarnessSessionTools } from "@xcode/harness-core/server/mcpSession";
 
 /**
  * A thread's tools from secret-materialized settings: project overrides, then
@@ -24,7 +24,7 @@ export function resolveAgentTools(
   settings: ServerSettings,
   projectId: ProjectId | null,
   threadOverrides?: ThreadToolOverrides,
-): McpProviderSessionTools {
+): McpHarnessSessionTools {
   const effective = applyThreadToolOverrides(
     resolveProjectSettings(settings, projectId).settings,
     threadOverrides,
@@ -39,7 +39,7 @@ export function resolveAgentTools(
 export function agentTools(
   servers: ReadonlyArray<ResolvedMcpServer>,
   skills: ReadonlyArray<string>,
-): McpProviderSessionTools {
+): McpHarnessSessionTools {
   const disabledSkills = [...new Set(skills)].toSorted();
   const fingerprint =
     servers.length === 0 && disabledSkills.length === 0
@@ -60,7 +60,7 @@ export function listAgentTools(input: {
   readonly settings: ServerSettings;
   readonly projectId: ProjectId | null;
   readonly overrides: ThreadToolOverrides | undefined;
-  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly harnesses: ReadonlyArray<ServerHarness>;
   /** The folder the thread's agents work in; its scanned skills replace the machine's, as in the composer. */
   readonly cwd?: string | undefined;
 }): AgentToolsList {
@@ -84,19 +84,19 @@ export function listAgentTools(input: {
     .toSorted(byName);
   const skills = new Map<
     string,
-    { name: string; description?: string; providers: ProviderInstanceId[] }
+    { name: string; description?: string; harnesses: HarnessInstanceId[] }
   >();
-  for (const provider of input.providers) {
-    const workspace = provider.workspaceSnapshots?.find((snapshot) => snapshot.cwd === input.cwd);
-    for (const skill of workspace?.skills ?? provider.skills) {
+  for (const harness of input.harnesses) {
+    const workspace = harness.workspaceSnapshots?.find((snapshot) => snapshot.cwd === input.cwd);
+    for (const skill of workspace?.skills ?? harness.skills) {
       if (!skill.enabled) continue;
       const key = skill.name.toLowerCase();
       const entry = skills.get(key) ?? {
         name: skill.name,
         ...(skill.description === undefined ? {} : { description: skill.description }),
-        providers: [],
+        harnesses: [],
       };
-      if (!entry.providers.includes(provider.instanceId)) entry.providers.push(provider.instanceId);
+      if (!entry.harnesses.includes(harness.instanceId)) entry.harnesses.push(harness.instanceId);
       skills.set(key, entry);
     }
   }

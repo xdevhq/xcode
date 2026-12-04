@@ -1,4 +1,4 @@
-import * as DocumentText from "../provider/DocumentText.ts";
+import * as DocumentText from "../harness/DocumentText.ts";
 import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -11,13 +11,13 @@ import {
   type OrchestrationV2Run,
   type OrchestratorMcpThreadReadInput,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
   type Project,
   type RepositoryIdentity,
   RunId,
-  type ServerProvider,
+  type ServerHarness,
   ThreadId,
   TurnItemId,
 } from "@xcode/contracts";
@@ -45,25 +45,25 @@ import * as ServerConfig from "../config.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import { idleThreadProjection, liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as RunAdmission from "../orchestration-v2/RunAdmission.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
-import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
-import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import * as HarnessSessionManager from "../orchestration-v2/HarnessSessionManager.ts";
+import * as HarnessAdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
+import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
-import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
+import * as HarnessReplayHarness from "../orchestration-v2/testkit/HarnessReplayHarness.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -85,8 +85,8 @@ import * as ThreadImportService from "../orchestration-v2/ThreadImportService.ts
 const laptop = descriptorOf("environment-laptop", "Laptop");
 const box = descriptorOf("environment-box", "Box");
 const boxProject = ProjectId.make("project:box");
-const instanceId = ProviderInstanceId.make("codex");
-const driver = ProviderDriverKind.make("codex");
+const instanceId = HarnessInstanceId.make("codex");
+const driver = HarnessDriverKind.make("codex");
 const modelSelection = { instanceId, model: "gpt-5.4" };
 
 type LaunchedWith = Pick<
@@ -300,7 +300,7 @@ const boxToolkitLayer = (thread: BoxThread) => {
                         },
                       ]),
                 ],
-            providerTurns: (model === null
+            harnessTurns: (model === null
               ? []
               : [{ runAttemptId: "attempt:box", ordinal: 1, model }]) as never,
           };
@@ -508,8 +508,8 @@ const boxToolkitLayer = (thread: BoxThread) => {
               threadId,
               runId: itemRunId,
               nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: 1,
@@ -673,12 +673,12 @@ const boxToolkitLayer = (thread: BoxThread) => {
       ),
     ),
     Layer.provide(
-      Layer.mock(ProviderRegistry.ProviderRegistry)({
-        getProviders: Effect.succeed([boxClaude]),
+      Layer.mock(HarnessRegistry.HarnessRegistry)({
+        getHarnesses: Effect.succeed([boxClaude]),
       }),
     ),
     Layer.provide(
-      Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+      Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
         list: () => Effect.succeed([boxClaude.instanceId]),
       }),
     ),
@@ -721,9 +721,9 @@ const mcpClient = McpSchema.McpServerClient.of({
 });
 
 /** The box's only provider: a Claude instance, under its own id. */
-const boxClaude: ServerProvider = {
-  instanceId: ProviderInstanceId.make("claude-box"),
-  driver: ProviderDriverKind.make("claudeAgent"),
+const boxClaude: ServerHarness = {
+  instanceId: HarnessInstanceId.make("claude-box"),
+  driver: HarnessDriverKind.make("claudeAgent"),
   enabled: true,
   installed: true,
   version: "test",
@@ -731,7 +731,13 @@ const boxClaude: ServerProvider = {
   auth: { status: "authenticated" },
   checkedAt: "2026-09-13T00:00:00.000Z",
   models: [
-    { slug: "claude-sonnet-4-6", name: "Claude Sonnet", isCustom: false, capabilities: null },
+    {
+      slug: "claude-sonnet-4-6",
+      name: "Claude Sonnet",
+      provider: "test",
+      isCustom: false,
+      capabilities: null,
+    },
   ],
   slashCommands: [],
   skills: [],
@@ -740,10 +746,10 @@ const boxClaude: ServerProvider = {
 const adapter = {
   instanceId,
   driver,
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("No provider process needed"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
+} as HarnessAdapter.HarnessAdapterV2["Service"];
 
 /**
  * The laptop: a real orchestrator (in-memory SQLite) whose parent thread has
@@ -754,7 +760,7 @@ const adapter = {
 const makeLaptop = (
   database: Context.Context<SqlClient.SqlClient>,
   offers: SubscriptionRef.SubscriptionRef<
-    ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+    ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
   >,
   /** The laptop's links from before a restart, which keep their sessions there. */
   kept?: Context.Context<Layer.Success<ReturnType<typeof layerLinkingEnvironment>>>,
@@ -767,14 +773,14 @@ const makeLaptop = (
     const layerOrchestrator = Layer.mergeAll(
       layerDatabase,
       ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layer), Layer.provide(layerDatabase)),
-      ProviderReplayHarness.layerWithRegistry(
+      HarnessReplayHarness.layerWithRegistry(
         { name: "remote-delegation-laptop" },
-        ProviderAdapterRegistry.layerFromAdapters([adapter]),
+        HarnessAdapterRegistry.layerFromAdapters([adapter]),
         { databaseLayer: layerDatabase, runEffectWorker: false },
       ),
     ).pipe(
       Layer.provide(
-        Layer.succeed(ProviderContinuationRequests.ProviderContinuationRequests, {
+        Layer.succeed(HarnessContinuationRequests.HarnessContinuationRequests, {
           offer: (request) => SubscriptionRef.update(offers, (seen) => [...seen, request]),
           take: Effect.never,
         }),
@@ -835,9 +841,9 @@ const makeLaptop = (
       Layer.provide(Layer.merge(NodeCrypto.layer, RunAdmission.layerOrdinary)),
       Layer.provideMerge(layerThreads),
       Layer.provide(
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
       ),
-      Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),
+      Layer.provide(Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({})),
       Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
       Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
       Layer.provide(Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({})),
@@ -876,22 +882,22 @@ const makeBoxState = Effect.gen(function* () {
         return {
           instanceId,
           driver,
-          providerSessionId: input.providerSessionId,
-          providerSession: {
-            id: input.providerSessionId,
+          harnessSessionId: input.harnessSessionId,
+          harnessSession: {
+            id: input.harnessSessionId,
             driver,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             status: "ready",
             cwd: input.runtimePolicy.cwd ?? process.cwd(),
             model: modelSelection.model,
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: CodexHarnessCapabilitiesV2,
             createdAt: now,
             updatedAt: now,
             lastError: null,
           },
           events: Stream.never,
           ensureThread: () => Effect.die("unused"),
-          resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
+          resumeThread: ({ harnessThread }) => Effect.succeed(harnessThread),
           startTurn: () => Effect.void,
           steerTurn: () => Effect.void,
           interruptTurn: () => Effect.void,
@@ -901,20 +907,20 @@ const makeBoxState = Effect.gen(function* () {
           forkThread: () => Effect.die("unused"),
         };
       }),
-  } satisfies ProviderAdapter.ProviderAdapterV2["Service"];
+  } satisfies HarnessAdapter.HarnessAdapterV2["Service"];
   const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
   const layerDatabase = Layer.succeedContext(database);
   const layerOrchestrator = Layer.mergeAll(
     layerDatabase,
     ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layer), Layer.provide(layerDatabase)),
-    ProviderReplayHarness.layerWithRegistry(
+    HarnessReplayHarness.layerWithRegistry(
       { name: "remote-delegation-box" },
-      ProviderAdapterRegistry.layerFromAdapters([boxAdapter]),
+      HarnessAdapterRegistry.layerFromAdapters([boxAdapter]),
       { databaseLayer: layerDatabase, runEffectWorker: false },
     ),
   ).pipe(
     Layer.provide(
-      Layer.succeed(ProviderContinuationRequests.ProviderContinuationRequests, {
+      Layer.succeed(HarnessContinuationRequests.HarnessContinuationRequests, {
         offer: () => Effect.void,
         take: Effect.never,
       }),
@@ -930,7 +936,7 @@ const makeBoxState = Effect.gen(function* () {
     threads: Context.get(state, ThreadManagement.ThreadManagementService),
     orchestrator: Context.get(state, Orchestrator.OrchestratorV2),
     sink: Context.get(state, EventSink.EventSinkV2),
-    sessions: Context.get(state, ProviderSessionManager.ProviderSessionManagerV2),
+    sessions: Context.get(state, HarnessSessionManager.HarnessSessionManagerV2),
   };
 });
 
@@ -939,11 +945,11 @@ const parentRunId = RunId.make("run:laptop-parent");
 const parentRootNode = NodeId.make("node:laptop-parent:root");
 const parentScope: McpInvocationContext.McpInvocationScope = {
   environmentId: laptop.environmentId,
-  requestNamespace: "provider-session:laptop-parent",
+  requestNamespace: "harness-session:laptop-parent",
   thread: {
     threadId: parentThreadId,
-    providerSessionId: "provider-session:laptop-parent",
-    providerInstanceId: instanceId,
+    harnessSessionId: "harness-session:laptop-parent",
+    harnessInstanceId: instanceId,
   },
   client: undefined,
   capabilities: new Set(["orchestration"]),
@@ -957,7 +963,7 @@ const seedParent = (
 ) =>
   Effect.gen(function* () {
     const now = yield* DateTime.now;
-    const providerThreadId = ProviderThreadId.make("provider-thread:laptop-parent");
+    const harnessThreadId = HarnessThreadId.make("harness-thread:laptop-parent");
     yield* laptopEnv.orchestrator.dispatch({
       type: "thread.create",
       createdBy: "user",
@@ -976,17 +982,17 @@ const seedParent = (
       commandId: CommandId.make("command:seed:laptop-parent"),
       events: [
         {
-          id: EventId.make("event:seed-provider-thread:laptop-parent"),
-          type: "provider-thread.updated",
+          id: EventId.make("event:seed-harness-thread:laptop-parent"),
+          type: "harness-thread.updated",
           threadId: parentThreadId,
           driver,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           occurredAt: now,
           payload: {
-            id: providerThreadId,
+            id: harnessThreadId,
             driver,
-            providerInstanceId: instanceId,
-            providerSessionId: null,
+            harnessInstanceId: instanceId,
+            harnessSessionId: null,
             appThreadId: parentThreadId,
             ownerNodeId: parentRootNode,
             nativeThreadRef: { driver, nativeId: "native:laptop-parent", strength: "strong" },
@@ -1007,7 +1013,7 @@ const seedParent = (
           runId: parentRunId,
           nodeId: parentRootNode,
           driver,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           occurredAt: now,
           payload: {
             id: parentRootNode,
@@ -1018,8 +1024,8 @@ const seedParent = (
             kind: "root_turn",
             status: "running",
             countsForRun: true,
-            providerThreadId,
-            providerTurnId: null,
+            harnessThreadId,
+            harnessTurnId: null,
             nativeItemRef: null,
             runtimeRequestId: null,
             checkpointScopeId: null,
@@ -1033,15 +1039,15 @@ const seedParent = (
           threadId: parentThreadId,
           runId: parentRunId,
           nodeId: parentRootNode,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           occurredAt: now,
           payload: {
             id: parentRunId,
             threadId: parentThreadId,
             ordinal: 1,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             modelSelection: parentModelSelection,
-            providerThreadId,
+            harnessThreadId,
             userMessageId: MessageId.make("message:seed-user:laptop-parent"),
             rootNodeId: parentRootNode,
             activeAttemptId: null,
@@ -1063,7 +1069,7 @@ const delegateToBox = (laptopEnv: Effect.Success<ReturnType<typeof makeLaptop>>)
       task: "Run the full suite on the box.",
       target: {
         environmentId: box.environmentId,
-        providerInstanceId: instanceId,
+        harnessInstanceId: instanceId,
         model: "gpt-5.4",
       },
       mode: "async",
@@ -1133,7 +1139,7 @@ it.effect("a task delegated to the box wakes the laptop's parent when it ends th
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -1272,7 +1278,7 @@ it.effect.each(["no active parent run", "a newer run owned by another provider"]
         const thread = yield* makeBoxThread;
         const b = yield* serveBox(thread);
         const offers = yield* SubscriptionRef.make<
-          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+          ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
         >([]);
         const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
         const a = yield* makeLaptop(database, offers);
@@ -1300,18 +1306,18 @@ it.effect.each(["no active parent run", "a newer run owned by another provider"]
         const parentRun = parent.runs.find((run) => run.id === parentRunId);
         if (parentRun === undefined) return yield* Effect.die("The parent run was not seeded.");
         const now = yield* DateTime.now;
-        const otherInstanceId = ProviderInstanceId.make("codex-other");
+        const otherInstanceId = HarnessInstanceId.make("codex-other");
         const observingRun: OrchestrationV2Run =
           observer === "no active parent run"
             ? { ...parentRun, status: "completed", completedAt: now }
             : {
-                id: RunId.make("run:laptop-other-provider"),
+                id: RunId.make("run:laptop-other-harness"),
                 threadId: parentThreadId,
                 ordinal: parentRun.ordinal + 1,
-                providerInstanceId: otherInstanceId,
+                harnessInstanceId: otherInstanceId,
                 modelSelection: { instanceId: otherInstanceId, model: "gpt-5.4" },
-                providerThreadId: null,
-                userMessageId: MessageId.make("message:laptop-other-provider"),
+                harnessThreadId: null,
+                userMessageId: MessageId.make("message:laptop-other-harness"),
                 rootNodeId: null,
                 activeAttemptId: null,
                 status: "preparing",
@@ -1329,7 +1335,7 @@ it.effect.each(["no active parent run", "a newer run owned by another provider"]
               type: "run.updated",
               threadId: parentThreadId,
               runId: observingRun.id,
-              providerInstanceId: observingRun.providerInstanceId,
+              harnessInstanceId: observingRun.harnessInstanceId,
               occurredAt: now,
               payload: observingRun,
             },
@@ -1345,7 +1351,7 @@ it.effect.each(["no active parent run", "a newer run owned by another provider"]
               text: JSON.stringify({
                 _tag: "OrchestratorMcpFailure",
                 code: "parent_not_active",
-                message: "The calling provider no longer owns an active thread run.",
+                message: "The calling harness no longer owns an active thread run.",
               }),
             },
           ]);
@@ -1382,7 +1388,7 @@ it.effect(
         const thread = yield* makeBoxThread;
         const b = yield* serveBox(thread);
         const offers = yield* SubscriptionRef.make<
-          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+          ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
         >([]);
         const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
         const a = yield* makeLaptop(database, offers);
@@ -1395,7 +1401,7 @@ it.effect(
           task: "Run the linter on the box.",
           target: {
             environmentId: box.environmentId,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             model: "gpt-5.4",
           },
           mode: "async",
@@ -1426,7 +1432,7 @@ it.effect("a task named only by environment inherits the parent's model, within 
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -1477,7 +1483,7 @@ it.effect.each([
         const thread = yield* makeBoxThread;
         const b = yield* serveBox(thread);
         const offers = yield* SubscriptionRef.make<
-          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+          ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
         >([]);
         const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
         const a = yield* makeLaptop(database, offers);
@@ -1504,7 +1510,7 @@ it.effect("a task naming another driver there never runs its model on the parent
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -1533,7 +1539,7 @@ it.effect("refuses worktree isolation for a task there before launching anything
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -1558,7 +1564,7 @@ it.effect("follows an open task again after the laptop restarts", () =>
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       // The laptop before the restart delegates, then goes away.
@@ -1591,7 +1597,7 @@ it.effect("fails the task when the box revokes the link, and cancel interrupts i
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -1628,7 +1634,7 @@ it.effect("fails the task when the box revokes the link, and cancel interrupts i
           task: "Another one.",
           target: {
             environmentId: box.environmentId,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             model: "gpt-5.4",
           },
           clientRequestId: "second",
@@ -1652,7 +1658,7 @@ it.effect("a task's result is its own run's whole last reply, not a later run's"
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -1703,7 +1709,7 @@ it.effect("a task whose thread there waits on its own task ends with the answer 
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -1745,7 +1751,7 @@ it.effect("the same key from another provider session is another task", () =>
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -1760,7 +1766,7 @@ it.effect("the same key from another provider session is another task", () =>
           target: { environmentId: box.environmentId },
           clientRequestId: "suite-on-box",
         },
-        { ...parentScope, requestNamespace: "provider-session:laptop-parent-2" },
+        { ...parentScope, requestNamespace: "harness-session:laptop-parent-2" },
       );
       expect(later.isError, JSON.stringify(later.content)).toBe(false);
       const second = later.structuredContent as {
@@ -1782,7 +1788,7 @@ it.effect.each([null, "Working before the provider failed."])(
         const thread = yield* makeBoxThread;
         const b = yield* serveBox(thread);
         const offers = yield* SubscriptionRef.make<
-          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+          ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
         >([]);
         const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
         const a = yield* makeLaptop(database, offers);
@@ -1821,7 +1827,7 @@ it.effect.each([false, true])(
         const thread = yield* makeBoxThread;
         const b = yield* serveBox(thread);
         const offers = yield* SubscriptionRef.make<
-          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+          ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
         >([]);
         const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
         const a = yield* makeLaptop(database, offers);
@@ -1856,7 +1862,7 @@ it.effect.each(["tail-error", "middle-error", "reply-fallback", "cancel-refill"]
           const thread = yield* makeBoxThread;
           const b = yield* serveBox(thread);
           const offers = yield* SubscriptionRef.make<
-            ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+            ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
           >([]);
           const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
           const a = yield* makeLaptop(database, offers);
@@ -1950,7 +1956,7 @@ it.effect.each([
         const thread = yield* makeBoxThread;
         const b = yield* serveBox(thread);
         const offers = yield* SubscriptionRef.make<
-          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+          ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
         >([]);
         const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
         const a = yield* makeLaptop(database, offers);
@@ -2073,7 +2079,7 @@ it.effect("keeps a successful remote reply despite an error item in the run's ac
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -2098,7 +2104,7 @@ it.effect("fails the task when its thread there is gone, or the link here is", (
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -2136,7 +2142,7 @@ it.effect("cancel ends the task here even when the link is gone", () =>
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -2164,7 +2170,7 @@ it.effect("a parent stopped while the task's result is read still stops its thre
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -2199,7 +2205,7 @@ it.effect("a stop the box refuses because the parent was lowered ends instead of
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -2249,7 +2255,7 @@ it.effect("stopping the parent stops its task there", () =>
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -2280,7 +2286,7 @@ it.effect("the parent's Stop queues stopping a task that runs only there", () =>
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -2321,7 +2327,7 @@ it.effect("a follower that keeps hitting defects fails the task and wakes the pa
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const retries = yield* steppedRetries;
@@ -2364,7 +2370,7 @@ it.effect.each(["a still-running wait", "a failed attempt"] as const)(
         const thread = yield* makeBoxThread;
         const b = yield* serveBox(thread);
         const offers = yield* SubscriptionRef.make<
-          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+          ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
         >([]);
         const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
         const retries = yield* steppedRetries;
@@ -2452,7 +2458,7 @@ it.effect("a follower that keeps hitting defects leaves a stop it owes owed", ()
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const retries = yield* steppedRetries;
@@ -2533,7 +2539,7 @@ it.effect("stopping the parent stops follow-up work on a task there that has its
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -2600,7 +2606,7 @@ it.effect.each([
         const thread = yield* makeBoxThread;
         const b = yield* serveBox(thread);
         const offers = yield* SubscriptionRef.make<
-          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+          ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
         >([]);
         const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
         const a = yield* makeLaptop(database, offers);
@@ -2669,7 +2675,7 @@ it.effect.each([
         const thread = yield* makeBoxThread;
         const b = yield* serveBox(thread);
         const offers = yield* SubscriptionRef.make<
-          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+          ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
         >([]);
         const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
         const a = yield* makeLaptop(database, offers);
@@ -2714,7 +2720,7 @@ it.effect("a follow-up sent after the parent's own run ended is still a task", (
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -2736,13 +2742,13 @@ it.effect("a follow-up sent after the parent's own run ended is still a task", (
         events: [
           {
             id: EventId.make("event:seed-background-agent:laptop-parent"),
-            type: "provider-thread.updated",
+            type: "harness-thread.updated",
             threadId: parentThreadId,
             driver,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             occurredAt: now,
             payload: {
-              ...projection.providerThreads[0]!,
+              ...projection.harnessThreads[0]!,
               pendingBackgroundTasks: [{ taskId: "native-agent", kind: "subagent" }],
               updatedAt: now,
             },
@@ -2753,7 +2759,7 @@ it.effect("a follow-up sent after the parent's own run ended is still a task", (
             threadId: parentThreadId,
             runId: parentRunId,
             nodeId: parentRootNode,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             occurredAt: now,
             payload: { ...run, status: "completed", completedAt: now },
           },
@@ -2775,9 +2781,8 @@ it.effect("a follow-up sent after the parent's own run ended is still a task", (
       });
 
       // Its run there ends with its own reply, and the parent wakes for it.
-      const wakes = (
-        seen: ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>,
-      ) => seen.filter((offer) => offer.threadId === parentThreadId).length;
+      const wakes = (seen: ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>) =>
+        seen.filter((offer) => offer.threadId === parentThreadId).length;
       const wokenBefore = wakes(yield* SubscriptionRef.get(offers));
       yield* Ref.set(thread.laterReply, "The slow suite passes too.");
       yield* Deferred.succeed(thread.laterFinished, undefined);
@@ -2800,7 +2805,7 @@ it.effect("a delayed Stop acknowledgement leaves a newer Stop owed", () =>
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -2853,7 +2858,7 @@ it.effect("a Stop on a task that has its result reaches there after a restart", 
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
@@ -2893,7 +2898,7 @@ it.effect("a parent stopped while the box is unreachable still stops its task th
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const retries = yield* steppedRetries;
@@ -2931,7 +2936,7 @@ it.effect("a task cancelled while the box is unreachable is stopped there after 
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       // Its links outlive the restart, so the box knows it as the same link session.
@@ -2971,7 +2976,7 @@ it.effect("a task whose thread there has no run ends with its last reply", () =>
       const thread = yield* makeBoxThread;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -2996,7 +3001,7 @@ it.effect("a local task runs in this thread's project", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
@@ -3019,7 +3024,7 @@ it.effect("cancelling a queued follow-up task there cancels only its own run", (
       const box_ = yield* makeBoxState;
       const b = yield* serveBox(thread);
       const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        ReadonlyArray<HarnessContinuationRequests.HarnessContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);

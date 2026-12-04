@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -48,7 +48,7 @@ function frameParams(frame: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
-function assertCodexInterruptAfterCommandExecution(transcript: ProviderReplayTranscript) {
+function assertCodexInterruptAfterCommandExecution(transcript: HarnessReplayTranscript) {
   const commandIndex = transcript.entries.findIndex(
     (entry) => entry.type === "emit_inbound" && isCommandExecutionStartedFrame(entry.frame),
   );
@@ -97,9 +97,9 @@ function assertCodexInterruptAfterCommandExecution(transcript: ProviderReplayTra
 
 export function assertTurnInterruptMidToolCodexOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
-  assert.equal(transcript.provider, "codex");
+  assert.equal(transcript.harness, "codex");
   assertCodexInterruptAfterCommandExecution(transcript);
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["interrupted"] });
 
@@ -132,8 +132,8 @@ export function assertTurnInterruptMidToolCodexOutput(
     projection.attempts.map((attempt) => attempt.status),
     ["interrupted"],
   );
-  assert.equal(projection.providerThreads[0]?.status, "idle");
-  assert.include(["interrupted", "cancelled"], projection.providerTurns[0]?.status);
+  assert.equal(projection.harnessThreads[0]?.status, "idle");
+  assert.include(["interrupted", "cancelled"], projection.harnessTurns[0]?.status);
 
   const runningCommands = projection.turnItems.filter(
     (item) => item.type === "command_execution" && item.status === "running",

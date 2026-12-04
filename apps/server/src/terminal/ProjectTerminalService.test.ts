@@ -319,8 +319,8 @@ it.effect(
         threadId: "creator",
         runId: "run",
         runAttemptId: "attempt",
-        providerThreadId: "provider-thread",
-        providerSessionId: "session",
+        harnessThreadId: "harness-thread",
+        harnessSessionId: "session",
       };
       yield* manager.createProject(input, Effect.void, owner);
       yield* manager.createProject({ ...input, terminalId: "ordinary" });
@@ -535,8 +535,8 @@ it.effect("managed mutations cannot borrow ordinary or unrelated assignment proc
       threadId: "creator",
       runId: "run",
       runAttemptId: "attempt",
-      providerThreadId: "provider-thread",
-      providerSessionId: "session",
+      harnessThreadId: "harness-thread",
+      harnessSessionId: "session",
     };
     const unrelated = { ...owner, bindingId: "other-binding" };
     yield* manager.createProject({ ...input, terminalId: "unrelated" }, Effect.void, unrelated);

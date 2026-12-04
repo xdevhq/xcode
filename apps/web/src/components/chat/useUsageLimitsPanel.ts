@@ -2,11 +2,11 @@ import { msg, useMessages } from "gt-react";
 import { m } from "~/i18n/messages";
 import type {
   EnvironmentId,
-  ProviderInstanceId,
-  ServerProvider,
+  HarnessInstanceId,
+  ServerHarness,
   UsageLimitSourceSnapshots,
 } from "@xcode/contracts";
-import { collectProviderUsageLimits, hasProviderUsageLimits } from "@xcode/shared/usageLimits";
+import { collectHarnessUsageLimits, hasHarnessUsageLimits } from "@xcode/shared/usageLimits";
 import { useState } from "react";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { toastManager } from "../ui/toast";
@@ -17,20 +17,20 @@ export function useUsageLimitsPanel(input: {
   readonly environmentId: EnvironmentId;
   readonly threadKey: string;
   readonly panelKey: string | null;
-  readonly providerInstanceId: ProviderInstanceId | null;
+  readonly harnessInstanceId: HarnessInstanceId | null;
   readonly model: string | null;
-  readonly providerDriver: ServerProvider["driver"] | null;
-  readonly providers: readonly ServerProvider[];
+  readonly harnessDriver: ServerHarness["driver"] | null;
+  readonly harnesses: readonly ServerHarness[];
   readonly sources: UsageLimitSourceSnapshots;
 }) {
   const {
     environmentId,
     threadKey,
     panelKey,
-    providerInstanceId,
+    harnessInstanceId,
     model,
-    providerDriver,
-    providers,
+    harnessDriver,
+    harnesses,
     sources,
   } = input;
   const messages = useMessages();
@@ -43,8 +43,8 @@ export function useUsageLimitsPanel(input: {
     setPanel(null);
   }
   const report =
-    panel !== null && panelKey !== null && panel.key === panelKey && providerInstanceId !== null
-      ? collectProviderUsageLimits(providerInstanceId, providers, sources, panel.now, model)
+    panel !== null && panelKey !== null && panel.key === panelKey && harnessInstanceId !== null
+      ? collectHarnessUsageLimits(harnessInstanceId, harnesses, sources, panel.now, model)
       : null;
   const banner =
     report !== null && panel !== null
@@ -57,15 +57,15 @@ export function useUsageLimitsPanel(input: {
           messages,
         )
       : null;
-  // Intercept /usage-limits only when Limits has selected-provider data.
+  // Intercept /usage-limits only when Limits has selected-harness data.
   const offered =
-    providerDriver !== null && hasProviderUsageLimits(providerDriver, providers, sources);
+    harnessDriver !== null && hasHarnessUsageLimits(harnessDriver, harnesses, sources);
 
   const open = useStableCallback(() => {
     const now = Date.now();
     const nextReport =
-      providerInstanceId !== null && panelKey !== null
-        ? collectProviderUsageLimits(providerInstanceId, providers, sources, now, model)
+      harnessInstanceId !== null && panelKey !== null
+        ? collectHarnessUsageLimits(harnessInstanceId, harnesses, sources, now, model)
         : null;
     if (nextReport && panelKey !== null) {
       setPanel({ key: panelKey, threadKey, now });
@@ -74,7 +74,7 @@ export function useUsageLimitsPanel(input: {
     setPanel(null);
     toastManager.add({
       type: "info",
-      title: m(msg("Usage limits are unavailable for this provider")),
+      title: m(msg("Usage limits are unavailable for this harness")),
     });
     return false;
   });

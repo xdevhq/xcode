@@ -4,10 +4,10 @@ import {
 } from "@xcode/client-runtime/state/attachments";
 import { errorDisplayMessage } from "@xcode/client-runtime/errors";
 import {
-  isProviderSendTurnSupportedImageMimeType,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+  isHarnessSendTurnSupportedImageMimeType,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_FILE_BYTES,
+  HARNESS_SEND_TURN_MAX_IMAGE_BYTES,
   type EnvironmentId,
   type PastedTextAttachmentSource,
   type UploadChatImageAttachment,
@@ -115,7 +115,7 @@ export function isComposerImageAttachment(
 ): attachment is DraftComposerImageAttachment {
   return (
     attachment.type === "image" ||
-    (attachment.sizeBytes <= PROVIDER_SEND_TURN_MAX_IMAGE_BYTES &&
+    (attachment.sizeBytes <= HARNESS_SEND_TURN_MAX_IMAGE_BYTES &&
       imageMimeType(attachment) !== null)
   );
 }
@@ -243,9 +243,9 @@ async function ownedComposerImageAttachment(input: {
     if (sizeBytes === null || sizeBytes <= 0) {
       throw new Error(m(msg("''{name}'' is empty or could not be read.", { name: input.name })));
     }
-    if (sizeBytes > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
+    if (sizeBytes > HARNESS_SEND_TURN_MAX_IMAGE_BYTES) {
       throw new Error(
-        fileAttachmentTooLargeMessage(input.name, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES, m),
+        fileAttachmentTooLargeMessage(input.name, HARNESS_SEND_TURN_MAX_IMAGE_BYTES, m),
       );
     }
     return {
@@ -319,13 +319,13 @@ export async function pickComposerFiles(input: {
   readonly files: ReadonlyArray<DraftComposerAttachment>;
   readonly error: string | null;
 }> {
-  const remainingSlots = PROVIDER_SEND_TURN_MAX_ATTACHMENTS - input.existingCount;
+  const remainingSlots = HARNESS_SEND_TURN_MAX_ATTACHMENTS - input.existingCount;
   if (remainingSlots <= 0) {
     return {
       files: [],
       error: m(
         msg("You can attach up to {max} files per message.", {
-          max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+          max: HARNESS_SEND_TURN_MAX_ATTACHMENTS,
         }),
       ),
     };
@@ -350,7 +350,7 @@ export async function pickComposerFiles(input: {
   }
 
   const maxBytes = clampFileAttachmentUploadBytes(
-    input.maxBytes ?? PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+    input.maxBytes ?? HARNESS_SEND_TURN_MAX_FILE_BYTES,
   );
   const attachments: DraftComposerAttachment[] = [];
   let error: string | null = null;
@@ -370,9 +370,9 @@ export async function pickComposerFiles(input: {
         mimeType: file.mimeType || "application/octet-stream",
         sizeBytes: file.size ?? null,
         maxBytes:
-          mimeType === null ? maxBytes : Math.max(maxBytes, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES),
+          mimeType === null ? maxBytes : Math.max(maxBytes, HARNESS_SEND_TURN_MAX_IMAGE_BYTES),
       });
-      if (mimeType === null || attachment.sizeBytes > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
+      if (mimeType === null || attachment.sizeBytes > HARNESS_SEND_TURN_MAX_IMAGE_BYTES) {
         attachments.push(attachment);
         continue;
       }
@@ -383,14 +383,14 @@ export async function pickComposerFiles(input: {
         const candidate = await fitComposerImage({ uri: fileUri, mimeType, base64: original });
         const fitted =
           candidate !== null &&
-          estimateBase64ByteSize(candidate.base64) <= PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
+          estimateBase64ByteSize(candidate.base64) <= HARNESS_SEND_TURN_MAX_IMAGE_BYTES
             ? candidate
             : null;
         if (fitted !== null) {
           fileUri = await persistComposerAttachmentFile(
             fitted.uri,
             name,
-            PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+            HARNESS_SEND_TURN_MAX_IMAGE_BYTES,
           );
           await removePersistedComposerAttachmentFile(attachment.fileUri);
         }
@@ -406,7 +406,7 @@ export async function pickComposerFiles(input: {
   if (exceededAttachmentLimit) {
     error = m(
       msg("You can attach up to {max} files per message.", {
-        max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+        max: HARNESS_SEND_TURN_MAX_ATTACHMENTS,
       }),
     );
   }
@@ -440,13 +440,13 @@ export async function pickComposerMedia(input: {
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly error: string | null;
 }> {
-  const remainingSlots = PROVIDER_SEND_TURN_MAX_ATTACHMENTS - input.existingCount;
+  const remainingSlots = HARNESS_SEND_TURN_MAX_ATTACHMENTS - input.existingCount;
   if (remainingSlots <= 0) {
     return {
       attachments: [],
       error: m(
         msg("You can attach up to {max} attachments per message.", {
-          max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+          max: HARNESS_SEND_TURN_MAX_ATTACHMENTS,
         }),
       ),
     };
@@ -498,7 +498,7 @@ export async function pickComposerMedia(input: {
     if (attachments.length >= remainingSlots) {
       error = m(
         msg("You can attach up to {max} attachments per message.", {
-          max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+          max: HARNESS_SEND_TURN_MAX_ATTACHMENTS,
         }),
       );
       break;
@@ -545,10 +545,10 @@ export async function pickComposerMedia(input: {
     // Pass through supported, under-cap originals unchanged to preserve transparency and animation.
     const originalMimeType =
       mimeType !== undefined &&
-      isProviderSendTurnSupportedImageMimeType(mimeType) &&
+      isHarnessSendTurnSupportedImageMimeType(mimeType) &&
       sourceBytes !== null &&
       sourceBytes > 0 &&
-      sourceBytes <= PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
+      sourceBytes <= HARNESS_SEND_TURN_MAX_IMAGE_BYTES
         ? mimeType
         : null;
 
@@ -583,7 +583,7 @@ export async function pickComposerMedia(input: {
     }
 
     const sizeBytes = estimateBase64ByteSize(image.base64);
-    if (sizeBytes <= 0 || sizeBytes > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
+    if (sizeBytes <= 0 || sizeBytes > HARNESS_SEND_TURN_MAX_IMAGE_BYTES) {
       error = m(msg("''{name}'' exceeds the 10 MB attachment limit.", { name }));
       continue;
     }
@@ -592,7 +592,7 @@ export async function pickComposerMedia(input: {
       const fileUri = await persistComposerAttachmentFile(
         image.uri,
         image.name,
-        PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+        HARNESS_SEND_TURN_MAX_IMAGE_BYTES,
       );
       attachments.push(
         await ownedComposerImageAttachment({ fileUri, name: image.name, mimeType: image.mimeType }),
@@ -652,7 +652,7 @@ export async function convertPastedImagesToAttachments(input: {
   const remainingSlots =
     input.existingCount === undefined
       ? Number.POSITIVE_INFINITY
-      : PROVIDER_SEND_TURN_MAX_ATTACHMENTS - input.existingCount;
+      : HARNESS_SEND_TURN_MAX_ATTACHMENTS - input.existingCount;
   const attachments: DraftComposerImageAttachment[] = [];
   let error: string | null = null;
 
@@ -667,7 +667,7 @@ export async function convertPastedImagesToAttachments(input: {
       const sourceMimeType = reportedMimeType?.startsWith("image/")
         ? reportedMimeType
         : mimeTypeFromUri(uri);
-      let mimeType = isProviderSendTurnSupportedImageMimeType(sourceMimeType)
+      let mimeType = isHarnessSendTurnSupportedImageMimeType(sourceMimeType)
         ? sourceMimeType
         : "image/jpeg";
       const rendered = mimeType === sourceMimeType ? null : await renderPhoto(uri);
@@ -678,10 +678,7 @@ export async function convertPastedImagesToAttachments(input: {
       }
       let base64 = fitted?.base64 ?? pastedBase64;
       let sourceUri = fitted?.uri ?? uri;
-      if (
-        rendered === null &&
-        estimateBase64ByteSize(base64) > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
-      ) {
+      if (rendered === null && estimateBase64ByteSize(base64) > HARNESS_SEND_TURN_MAX_IMAGE_BYTES) {
         const jpeg = await renderPhoto(uri);
         temporaryUris.push(jpeg.uri);
         mimeType = "image/jpeg";
@@ -689,7 +686,7 @@ export async function convertPastedImagesToAttachments(input: {
         sourceUri = jpeg.uri;
       }
       const sizeBytes = estimateBase64ByteSize(base64);
-      if (sizeBytes <= 0 || sizeBytes > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
+      if (sizeBytes <= 0 || sizeBytes > HARNESS_SEND_TURN_MAX_IMAGE_BYTES) {
         error =
           sizeBytes > 0
             ? m(msg("A pasted image exceeds the 10 MB attachment limit."))
@@ -702,7 +699,7 @@ export async function convertPastedImagesToAttachments(input: {
       const fileUri = await persistComposerAttachmentFile(
         sourceUri,
         name,
-        PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+        HARNESS_SEND_TURN_MAX_IMAGE_BYTES,
       );
       attachments.push(
         await ownedComposerImageAttachment({ fileUri, name, mimeType, contentDigest }),

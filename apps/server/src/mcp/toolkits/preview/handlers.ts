@@ -3,7 +3,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import {
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  HARNESS_SEND_TURN_MAX_FILE_BYTES,
   PREVIEW_RECORDING_STOP_TIMEOUT_MS,
   PreviewAutomationRecordingTransferError,
   PreviewAutomationRecordingDesktopUpdateRequiredError,
@@ -169,7 +169,7 @@ export const claimPreviewRecording = Effect.fn("PreviewToolkit.claimRecording")(
           stat.type === "File" &&
           Number(stat.size) === artifact.sizeBytes &&
           artifact.sizeBytes > 0 &&
-          artifact.sizeBytes <= PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+          artifact.sizeBytes <= HARNESS_SEND_TURN_MAX_FILE_BYTES,
         () => new PreviewAutomationRecordingTransferError({ threadId }),
       ),
     );
@@ -260,7 +260,7 @@ const handlers = {
   ),
   preview_recording_start: McpToolAccess.actsAsCaller((input) =>
     invokeTargeted<PreviewAutomationRecordingStatus>("recordingStart", input ?? {}).pipe(
-      Effect.map((status) => ({ ...status, maxSizeBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES })),
+      Effect.map((status) => ({ ...status, maxSizeBytes: HARNESS_SEND_TURN_MAX_FILE_BYTES })),
     ),
   ),
   preview_recording_stop: McpToolAccess.actsAsCaller((input) =>

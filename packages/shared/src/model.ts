@@ -1,21 +1,21 @@
 import {
   type CustomModelSetting,
-  MODEL_SLUG_ALIASES_BY_PROVIDER,
+  MODEL_SLUG_ALIASES_BY_HARNESS,
   ModelCapabilities,
   type ModelSelection,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ProviderOptionDescriptor,
-  type ProviderOptionSelection,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  type HarnessOptionDescriptor,
+  type HarnessOptionSelection,
 } from "@xcode/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { copySorted } from "./Array.ts";
 
-const DEFAULT_PROVIDER_DRIVER_KIND = ProviderDriverKind.make("codex");
+const DEFAULT_HARNESS_DRIVER_KIND = HarnessDriverKind.make("codex");
 
 export function modelSelectionCommandType(
-  currentInstanceId: ProviderInstanceId,
+  currentInstanceId: HarnessInstanceId,
   selection: ModelSelection,
 ) {
   return currentInstanceId === selection.instanceId
@@ -30,7 +30,7 @@ export interface SelectableModelOption {
 }
 
 export function createModelCapabilities(input: {
-  optionDescriptors: ReadonlyArray<ProviderOptionDescriptor>;
+  optionDescriptors: ReadonlyArray<HarnessOptionDescriptor>;
 }): ModelCapabilities {
   return {
     optionDescriptors: input.optionDescriptors.map(cloneDescriptor),
@@ -38,33 +38,33 @@ export function createModelCapabilities(input: {
 }
 
 function getRawSelectionValueById(
-  selections: ReadonlyArray<ProviderOptionSelection> | null | undefined,
+  selections: ReadonlyArray<HarnessOptionSelection> | null | undefined,
   id: string,
 ): string | boolean | undefined {
   const selection = selections?.find((candidate) => candidate.id === id);
   return selection?.value;
 }
 
-function getProviderOptionSelectionValue(
-  selections: ReadonlyArray<ProviderOptionSelection> | null | undefined,
+function getHarnessOptionSelectionValue(
+  selections: ReadonlyArray<HarnessOptionSelection> | null | undefined,
   id: string,
 ): string | boolean | undefined {
   return getRawSelectionValueById(selections, id);
 }
 
-function getProviderOptionStringSelectionValue(
-  selections: ReadonlyArray<ProviderOptionSelection> | null | undefined,
+function getHarnessOptionStringSelectionValue(
+  selections: ReadonlyArray<HarnessOptionSelection> | null | undefined,
   id: string,
 ): string | undefined {
-  const value = getProviderOptionSelectionValue(selections, id);
+  const value = getHarnessOptionSelectionValue(selections, id);
   return typeof value === "string" ? value : undefined;
 }
 
-function getProviderOptionBooleanSelectionValue(
-  selections: ReadonlyArray<ProviderOptionSelection> | null | undefined,
+function getHarnessOptionBooleanSelectionValue(
+  selections: ReadonlyArray<HarnessOptionSelection> | null | undefined,
   id: string,
 ): boolean | undefined {
-  const value = getProviderOptionSelectionValue(selections, id);
+  const value = getHarnessOptionSelectionValue(selections, id);
   return typeof value === "boolean" ? value : undefined;
 }
 
@@ -72,14 +72,14 @@ export function getModelSelectionStringOptionValue(
   modelSelection: ModelSelection | null | undefined,
   id: string,
 ): string | undefined {
-  return getProviderOptionStringSelectionValue(modelSelection?.options, id);
+  return getHarnessOptionStringSelectionValue(modelSelection?.options, id);
 }
 
 export function getModelSelectionBooleanOptionValue(
   modelSelection: ModelSelection | null | undefined,
   id: string,
 ): boolean | undefined {
-  return getProviderOptionBooleanSelectionValue(modelSelection?.options, id);
+  return getHarnessOptionBooleanSelectionValue(modelSelection?.options, id);
 }
 
 function canonicalModelSelectionOptions(
@@ -133,8 +133,8 @@ export function draftModelPickMatchesThread(pick: ModelSelection, thread: ModelS
 /** Cursor ACP can default Fast to true; X Code requires a user selection. */
 export function withImplicitFastModeDefault(
   caps: ModelCapabilities,
-  modelOptions: ReadonlyArray<ProviderOptionSelection> | null | undefined,
-): ReadonlyArray<ProviderOptionSelection> | undefined {
+  modelOptions: ReadonlyArray<HarnessOptionSelection> | null | undefined,
+): ReadonlyArray<HarnessOptionSelection> | undefined {
   const hasExplicitFastMode = modelOptions?.some((selection) => selection.id === "fastMode");
   if (hasExplicitFastMode) {
     return modelOptions ?? undefined;
@@ -149,7 +149,7 @@ export function withImplicitFastModeDefault(
 }
 
 function resolveDescriptorChoiceValue(
-  descriptor: Extract<ProviderOptionDescriptor, { type: "select" }>,
+  descriptor: Extract<HarnessOptionDescriptor, { type: "select" }>,
   raw: string | null | undefined,
 ): string | undefined {
   const trimmed = trimOrNull(raw);
@@ -171,7 +171,7 @@ function resolveDescriptorChoiceValue(
   return descriptor.currentValue ?? descriptor.options.find((option) => option.isDefault)?.id;
 }
 
-function cloneDescriptor(descriptor: ProviderOptionDescriptor): ProviderOptionDescriptor {
+function cloneDescriptor(descriptor: HarnessOptionDescriptor): HarnessOptionDescriptor {
   return descriptor.type === "select"
     ? {
         ...descriptor,
@@ -183,14 +183,14 @@ function cloneDescriptor(descriptor: ProviderOptionDescriptor): ProviderOptionDe
     : { ...descriptor };
 }
 
-function cloneSelection(selection: ProviderOptionSelection): ProviderOptionSelection {
+function cloneSelection(selection: HarnessOptionSelection): HarnessOptionSelection {
   return { ...selection };
 }
 
 function withDescriptorCurrentValue(
-  descriptor: ProviderOptionDescriptor,
+  descriptor: HarnessOptionDescriptor,
   rawCurrentValue: string | boolean | undefined,
-): ProviderOptionDescriptor {
+): HarnessOptionDescriptor {
   if (descriptor.type === "boolean") {
     if (typeof rawCurrentValue === "boolean") {
       return {
@@ -216,11 +216,11 @@ function withDescriptorCurrentValue(
 
 // Ultracode was a Claude effort level before it became its own toggle; that level ran at xhigh.
 export function withLegacyUltracodeEffort<
-  Selections extends ReadonlyArray<ProviderOptionSelection> | null | undefined,
+  Selections extends ReadonlyArray<HarnessOptionSelection> | null | undefined,
 >(
-  descriptors: ReadonlyArray<ProviderOptionDescriptor> | null | undefined,
+  descriptors: ReadonlyArray<HarnessOptionDescriptor> | null | undefined,
   selections: Selections,
-): Selections | Array<ProviderOptionSelection> {
+): Selections | Array<HarnessOptionSelection> {
   if (
     getRawSelectionValueById(selections, "effort") !== "ultracode" ||
     !descriptors?.some(
@@ -241,10 +241,10 @@ export function withLegacyUltracodeEffort<
   ];
 }
 
-export function getProviderOptionDescriptors(input: {
+export function getHarnessOptionDescriptors(input: {
   caps: ModelCapabilities;
-  selections?: ReadonlyArray<ProviderOptionSelection> | null | undefined;
-}): ReadonlyArray<ProviderOptionDescriptor> {
+  selections?: ReadonlyArray<HarnessOptionSelection> | null | undefined;
+}): ReadonlyArray<HarnessOptionDescriptor> {
   const { caps } = input;
   const baseDescriptors = (caps.optionDescriptors ?? []).map(cloneDescriptor);
   const selections = withLegacyUltracodeEffort(baseDescriptors, input.selections);
@@ -273,7 +273,7 @@ function getReportedOptionValue(
   return getRawSelectionValueById(reportedSelection.options, id);
 }
 
-export function getProviderOptionStatedValue(
+export function getHarnessOptionStatedValue(
   id: string,
   selection?: ModelSelection | null,
   reportedSelection?: ModelSelection | null,
@@ -287,8 +287,8 @@ export function getProviderOptionStatedValue(
 /** The variant choice that sends no variant; distinct from any variant name a provider defines. */
 export const DEFAULT_VARIANT_CHOICE_ID = "xcode:default";
 
-export function getProviderOptionCurrentValue(
-  descriptor: ProviderOptionDescriptor | null | undefined,
+export function getHarnessOptionCurrentValue(
+  descriptor: HarnessOptionDescriptor | null | undefined,
   selection?: ModelSelection | null,
   reportedSelection?: ModelSelection | null,
 ): string | boolean | undefined {
@@ -319,8 +319,8 @@ export function getProviderOptionCurrentValue(
   return descriptor.options.find((option) => option.isDefault)?.id;
 }
 
-export function getProviderOptionCurrentLabel(
-  descriptor: ProviderOptionDescriptor | null | undefined,
+export function getHarnessOptionCurrentLabel(
+  descriptor: HarnessOptionDescriptor | null | undefined,
   selection?: ModelSelection | null,
   reportedSelection?: ModelSelection | null,
 ): string | undefined {
@@ -334,7 +334,7 @@ export function getProviderOptionCurrentLabel(
         : "Off"
       : undefined;
   }
-  const currentValue = getProviderOptionCurrentValue(descriptor, selection, reportedSelection);
+  const currentValue = getHarnessOptionCurrentValue(descriptor, selection, reportedSelection);
   return (
     descriptor.options.find((option) => option.id === currentValue)?.label ??
     (getReportedOptionValue(descriptor.id, selection, reportedSelection) === "default"
@@ -345,17 +345,17 @@ export function getProviderOptionCurrentLabel(
   );
 }
 
-export function buildProviderOptionSelectionsFromDescriptors(
-  descriptors: ReadonlyArray<ProviderOptionDescriptor> | null | undefined,
-): Array<ProviderOptionSelection> | undefined {
+export function buildHarnessOptionSelectionsFromDescriptors(
+  descriptors: ReadonlyArray<HarnessOptionDescriptor> | null | undefined,
+): Array<HarnessOptionSelection> | undefined {
   if (!descriptors || descriptors.length === 0) {
     return undefined;
   }
 
-  const nextSelections: Array<ProviderOptionSelection> = [];
+  const nextSelections: Array<HarnessOptionSelection> = [];
 
   for (const descriptor of descriptors) {
-    const value = getProviderOptionCurrentValue(descriptor);
+    const value = getHarnessOptionCurrentValue(descriptor);
     if (typeof value === "string" || typeof value === "boolean") {
       nextSelections.push({ id: descriptor.id, value });
     }
@@ -364,18 +364,18 @@ export function buildProviderOptionSelectionsFromDescriptors(
   return nextSelections.length > 0 ? nextSelections : undefined;
 }
 
-export function buildExplicitProviderOptionSelectionsFromDescriptors(
-  descriptors: ReadonlyArray<ProviderOptionDescriptor> | null | undefined,
-  selections: ReadonlyArray<ProviderOptionSelection> | null | undefined,
-): Array<ProviderOptionSelection> | undefined {
+export function buildExplicitHarnessOptionSelectionsFromDescriptors(
+  descriptors: ReadonlyArray<HarnessOptionDescriptor> | null | undefined,
+  selections: ReadonlyArray<HarnessOptionSelection> | null | undefined,
+): Array<HarnessOptionSelection> | undefined {
   if (!selections || selections.length === 0) {
     return undefined;
   }
   const explicitIds = new Set(
     withLegacyUltracodeEffort(descriptors, selections).map(({ id }) => id),
   );
-  const normalized = buildProviderOptionSelectionsFromDescriptors(descriptors)?.filter(
-    (selection) => explicitIds.has(selection.id),
+  const normalized = buildHarnessOptionSelectionsFromDescriptors(descriptors)?.filter((selection) =>
+    explicitIds.has(selection.id),
   );
   return normalized && normalized.length > 0 ? normalized : undefined;
 }
@@ -410,21 +410,21 @@ export function formatModelSlugName(slug: string): string {
 
 export function normalizeModelSlug(
   model: string | null | undefined,
-  provider: ProviderDriverKind = DEFAULT_PROVIDER_DRIVER_KIND,
+  harness: HarnessDriverKind = DEFAULT_HARNESS_DRIVER_KIND,
 ): string | null {
   const trimmed = normalizeCustomModelSlug(model);
   if (!trimmed) {
     return null;
   }
 
-  const aliases = MODEL_SLUG_ALIASES_BY_PROVIDER[provider] ?? {};
+  const aliases = MODEL_SLUG_ALIASES_BY_HARNESS[harness] ?? {};
   const aliased = Object.prototype.hasOwnProperty.call(aliases, trimmed)
     ? aliases[trimmed]
     : undefined;
   return typeof aliased === "string" ? aliased : trimmed;
 }
 
-/** Custom model identifiers are provider-owned, so only trim them; never expand aliases. */
+/** Custom model identifiers are harness-owned, so only trim them; never expand aliases. */
 export function normalizeCustomModelSlug(model: string | null | undefined): string | null {
   if (typeof model !== "string") {
     return null;
@@ -487,7 +487,7 @@ export function toCustomModelSetting(entry: CustomModelDefinition): CustomModelS
 }
 
 export function resolveSelectableModel(
-  provider: ProviderDriverKind,
+  harness: HarnessDriverKind,
   value: string | null | undefined,
   options: ReadonlyArray<SelectableModelOption>,
 ): string | null {
@@ -517,7 +517,7 @@ export function resolveSelectableModel(
     return byAlias.slug;
   }
 
-  const normalized = normalizeModelSlug(trimmed, provider);
+  const normalized = normalizeModelSlug(trimmed, harness);
   if (!normalized) {
     return null;
   }
@@ -533,15 +533,15 @@ function trimOrNull<T extends string>(value: T | null | undefined): T | null {
 }
 
 function cloneSelections(
-  selections: ReadonlyArray<ProviderOptionSelection>,
-): Array<ProviderOptionSelection> {
+  selections: ReadonlyArray<HarnessOptionSelection>,
+): Array<HarnessOptionSelection> {
   return selections.map(cloneSelection);
 }
 
 export function createModelSelection(
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
   model: string,
-  options?: ReadonlyArray<ProviderOptionSelection> | null,
+  options?: ReadonlyArray<HarnessOptionSelection> | null,
 ): ModelSelection {
   const selections = options ? cloneSelections(options) : [];
   const base: ModelSelection = {
@@ -554,7 +554,7 @@ export function createModelSelection(
 /** A model picker's pick: re-picking the current model keeps its options, another model starts without any. */
 export function pickModelSelection(
   current: ModelSelection | null | undefined,
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
   model: string,
 ): ModelSelection {
   return current?.instanceId === instanceId && current.model === model
@@ -568,7 +568,7 @@ export function resolvePromptInjectedEffort(
 ): string | null {
   const trimmed = trimOrNull(rawEffort);
   if (!trimmed) return null;
-  const descriptors = getProviderOptionDescriptors({ caps });
+  const descriptors = getHarnessOptionDescriptors({ caps });
   for (const descriptor of descriptors) {
     if (descriptor.type === "select" && descriptor.promptInjectedValues?.includes(trimmed)) {
       return trimmed;

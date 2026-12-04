@@ -2,13 +2,13 @@ import * as Schema from "effect/Schema";
 
 import { NonNegativeInt, ThreadId, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
 import {
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-  PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
+  HARNESS_SEND_TURN_MAX_FILE_BYTES,
+  HARNESS_SEND_TURN_MAX_IMAGE_BYTES,
+  HARNESS_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
 } from "./chatAttachment.ts";
 import { PluginContributionId, PluginId } from "./plugins.ts";
 import { ProjectFaviconPath } from "./project.ts";
-import { ToolActivityNativeAppReference } from "./providerRuntime.ts";
+import { ToolActivityNativeAppReference } from "./harnessRuntime.ts";
 import { EnvironmentThemeId } from "./server.ts";
 
 const ASSET_PATH_MAX_LENGTH = 1024;
@@ -19,7 +19,7 @@ const ASSET_PATH_MAX_LENGTH = 1024;
  */
 export const SOURCE_CONTROL_MEDIA_ASSET = "github-media" as const;
 
-export const ProviderOutputArtifactId = Schema.String.check(Schema.isPattern(/^[0-9]{1,32}$/));
+export const HarnessOutputArtifactId = Schema.String.check(Schema.isPattern(/^[0-9]{1,32}$/));
 export const NativeAppIconReference = Schema.Union([
   ToolActivityNativeAppReference,
   Schema.TaggedStruct("app-path", {
@@ -29,10 +29,10 @@ export const NativeAppIconReference = Schema.Union([
 export type NativeAppIconReference = typeof NativeAppIconReference.Type;
 
 export const AssetResource = Schema.Union([
-  Schema.TaggedStruct("provider-output-artifact", {
+  Schema.TaggedStruct("harness-output-artifact", {
     threadId: ThreadId,
     turnItemId: TurnItemId,
-    artifactId: ProviderOutputArtifactId,
+    artifactId: HarnessOutputArtifactId,
   }),
   Schema.TaggedStruct("workspace-file", {
     threadId: ThreadId,
@@ -123,10 +123,10 @@ export const ATTACHMENT_UPLOAD_URL_TTL_MS = 10 * 60_000;
 const ImageAttachmentCreateUploadUrlInput = Schema.Struct({
   type: Schema.optionalKey(Schema.Literal("image")),
   name: TrimmedNonEmptyString.check(Schema.isMaxLength(255)),
-  mimeType: Schema.Literals(PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES),
+  mimeType: Schema.Literals(HARNESS_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES),
   sizeBytes: NonNegativeInt.check(
     Schema.isGreaterThanOrEqualTo(1),
-    Schema.isLessThanOrEqualTo(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES),
+    Schema.isLessThanOrEqualTo(HARNESS_SEND_TURN_MAX_IMAGE_BYTES),
   ),
 });
 
@@ -136,7 +136,7 @@ const FileAttachmentCreateUploadUrlInput = Schema.Struct({
   mimeType: TrimmedNonEmptyString.check(Schema.isMaxLength(100)),
   sizeBytes: NonNegativeInt.check(
     Schema.isGreaterThanOrEqualTo(1),
-    Schema.isLessThanOrEqualTo(PROVIDER_SEND_TURN_MAX_FILE_BYTES),
+    Schema.isLessThanOrEqualTo(HARNESS_SEND_TURN_MAX_FILE_BYTES),
   ),
 });
 
@@ -257,7 +257,7 @@ export class AssetWorkspaceAssetNotFoundError extends Schema.TaggedError<AssetWo
   override get message(): string {
     return this.resource._tag === "media-file"
       ? "Media file was not found."
-      : this.resource._tag === "provider-output-artifact"
+      : this.resource._tag === "harness-output-artifact"
         ? "Provider output artifact was not found."
         : this.resource._tag === "tool-output-image"
           ? "Tool output image was not found."

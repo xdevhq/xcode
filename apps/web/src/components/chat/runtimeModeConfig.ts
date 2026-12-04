@@ -1,8 +1,8 @@
 import {
   managedRuntimeModeDenial,
-  providerRuntimeModeLimitMessage,
+  harnessRuntimeModeLimitMessage,
 } from "@xcode/client-runtime/contract-labels";
-import type { ManagedPolicySummary, ProviderRuntimeModeLimit, RuntimeMode } from "@xcode/contracts";
+import type { ManagedPolicySummary, HarnessRuntimeModeLimit, RuntimeMode } from "@xcode/contracts";
 import { msg } from "gt-react";
 import { m, type MessageResolver } from "~/i18n/messages";
 import {
@@ -29,7 +29,7 @@ export const runtimeModeConfig: Record<
   },
   auto: {
     label: msg("Auto", { $context: "permission mode, provider approves routine actions" }),
-    description: msg("Supported providers approve routine actions; others still ask."),
+    description: msg("Supported harnesses approve routine actions; others still ask."),
     icon: ShieldCheckIcon,
   },
   "full-access": {
@@ -59,19 +59,19 @@ export function resolveCompatibleRuntimeMode(
  * and only that thread's provider narrows it, so the composer offers what any of them supports.
  */
 export function draftSupportedRuntimeModes(
-  activeProviderModes: ReadonlyArray<RuntimeMode> | undefined,
+  activeHarnessModes: ReadonlyArray<RuntimeMode> | undefined,
   multipleModelSelections: ReadonlyArray<{ readonly instanceId: string }> | null,
-  providers: ReadonlyArray<{
+  harnesses: ReadonlyArray<{
     readonly instanceId: string;
     readonly supportedRuntimeModes?: ReadonlyArray<RuntimeMode> | undefined;
   }>,
 ) {
   if (multipleModelSelections === null || multipleModelSelections.length === 0) {
-    return activeProviderModes;
+    return activeHarnessModes;
   }
   const supported = multipleModelSelections.map(
     (selection) =>
-      providers.find((provider) => provider.instanceId === selection.instanceId)
+      harnesses.find((harness) => harness.instanceId === selection.instanceId)
         ?.supportedRuntimeModes ?? [],
   );
   // A provider that reports no modes supports them all.
@@ -139,13 +139,13 @@ export function resolveRuntimeModeOptions(
   modes: ReadonlyArray<RuntimeMode>,
   managedPolicy: ManagedPolicySummary | undefined,
   resolve: MessageResolver = m,
-  limits?: ReadonlyArray<ProviderRuntimeModeLimit>,
+  limits?: ReadonlyArray<HarnessRuntimeModeLimit>,
 ) {
   return modes.map((mode) => {
     const option = resolveRuntimeModeOption(mode, resolve);
     const disabledReason =
       runtimeModeDenial(managedPolicy, mode, resolve) ??
-      providerRuntimeModeLimitMessage(limits, mode, resolve);
+      harnessRuntimeModeLimitMessage(limits, mode, resolve);
     return disabledReason === undefined ? option : { ...option, disabledReason };
   });
 }

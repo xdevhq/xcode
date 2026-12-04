@@ -50,7 +50,7 @@ test(
     const originalSettings = await NodeFSP.readFile(settingsPath, "utf8");
     const settings = JSON.parse(originalSettings);
     await NodeFSP.writeFile(script, ACP);
-    settings.providerInstances["location-agent"] = {
+    settings.harnessInstances["location-agent"] = {
       driver: "acpRegistry",
       displayName: "Location Agent",
       enabled: true,
@@ -75,7 +75,7 @@ test(
               "Edit the proof file.",
               "--title",
               "Location-only update",
-              "--provider",
+              "--harness",
               "location-agent",
               "--model",
               "default",

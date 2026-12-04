@@ -4,7 +4,7 @@ X Code has no analytics service of its own. Product usage events and relay conne
 
 ## Product usage events
 
-Usage events are off unless the server starts with both `XCODEAPP_TELEMETRY_KEY` and `XCODEAPP_TELEMETRY_HOST` set (a PostHog-compatible `/batch/` ingest). When configured, the server sends events under a hashed random install ID (plus random client device IDs). Events contain provider, catalog model name (non-catalog models report as custom), reasoning effort, permission mode, turn/request outcome, duration, release channel, and token counts.
+Usage events are off unless the server starts with both `XCODEAPP_TELEMETRY_KEY` and `XCODEAPP_TELEMETRY_HOST` set (a PostHog-compatible `/batch/` ingest). When configured, the server sends events under a hashed random install ID (plus random client device IDs). Events contain harness, catalog model name (non-catalog models report as custom), reasoning effort, permission mode, turn/request outcome, duration, release channel, and token counts.
 
 ## Disable telemetry
 

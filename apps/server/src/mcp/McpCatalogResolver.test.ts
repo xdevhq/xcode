@@ -1,9 +1,9 @@
-import { McpDefinitionId, McpServerId, ProviderInstanceId } from "@xcode/contracts";
+import { McpDefinitionId, McpServerId, HarnessInstanceId } from "@xcode/contracts";
 import { describe, expect, it } from "@effect/vitest";
 
 import {
   McpCatalogNameConflictError,
-  McpCatalogProviderLimitExceededError,
+  McpCatalogHarnessLimitExceededError,
   type McpCatalogDefinition,
   type McpCatalogOverride,
 } from "@xcode/contracts";
@@ -14,8 +14,8 @@ import {
   type ResolveProjectCatalogInput,
 } from "./McpCatalogResolver.ts";
 
-const provider = ProviderInstanceId.make("codex");
-const otherProvider = ProviderInstanceId.make("claude");
+const harness = HarnessInstanceId.make("codex");
+const otherHarness = HarnessInstanceId.make("claude");
 const server = (id: string, name: string, scope: McpCatalogDefinition["scope"] = "global") =>
   ({
     definitionId: McpDefinitionId.make(`definition-${id}`),
@@ -30,7 +30,7 @@ const server = (id: string, name: string, scope: McpCatalogDefinition["scope"] =
       authorization: { type: "none" as const },
     },
     enabled: true,
-    providerInstanceIds: [provider],
+    harnessInstanceIds: [harness],
     revision: 1,
   }) satisfies McpCatalogDefinition;
 
@@ -48,8 +48,8 @@ const projectInput = (overrides: Partial<ResolveProjectCatalogInput> = {}) =>
     globalDefinitions: [server("weather", "Weather")],
     projectDefinitions: [],
     projectOverrides: [],
-    providerInstanceId: provider,
-    providerCapability: "restart-required",
+    harnessInstanceId: harness,
+    harnessCapability: "restart-required",
     ...overrides,
   }) satisfies ResolveProjectCatalogInput;
 
@@ -87,8 +87,8 @@ describe("McpCatalogResolver", () => {
           scopeId: "session-1",
         },
       ],
-      providerInstanceId: provider,
-      providerCapability: "restart-required",
+      harnessInstanceId: harness,
+      harnessCapability: "restart-required",
     });
     expect(session).toHaveLength(1);
   });
@@ -97,16 +97,16 @@ describe("McpCatalogResolver", () => {
     expect(
       resolveProjectCatalog(
         projectInput({
-          globalDefinitions: [{ ...server("a", "Same"), providerInstanceIds: [provider] }],
+          globalDefinitions: [{ ...server("a", "Same"), harnessInstanceIds: [harness] }],
           projectDefinitions: [
-            { ...server("b", "Same", "project"), providerInstanceIds: [otherProvider] },
+            { ...server("b", "Same", "project"), harnessInstanceIds: [otherHarness] },
           ],
         }),
       ),
     ).toHaveLength(1);
   });
 
-  it("reports same-provider name conflicts with the complete entries", () => {
+  it("reports same-harness name conflicts with the complete entries", () => {
     expect(() =>
       resolveProjectCatalog(
         projectInput({
@@ -124,24 +124,24 @@ describe("McpCatalogResolver", () => {
     }
   });
 
-  it("delivers an all-providers server to providers it does not name, unless an override narrows it", () => {
+  it("delivers an all-harnesses server to providers it does not name, unless an override narrows it", () => {
     const everywhere = {
       ...server("weather", "Weather"),
-      providerInstanceIds: [],
-      allProviders: true,
+      harnessInstanceIds: [],
+      allHarnesses: true,
     };
-    const later = ProviderInstanceId.make("added-later");
+    const later = HarnessInstanceId.make("added-later");
     expect(
       resolveProjectCatalog(
-        projectInput({ globalDefinitions: [everywhere], providerInstanceId: later }),
+        projectInput({ globalDefinitions: [everywhere], harnessInstanceId: later }),
       ).map((entry) => entry.logicalServerId),
     ).toEqual(["weather"]);
     expect(
       resolveProjectCatalog(
         projectInput({
           globalDefinitions: [everywhere],
-          projectOverrides: [override("weather", { providerInstanceIds: [provider] })],
-          providerInstanceId: later,
+          projectOverrides: [override("weather", { harnessInstanceIds: [harness] })],
+          harnessInstanceId: later,
         }),
       ),
     ).toEqual([]);
@@ -149,7 +149,7 @@ describe("McpCatalogResolver", () => {
       validateEffectiveCatalog({
         definitions: [
           everywhere,
-          { ...server("other", "Weather"), providerInstanceIds: [], allProviders: true },
+          { ...server("other", "Weather"), harnessInstanceIds: [], allHarnesses: true },
         ],
       }),
     ).toThrow(McpCatalogNameConflictError);
@@ -180,20 +180,20 @@ describe("McpCatalogResolver", () => {
   });
 
   it("filters unsupported providers and enforces the provider entry limit", () => {
-    expect(resolveProjectCatalog(projectInput({ providerCapability: "unsupported" }))).toEqual([]);
+    expect(resolveProjectCatalog(projectInput({ harnessCapability: "unsupported" }))).toEqual([]);
     const many = Array.from({ length: 51 }, (_, index) =>
       server(`server-${index}`, `Server ${index}`, "project"),
     );
     expect(() =>
       resolveProjectCatalog(projectInput({ globalDefinitions: [], projectDefinitions: many })),
-    ).toThrow(McpCatalogProviderLimitExceededError);
+    ).toThrow(McpCatalogHarnessLimitExceededError);
   });
 
   it("validates effective names and limits across the selected providers", () => {
     expect(() =>
       validateEffectiveCatalog({
         definitions: [server("one", "Same"), server("two", "same")],
-        providerInstanceIds: [provider],
+        harnessInstanceIds: [harness],
       }),
     ).toThrow(McpCatalogNameConflictError);
 
@@ -202,17 +202,17 @@ describe("McpCatalogResolver", () => {
         definitions: Array.from({ length: 51 }, (_, index) =>
           server(`limit-${index}`, `Server ${index}`),
         ),
-        providerInstanceIds: [provider],
+        harnessInstanceIds: [harness],
       }),
-    ).toThrow(McpCatalogProviderLimitExceededError);
+    ).toThrow(McpCatalogHarnessLimitExceededError);
 
     expect(() =>
       validateEffectiveCatalog({
         definitions: [
-          { ...server("codex", "Same"), providerInstanceIds: [provider] },
-          { ...server("claude", "Same"), providerInstanceIds: [otherProvider] },
+          { ...server("codex", "Same"), harnessInstanceIds: [harness] },
+          { ...server("claude", "Same"), harnessInstanceIds: [otherHarness] },
         ],
-        providerInstanceIds: [provider, otherProvider],
+        harnessInstanceIds: [harness, otherHarness],
       }),
     ).not.toThrow();
   });
@@ -232,8 +232,8 @@ describe("McpCatalogResolver", () => {
     expect(
       resolveSessionCatalog({
         desired: [updated, local],
-        providerInstanceId: provider,
-        providerCapability: "restart-required",
+        harnessInstanceId: harness,
+        harnessCapability: "restart-required",
       }),
     ).toEqual([
       expect.objectContaining({
@@ -247,8 +247,8 @@ describe("McpCatalogResolver", () => {
     expect(
       resolveSessionCatalog({
         desired: [local],
-        providerInstanceId: provider,
-        providerCapability: "restart-required",
+        harnessInstanceId: harness,
+        harnessCapability: "restart-required",
       }),
     ).toEqual([expect.objectContaining({ logicalServerId: local.logicalServerId })]);
   });

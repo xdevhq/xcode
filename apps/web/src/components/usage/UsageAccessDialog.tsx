@@ -1,11 +1,11 @@
 import {
   type EnvironmentId,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type ProviderUsageAccess,
-  withProviderUsageAccess,
+  type HarnessDriverKind,
+  type HarnessInstanceId,
+  type HarnessUsageAccess,
+  withHarnessUsageAccess,
 } from "@xcode/contracts";
-import { resolveProviderInstanceDisplayName } from "@xcode/client-runtime/state/provider-instance-display";
+import { resolveHarnessInstanceDisplayName } from "@xcode/client-runtime/state/harness-instance-display";
 import { usageAccessReadsLabel } from "@xcode/client-runtime/state/usage-access";
 import {
   isAtomCommandInterrupted,
@@ -19,7 +19,7 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
+import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
 import { SettingsGroup } from "../settings/SettingsGroup";
 import { Button } from "../ui/button";
 import {
@@ -38,8 +38,8 @@ export interface UsageAccessPrompt {
   readonly environmentId: EnvironmentId;
   /** Shown only when the prompt spans environments. */
   readonly environmentLabel: string;
-  readonly instanceId: ProviderInstanceId;
-  readonly driver: ProviderDriverKind;
+  readonly instanceId: HarnessInstanceId;
+  readonly driver: HarnessDriverKind;
 }
 
 const promptKey = (prompt: UsageAccessPrompt) => `${prompt.environmentId}\0${prompt.instanceId}`;
@@ -47,7 +47,7 @@ const promptKey = (prompt: UsageAccessPrompt) => `${prompt.environmentId}\0${pro
 /** Each environment keeps its own answer per agent; one choice here saves to every listed environment. */
 function useUsageAccessChoices(prompts: readonly UsageAccessPrompt[], onAnswered: () => void) {
   const gt = useGT();
-  const mutateProviderInstance = useAtomCommand(serverEnvironment.mutateProviderInstance, {
+  const mutateHarnessInstance = useAtomCommand(serverEnvironment.mutateHarnessInstance, {
     reportFailure: false,
   });
   const [declined, setDeclined] = useState<ReadonlySet<string>>(() => new Set());
@@ -73,18 +73,18 @@ function useUsageAccessChoices(prompts: readonly UsageAccessPrompt[], onAnswered
     setSaving(true);
     const results = await Promise.all(
       prompts.map((prompt, index) => {
-        const access: ProviderUsageAccess =
+        const access: HarnessUsageAccess =
           allowSelected && !declined.has(promptKey(prompt)) ? "allowed" : "denied";
         const config = configs[index];
-        return mutateProviderInstance({
+        return mutateHarnessInstance({
           environmentId: prompt.environmentId,
           input: {
             patch: {},
-            providerInstanceMutation: {
+            harnessInstanceMutation: {
               operation: "upsert",
               instanceId: prompt.instanceId,
-              instance: withProviderUsageAccess(
-                config?.settings.providerInstances[prompt.instanceId],
+              instance: withHarnessUsageAccess(
+                config?.settings.harnessInstances[prompt.instanceId],
                 prompt.driver,
                 access,
               ),
@@ -121,16 +121,16 @@ function useUsageAccessChoices(prompts: readonly UsageAccessPrompt[], onAnswered
 type UsageAccessChoices = ReturnType<typeof useUsageAccessChoices>;
 
 function usePromptLabels(prompts: readonly UsageAccessPrompt[]) {
-  const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
+  const presentations = useAtomValue(environmentPresentations.presentationsWithHarnessesAtom);
   return prompts.map((prompt) => {
     const snapshot = presentations
       .get(prompt.environmentId)
-      ?.serverConfig?.providers.find((provider) => provider.instanceId === prompt.instanceId);
+      ?.serverConfig?.harnesses.find((harness) => harness.instanceId === prompt.instanceId);
     return {
       prompt,
       key: promptKey(prompt),
       accentColor: snapshot?.accentColor,
-      label: resolveProviderInstanceDisplayName(
+      label: resolveHarnessInstanceDisplayName(
         snapshot ?? { instanceId: prompt.instanceId, driver: prompt.driver },
       ),
     };
@@ -165,7 +165,7 @@ function UsageAccessRows({
             <SettingsGroup>
               {group.map(({ prompt, key, label, accentColor }) => (
                 <div key={key} className="flex items-center gap-3 px-3.5 py-3">
-                  <ProviderInstanceIcon
+                  <HarnessInstanceIcon
                     driverKind={prompt.driver}
                     displayName={label}
                     accentColor={accentColor}

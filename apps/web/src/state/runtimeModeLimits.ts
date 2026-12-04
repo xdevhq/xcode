@@ -1,4 +1,4 @@
-import type { EnvironmentId, ProviderInstanceId, ProviderRuntimeModeLimit } from "@xcode/contracts";
+import type { EnvironmentId, HarnessInstanceId, HarnessRuntimeModeLimit } from "@xcode/contracts";
 import { createContext } from "react";
 
 import { useEnvironmentQuery } from "./query";
@@ -6,18 +6,18 @@ import { serverEnvironment } from "./server";
 
 export interface RuntimeModeLimitsTarget {
   readonly environmentId: EnvironmentId;
-  readonly instanceId: ProviderInstanceId;
+  readonly instanceId: HarnessInstanceId;
   readonly cwd: string;
 }
 
-const NO_LIMITS: ReadonlyArray<ProviderRuntimeModeLimit> = [];
+const NO_LIMITS: ReadonlyArray<HarnessRuntimeModeLimit> = [];
 
 /** The folder and provider whose limits an open mode picker should check again. */
 export const RuntimeModeLimitsTargetContext = createContext<RuntimeModeLimitsTarget | null>(null);
 
 export function runtimeModeLimitsTarget(
   environmentId: EnvironmentId | null,
-  instanceId: ProviderInstanceId | undefined,
+  instanceId: HarnessInstanceId | undefined,
   cwd: string | null,
 ): RuntimeModeLimitsTarget | null {
   return environmentId && instanceId && cwd ? { environmentId, instanceId, cwd } : null;
@@ -28,14 +28,14 @@ export function runtimeModeLimitsTarget(
  * answers and when it cannot, so a mode is only ever marked on a known reason. `mountScope`
  * gives a second reader its own mount, which asks again when the answer is a few seconds old.
  */
-export function useProviderRuntimeModeLimits(
+export function useHarnessRuntimeModeLimits(
   target: RuntimeModeLimitsTarget | null,
   mountScope?: "picker",
-): ReadonlyArray<ProviderRuntimeModeLimit> {
+): ReadonlyArray<HarnessRuntimeModeLimit> {
   const { data } = useEnvironmentQuery(
     target === null
       ? null
-      : serverEnvironment.providerRuntimeModeLimits(
+      : serverEnvironment.harnessRuntimeModeLimits(
           {
             environmentId: target.environmentId,
             input: { instanceId: target.instanceId, cwd: target.cwd },

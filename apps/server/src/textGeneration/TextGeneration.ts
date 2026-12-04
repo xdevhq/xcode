@@ -1,11 +1,11 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type { ModelSelection, ProjectId, ProviderInstanceId } from "@xcode/contracts";
+import type { ModelSelection, ProjectId, HarnessInstanceId } from "@xcode/contracts";
 import {
-  isProviderAvailable,
-  isProviderTextGenerationCapable,
-  resolveProjectProviderInstanceEnabled,
+  isHarnessAvailable,
+  isHarnessTextGenerationCapable,
+  resolveProjectHarnessInstanceEnabled,
   VISION_MODEL_DRIVERS,
   WEB_SEARCH_MODEL_DRIVERS,
 } from "@xcode/contracts";
@@ -13,16 +13,16 @@ import * as DateTime from "effect/DateTime";
 import { exhaustedUsageWindow } from "@xcode/shared/usageLimits";
 import { fallbackTextGenerationModelSelection } from "@xcode/shared/serverSettings";
 import * as ServerSettings from "../serverSettings.ts";
-import type { ProviderTextGeneration } from "@xcode/provider-core/server/textGeneration";
+import type { HarnessTextGeneration } from "@xcode/harness-core/server/textGeneration";
 import { TextGenerationError } from "@xcode/contracts";
 
-import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
-import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
-import type { ProviderInstance } from "@xcode/provider-core/server/driver";
+import * as HarnessInstallationGate from "../harness/HarnessInstallationGate.ts";
+import * as HarnessInstanceRegistry from "../harness/HarnessInstanceRegistry.ts";
+import type { HarnessInstance } from "@xcode/harness-core/server/driver";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as ThreadTitleLinks from "./ThreadTitleLinks.ts";
 import * as TextGenerators from "./TextGenerators.ts";
-import * as TextGenerationOperations from "@xcode/provider-core/server/textGenerationOperations";
+import * as TextGenerationOperations from "@xcode/harness-core/server/textGenerationOperations";
 
 export type {
   BranchNameGenerationInput,
@@ -38,9 +38,9 @@ export type {
   MemoryExtractionInput,
   TranscriptionPostProcessingInput,
   TranscriptionPostProcessingResult,
-} from "@xcode/provider-core/server/textGeneration";
+} from "@xcode/harness-core/server/textGeneration";
 
-export class TextGeneration extends Context.Service<TextGeneration, ProviderTextGeneration>()(
+export class TextGeneration extends Context.Service<TextGeneration, HarnessTextGeneration>()(
   "xcode/textGeneration/TextGeneration",
 ) {}
 
@@ -56,10 +56,10 @@ type TextGenerationOp =
   | "webSearch";
 
 const resolveInstance = (
-  registry: ProviderInstanceRegistry.ProviderInstanceRegistry["Service"],
+  registry: HarnessInstanceRegistry.HarnessInstanceRegistry["Service"],
   operation: TextGenerationOp,
-  instanceId: ProviderInstanceId,
-): Effect.Effect<ProviderInstance["textGeneration"], TextGenerationError> =>
+  instanceId: HarnessInstanceId,
+): Effect.Effect<HarnessInstance["textGeneration"], TextGenerationError> =>
   registry.getInstance(instanceId).pipe(
     Effect.flatMap((instance) =>
       !instance
@@ -102,17 +102,17 @@ const AGENT_ONLY_OPERATIONS: Partial<Record<TextGenerationOp, string>> = {
 
 /** @public */
 export const make = Effect.gen(function* () {
-  const registry = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
+  const registry = yield* HarnessInstanceRegistry.HarnessInstanceRegistry;
   const sourceControl = yield* SourceControlProviderRegistry.SourceControlProviderRegistry;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
-  const installationGate = yield* ProviderInstallationGate.ProviderInstallationGate;
+  const installationGate = yield* HarnessInstallationGate.HarnessInstallationGate;
   const textGenerators = yield* TextGenerators.TextGenerators;
   const generate = Effect.fn("TextGeneration.generate")(function* <A>(
     operation: TextGenerationOp,
     selection: ModelSelection,
     projectId: ProjectId | null | undefined,
     invoke: (
-      service: ProviderTextGeneration,
+      service: HarnessTextGeneration,
       modelSelection: ModelSelection,
     ) => Effect.Effect<A, TextGenerationError>,
   ) {
@@ -132,14 +132,14 @@ export const make = Effect.gen(function* () {
       ),
     );
     const now = DateTime.toEpochMillis(yield* DateTime.now);
-    const selected = snapshots.find((provider) => provider.instanceId === selection.instanceId);
+    const selected = snapshots.find((harness) => harness.instanceId === selection.instanceId);
     const selectedDisabled = selected?.enabled === false;
     // Only a failed probe counts: a pending one is also not installed yet.
     const unusable =
       textGeneratorCannotRun ||
       selectedDisabled ||
       (selected?.enabled === true &&
-        (!isProviderTextGenerationCapable(selected) ||
+        (!isHarnessTextGenerationCapable(selected) ||
           selected.models.find((model) => model.slug === selection.model)
             ?.supportsTextGeneration === false ||
           (selected.status === "error" &&
@@ -158,24 +158,24 @@ export const make = Effect.gen(function* () {
       const rejected = selection;
       const fallbackWhere = (sameInstance: boolean) =>
         fallbackTextGenerationModelSelection(
-          settings.providerInstances,
+          settings.harnessInstances,
           (instanceId, driver, model) => {
-            const provider = snapshots.find((candidate) => candidate.instanceId === instanceId);
+            const harness = snapshots.find((candidate) => candidate.instanceId === instanceId);
             return (
               (sameInstance ? model !== rejected.model : instanceId !== rejected.instanceId) &&
-              provider?.enabled === true &&
-              resolveProjectProviderInstanceEnabled(settings, projectId ?? null, instanceId) &&
-              provider.installed &&
-              provider.auth.status !== "unauthenticated" &&
-              provider.status !== "error" &&
-              isProviderAvailable(provider) &&
-              isProviderTextGenerationCapable(provider) &&
-              provider.models.find((candidate) => candidate.slug === model)
+              harness?.enabled === true &&
+              resolveProjectHarnessInstanceEnabled(settings, projectId ?? null, instanceId) &&
+              harness.installed &&
+              harness.auth.status !== "unauthenticated" &&
+              harness.status !== "error" &&
+              isHarnessAvailable(harness) &&
+              isHarnessTextGenerationCapable(harness) &&
+              harness.models.find((candidate) => candidate.slug === model)
                 ?.supportsTextGeneration !== false &&
               (operation !== "generateReviewGuide" || INVESTIGATING_DRIVERS.has(driver)) &&
               (operation !== "describeImage" || VISION_MODEL_DRIVERS.has(driver)) &&
               (operation !== "webSearch" || WEB_SEARCH_MODEL_DRIVERS.has(driver)) &&
-              !exhaustedUsageWindow(provider, now, model)
+              !exhaustedUsageWindow(harness, now, model)
             );
           },
           { defaultModelSelection: settings.defaultModelSelection },

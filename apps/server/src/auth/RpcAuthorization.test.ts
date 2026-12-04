@@ -6,15 +6,15 @@ import {
   AuthEnvironmentMaintainScope,
   AuthDiagnosticsReadScope,
   AuthFilesystemReadScope,
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   AuthSettingsWriteScope,
   AuthAccessWriteScope,
   AuthRelayConfigureScope,
   AuthRelayReadScope,
   AuthRelayWriteScope,
   DEFAULT_SERVER_SETTINGS,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   ProjectId,
   IssueTrackerKind,
   SecretProviderId,
@@ -666,12 +666,12 @@ describe("settings mutation authorization", () => {
         tag !== WS_METHODS.serverUpdateSettings,
     ),
   );
-  const providerInstanceMutation = {
+  const harnessInstanceMutation = {
     operation: "remove" as const,
-    instanceId: ProviderInstanceId.make("codex_work"),
+    instanceId: HarnessInstanceId.make("codex_work"),
   };
 
-  it.effect("allows provider-only mutations while denying mixed settings without their grant", () =>
+  it.effect("allows harness-only mutations while denying mixed settings without their grant", () =>
     Effect.gen(function* () {
       let handled = 0;
       const client = yield* RpcTest.makeClient(group).pipe(
@@ -683,19 +683,19 @@ describe("settings mutation authorization", () => {
                 return DEFAULT_SERVER_SETTINGS;
               }),
             ),
-            RpcAuthorization.layer([AuthProvidersManageScope]),
+            RpcAuthorization.layer([AuthHarnessesManageScope]),
           ),
         ),
       );
-      yield* client[WS_METHODS.serverUpdateSettings]({ patch: {}, providerInstanceMutation });
+      yield* client[WS_METHODS.serverUpdateSettings]({ patch: {}, harnessInstanceMutation });
       expect(handled).toBe(1);
       yield* client[WS_METHODS.serverUpdateSettings]({
         patch: {},
-        providerInstanceMutation: {
+        harnessInstanceMutation: {
           operation: "upsert",
-          instanceId: ProviderInstanceId.make("codex_work"),
+          instanceId: HarnessInstanceId.make("codex_work"),
           instance: {
-            driver: ProviderDriverKind.make("codex"),
+            driver: HarnessDriverKind.make("codex"),
             environment: [
               {
                 name: "OPENAI_API_KEY",
@@ -713,7 +713,7 @@ describe("settings mutation authorization", () => {
       expect(
         yield* client[WS_METHODS.serverUpdateSettings]({
           patch: { defaultRuntimeMode: "full-access" },
-          providerInstanceMutation,
+          harnessInstanceMutation,
         }).pipe(Effect.flip),
       ).toMatchObject({ requiredPermission: AuthSettingsWriteScope });
       // Removing a secret provider clears settings fields that read from it.
@@ -745,14 +745,14 @@ describe("settings mutation authorization", () => {
       expect(
         yield* client[WS_METHODS.serverUpdateSettings]({
           patch: {},
-          providerInstanceMutation,
+          harnessInstanceMutation,
         }).pipe(Effect.flip),
-      ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
+      ).toMatchObject({ requiredPermission: AuthHarnessesManageScope });
       expect(
         yield* client[WS_METHODS.serverUpdateSettings]({
           patch: { secretProviders: { [SecretProviderId.make("personal")]: null } },
         }).pipe(Effect.flip),
-      ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
+      ).toMatchObject({ requiredPermission: AuthHarnessesManageScope });
       // A reference names any secret the store holds, and the host entry names where it goes.
       expect(
         yield* client[WS_METHODS.serverUpdateSettings]({
@@ -773,7 +773,7 @@ describe("settings mutation authorization", () => {
             ],
           },
         }).pipe(Effect.flip),
-      ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
+      ).toMatchObject({ requiredPermission: AuthHarnessesManageScope });
       expect(handled).toBe(false);
     }),
   );
@@ -881,13 +881,13 @@ describe("settings mutation authorization", () => {
             reference: "op://Private/OpenAI/credential",
           },
         }).pipe(Effect.flip),
-      ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
+      ).toMatchObject({ requiredPermission: AuthHarnessesManageScope });
       expect(handled).toBe(1);
     }),
   );
 });
 
-it.effect("answering a secret request with a reference needs provider management", () =>
+it.effect("answering a secret request with a reference needs harness management", () =>
   Effect.gen(function* () {
     const group = WsRpcGroup.omit(
       ...[...WsRpcGroup.requests.keys()].filter(
@@ -923,7 +923,7 @@ it.effect("answering a secret request with a reference needs provider management
       yield* operate[WS_METHODS.secretsAnswerRequest]({ ...request, answer: reference }).pipe(
         Effect.flip,
       ),
-    ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
+    ).toMatchObject({ requiredPermission: AuthHarnessesManageScope });
     expect(handled).toEqual([]);
     // Typed values stay with the scope that runs the thread, whatever the fields are called.
     yield* operate[WS_METHODS.secretsAnswerRequest]({
@@ -936,10 +936,10 @@ it.effect("answering a secret request with a reference needs provider management
     });
     expect(handled).toEqual(["save", "save"]);
 
-    const manage = yield* clientWith(AuthOrchestrationOperateScope, AuthProvidersManageScope);
+    const manage = yield* clientWith(AuthOrchestrationOperateScope, AuthHarnessesManageScope);
     yield* manage[WS_METHODS.secretsAnswerRequest]({ ...request, answer: reference });
     expect(handled).toEqual(["save", "save", "reference"]);
-    const manageOnly = yield* clientWith(AuthProvidersManageScope);
+    const manageOnly = yield* clientWith(AuthHarnessesManageScope);
     expect(
       yield* manageOnly[WS_METHODS.secretsAnswerRequest]({ ...request, answer: reference }).pipe(
         Effect.flip,
@@ -1067,7 +1067,7 @@ it.effect("separates host file URLs from readable attachment URLs", () =>
     });
     yield* client[WS_METHODS.assetsCreateUrl]({
       resource: {
-        _tag: "provider-output-artifact",
+        _tag: "harness-output-artifact",
         threadId: ThreadId.make("thread"),
         turnItemId: TurnItemId.make("tool"),
         artifactId: "0",
@@ -1347,14 +1347,14 @@ it.effect("requires provider management to send /logout through chat", () =>
     yield* dispatch(edit("kept-attachments-edit"));
     for (const command of [message("logout", " /LOGOUT "), { ...edit("edit"), attachments: [] }]) {
       expect(yield* dispatch(command).pipe(Effect.flip)).toMatchObject({
-        requiredPermission: AuthProvidersManageScope,
+        requiredPermission: AuthHarnessesManageScope,
       });
     }
     const manager = yield* RpcTest.makeClient(group).pipe(
       Effect.provide(
         Layer.merge(
           handler,
-          RpcAuthorization.layer([AuthOrchestrationOperateScope, AuthProvidersManageScope]),
+          RpcAuthorization.layer([AuthOrchestrationOperateScope, AuthHarnessesManageScope]),
         ),
       ),
     );

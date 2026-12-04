@@ -59,13 +59,15 @@ vi.mock(import("../state/server"), async (original) => {
   const modelsConfig = Atom.make({
     environment: { platform: { os: "darwin" }, capabilities: {} },
     availableEditors: [],
-    settings: { providerInstances: {} },
-    providers: [
+    settings: { harnessInstances: {} },
+    harnesses: [
       {
         instanceId: "codex",
         driver: "codex",
         displayName: "Codex",
-        models: [{ slug: "gpt-6.1", name: "GPT-6.1", isCustom: false, capabilities: {} }],
+        models: [
+          { slug: "gpt-6.1", name: "GPT-6.1", provider: "test", isCustom: false, capabilities: {} },
+        ],
       },
     ],
   });

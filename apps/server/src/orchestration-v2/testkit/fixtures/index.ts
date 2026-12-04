@@ -1,4 +1,4 @@
-import { ProviderDriverKind } from "@xcode/contracts";
+import { HarnessDriverKind } from "@xcode/contracts";
 
 import { claudeBackgroundSubagentAfterRootInput } from "./claude_background_subagent_after_root/input.ts";
 import { assertClaudeBackgroundSubagentAfterRootOutput } from "./claude_background_subagent_after_root/output.ts";
@@ -80,8 +80,8 @@ import { assertMuseMultiTurnOutput } from "./multi_turn/muse_output.ts";
 import { assertMuseTurnInterruptOutput } from "./turn_interrupt/muse_output.ts";
 import { piCompactionInput } from "./pi_compaction/input.ts";
 import { assertPiCompactionOutput } from "./pi_compaction/output.ts";
-import { providerThreadResumeInput } from "./provider_thread_resume/input.ts";
-import { assertPiProviderThreadResumeOutput } from "./provider_thread_resume/pi_output.ts";
+import { harnessThreadResumeInput } from "./harness_thread_resume/input.ts";
+import { assertPiHarnessThreadResumeOutput } from "./harness_thread_resume/pi_output.ts";
 import { assertMultiTurnClaudeOutput } from "./multi_turn/claude_output.ts";
 import { assertMultiTurnOutput } from "./multi_turn/codex_output.ts";
 import { assertPiMultiTurnOutput } from "./multi_turn/pi_output.ts";
@@ -256,9 +256,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_background_subagent_after_root",
     buildInput: claudeBackgroundSubagentAfterRootInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./claude_background_subagent_after_root/claude_transcript.ndjson",
           import.meta.url,
@@ -272,9 +272,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_background_task_after_root",
     buildInput: claudeBackgroundTaskAfterRootInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./claude_background_task_after_root/claude_transcript.ndjson",
           import.meta.url,
@@ -288,9 +288,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_background_subagent_lifecycle",
     buildInput: claudeBackgroundSubagentLifecycleInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./claude_background_subagent_lifecycle/claude_transcript.ndjson",
           import.meta.url,
@@ -304,9 +304,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_background_task_interrupt",
     buildInput: claudeBackgroundTaskInterruptInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./claude_background_task_interrupt/claude_transcript.ndjson",
           import.meta.url,
@@ -320,9 +320,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_background_wake_before_queued_prompt",
     buildInput: claudeBackgroundWakeBeforeQueuedPromptInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./claude_background_wake_before_queued_prompt/claude_transcript.ndjson",
           import.meta.url,
@@ -336,9 +336,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_background_wake_before_queued_prompt_no_echo",
     buildInput: claudeBackgroundWakeBeforeQueuedPromptNoEchoInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./claude_background_wake_before_queued_prompt_no_echo/claude_transcript.ndjson",
           import.meta.url,
@@ -352,9 +352,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_compact_after_resume_wake",
     buildInput: claudeCompactAfterResumeWakeInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./claude_compact_after_resume_wake/claude_transcript.ndjson",
           import.meta.url,
@@ -368,9 +368,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_compact_after_peer_turn",
     buildInput: claudeCompactAfterPeerTurnInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./claude_compact_after_peer_turn/claude_transcript.ndjson",
           import.meta.url,
@@ -384,9 +384,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_compact_after_peer_turn_no_echo",
     buildInput: claudeCompactAfterPeerTurnNoEchoInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./claude_compact_after_peer_turn_no_echo/claude_transcript.ndjson",
           import.meta.url,
@@ -400,9 +400,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_background_monitor_wake",
     buildInput: claudeBackgroundMonitorWakeInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./claude_background_monitor_wake/claude_transcript.ndjson",
           import.meta.url,
@@ -416,9 +416,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_background_task_wake",
     buildInput: claudeBackgroundTaskWakeInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./claude_background_task_wake/claude_transcript.ndjson",
           import.meta.url,
@@ -432,9 +432,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_auto_mode",
     buildInput: claudeAutoModeInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL("./claude_auto_mode/claude_transcript.ndjson", import.meta.url),
         modelSelection: CLAUDE_MODEL_SELECTION,
         assertOutput: assertClaudeAutoModeOutput,
@@ -444,9 +444,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_auto_mode_unavailable",
     buildInput: claudeAutoModeUnavailableInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./claude_auto_mode_unavailable/claude_transcript.ndjson",
           import.meta.url,
@@ -459,9 +459,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_local_bash_task",
     buildInput: claudeLocalBashTaskInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./claude_local_bash_task/claude_transcript.ndjson",
           import.meta.url,
@@ -474,9 +474,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_nested_background_subagent_wake",
     buildInput: claudeNestedBackgroundSubagentWakeInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./claude_nested_background_subagent_wake/claude_transcript.ndjson",
           import.meta.url,
@@ -490,9 +490,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_nested_subagent_model",
     buildInput: claudeNestedSubagentModelInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./claude_nested_subagent_model/claude_transcript.ndjson",
           import.meta.url,
@@ -505,9 +505,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_mcp_tool_presentation",
     buildInput: claudeMcpToolPresentationInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./claude_mcp_tool_presentation/claude_transcript.ndjson",
           import.meta.url,
@@ -520,9 +520,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_idle_resume",
     buildInput: claudeIdleResumeInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL("./claude_idle_resume/claude_transcript.ndjson", import.meta.url),
         modelSelection: CLAUDE_MODEL_SELECTION,
         assertOutput: assertClaudeIdleResumeOutput,
@@ -532,9 +532,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "usage_limit",
     buildInput: simpleInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL("./usage_limit/claude_transcript.ndjson", import.meta.url),
         modelSelection: CLAUDE_MODEL_SELECTION,
         assertOutput: assertClaudeUsageLimitOutput,
@@ -544,9 +544,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "claude_result_is_error",
     buildInput: claudeResultIsErrorInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./claude_result_is_error/claude_transcript.ndjson",
           import.meta.url,
@@ -559,9 +559,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "kiro_tool_call_read_only_on_request",
     buildInput: toolCallReadOnlyOnRequestKiroInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("kiro"),
+        driver: HarnessDriverKind.make("kiro"),
         transcriptFile: new URL(
           "./tool_call_read_only_on_request/kiro_transcript.ndjson",
           import.meta.url,
@@ -575,9 +575,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "kiro_message_steering",
     buildInput: kiroMessageSteeringInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("kiro"),
+        driver: HarnessDriverKind.make("kiro"),
         transcriptFile: new URL("./kiro_message_steering/kiro_transcript.ndjson", import.meta.url),
         modelSelection: KIRO_MODEL_SELECTION,
         assertOutput: assertKiroMessageSteeringOutput,
@@ -587,9 +587,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "kiro_fork_from_turn",
     buildInput: kiroForkFromTurnInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("kiro"),
+        driver: HarnessDriverKind.make("kiro"),
         transcriptFile: new URL("./kiro_fork_from_turn/kiro_transcript.ndjson", import.meta.url),
         modelSelection: KIRO_MODEL_SELECTION,
         assertOutput: assertKiroForkFromTurnOutput,
@@ -599,9 +599,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "kiro_compaction",
     buildInput: kiroCompactionInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("kiro"),
+        driver: HarnessDriverKind.make("kiro"),
         transcriptFile: new URL("./kiro_compaction/kiro_transcript.ndjson", import.meta.url),
         modelSelection: KIRO_MODEL_SELECTION,
         assertOutput: assertKiroCompactionOutput,
@@ -611,9 +611,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "kiro_model_switch",
     buildInput: kiroModelSwitchInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("kiro"),
+        driver: HarnessDriverKind.make("kiro"),
         transcriptFile: new URL("./kiro_model_switch/kiro_transcript.ndjson", import.meta.url),
         modelSelection: KIRO_MODEL_SELECTION,
         assertOutput: assertKiroModelSwitchOutput,
@@ -623,9 +623,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "kiro_effort",
     buildInput: kiroEffortInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("kiro"),
+        driver: HarnessDriverKind.make("kiro"),
         transcriptFile: new URL("./kiro_effort/kiro_transcript.ndjson", import.meta.url),
         modelSelection: {
           ...KIRO_MODEL_SELECTION,
@@ -639,9 +639,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "kiro_cloud_config",
     buildInput: turnInterruptInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("kiro"),
+        driver: HarnessDriverKind.make("kiro"),
         transcriptFile: new URL("./kiro_cloud_config/kiro_transcript.ndjson", import.meta.url),
         modelSelection: KIRO_MODEL_SELECTION,
         runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
@@ -652,9 +652,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "kiro_supervised_write",
     buildInput: kiroSupervisedWriteInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("kiro"),
+        driver: HarnessDriverKind.make("kiro"),
         transcriptFile: new URL(
           "./kiro_permission_modes/kiro_supervised_transcript.ndjson",
           import.meta.url,
@@ -667,9 +667,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "kiro_full_access_write",
     buildInput: kiroFullAccessWriteInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("kiro"),
+        driver: HarnessDriverKind.make("kiro"),
         transcriptFile: new URL(
           "./kiro_permission_modes/kiro_full_access_transcript.ndjson",
           import.meta.url,
@@ -682,9 +682,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "kiro_subagent_interrupt",
     buildInput: kiroSubagentInterruptInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("kiro"),
+        driver: HarnessDriverKind.make("kiro"),
         transcriptFile: new URL(
           "./kiro_subagent_interrupt/kiro_transcript.ndjson",
           import.meta.url,
@@ -697,9 +697,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "acp_elicitation",
     buildInput: planQuestionsInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("acpRegistry"),
+        driver: HarnessDriverKind.make("acpRegistry"),
         transcriptFile: new URL("./acp_elicitation/registry_transcript.ndjson", import.meta.url),
         modelSelection: ACP_REGISTRY_MODEL_SELECTION,
         runtimePolicyOverride: READ_ONLY_NEVER_POLICY,
@@ -710,9 +710,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "malformed_session_update",
     buildInput: malformedSessionUpdateInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("acpRegistry"),
+        driver: HarnessDriverKind.make("acpRegistry"),
         transcriptFile: new URL(
           "./malformed_session_update/registry_transcript.ndjson",
           import.meta.url,
@@ -725,9 +725,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "acp_titled_multiselect",
     buildInput: acpTitledMultiSelectInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("acpRegistry"),
+        driver: HarnessDriverKind.make("acpRegistry"),
         transcriptFile: new URL(
           "./acp_titled_multiselect/registry_transcript.ndjson",
           import.meta.url,
@@ -741,57 +741,57 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "simple",
     buildInput: simpleInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL("./simple/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
         assertOutput: assertSimpleOutput,
       },
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL("./simple/claude_transcript.ndjson", import.meta.url),
         modelSelection: CLAUDE_MODEL_SELECTION,
         assertOutput: assertSimpleClaudeOutput,
       },
       {
-        driver: ProviderDriverKind.make("cursor"),
+        driver: HarnessDriverKind.make("cursor"),
         transcriptFile: new URL("./simple/cursor_transcript.ndjson", import.meta.url),
         modelSelection: CURSOR_MODEL_SELECTION,
         assertOutput: assertSimpleOutput,
       },
       {
-        driver: ProviderDriverKind.make("fx"),
+        driver: HarnessDriverKind.make("fx"),
         transcriptFile: new URL("./simple/fx_transcript.ndjson", import.meta.url),
         modelSelection: FX_MODEL_SELECTION,
         assertOutput: assertSimpleOutput,
       },
       {
-        driver: ProviderDriverKind.make("kiro"),
+        driver: HarnessDriverKind.make("kiro"),
         transcriptFile: new URL("./simple/kiro_transcript.ndjson", import.meta.url),
         modelSelection: KIRO_MODEL_SELECTION,
         assertOutput: assertSimpleOutput,
       },
       {
-        driver: ProviderDriverKind.make("acpRegistry"),
+        driver: HarnessDriverKind.make("acpRegistry"),
         transcriptFile: new URL("./simple/registry_transcript.ndjson", import.meta.url),
         modelSelection: ACP_REGISTRY_MODEL_SELECTION,
         assertOutput: assertSimpleOutput,
       },
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL("./simple/opencode_transcript.ndjson", import.meta.url),
         modelSelection: OPENCODE_MODEL_SELECTION,
         assertOutput: assertSimpleOutput,
       },
       {
-        driver: ProviderDriverKind.make("pi"),
+        driver: HarnessDriverKind.make("pi"),
         transcriptFile: new URL("./simple/pi_transcript.ndjson", import.meta.url),
         modelSelection: PI_MODEL_SELECTION,
         assertOutput: assertPiSimpleOutput,
       },
       {
-        driver: ProviderDriverKind.make("muse"),
+        driver: HarnessDriverKind.make("muse"),
         transcriptFile: new URL("./simple/muse_transcript.ndjson", import.meta.url),
         modelSelection: MUSE_MODEL_SELECTION,
         assertOutput: assertSimpleOutput,
@@ -801,9 +801,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "skill_invocation",
     buildInput: skillInvocationInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("cursor"),
+        driver: HarnessDriverKind.make("cursor"),
         transcriptFile: new URL("./skill_invocation/cursor_transcript.ndjson", import.meta.url),
         modelSelection: CURSOR_MODEL_SELECTION,
         assertOutput: assertSkillInvocationCursorOutput,
@@ -813,9 +813,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "tool_call_denied_write",
     buildInput: toolCallDeniedWriteInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./tool_call_denied_write/claude_transcript.ndjson",
           import.meta.url,
@@ -826,7 +826,7 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         assertOutput: assertToolCallDeniedWriteClaudeOutput,
       },
       {
-        driver: ProviderDriverKind.make("fx"),
+        driver: HarnessDriverKind.make("fx"),
         transcriptFile: new URL("./tool_call_denied_write/fx_transcript.ndjson", import.meta.url),
         modelSelection: FX_MODEL_SELECTION,
         runtimePolicyOverride: DENIED_WRITE_POLICY,
@@ -838,23 +838,23 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "tool_call_read_only",
     buildInput: toolCallReadOnlyInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL("./tool_call_read_only/claude_transcript.ndjson", import.meta.url),
         modelSelection: CLAUDE_MODEL_SELECTION,
         runtimePolicyOverride: READ_ONLY_NEVER_POLICY,
         assertOutput: assertToolCallReadOnlyClaudeOutput,
       },
       {
-        driver: ProviderDriverKind.make("cursor"),
+        driver: HarnessDriverKind.make("cursor"),
         transcriptFile: new URL("./tool_call_read_only/cursor_transcript.ndjson", import.meta.url),
         modelSelection: CURSOR_MODEL_SELECTION,
         runtimePolicyOverride: READ_ONLY_NEVER_POLICY,
         assertOutput: assertToolCallReadOnlyCursorOutput,
       },
       {
-        driver: ProviderDriverKind.make("acpRegistry"),
+        driver: HarnessDriverKind.make("acpRegistry"),
         transcriptFile: new URL(
           "./tool_call_read_only/registry_transcript.ndjson",
           import.meta.url,
@@ -868,9 +868,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "tool_call_read_only_on_request",
     buildInput: toolCallReadOnlyOnRequestInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL(
           "./tool_call_read_only_on_request/codex_transcript.ndjson",
           import.meta.url,
@@ -881,7 +881,7 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         assertOutput: assertToolCallReadOnlyOnRequestOutput,
       },
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./tool_call_read_only_on_request/claude_transcript.ndjson",
           import.meta.url,
@@ -891,7 +891,7 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         assertOutput: assertToolCallReadOnlyOnRequestOutput,
       },
       {
-        driver: ProviderDriverKind.make("fx"),
+        driver: HarnessDriverKind.make("fx"),
         transcriptFile: new URL(
           "./tool_call_read_only_on_request/fx_transcript.ndjson",
           import.meta.url,
@@ -901,7 +901,7 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         assertOutput: assertToolCallReadOnlyOnRequestFxOutput,
       },
       {
-        driver: ProviderDriverKind.make("acpRegistry"),
+        driver: HarnessDriverKind.make("acpRegistry"),
         transcriptFile: new URL(
           "./tool_call_read_only_on_request/registry_transcript.ndjson",
           import.meta.url,
@@ -915,9 +915,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "tool_call_workspace_never",
     buildInput: toolCallWorkspaceNeverInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL(
           "./tool_call_workspace_never/codex_transcript.ndjson",
           import.meta.url,
@@ -927,7 +927,7 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         assertOutput: assertToolCallWorkspaceNeverOutput,
       },
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./tool_call_workspace_never/claude_transcript.ndjson",
           import.meta.url,
@@ -941,9 +941,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "tool_call_restricted_granular",
     buildInput: toolCallRestrictedGranularInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL(
           "./tool_call_restricted_granular/codex_transcript.ndjson",
           import.meta.url,
@@ -954,7 +954,7 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         assertOutput: assertToolCallRestrictedGranularOutput,
       },
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./tool_call_restricted_granular/claude_transcript.ndjson",
           import.meta.url,
@@ -968,9 +968,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "subagent",
     buildInput: subagentInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL("./subagent/codex_transcript.ndjson", import.meta.url),
         // gpt-5.6-luna still runs multi-agent v1 (collabAgentToolCall); subagent_v2 covers v2.
         modelSelection: { ...CODEX_MODEL_SELECTION, model: "gpt-5.6-luna" },
@@ -978,20 +978,20 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         assertOutput: assertSubagentOutput,
       },
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL("./subagent/claude_transcript.ndjson", import.meta.url),
         modelSelection: CLAUDE_MODEL_SELECTION,
         assertOutput: assertClaudeSubagentOutput,
       },
       {
-        driver: ProviderDriverKind.make("cursor"),
+        driver: HarnessDriverKind.make("cursor"),
         transcriptFile: new URL("./subagent/cursor_transcript.ndjson", import.meta.url),
         modelSelection: CURSOR_MODEL_SELECTION,
         runtimePolicyOverride: READ_ONLY_NEVER_POLICY,
         assertOutput: assertCursorSubagentOutput,
       },
       {
-        driver: ProviderDriverKind.make("kiro"),
+        driver: HarnessDriverKind.make("kiro"),
         transcriptFile: new URL("./subagent/kiro_transcript.ndjson", import.meta.url),
         modelSelection: KIRO_MODEL_SELECTION,
         assertOutput: assertKiroSubagentOutput,
@@ -1001,9 +1001,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "subagent_continue",
     buildInput: subagentContinueInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL("./subagent_continue/codex_transcript.ndjson", import.meta.url),
         // gpt-5.6-luna still runs multi-agent v1 (collabAgentToolCall); subagent_v2 covers v2.
         modelSelection: { ...CODEX_MODEL_SELECTION, model: "gpt-5.6-luna" },
@@ -1014,15 +1014,15 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "subagent_v2",
     buildInput: subagentV2Input,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL("./subagent_v2/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
         assertOutput: assertSubagentV2Output,
       },
       {
-        driver: ProviderDriverKind.make("muse"),
+        driver: HarnessDriverKind.make("muse"),
         transcriptFile: new URL("./subagent_v2/muse_transcript.ndjson", import.meta.url),
         modelSelection: MUSE_MODEL_SELECTION,
         assertOutput: assertMuseSubagentV2Output,
@@ -1032,9 +1032,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "subagent_v2_approval",
     buildInput: subagentV2ApprovalInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL("./subagent_v2_approval/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
         runtimePolicyOverride: SUBAGENT_V2_APPROVAL_POLICY,
@@ -1045,9 +1045,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "subagent_v2_nested",
     buildInput: subagentV2NestedInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL("./subagent_v2_nested/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
         assertOutput: assertSubagentV2NestedOutput,
@@ -1057,9 +1057,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "subagent_v2_nested_approval",
     buildInput: subagentV2NestedApprovalInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL(
           "./subagent_v2_nested_approval/codex_transcript.ndjson",
           import.meta.url,
@@ -1073,9 +1073,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "opencode_subagent",
     buildInput: openCodeSubagentInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL("./opencode_subagent/opencode_transcript.ndjson", import.meta.url),
         modelSelection: OPENCODE_MODEL_SELECTION,
         assertOutput: assertOpenCodeSubagentOutput,
@@ -1085,9 +1085,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "opencode_background_wake",
     buildInput: openCodeBackgroundWakeInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL(
           "./opencode_background_wake/opencode_transcript.ndjson",
           import.meta.url,
@@ -1101,9 +1101,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "opencode2_simple",
     buildInput: openCode2SimpleInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL("./opencode2_simple/opencode_transcript.ndjson", import.meta.url),
         modelSelection: OPENCODE2_MODEL_SELECTION,
         assertOutput: assertOpenCode2SimpleOutput,
@@ -1113,9 +1113,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "opencode2_missing_step_usage",
     buildInput: openCode2SimpleInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL(
           "./opencode2_missing_step_usage/opencode_transcript.ndjson",
           import.meta.url,
@@ -1128,9 +1128,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "opencode2_tool_call",
     buildInput: openCode2ToolCallInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL(
           "./opencode2_tool_call/opencode_transcript.ndjson",
           import.meta.url,
@@ -1146,9 +1146,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "opencode2_interrupt",
     buildInput: openCode2InterruptInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL(
           "./opencode2_interrupt/opencode_transcript.ndjson",
           import.meta.url,
@@ -1164,9 +1164,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "opencode2_inbox",
     buildInput: openCode2InboxInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL("./opencode2_inbox/opencode_transcript.ndjson", import.meta.url),
         modelSelection: {
           instanceId: OPENCODE2_MODEL_SELECTION.instanceId,
@@ -1179,9 +1179,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "opencode2_revert",
     buildInput: openCode2RevertInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL("./opencode2_revert/opencode_transcript.ndjson", import.meta.url),
         modelSelection: {
           instanceId: OPENCODE2_MODEL_SELECTION.instanceId,
@@ -1194,9 +1194,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "opencode2_permission",
     buildInput: openCode2PermissionInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL(
           "./opencode2_permission/opencode_transcript.ndjson",
           import.meta.url,
@@ -1212,9 +1212,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "opencode2_question",
     buildInput: openCode2QuestionInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL("./opencode2_question/opencode_transcript.ndjson", import.meta.url),
         modelSelection: {
           instanceId: OPENCODE2_MODEL_SELECTION.instanceId,
@@ -1227,9 +1227,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "opencode2_subagent",
     buildInput: openCode2SubagentInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL("./opencode2_subagent/opencode_transcript.ndjson", import.meta.url),
         modelSelection: {
           instanceId: OPENCODE2_MODEL_SELECTION.instanceId,
@@ -1242,9 +1242,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "opencode2_background",
     buildInput: openCode2BackgroundInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL(
           "./opencode2_background/opencode_transcript.ndjson",
           import.meta.url,
@@ -1261,9 +1261,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "opencode2_nested_background",
     buildInput: openCode2NestedBackgroundInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL(
           "./opencode2_nested_background/opencode_transcript.ndjson",
           import.meta.url,
@@ -1279,9 +1279,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "opencode2_compaction",
     buildInput: openCode2CompactionInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL(
           "./opencode2_compaction/opencode_transcript.ndjson",
           import.meta.url,
@@ -1297,9 +1297,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "opencode2_resume_after_restart",
     buildInput: openCode2ResumeAfterRestartInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL(
           "./opencode2_resume_after_restart/opencode_transcript.ndjson",
           import.meta.url,
@@ -1320,9 +1320,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   ).map(([name, buildInput, assertOutput]) => ({
     name,
     buildInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL(`./${name}/opencode_transcript.ndjson`, import.meta.url),
         modelSelection: {
           instanceId: OPENCODE2_MODEL_SELECTION.instanceId,
@@ -1335,9 +1335,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "opencode_child_approval",
     buildInput: openCodeChildApprovalInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL(
           "./opencode_child_approval/opencode_transcript.ndjson",
           import.meta.url,
@@ -1350,9 +1350,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "opencode_running_child_approval",
     buildInput: openCodeRunningChildApprovalInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL(
           "./opencode_running_child_approval/opencode_transcript.ndjson",
           import.meta.url,
@@ -1365,9 +1365,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "codex_model_reroute",
     buildInput: multiTurnInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL("./codex_model_reroute/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
         assertOutput: assertCodexModelRerouteOutput,
@@ -1377,51 +1377,51 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "multi_turn",
     buildInput: multiTurnInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL("./multi_turn/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
         assertOutput: assertMultiTurnOutput,
       },
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL("./multi_turn/claude_transcript.ndjson", import.meta.url),
         modelSelection: CLAUDE_MODEL_SELECTION,
         assertOutput: assertMultiTurnClaudeOutput,
       },
       {
-        driver: ProviderDriverKind.make("cursor"),
+        driver: HarnessDriverKind.make("cursor"),
         transcriptFile: new URL("./multi_turn/cursor_transcript.ndjson", import.meta.url),
         modelSelection: CURSOR_MODEL_SELECTION,
         assertOutput: assertMultiTurnOutput,
       },
       {
-        driver: ProviderDriverKind.make("fx"),
+        driver: HarnessDriverKind.make("fx"),
         transcriptFile: new URL("./multi_turn/fx_transcript.ndjson", import.meta.url),
         modelSelection: FX_MODEL_SELECTION,
         assertOutput: assertMultiTurnOutput,
       },
       {
-        driver: ProviderDriverKind.make("kiro"),
+        driver: HarnessDriverKind.make("kiro"),
         transcriptFile: new URL("./multi_turn/kiro_transcript.ndjson", import.meta.url),
         modelSelection: KIRO_MODEL_SELECTION,
         assertOutput: assertMultiTurnOutput,
       },
       {
-        driver: ProviderDriverKind.make("acpRegistry"),
+        driver: HarnessDriverKind.make("acpRegistry"),
         transcriptFile: new URL("./multi_turn/registry_transcript.ndjson", import.meta.url),
         modelSelection: ACP_REGISTRY_MODEL_SELECTION,
         assertOutput: assertMultiTurnOutput,
       },
       {
-        driver: ProviderDriverKind.make("pi"),
+        driver: HarnessDriverKind.make("pi"),
         transcriptFile: new URL("./multi_turn/pi_transcript.ndjson", import.meta.url),
         modelSelection: PI_MODEL_SELECTION,
         assertOutput: assertPiMultiTurnOutput,
       },
       {
-        driver: ProviderDriverKind.make("muse"),
+        driver: HarnessDriverKind.make("muse"),
         transcriptFile: new URL("./multi_turn/muse_transcript.ndjson", import.meta.url),
         modelSelection: MUSE_MODEL_SELECTION,
         assertOutput: assertMuseMultiTurnOutput,
@@ -1431,9 +1431,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "muse_permission",
     buildInput: musePermissionInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("muse"),
+        driver: HarnessDriverKind.make("muse"),
         transcriptFile: new URL("./muse_permission/muse_transcript.ndjson", import.meta.url),
         modelSelection: MUSE_MODEL_SELECTION,
         expectedAbsentWorkspacePaths: [MUSE_PERMISSION_DECLINED_FILE],
@@ -1444,9 +1444,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "muse_subagent_approval",
     buildInput: museSubagentApprovalInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("muse"),
+        driver: HarnessDriverKind.make("muse"),
         transcriptFile: new URL("./muse_subagent_approval/muse_transcript.ndjson", import.meta.url),
         modelSelection: MUSE_MODEL_SELECTION,
         assertOutput: assertMuseSubagentApprovalOutput,
@@ -1456,9 +1456,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "muse_subagent_interrupt",
     buildInput: museSubagentInterruptInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("muse"),
+        driver: HarnessDriverKind.make("muse"),
         transcriptFile: new URL(
           "./muse_subagent_interrupt/muse_transcript.ndjson",
           import.meta.url,
@@ -1471,9 +1471,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "muse_workflow",
     buildInput: museWorkflowInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("muse"),
+        driver: HarnessDriverKind.make("muse"),
         transcriptFile: new URL("./muse_workflow/muse_transcript.ndjson", import.meta.url),
         modelSelection: MUSE_MODEL_SELECTION,
         runContinuationWorker: true,
@@ -1484,9 +1484,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "pi_compaction",
     buildInput: piCompactionInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("pi"),
+        driver: HarnessDriverKind.make("pi"),
         transcriptFile: new URL("./pi_compaction/pi_transcript.ndjson", import.meta.url),
         modelSelection: PI_MODEL_SELECTION,
         assertOutput: assertPiCompactionOutput,
@@ -1494,23 +1494,23 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
     ],
   },
   {
-    name: "provider_thread_resume",
-    buildInput: providerThreadResumeInput,
-    providers: [
+    name: "harness_thread_resume",
+    buildInput: harnessThreadResumeInput,
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("pi"),
-        transcriptFile: new URL("./provider_thread_resume/pi_transcript.ndjson", import.meta.url),
+        driver: HarnessDriverKind.make("pi"),
+        transcriptFile: new URL("./harness_thread_resume/pi_transcript.ndjson", import.meta.url),
         modelSelection: PI_MODEL_SELECTION,
-        assertOutput: assertPiProviderThreadResumeOutput,
+        assertOutput: assertPiHarnessThreadResumeOutput,
       },
     ],
   },
   {
     name: "multi_turn_restart",
     buildInput: multiTurnInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL("./multi_turn_restart/claude_transcript.ndjson", import.meta.url),
         modelSelection: CLAUDE_MODEL_SELECTION,
         assertOutput: assertMultiTurnClaudeOutput,
@@ -1520,9 +1520,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "queued_cancelled_while_active",
     buildInput: queuedCancelledWhileActiveInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL("./queued_turn/codex_transcript.ndjson", import.meta.url),
         recordedScenario: "queued_turn",
         transcriptEntriesThroughLabel: "turn/completed",
@@ -1534,39 +1534,39 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "queued_turn",
     buildInput: queuedTurnInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL("./queued_turn/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
         assertOutput: assertQueuedTurnOutput,
       },
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL("./queued_turn/claude_transcript.ndjson", import.meta.url),
         modelSelection: CLAUDE_MODEL_SELECTION,
         assertOutput: assertQueuedTurnOutput,
       },
       {
-        driver: ProviderDriverKind.make("cursor"),
+        driver: HarnessDriverKind.make("cursor"),
         transcriptFile: new URL("./queued_turn/cursor_transcript.ndjson", import.meta.url),
         modelSelection: CURSOR_MODEL_SELECTION,
         assertOutput: assertQueuedTurnOutput,
       },
       {
-        driver: ProviderDriverKind.make("fx"),
+        driver: HarnessDriverKind.make("fx"),
         transcriptFile: new URL("./queued_turn/fx_transcript.ndjson", import.meta.url),
         modelSelection: FX_MODEL_SELECTION,
         assertOutput: assertQueuedTurnOutput,
       },
       {
-        driver: ProviderDriverKind.make("kiro"),
+        driver: HarnessDriverKind.make("kiro"),
         transcriptFile: new URL("./queued_turn/kiro_transcript.ndjson", import.meta.url),
         modelSelection: KIRO_MODEL_SELECTION,
         assertOutput: assertQueuedTurnOutput,
       },
       {
-        driver: ProviderDriverKind.make("acpRegistry"),
+        driver: HarnessDriverKind.make("acpRegistry"),
         transcriptFile: new URL("./queued_turn/registry_transcript.ndjson", import.meta.url),
         modelSelection: ACP_REGISTRY_MODEL_SELECTION,
         assertOutput: assertQueuedTurnOutput,
@@ -1576,23 +1576,23 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "todo_list",
     buildInput: todoListInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL("./todo_list/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
         runtimePolicyOverride: READ_ONLY_NEVER_POLICY,
         assertOutput: assertTodoListOutput,
       },
       {
-        driver: ProviderDriverKind.make("cursor"),
+        driver: HarnessDriverKind.make("cursor"),
         transcriptFile: new URL("./todo_list/cursor_transcript.ndjson", import.meta.url),
         modelSelection: CURSOR_MODEL_SELECTION,
         runtimePolicyOverride: READ_ONLY_NEVER_POLICY,
         assertOutput: assertTodoListCursorOutput,
       },
       {
-        driver: ProviderDriverKind.make("acpRegistry"),
+        driver: HarnessDriverKind.make("acpRegistry"),
         transcriptFile: new URL("./todo_list/registry_transcript.ndjson", import.meta.url),
         modelSelection: ACP_REGISTRY_MODEL_SELECTION,
         assertOutput: assertTodoListRegistryOutput,
@@ -1602,15 +1602,15 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "web_search",
     buildInput: webSearchInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL("./web_search/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
         assertOutput: assertWebSearchOutput,
       },
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL("./web_search/claude_transcript.ndjson", import.meta.url),
         modelSelection: CLAUDE_MODEL_SELECTION,
         assertOutput: assertClaudeWebSearchOutput,
@@ -1620,16 +1620,16 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "plan_questions",
     buildInput: planQuestionsInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL("./plan_questions/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
         runtimePolicyOverride: READ_ONLY_NEVER_POLICY,
         assertOutput: assertCodexPlanQuestionsOutput,
       },
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL("./plan_questions/opencode_transcript.ndjson", import.meta.url),
         modelSelection: OPENCODE_MODEL_SELECTION,
         runtimePolicyOverride: READ_ONLY_NEVER_POLICY,
@@ -1640,16 +1640,16 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "proposed_plan",
     buildInput: proposedPlanInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL("./proposed_plan/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
         runtimePolicyOverride: READ_ONLY_NEVER_POLICY,
         assertOutput: assertProposedPlanOutput,
       },
       {
-        driver: ProviderDriverKind.make("cursor"),
+        driver: HarnessDriverKind.make("cursor"),
         transcriptFile: new URL("./proposed_plan/cursor_transcript.ndjson", import.meta.url),
         modelSelection: CURSOR_MODEL_SELECTION,
         runtimePolicyOverride: READ_ONLY_NEVER_POLICY,
@@ -1660,39 +1660,39 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "message_steering",
     buildInput: messageSteeringInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL("./message_steering/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
         assertOutput: assertMessageSteeringOutput,
       },
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL("./message_steering/claude_transcript.ndjson", import.meta.url),
         modelSelection: CLAUDE_MODEL_SELECTION,
         assertOutput: assertClaudeMessageSteeringOutput,
       },
       {
-        driver: ProviderDriverKind.make("cursor"),
+        driver: HarnessDriverKind.make("cursor"),
         transcriptFile: new URL("./message_steering/cursor_transcript.ndjson", import.meta.url),
         modelSelection: CURSOR_MODEL_SELECTION,
         assertOutput: assertCursorMessageSteeringOutput,
       },
       {
-        driver: ProviderDriverKind.make("fx"),
+        driver: HarnessDriverKind.make("fx"),
         transcriptFile: new URL("./message_steering/fx_transcript.ndjson", import.meta.url),
         modelSelection: FX_MODEL_SELECTION,
         assertOutput: assertSteeredMessageOutput,
       },
       {
-        driver: ProviderDriverKind.make("acpRegistry"),
+        driver: HarnessDriverKind.make("acpRegistry"),
         transcriptFile: new URL("./message_steering/registry_transcript.ndjson", import.meta.url),
         modelSelection: ACP_REGISTRY_MODEL_SELECTION,
         assertOutput: assertSteeredMessageOutput,
       },
       {
-        driver: ProviderDriverKind.make("pi"),
+        driver: HarnessDriverKind.make("pi"),
         transcriptFile: new URL("./message_steering/pi_transcript.ndjson", import.meta.url),
         modelSelection: PI_MODEL_SELECTION,
         assertOutput: assertPiMessageSteeringOutput,
@@ -1702,51 +1702,51 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "turn_interrupt",
     buildInput: turnInterruptInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL("./turn_interrupt/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
         runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
         assertOutput: assertTurnInterruptOutput,
       },
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL("./turn_interrupt/claude_transcript.ndjson", import.meta.url),
         modelSelection: CLAUDE_MODEL_SELECTION,
         runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
         assertOutput: assertTurnInterruptClaudeOutput,
       },
       {
-        driver: ProviderDriverKind.make("fx"),
+        driver: HarnessDriverKind.make("fx"),
         transcriptFile: new URL("./turn_interrupt/fx_transcript.ndjson", import.meta.url),
         modelSelection: FX_MODEL_SELECTION,
         runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
         assertOutput: assertTurnInterruptOutput,
       },
       {
-        driver: ProviderDriverKind.make("kiro"),
+        driver: HarnessDriverKind.make("kiro"),
         transcriptFile: new URL("./turn_interrupt/kiro_transcript.ndjson", import.meta.url),
         modelSelection: KIRO_MODEL_SELECTION,
         runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
         assertOutput: assertTurnInterruptOutput,
       },
       {
-        driver: ProviderDriverKind.make("acpRegistry"),
+        driver: HarnessDriverKind.make("acpRegistry"),
         transcriptFile: new URL("./turn_interrupt/registry_transcript.ndjson", import.meta.url),
         modelSelection: ACP_REGISTRY_MODEL_SELECTION,
         runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
         assertOutput: assertTurnInterruptOutput,
       },
       {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         transcriptFile: new URL("./turn_interrupt/opencode_transcript.ndjson", import.meta.url),
         modelSelection: OPENCODE_MODEL_SELECTION,
         runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
         assertOutput: assertTurnInterruptOutput,
       },
       {
-        driver: ProviderDriverKind.make("muse"),
+        driver: HarnessDriverKind.make("muse"),
         transcriptFile: new URL("./turn_interrupt/muse_transcript.ndjson", import.meta.url),
         modelSelection: MUSE_MODEL_SELECTION,
         assertOutput: assertMuseTurnInterruptOutput,
@@ -1756,9 +1756,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "fx_early_stop",
     buildInput: fxEarlyStopInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("fx"),
+        driver: HarnessDriverKind.make("fx"),
         transcriptFile: new URL("./fx_early_stop/fx_transcript.ndjson", import.meta.url),
         modelSelection: FX_MODEL_SELECTION,
         runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
@@ -1769,9 +1769,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "fx_subagent",
     buildInput: fxSubagentInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("fx"),
+        driver: HarnessDriverKind.make("fx"),
         transcriptFile: new URL("./fx_subagent/fx_transcript.ndjson", import.meta.url),
         modelSelection: FX_MODEL_SELECTION,
         assertOutput: assertFxSubagentOutput,
@@ -1781,9 +1781,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "fx_subagent_stop",
     buildInput: fxSubagentStopInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("fx"),
+        driver: HarnessDriverKind.make("fx"),
         transcriptFile: new URL("./fx_subagent_stop/fx_transcript.ndjson", import.meta.url),
         modelSelection: FX_MODEL_SELECTION,
         assertOutput: assertFxSubagentStopOutput,
@@ -1793,9 +1793,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "command_output_streaming",
     buildInput: commandOutputStreamingInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL(
           "./command_output_streaming/codex_transcript.ndjson",
           import.meta.url,
@@ -1805,7 +1805,7 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         assertOutput: assertCommandOutputStreamingOutput,
       },
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./command_output_streaming/claude_transcript.ndjson",
           import.meta.url,
@@ -1818,9 +1818,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "turn_interrupt_mid_tool",
     buildInput: turnInterruptMidToolInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL(
           "./turn_interrupt_mid_tool/codex_transcript.ndjson",
           import.meta.url,
@@ -1830,7 +1830,7 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         assertOutput: assertTurnInterruptMidToolCodexOutput,
       },
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./turn_interrupt_mid_tool/claude_transcript.ndjson",
           import.meta.url,
@@ -1840,7 +1840,7 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         assertOutput: assertTurnInterruptMidToolClaudeOutput,
       },
       {
-        driver: ProviderDriverKind.make("cursor"),
+        driver: HarnessDriverKind.make("cursor"),
         transcriptFile: new URL(
           "./turn_interrupt_mid_tool/cursor_transcript.ndjson",
           import.meta.url,
@@ -1850,7 +1850,7 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         assertOutput: assertTurnInterruptMidToolCursorOutput,
       },
       {
-        driver: ProviderDriverKind.make("fx"),
+        driver: HarnessDriverKind.make("fx"),
         transcriptFile: new URL("./turn_interrupt_mid_tool/fx_transcript.ndjson", import.meta.url),
         modelSelection: FX_MODEL_SELECTION,
         // fx asks before running the command; a workspace sandbox would deny it.
@@ -1861,7 +1861,7 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         assertOutput: assertTurnInterruptMidToolFxOutput,
       },
       {
-        driver: ProviderDriverKind.make("pi"),
+        driver: HarnessDriverKind.make("pi"),
         transcriptFile: new URL("./turn_interrupt_mid_tool/pi_transcript.ndjson", import.meta.url),
         modelSelection: PI_MODEL_SELECTION,
         assertOutput: assertTurnInterruptMidToolPiOutput,
@@ -1871,9 +1871,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "kiro_turn_interrupt_mid_tool",
     buildInput: turnInterruptMidToolKiroInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("kiro"),
+        driver: HarnessDriverKind.make("kiro"),
         transcriptFile: new URL(
           "./turn_interrupt_mid_tool/kiro_transcript.ndjson",
           import.meta.url,
@@ -1886,9 +1886,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "turn_interrupt_restart",
     buildInput: turnInterruptRestartInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL(
           "./turn_interrupt_restart/claude_transcript.ndjson",
           import.meta.url,
@@ -1902,21 +1902,21 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "thread_rollback",
     buildInput: threadRollbackInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL("./thread_rollback/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
         assertOutput: assertThreadRollbackOutput,
       },
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         transcriptFile: new URL("./thread_rollback/claude_transcript.ndjson", import.meta.url),
         modelSelection: CLAUDE_MODEL_SELECTION,
         assertOutput: assertClaudeThreadRollbackOutput,
       },
       {
-        driver: ProviderDriverKind.make("pi"),
+        driver: HarnessDriverKind.make("pi"),
         transcriptFile: new URL("./thread_rollback/pi_transcript.ndjson", import.meta.url),
         modelSelection: PI_MODEL_SELECTION,
         assertOutput: assertPiThreadRollbackOutput,
@@ -1926,9 +1926,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "thread_rollback_after_restart",
     buildInput: threadRollbackAfterRestartInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL(
           "./thread_rollback_after_restart/codex_transcript.ndjson",
           import.meta.url,
@@ -1941,9 +1941,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "thread_rollback_after_stop",
     buildInput: threadRollbackAfterStopInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("pi"),
+        driver: HarnessDriverKind.make("pi"),
         transcriptFile: new URL(
           "./thread_rollback_after_stop/pi_transcript.ndjson",
           import.meta.url,
@@ -1956,9 +1956,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "thread_rollback_to_stopped_turn",
     buildInput: threadRollbackToStoppedTurnInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
         transcriptFile: new URL(
           "./thread_rollback_to_stopped_turn/codex_transcript.ndjson",
           import.meta.url,
@@ -1972,9 +1972,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "stop_background_work_after_failed_turn",
     buildInput: stopBackgroundWorkAfterFailedTurnInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("acpRegistry"),
+        driver: HarnessDriverKind.make("acpRegistry"),
         transcriptFile: new URL(
           "./stop_background_work_after_failed_turn/registry_transcript.ndjson",
           import.meta.url,
@@ -1987,9 +1987,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
   {
     name: "stop_background_work_after_release",
     buildInput: stopBackgroundWorkAfterReleaseInput,
-    providers: [
+    harnesses: [
       {
-        driver: ProviderDriverKind.make("acpRegistry"),
+        driver: HarnessDriverKind.make("acpRegistry"),
         transcriptFile: new URL(
           "./stop_background_work_after_failed_turn/registry_transcript.ndjson",
           import.meta.url,

@@ -104,7 +104,7 @@ it.live("qualifies ordered source references and refuses moved heads or foreign 
         bindingId: f.reviewer.recordId,
         generation: 1,
         memberId: f.reviewer.memberId,
-        providerInstanceId: f.reviewer.providerInstanceId,
+        harnessInstanceId: f.reviewer.harnessInstanceId,
         threadId: f.reviewer.threadId,
         sessionId: "session",
         runId: "run",

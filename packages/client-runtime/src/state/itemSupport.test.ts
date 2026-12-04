@@ -1,10 +1,10 @@
 import {
   NodeId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunAttemptId,
   RunId,
   RuntimeRequestId,
@@ -22,17 +22,17 @@ const runId = RunId.make("run-1");
 const nodeId = NodeId.make("node-1");
 const itemId = TurnItemId.make("item-1");
 const requestId = RuntimeRequestId.make("request-1");
-const providerInstanceId = ProviderInstanceId.make("codex");
-const providerThreadId = ProviderThreadId.make("provider-thread-1");
-const providerTurnId = ProviderTurnId.make("provider-turn-1");
+const harnessInstanceId = HarnessInstanceId.make("codex");
+const harnessThreadId = HarnessThreadId.make("harness-thread-1");
+const harnessTurnId = HarnessTurnId.make("harness-turn-1");
 
 const commandItem: OrchestrationV2TurnItem = {
   id: itemId,
   threadId: v2ThreadId,
   runId,
   nodeId,
-  providerThreadId,
-  providerTurnId,
+  harnessThreadId,
+  harnessTurnId,
   nativeItemRef: null,
   parentItemId: null,
   ordinal: 0,
@@ -51,9 +51,9 @@ describe("resolveV2ItemSupport", () => {
       id: runId,
       threadId: v2ThreadId,
       ordinal: 1,
-      providerInstanceId,
-      modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
-      providerThreadId,
+      harnessInstanceId,
+      modelSelection: { instanceId: harnessInstanceId, model: "gpt-5.4" },
+      harnessThreadId,
       userMessageId: "message-1" as never,
       rootNodeId: nodeId,
       activeAttemptId: RunAttemptId.make("attempt-2"),
@@ -70,9 +70,9 @@ describe("resolveV2ItemSupport", () => {
         runId,
         attemptOrdinal: 1,
         rootNodeId: nodeId,
-        providerInstanceId,
-        providerThreadId,
-        providerTurnId,
+        harnessInstanceId,
+        harnessThreadId,
+        harnessTurnId,
         reason: "initial" as const,
         status: "superseded" as const,
         startedAt: now,
@@ -83,9 +83,9 @@ describe("resolveV2ItemSupport", () => {
         runId,
         attemptOrdinal: 2,
         rootNodeId: nodeId,
-        providerInstanceId,
-        providerThreadId,
-        providerTurnId,
+        harnessInstanceId,
+        harnessThreadId,
+        harnessTurnId,
         reason: "steering_restart" as const,
         status: "running" as const,
         startedAt: now,
@@ -101,19 +101,19 @@ describe("resolveV2ItemSupport", () => {
       kind: "tool_call" as const,
       status: "running" as const,
       countsForRun: true,
-      providerThreadId,
-      providerTurnId,
+      harnessThreadId,
+      harnessTurnId,
       nativeItemRef: null,
       runtimeRequestId: requestId,
       checkpointScopeId: null,
       startedAt: now,
       completedAt: null,
     };
-    const providerThread = {
-      id: providerThreadId,
-      driver: ProviderDriverKind.make("codex"),
-      providerInstanceId,
-      providerSessionId: null,
+    const harnessThread = {
+      id: harnessThreadId,
+      driver: HarnessDriverKind.make("codex"),
+      harnessInstanceId,
+      harnessSessionId: null,
       appThreadId: v2ThreadId,
       ownerNodeId: nodeId,
       nativeThreadRef: null,
@@ -126,9 +126,9 @@ describe("resolveV2ItemSupport", () => {
       createdAt: now,
       updatedAt: now,
     };
-    const providerTurn = {
-      id: providerTurnId,
-      providerThreadId,
+    const harnessTurn = {
+      id: harnessTurnId,
+      harnessThreadId,
       nodeId,
       runAttemptId: attempts[1]!.id,
       nativeTurnRef: null,
@@ -140,13 +140,13 @@ describe("resolveV2ItemSupport", () => {
     const runtimeRequest = {
       id: requestId,
       nodeId,
-      providerTurnId,
+      harnessTurnId,
       nativeRequestRef: null,
       kind: "dynamic_tool_call" as const,
       status: "pending" as const,
       responseCapability: {
         type: "live" as const,
-        providerSessionId: ProviderSessionId.make("session-1"),
+        harnessSessionId: HarnessSessionId.make("session-1"),
       },
       createdAt: now,
       resolvedAt: null,
@@ -156,8 +156,8 @@ describe("resolveV2ItemSupport", () => {
       runs: [run],
       attempts,
       nodes: [node],
-      providerThreads: [providerThread],
-      providerTurns: [providerTurn],
+      harnessThreads: [harnessThread],
+      harnessTurns: [harnessTurn],
       runtimeRequests: [runtimeRequest],
       turnItems: [commandItem],
     };
@@ -168,8 +168,8 @@ describe("resolveV2ItemSupport", () => {
     expect(support.attempts).toEqual(attempts);
     expect(support.attempts[0]).toBe(attempts[0]);
     expect(support.node).toBe(node);
-    expect(support.providerThread).toBe(providerThread);
-    expect(support.providerTurn).toBe(providerTurn);
+    expect(support.harnessThread).toBe(harnessThread);
+    expect(support.harnessTurn).toBe(harnessTurn);
     expect(support.runtimeRequest).toBe(runtimeRequest);
   });
 

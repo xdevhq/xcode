@@ -1,14 +1,14 @@
 import {
   USAGE_CONTRACT_VERSION,
   UsageDay,
-  type UsageProviderKind,
+  type UsageHarnessKind,
   type UsageSummary,
 } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { usageEnvironmentProgress, usageLoadingState, usageProgress } from "./usageProgress.ts";
 
-function summary(refreshing: readonly UsageProviderKind[] = []): UsageSummary {
+function summary(refreshing: readonly UsageHarnessKind[] = []): UsageSummary {
   return {
     contractVersion: USAGE_CONTRACT_VERSION,
     readAt: "2026-09-05T12:00:00Z",
@@ -16,15 +16,15 @@ function summary(refreshing: readonly UsageProviderKind[] = []): UsageSummary {
     sinceDay: UsageDay.make("2026-09-05"),
     untilDay: UsageDay.make("2026-09-05"),
     buckets: [],
-    sources: (["codex", ...refreshing] as const).map((provider) => ({
-      fingerprint: { hostId: "host", provider, resolvedHomePath: "/home", volumeId: "1:1" },
+    sources: (["codex", ...refreshing] as const).map((harness) => ({
+      fingerprint: { hostId: "host", harness, resolvedHomePath: "/home", volumeId: "1:1" },
       status: "ok" as const,
       scannedFiles: 1,
       skippedFiles: 0,
       malformedRecords: 0,
       distinctSessions: 1,
       message: null,
-      ...(provider === "codex" ? {} : { refreshing: true as const }),
+      ...(harness === "codex" ? {} : { refreshing: true as const }),
     })),
     pricing: { status: "fresh", source: "test", fetchedAt: null, knownModels: 1 },
     scanDurationMs: 1,
@@ -50,7 +50,7 @@ function environment(
   };
 }
 
-const options = { providerLabel: (provider: UsageProviderKind) => `${provider} label` };
+const options = { harnessLabel: (harness: UsageHarnessKind) => `${harness} label` };
 
 describe("usageProgress", () => {
   it("undims once one device answers and names the slow one", () => {
@@ -72,7 +72,7 @@ describe("usageProgress", () => {
 
   it("names a slow source without dimming once its environment answers from cache", () => {
     const partway = environment("a", { isPending: true, summary: summary(["cursor"]) });
-    expect(usageEnvironmentProgress(partway)).toEqual({ phase: "partway", providers: ["cursor"] });
+    expect(usageEnvironmentProgress(partway)).toEqual({ phase: "partway", harnesses: ["cursor"] });
     expect(usageProgress([partway, environment("b")], options)).toEqual({
       dimmed: false,
       label: "Updating cursor label…",
@@ -82,7 +82,7 @@ describe("usageProgress", () => {
         [partway, environment("b", { isPending: true, summary: summary(["cursor", "grok"]) })],
         options,
       ),
-    ).toEqual({ dimmed: false, label: "Updating 2 providers…" });
+    ).toEqual({ dimmed: false, label: "Updating 2 harnesses…" });
     expect(usageProgress([{ ...partway, isPending: false }], options)).toEqual({
       dimmed: false,
       label: null,
@@ -115,6 +115,6 @@ describe("usageLoadingState", () => {
       environment("b", { summary: null, isConnected: false }),
       environment("c", { summary: null, error: "Offline" }),
     ]);
-    expect(state).toEqual({ partial: false, everyProvider: false, providers: new Set() });
+    expect(state).toEqual({ partial: false, everyHarness: false, harnesses: new Set() });
   });
 });

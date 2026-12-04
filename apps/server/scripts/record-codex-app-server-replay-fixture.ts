@@ -1,11 +1,8 @@
 import * as NodeOS from "node:os";
 
 import { CODEX_THREAD_CONFIG } from "../src/orchestration-v2/Adapters/CodexAdapterV2.ts";
-import {
-  revertCodexThread,
-  revertCodexThreadAfterTurn,
-} from "../src/provider/CodexThreadRevert.ts";
-import { buildCodexInitializeParams } from "../src/provider/CodexProvider.ts";
+import { revertCodexThread, revertCodexThreadAfterTurn } from "../src/harness/CodexThreadRevert.ts";
+import { buildCodexInitializeParams } from "../src/harness/CodexHarness.ts";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@xcode/shared/HostProcess";
@@ -31,8 +28,8 @@ import {
   MULTI_TURN_SECOND_PROMPT,
   PLAN_QUESTIONS_PROMPT,
   PROPOSED_PLAN_PROMPT,
-  PROVIDER_THREAD_RESUME_FIRST_PROMPT,
-  PROVIDER_THREAD_RESUME_SECOND_PROMPT,
+  HARNESS_THREAD_RESUME_FIRST_PROMPT,
+  HARNESS_THREAD_RESUME_SECOND_PROMPT,
   SIMPLE_PROMPT,
   SUBAGENT_CONTINUE_PARENT_PROMPT,
   SUBAGENT_CONTINUE_PROMPT,
@@ -86,7 +83,7 @@ const SCENARIO_NAMES = [
   "subagent_v2_nested_approval",
   "multi_turn",
   "queued_turn",
-  "provider_thread_resume",
+  "harness_thread_resume",
   "todo_list",
   "web_search",
   "plan_questions",
@@ -599,25 +596,25 @@ function scenarios(): ReadonlyArray<ReplayScenario> {
       ],
     },
     {
-      name: "provider_thread_resume",
-      fileName: "provider_thread_resume.ndjson",
+      name: "harness_thread_resume",
+      fileName: "harness_thread_resume.ndjson",
       description:
-        "One provider-native thread is started, completed, then resumed by thread id in a fresh app-server session.",
+        "One harness-native thread is started, completed, then resumed by thread id in a fresh app-server session.",
       runs: [
         {
-          name: "resume-provider-thread",
+          name: "resume-harness-thread",
           description:
             "First turn completes, the app-server runtime is restarted, thread/resume loads the existing provider thread, then a second turn completes.",
           steps: [
             {
               type: "turn",
               label: "first-before-resume",
-              prompt: PROVIDER_THREAD_RESUME_FIRST_PROMPT,
+              prompt: HARNESS_THREAD_RESUME_FIRST_PROMPT,
             },
             {
               type: "turn",
               label: "second-after-resume",
-              prompt: PROVIDER_THREAD_RESUME_SECOND_PROMPT,
+              prompt: HARNESS_THREAD_RESUME_SECOND_PROMPT,
             },
           ],
         },
@@ -1003,7 +1000,7 @@ const makeRecorder = Effect.fn("record-codex-app-server-replay-fixture.makeRecor
       `${[
         {
           type: "transcript_start",
-          provider: "codex",
+          harness: "codex",
           protocol: "codex.app-server",
           version,
           scenario: scenario.name,
@@ -1333,7 +1330,7 @@ const runReplaySession = Effect.fn("record-codex-app-server-replay-fixture.runRe
       turnIdsByThread.set(threadId, turnIds.slice(0, Math.max(turnIds.length - numTurns, 0)));
     });
 
-    if (scenario.name === "provider_thread_resume") {
+    if (scenario.name === "harness_thread_resume") {
       const firstStep = run.steps[0];
       const secondStep = run.steps[1];
       if (
@@ -1344,7 +1341,7 @@ const runReplaySession = Effect.fn("record-codex-app-server-replay-fixture.runRe
         secondStep.type === "rollback" ||
         secondStep.type === "fork"
       ) {
-        throw new Error("provider_thread_resume replay recording requires two turn steps.");
+        throw new Error("harness_thread_resume replay recording requires two turn steps.");
       }
 
       const firstThread = yield* Effect.gen(function* () {

@@ -19,8 +19,8 @@ import {
 } from "@xcode/client-runtime/state/thread-activity-announcement";
 import {
   canResumeThread,
-  deriveProviderSubagentStatus,
-  deriveProviderExtensionStatuses,
+  deriveHarnessSubagentStatus,
+  deriveHarnessExtensionStatuses,
   deriveResumableRunId,
   deriveLatestThreadRun,
   deriveRunlessWorkStartedAt,
@@ -32,9 +32,9 @@ import { useEffect, useRef, useState } from "react";
 
 import {
   CommandId,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
+  DEFAULT_HARNESS_INTERACTION_MODE,
   MessageId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
   type EnvironmentId,
   type ModelSelection,
   type RuntimeMode,
@@ -81,7 +81,7 @@ import {
   appendAcceptedThreadMessages,
   selectPendingAcknowledgedMessages,
 } from "../features/threads/pending-thread-feed";
-import { threadAllowsProviderSwitch } from "./thread-provider-switching";
+import { threadAllowsHarnessSwitch } from "./thread-harness-switching";
 import { appAtomRegistry } from "./atom-registry";
 import { pendingThreadCreationMessage } from "./pending-thread-creation";
 import type { SideChatMessage } from "../features/threads/useStartSideChat";
@@ -195,7 +195,7 @@ export function appendReviewCommentToDraft(input: {
         m(
           msg(
             "{count, plural, one {{count} comment attachment was not added. Messages can contain at most {max} attachments.} other {{count} comment attachments were not added. Messages can contain at most {max} attachments.}}",
-            { count: rejectedCount, max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS },
+            { count: rejectedCount, max: HARNESS_SEND_TURN_MAX_ATTACHMENTS },
           ),
         ),
       );
@@ -372,7 +372,7 @@ export function useThreadComposerState(input: {
     isModelSelectionUnavailable(serverConfig, modelSelection, selectedThread?.projectId ?? null)
       ? null
       : modelSelection,
-    serverConfig?.providers ?? [],
+    serverConfig?.harnesses ?? [],
   );
   const runtimeMode =
     (draftSettingsIgnored ? undefined : threadDraftSettings.runtimeMode) ??
@@ -383,9 +383,9 @@ export function useThreadComposerState(input: {
   const interactionMode = selectedThread
     ? draftSettingsIgnored
       ? selectedThread.interactionMode
-      : DEFAULT_PROVIDER_INTERACTION_MODE
+      : DEFAULT_HARNESS_INTERACTION_MODE
     : null;
-  const canSwitchThreadProvider = threadAllowsProviderSwitch({
+  const canSwitchThreadHarness = threadAllowsHarnessSwitch({
     thread: selectedThreadShell,
     projection: selectedThreadProjection?.projection,
   });
@@ -393,7 +393,7 @@ export function useThreadComposerState(input: {
     ? deriveThreadRuntime(selectedThreadProjection.projection)
     : (selectedThreadShell?.runtime ?? null);
   const selectedThreadActivityRun = selectedThreadProjection
-    ? deriveThreadActivityRun(selectedThreadProjection.projection, serverConfig?.providers)
+    ? deriveThreadActivityRun(selectedThreadProjection.projection, serverConfig?.harnesses)
     : (selectedThreadShell?.latestRun ?? null);
   const selectedThreadAnnouncedRun = announcedRun(
     selectedThreadActivityRun,
@@ -479,8 +479,8 @@ export function useThreadComposerState(input: {
   })();
   const runlessWorkActive = runlessWorkStartedAt !== null;
 
-  const providerSubagentStatus = selectedThreadProjection
-    ? deriveProviderSubagentStatus(selectedThreadProjection.projection)
+  const harnessSubagentStatus = selectedThreadProjection
+    ? deriveHarnessSubagentStatus(selectedThreadProjection.projection)
     : null;
 
   const activeThreadBusy = threadRuntimeIsActive(selectedThreadRuntime);
@@ -493,7 +493,7 @@ export function useThreadComposerState(input: {
           projection: selectedThreadProjection.projection,
           visibleTurnItems: selectedThreadVisibleTurnItems,
           selection,
-          providers: serverConfig.providers,
+          harnesses: serverConfig.harnesses,
           settings: serverConfig.settings,
           text,
           threadIdle:
@@ -539,12 +539,12 @@ export function useThreadComposerState(input: {
       Dialog.alert(m(msg("Add a message")), m(msg("A queued message cannot be left empty.")));
       return;
     }
-    if (keptAttachments.length + draft.attachments.length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
+    if (keptAttachments.length + draft.attachments.length > HARNESS_SEND_TURN_MAX_ATTACHMENTS) {
       Dialog.alert(
         m(msg("Too many attachments")),
         m(
           msg("Remove attachments until there are at most {max}.", {
-            max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+            max: HARNESS_SEND_TURN_MAX_ATTACHMENTS,
           }),
         ),
       );
@@ -725,12 +725,12 @@ export function useThreadComposerState(input: {
       Dialog.alert(title, detail);
     };
     // Recovery preserves over-cap attachments; require trimming or outbox delivery would reject indefinitely.
-    if (attachments.length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
+    if (attachments.length > HARNESS_SEND_TURN_MAX_ATTACHMENTS) {
       Dialog.alert(
         m(msg("Too many attachments")),
         m(
           msg("Remove attachments until there are at most {max}.", {
-            max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+            max: HARNESS_SEND_TURN_MAX_ATTACHMENTS,
           }),
         ),
       );
@@ -839,17 +839,17 @@ export function useThreadComposerState(input: {
       alertModelUnavailable();
       return null;
     }
-    const provider = serverConfig?.providers.find(
+    const harness = serverConfig?.harnesses.find(
       (entry) => entry.instanceId === modelSelection.instanceId,
     );
     const feedbackCommand =
-      attachments.length === 0 && provider?.driver === "codex"
+      attachments.length === 0 && harness?.driver === "codex"
         ? parseCodexFeedbackCommand(text)
         : null;
     if (feedbackCommand) {
       if (!readEnvironmentScope(selectedThreadShell.environmentId, AuthOrchestrationOperateScope))
         return null;
-      if (thread.activeProviderThreadId === null) {
+      if (thread.activeHarnessThreadId === null) {
         Dialog.alert(
           m(msg("Start a {provider} thread first", { provider: "Codex" })),
           m(msg("Send a message before you submit feedback.")),
@@ -1055,7 +1055,7 @@ export function useThreadComposerState(input: {
       attachments: [],
       modelSelection,
       runtimeMode: thread.runtimeMode,
-      interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+      interactionMode: DEFAULT_HARNESS_INTERACTION_MODE,
       createdAt: metadata.createdAt,
     });
     return messageId;
@@ -1114,10 +1114,8 @@ export function useThreadComposerState(input: {
     dispatchingQueuedMessageId,
     activeWorkStartedAt,
     runlessWorkActive,
-    extensionStatuses: deriveProviderExtensionStatuses(
-      selectedThreadProjection?.projection ?? null,
-    ),
-    providerSubagentStatus,
+    extensionStatuses: deriveHarnessExtensionStatuses(selectedThreadProjection?.projection ?? null),
+    harnessSubagentStatus,
     isCompacting,
     compactBeforeSend:
       compactTokens === null || selectedThreadKey === null
@@ -1139,7 +1137,7 @@ export function useThreadComposerState(input: {
     onRemoveQueuedEditAttachment,
     modelSelection,
     pendingHandoff,
-    canSwitchThreadProvider,
+    canSwitchThreadHarness,
     runtimeMode,
     interactionMode,
     activeThreadBusy,

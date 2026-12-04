@@ -5,7 +5,7 @@ import type { ComposerThreadDraftState, DraftThreadEnvMode } from "../composerDr
 
 type ComposerModelSelectionState = Pick<
   ComposerThreadDraftState,
-  "activeProvider" | "modelSelectionByProvider" | "modelSelectionExplicit"
+  "activeHarness" | "modelSelectionByHarness" | "modelSelectionExplicit"
 >;
 
 interface ThreadContextLike {
@@ -54,12 +54,12 @@ export function resolveNewThreadModelSelectionOverride(input: {
 export function hasExplicitComposerModelSelection(
   draft: ComposerModelSelectionState | null | undefined,
 ): boolean {
-  const activeProvider = draft?.activeProvider;
+  const activeHarness = draft?.activeHarness;
   return (
     draft?.modelSelectionExplicit === true &&
-    activeProvider !== null &&
-    activeProvider !== undefined &&
-    draft.modelSelectionByProvider[activeProvider] !== undefined
+    activeHarness !== null &&
+    activeHarness !== undefined &&
+    draft.modelSelectionByHarness[activeHarness] !== undefined
   );
 }
 

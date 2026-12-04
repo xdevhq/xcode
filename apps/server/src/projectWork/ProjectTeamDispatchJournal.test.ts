@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { CommandId, ProjectId, ProjectWorkTaskId, ProviderInstanceId } from "@xcode/contracts";
+import { CommandId, ProjectId, ProjectWorkTaskId, HarnessInstanceId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -30,7 +30,7 @@ const fixture = (id: string): Journal.DispatchSnapshot => ({
     expectedMemberRevision: 0,
     authorizationGateId: "grant",
     expectedGateRevision: 0,
-    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "model" },
+    modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "model" },
     workspace: { type: "root" },
   },
   result: {

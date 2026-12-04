@@ -418,7 +418,7 @@ export function createEnvironmentThreadDetailAtoms<E>(
   const queueWorkflowAtomFamily = Atom.family((key: string) => {
     let previous: Pick<
       OrchestrationV2ThreadProjection,
-      "thread" | "runs" | "messages" | "providerThreads" | "providerSessions" | "providerTurns"
+      "thread" | "runs" | "messages" | "harnessThreads" | "harnessSessions" | "harnessTurns"
     > | null = null;
     let previousStopRequested = false;
     let previousStructure: EnvironmentThreadStructure | null = null;
@@ -443,15 +443,15 @@ export function createEnvironmentThreadDetailAtoms<E>(
         projection.thread !== previous.thread ||
         projection.runs !== previous.runs ||
         projection.messages !== previous.messages ||
-        projection.providerThreads !== previous.providerThreads ||
-        projection.providerSessions !== previous.providerSessions ||
-        projection.providerTurns !== previous.providerTurns
+        projection.harnessThreads !== previous.harnessThreads ||
+        projection.harnessSessions !== previous.harnessSessions ||
+        projection.harnessTurns !== previous.harnessTurns
       ) {
         const next = deriveThreadQueueWorkflowState(projection);
         if (value === null || !queueWorkflowStatesEqual(value, next)) value = next;
-        const { thread, runs, messages, providerThreads, providerSessions, providerTurns } =
+        const { thread, runs, messages, harnessThreads, harnessSessions, harnessTurns } =
           projection;
-        previous = { thread, runs, messages, providerThreads, providerSessions, providerTurns };
+        previous = { thread, runs, messages, harnessThreads, harnessSessions, harnessTurns };
         previousStopRequested = stopRequested;
       }
       return value;

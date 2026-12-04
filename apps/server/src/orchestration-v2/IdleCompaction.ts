@@ -16,8 +16,8 @@ export type IdleCompactionRecords = Pick<
   | "thread"
   | "runs"
   | "messages"
-  | "providerThreads"
-  | "providerTurns"
+  | "harnessThreads"
+  | "harnessTurns"
   | "runtimeRequests"
   | "turnItems"
   | "contextTransfers"
@@ -34,8 +34,8 @@ export function idleCompactionWindow(
     thread,
     runs,
     messages,
-    providerThreads,
-    providerTurns,
+    harnessThreads,
+    harnessTurns,
     runtimeRequests,
     turnItems,
     contextTransfers,
@@ -76,27 +76,27 @@ export function idleCompactionWindow(
     derivePendingBackgroundWork({
       latestRun,
       runs,
-      providerThreads,
+      harnessThreads,
       turnItems: turnItems.filter(
         (item) => item.type !== "subagent" || item.origin !== "app_owned",
       ),
-      activeProviderThreadId: thread.activeProviderThreadId,
+      activeHarnessThreadId: thread.activeHarnessThreadId,
     }).length > 0
   )
     return null;
-  const providerThread = providerThreads.find(
-    (candidate) => candidate.id === thread.activeProviderThreadId,
+  const harnessThread = harnessThreads.find(
+    (candidate) => candidate.id === thread.activeHarnessThreadId,
   );
   // The thread's current selection receives the /compact, so it must still be this Claude session.
   if (
-    providerThread?.driver !== "claudeAgent" ||
-    providerThread.id !== latestRun.providerThreadId ||
-    providerThread.providerInstanceId !== thread.providerInstanceId ||
-    latestRun.providerInstanceId !== thread.providerInstanceId
+    harnessThread?.driver !== "claudeAgent" ||
+    harnessThread.id !== latestRun.harnessThreadId ||
+    harnessThread.harnessInstanceId !== thread.harnessInstanceId ||
+    latestRun.harnessInstanceId !== thread.harnessInstanceId
   )
     return null;
-  const usages = providerTurns
-    .filter((turn) => turn.providerThreadId === providerThread.id && turn.tokenUsage !== undefined)
+  const usages = harnessTurns
+    .filter((turn) => turn.harnessThreadId === harnessThread.id && turn.tokenUsage !== undefined)
     .map((turn) => turn.tokenUsage!)
     .toSorted((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt));
   if ((usages[0]?.usedTokens ?? 0) < MIN_CONTEXT_TOKENS) return null;

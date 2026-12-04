@@ -44,7 +44,7 @@ interface UpdateEverythingDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly version: string | null;
-  readonly providerCount: number;
+  readonly harnessCount: number;
   readonly rows: ReadonlyArray<UpdateEverythingRow>;
   readonly restarts: ReadonlyArray<RestartingMachine>;
   readonly onConfirm: () => void;
@@ -87,7 +87,7 @@ const APP_LABELS = {
 
 function UpdateEverythingDialogContent({
   version,
-  providerCount,
+  harnessCount,
   rows,
   restarts,
   onConfirm,
@@ -114,7 +114,7 @@ function UpdateEverythingDialogContent({
   );
   const running = stopped + continuing;
   const restarting = new Set(restarts.map((machine) => machine.environmentId));
-  const updating = rows.filter((row) => row.app !== null || row.providers.length > 0);
+  const updating = rows.filter((row) => row.app !== null || row.harnesses.length > 0);
   const skipped = rows.filter((row) => row.skipped !== null);
 
   return (
@@ -131,15 +131,14 @@ function UpdateEverythingDialogContent({
               X Code <span className="font-mono text-xs">{version}</span>
             </>
           ) : null}
-          {version !== null && providerCount > 0 ? " · " : null}
-          {providerCount > 0
-            ? gt(
-                "{count, plural, one {{count} provider update} other {{count} provider updates}}",
-                { count: providerCount },
-              )
+          {version !== null && harnessCount > 0 ? " · " : null}
+          {harnessCount > 0
+            ? gt("{count, plural, one {{count} harness update} other {{count} harness updates}}", {
+                count: harnessCount,
+              })
             : null}
           {checking
-            ? `${version !== null || providerCount > 0 ? " · " : ""}${gt("Checking for more…")}`
+            ? `${version !== null || harnessCount > 0 ? " · " : ""}${gt("Checking for more…")}`
             : null}
         </AlertDialogDescription>
       </AlertDialogHeader>
@@ -159,7 +158,7 @@ function UpdateEverythingDialogContent({
               </span>
               <span role="columnheader">X Code</span>
               <span role="columnheader">
-                <T>Providers</T>
+                <T>Harnesses</T>
               </span>
               <span role="columnheader" />
             </div>
@@ -187,10 +186,10 @@ function UpdateEverythingDialogContent({
                   ) : null}
                 </span>
                 <span role="cell">
-                  {row.providers.map((provider, index) => (
-                    <Fragment key={provider}>
-                      <span className="whitespace-nowrap">{provider}</span>
-                      {index < row.providers.length - 1 ? ", " : null}
+                  {row.harnesses.map((harness, index) => (
+                    <Fragment key={harness}>
+                      <span className="whitespace-nowrap">{harness}</span>
+                      {index < row.harnesses.length - 1 ? ", " : null}
                     </Fragment>
                   ))}
                 </span>

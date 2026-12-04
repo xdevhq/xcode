@@ -36,7 +36,7 @@ const thread = (id: string) => ({
   id,
   projectId: "project-1",
   title: id,
-  providerInstanceId: "codex",
+  harnessInstanceId: "codex",
   modelSelection: { instanceId: "codex", model: "gpt-5.4" },
   runtimeMode: "full-access",
   interactionMode: "default",
@@ -44,7 +44,7 @@ const thread = (id: string) => ({
   creationSource: "web",
   branch: null,
   worktreePath: null,
-  activeProviderThreadId: null,
+  activeHarnessThreadId: null,
   lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: id },
   forkedFrom: null,
   createdAt: updatedAt,
@@ -99,7 +99,7 @@ layer("064_CanonicalizeThreadPullRequestLinks", (it) => {
         const payload = JSON.stringify(fixture);
         yield* sql`
           INSERT INTO orchestration_v2_projection_threads (
-            thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+            thread_id, project_id, title, default_harness, runtime_mode, interaction_mode,
             created_at, updated_at, payload_json
           ) VALUES (
             ${fixture.id}, 'project-1', ${fixture.title}, 'codex', 'full-access', 'default',
@@ -127,7 +127,7 @@ layer("064_CanonicalizeThreadPullRequestLinks", (it) => {
 
       yield* sql`
         INSERT INTO orchestration_v2_projection_threads (
-          thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+          thread_id, project_id, title, default_harness, runtime_mode, interaction_mode,
           created_at, updated_at, payload_json
         ) VALUES (
           'damaged', 'project-1', 'damaged', 'codex', 'full-access', 'default',

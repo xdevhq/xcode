@@ -29,8 +29,8 @@ count as product use.
 ## Collection boundary and delivery
 
 - Payloads stay strictly to product metadata, closed contract enums, and normalized measurements:
-  never attach prompts, file paths, credentials, raw provider payloads, device names, conversation
-  IDs, or user-named provider instance IDs. Models in the bundled manifest or a vendor's own
+  never attach prompts, file paths, credentials, raw harness payloads, device names, conversation
+  IDs, or user-named harness instance IDs. Models in the bundled manifest or a vendor's own
   model list report their catalog slug, with aliases and routed IDs mapped to it. Any other model
   ID can name a user, a deployment, or a local file, so it reports only `custom:<driver>`.
 - The sole exception is opt-in `agent.feedback`, which

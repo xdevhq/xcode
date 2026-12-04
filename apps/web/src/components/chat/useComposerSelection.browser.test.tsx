@@ -3,11 +3,11 @@ import type { AtomCommandResult } from "@xcode/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/shell";
 import {
   EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   RunId,
   ThreadId,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
 import { DEFAULT_UNIFIED_SETTINGS } from "@xcode/contracts/settings";
 import { createModelSelection } from "@xcode/shared/model";
@@ -55,20 +55,22 @@ function setup() {
 }
 
 const environmentId = EnvironmentId.make("environment-local");
-const cursor = ProviderInstanceId.make("cursor");
+const cursor = HarnessInstanceId.make("cursor");
 const stored = createModelSelection(cursor, "claude-opus-5-5", [{ id: "effort", value: "medium" }]);
 
-const providers: ReadonlyArray<ServerProvider> = [
+const harnesses: ReadonlyArray<ServerHarness> = [
   {
     instanceId: cursor,
-    driver: ProviderDriverKind.make("cursor"),
+    driver: HarnessDriverKind.make("cursor"),
     enabled: true,
     installed: true,
     version: null,
     status: "ready",
     auth: { status: "authenticated" },
     checkedAt: "2026-01-01T00:00:00.000Z",
-    models: [{ slug: "auto-smart", name: "Auto", isCustom: false, capabilities: {} }],
+    models: [
+      { slug: "auto-smart", name: "Auto", provider: "test", isCustom: false, capabilities: {} },
+    ],
     slashCommands: [],
     skills: [],
   },
@@ -85,7 +87,7 @@ function Picker(props: {
   model?: string;
   draftTarget?: Parameters<typeof useComposerSelection>[0]["composerDraftTarget"];
 }) {
-  const { onProviderModelSelectStable } = useComposerSelection({
+  const { onHarnessModelSelectStable } = useComposerSelection({
     environmentId,
     composerDraftTarget: props.draftTarget ?? scopeThreadRef(environmentId, props.thread.id),
     draftThread: null,
@@ -93,9 +95,9 @@ function Picker(props: {
     activeRuntime: props.runtime,
     activeProjectSettings: { settings: { newWorktreesStartFromOrigin: false } },
     settings: DEFAULT_UNIFIED_SETTINGS,
-    providerStatuses: providers,
-    lockedProvider: null,
-    supportsProviderSwitchingViaHandoff: true,
+    harnessStatuses: harnesses,
+    lockedHarness: null,
+    supportsHarnessSwitchingViaHandoff: true,
     multipleModelSelections: null,
     runtimeMode: "full-access",
     isLocalDraftThread: false,
@@ -107,7 +109,7 @@ function Picker(props: {
   return (
     <button
       type="button"
-      onClick={() => onProviderModelSelectStable(cursor, props.model ?? stored.model)}
+      onClick={() => onHarnessModelSelectStable(cursor, props.model ?? stored.model)}
     >
       Pick the model
     </button>
@@ -124,14 +126,14 @@ it("keeps a Cursor thread's stored model and options when the user re-picks its 
     const draft = useComposerDraftStore
       .getState()
       .getComposerDraft(scopeThreadRef(environmentId, thread.id));
-    expect(draft?.modelSelectionByProvider[cursor] ?? thread.modelSelection).toEqual(stored);
+    expect(draft?.modelSelectionByHarness[cursor] ?? thread.modelSelection).toEqual(stored);
   });
 });
 
 it("switches back to the thread's stored model while the session runs on another instance", async () => {
   setup();
   const thread = cursorThread("thread-cursor-handoff");
-  const runtime = { providerInstanceId: ProviderInstanceId.make("codex") } as Parameters<
+  const runtime = { harnessInstanceId: HarnessInstanceId.make("codex") } as Parameters<
     typeof useComposerSelection
   >[0]["activeRuntime"];
   await using _screen = await render(<Picker thread={thread} runtime={runtime} />);
@@ -141,13 +143,13 @@ it("switches back to the thread's stored model while the session runs on another
     const draft = useComposerDraftStore
       .getState()
       .getComposerDraft(scopeThreadRef(environmentId, thread.id));
-    expect(draft?.activeProvider).toBe(cursor);
+    expect(draft?.activeHarness).toBe(cursor);
     expect(
       deriveEffectiveComposerModelState({
         draft,
         threadStarted: true,
-        providers,
-        selectedProvider: ProviderDriverKind.make("cursor"),
+        harnesses,
+        selectedHarness: HarnessDriverKind.make("cursor"),
         selectedInstanceId: cursor,
         threadModelSelection: thread.modelSelection,
         projectModelSelection: null,
@@ -223,7 +225,7 @@ it("keeps a queued edit's model pick in its own draft", async () => {
   );
   await page.getByRole("button", { name: "Pick the model" }).click();
   const store = useComposerDraftStore.getState();
-  expect(store.getComposerDraft(draftTarget)?.modelSelectionByProvider[cursor]?.model).toBe(
+  expect(store.getComposerDraft(draftTarget)?.modelSelectionByHarness[cursor]?.model).toBe(
     "auto-smart",
   );
   expect(store.getComposerDraft(threadRef)).toBeNull();

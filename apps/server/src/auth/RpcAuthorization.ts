@@ -7,13 +7,13 @@ import {
   AssetCreateUrlInput,
   AuthAccessReadScope,
   ServerSettingsPatch,
-  ProviderInstanceMutation,
+  HarnessInstanceMutation,
   requiredScopesForServerSettingsPatch,
   requiredScopesForProjectMutation,
   ProjectMutation,
   SecretRequestAnswerInput,
   AuthSettingsWriteScope,
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   AuthEnvironmentMaintainScope,
   AuthFilesystemReadScope,
   AuthFilesystemWriteScope,
@@ -37,7 +37,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
-import { isProviderSignOutPrompt } from "../orchestration-v2/CommandPolicy.ts";
+import { isHarnessSignOutPrompt } from "../orchestration-v2/CommandPolicy.ts";
 
 type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
 
@@ -123,25 +123,25 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.projectsMutate]: AuthOrchestrationOperateScope,
   [WS_METHODS.serverProbe]: AuthOrchestrationReadScope,
   [WS_METHODS.serverGetConfig]: AuthOrchestrationReadScope,
-  [WS_METHODS.serverRefreshProviders]: AuthOrchestrationReadScope,
-  [WS_METHODS.serverUpdateProvider]: AuthProvidersManageScope,
-  [WS_METHODS.providerAuthStart]: AuthProvidersManageScope,
-  [WS_METHODS.providerConsumeResetCredit]: AuthProvidersManageScope,
-  [WS_METHODS.providerAuthComplete]: AuthProvidersManageScope,
-  [WS_METHODS.providerMcpSignInStart]: AuthProvidersManageScope,
-  [WS_METHODS.providerMcpSignInComplete]: AuthProvidersManageScope,
-  [WS_METHODS.chatGptReconnectProfile]: AuthProvidersManageScope,
-  [WS_METHODS.chatGptImportProfile]: AuthProvidersManageScope,
-  [WS_METHODS.chatGptHandoffSubscribe]: AuthProvidersManageScope,
-  [WS_METHODS.providerAuthRespond]: AuthProvidersManageScope,
-  [WS_METHODS.providerAuthCancel]: AuthProvidersManageScope,
-  [WS_METHODS.providerAuthRemoveMethod]: AuthProvidersManageScope,
-  [WS_METHODS.providerAuthLogout]: AuthProvidersManageScope,
-  [WS_METHODS.providerAuthSubscribe]: AuthProvidersManageScope,
-  [WS_METHODS.providerInstallStart]: AuthProvidersManageScope,
-  [WS_METHODS.providerInstallCancel]: AuthProvidersManageScope,
-  [WS_METHODS.providerInstallSubscribe]: AuthOrchestrationReadScope,
-  [WS_METHODS.providerInstallRemove]: AuthProvidersManageScope,
+  [WS_METHODS.serverRefreshHarnesses]: AuthOrchestrationReadScope,
+  [WS_METHODS.serverUpdateHarness]: AuthHarnessesManageScope,
+  [WS_METHODS.harnessAuthStart]: AuthHarnessesManageScope,
+  [WS_METHODS.harnessConsumeResetCredit]: AuthHarnessesManageScope,
+  [WS_METHODS.harnessAuthComplete]: AuthHarnessesManageScope,
+  [WS_METHODS.harnessMcpSignInStart]: AuthHarnessesManageScope,
+  [WS_METHODS.harnessMcpSignInComplete]: AuthHarnessesManageScope,
+  [WS_METHODS.chatGptReconnectProfile]: AuthHarnessesManageScope,
+  [WS_METHODS.chatGptImportProfile]: AuthHarnessesManageScope,
+  [WS_METHODS.chatGptHandoffSubscribe]: AuthHarnessesManageScope,
+  [WS_METHODS.harnessAuthRespond]: AuthHarnessesManageScope,
+  [WS_METHODS.harnessAuthCancel]: AuthHarnessesManageScope,
+  [WS_METHODS.harnessAuthRemoveMethod]: AuthHarnessesManageScope,
+  [WS_METHODS.harnessAuthLogout]: AuthHarnessesManageScope,
+  [WS_METHODS.harnessAuthSubscribe]: AuthHarnessesManageScope,
+  [WS_METHODS.harnessInstallStart]: AuthHarnessesManageScope,
+  [WS_METHODS.harnessInstallCancel]: AuthHarnessesManageScope,
+  [WS_METHODS.harnessInstallSubscribe]: AuthOrchestrationReadScope,
+  [WS_METHODS.harnessInstallRemove]: AuthHarnessesManageScope,
   [WS_METHODS.serverUpdateServer]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverUpdateServerWithProgress]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverCommitDesktopUpdate]: AuthEnvironmentMaintainScope,
@@ -166,17 +166,17 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.threadHandoffAdopt]: AuthOrchestrationOperateScope,
   [WS_METHODS.serverUpdateSettings]: AuthSettingsWriteScope,
   [WS_METHODS.serverSearchAcpRegistry]: AuthOrchestrationReadScope,
-  [WS_METHODS.serverPrepareAcpRegistryAgent]: AuthProvidersManageScope,
-  [WS_METHODS.serverUninstallAcpRegistryManagedBinary]: AuthProvidersManageScope,
-  [WS_METHODS.serverAcceptAcpRegistryUrlAuth]: AuthProvidersManageScope,
+  [WS_METHODS.serverPrepareAcpRegistryAgent]: AuthHarnessesManageScope,
+  [WS_METHODS.serverUninstallAcpRegistryManagedBinary]: AuthHarnessesManageScope,
+  [WS_METHODS.serverAcceptAcpRegistryUrlAuth]: AuthHarnessesManageScope,
   [WS_METHODS.serverListAcpRegistrySessions]: AuthOrchestrationReadScope,
   [WS_METHODS.serverImportAcpRegistrySession]: AuthOrchestrationOperateScope,
   [WS_METHODS.serverDeleteAcpRegistrySession]: AuthOrchestrationOperateScope,
   [WS_METHODS.serverListAcpRegistryProviders]: AuthOrchestrationReadScope,
-  [WS_METHODS.serverGetProviderRuntimeModeLimits]: AuthOrchestrationReadScope,
-  [WS_METHODS.serverSetAcpRegistryProvider]: AuthProvidersManageScope,
-  [WS_METHODS.serverDisableAcpRegistryProvider]: AuthProvidersManageScope,
-  [WS_METHODS.serverLogoutAcpRegistry]: AuthProvidersManageScope,
+  [WS_METHODS.serverGetHarnessRuntimeModeLimits]: AuthOrchestrationReadScope,
+  [WS_METHODS.serverSetAcpRegistryProvider]: AuthHarnessesManageScope,
+  [WS_METHODS.serverDisableAcpRegistryProvider]: AuthHarnessesManageScope,
+  [WS_METHODS.serverLogoutAcpRegistry]: AuthHarnessesManageScope,
   [WS_METHODS.serverDiscoverSourceControl]: AuthOrchestrationReadScope,
   [WS_METHODS.serverGetTraceDiagnostics]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverGetProcessDiagnostics]: AuthDiagnosticsReadScope,
@@ -257,7 +257,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.assetsPersistChatAttachments]: AuthOrchestrationOperateScope,
   [WS_METHODS.attachmentsCreateUploadUrl]: AuthOrchestrationOperateScope,
   [WS_METHODS.attachmentsDelete]: AuthOrchestrationOperateScope,
-  [WS_METHODS.providerUploadFeedback]: AuthOrchestrationOperateScope,
+  [WS_METHODS.harnessUploadFeedback]: AuthOrchestrationOperateScope,
   [WS_METHODS.mcpAppsCallTool]: AuthOrchestrationOperateScope,
   [WS_METHODS.mcpCatalogRead]: AuthOrchestrationReadScope,
   [WS_METHODS.mcpCatalogSessionSubscribeForThread]: AuthOrchestrationReadScope,
@@ -352,7 +352,7 @@ export const rpcAuthorizationError = (requiredScope: AuthEnvironmentScope) =>
 
 const SettingsUpdate = Schema.Struct({
   patch: ServerSettingsPatch,
-  providerInstanceMutation: Schema.optionalKey(ProviderInstanceMutation),
+  harnessInstanceMutation: Schema.optionalKey(HarnessInstanceMutation),
 });
 // Middleware receives the payload already decoded, so it is checked against the decoded shape.
 const decodeSettingsUpdate = Schema.decodeUnknownSync(Schema.toType(SettingsUpdate));
@@ -360,10 +360,10 @@ const decodeSettingsUpdate = Schema.decodeUnknownSync(Schema.toType(SettingsUpda
 const requiredScopesForSettingsUpdate = (payload: unknown) => {
   const input = decodeSettingsUpdate(payload);
   const scopes = requiredScopesForServerSettingsPatch(input.patch);
-  if (input.providerInstanceMutation === undefined) return scopes;
+  if (input.harnessInstanceMutation === undefined) return scopes;
   return Object.values(input.patch).every((value) => value === undefined)
-    ? [AuthProvidersManageScope]
-    : [...new Set([...scopes, AuthProvidersManageScope])];
+    ? [AuthHarnessesManageScope]
+    : [...new Set([...scopes, AuthHarnessesManageScope])];
 };
 
 const decodeProjectMutation = Schema.decodeUnknownSync(ProjectMutation);
@@ -374,23 +374,23 @@ const decodeSecretRequestAnswer = Schema.decodeUnknownSync(SecretRequestAnswerIn
  * A queued edit that omits `attachments` keeps the queued ones, which a payload cannot show;
  * ThreadMessageIntake.dispatchCommand decides that case.
  */
-const sendsProviderSignOutPrompt = (method: string, payload: unknown): boolean => {
+const sendsHarnessSignOutPrompt = (method: string, payload: unknown): boolean => {
   if (method === ORCHESTRATION_V2_WS_METHODS.launchThread) {
     const message = (payload as OrchestrationV2ThreadLaunchInput).initialMessage;
-    return message !== undefined && isProviderSignOutPrompt(message);
+    return message !== undefined && isHarnessSignOutPrompt(message);
   }
   if (method !== ORCHESTRATION_V2_WS_METHODS.dispatchCommand) return false;
   const command = payload as OrchestrationV2Command;
   switch (command.type) {
     case "message.dispatch":
-      return isProviderSignOutPrompt(command);
+      return isHarnessSignOutPrompt(command);
     case "queued-run.edit":
       return (
         command.attachments !== undefined &&
-        isProviderSignOutPrompt({ text: command.text, attachments: command.attachments })
+        isHarnessSignOutPrompt({ text: command.text, attachments: command.attachments })
       );
     case "delegated_task.request":
-      return isProviderSignOutPrompt({ text: command.task, attachments: [] });
+      return isHarnessSignOutPrompt({ text: command.task, attachments: [] });
     default:
       return false;
   }
@@ -405,7 +405,7 @@ const requiredScopesForRpcCall = (
   }
   if (method === WS_METHODS.assetsCreateUrl) {
     const { resource } = decodeAssetCreateUrlInput(payload);
-    if (resource._tag === "provider-output-artifact") return [AuthOrchestrationReadScope];
+    if (resource._tag === "harness-output-artifact") return [AuthOrchestrationReadScope];
     return [
       resource._tag === "workspace-file" ||
       resource._tag === "media-file" ||
@@ -423,7 +423,7 @@ const requiredScopesForRpcCall = (
       method === WS_METHODS.serverListTextGeneratorModels) &&
     containsSecretReference(payload)
   ) {
-    return [AuthSettingsWriteScope, AuthProvidersManageScope];
+    return [AuthSettingsWriteScope, AuthHarnessesManageScope];
   }
   // A reference answer has the server read a secret the caller names, as a saved reference does.
   // Typed values can use any field names, so the answer's type decides, not its shape.
@@ -431,15 +431,15 @@ const requiredScopesForRpcCall = (
     method === WS_METHODS.secretsAnswerRequest &&
     decodeSecretRequestAnswer(payload).answer.type === "reference"
   ) {
-    return [AuthOrchestrationOperateScope, AuthProvidersManageScope];
+    return [AuthOrchestrationOperateScope, AuthHarnessesManageScope];
   }
   if (method === WS_METHODS.projectsMutate) {
     return requiredScopesForProjectMutation(decodeProjectMutation(payload));
   }
   const guarded = clientRpcRequiredScopes(method, payload);
   const scopes = guarded.length > 0 ? guarded : [requiredScopeForRpcMethod(method)];
-  return sendsProviderSignOutPrompt(method, payload)
-    ? [...scopes, AuthProvidersManageScope]
+  return sendsHarnessSignOutPrompt(method, payload)
+    ? [...scopes, AuthHarnessesManageScope]
     : scopes;
 };
 

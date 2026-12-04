@@ -1,9 +1,9 @@
 import {
-  ProviderMcpSignInError,
-  type ProviderMcpSignInCompleteInput,
-  type ProviderMcpSignInCompleteResult,
-  type ProviderMcpSignInStartInput,
-  type ProviderMcpSignInStartResult,
+  HarnessMcpSignInError,
+  type HarnessMcpSignInCompleteInput,
+  type HarnessMcpSignInCompleteResult,
+  type HarnessMcpSignInStartInput,
+  type HarnessMcpSignInStartResult,
 } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -13,7 +13,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
-import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
+import * as HarnessSessionManager from "../orchestration-v2/HarnessSessionManager.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 
 /**
@@ -24,47 +24,45 @@ export class McpSignIn extends Context.Service<
   McpSignIn,
   {
     readonly start: (
-      input: ProviderMcpSignInStartInput,
-    ) => Effect.Effect<ProviderMcpSignInStartResult, ProviderMcpSignInError>;
+      input: HarnessMcpSignInStartInput,
+    ) => Effect.Effect<HarnessMcpSignInStartResult, HarnessMcpSignInError>;
     readonly complete: (
-      input: ProviderMcpSignInCompleteInput,
-    ) => Effect.Effect<ProviderMcpSignInCompleteResult, ProviderMcpSignInError>;
+      input: HarnessMcpSignInCompleteInput,
+    ) => Effect.Effect<HarnessMcpSignInCompleteResult, HarnessMcpSignInError>;
   }
 >()("xcode/mcpApps/McpSignIn") {}
 
-const isSignInError = Schema.is(ProviderMcpSignInError);
+const isSignInError = Schema.is(HarnessMcpSignInError);
 
 const make = Effect.gen(function* () {
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
-  const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+  const harnessSessions = yield* HarnessSessionManager.HarnessSessionManagerV2;
 
-  const fail = (server: string, detail: string) => new ProviderMcpSignInError({ server, detail });
+  const fail = (server: string, detail: string) => new HarnessMcpSignInError({ server, detail });
   const stopped = (server: string) =>
     fail(server, "The agent session has ended. Send a message, then sign in again.");
 
-  const resolve = Effect.fn("McpSignIn.resolve")(function* (input: ProviderMcpSignInStartInput) {
-    const projection = yield* threadManagement.getThreadRecords(input.threadId, [
-      "providerThreads",
-    ]);
-    const providerThread = projection.providerThreads.find(
-      (candidate) => candidate.id === input.providerThreadId,
+  const resolve = Effect.fn("McpSignIn.resolve")(function* (input: HarnessMcpSignInStartInput) {
+    const projection = yield* threadManagement.getThreadRecords(input.threadId, ["harnessThreads"]);
+    const harnessThread = projection.harnessThreads.find(
+      (candidate) => candidate.id === input.harnessThreadId,
     );
-    if (providerThread?.providerSessionId == null) return yield* stopped(input.server);
+    if (harnessThread?.harnessSessionId == null) return yield* stopped(input.server);
     const runtime = Option.getOrUndefined(
-      yield* providerSessions.get(providerThread.providerSessionId),
+      yield* harnessSessions.get(harnessThread.harnessSessionId),
     );
     if (runtime === undefined) return yield* stopped(input.server);
     if (runtime.mcpSignIn === undefined) {
       return yield* fail(input.server, "This agent can't sign MCP servers in from X Code.");
     }
-    return { providerThread, mcpSignIn: runtime.mcpSignIn };
+    return { harnessThread, mcpSignIn: runtime.mcpSignIn };
   });
 
   /** Adapter and lookup failures can echo URLs or tokens, so callers see only a generic line. */
-  const toSignInError = (input: ProviderMcpSignInStartInput, detail: string) => (cause: unknown) =>
+  const toSignInError = (input: HarnessMcpSignInStartInput, detail: string) => (cause: unknown) =>
     isSignInError(cause)
       ? Effect.fail(cause)
-      : Predicate.isTagged(cause, "ProviderAdapterSessionStoppedError")
+      : Predicate.isTagged(cause, "HarnessAdapterSessionStoppedError")
         ? Effect.fail(stopped(input.server))
         : Effect.logWarning("mcp-sign-in.failed", {
             threadId: input.threadId,
@@ -73,10 +71,10 @@ const make = Effect.gen(function* () {
           }).pipe(Effect.andThen(Effect.fail(fail(input.server, detail))));
 
   const start = Effect.fn("McpSignIn.start")(
-    function* (input: ProviderMcpSignInStartInput) {
-      const { providerThread, mcpSignIn } = yield* resolve(input);
+    function* (input: HarnessMcpSignInStartInput) {
+      const { harnessThread, mcpSignIn } = yield* resolve(input);
       const { authorizationUrl } = yield* mcpSignIn.start({
-        providerThread,
+        harnessThread,
         server: input.server,
       });
       return {
@@ -91,10 +89,10 @@ const make = Effect.gen(function* () {
   );
 
   const complete = Effect.fn("McpSignIn.complete")(
-    function* (input: ProviderMcpSignInCompleteInput) {
-      const { providerThread, mcpSignIn } = yield* resolve(input);
+    function* (input: HarnessMcpSignInCompleteInput) {
+      const { harnessThread, mcpSignIn } = yield* resolve(input);
       yield* mcpSignIn.complete({
-        providerThread,
+        harnessThread,
         server: input.server,
         callbackUrl: input.callbackUrl,
       });

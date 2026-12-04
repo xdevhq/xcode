@@ -1,6 +1,6 @@
 import {
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   SourceControlProviderKind,
   ThreadId,
   type OrchestrationProjectShell,
@@ -59,13 +59,13 @@ describe("ThreadPullRequestServiceV2 reads", () => {
       id: threadId,
       projectId: ProjectId.make("project-1"),
       title: id,
-      providerInstanceId: ProviderInstanceId.make("codex"),
-      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+      harnessInstanceId: HarnessInstanceId.make("codex"),
+      modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       lineage: { rootThreadId: threadId, parentThreadId: null, relationshipToParent: null },
       forkedFrom: null,
       createdBy: "user",
@@ -1080,7 +1080,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
                 for (const table of [
                   "orchestration_v2_projection_turn_items",
                   "orchestration_v2_projection_messages",
-                  "orchestration_v2_projection_provider_threads",
+                  "orchestration_v2_projection_harness_threads",
                   "orchestration_v2_projection_runs",
                 ])
                   yield* sql.unsafe(`DROP TABLE ${table}`);

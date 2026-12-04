@@ -1,9 +1,9 @@
 import { scopeProjectRef, scopeThreadRef } from "@xcode/client-runtime/environment";
 import {
-  normalizeProviderAccentColor,
-  resolveProviderInstanceDisplayName,
+  normalizeHarnessAccentColor,
+  resolveHarnessInstanceDisplayName,
   shouldShowInstanceBadge,
-} from "@xcode/client-runtime/state/provider-instance-display";
+} from "@xcode/client-runtime/state/harness-instance-display";
 import {
   resolveSubagentMetadata,
   subagentCardDetail,
@@ -16,7 +16,7 @@ import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { ProviderIcon, ProviderInstanceIcon } from "../../components/ProviderIcon";
+import { HarnessIcon, HarnessInstanceIcon } from "../../components/HarnessIcon";
 import { cn } from "../../lib/cn";
 import { useEnvironmentServerConfig, useProject, useThreadShell } from "../../state/entities";
 import { SUBAGENT_TONE_TEXT_CLASS, SubagentStatusDot } from "./SubagentStatusDot";
@@ -29,7 +29,7 @@ type SubagentRowSubagent = Pick<
   | "model"
   | "modelSelection"
   | "driver"
-  | "providerInstanceId"
+  | "harnessInstanceId"
   | "title"
   | "prompt"
   | "status"
@@ -119,8 +119,8 @@ function SubagentMetadata(props: {
   const messages = useMessages();
   // A task in a linked environment runs a provider instance of that environment.
   const config = useEnvironmentServerConfig(subagent.remoteChild?.environmentId ?? environmentId);
-  const providers = (config?.providers ?? []).map((candidate) => {
-    const rawConfig = config?.settings.providerInstances[candidate.instanceId]?.config;
+  const harnesses = (config?.harnesses ?? []).map((candidate) => {
+    const rawConfig = config?.settings.harnessInstances[candidate.instanceId]?.config;
     const instanceConfig =
       rawConfig !== null && typeof rawConfig === "object"
         ? (rawConfig as Readonly<Record<string, unknown>>)
@@ -129,17 +129,17 @@ function SubagentMetadata(props: {
     return {
       ...candidate,
       driverKind: candidate.driver,
-      accentColor: normalizeProviderAccentColor(candidate.accentColor),
+      accentColor: normalizeHarnessAccentColor(candidate.accentColor),
       acpRegistryAgentId: typeof agentId === "string" ? agentId.trim() || undefined : undefined,
     };
   });
-  const provider = providers.find(
-    (candidate) => candidate.instanceId === subagent.providerInstanceId,
+  const harness = harnesses.find(
+    (candidate) => candidate.instanceId === subagent.harnessInstanceId,
   );
-  const showBadge = provider !== undefined && shouldShowInstanceBadge(provider, providers);
+  const showBadge = harness !== undefined && shouldShowInstanceBadge(harness, harnesses);
   // A remote task's own driver is only a "remote" label.
   const driver =
-    provider?.driver ?? (subagent.remoteChild === undefined ? subagent.driver : undefined);
+    harness?.driver ?? (subagent.remoteChild === undefined ? subagent.driver : undefined);
   const parent = useThreadShell(scopeThreadRef(environmentId, subagent.threadId))?.source;
   const child = useThreadShell(
     subagent.childThreadId === null ? null : scopeThreadRef(environmentId, subagent.childThreadId),
@@ -153,7 +153,7 @@ function SubagentMetadata(props: {
     {
       model: subagent.model,
       modelSelection: selection,
-      provider,
+      harness,
       parentThread: parent,
       childThread: child,
       parentProject,
@@ -162,25 +162,25 @@ function SubagentMetadata(props: {
     messages,
   );
   const branchLabel = messages(msg("Branch", { $context: "field label" }));
-  const effort = formatSubagentEffort({ modelSlug, modelSelection: selection, provider });
+  const effort = formatSubagentEffort({ modelSlug, modelSelection: selection, harness });
   return (
     <View className="min-w-0 flex-row items-center gap-1.5">
       {showBadge ? (
-        <ProviderInstanceIcon
-          provider={provider.driver}
-          iconUrl={provider.iconUrl}
+        <HarnessInstanceIcon
+          harness={harness.driver}
+          iconUrl={harness.iconUrl}
           size={12}
-          displayName={resolveProviderInstanceDisplayName(provider)}
-          accentColor={provider.accentColor}
+          displayName={resolveHarnessInstanceDisplayName(harness)}
+          accentColor={harness.accentColor}
           showBadge
         />
       ) : driver === undefined ? (
         <SymbolView name="robot" size={11} tintColorClassName="accent-icon-muted" />
       ) : (
-        <ProviderIcon provider={driver} iconUrl={provider?.iconUrl} size={12} />
+        <HarnessIcon harness={driver} iconUrl={harness?.iconUrl} size={12} />
       )}
       <Text className="min-w-0 shrink text-xs text-foreground-muted" numberOfLines={1}>
-        {provider ? `${resolveProviderInstanceDisplayName(provider)} · ` : ""}
+        {harness ? `${resolveHarnessInstanceDisplayName(harness)} · ` : ""}
         {modelLabel} · {effort ?? subagentEffortText(subagent, messages)}
       </Text>
       {workspace.map(({ label, value }) => (

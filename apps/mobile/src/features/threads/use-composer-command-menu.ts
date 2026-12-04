@@ -3,7 +3,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import type {
   EnvironmentId,
   ProjectId,
-  ServerProvider,
+  ServerHarness,
   ThreadId,
   ThreadPullRequestLink,
 } from "@xcode/contracts";
@@ -42,13 +42,13 @@ import {
   scoreQueryMatch,
 } from "@xcode/shared/searchRanking";
 import {
-  dedupeProviderSkillsByName,
-  getProviderSkillsForSlashMenu,
-  getProviderSlashCommandsForSlashMenu,
-  isProviderSkillUserInvocable,
-  resolveProviderSkillsForCwd,
-  resolveProviderSlashCommandsForCwd,
-} from "@xcode/client-runtime/providerSkills";
+  dedupeHarnessSkillsByName,
+  getHarnessSkillsForSlashMenu,
+  getHarnessSlashCommandsForSlashMenu,
+  isHarnessSkillUserInvocable,
+  resolveHarnessSkillsForCwd,
+  resolveHarnessSlashCommandsForCwd,
+} from "@xcode/client-runtime/harnessSkills";
 import { RegistryContext } from "@effect/atom-react";
 import { composerIssueItems } from "@xcode/client-runtime/composerIssueItems";
 import {
@@ -72,7 +72,7 @@ import {
 import { msg, useGT, useMessages } from "gt-react-native";
 
 import type { ComposerEditorSelection } from "../../components/ComposerEditor";
-import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
+import { harnessWorkspaceSnapshotRefresh } from "../../state/harness-workspace-snapshot-refresh";
 import {
   useComposerPathSearch,
   useComposerPullRequestSearch,
@@ -96,7 +96,7 @@ import type { ComposerCommandItem } from "./ComposerCommandPopover";
 import { scoreSlashSkillQuery } from "./composerSlashSkillSearch";
 
 const idleWorkspaceSnapshotRefreshAtom: Atom.Atom<unknown> = Atom.make<void>(undefined).pipe(
-  Atom.withLabel("mobile:provider-workspace-snapshot-refresh:idle"),
+  Atom.withLabel("mobile:harness-workspace-snapshot-refresh:idle"),
 );
 
 function composerSelectionAtEnd(draftMessage: string): ComposerEditorSelection {
@@ -153,7 +153,7 @@ export function buildComposerSlashCommandItems(
     /** X Code's `/clear` replaces the provider's, which would clear a session X Code still treats as live. */
     readonly offersFreshSession?: boolean;
     readonly offersSideChat?: boolean;
-    readonly selectedProviderStatus: Pick<ServerProvider, "driver" | "slashCommands"> | null;
+    readonly selectedHarnessStatus: Pick<ServerHarness, "driver" | "slashCommands"> | null;
   },
   resolve: MessageResolver = m,
 ): ComposerCommandItem[] {
@@ -197,7 +197,7 @@ export function buildComposerSlashCommandItems(
       description: resolve(msg("Start a fresh session")),
     });
   }
-  for (const command of input.selectedProviderStatus?.slashCommands ?? []) {
+  for (const command of input.selectedHarnessStatus?.slashCommands ?? []) {
     if (!command.name.toLowerCase().includes(query)) continue;
     if (command.name === "clear" && input.offersFreshSession) continue;
     if (command.name === "compact" && !input.hasCompactableConversation) continue;
@@ -206,14 +206,14 @@ export function buildComposerSlashCommandItems(
     }
     if (
       !input.hasThread &&
-      input.selectedProviderStatus?.driver === "codex" &&
+      input.selectedHarnessStatus?.driver === "codex" &&
       command.name === "feedback"
     ) {
       continue;
     }
     items.push({
       id: `pcmd:${command.name}`,
-      type: "provider-slash-command",
+      type: "harness-slash-command",
       command,
       label: `/${command.name}`,
       description: command.description ?? "",
@@ -225,24 +225,24 @@ export function buildComposerSlashCommandItems(
 export function buildComposerModelItems(
   modelOptions: ReadonlyArray<ModelOption>,
   query: string,
-  providers: ReadonlyArray<ServerProvider>,
+  harnesses: ReadonlyArray<ServerHarness>,
 ): ComposerCommandItem[] {
   // The picker retains saved selections even when their provider is no longer usable.
-  const readyProviderIds = new Set(
-    providers
+  const readyHarnessIds = new Set(
+    harnesses
       .filter(
-        (provider) =>
-          provider.installed &&
-          provider.status === "ready" &&
-          provider.auth.status !== "unauthenticated" &&
-          provider.availability !== "unavailable",
+        (harness) =>
+          harness.installed &&
+          harness.status === "ready" &&
+          harness.auth.status !== "unauthenticated" &&
+          harness.availability !== "unavailable",
       )
-      .map((provider) => provider.instanceId),
+      .map((harness) => harness.instanceId),
   );
   return rankComposerModelMentions(
     modelOptions.filter(
       (option) =>
-        readyProviderIds.has(option.selection.instanceId) &&
+        readyHarnessIds.has(option.selection.instanceId) &&
         !option.isUnavailable &&
         !option.isHidden &&
         !option.isLegacy,
@@ -250,9 +250,9 @@ export function buildComposerModelItems(
     query,
     (option) => ({
       name: option.label,
-      ...(option.subtitle ? { subProvider: option.subtitle } : {}),
-      driverKind: option.providerDriver,
-      providerDisplayName: option.providerLabel,
+      ...(option.subtitle ? { provider: option.subtitle } : {}),
+      driverKind: option.harnessDriver,
+      harnessDisplayName: option.harnessLabel,
     }),
   ).map((option) => ({
     id: `model:${option.key}`,
@@ -260,8 +260,8 @@ export function buildComposerModelItems(
     option,
     label: option.label,
     description: option.subtitle
-      ? `${option.providerLabel} · ${option.subtitle}`
-      : option.providerLabel,
+      ? `${option.harnessLabel} · ${option.subtitle}`
+      : option.harnessLabel,
   }));
 }
 
@@ -278,7 +278,7 @@ export function resolveComposerCommandSelection(input: {
     replacement = `$${item.skill.name} `;
   } else if (item.type === "slash-command") {
     replacement = `/${item.command} `;
-  } else if (item.type === "provider-slash-command") {
+  } else if (item.type === "harness-slash-command") {
     replacement = `/${item.command.name} `;
   } else if (item.type === "model") {
     replacement = `${formatComposerModelMention(item.option.selection.instanceId, item.option.selection.model)} `;
@@ -299,7 +299,7 @@ export function useComposerCommandMenu({
   resourceProjectId = null,
   pullRequestRepository = null,
   threadPullRequests,
-  selectedProviderStatus,
+  selectedHarnessStatus,
   hasThread,
   hasCompactableConversation,
   offersUsageLimits = false,
@@ -308,7 +308,7 @@ export function useComposerCommandMenu({
   onUsageLimits,
   onOpenModelPicker,
   modelOptions,
-  modelProviders,
+  modelHarnesses,
   onFreshSession,
   offersSideChat = false,
 }: {
@@ -326,7 +326,7 @@ export function useComposerCommandMenu({
   readonly resourceProjectId?: ProjectId | null;
   readonly pullRequestRepository?: string | null;
   readonly threadPullRequests?: ReadonlyArray<ThreadPullRequestLink>;
-  readonly selectedProviderStatus: ServerProvider | null;
+  readonly selectedHarnessStatus: ServerHarness | null;
   readonly hasThread: boolean;
   readonly hasCompactableConversation: boolean;
   readonly offersUsageLimits?: boolean;
@@ -336,7 +336,7 @@ export function useComposerCommandMenu({
   /** `/model` opens this picker instead of inserting text. */
   readonly onOpenModelPicker: () => void;
   readonly modelOptions?: ReadonlyArray<ModelOption>;
-  readonly modelProviders?: ReadonlyArray<ServerProvider>;
+  readonly modelHarnesses?: ReadonlyArray<ServerHarness>;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   readonly onFreshSession?: () => void;
   readonly offersSideChat?: boolean;
@@ -359,15 +359,15 @@ export function useComposerCommandMenu({
   const setSelection = (next: ComposerEditorSelection) =>
     setLocalSelection({ ownerKey, start: next.start, end: next.end });
 
-  const skills = selectedProviderStatus
-    ? resolveProviderSkillsForCwd(selectedProviderStatus, projectCwd)
+  const skills = selectedHarnessStatus
+    ? resolveHarnessSkillsForCwd(selectedHarnessStatus, projectCwd)
     : [];
-  const selectedProviderInstanceId = selectedProviderStatus?.instanceId;
+  const selectedHarnessInstanceId = selectedHarnessStatus?.instanceId;
   const refreshWorkspaceSnapshot = useAtomRefresh(
-    environmentId && projectCwd && selectedProviderInstanceId
-      ? providerWorkspaceSnapshotRefresh({
+    environmentId && projectCwd && selectedHarnessInstanceId
+      ? harnessWorkspaceSnapshotRefresh({
           environmentId,
-          instanceId: selectedProviderInstanceId,
+          instanceId: selectedHarnessInstanceId,
           cwd: projectCwd,
         })
       : idleWorkspaceSnapshotRefreshAtom,
@@ -423,13 +423,13 @@ export function useComposerCommandMenu({
         };
   const resourceInput = resourceTarget === null ? {} : resourceCatalogInput(resourceTarget);
   // A managed insertion resumes after a fetch; it compares against these, not its own render.
-  const insertionProviderId: string | null = selectedProviderInstanceId ?? null;
+  const insertionHarnessId: string | null = selectedHarnessInstanceId ?? null;
   const latestRef = useRef({
     draftMessage,
     resourceTarget,
     ownerKey,
     selection,
-    providerInstanceId: insertionProviderId,
+    harnessInstanceId: insertionHarnessId,
   });
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- mirrors the live draft and caret for managed insertions that resolve after an async fetch
   useLayoutEffect(() => {
@@ -438,7 +438,7 @@ export function useComposerCommandMenu({
       resourceTarget,
       ownerKey,
       selection,
-      providerInstanceId: insertionProviderId,
+      harnessInstanceId: insertionHarnessId,
     };
   });
   // Bumped when a pending managed insertion must not land: another selection,
@@ -451,7 +451,7 @@ export function useComposerCommandMenu({
     return {
       ownerKey: latest.ownerKey ?? "",
       target: latest.resourceTarget,
-      providerInstanceId: latest.providerInstanceId,
+      harnessInstanceId: latest.harnessInstanceId,
       draft: latest.draftMessage,
       cursor: latest.selection.end,
       selection: { start: latest.selection.start, end: latest.selection.end },
@@ -463,7 +463,7 @@ export function useComposerCommandMenu({
     selection.start,
     selection.end,
     trigger !== null,
-    insertionProviderId,
+    insertionHarnessId,
   ]);
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- cancels an in-flight managed insertion when the caret, menu, provider or draft owner changes
   useLayoutEffect(() => {
@@ -484,8 +484,8 @@ export function useComposerCommandMenu({
       ? {
           target: resourceTarget,
           kind: trigger.kind === "skill" ? "skills" : "text",
-          ...(trigger.kind === "skill" && selectedProviderStatus
-            ? { providerInstanceId: selectedProviderStatus.instanceId }
+          ...(trigger.kind === "skill" && selectedHarnessStatus
+            ? { harnessInstanceId: selectedHarnessStatus.instanceId }
             : {}),
         }
       : null,
@@ -501,8 +501,8 @@ export function useComposerCommandMenu({
           environmentId,
           input: {
             ...resourceInput,
-            ...(selectedProviderStatus
-              ? { providerInstanceId: selectedProviderStatus.instanceId }
+            ...(selectedHarnessStatus
+              ? { harnessInstanceId: selectedHarnessStatus.instanceId }
               : {}),
           },
         })
@@ -573,7 +573,7 @@ export function useComposerCommandMenu({
 
     if (trigger.kind === "slash-command") {
       const q = trigger.query.toLowerCase();
-      const visibleSkills = getProviderSkillsForSlashMenu(skills, true);
+      const visibleSkills = getHarnessSkillsForSlashMenu(skills, true);
       const commandItems = buildComposerSlashCommandItems(
         {
           query: q,
@@ -583,11 +583,11 @@ export function useComposerCommandMenu({
           offersUsageLimits,
           offersFreshSession: onFreshSession !== undefined,
           offersSideChat,
-          selectedProviderStatus: selectedProviderStatus
+          selectedHarnessStatus: selectedHarnessStatus
             ? {
-                ...selectedProviderStatus,
-                slashCommands: getProviderSlashCommandsForSlashMenu(
-                  resolveProviderSlashCommandsForCwd(selectedProviderStatus, projectCwd),
+                ...selectedHarnessStatus,
+                slashCommands: getHarnessSlashCommandsForSlashMenu(
+                  resolveHarnessSlashCommandsForCwd(selectedHarnessStatus, projectCwd),
                   visibleSkills,
                 ),
               }
@@ -613,8 +613,8 @@ export function useComposerCommandMenu({
       const managedItems = managedTextMenuItems({
         entries: managedTextCatalog.data?.entries ?? [],
         query: trigger.query,
-        nativeCommandNames: (selectedProviderStatus
-          ? resolveProviderSlashCommandsForCwd(selectedProviderStatus, projectCwd)
+        nativeCommandNames: (selectedHarnessStatus
+          ? resolveHarnessSlashCommandsForCwd(selectedHarnessStatus, projectCwd)
           : []
         ).map((command) => command.name),
       }).map((item): ComposerCommandItem => ({
@@ -631,7 +631,7 @@ export function useComposerCommandMenu({
     }
 
     if (trigger.kind === "skill") {
-      const enabledSkills = dedupeProviderSkillsByName(skills.filter(isProviderSkillUserInvocable));
+      const enabledSkills = dedupeHarnessSkillsByName(skills.filter(isHarnessSkillUserInvocable));
       const normalizedQuery = normalizeSearchQuery(trigger.query, {
         trimLeadingPattern: /^\p{Sc}+/u,
       });
@@ -740,8 +740,8 @@ export function useComposerCommandMenu({
           )
         : [];
       const modelItems =
-        modelOptions && modelProviders
-          ? buildComposerModelItems(modelOptions, trigger.query, modelProviders)
+        modelOptions && modelHarnesses
+          ? buildComposerModelItems(modelOptions, trigger.query, modelHarnesses)
           : [];
       return [
         ...threadItems,
@@ -867,7 +867,7 @@ export function useComposerCommandMenu({
     if (pending === null) return;
     const { selected } = pending;
     const scope = resourceCatalogInput(selected.target);
-    const providerInstanceId = selectedProviderStatus?.instanceId;
+    const harnessInstanceId = selectedHarnessStatus?.instanceId;
     const content = await executeAtomQuery(
       registry,
       skillsEnvironment.content({
@@ -884,7 +884,7 @@ export function useComposerCommandMenu({
               environmentId: selected.target.environmentId,
               input: {
                 ...scope,
-                ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
+                ...(harnessInstanceId === undefined ? {} : { harnessInstanceId }),
               },
             }),
             { refresh: true, reportFailure: false },
@@ -1049,7 +1049,7 @@ export function useComposerCommandMenu({
       return;
     }
     if (
-      item.type === "provider-slash-command" &&
+      item.type === "harness-slash-command" &&
       item.command.name === USAGE_LIMITS_COMMAND.name &&
       onUsageLimits
     ) {

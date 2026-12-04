@@ -12,7 +12,7 @@ import { SubagentTooltipContent } from "./SubagentTooltipContent";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef, scopeProjectRef } from "@xcode/client-runtime/environment";
 import { environmentThreadDetails } from "../../state/threads";
-import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
+import { EMPTY_SERVER_HARNESSES, serverEnvironment } from "../../state/server";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import * as DateTime from "effect/DateTime";
 import { WorkLogRow } from "./WorkLog";
@@ -27,15 +27,15 @@ import {
   subagentCardDetail,
 } from "@xcode/client-runtime/state/subagent-display";
 import {
-  ProviderDriverKind,
+  HarnessDriverKind,
   type ModelSelection,
   type OrchestrationV2ModelSwitch,
   type OrchestrationV2Notification,
   type OrchestrationV2TurnItem,
   type OrchestrationV2RemoteTaskChild,
   type OrchestrationV2Subagent,
-  type ProviderInstanceId,
-  type ServerProvider,
+  type HarnessInstanceId,
+  type ServerHarness,
   type ThreadId,
   type EnvironmentId,
   type NodeId,
@@ -56,16 +56,16 @@ import {
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
-  applyProviderInstanceSettings,
-  brandProviderInstanceEntries,
-  deriveProviderInstanceEntries,
+  applyHarnessInstanceSettings,
+  brandHarnessInstanceEntries,
+  deriveHarnessInstanceEntries,
   hasInstanceBadge,
   shouldShowInstanceBadge,
-  type ProviderInstanceEntry,
-} from "../../providerInstances";
+  type HarnessInstanceEntry,
+} from "../../harnessInstances";
 import { formatShortTimestamp } from "../../timestampFormat";
-import { getTriggerDisplayModelName } from "./providerIconUtils";
-import { ProviderInstanceIcon, providerTextColor } from "./ProviderInstanceIcon";
+import { getTriggerDisplayModelName } from "./harnessIconUtils";
+import { HarnessInstanceIcon, harnessTextColor } from "./HarnessInstanceIcon";
 import { cn } from "~/lib/utils";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { subagentResumedSince } from "./V2LifecycleRow.logic";
@@ -191,7 +191,7 @@ export function V2LifecycleRow(props: {
       <SubagentTimelineLink
         parentRef={scopeThreadRef(props.environmentId, item.threadId)}
         subagentId={item.subagentId}
-        providerInstanceId={item.providerInstanceId}
+        harnessInstanceId={item.harnessInstanceId}
         origin={item.origin}
         status={item.status}
         driver={item.driver}
@@ -261,7 +261,7 @@ function SubagentAvatar({
   status,
   className,
 }: {
-  driver?: ProviderDriverKind | undefined;
+  driver?: HarnessDriverKind | undefined;
   displayName?: string | undefined;
   iconUrl?: string | undefined;
   accentColor?: string | undefined;
@@ -279,7 +279,7 @@ function SubagentAvatar({
       )}
     >
       {driver ? (
-        <ProviderInstanceIcon
+        <HarnessInstanceIcon
           driverKind={driver}
           displayName={displayName ?? driver}
           accentColor={accentColor}
@@ -308,57 +308,55 @@ function SubagentAvatar({
 // Select strings; status pushes replace providers even when avatar fields are unchanged.
 export function EnvironmentSubagentAvatar({
   environmentId,
-  providerInstanceId,
+  harnessInstanceId,
   driver,
   remote,
   ...props
 }: {
   environmentId: EnvironmentId;
-  providerInstanceId: ProviderInstanceId;
-  driver?: ProviderDriverKind | undefined;
+  harnessInstanceId: HarnessInstanceId;
+  driver?: HarnessDriverKind | undefined;
   /** A task in a linked environment runs a provider instance there; its driver here is only a label. */
   remote?: OrchestrationV2RemoteTaskChild | undefined;
   status?: OrchestrationV2TurnItem["status"] | undefined;
 }) {
-  const providerEnvironmentId = remote?.environmentId ?? environmentId;
-  const providersAtom = serverEnvironment.providersValueAtom(providerEnvironmentId);
-  const settings = useAtomValue(serverEnvironment.settingsValueAtom(providerEnvironmentId));
-  const entries = (providers: ReadonlyArray<ServerProvider> | null | undefined) => {
-    const derived = deriveProviderInstanceEntries(providers ?? []);
-    return settings ? brandProviderInstanceEntries(derived, settings) : derived;
+  const harnessEnvironmentId = remote?.environmentId ?? environmentId;
+  const harnessesAtom = serverEnvironment.harnessesValueAtom(harnessEnvironmentId);
+  const settings = useAtomValue(serverEnvironment.settingsValueAtom(harnessEnvironmentId));
+  const entries = (harnesses: ReadonlyArray<ServerHarness> | null | undefined) => {
+    const derived = deriveHarnessInstanceEntries(harnesses ?? []);
+    return settings ? brandHarnessInstanceEntries(derived, settings) : derived;
   };
-  const providerDriver = useAtomValue(
-    providersAtom,
-    (providers) =>
-      providers?.find((provider) => provider.instanceId === providerInstanceId)?.driver,
+  const harnessDriver = useAtomValue(
+    harnessesAtom,
+    (harnesses) => harnesses?.find((harness) => harness.instanceId === harnessInstanceId)?.driver,
   );
   const displayName = useAtomValue(
-    providersAtom,
-    (providers) =>
-      entries(providers).find((entry) => entry.instanceId === providerInstanceId)?.displayName,
+    harnessesAtom,
+    (harnesses) =>
+      entries(harnesses).find((entry) => entry.instanceId === harnessInstanceId)?.displayName,
   );
   const accentColor = useAtomValue(
-    providersAtom,
-    (providers) =>
-      entries(providers).find((entry) => entry.instanceId === providerInstanceId)?.accentColor,
+    harnessesAtom,
+    (harnesses) =>
+      entries(harnesses).find((entry) => entry.instanceId === harnessInstanceId)?.accentColor,
   );
-  const showBadge = useAtomValue(providersAtom, (providers) => {
-    const all = entries(providers);
-    const entry = all.find((candidate) => candidate.instanceId === providerInstanceId);
+  const showBadge = useAtomValue(harnessesAtom, (harnesses) => {
+    const all = entries(harnesses);
+    const entry = all.find((candidate) => candidate.instanceId === harnessInstanceId);
     return entry !== undefined && shouldShowInstanceBadge(entry, all);
   });
-  const anyInstanceBadge = useAtomValue(providersAtom, (providers) =>
-    hasInstanceBadge(entries(providers)),
+  const anyInstanceBadge = useAtomValue(harnessesAtom, (harnesses) =>
+    hasInstanceBadge(entries(harnesses)),
   );
   const iconUrl = useAtomValue(
-    providersAtom,
-    (providers) =>
-      providers?.find((provider) => provider.instanceId === providerInstanceId)?.iconUrl,
+    harnessesAtom,
+    (harnesses) => harnesses?.find((harness) => harness.instanceId === harnessInstanceId)?.iconUrl,
   );
   return (
     <SubagentAvatar
       {...props}
-      driver={providerDriver ?? (remote === undefined ? driver : undefined)}
+      driver={harnessDriver ?? (remote === undefined ? driver : undefined)}
       displayName={displayName}
       iconUrl={iconUrl}
       accentColor={accentColor}
@@ -421,7 +419,7 @@ export function SubagentNotificationLink(props: {
     <SubagentTimelineLink
       parentRef={props.parentRef}
       subagentId={agent.id}
-      providerInstanceId={agent.providerInstanceId}
+      harnessInstanceId={agent.harnessInstanceId}
       origin={agent.origin}
       status={agent.status}
       driver={agent.driver}
@@ -448,9 +446,9 @@ export function SubagentNotificationLink(props: {
 function SubagentTimelineLink(props: {
   readonly parentRef: ScopedThreadRef;
   readonly subagentId: NodeId;
-  readonly providerInstanceId: ProviderInstanceId;
+  readonly harnessInstanceId: HarnessInstanceId;
   readonly origin: OrchestrationV2Subagent["origin"];
-  readonly driver: ProviderDriverKind;
+  readonly driver: HarnessDriverKind;
   readonly title: string;
   readonly result: string | null;
   readonly progress: string | undefined;
@@ -508,7 +506,7 @@ function SubagentTimelineLink(props: {
     <>
       <EnvironmentSubagentAvatar
         environmentId={props.parentRef.environmentId}
-        providerInstanceId={props.providerInstanceId}
+        harnessInstanceId={props.harnessInstanceId}
         driver={props.driver}
         remote={remote}
         status={status ?? undefined}
@@ -610,10 +608,10 @@ function SubagentTimelineTooltip(
 ) {
   const environmentId = props.parentRef.environmentId;
   // Read providers only in the open popup to avoid per-row subscriptions.
-  const providers =
+  const harnesses =
     useAtomValue(
-      serverEnvironment.providersValueAtom(props.remote?.environmentId ?? environmentId),
-    ) ?? EMPTY_SERVER_PROVIDERS;
+      serverEnvironment.harnessesValueAtom(props.remote?.environmentId ?? environmentId),
+    ) ?? EMPTY_SERVER_HARNESSES;
   const parent = useThreadShell(props.parentRef)?.source;
   const childRef = props.threadId
     ? scopeThreadRef(environmentId, props.threadId)
@@ -631,11 +629,11 @@ function SubagentTimelineTooltip(
     <SubagentTooltipContent
       title={formatSubagentDisplayTitle(child?.title ?? props.title)}
       model={props.model}
-      providerInstanceId={props.providerInstanceId}
+      harnessInstanceId={props.harnessInstanceId}
       origin={props.origin}
       modelSelection={props.modelSelection}
-      provider={providers.find((provider) => provider.instanceId === props.providerInstanceId)}
-      providers={providers}
+      harness={harnesses.find((harness) => harness.instanceId === props.harnessInstanceId)}
+      harnesses={harnesses}
       driver={props.remote === undefined ? props.driver : undefined}
       elapsed={props.elapsed}
       status={props.status}
@@ -657,9 +655,9 @@ function EnvironmentHandoffRow({
   readonly endpoints: HandoffEndpoints;
   readonly failed: boolean;
 }) {
-  const providers =
-    useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
-  return <HandoffRow {...props} environmentId={environmentId} providers={providers} />;
+  const harnesses =
+    useAtomValue(serverEnvironment.harnessesValueAtom(environmentId)) ?? EMPTY_SERVER_HARNESSES;
+  return <HandoffRow {...props} environmentId={environmentId} harnesses={harnesses} />;
 }
 
 /** Marks where `/clear` or an automation started a new provider session in this thread. */
@@ -673,15 +671,15 @@ export function ModelSwitchRow(props: {
   readonly environmentId: EnvironmentId;
   readonly modelSwitch: OrchestrationV2ModelSwitch;
 }) {
-  const providers =
-    useAtomValue(serverEnvironment.providersValueAtom(props.environmentId)) ??
-    EMPTY_SERVER_PROVIDERS;
-  const change = resolveModelSwitchChange(props.modelSwitch, providers);
+  const harnesses =
+    useAtomValue(serverEnvironment.harnessesValueAtom(props.environmentId)) ??
+    EMPTY_SERVER_HARNESSES;
+  const change = resolveModelSwitchChange(props.modelSwitch, harnesses);
   if (change === null) return null;
   const describe = (selection: ModelSelection, effort: string | undefined) => {
-    const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
-    const model = provider?.models.find((candidate) => candidate.slug === selection.model);
-    const modelName = model ? getTriggerDisplayModelName(model, provider?.driver) : selection.model;
+    const harness = harnesses.find((candidate) => candidate.instanceId === selection.instanceId);
+    const model = harness?.models.find((candidate) => candidate.slug === selection.model);
+    const modelName = model ? getTriggerDisplayModelName(model, harness?.driver) : selection.model;
     return [change.modelChanged ? modelName : null, effort].filter(Boolean).join(" ");
   };
   const { from, to } = props.modelSwitch;
@@ -695,15 +693,15 @@ export function ModelSwitchRow(props: {
 export function HandoffRow(props: {
   readonly environmentId: EnvironmentId;
   readonly endpoints: HandoffEndpoints;
-  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly harnesses: ReadonlyArray<ServerHarness>;
   readonly pending?: boolean;
   readonly failed?: boolean;
 }) {
   const gt = useGT();
   const { from: fromEndpoints, to } = props.endpoints;
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(props.environmentId));
-  const derived = deriveProviderInstanceEntries(props.providers);
-  const entries = settings ? applyProviderInstanceSettings(derived, settings, null) : derived;
+  const derived = deriveHarnessInstanceEntries(props.harnesses);
+  const entries = settings ? applyHarnessInstanceSettings(derived, settings, null) : derived;
   return (
     <TimelineSystemDivider
       label={props.pending ? gt("Context handoff pending") : gt("Context handoff")}
@@ -740,25 +738,25 @@ export function HandoffRow(props: {
 }
 
 function HandoffEndpoint(props: {
-  readonly entries: ReadonlyArray<ProviderInstanceEntry>;
-  readonly instanceId: ProviderInstanceId;
+  readonly entries: ReadonlyArray<HarnessInstanceEntry>;
+  readonly instanceId: HarnessInstanceId;
   readonly model?: string | undefined;
 }) {
   const entry = props.entries.find((candidate) => candidate.instanceId === props.instanceId);
   const showBadge = entry !== undefined && shouldShowInstanceBadge(entry, props.entries);
   const model = props.model?.trim();
-  const providerModel =
+  const harnessModel =
     model === undefined || model.length === 0
       ? undefined
       : entry?.models.find((candidate) => candidate.slug === model);
   const label =
-    providerModel !== undefined
-      ? getTriggerDisplayModelName(providerModel, entry?.driverKind)
+    harnessModel !== undefined
+      ? getTriggerDisplayModelName(harnessModel, entry?.driverKind)
       : model !== undefined && model.length > 0
         ? model
         : (entry?.displayName ?? props.instanceId);
-  const labelColor = providerTextColor(
-    entry?.driverKind ?? ProviderDriverKind.make(props.instanceId),
+  const labelColor = harnessTextColor(
+    entry?.driverKind ?? HarnessDriverKind.make(props.instanceId),
   );
   return (
     <SharedTooltipTrigger
@@ -767,8 +765,8 @@ function HandoffEndpoint(props: {
           tabIndex={0}
           className="inline-flex min-w-0 items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
-          <ProviderInstanceIcon
-            driverKind={entry?.driverKind ?? ProviderDriverKind.make(props.instanceId)}
+          <HarnessInstanceIcon
+            driverKind={entry?.driverKind ?? HarnessDriverKind.make(props.instanceId)}
             displayName={entry?.displayName ?? props.instanceId}
             accentColor={entry?.accentColor}
             acpRegistryAgentId={entry?.acpRegistryAgentId}

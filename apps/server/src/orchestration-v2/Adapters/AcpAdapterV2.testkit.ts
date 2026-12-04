@@ -3,17 +3,17 @@ import {
   type ModelSelection,
   NodeId,
   ProjectId,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   RunAttemptId,
   RunId,
-  type OrchestrationV2ProviderThread,
+  type OrchestrationV2HarnessThread,
   type ThreadId,
-  ProviderDriverKind,
-  ProviderReplayEntry,
-  type ProviderReplayTranscript,
+  HarnessDriverKind,
+  HarnessReplayEntry,
+  type HarnessReplayTranscript,
 } from "@xcode/contracts";
 import type * as DateTime from "effect/DateTime";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import * as Effect from "effect/Effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as FileSystem from "effect/FileSystem";
@@ -24,17 +24,17 @@ import * as Stream from "effect/Stream";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as EffectAcpErrors from "effect-acp/errors";
 
-import * as AcpSessionRuntime from "@xcode/provider-acp/server/AcpSessionRuntime";
-import type { ProviderReplayGate } from "@xcode/provider-testing/replayGate";
-import { ACP_PROTOCOL, type AcpAdapterV2RuntimeInput } from "@xcode/provider-acp/server/adapter";
+import * as AcpSessionRuntime from "@xcode/harness-acp/server/AcpSessionRuntime";
+import type { HarnessReplayGate } from "@xcode/harness-testing/replayGate";
+import { ACP_PROTOCOL, type AcpAdapterV2RuntimeInput } from "@xcode/harness-acp/server/adapter";
 
 export const AcpReplayTranscript = Schema.Struct({
-  provider: ProviderDriverKind,
+  harness: HarnessDriverKind,
   protocol: Schema.Literal(ACP_PROTOCOL),
   version: Schema.String,
   scenario: Schema.String,
   metadata: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
-  entries: Schema.Array(ProviderReplayEntry),
+  entries: Schema.Array(HarnessReplayEntry),
 });
 export type AcpReplayTranscript = typeof AcpReplayTranscript.Type;
 
@@ -44,7 +44,7 @@ const encodeReplayTranscriptJson = Schema.encodeSync(Schema.fromJsonString(Schem
 export class AcpReplayTranscriptDecodeError extends Schema.TaggedError<AcpReplayTranscriptDecodeError>()(
   "AcpReplayTranscriptDecodeError",
   {
-    expectedProvider: ProviderDriverKind,
+    expectedHarness: HarnessDriverKind,
     driver: Schema.optional(Schema.String),
     protocol: Schema.optional(Schema.String),
     scenario: Schema.optional(Schema.String),
@@ -52,47 +52,47 @@ export class AcpReplayTranscriptDecodeError extends Schema.TaggedError<AcpReplay
   },
 ) {
   override get message(): string {
-    return `Failed to decode ${this.expectedProvider} ACP replay transcript for scenario ${this.scenario ?? "<unknown>"}.`;
+    return `Failed to decode ${this.expectedHarness} ACP replay transcript for scenario ${this.scenario ?? "<unknown>"}.`;
   }
 }
 
 const isAcpReplayTranscriptDecodeError = Schema.is(AcpReplayTranscriptDecodeError);
 
-function metadataFromTranscript(transcript: ProviderReplayTranscript): {
-  readonly provider?: string;
+function metadataFromTranscript(transcript: HarnessReplayTranscript): {
+  readonly harness?: string;
   readonly protocol?: string;
   readonly scenario?: string;
 } {
   return {
-    provider: transcript.provider,
+    harness: transcript.harness,
     protocol: transcript.protocol,
     scenario: transcript.scenario,
   };
 }
 
 export function decodeAcpReplayTranscript(
-  transcript: ProviderReplayTranscript,
-  expectedProvider: ProviderDriverKind,
-  options: { readonly retargetProvider?: boolean } = {},
+  transcript: HarnessReplayTranscript,
+  expectedHarness: HarnessDriverKind,
+  options: { readonly retargetHarness?: boolean } = {},
 ): Effect.Effect<AcpReplayTranscript, AcpReplayTranscriptDecodeError> {
-  const candidate = options.retargetProvider
-    ? { ...transcript, provider: expectedProvider }
+  const candidate = options.retargetHarness
+    ? { ...transcript, harness: expectedHarness }
     : transcript;
   return decodeAcpReplayTranscriptSchema(candidate).pipe(
     Effect.filterOrFail(
-      (decoded) => decoded.provider === expectedProvider,
+      (decoded) => decoded.harness === expectedHarness,
       () =>
         new AcpReplayTranscriptDecodeError({
-          expectedProvider,
+          expectedHarness,
           ...metadataFromTranscript(transcript),
-          cause: `Expected provider ${expectedProvider}, received ${transcript.provider}`,
+          cause: `Expected provider ${expectedHarness}, received ${transcript.harness}`,
         }),
     ),
     Effect.mapError((cause) =>
       isAcpReplayTranscriptDecodeError(cause)
         ? cause
         : new AcpReplayTranscriptDecodeError({
-            expectedProvider,
+            expectedHarness,
             ...metadataFromTranscript(transcript),
             cause,
           }),
@@ -166,7 +166,7 @@ function acpReplayAgentArgs(scriptPath: string): ReadonlyArray<string> {
 
 function holdGatedReplayLines(
   transcript: AcpReplayTranscript,
-  replayGate: ProviderReplayGate,
+  replayGate: HarnessReplayGate,
 ): NonNullable<AcpSessionRuntime.AcpSessionRuntimeOptions["transformStdout"]> {
   const inboundLabels = transcript.entries.flatMap((entry) =>
     entry.type === "emit_inbound" ? [entry.label] : [],
@@ -196,7 +196,7 @@ export function makeAcpReplayRuntime(input: {
   readonly cancelMeta?: AcpSessionRuntime.AcpSessionRuntimeOptions["cancelMeta"];
   readonly cancelBehavior?: AcpSessionRuntime.AcpSessionRuntimeOptions["cancelBehavior"];
   readonly initializeMeta?: AcpSessionRuntime.AcpSessionRuntimeOptions["initializeMeta"];
-  readonly replayGate?: ProviderReplayGate;
+  readonly replayGate?: HarnessReplayGate;
 }): (
   runtimeInput: AcpAdapterV2RuntimeInput,
 ) => Effect.Effect<
@@ -255,16 +255,16 @@ export function makeAcpReplayRuntime(input: {
 
 export function makeTurnInput(input: {
   readonly threadId: ThreadId;
-  readonly providerThread: OrchestrationV2ProviderThread;
-  readonly instanceId: ProviderInstanceId;
-  readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+  readonly harnessThread: OrchestrationV2HarnessThread;
+  readonly instanceId: HarnessInstanceId;
+  readonly runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy;
   readonly now: DateTime.Utc;
   readonly ordinal?: number;
   readonly modelSelection?: ModelSelection;
   readonly messageCreatedBy?: "user" | "agent";
-  readonly messageCreationSource?: "web" | "mobile" | "mcp" | "provider" | "server";
+  readonly messageCreationSource?: "web" | "mobile" | "mcp" | "harness" | "server";
   readonly messageText?: string;
-}): ProviderAdapter.ProviderAdapterV2TurnInput {
+}): HarnessAdapter.HarnessAdapterV2TurnInput {
   const ordinal = input.ordinal ?? 1;
   const suffix = `${input.threadId}:${ordinal}`;
   const modelSelection =
@@ -276,13 +276,13 @@ export function makeTurnInput(input: {
       id: input.threadId,
       projectId: ProjectId.make(`project:${input.threadId}`),
       title: "ACP adapter test",
-      providerInstanceId: input.instanceId,
+      harnessInstanceId: input.instanceId,
       modelSelection,
       runtimeMode: "approval-required",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      activeProviderThreadId: input.providerThread.id,
+      activeHarnessThreadId: input.harnessThread.id,
       lineage: {
         parentThreadId: null,
         relationshipToParent: null,
@@ -300,10 +300,10 @@ export function makeTurnInput(input: {
     threadId: input.threadId,
     runId: RunId.make(`run:${suffix}`),
     runOrdinal: ordinal,
-    providerTurnOrdinal: ordinal,
+    harnessTurnOrdinal: ordinal,
     attemptId: RunAttemptId.make(`attempt:${suffix}`),
     rootNodeId: NodeId.make(`node:${suffix}`),
-    providerThread: input.providerThread,
+    harnessThread: input.harnessThread,
     message: {
       createdBy: input.messageCreatedBy ?? "user",
       creationSource: input.messageCreationSource ?? "web",

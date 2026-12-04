@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -13,7 +13,7 @@ import {
 import { kiroFailedAfterCancel } from "../kiro_subagent_interrupt/output.ts";
 
 /** Tool call ids Kiro reported `in_progress` before X Code's `session/cancel`. */
-function kiroRunningBeforeCancel(transcript: ProviderReplayTranscript): Set<string> {
+function kiroRunningBeforeCancel(transcript: HarnessReplayTranscript): Set<string> {
   const cancelIndex = transcript.entries.findIndex(
     (entry) => entry.type === "expect_outbound" && entry.label === "notification:session/cancel",
   );
@@ -31,7 +31,7 @@ function kiroRunningBeforeCancel(transcript: ProviderReplayTranscript): Set<stri
 /** Stop reaches Kiro while its command runs; Kiro fails it and X Code shows it interrupted. */
 export function assertTurnInterruptMidToolKiroOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   const running = kiroRunningBeforeCancel(transcript);
   assert.isTrue(
@@ -55,5 +55,5 @@ export function assertTurnInterruptMidToolKiroOutput(
   assert.include(commandItem.input, "node -e");
   assert.equal(commandItem.status, "interrupted");
   assert.isFalse(projection.turnItems.some((item) => item.status === "failed"));
-  assert.equal(projection.providerTurns[0]?.status, "interrupted");
+  assert.equal(projection.harnessTurns[0]?.status, "interrupted");
 }

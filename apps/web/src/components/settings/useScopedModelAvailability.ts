@@ -1,5 +1,5 @@
 import {
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   textGeneratorForSelection,
   type UnifiedSettings,
 } from "@xcode/contracts";
@@ -11,23 +11,23 @@ import {
   getTextGenerationModelOptionsByInstance,
 } from "../../modelSelection";
 import {
-  applyProviderInstanceSettings,
-  deriveProviderInstanceEntries,
-  type ProviderInstanceEntry,
-} from "../../providerInstances";
-import { useEnvironmentProviders, useEnvironments } from "../../state/environments";
+  applyHarnessInstanceSettings,
+  deriveHarnessInstanceEntries,
+  type HarnessInstanceEntry,
+} from "../../harnessInstances";
+import { useEnvironmentHarnesses, useEnvironments } from "../../state/environments";
 import { useSettingsScope } from "./SettingsScopeContext";
 
 export function useScopedModelDisabledReason(
   settings: UnifiedSettings,
-  entries: readonly ProviderInstanceEntry[],
+  entries: readonly HarnessInstanceEntry[],
   textGeneration = false,
 ) {
   const gt = useGT();
   const { targets } = useSettingsScope();
   const { environments } = useEnvironments();
-  const providersByEnvironment = useEnvironmentProviders();
-  return (instanceId: ProviderInstanceId, model: string): string | null => {
+  const harnessesByEnvironment = useEnvironmentHarnesses();
+  return (instanceId: HarnessInstanceId, model: string): string | null => {
     const sourceEntry = entries.find((entry) => entry.instanceId === instanceId);
     const shownGenerator = textGeneratorForSelection(settings, instanceId);
     for (const candidate of targets) {
@@ -54,10 +54,10 @@ export function useScopedModelDisabledReason(
         }
         continue;
       }
-      const providers = providersByEnvironment.get(candidate.environmentId);
-      if (!environment?.serverConfig || !providers) continue;
-      const entry = applyProviderInstanceSettings(
-        deriveProviderInstanceEntries(providers),
+      const harnesses = harnessesByEnvironment.get(candidate.environmentId);
+      if (!environment?.serverConfig || !harnesses) continue;
+      const entry = applyHarnessInstanceSettings(
+        deriveHarnessInstanceEntries(harnesses),
         candidate.settings,
         candidate.projectId,
       ).find((option) => option.instanceId === instanceId);
@@ -66,7 +66,7 @@ export function useScopedModelDisabledReason(
         : getCustomModelOptionsByInstance;
       const options = optionsForInstance(
         mergeEnvironmentSettings(candidate.settings, settings),
-        providers,
+        harnesses,
       ).get(instanceId);
       if (
         !entry?.enabled ||

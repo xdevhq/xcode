@@ -32,7 +32,7 @@ import {
   AuthTerminalReadScope,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
-  isProviderNativeSubagentThread,
+  isHarnessNativeSubagentThread,
   MessageId,
   ThreadId,
   type ProjectScript,
@@ -623,7 +623,7 @@ function ThreadRouteContent(
   const requests = useSelectedThreadRequests();
   useThreadStatusAnnouncements({
     threadKey:
-      selectedThread === null || isProviderNativeSubagentThread(selectedThread.source)
+      selectedThread === null || isHarnessNativeSubagentThread(selectedThread.source)
         ? null
         : scopedThreadKey(selectedThread.environmentId, selectedThread.id),
     // A preview beside its host names its thread, so the two threads' statuses can't be confused.
@@ -1290,7 +1290,7 @@ function ThreadRouteContent(
         compactBeforeSend={composer.compactBeforeSend}
         runlessWorkActive={composer.runlessWorkActive}
         extensionStatuses={composer.extensionStatuses}
-        providerSubagentStatus={composer.providerSubagentStatus}
+        harnessSubagentStatus={composer.harnessSubagentStatus}
         creationState={creationState}
         worktreeSetup={
           worktreeSetup
@@ -1346,7 +1346,7 @@ function ThreadRouteContent(
         offersSideChat={composer.sideChatUnavailableReason === null}
         onSendCommand={composer.onSendCommand}
         onReconnectEnvironment={handleReconnectEnvironment}
-        canSwitchThreadProvider={composer.canSwitchThreadProvider}
+        canSwitchThreadHarness={composer.canSwitchThreadHarness}
         onRespondToApproval={requests.onRespondToApproval}
         onSelectUserInputOption={requests.onSelectUserInputOption}
         onChangeUserInputCustomAnswer={requests.onChangeUserInputCustomAnswer}

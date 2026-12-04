@@ -20,24 +20,24 @@ import {
   RunId,
   RunAttemptId,
   NodeId,
-  ProviderTurnId,
+  HarnessTurnId,
   ScheduledTaskId,
   ScheduledTaskUpsertInput,
-  ProviderDriverKind,
+  HarnessDriverKind,
 } from "@xcode/contracts";
 import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
-import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
+import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import * as FileSystem from "effect/FileSystem";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
-import * as ProviderRuntimeRecoveryService from "../orchestration-v2/ProviderRuntimeRecoveryService.ts";
-import * as ProviderTurnStartService from "../orchestration-v2/ProviderTurnStartService.ts";
-import * as ProviderTurnControlService from "../orchestration-v2/ProviderTurnControlService.ts";
+import * as HarnessRuntimeRecoveryService from "../orchestration-v2/HarnessRuntimeRecoveryService.ts";
+import * as HarnessTurnStartService from "../orchestration-v2/HarnessTurnStartService.ts";
+import * as HarnessTurnControlService from "../orchestration-v2/HarnessTurnControlService.ts";
 import * as ScheduledTasks from "../scheduledTasks/ScheduledTaskService.ts";
 import * as WorkspaceFileSystem from "../workspace/WorkspaceFileSystem.ts";
 import { UpgradeFixtureScheduler } from "./upgradeFixtureServices.ts";
@@ -55,8 +55,8 @@ import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
-import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
+import * as HarnessInstanceRegistry from "../harness/HarnessInstanceRegistry.ts";
 import { runMigrations } from "../persistence/Migrations.ts";
 import {
   prepareUpgradeSnapshot,
@@ -133,7 +133,7 @@ function assertOnlyDeclaredWorkflowObjectsAdded(
         { migration_id: 3, name: "ProjectTeams" },
         { migration_id: 4, name: "ProjectIssueIntake" },
         { migration_id: 5, name: "ProjectWorkRunAdmission" },
-        { migration_id: 6, name: "ProviderInstruction" },
+        { migration_id: 6, name: "HarnessInstruction" },
         { migration_id: 7, name: "McpCatalog" },
         { migration_id: 8, name: "ProjectTerminal" },
         { migration_id: 9, name: "ManagedSkills" },
@@ -266,9 +266,9 @@ it.effect(
               const project = Option.getOrThrow(yield* projects.get(ProjectId.make("project")));
               assert.equal(project.workspaceRoot, overlay.sandboxRoot);
               assert.equal(project.title, "Preserved project");
-              assert.isEmpty(yield* (yield* ProviderRegistry.ProviderRegistry).getProviders);
+              assert.isEmpty(yield* (yield* HarnessRegistry.HarnessRegistry).getHarnesses);
               assert.isEmpty(
-                yield* (yield* ProviderInstanceRegistry.ProviderInstanceRegistry).listInstances,
+                yield* (yield* HarnessInstanceRegistry.HarnessInstanceRegistry).listInstances,
               );
               const effects = yield* UpgradeValidationEffects;
               assert.equal(yield* effects.readFile("project", "fixture.txt"), "safe");
@@ -398,7 +398,7 @@ it.effect(
         const dbPath = NodePath.join(source, "statev2.sqlite");
         const queuedId = RunId.make("fixture-queued");
         const attemptId = RunAttemptId.make("fixture-starting-attempt");
-        const providerTurnId = ProviderTurnId.make("fixture-provider-turn");
+        const harnessTurnId = HarnessTurnId.make("fixture-harness-turn");
         const now = DateTime.makeUnsafe("2026-01-01T00:00:00.000Z");
         const webhook = yield* Effect.gen(function* () {
           yield* runMigrations();
@@ -434,9 +434,9 @@ it.effect(
                   runId: run.id,
                   rootNodeId: run.rootNodeId,
                   attemptOrdinal: 1,
-                  providerInstanceId: run.providerInstanceId,
-                  providerThreadId: preservationIds.providerThread,
-                  providerTurnId,
+                  harnessInstanceId: run.harnessInstanceId,
+                  harnessThreadId: preservationIds.harnessThread,
+                  harnessTurnId,
                   reason: "initial",
                   status: "pending",
                   startedAt: null,
@@ -457,8 +457,8 @@ it.effect(
                   kind: "root_turn",
                   status: "pending",
                   countsForRun: true,
-                  providerThreadId: preservationIds.providerThread,
-                  providerTurnId,
+                  harnessThreadId: preservationIds.harnessThread,
+                  harnessTurnId,
                   nativeItemRef: null,
                   runtimeRequestId: null,
                   checkpointScopeId: preservationIds.scope,
@@ -468,12 +468,12 @@ it.effect(
               },
               {
                 id: EventId.make("fixture-turn"),
-                type: "provider-turn.updated",
+                type: "harness-turn.updated",
                 threadId: preservationIds.thread,
                 occurredAt: now,
                 payload: {
-                  id: providerTurnId,
-                  providerThreadId: preservationIds.providerThread,
+                  id: harnessTurnId,
+                  harnessThreadId: preservationIds.harnessThread,
                   nodeId: run.rootNodeId,
                   runAttemptId: attemptId,
                   nativeTurnRef: null,
@@ -495,7 +495,7 @@ it.effect(
                   ordinal: 2,
                   status: "queued",
                   activeAttemptId: null,
-                  providerThreadId: null,
+                  harnessThreadId: null,
                   rootNodeId: NodeId.make("fixture-queued-node"),
                   startedAt: null,
                   completedAt: null,
@@ -538,25 +538,25 @@ it.effect(
           const claim = yield* Effect.exit(worker.drain());
           assert.equal(claim._tag, "Failure");
           if (claim._tag === "Failure") assert.include(Cause.pretty(claim.cause), "readonly");
-          const recovery = yield* ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService;
+          const recovery = yield* HarnessRuntimeRecoveryService.HarnessRuntimeRecoveryService;
           assert.equal((yield* Effect.exit(recovery.recover))._tag, "Failure");
           const runtime = yield* Orchestrator.OrchestratorV2;
           yield* Effect.exit(runtime.resumeQueuedRuns);
-          const start = yield* ProviderTurnStartService.ProviderTurnStartServiceV2;
+          const start = yield* HarnessTurnStartService.HarnessTurnStartServiceV2;
           const started = yield* Effect.exit(
             start.start({ threadId: preservationIds.thread, runId: preservationIds.run }),
           );
           assert.equal(started._tag, "Failure");
           if (started._tag === "Failure")
             assert.include(Cause.pretty(started.cause), "FixtureNativeDenied");
-          const controls = yield* ProviderTurnControlService.ProviderTurnControlServiceV2;
+          const controls = yield* HarnessTurnControlService.HarnessTurnControlServiceV2;
           assert.equal(
             (yield* Effect.exit(
               controls.interrupt({
                 threadId: preservationIds.thread,
-                providerSessionId: preservationIds.session,
-                providerThreadId: preservationIds.providerThread,
-                providerTurnId,
+                harnessSessionId: preservationIds.session,
+                harnessThreadId: preservationIds.harnessThread,
+                harnessTurnId,
               }),
             ))._tag,
             "Success",
@@ -582,11 +582,11 @@ it.effect(
           );
           assert.equal(trigger._tag, "Failure");
           const continuationFinished = yield* Deferred.make<string>();
-          const requests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
+          const requests = yield* HarnessContinuationRequests.HarnessContinuationRequests;
           yield* requests.offer({
             threadId: preservationIds.thread,
-            providerThreadId: preservationIds.providerThread,
-            driver: ProviderDriverKind.make("codex"),
+            harnessThreadId: preservationIds.harnessThread,
+            driver: HarnessDriverKind.make("codex"),
             detail: "Fixture continuation",
             delivery: "message_text",
             dispatchIfCurrent: (dispatch) =>
@@ -809,7 +809,7 @@ it.effect("allows controlled event commits without consuming copied outbox or sc
         assert.equal(yield* worker.drain(), 0);
         assert.isFalse(yield* worker.runOnce());
         assert.isFalse(yield* worker.runRecoveryOnce);
-        yield* (yield* ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService).recover;
+        yield* (yield* HarnessRuntimeRecoveryService.HarnessRuntimeRecoveryService).recover;
         yield* (yield* UpgradeFixtureScheduler).tick;
         const tasks = yield* ScheduledTasks.ScheduledTaskService;
         assert.equal(

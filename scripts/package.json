@@ -14,7 +14,7 @@
     "@electron/asar": "^4.3.0",
     "@electron/osx-sign": "2.7.0",
     "@xcode/contracts": "workspace:*",
-    "@xcode/provider-testing": "workspace:*",
+    "@xcode/harness-testing": "workspace:*",
     "@xcode/shared": "workspace:*",
     "@xcode/tailscale": "workspace:*",
     "agent-device": "0.21.41",

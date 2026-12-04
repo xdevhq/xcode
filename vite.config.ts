@@ -155,7 +155,7 @@ export default defineConfig({
         new URL("./packages/shared/src/testing/longTempDir.ts", import.meta.url),
       ),
       NodeURL.fileURLToPath(
-        new URL("./packages/shared/src/testing/providerEnv.ts", import.meta.url),
+        new URL("./packages/shared/src/testing/harnessEnv.ts", import.meta.url),
       ),
       NodeURL.fileURLToPath(new URL("./packages/shared/src/testing/gitEnv.ts", import.meta.url)),
     ],
@@ -341,7 +341,7 @@ export default defineConfig({
         files: [
           "**/*.{test,spec,testkit}.{ts,tsx}",
           "**/{test,tests,testkit,testing,fixtures,integration}/**",
-          "packages/provider-testing/**",
+          "packages/harness-testing/**",
         ],
         rules: { "xcode/prefer-effect-fn": "off" },
       },

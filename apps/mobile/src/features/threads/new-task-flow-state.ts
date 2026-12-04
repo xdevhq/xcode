@@ -29,7 +29,7 @@ export interface NewTaskFlowState {
   readonly projectKey: string | null;
   readonly draftKey: string | null;
   readonly submitting: boolean;
-  readonly expandedProvider: string | null;
+  readonly expandedHarness: string | null;
 }
 
 export const INITIAL_NEW_TASK_FLOW_STATE: NewTaskFlowState = {
@@ -37,7 +37,7 @@ export const INITIAL_NEW_TASK_FLOW_STATE: NewTaskFlowState = {
   projectKey: null,
   draftKey: null,
   submitting: false,
-  expandedProvider: null,
+  expandedHarness: null,
 };
 
 // Every draft route on the stack keeps its flow, not just the one the provider

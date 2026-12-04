@@ -5,7 +5,7 @@ import {
   DeviceId,
   EnvironmentId,
   type OrchestrationV2ThreadShell,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 import * as Clock from "effect/Clock";
@@ -29,11 +29,11 @@ const environmentId = EnvironmentId.make("environment-device-test");
 const threadId = ThreadId.make("thread-device-test");
 const invocation = (capabilities: ReadonlyArray<McpInvocationContext.McpCapability>) => ({
   environmentId,
-  requestNamespace: "provider-session-device-test",
+  requestNamespace: "harness-session-device-test",
   thread: {
     threadId,
-    providerSessionId: "provider-session-device-test",
-    providerInstanceId: ProviderInstanceId.make("codex"),
+    harnessSessionId: "harness-session-device-test",
+    harnessInstanceId: HarnessInstanceId.make("codex"),
   },
   client: undefined,
   capabilities: new Set(capabilities),

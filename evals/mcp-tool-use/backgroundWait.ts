@@ -6,15 +6,15 @@
  */
 import {
   EnvironmentId,
-  type OrchestrationV2ProviderThread,
+  type OrchestrationV2HarnessThread,
   type OrchestrationV2ThreadProjection,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
   ThreadId,
 } from "@xcode/contracts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -32,7 +32,7 @@ import * as OrchestratorHandlers from "../../apps/server/src/mcp/toolkits/orches
 import { OrchestratorToolkit } from "../../apps/server/src/mcp/toolkits/orchestrator/tools.ts";
 import * as CommandReceiptStore from "../../apps/server/src/orchestration-v2/CommandReceiptStore.ts";
 import * as Orchestrator from "../../apps/server/src/orchestration-v2/Orchestrator.ts";
-import * as ProviderSessionManager from "../../apps/server/src/orchestration-v2/ProviderSessionManager.ts";
+import * as HarnessSessionManager from "../../apps/server/src/orchestration-v2/HarnessSessionManager.ts";
 import * as ThreadManagementService from "../../apps/server/src/orchestration-v2/ThreadManagementService.ts";
 import * as PeerForwarding from "../../apps/server/src/peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../../apps/server/src/peer/PeerLinkRequests.ts";
@@ -43,33 +43,33 @@ import * as SqlitePersistence from "../../apps/server/src/persistence/Sqlite.ts"
 import * as ServerSettings from "../../apps/server/src/serverSettings.ts";
 
 const threadId = ThreadId.make("mcp-tool-use-eval");
-const providerThreadId = ProviderThreadId.make("provider-thread:mcp-tool-use-eval");
-const providerSessionId = ProviderSessionId.make("provider-session:mcp-tool-use-eval");
-const providerInstanceId = ProviderInstanceId.make("claudeAgent");
-const driver = ProviderDriverKind.make("claudeAgent");
+const harnessThreadId = HarnessThreadId.make("harness-thread:mcp-tool-use-eval");
+const harnessSessionId = HarnessSessionId.make("harness-session:mcp-tool-use-eval");
+const harnessInstanceId = HarnessInstanceId.make("claudeAgent");
+const driver = HarnessDriverKind.make("claudeAgent");
 
 /** Calls X Code's `xcode_background_wait` with `running` as the session's running background task IDs. */
 export const makeBackgroundWait = Effect.fn("evaluateMcpToolUse.makeBackgroundWait")(function* (
   running: ReadonlyArray<string>,
 ) {
   const now = yield* DateTime.now;
-  const providerThread = {
-    id: providerThreadId,
+  const harnessThread = {
+    id: harnessThreadId,
     driver,
-    providerInstanceId,
-    providerSessionId,
+    harnessInstanceId,
+    harnessSessionId,
     appThreadId: threadId,
     nativeThreadRef: { driver, nativeId: "native-thread", strength: "strong" },
     pendingBackgroundTasks: running.map((taskId) => ({ taskId, kind: "command" })),
     createdAt: now,
     updatedAt: now,
-  } as unknown as OrchestrationV2ProviderThread;
+  } as unknown as OrchestrationV2HarnessThread;
   const runtime = {
     driver,
-    providerSessionId,
+    harnessSessionId,
     awaitBackgroundTasks: (input: { readonly taskIds: ReadonlyArray<string> }) =>
       Effect.succeed({ matched: [...new Set(input.taskIds)].filter((id) => running.includes(id)) }),
-  } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+  } as unknown as HarnessAdapter.HarnessAdapterV2SessionRuntime;
   const real = yield* Layer.build(
     ThreadManagementService.layer.pipe(
       Layer.provide(
@@ -77,11 +77,11 @@ export const makeBackgroundWait = Effect.fn("evaluateMcpToolUse.makeBackgroundWa
           Layer.mock(Orchestrator.OrchestratorV2)({
             getThreadRecords: () =>
               Effect.succeed({
-                thread: { id: threadId, deletedAt: null, activeProviderThreadId: providerThreadId },
-                providerThreads: [providerThread],
+                thread: { id: threadId, deletedAt: null, activeHarnessThreadId: harnessThreadId },
+                harnessThreads: [harnessThread],
               } as unknown as OrchestrationV2ThreadProjection),
           }),
-          Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+          Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({
             get: () => Effect.succeedSome(runtime),
           }),
           ServerSettings.layerTest(),
@@ -95,7 +95,7 @@ export const makeBackgroundWait = Effect.fn("evaluateMcpToolUse.makeBackgroundWa
   // The caller's thread is live on the Claude instance, mid-turn.
   const threads = Layer.mock(ThreadManagementService.ThreadManagementService)({
     ...service,
-    getThreadShell: () => Effect.succeed({ ...liveThreadShell(threadId), providerInstanceId }),
+    getThreadShell: () => Effect.succeed({ ...liveThreadShell(threadId), harnessInstanceId }),
   });
   const context = yield* Layer.build(
     McpHttpServer.toolkitRegistration(OrchestratorToolkit, OrchestratorHandlers.layer).pipe(
@@ -123,7 +123,7 @@ export const makeBackgroundWait = Effect.fn("evaluateMcpToolUse.makeBackgroundWa
   const scope: McpInvocationContext.McpThreadInvocationScope = {
     environmentId: EnvironmentId.make("00000000-0000-4000-8000-0000000000e0"),
     requestNamespace: "mcp-tool-use-eval",
-    thread: { threadId, providerSessionId: "mcp-tool-use-eval", providerInstanceId },
+    thread: { threadId, harnessSessionId: "mcp-tool-use-eval", harnessInstanceId },
     client: undefined,
     capabilities: new Set<McpInvocationContext.McpCapability>(["orchestration", "background-wait"]),
     issuedAt: 0,

@@ -142,12 +142,12 @@ export function threadAutomations(
  */
 export function compactUnavailableReason(input: {
   readonly canOperate: boolean;
-  readonly providerSupportsCompact: boolean;
+  readonly harnessSupportsCompact: boolean;
   readonly busy: boolean;
   readonly compactQueued: boolean;
 }): string | null {
   if (!input.canOperate) return "This connection cannot change threads.";
-  if (!input.providerSupportsCompact) return "Compaction is unavailable for this provider.";
+  if (!input.harnessSupportsCompact) return "Compaction is unavailable for this harness.";
   if (input.compactQueued) return "Compacting…";
   if (input.busy) return "Available when the turn ends.";
   return null;

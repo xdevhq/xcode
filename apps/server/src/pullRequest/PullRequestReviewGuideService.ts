@@ -21,7 +21,7 @@ import {
   type RepositoryIdentity,
   type ThreadPullRequestKey,
 } from "@xcode/contracts";
-import type { ReviewGuideStackLayer } from "@xcode/provider-core/server/textGeneration";
+import type { ReviewGuideStackLayer } from "@xcode/harness-core/server/textGeneration";
 import { withoutRemoteUrlCredentials } from "@xcode/shared/cloneUrl";
 import { resolveProjectSettings } from "@xcode/shared/projectSettings";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
@@ -29,7 +29,7 @@ import { sourceControlDefinitions } from "../sourceControl/sourceControlDefiniti
 import * as ServerConfig from "../config.ts";
 import * as PullRequestReviewGuides from "../persistence/PullRequestReviewGuides.ts";
 import * as ProjectService from "../project/ProjectService.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -67,7 +67,7 @@ const make = Effect.gen(function* () {
   const guides = yield* PullRequestReviewGuides.PullRequestReviewGuideRepository;
   const projects = yield* ProjectService.ProjectService;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
-  const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
+  const harnessRegistry = yield* HarnessRegistry.HarnessRegistry;
   const textGeneration = yield* TextGeneration.TextGeneration;
   const git = yield* GitVcsDriver.GitVcsDriver;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -373,11 +373,11 @@ const make = Effect.gen(function* () {
     runId: string,
     owns: Effect.Effect<boolean>,
   ) {
-    const [activity, settings, providers, stack] = yield* Effect.all(
+    const [activity, settings, harnesses, stack] = yield* Effect.all(
       [
         pullRequests.activity(input),
         serverSettings.getSettings,
-        providerRegistry.getProviders,
+        harnessRegistry.getHarnesses,
         pullRequests.stack(input).pipe(Effect.orElseSucceed(() => null)),
       ],
       { concurrency: "unbounded" },
@@ -385,7 +385,7 @@ const make = Effect.gen(function* () {
     const projectSettings = resolveProjectSettings(settings, input.projectId).settings;
     const modelSelection = ServerSettings.resolveReviewGuideModelSelection(
       projectSettings,
-      providers,
+      harnesses,
       input.projectId,
     );
     const { generated, change } = yield* checkoutHead(

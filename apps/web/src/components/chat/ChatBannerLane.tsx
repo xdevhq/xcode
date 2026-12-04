@@ -1,15 +1,12 @@
 import type {
   EnvironmentId,
-  OrchestrationV2ProviderFailureClass,
-  ProviderInstanceId,
-  ServerProvider,
+  OrchestrationV2HarnessFailureClass,
+  HarnessInstanceId,
+  ServerHarness,
   ThreadId,
 } from "@xcode/contracts";
 import type { Dispatch, SetStateAction } from "react";
-import {
-  dismissProviderStatusBannerForSession,
-  ProviderStatusBanner,
-} from "./ProviderStatusBanner";
+import { dismissHarnessStatusBannerForSession, HarnessStatusBanner } from "./HarnessStatusBanner";
 import { dismissThreadErrorBannerForSession, ThreadErrorBanner } from "./ThreadErrorBanner";
 
 /**
@@ -18,21 +15,21 @@ import { dismissThreadErrorBannerForSession, ThreadErrorBanner } from "./ThreadE
  */
 export function ChatBannerLane(props: {
   environmentId: EnvironmentId;
-  providerStatus: ServerProvider | null;
-  providerStatusDismissalKey: string | null;
-  onOpenProviderSetup: (instanceId: ProviderInstanceId) => void;
+  harnessStatus: ServerHarness | null;
+  harnessStatusDismissalKey: string | null;
+  onOpenHarnessSetup: (instanceId: HarnessInstanceId) => void;
   threadId: ThreadId;
   threadError: string | null;
-  threadErrorClass: OrchestrationV2ProviderFailureClass | null;
+  threadErrorClass: OrchestrationV2HarnessFailureClass | null;
   threadErrorCode: string | null;
   threadErrorBannerKey: string | null;
   setThreadError: (threadId: ThreadId | null, error: string | null) => void;
   setThreadErrorBannerDismissTick: Dispatch<SetStateAction<number>>;
 }) {
   const {
-    providerStatus,
-    providerStatusDismissalKey,
-    onOpenProviderSetup,
+    harnessStatus,
+    harnessStatusDismissalKey,
+    onOpenHarnessSetup,
     threadId,
     threadError,
     threadErrorClass,
@@ -43,11 +40,11 @@ export function ChatBannerLane(props: {
   } = props;
   return (
     <div className="chat-banner-lane pointer-events-none absolute top-0 z-30 flex flex-col">
-      <ProviderStatusBanner
+      <HarnessStatusBanner
         environmentId={props.environmentId}
-        status={providerStatus}
-        onDismiss={() => dismissProviderStatusBannerForSession(providerStatusDismissalKey)}
-        onOpenProviderSetup={onOpenProviderSetup}
+        status={harnessStatus}
+        onDismiss={() => dismissHarnessStatusBannerForSession(harnessStatusDismissalKey)}
+        onOpenHarnessSetup={onOpenHarnessSetup}
       />
       <ThreadErrorBanner
         error={threadError}

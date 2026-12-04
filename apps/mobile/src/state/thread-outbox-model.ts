@@ -9,27 +9,27 @@ import type { EnvironmentShellStatus } from "@xcode/client-runtime/state/shell";
 import type { ThreadFamilyRead } from "@xcode/client-runtime/state/threads";
 import {
   CommandId,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
+  DEFAULT_HARNESS_INTERACTION_MODE,
   EnvironmentId,
   IsoDateTime,
   MessageId,
   ModelSelection,
   OrchestrationMessageContext,
   ProjectId,
-  ProviderInteractionMode,
+  HarnessInteractionMode,
   RuntimeMode,
   ThreadId,
   type ModelSelection as ModelSelectionType,
   type ProjectId as ProjectIdType,
-  type ProviderInteractionMode as ProviderInteractionModeType,
+  type HarnessInteractionMode as HarnessInteractionModeType,
   type RuntimeMode as RuntimeModeType,
-  type ServerProvider,
-  type ServerProviderModel,
+  type ServerHarness,
+  type ServerHarnessModel,
 } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 
 import { DraftComposerAttachmentSchema } from "../lib/composer-image-schema";
-import { withImplicitFastModeSelection } from "../lib/providerOptions";
+import { withImplicitFastModeSelection } from "../lib/harnessOptions";
 import type { ComposerDispatchMode } from "@xcode/client-runtime/state/composer-dispatch";
 import type { DraftComposerAttachment } from "../lib/composerImages";
 import { scopedThreadKey } from "../lib/scopedEntities";
@@ -66,7 +66,7 @@ export const QueuedThreadMessageSchema = Schema.Struct({
   compactBeforeSend: Schema.optional(Schema.Boolean),
   freshContext: Schema.optional(Schema.Boolean),
   runtimeMode: Schema.optional(RuntimeMode),
-  interactionMode: Schema.optional(ProviderInteractionMode),
+  interactionMode: Schema.optional(HarnessInteractionMode),
   settingsSource: Schema.optional(Schema.Literals(["agent"])),
   creation: Schema.optional(QueuedThreadCreationSchema),
   createdAt: IsoDateTime,
@@ -101,7 +101,7 @@ export interface QueuedThreadMessage {
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly modelSelection?: ModelSelectionType;
   readonly runtimeMode?: RuntimeModeType;
-  readonly interactionMode?: ProviderInteractionModeType;
+  readonly interactionMode?: HarnessInteractionModeType;
   /** Saved agent settings bypass local provider mode normalization. */
   readonly settingsSource?: "agent";
   /** Captured at enqueue because draining may occur long after the tap. */
@@ -117,45 +117,40 @@ export interface QueuedThreadMessage {
 export interface ThreadSettingsSnapshot {
   readonly modelSelection: ModelSelectionType;
   readonly runtimeMode: RuntimeModeType;
-  readonly interactionMode: ProviderInteractionModeType;
+  readonly interactionMode: HarnessInteractionModeType;
 }
 
 // Providers without a Build/Plan toggle always run in build mode.
-function resolveProviderInteractionMode(
-  provider: Pick<ServerProvider, "showInteractionModeToggle"> | undefined,
-  interactionMode: ProviderInteractionModeType,
-): ProviderInteractionModeType {
-  return provider?.showInteractionModeToggle === false
-    ? DEFAULT_PROVIDER_INTERACTION_MODE
+function resolveHarnessInteractionMode(
+  harness: Pick<ServerHarness, "showInteractionModeToggle"> | undefined,
+  interactionMode: HarnessInteractionModeType,
+): HarnessInteractionModeType {
+  return harness?.showInteractionModeToggle === false
+    ? DEFAULT_HARNESS_INTERACTION_MODE
     : interactionMode;
 }
 
 export function resolveQueuedThreadSettings(
   message: QueuedThreadMessage,
   thread: ThreadSettingsSnapshot,
-  providers: ReadonlyArray<
-    Pick<ServerProvider, "instanceId" | "showInteractionModeToggle"> & {
-      readonly models: ReadonlyArray<Pick<ServerProviderModel, "slug" | "capabilities">>;
+  harnesses: ReadonlyArray<
+    Pick<ServerHarness, "instanceId" | "showInteractionModeToggle"> & {
+      readonly models: ReadonlyArray<Pick<ServerHarnessModel, "slug" | "capabilities">>;
     }
   > = [],
 ): ThreadSettingsSnapshot {
   const modelSelection = withImplicitFastModeSelection(
     message.modelSelection ?? thread.modelSelection,
-    providers,
+    harnesses,
   );
-  const provider = providers.find(
-    (candidate) => candidate.instanceId === modelSelection.instanceId,
-  );
+  const harness = harnesses.find((candidate) => candidate.instanceId === modelSelection.instanceId);
   return {
     modelSelection,
     runtimeMode: message.runtimeMode ?? thread.runtimeMode,
     interactionMode:
       message.settingsSource === "agent"
         ? (message.interactionMode ?? thread.interactionMode)
-        : resolveProviderInteractionMode(
-            provider,
-            message.interactionMode ?? thread.interactionMode,
-          ),
+        : resolveHarnessInteractionMode(harness, message.interactionMode ?? thread.interactionMode),
   };
 }
 

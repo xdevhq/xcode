@@ -1,6 +1,6 @@
 import { T, useGT } from "gt-react";
 import { useState } from "react";
-import type { ProviderAuthMethod } from "@xcode/contracts";
+import type { HarnessAuthMethod } from "@xcode/contracts";
 import { RadioGroup, Radio } from "../ui/radio-group";
 import {
   Dialog,
@@ -24,7 +24,7 @@ export function ChatGptAccountPicker({
   error,
 }: {
   open: boolean;
-  methods: readonly ProviderAuthMethod[];
+  methods: readonly HarnessAuthMethod[];
   onClose: () => void;
   onSelect: (methodId: string) => void;
   onRemove: (methodId: string) => void;

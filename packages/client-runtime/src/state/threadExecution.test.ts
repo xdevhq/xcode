@@ -2,11 +2,11 @@ import {
   TurnItemId,
   NodeId,
   MessageId,
-  ProviderInstanceId,
-  ProviderThreadId,
-  ProviderSessionId,
-  ProviderDriverKind,
-  ProviderTurnId,
+  HarnessInstanceId,
+  HarnessThreadId,
+  HarnessSessionId,
+  HarnessDriverKind,
+  HarnessTurnId,
   RunAttemptId,
   RunId,
   RuntimeRequestId,
@@ -27,19 +27,19 @@ import {
   canResumeThread,
   deriveReportedModelSelection,
   deriveLatestThreadRun,
-  deriveProviderSubagentStatus,
-  deriveProviderExtensionStatuses,
+  deriveHarnessSubagentStatus,
+  deriveHarnessExtensionStatuses,
   deriveResumableRunId,
   deriveRunlessWorkStartedAt,
   deriveThreadActivityRun,
-  pendingProviderStartup,
+  pendingHarnessStartup,
   deriveThreadRuntime,
   formatModelSelectionEffort,
-  formatProviderSubagentStatus,
+  formatHarnessSubagentStatus,
   formatSubagentEffort,
   isBackgroundWorkStopPending,
   presentPendingBackgroundWork,
-  presentProviderGoal,
+  presentHarnessGoal,
   presentRunStop,
   readSelectedEffortValue,
   threadRuntimeHasInterruptibleRun,
@@ -54,7 +54,7 @@ function request(
   return {
     id: RuntimeRequestId.make(id),
     nodeId: NodeId.make(`node-${id}`),
-    providerTurnId: null,
+    harnessTurnId: null,
     nativeRequestRef: null,
     kind: "command",
     status,
@@ -69,9 +69,9 @@ function run(id: string, ordinal: number, status: OrchestrationV2RunStatus) {
     id: RunId.make(id),
     threadId: v2Projection.thread.id,
     ordinal,
-    providerInstanceId: v2Projection.thread.providerInstanceId,
+    harnessInstanceId: v2Projection.thread.harnessInstanceId,
     modelSelection: v2Projection.thread.modelSelection,
-    providerThreadId: null,
+    harnessThreadId: null,
     userMessageId: MessageId.make(`message-${id}`),
     rootNodeId: null,
     activeAttemptId: null,
@@ -87,73 +87,73 @@ function run(id: string, ordinal: number, status: OrchestrationV2RunStatus) {
 describe("thread execution presentation", () => {
   it("shows extension statuses only from the selected provider's current live session", () => {
     const instanceId = v2Projection.thread.modelSelection.instanceId;
-    const providerThreadId = ProviderThreadId.make("native-status-thread");
-    const sessionId = ProviderSessionId.make("native-status-session");
+    const harnessThreadId = HarnessThreadId.make("native-status-thread");
+    const sessionId = HarnessSessionId.make("native-status-session");
     const statuses = [{ key: "watch", text: "Watching" }];
     const projection = {
-      thread: { ...v2Projection.thread, activeProviderThreadId: providerThreadId },
-      providerThreads: [
-        { id: providerThreadId, providerSessionId: sessionId, providerInstanceId: instanceId },
+      thread: { ...v2Projection.thread, activeHarnessThreadId: harnessThreadId },
+      harnessThreads: [
+        { id: harnessThreadId, harnessSessionId: sessionId, harnessInstanceId: instanceId },
       ],
-      providerSessions: [
+      harnessSessions: [
         {
           id: sessionId,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           status: "ready" as const,
           extensionStatuses: statuses,
         },
       ],
     };
-    expect(deriveProviderExtensionStatuses(projection)).toEqual(statuses);
+    expect(deriveHarnessExtensionStatuses(projection)).toEqual(statuses);
     expect(
-      deriveProviderExtensionStatuses({
+      deriveHarnessExtensionStatuses({
         ...projection,
-        providerSessions: [
-          ...projection.providerSessions,
+        harnessSessions: [
+          ...projection.harnessSessions,
           {
-            ...projection.providerSessions[0]!,
-            id: ProviderSessionId.make("unrelated"),
+            ...projection.harnessSessions[0]!,
+            id: HarnessSessionId.make("unrelated"),
             extensionStatuses: [{ key: "wrong", text: "Wrong session" }],
           },
         ],
       }),
     ).toEqual(statuses);
     expect(
-      deriveProviderExtensionStatuses({
+      deriveHarnessExtensionStatuses({
         ...projection,
-        providerSessions: [{ ...projection.providerSessions[0]!, status: "stopped" }],
+        harnessSessions: [{ ...projection.harnessSessions[0]!, status: "stopped" }],
       }),
     ).toEqual([]);
     expect(
-      deriveProviderExtensionStatuses({
+      deriveHarnessExtensionStatuses({
         ...projection,
-        providerSessions: [{ ...projection.providerSessions[0]!, status: "error" }],
+        harnessSessions: [{ ...projection.harnessSessions[0]!, status: "error" }],
       }),
     ).toEqual(statuses);
     expect(
-      deriveProviderExtensionStatuses({
+      deriveHarnessExtensionStatuses({
         ...projection,
-        providerSessions: [
-          { ...projection.providerSessions[0]!, status: "error", extensionStatuses: [] },
+        harnessSessions: [
+          { ...projection.harnessSessions[0]!, status: "error", extensionStatuses: [] },
         ],
       }),
     ).toEqual([]);
     expect(
-      deriveProviderExtensionStatuses({
+      deriveHarnessExtensionStatuses({
         ...projection,
-        providerSessions: [{ ...projection.providerSessions[0]!, extensionStatuses: undefined }],
+        harnessSessions: [{ ...projection.harnessSessions[0]!, extensionStatuses: undefined }],
       }),
     ).toEqual([]);
     expect(
-      deriveProviderExtensionStatuses({
+      deriveHarnessExtensionStatuses({
         ...projection,
         thread: {
           ...projection.thread,
-          modelSelection: { instanceId: ProviderInstanceId.make("other"), model: "default" },
+          modelSelection: { instanceId: HarnessInstanceId.make("other"), model: "default" },
         },
       }),
     ).toEqual([]);
-    expect(deriveProviderExtensionStatuses(null)).toEqual([]);
+    expect(deriveHarnessExtensionStatuses(null)).toEqual([]);
   });
 
   it("derives the current root failure without inheriting errors from children or previous runs", () => {
@@ -163,8 +163,8 @@ describe("thread execution presentation", () => {
       threadId: v2Projection.thread.id,
       runId: failed.id,
       nodeId: failed.rootNodeId,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 1,
@@ -198,9 +198,9 @@ describe("thread execution presentation", () => {
       "limit-error@2026-07-28T10:00:00.000Z",
     );
     const session = (lastError: string) => ({
-      id: ProviderSessionId.make("failed-session"),
-      driver: ProviderDriverKind.make("pi"),
-      providerInstanceId: v2Projection.thread.providerInstanceId,
+      id: HarnessSessionId.make("failed-session"),
+      driver: HarnessDriverKind.make("pi"),
+      harnessInstanceId: v2Projection.thread.harnessInstanceId,
       status: "error" as const,
       cwd: "/repo",
       model: null,
@@ -210,19 +210,19 @@ describe("thread execution presentation", () => {
       lastError,
     });
     // A session that repeats the failure keeps its source, whatever the session's own updates.
-    expect(source({ providerSessions: [session("Plan limit reached")] })).toBe(
+    expect(source({ harnessSessions: [session("Plan limit reached")] })).toBe(
       "limit-error@2026-07-28T10:00:00.000Z",
     );
     // Otherwise a session error belongs to the latest ended run, kept while a newer run starts.
     const ended = { ...failed, completedAt: now };
     const starting = [ended, run("next", 2, "starting")];
-    expect(source({ runs: [ended], providerSessions: [session("Session failed")] })).toBe(
+    expect(source({ runs: [ended], harnessSessions: [session("Session failed")] })).toBe(
       "limited@2026-07-28T10:00:00.000Z",
     );
-    expect(source({ runs: starting, providerSessions: [session("Session failed")] })).toBe(
+    expect(source({ runs: starting, harnessSessions: [session("Session failed")] })).toBe(
       "limited@2026-07-28T10:00:00.000Z",
     );
-    expect(source({ runs: starting, providerSessions: [session("Plan limit reached")] })).toBe(
+    expect(source({ runs: starting, harnessSessions: [session("Plan limit reached")] })).toBe(
       "limit-error@2026-07-28T10:00:00.000Z",
     );
     expect(deriveResumableRunId(projection, deriveThreadRuntime(projection))).toBe(failed.id);
@@ -259,17 +259,17 @@ describe("thread execution presentation", () => {
       resumes: true,
     },
   ])("offers to resume an interrupted run on $name", ({ nativeResume, delivered, resumes }) => {
-    const providerThreadId = ProviderThreadId.make("stopped-thread");
-    const sessionId = ProviderSessionId.make("stopped-session");
+    const harnessThreadId = HarnessThreadId.make("stopped-thread");
+    const sessionId = HarnessSessionId.make("stopped-session");
     const attemptId = RunAttemptId.make("stopped-attempt");
-    const stopped = { ...run("stopped", 1, "interrupted"), providerThreadId };
+    const stopped = { ...run("stopped", 1, "interrupted"), harnessThreadId };
     const projection = {
       ...v2Projection,
       runs: [stopped],
       attempts: [{ id: attemptId, runId: stopped.id, attemptOrdinal: 1, reason: "initial" }],
-      providerTurns: delivered ? [{ runAttemptId: attemptId }] : [],
-      providerThreads: [{ id: providerThreadId, providerSessionId: sessionId }],
-      providerSessions: [
+      harnessTurns: delivered ? [{ runAttemptId: attemptId }] : [],
+      harnessThreads: [{ id: harnessThreadId, harnessSessionId: sessionId }],
+      harnessSessions: [
         { id: sessionId, capabilities: { turns: { supportsNativeResume: nativeResume } } },
       ],
     } as unknown as typeof v2Projection;
@@ -302,8 +302,8 @@ describe("thread execution presentation", () => {
       threadId: v2Projection.thread.id,
       runId: failed.id,
       nodeId: failed.rootNodeId,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 1,
@@ -341,15 +341,15 @@ describe("thread execution presentation", () => {
     expect(
       deriveThreadRuntime({ ...projection, runs: [failed, queued, cancelledQueued] }),
     ).toMatchObject({ status: "failed", lastErrorClass: "usage_limit" });
-    const providerError = {
+    const harnessError = {
       ...projection,
-      turnItems: [{ ...item, failure: { ...item.failure, class: "provider_error" as const } }],
+      turnItems: [{ ...item, failure: { ...item.failure, class: "harness_error" as const } }],
     };
-    expect(deriveThreadRuntime(providerError)).toMatchObject({
+    expect(deriveThreadRuntime(harnessError)).toMatchObject({
       status: "queued",
       lastErrorClass: null,
     });
-    expect(deriveResumableRunId(providerError, deriveThreadRuntime(providerError))).toBeNull();
+    expect(deriveResumableRunId(harnessError, deriveThreadRuntime(harnessError))).toBeNull();
   });
 
   it("keeps live activity attached to an executing run when a newer run is queued", () => {
@@ -374,9 +374,9 @@ describe("thread execution presentation", () => {
   it("marks an open run whose provider turn already ended", () => {
     const attemptId = RunAttemptId.make("attempt-open");
     const openRun = { ...run("run-open", 1, "running"), activeAttemptId: attemptId };
-    const providerTurn = (status: "running" | "failed") => ({
-      id: ProviderTurnId.make("provider-turn-open"),
-      providerThreadId: ProviderThreadId.make("provider-thread-open"),
+    const harnessTurn = (status: "running" | "failed") => ({
+      id: HarnessTurnId.make("harness-turn-open"),
+      harnessThreadId: HarnessThreadId.make("harness-thread-open"),
       nodeId: NodeId.make("node-open"),
       runAttemptId: attemptId,
       nativeTurnRef: null,
@@ -388,7 +388,7 @@ describe("thread execution presentation", () => {
     const projection = (status: "running" | "failed") => ({
       ...v2Projection,
       runs: [openRun],
-      providerTurns: [providerTurn(status)],
+      harnessTurns: [harnessTurn(status)],
       updatedAt: now,
     });
 
@@ -404,9 +404,9 @@ describe("thread execution presentation", () => {
     const attemptId = RunAttemptId.make("attempt-starting");
     const openRun = { ...run("run-starting", 1, "running"), activeAttemptId: attemptId };
     const session = {
-      id: ProviderSessionId.make("session-starting"),
-      driver: ProviderDriverKind.make("claudeAgent"),
-      providerInstanceId: openRun.providerInstanceId,
+      id: HarnessSessionId.make("session-starting"),
+      driver: HarnessDriverKind.make("claudeAgent"),
+      harnessInstanceId: openRun.harnessInstanceId,
       status: "starting" as const,
       cwd: "/repo",
       model: null,
@@ -416,82 +416,82 @@ describe("thread execution presentation", () => {
       updatedAt: now,
       lastError: null,
     };
-    const starting = { ...v2Projection, runs: [openRun], providerSessions: [session] };
+    const starting = { ...v2Projection, runs: [openRun], harnessSessions: [session] };
 
-    expect(deriveThreadActivityRun(starting)?.providerStartingLabel).toBe("Starting Claude");
-    expect(deriveThreadActivityRun(starting)?.providerStarting).toEqual({
-      instanceId: openRun.providerInstanceId,
+    expect(deriveThreadActivityRun(starting)?.harnessStartingLabel).toBe("Starting Claude");
+    expect(deriveThreadActivityRun(starting)?.harnessStarting).toEqual({
+      instanceId: openRun.harnessInstanceId,
       driver: session.driver,
     });
     expect(
       deriveThreadActivityRun({
         ...starting,
-        providerSessions: [{ ...session, startupPhase: "plugins" }],
-      })?.providerStartingLabel,
+        harnessSessions: [{ ...session, startupPhase: "plugins" }],
+      })?.harnessStartingLabel,
     ).toBe("Loading Claude plugins");
     expect(
       deriveThreadActivityRun({
         ...starting,
-        providerSessions: [{ ...session, startupPhase: "a-later-server's-phase" }],
-      })?.providerStartingLabel,
+        harnessSessions: [{ ...session, startupPhase: "a-later-server's-phase" }],
+      })?.harnessStartingLabel,
     ).toBe("Starting Claude");
     // A session shared by several threads shows its phase only on the thread it names.
     const sharedPhase = (threadId: ThreadId) =>
       deriveThreadActivityRun({
         ...starting,
-        providerSessions: [{ ...session, startupPhase: "mcp", startupPhaseThreadId: threadId }],
-      })?.providerStartingLabel;
+        harnessSessions: [{ ...session, startupPhase: "mcp", startupPhaseThreadId: threadId }],
+      })?.harnessStartingLabel;
     expect(sharedPhase(v2Projection.thread.id)).toBe("Starting Claude MCP servers");
     expect(sharedPhase(ThreadId.make("another-thread"))).toBe("Starting Claude");
     expect(
-      deriveThreadActivityRun({ ...starting, providerSessions: [] })?.providerStartingLabel,
+      deriveThreadActivityRun({ ...starting, harnessSessions: [] })?.harnessStartingLabel,
     ).toBe("Starting");
     // Before its session exists, the run still names its provider from the instances the client knows.
-    const unopened = deriveThreadActivityRun({ ...starting, providerSessions: [] }, [
-      { instanceId: openRun.providerInstanceId, driver: session.driver },
+    const unopened = deriveThreadActivityRun({ ...starting, harnessSessions: [] }, [
+      { instanceId: openRun.harnessInstanceId, driver: session.driver },
     ]);
-    expect(unopened?.providerStartingLabel).toBe("Starting Claude");
-    expect(unopened?.providerStarting).toEqual({
-      instanceId: openRun.providerInstanceId,
+    expect(unopened?.harnessStartingLabel).toBe("Starting Claude");
+    expect(unopened?.harnessStarting).toEqual({
+      instanceId: openRun.harnessInstanceId,
       driver: session.driver,
     });
     // A live session reaches its turn at once, so only a reported step shows before it.
-    const live = { ...starting, providerSessions: [{ ...session, status: "ready" as const }] };
-    expect(deriveThreadActivityRun(live)?.providerStartingLabel).toBeUndefined();
+    const live = { ...starting, harnessSessions: [{ ...session, status: "ready" as const }] };
+    expect(deriveThreadActivityRun(live)?.harnessStartingLabel).toBeUndefined();
     expect(
       deriveThreadActivityRun({
         ...live,
-        providerSessions: [{ ...session, status: "ready" as const, startupPhase: "launch" }],
-      })?.providerStartingLabel,
+        harnessSessions: [{ ...session, status: "ready" as const, startupPhase: "launch" }],
+      })?.harnessStartingLabel,
     ).toBe("Starting Claude");
     expect(
       deriveThreadActivityRun({
         ...starting,
-        providerSessions: [{ ...session, status: "stopped" as const }],
-      })?.providerStartingLabel,
+        harnessSessions: [{ ...session, status: "stopped" as const }],
+      })?.harnessStartingLabel,
     ).toBe("Starting Claude");
-    expect(pendingProviderStartup(live, openRun.providerInstanceId)).toBeNull();
+    expect(pendingHarnessStartup(live, openRun.harnessInstanceId)).toBeNull();
     // Another provider's live session does not launch the one a send switches to.
-    expect(pendingProviderStartup(live, ProviderInstanceId.make("other-provider"))).toEqual({
+    expect(pendingHarnessStartup(live, HarnessInstanceId.make("other-harness"))).toEqual({
       phase: undefined,
     });
-    expect(pendingProviderStartup(starting, openRun.providerInstanceId)).toEqual({
+    expect(pendingHarnessStartup(starting, openRun.harnessInstanceId)).toEqual({
       phase: undefined,
     });
-    expect(pendingProviderStartup(null, openRun.providerInstanceId)).toEqual({ phase: undefined });
+    expect(pendingHarnessStartup(null, openRun.harnessInstanceId)).toEqual({ phase: undefined });
     // A live session whose process is gone says so before the send reaches the server.
     expect(
-      pendingProviderStartup(
-        { ...live, providerSessions: [{ ...session, status: "ready", startupPhase: "launch" }] },
-        openRun.providerInstanceId,
+      pendingHarnessStartup(
+        { ...live, harnessSessions: [{ ...session, status: "ready", startupPhase: "launch" }] },
+        openRun.harnessInstanceId,
       ),
     ).toEqual({ phase: "launch" });
     // A step another thread's start reported does not hold this thread's send.
     expect(
-      pendingProviderStartup(
+      pendingHarnessStartup(
         {
           ...live,
-          providerSessions: [
+          harnessSessions: [
             {
               ...session,
               status: "ready",
@@ -500,17 +500,17 @@ describe("thread execution presentation", () => {
             },
           ],
         },
-        openRun.providerInstanceId,
+        openRun.harnessInstanceId,
       ),
     ).toBeNull();
 
-    const providerTurnId = ProviderTurnId.make("provider-turn-starting");
+    const harnessTurnId = HarnessTurnId.make("harness-turn-starting");
     const turnStarted = {
       ...starting,
-      providerTurns: [
+      harnessTurns: [
         {
-          id: providerTurnId,
-          providerThreadId: ProviderThreadId.make("provider-thread-starting"),
+          id: harnessTurnId,
+          harnessThreadId: HarnessThreadId.make("harness-thread-starting"),
           nodeId: NodeId.make("node-starting"),
           runAttemptId: attemptId,
           nativeTurnRef: null,
@@ -521,21 +521,21 @@ describe("thread execution presentation", () => {
         },
       ],
     };
-    expect(deriveThreadActivityRun(turnStarted)?.providerStartingLabel).toBeUndefined();
+    expect(deriveThreadActivityRun(turnStarted)?.harnessStartingLabel).toBeUndefined();
 
     // A provider can still be preparing after its turn opens; its phase shows until the first output.
     const connecting = {
       ...turnStarted,
-      providerSessions: [{ ...session, startupPhase: "connecting" }],
+      harnessSessions: [{ ...session, startupPhase: "connecting" }],
     };
-    expect(deriveThreadActivityRun(connecting)?.providerStartingLabel).toBe("Connecting to Claude");
+    expect(deriveThreadActivityRun(connecting)?.harnessStartingLabel).toBe("Connecting to Claude");
     const reasoning = {
       id: TurnItemId.make("first-output"),
       threadId: v2Projection.thread.id,
       runId: openRun.id,
       nodeId: null,
-      providerThreadId: null,
-      providerTurnId,
+      harnessThreadId: null,
+      harnessTurnId,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 1,
@@ -548,7 +548,7 @@ describe("thread execution presentation", () => {
       updatedAt: now,
     };
     expect(
-      deriveThreadActivityRun({ ...connecting, turnItems: [reasoning] })?.providerStartingLabel,
+      deriveThreadActivityRun({ ...connecting, turnItems: [reasoning] })?.harnessStartingLabel,
     ).toBeUndefined();
   });
 
@@ -571,7 +571,7 @@ describe("thread execution presentation", () => {
     const onlyHeld = {
       ...projection,
       runs: [held],
-      thread: { ...projection.thread, activeProviderThreadId: null },
+      thread: { ...projection.thread, activeHarnessThreadId: null },
     };
     expect(deriveLatestThreadRun(onlyHeld)).toBeNull();
     expect(deriveThreadRuntime(onlyHeld)).toBeNull();
@@ -642,8 +642,8 @@ describe("presentRunStop", () => {
     threadId: v2Projection.thread.id,
     runId,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: 1,
@@ -718,8 +718,8 @@ describe("deriveRunlessWorkStartedAt", () => {
     kind: "root_turn",
     status,
     countsForRun: false,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     runtimeRequestId: null,
     checkpointScopeId: null,
@@ -731,7 +731,7 @@ describe("deriveRunlessWorkStartedAt", () => {
     ...v2Projection,
     thread: {
       ...v2Projection.thread,
-      creationSource: "provider" as const,
+      creationSource: "harness" as const,
       lineage: {
         parentThreadId: ThreadId.make("parent"),
         relationshipToParent: "subagent" as const,
@@ -740,12 +740,12 @@ describe("deriveRunlessWorkStartedAt", () => {
     },
   };
 
-  it("times a provider-native subagent from its runless root turn while it works", () => {
+  it("times a harness-native subagent from its runless root turn while it works", () => {
     const projection = {
       ...nativeChild,
       thread: {
         ...nativeChild.thread,
-        activeProviderThreadId: ProviderThreadId.make("native-child"),
+        activeHarnessThreadId: HarnessThreadId.make("native-child"),
       },
       nodes: [rootTurn("running", later)],
     };
@@ -762,7 +762,7 @@ describe("deriveRunlessWorkStartedAt", () => {
   });
 });
 
-describe("deriveProviderSubagentStatus", () => {
+describe("deriveHarnessSubagentStatus", () => {
   const root = {
     id: NodeId.make("child-root"),
     threadId: v2Projection.thread.id,
@@ -772,15 +772,15 @@ describe("deriveProviderSubagentStatus", () => {
     kind: "root_turn" as const,
     status: "completed" as const,
     countsForRun: false,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     runtimeRequestId: null,
     checkpointScopeId: null,
     startedAt: now,
     completedAt: now,
   };
-  const child = (creationSource: "provider" | "mcp") => ({
+  const child = (creationSource: "harness" | "mcp") => ({
     ...v2Projection,
     thread: {
       ...v2Projection.thread,
@@ -795,19 +795,19 @@ describe("deriveProviderSubagentStatus", () => {
   });
 
   it("leaves X Code delegated tasks and ordinary threads alone", () => {
-    expect(deriveProviderSubagentStatus(child("mcp"))).toBeNull();
-    expect(deriveProviderSubagentStatus({ ...v2Projection, nodes: [root] })).toBeNull();
+    expect(deriveHarnessSubagentStatus(child("mcp"))).toBeNull();
+    expect(deriveHarnessSubagentStatus({ ...v2Projection, nodes: [root] })).toBeNull();
   });
 });
 
-describe("provider-reported model selection", () => {
+describe("harness-reported model selection", () => {
   const selected = v2Projection.thread.modelSelection;
   const reported = { ...selected, options: [{ id: "reasoningEffort", value: "default" }] };
-  const providerThread = {
-    id: ProviderThreadId.make("active"),
-    driver: ProviderDriverKind.make("codex"),
-    providerInstanceId: selected.instanceId,
-    providerSessionId: ProviderSessionId.make("session"),
+  const harnessThread = {
+    id: HarnessThreadId.make("active"),
+    driver: HarnessDriverKind.make("codex"),
+    harnessInstanceId: selected.instanceId,
+    harnessSessionId: HarnessSessionId.make("session"),
     appThreadId: v2Projection.thread.id,
     ownerNodeId: null,
     nativeThreadRef: null,
@@ -823,8 +823,8 @@ describe("provider-reported model selection", () => {
   };
   const projection = {
     ...v2Projection,
-    thread: { ...v2Projection.thread, activeProviderThreadId: providerThread.id },
-    providerThreads: [providerThread],
+    thread: { ...v2Projection.thread, activeHarnessThreadId: harnessThread.id },
+    harnessThreads: [harnessThread],
   };
 
   it("reads only the active provider thread's reported selection", () => {
@@ -832,15 +832,13 @@ describe("provider-reported model selection", () => {
     expect(
       deriveReportedModelSelection({
         ...projection,
-        thread: { ...projection.thread, activeProviderThreadId: null },
+        thread: { ...projection.thread, activeHarnessThreadId: null },
       }),
     ).toBeNull();
     expect(
       deriveReportedModelSelection({
         ...projection,
-        providerThreads: [
-          { ...providerThread, providerInstanceId: ProviderInstanceId.make("other") },
-        ],
+        harnessThreads: [{ ...harnessThread, harnessInstanceId: HarnessInstanceId.make("other") }],
       }),
     ).toBeNull();
   });
@@ -852,6 +850,7 @@ describe("formatModelSelectionEffort", () => {
       {
         slug: "claude-opus-5-5",
         name: "Claude Opus 5.5",
+        provider: "test",
         isCustom: false,
         capabilities: createModelCapabilities({
           optionDescriptors: [
@@ -870,7 +869,7 @@ describe("formatModelSelectionEffort", () => {
       },
     ];
     const selection = createModelSelection(
-      ProviderInstanceId.make("claudeAgent"),
+      HarnessInstanceId.make("claudeAgent"),
       "claude-opus-5-5",
       [{ id: "effort", value: "ultracode" }],
     );
@@ -883,6 +882,7 @@ describe("formatModelSelectionEffort", () => {
       {
         slug: "gemini-4-neon",
         name: "Gemini 4 Neon",
+        provider: "test",
         isCustom: false,
         capabilities: createModelCapabilities({
           optionDescriptors: [
@@ -902,6 +902,7 @@ describe("formatModelSelectionEffort", () => {
       {
         slug: "acp-custom-agent",
         name: "ACP Custom Agent",
+        provider: "test",
         isCustom: false,
         capabilities: createModelCapabilities({
           optionDescriptors: [
@@ -917,17 +918,17 @@ describe("formatModelSelectionEffort", () => {
       },
     ];
     const antigravitySelection = createModelSelection(
-      ProviderInstanceId.make("antigravity"),
+      HarnessInstanceId.make("antigravity"),
       "gemini-4-neon",
       [{ id: "thought_level", value: "high" }],
     );
     const customSelection = createModelSelection(
-      ProviderInstanceId.make("acpRegistry"),
+      HarnessInstanceId.make("acpRegistry"),
       "acp-custom-agent",
       [{ id: "custom_thinking_mode", value: "deep" }],
     );
     const uncatalogedSelection = createModelSelection(
-      ProviderInstanceId.make("antigravity"),
+      HarnessInstanceId.make("antigravity"),
       "gemini-4-neon-preview",
       [{ id: "thought_level", value: "high" }],
     );
@@ -938,7 +939,7 @@ describe("formatModelSelectionEffort", () => {
       formatSubagentEffort({
         modelSlug: "gemini-4-neon-preview",
         modelSelection: uncatalogedSelection,
-        provider: { driver: ProviderDriverKind.make("antigravity"), models },
+        harness: { driver: HarnessDriverKind.make("antigravity"), models },
       }),
     ).toBe("high");
     expect(
@@ -976,10 +977,10 @@ describe("isBackgroundWorkStopPending", () => {
   });
 });
 
-describe("presentProviderGoal", () => {
+describe("presentHarnessGoal", () => {
   it("rolls token counts that round to 1000k over to 1m", () => {
     const usage = (tokensUsed: number) =>
-      presentProviderGoal(
+      presentHarnessGoal(
         { objective: "Ship the feature", status: "active", tokensUsed, tokenBudget: 2_000_000 },
         true,
       ).usage;
@@ -988,7 +989,7 @@ describe("presentProviderGoal", () => {
     expect(usage(999_999)).toBe("1m / 2m tokens");
     expect(usage(1_000_000)).toBe("1m / 2m tokens");
     expect(
-      presentProviderGoal(
+      presentHarnessGoal(
         {
           objective: "Ship the feature",
           status: "paused",
@@ -1016,7 +1017,7 @@ const japaneseUnits = ((encodedMsg: string, options?: Parameters<MFunctionType>[
 describe("duration units follow the app language", () => {
   it("in the goal usage line", () => {
     expect(
-      presentProviderGoal(
+      presentHarnessGoal(
         { objective: "Ship the feature", status: "paused", timeUsedSeconds: 125 },
         false,
         japaneseUnits,
@@ -1026,7 +1027,7 @@ describe("duration units follow the app language", () => {
 
   it("in the provider subagent status", () => {
     expect(
-      formatProviderSubagentStatus(
+      formatHarnessSubagentStatus(
         {
           status: "completed",
           startedAt: "2026-07-28T10:00:00.000Z",

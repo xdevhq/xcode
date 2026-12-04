@@ -1,15 +1,15 @@
 // @effect-diagnostics nodeBuiltinImport:off - a directory junction needs no privilege on Windows.
 import * as NodeFSP from "node:fs/promises";
 import * as RunAdmission from "../../../orchestration-v2/RunAdmission.ts";
-import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../../../harness/HarnessRegistry.ts";
 import { expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
   GitCommandError,
   ProjectId,
-  ProviderInstanceId,
-  ProviderDriverKind,
-  type ServerProvider,
+  HarnessInstanceId,
+  HarnessDriverKind,
+  type ServerHarness,
   type Project as ProjectRecord,
   type ModelSelection,
   type ProjectScript,
@@ -32,7 +32,7 @@ import * as Stream from "effect/Stream";
 import { ChildProcessSpawner } from "effect/process";
 import * as TestClock from "effect/testing/TestClock";
 
-import * as DocumentText from "../../../provider/DocumentText.ts";
+import * as DocumentText from "../../../harness/DocumentText.ts";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
@@ -63,7 +63,7 @@ const clientLaunchHarness = (input: {
   readonly newWorktreesStartFromOrigin?: boolean;
   readonly defaultThreadEnvMode?: "local" | "worktree";
   readonly fallbackModel?: ModelSelection;
-  readonly providers?: readonly ServerProvider[];
+  readonly harnesses?: readonly ServerHarness[];
   /** Where Settings saves a project's model; the legacy project field stays null. */
   readonly overrideModel?: ModelSelection;
   readonly overrideScripts?: readonly ProjectScript[];
@@ -79,7 +79,7 @@ const clientLaunchHarness = (input: {
 }) => {
   const projectId = ProjectId.make("project:client-target");
   const modelSelection = {
-    instanceId: ProviderInstanceId.make("claudeAgent"),
+    instanceId: HarnessInstanceId.make("claudeAgent"),
     model: "claude-opus",
   };
   // The project's own default model, which a test can clear between launches.
@@ -90,9 +90,9 @@ const clientLaunchHarness = (input: {
     Layer.mock(RunAdmission.RunAdmission)({
       check: input.admissionCheck ?? (() => Effect.succeed({ _tag: "ordinary" })),
     }),
-    Layer.mock(ProviderRegistry.ProviderRegistry)({
-      getProviders: Effect.succeed(input.providers ?? []),
-      refreshWorkspaceSnapshot: () => Effect.succeed(input.providers ?? []),
+    Layer.mock(HarnessRegistry.HarnessRegistry)({
+      getHarnesses: Effect.succeed(input.harnesses ?? []),
+      refreshWorkspaceSnapshot: () => Effect.succeed(input.harnesses ?? []),
     }),
     ServerSettings.layerTest({
       fallbackModelSelection: input.fallbackModel ?? null,
@@ -127,8 +127,8 @@ const clientLaunchHarness = (input: {
           ? input.origin
           : {
               threadId: input.callerThread.id,
-              providerSessionId: "provider-session-caller",
-              providerInstanceId: input.callerThread.modelSelection.instanceId,
+              harnessSessionId: "harness-session-caller",
+              harnessInstanceId: input.callerThread.modelSelection.instanceId,
             },
       client:
         input.callerThread === undefined
@@ -346,7 +346,7 @@ it.effect(
       expect(untargeted.result).toMatchObject({ code: "target_required" });
 
       const overrideModel = {
-        instanceId: ProviderInstanceId.make("codex"),
+        instanceId: HarnessInstanceId.make("codex"),
         model: "gpt-settings",
       };
       const fromSettings = yield* launchWith("full-access", "full-access", {
@@ -370,16 +370,16 @@ it.effect(
 it.effect("a launch steps an inherited mode down to the provider's, and refuses one it lacks", () =>
   Effect.gen(function* () {
     // Pi offers no Auto; a mode a provider lacks would run as Supervised.
-    const pi = ProviderInstanceId.make("pi");
+    const pi = HarnessInstanceId.make("pi");
     const launchPi = Effect.fn("test.launchPi")(function* (runtimeMode?: RuntimeMode) {
       const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
       const { projectId, dependencies } = clientLaunchHarness({
         runtimeModeCeiling: "auto",
         launched,
-        providers: [
+        harnesses: [
           {
             instanceId: pi,
-            driver: ProviderDriverKind.make("pi"),
+            driver: HarnessDriverKind.make("pi"),
             enabled: true,
             installed: true,
             status: "ready",
@@ -434,13 +434,13 @@ it.effect("a worker launched by a thread starts with that thread's tool override
         id: ThreadId.make("thread:bot"),
         projectId: ProjectId.make("project:client-target"),
         modelSelection: {
-          instanceId: ProviderInstanceId.make("claudeAgent"),
+          instanceId: HarnessInstanceId.make("claudeAgent"),
           model: "claude-opus",
         },
         runtimeMode: "full-access",
         interactionMode: "default",
         toolOverrides,
-        providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+        harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
         activeRunId: "run:bot",
         archivedAt: null,
         deletedAt: null,
@@ -462,9 +462,9 @@ it.effect("a worker launched by a thread starts with that thread's tool override
 it.effect("a launch with a model its provider does not advertise creates no thread", () =>
   Effect.gen(function* () {
     const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
-    const providers: ServerProvider[] = ["claudeAgent", "codex"].map((driver) => ({
-      instanceId: ProviderInstanceId.make(driver),
-      driver: ProviderDriverKind.make(driver),
+    const harnesses: ServerHarness[] = ["claudeAgent", "codex"].map((driver) => ({
+      instanceId: HarnessInstanceId.make(driver),
+      driver: HarnessDriverKind.make(driver),
       enabled: true,
       installed: true,
       status: "ready",
@@ -477,10 +477,11 @@ it.effect("a launch with a model its provider does not advertise creates no thre
               slug: "claude-opus",
               name: "Opus",
               aliases: ["opus"],
+              provider: "test",
               isCustom: false,
               capabilities: null,
             }
-          : { slug: "gpt-5.4", name: "GPT", isCustom: false, capabilities: null },
+          : { slug: "gpt-5.4", name: "GPT", provider: "test", isCustom: false, capabilities: null },
       ],
       slashCommands: [],
       skills: [],
@@ -494,8 +495,20 @@ it.effect("a launch with a model its provider does not advertise creates no thre
                 slashCommands: [],
                 skills: [],
                 models: [
-                  { slug: "gpt-5.4", name: "GPT", isCustom: false, capabilities: null },
-                  { slug: "folder-local", name: "Local", isCustom: false, capabilities: null },
+                  {
+                    slug: "gpt-5.4",
+                    name: "GPT",
+                    provider: "test",
+                    isCustom: false,
+                    capabilities: null,
+                  },
+                  {
+                    slug: "folder-local",
+                    name: "Local",
+                    provider: "test",
+                    isCustom: false,
+                    capabilities: null,
+                  },
                 ],
               },
             ]
@@ -504,7 +517,7 @@ it.effect("a launch with a model its provider does not advertise creates no thre
     const { projectId, dependencies } = clientLaunchHarness({
       runtimeModeCeiling: "auto",
       launched,
-      providers,
+      harnesses,
     });
     const toolkit = yield* ProjectToolkit.pipe(
       Effect.provide(
@@ -516,7 +529,7 @@ it.effect("a launch with a model its provider does not advertise creates no thre
         .handle("xcode_thread_launch", {
           title: "Fix",
           projectId,
-          modelSelection: { instanceId: ProviderInstanceId.make(instanceId), model },
+          modelSelection: { instanceId: HarnessInstanceId.make(instanceId), model },
         })
         .pipe(
           Stream.unwrap,
@@ -532,7 +545,7 @@ it.effect("a launch with a model its provider does not advertise creates no thre
       expect(yield* launchWith(instanceId, model)).toMatchObject({
         code: "model_unavailable",
         message: expect.stringContaining(
-          `Model ${model} is not advertised by provider ${instanceId}. Advertised models: `,
+          `Model ${model} is not advertised by harness ${instanceId}. Advertised models: `,
         ),
       });
     }
@@ -553,10 +566,10 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
-      const providers: ServerProvider[] = [
+      const harnesses: ServerHarness[] = [
         {
-          instanceId: ProviderInstanceId.make("claudeAgent"),
-          driver: ProviderDriverKind.make("claudeAgent"),
+          instanceId: HarnessInstanceId.make("claudeAgent"),
+          driver: HarnessDriverKind.make("claudeAgent"),
           enabled: true,
           installed: true,
           status: "ready",
@@ -567,6 +580,7 @@ it.effect(
             {
               slug: "claude-opus-5-5",
               name: "Claude Opus 5.5",
+              provider: "test",
               isCustom: false,
               capabilities: {
                 optionDescriptors: [
@@ -592,7 +606,7 @@ it.effect(
       const { projectId, dependencies } = clientLaunchHarness({
         runtimeModeCeiling: "auto",
         launched,
-        providers,
+        harnesses,
       });
       const toolkit = yield* ProjectToolkit.pipe(
         Effect.provide(
@@ -607,7 +621,7 @@ it.effect(
             title: "Options check",
             projectId,
             modelSelection: {
-              instanceId: ProviderInstanceId.make("claudeAgent"),
+              instanceId: HarnessInstanceId.make("claudeAgent"),
               model: "claude-opus-5-5",
               options,
             },
@@ -637,17 +651,17 @@ it.effect(
 
 it.effect("only a full-access client may pick the agent's own mode at launch", () =>
   Effect.gen(function* () {
-    const agent = ProviderInstanceId.make("acp-agent");
+    const agent = HarnessInstanceId.make("acp-agent");
     const launchAs = (runtimeModeCeiling: "approval-required" | "full-access") =>
       Effect.gen(function* () {
         const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
         const { projectId, dependencies } = clientLaunchHarness({
           runtimeModeCeiling,
           launched,
-          providers: [
+          harnesses: [
             {
               instanceId: agent,
-              driver: ProviderDriverKind.make("acpRegistry"),
+              driver: HarnessDriverKind.make("acpRegistry"),
               enabled: true,
               installed: true,
               status: "ready",
@@ -658,6 +672,7 @@ it.effect("only a full-access client may pick the agent's own mode at launch", (
                 {
                   slug: "default",
                   name: "Default",
+                  provider: "test",
                   isCustom: false,
                   capabilities: {
                     optionDescriptors: [
@@ -836,7 +851,7 @@ it.effect("a retried launch keeps the launched thread's modelSelection", () =>
 
     yield* launchWith(modelSelection);
     yield* launchWith({
-      instanceId: ProviderInstanceId.make("codex"),
+      instanceId: HarnessInstanceId.make("codex"),
       model: "unadvertised-retry-model",
     });
 
@@ -1025,8 +1040,8 @@ it.effect("an owned agent cannot launch a top-level thread even without a messag
       runtimeModeCeiling: "full-access",
       origin: {
         threadId,
-        providerSessionId: "session:owned",
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        harnessSessionId: "session:owned",
+        harnessInstanceId: HarnessInstanceId.make("codex"),
       },
       admissionCheck: (input) => {
         checked.push(input);
@@ -1361,10 +1376,10 @@ it.effect("a retried worktree launch replays after its base ref is gone", () =>
 it.effect("a client launches with the fallback for an exhausted default", () =>
   Effect.gen(function* () {
     const launched: ThreadLaunch.ThreadLaunchInput[] = [];
-    const fallbackModel = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6.1-sol" };
-    const providers: ServerProvider[] = ["claudeAgent", "codex"].map((driver) => ({
-      instanceId: ProviderInstanceId.make(driver),
-      driver: ProviderDriverKind.make(driver),
+    const fallbackModel = { instanceId: HarnessInstanceId.make("codex"), model: "gpt-6.1-sol" };
+    const harnesses: ServerHarness[] = ["claudeAgent", "codex"].map((driver) => ({
+      instanceId: HarnessInstanceId.make(driver),
+      driver: HarnessDriverKind.make(driver),
       enabled: true,
       installed: true,
       status: "ready",
@@ -1387,7 +1402,7 @@ it.effect("a client launches with the fallback for an exhausted default", () =>
       runtimeModeCeiling: "full-access",
       launched,
       fallbackModel,
-      providers,
+      harnesses,
     });
     const toolkit = yield* ProjectToolkit.pipe(
       Effect.provide(
@@ -1628,7 +1643,7 @@ it.effect("an agent cannot delete the built-in scratch project, even with force"
 it.effect("reading a project shows the default model and actions saved in Settings", () =>
   Effect.gen(function* () {
     const overrideModel = {
-      instanceId: ProviderInstanceId.make("claudeAgent"),
+      instanceId: HarnessInstanceId.make("claudeAgent"),
       model: "claude-sonnet",
     };
     const overrideScripts = [

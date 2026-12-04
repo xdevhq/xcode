@@ -1,7 +1,7 @@
 import {
   type EnvironmentId,
-  isProviderSendTurnSupportedImageMimeType,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  isHarnessSendTurnSupportedImageMimeType,
+  HARNESS_SEND_TURN_MAX_FILE_BYTES,
 } from "@xcode/contracts";
 import {
   clampFileAttachmentUploadBytes,
@@ -169,7 +169,7 @@ export function classifyComposerAttachmentFile(
   if (!file.type.toLowerCase().startsWith("image/")) {
     return "file";
   }
-  if (isProviderSendTurnSupportedImageMimeType(file.type)) return "image";
+  if (isHarnessSendTurnSupportedImageMimeType(file.type)) return "image";
   // These can be previewed as files, but providers must not receive them as images.
   return isWorkspaceImagePreviewPath(file.name) ? "file" : "unsupported-image";
 }
@@ -197,7 +197,7 @@ export function composerOtherFilesForPresentation(
 
 export function fileAttachmentStagingLimit(input: FileAttachmentCapabilityState): number | null {
   if (!input.attachmentUploadsCapabilityKnown) {
-    return PROVIDER_SEND_TURN_MAX_FILE_BYTES;
+    return HARNESS_SEND_TURN_MAX_FILE_BYTES;
   }
   if (!input.supportsAttachmentUploads || input.maxFileAttachmentBytes === null) {
     return null;

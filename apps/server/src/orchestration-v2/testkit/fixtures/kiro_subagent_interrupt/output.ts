@@ -1,11 +1,11 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import { assertSemanticProjectionIntegrity, projectionFor } from "../shared.ts";
 
 /** Tool call ids Kiro reported `failed` after X Code's `session/cancel`. */
-export function kiroFailedAfterCancel(transcript: ProviderReplayTranscript): Array<string> {
+export function kiroFailedAfterCancel(transcript: HarnessReplayTranscript): Array<string> {
   const cancelIndex = transcript.entries.findIndex(
     (entry) => entry.type === "expect_outbound" && entry.label === "notification:session/cancel",
   );
@@ -24,7 +24,7 @@ export function kiroFailedAfterCancel(transcript: ProviderReplayTranscript): Arr
 /** Kiro fails the sub-agent and its running command on cancel; X Code shows both interrupted. */
 export function assertKiroSubagentInterruptOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   const failed = kiroFailedAfterCancel(transcript);
   assert.isTrue(

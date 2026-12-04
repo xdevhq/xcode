@@ -1,7 +1,7 @@
 import {
-  ProviderApprovalDecision,
-  ProviderSessionId,
-  ProviderUserInputAnswers,
+  HarnessApprovalDecision,
+  HarnessSessionId,
+  HarnessUserInputAnswers,
   RuntimeRequestId,
   ThreadId,
 } from "@xcode/contracts";
@@ -14,7 +14,7 @@ import * as Schema from "effect/Schema";
 
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as RunAdmission from "./RunAdmission.ts";
-import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import * as HarnessSessionManager from "./HarnessSessionManager.ts";
 
 export class RuntimeRequestResponseExecutionError extends Schema.TaggedError<RuntimeRequestResponseExecutionError>()(
   "RuntimeRequestResponseExecutionError",
@@ -23,11 +23,11 @@ export class RuntimeRequestResponseExecutionError extends Schema.TaggedError<Run
       "request-missing",
       "request-not-ready",
       "request-not-resumable",
-      "provider-session-not-active",
+      "harness-session-not-active",
       "unexpected-failure",
     ]),
     threadId: ThreadId,
-    providerSessionId: ProviderSessionId,
+    harnessSessionId: HarnessSessionId,
     requestId: RuntimeRequestId,
     cause: Schema.optional(Schema.Defect()),
   },
@@ -39,11 +39,11 @@ export class RuntimeRequestResponseExecutionError extends Schema.TaggedError<Run
       case "request-not-ready":
         return `Runtime request ${this.requestId} on thread ${this.threadId} is not ready for response execution.`;
       case "request-not-resumable":
-        return `Runtime request ${this.requestId} on thread ${this.threadId} is not resumable on provider session ${this.providerSessionId}.`;
-      case "provider-session-not-active":
-        return `Provider session ${this.providerSessionId} is not active for runtime request ${this.requestId} on thread ${this.threadId}.`;
+        return `Runtime request ${this.requestId} on thread ${this.threadId} is not resumable on provider session ${this.harnessSessionId}.`;
+      case "harness-session-not-active":
+        return `Provider session ${this.harnessSessionId} is not active for runtime request ${this.requestId} on thread ${this.threadId}.`;
       case "unexpected-failure":
-        return `Failed to respond to runtime request ${this.requestId} on thread ${this.threadId} via provider session ${this.providerSessionId}.`;
+        return `Failed to respond to runtime request ${this.requestId} on thread ${this.threadId} via provider session ${this.harnessSessionId}.`;
     }
   }
 }
@@ -53,11 +53,11 @@ const isRuntimeRequestResponseExecutionError = Schema.is(RuntimeRequestResponseE
 export interface RuntimeRequestServiceV2Shape {
   readonly respond: (input: {
     readonly threadId: ThreadId;
-    readonly providerSessionId: ProviderSessionId;
+    readonly harnessSessionId: HarnessSessionId;
     readonly requestId: RuntimeRequestId;
-    readonly decision?: ProviderApprovalDecision;
+    readonly decision?: HarnessApprovalDecision;
     readonly feedback?: string;
-    readonly answers?: ProviderUserInputAnswers;
+    readonly answers?: HarnessUserInputAnswers;
   }) => Effect.Effect<void, RuntimeRequestResponseExecutionError>;
 }
 
@@ -70,13 +70,13 @@ export const layer: Layer.Layer<
   RuntimeRequestServiceV2,
   never,
   | ProjectionStore.ProjectionStoreV2
-  | ProviderSessionManager.ProviderSessionManagerV2
+  | HarnessSessionManager.HarnessSessionManagerV2
   | RunAdmission.RunAdmission
 > = Layer.effect(
   RuntimeRequestServiceV2,
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
-    const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+    const sessions = yield* HarnessSessionManager.HarnessSessionManagerV2;
     const admission = yield* RunAdmission.RunAdmission;
 
     return RuntimeRequestServiceV2.of({
@@ -87,7 +87,7 @@ export const layer: Layer.Layer<
             return yield* new RuntimeRequestResponseExecutionError({
               reason: "request-missing",
               threadId: input.threadId,
-              providerSessionId: input.providerSessionId,
+              harnessSessionId: input.harnessSessionId,
               requestId: input.requestId,
             });
           }
@@ -96,27 +96,27 @@ export const layer: Layer.Layer<
             return yield* new RuntimeRequestResponseExecutionError({
               reason: "request-not-ready",
               threadId: input.threadId,
-              providerSessionId: input.providerSessionId,
+              harnessSessionId: input.harnessSessionId,
               requestId: input.requestId,
             });
           }
           if (
             request.responseCapability.type !== "live" ||
-            request.responseCapability.providerSessionId !== input.providerSessionId
+            request.responseCapability.harnessSessionId !== input.harnessSessionId
           ) {
             return yield* new RuntimeRequestResponseExecutionError({
               reason: "request-not-resumable",
               threadId: input.threadId,
-              providerSessionId: input.providerSessionId,
+              harnessSessionId: input.harnessSessionId,
               requestId: input.requestId,
             });
           }
-          const session = yield* sessions.get(input.providerSessionId);
+          const session = yield* sessions.get(input.harnessSessionId);
           if (Option.isNone(session)) {
             return yield* new RuntimeRequestResponseExecutionError({
-              reason: "provider-session-not-active",
+              reason: "harness-session-not-active",
               threadId: input.threadId,
-              providerSessionId: input.providerSessionId,
+              harnessSessionId: input.harnessSessionId,
               requestId: input.requestId,
             });
           }
@@ -129,7 +129,7 @@ export const layer: Layer.Layer<
             return yield* new RuntimeRequestResponseExecutionError({
               reason: "request-not-resumable",
               threadId: input.threadId,
-              providerSessionId: input.providerSessionId,
+              harnessSessionId: input.harnessSessionId,
               requestId: input.requestId,
             });
           }
@@ -140,14 +140,14 @@ export const layer: Layer.Layer<
             );
             const runId = context.node?.runId;
             const records = yield* projections.getThreadRecords(input.threadId, [
-              "providerTurns",
-              "providerThreads",
+              "harnessTurns",
+              "harnessThreads",
             ]);
-            const targetTurn = records.providerTurns.find(
-              (turn) => turn.id === request.providerTurnId,
+            const targetTurn = records.harnessTurns.find(
+              (turn) => turn.id === request.harnessTurnId,
             );
-            const targetThread = records.providerThreads.find(
-              (thread) => thread.id === targetTurn?.providerThreadId,
+            const targetThread = records.harnessThreads.find(
+              (thread) => thread.id === targetTurn?.harnessThreadId,
             );
             const current =
               runId == null ||
@@ -161,9 +161,9 @@ export const layer: Layer.Layer<
                     operation: "continue",
                     nativeTarget: {
                       runAttemptId: targetTurn.runAttemptId,
-                      providerThreadId: targetThread.id,
-                      providerSessionId: input.providerSessionId,
-                      providerTurnId: targetTurn.id,
+                      harnessThreadId: targetThread.id,
+                      harnessSessionId: input.harnessSessionId,
+                      harnessTurnId: targetTurn.id,
                       nodeId: context.node.id,
                     },
                     now: DateTime.formatIso(yield* DateTime.now),
@@ -176,19 +176,19 @@ export const layer: Layer.Layer<
               current.owner.runId !== runId ||
               current.owner.runAttemptId === undefined ||
               targetTurn?.runAttemptId !== current.owner.runAttemptId ||
-              context.request?.providerTurnId == null ||
-              context.request.providerTurnId !== request.providerTurnId ||
-              context.node?.providerTurnId !== context.request.providerTurnId ||
-              context.node?.providerThreadId !== targetThread?.id ||
-              targetThread?.providerSessionId !== input.providerSessionId ||
+              context.request?.harnessTurnId == null ||
+              context.request.harnessTurnId !== request.harnessTurnId ||
+              context.node?.harnessTurnId !== context.request.harnessTurnId ||
+              context.node?.harnessThreadId !== targetThread?.id ||
+              targetThread?.harnessSessionId !== input.harnessSessionId ||
               context.request?.status !== "resolved" ||
               context.request.responseCapability.type !== "live" ||
-              context.request.responseCapability.providerSessionId !== input.providerSessionId
+              context.request.responseCapability.harnessSessionId !== input.harnessSessionId
             ) {
               return yield* new RuntimeRequestResponseExecutionError({
                 reason: "request-not-resumable",
                 threadId: input.threadId,
-                providerSessionId: input.providerSessionId,
+                harnessSessionId: input.harnessSessionId,
                 requestId: input.requestId,
               });
             }
@@ -208,7 +208,7 @@ export const layer: Layer.Layer<
                 : new RuntimeRequestResponseExecutionError({
                     reason: "unexpected-failure",
                     threadId: input.threadId,
-                    providerSessionId: input.providerSessionId,
+                    harnessSessionId: input.harnessSessionId,
                     requestId: input.requestId,
                     cause,
                   }),

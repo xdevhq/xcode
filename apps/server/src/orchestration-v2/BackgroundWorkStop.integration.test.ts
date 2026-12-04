@@ -5,10 +5,10 @@ import {
   MessageId,
   NodeId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunAttemptId,
   RunId,
   RuntimeRequestId,
@@ -22,18 +22,18 @@ import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
-import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import * as ProviderSessionManager from "./ProviderSessionManager.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
-import { checkpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
+import * as HarnessSessionManager from "./HarnessSessionManager.ts";
+import * as HarnessReplayHarness from "./testkit/HarnessReplayHarness.ts";
+import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 
-const driver = ProviderDriverKind.make("codex");
-const instanceId = ProviderInstanceId.make("codex");
+const driver = HarnessDriverKind.make("codex");
+const instanceId = HarnessInstanceId.make("codex");
 const modelSelection = { instanceId, model: "test-model" };
 
 const stopEarlierBackgroundWork = ({
@@ -55,14 +55,14 @@ const stopEarlierBackgroundWork = ({
 }) =>
   Effect.gen(function* () {
     const cwd = yield* checkpointWorkspace("background-work-stop");
-    const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
-    const started: ProviderAdapter.ProviderAdapterV2TurnInput[] = [];
-    const interrupts: ProviderAdapter.ProviderAdapterV2InterruptInput[] = [];
+    const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
+    const started: HarnessAdapter.HarnessAdapterV2TurnInput[] = [];
+    const interrupts: HarnessAdapter.HarnessAdapterV2InterruptInput[] = [];
     const interruptCalls = yield* Queue.unbounded<void>();
-    const adapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
+    const adapter: HarnessAdapter.HarnessAdapterV2["Service"] = {
       instanceId,
       driver,
-      getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+      getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
       planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
       openSession: (input) =>
         Effect.gen(function* () {
@@ -70,15 +70,15 @@ const stopEarlierBackgroundWork = ({
           return {
             instanceId,
             driver,
-            providerSessionId: input.providerSessionId,
-            providerSession: {
-              id: input.providerSessionId,
+            harnessSessionId: input.harnessSessionId,
+            harnessSession: {
+              id: input.harnessSessionId,
               driver,
-              providerInstanceId: instanceId,
+              harnessInstanceId: instanceId,
               status: "ready",
               cwd,
               model: modelSelection.model,
-              capabilities: CodexProviderCapabilitiesV2,
+              capabilities: CodexHarnessCapabilitiesV2,
               createdAt: now,
               updatedAt: now,
               lastError: null,
@@ -86,10 +86,10 @@ const stopEarlierBackgroundWork = ({
             events: Stream.fromQueue(events),
             ...(failedStart
               ? {
-                  hasPendingBackgroundWorkForThread: (providerThread) =>
+                  hasPendingBackgroundWorkForThread: (harnessThread) =>
                     Effect.gen(function* () {
                       if (
-                        !interrupts.some((input) => input.providerThread.id === providerThread.id)
+                        !interrupts.some((input) => input.harnessThread.id === harnessThread.id)
                       ) {
                         return false;
                       }
@@ -102,10 +102,10 @@ const stopEarlierBackgroundWork = ({
               : {}),
             ensureThread: ({ threadId }) =>
               Effect.succeed({
-                id: ProviderThreadId.make(`provider-thread:codex:${threadId}`),
+                id: HarnessThreadId.make(`harness-thread:codex:${threadId}`),
                 driver,
-                providerInstanceId: instanceId,
-                providerSessionId: input.providerSessionId,
+                harnessInstanceId: instanceId,
+                harnessSessionId: input.harnessSessionId,
                 appThreadId: threadId,
                 ownerNodeId: null,
                 nativeThreadRef: { driver, nativeId: "native-thread", strength: "strong" },
@@ -118,16 +118,16 @@ const stopEarlierBackgroundWork = ({
                 createdAt: now,
                 updatedAt: now,
               }),
-            resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
+            resumeThread: ({ harnessThread }) => Effect.succeed(harnessThread),
             startTurn: (turn) =>
               Effect.gen(function* () {
                 started.push(turn);
                 yield* Queue.offer(events, {
-                  type: "provider_turn.updated",
+                  type: "harness_turn.updated",
                   driver,
-                  providerTurn: {
-                    id: ProviderTurnId.make(`provider-turn:${turn.attemptId}`),
-                    providerThreadId: turn.providerThread.id,
+                  harnessTurn: {
+                    id: HarnessTurnId.make(`harness-turn:${turn.attemptId}`),
+                    harnessThreadId: turn.harnessThread.id,
                     nodeId: turn.rootNodeId,
                     runAttemptId: turn.attemptId,
                     nativeTurnRef: {
@@ -135,7 +135,7 @@ const stopEarlierBackgroundWork = ({
                       nativeId: `native:${turn.attemptId}`,
                       strength: "strong",
                     },
-                    ordinal: turn.providerTurnOrdinal,
+                    ordinal: turn.harnessTurnOrdinal,
                     status: "running",
                     startedAt: now,
                     completedAt: null,
@@ -188,7 +188,7 @@ const stopEarlierBackgroundWork = ({
         creationSource: "web",
       });
       const running = yield* watch(
-        (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
+        (event) => event.type === "harness-turn.updated" && event.payload.status === "running",
       );
       yield* orchestrator.dispatch({
         type: "message.dispatch",
@@ -204,7 +204,7 @@ const stopEarlierBackgroundWork = ({
       yield* worker.drain();
       yield* Fiber.join(running);
       if (wakeAfterStop) {
-        const send = (id: string, provider = false) =>
+        const send = (id: string, harness = false) =>
           orchestrator.dispatch({
             type: "message.dispatch",
             commandId: CommandId.make(id),
@@ -213,8 +213,8 @@ const stopEarlierBackgroundWork = ({
             text: id,
             attachments: [],
             dispatchMode: { type: "queue_after_active" },
-            createdBy: provider ? "agent" : "user",
-            creationSource: provider ? "provider" : "web",
+            createdBy: harness ? "agent" : "user",
+            creationSource: harness ? "harness" : "web",
           });
         yield* send("follow-up");
         yield* orchestrator.dispatch({
@@ -243,7 +243,7 @@ const stopEarlierBackgroundWork = ({
         return;
       }
       const first = started[0]!;
-      const codexTurn = (yield* orchestrator.getThreadProjection(threadId)).providerTurns[0]!;
+      const codexTurn = (yield* orchestrator.getThreadProjection(threadId)).harnessTurns[0]!;
       const devServerId = TurnItemId.make("turn-item:dev-server");
       const now = yield* DateTime.now;
       yield* sink.write({
@@ -259,8 +259,8 @@ const stopEarlierBackgroundWork = ({
               threadId,
               runId: first.runId,
               nodeId: first.rootNodeId,
-              providerThreadId: codexTurn.providerThreadId,
-              providerTurnId: codexTurn.id,
+              harnessThreadId: codexTurn.harnessThreadId,
+              harnessTurnId: codexTurn.id,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: 100,
@@ -281,12 +281,12 @@ const stopEarlierBackgroundWork = ({
         const node = before.nodes.find((candidate) => candidate.id === run.rootNodeId)!;
         const attempt = before.attempts[0]!;
         if (stalledRun === "missing-session-terminal") {
-          const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+          const sessions = yield* HarnessSessionManager.HarnessSessionManagerV2;
           const failed = yield* watch(
             (event) => event.type === "run.updated" && event.payload.status === "failed",
           );
           yield* sessions.release({
-            providerSessionId: first.providerThread.providerSessionId!,
+            harnessSessionId: first.harnessThread.harnessSessionId!,
             reason: "runtime_error",
           });
           yield* Fiber.join(failed);
@@ -319,13 +319,13 @@ const stopEarlierBackgroundWork = ({
         const messageId = MessageId.make("partial-output");
         const item = before.turnItems.find((candidate) => candidate.id === devServerId)!;
         assert.ok(item.type === "command_execution");
-        const terminalProviderTurn = stalledRun.endsWith("-terminal");
-        if (terminalProviderTurn) {
+        const terminalHarnessTurn = stalledRun.endsWith("-terminal");
+        if (terminalHarnessTurn) {
           yield* sink.write({
             events: [
               {
-                id: EventId.make("terminal-provider-turn"),
-                type: "provider-turn.updated",
+                id: EventId.make("terminal-harness-turn"),
+                type: "harness-turn.updated",
                 threadId,
                 occurredAt: now,
                 payload: { ...codexTurn, status: "completed", completedAt: now },
@@ -362,7 +362,7 @@ const stopEarlierBackgroundWork = ({
                 attachments: [],
                 streaming: true,
                 createdBy: "agent",
-                creationSource: "provider",
+                creationSource: "harness",
                 createdAt: now,
                 updatedAt: now,
               },
@@ -375,8 +375,8 @@ const stopEarlierBackgroundWork = ({
               occurredAt: now,
               payload: {
                 ...item,
-                providerThreadId: codexTurn.providerThreadId,
-                providerTurnId: codexTurn.id,
+                harnessThreadId: codexTurn.harnessThreadId,
+                harnessTurnId: codexTurn.id,
                 id: TurnItemId.make("partial-output"),
                 type: "assistant_message",
                 messageId,
@@ -417,13 +417,13 @@ const stopEarlierBackgroundWork = ({
                 payload: {
                   id: approvalRequestId,
                   nodeId: approvalNodeId,
-                  providerTurnId: codexTurn.id,
+                  harnessTurnId: codexTurn.id,
                   nativeRequestRef: { driver, nativeId: "approval", strength: "strong" },
                   kind: "command",
                   status: "pending",
                   responseCapability: {
                     type: "live",
-                    providerSessionId: first.providerThread.providerSessionId!,
+                    harnessSessionId: first.harnessThread.harnessSessionId!,
                   },
                   createdAt: now,
                   resolvedAt: null,
@@ -440,8 +440,8 @@ const stopEarlierBackgroundWork = ({
                   threadId,
                   runId: run.id,
                   nodeId: approvalNodeId,
-                  providerThreadId: codexTurn.providerThreadId,
-                  providerTurnId: codexTurn.id,
+                  harnessThreadId: codexTurn.harnessThreadId,
+                  harnessTurnId: codexTurn.id,
                   nativeItemRef: null,
                   parentItemId: null,
                   ordinal: 101,
@@ -478,8 +478,8 @@ const stopEarlierBackgroundWork = ({
                 type: "thread.background-work.settle",
                 commandId: CommandId.make("late-settle"),
                 threadId,
-                providerThreadId: codexTurn.providerThreadId,
-                providerTurnId: codexTurn.id,
+                harnessThreadId: codexTurn.harnessThreadId,
+                harnessTurnId: codexTurn.id,
               }
             : {
                 type: "thread.stop",
@@ -493,8 +493,8 @@ const stopEarlierBackgroundWork = ({
         assert.equal(after.runs[0]?.status, interrupted ? "interrupted" : "running");
         assert.equal(after.attempts[0]?.status, interrupted ? "interrupted" : "running");
         assert.equal(
-          after.providerTurns[0]?.status,
-          terminalProviderTurn ? "completed" : interrupted ? "interrupted" : "running",
+          after.harnessTurns[0]?.status,
+          terminalHarnessTurn ? "completed" : interrupted ? "interrupted" : "running",
         );
         assert.equal(
           after.nodes.find((candidate) => candidate.id === node.id)?.status,
@@ -539,15 +539,15 @@ const stopEarlierBackgroundWork = ({
           event.payload.status === "completed",
       );
       yield* Queue.offer(events, {
-        type: "provider_turn.updated",
+        type: "harness_turn.updated",
         driver,
-        providerTurn: { ...codexTurn, status: "completed", completedAt: now },
+        harnessTurn: { ...codexTurn, status: "completed", completedAt: now },
       });
       yield* Queue.offer(events, {
         type: "turn.terminal",
         driver,
-        providerThreadId: codexTurn.providerThreadId,
-        providerTurnId: codexTurn.id,
+        harnessThreadId: codexTurn.harnessThreadId,
+        harnessTurnId: codexTurn.id,
         runOrdinal: first.runOrdinal,
         status: "completed",
         failure: null,
@@ -556,8 +556,8 @@ const stopEarlierBackgroundWork = ({
       yield* Fiber.join(settled);
       yield* worker.drain();
 
-      const codexProviderThread = (yield* orchestrator.getThreadProjection(threadId))
-        .providerThreads[0]!;
+      const codexHarnessThread = (yield* orchestrator.getThreadProjection(threadId))
+        .harnessThreads[0]!;
       const backgroundTasks = [
         { taskId: "sleep", description: "Wait before the recheck", kind: "command" as const },
       ];
@@ -578,7 +578,7 @@ const stopEarlierBackgroundWork = ({
             branch: null,
             worktreePath: cwd,
             createdBy: "agent",
-            creationSource: "provider",
+            creationSource: "harness",
           });
           yield* sink.write({
             events: [
@@ -596,8 +596,8 @@ const stopEarlierBackgroundWork = ({
                   kind: "root_turn",
                   status: "running",
                   countsForRun: false,
-                  providerThreadId: null,
-                  providerTurnId: null,
+                  harnessThreadId: null,
+                  harnessTurnId: null,
                   nativeItemRef: null,
                   runtimeRequestId: null,
                   checkpointScopeId: null,
@@ -617,10 +617,10 @@ const stopEarlierBackgroundWork = ({
       const nested = {
         threadId: reviewerThreadId,
         runId: null,
-        origin: "provider_native",
+        origin: "harness_native",
         driver,
-        providerInstanceId: instanceId,
-        providerThreadId: null,
+        harnessInstanceId: instanceId,
+        harnessThreadId: null,
         childThreadId: tester.threadId,
         prompt: "Check the tests",
         title: null,
@@ -644,7 +644,7 @@ const stopEarlierBackgroundWork = ({
                     ...nested,
                     id: nestedItemId,
                     nodeId: nestedSubagentId,
-                    providerTurnId: null,
+                    harnessTurnId: null,
                     nativeItemRef: null,
                     parentItemId: null,
                     ordinal: 1,
@@ -694,7 +694,7 @@ const stopEarlierBackgroundWork = ({
       }
       const settledRun = (input: {
         readonly ordinal: number;
-        readonly providerThreadId: ProviderThreadId;
+        readonly harnessThreadId: HarnessThreadId;
         readonly runningItem?: {
           readonly id: TurnItemId;
           readonly kind: "command" | "subagent";
@@ -703,7 +703,7 @@ const stopEarlierBackgroundWork = ({
         const runId = RunId.make(`run:${input.ordinal}`);
         const attemptId = RunAttemptId.make(`attempt:${input.ordinal}`);
         const nodeId = NodeId.make(`node:${input.ordinal}`);
-        const providerTurnId = ProviderTurnId.make(`provider-turn:${input.ordinal}`);
+        const harnessTurnId = HarnessTurnId.make(`harness-turn:${input.ordinal}`);
         const events: Array<OrchestrationV2DomainEvent> = [
           {
             id: EventId.make(`run:${input.ordinal}`),
@@ -714,9 +714,9 @@ const stopEarlierBackgroundWork = ({
               id: runId,
               threadId,
               ordinal: input.ordinal,
-              providerInstanceId: instanceId,
+              harnessInstanceId: instanceId,
               modelSelection,
-              providerThreadId: input.providerThreadId,
+              harnessThreadId: input.harnessThreadId,
               userMessageId: MessageId.make(`message:${input.ordinal}`),
               rootNodeId: nodeId,
               activeAttemptId: attemptId,
@@ -743,8 +743,8 @@ const stopEarlierBackgroundWork = ({
               kind: "root_turn",
               status: "completed",
               countsForRun: true,
-              providerThreadId: input.providerThreadId,
-              providerTurnId,
+              harnessThreadId: input.harnessThreadId,
+              harnessTurnId,
               nativeItemRef: null,
               runtimeRequestId: null,
               checkpointScopeId: null,
@@ -762,9 +762,9 @@ const stopEarlierBackgroundWork = ({
               runId,
               attemptOrdinal: 1,
               rootNodeId: nodeId,
-              providerInstanceId: instanceId,
-              providerThreadId: input.providerThreadId,
-              providerTurnId,
+              harnessInstanceId: instanceId,
+              harnessThreadId: input.harnessThreadId,
+              harnessTurnId,
               reason: "initial",
               status: "completed",
               startedAt: now,
@@ -772,13 +772,13 @@ const stopEarlierBackgroundWork = ({
             },
           },
           {
-            id: EventId.make(`provider-turn:${input.ordinal}`),
-            type: "provider-turn.updated",
+            id: EventId.make(`harness-turn:${input.ordinal}`),
+            type: "harness-turn.updated",
             threadId,
             occurredAt: now,
             payload: {
-              id: providerTurnId,
-              providerThreadId: input.providerThreadId,
+              id: harnessTurnId,
+              harnessThreadId: input.harnessThreadId,
               nodeId,
               runAttemptId: attemptId,
               nativeTurnRef: null,
@@ -796,8 +796,8 @@ const stopEarlierBackgroundWork = ({
             threadId,
             runId,
             nodeId,
-            providerThreadId: input.providerThreadId,
-            providerTurnId,
+            harnessThreadId: input.harnessThreadId,
+            harnessTurnId,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: input.ordinal * 100,
@@ -818,12 +818,12 @@ const stopEarlierBackgroundWork = ({
                 ? { ...base, type: "command_execution", input: "vp run test --watch" }
                 : {
                     ...base,
-                    providerThreadId: ProviderThreadId.make("provider-thread:codex-subagent"),
+                    harnessThreadId: HarnessThreadId.make("harness-thread:codex-subagent"),
                     type: "subagent",
                     subagentId: NodeId.make(`subagent:${input.ordinal}`),
-                    origin: "provider_native",
+                    origin: "harness_native",
                     driver,
-                    providerInstanceId: instanceId,
+                    harnessInstanceId: instanceId,
                     childThreadId: reviewerThreadId,
                     prompt: "Review the change",
                     result: null,
@@ -840,11 +840,11 @@ const stopEarlierBackgroundWork = ({
                 ...base,
                 id: NodeId.make(`subagent:${input.ordinal}`),
                 parentNodeId: nodeId,
-                origin: "provider_native",
+                origin: "harness_native",
                 createdBy: "agent",
                 driver,
-                providerInstanceId: instanceId,
-                providerThreadId: null,
+                harnessInstanceId: instanceId,
+                harnessThreadId: null,
                 childThreadId: reviewerThreadId,
                 nativeTaskRef: null,
                 prompt: "Review the change",
@@ -854,35 +854,35 @@ const stopEarlierBackgroundWork = ({
             });
           }
         }
-        return { runId, providerTurnId, events };
+        return { runId, harnessTurnId, events };
       };
 
       const watcherId = TurnItemId.make("turn-item:watcher");
-      const otherProviderThreadId = ProviderThreadId.make("provider-thread:other");
+      const otherHarnessThreadId = HarnessThreadId.make("harness-thread:other");
       const watcherRun = settledRun({
         ordinal: 2,
-        providerThreadId: olderStart ? otherProviderThreadId : codexProviderThread.id,
+        harnessThreadId: olderStart ? otherHarnessThreadId : codexHarnessThread.id,
         ...(olderStart ? {} : { runningItem: { id: watcherId, kind: "command" as const } }),
       });
       const reviewerId = TurnItemId.make("turn-item:reviewer");
       const reviewerRun = settledRun({
         ordinal: 3,
-        providerThreadId: codexProviderThread.id,
+        harnessThreadId: codexHarnessThread.id,
         runningItem: { id: reviewerId, kind: "subagent" },
       });
-      const latestRun = settledRun({ ordinal: 4, providerThreadId: otherProviderThreadId });
+      const latestRun = settledRun({ ordinal: 4, harnessThreadId: otherHarnessThreadId });
       yield* sink.write({
         events: [
           ...watcherRun.events,
           ...reviewerRun.events,
           {
-            id: EventId.make("provider-thread:other"),
-            type: "provider-thread.updated",
+            id: EventId.make("harness-thread:other"),
+            type: "harness-thread.updated",
             threadId,
             occurredAt: now,
             payload: {
-              ...codexProviderThread,
-              id: otherProviderThreadId,
+              ...codexHarnessThread,
+              id: otherHarnessThreadId,
               firstRunOrdinal: 4,
               lastRunOrdinal: 4,
               ...(failedStart ? { pendingBackgroundTasks: otherBackgroundTasks } : {}),
@@ -892,24 +892,24 @@ const stopEarlierBackgroundWork = ({
         ],
       });
 
-      const failedRun = settledRun({ ordinal: 5, providerThreadId: codexProviderThread.id });
+      const failedRun = settledRun({ ordinal: 5, harnessThreadId: codexHarnessThread.id });
       if (failedStart) {
         yield* sink.write({
           events: [
             {
               id: EventId.make("failed-start-roster"),
-              type: "provider-thread.updated",
+              type: "harness-thread.updated",
               threadId,
               occurredAt: now,
               payload: {
-                ...codexProviderThread,
+                ...codexHarnessThread,
                 lastRunOrdinal: 5,
                 pendingBackgroundTasks: backgroundTasks,
               },
             },
             ...failedRun.events.flatMap((event): Array<OrchestrationV2DomainEvent> => {
               switch (event.type) {
-                case "provider-turn.updated":
+                case "harness-turn.updated":
                   return [];
                 case "run.created":
                   return [{ ...event, payload: { ...event.payload, status: "failed" } }];
@@ -917,14 +917,14 @@ const stopEarlierBackgroundWork = ({
                   return [
                     {
                       ...event,
-                      payload: { ...event.payload, status: "failed", providerTurnId: null },
+                      payload: { ...event.payload, status: "failed", harnessTurnId: null },
                     },
                   ];
                 case "run-attempt.created":
                   return [
                     {
                       ...event,
-                      payload: { ...event.payload, status: "failed", providerTurnId: null },
+                      payload: { ...event.payload, status: "failed", harnessTurnId: null },
                     },
                   ];
                 default:
@@ -934,24 +934,24 @@ const stopEarlierBackgroundWork = ({
           ],
         });
         // The older turn reports an empty roster, but the refused run owns the row now.
-        const clear = yield* sink.writeIfProviderThreadOwner({
-          providerThreadId: codexProviderThread.id,
+        const clear = yield* sink.writeIfHarnessThreadOwner({
+          harnessThreadId: codexHarnessThread.id,
           runId: reviewerRun.runId,
           activeAttemptId: RunAttemptId.make("attempt:3"),
           expectedLastRunOrdinal: 3,
           events: [
             {
               id: EventId.make("dropped-roster-clear"),
-              type: "provider-thread.updated",
+              type: "harness-thread.updated",
               threadId,
               occurredAt: now,
-              payload: { ...codexProviderThread, pendingBackgroundTasks: [] },
+              payload: { ...codexHarnessThread, pendingBackgroundTasks: [] },
             },
           ],
         });
         assert.isFalse(clear.committed);
-        const beforeStop = (yield* orchestrator.getThreadProjection(threadId)).providerThreads.find(
-          (thread) => thread.id === codexProviderThread.id,
+        const beforeStop = (yield* orchestrator.getThreadProjection(threadId)).harnessThreads.find(
+          (thread) => thread.id === codexHarnessThread.id,
         )!;
         assert.equal(beforeStop.lastRunOrdinal, 5);
         assert.deepEqual(beforeStop.pendingBackgroundTasks, backgroundTasks);
@@ -1048,10 +1048,10 @@ const stopEarlierBackgroundWork = ({
       yield* worker.drain();
 
       assert.sameDeepMembers(
-        interrupts.map((interrupt) => [interrupt.providerThread.id, interrupt.providerTurnId]),
+        interrupts.map((interrupt) => [interrupt.harnessThread.id, interrupt.harnessTurnId]),
         [
-          ...(olderStart || failedStart ? [] : [[otherProviderThreadId, latestRun.providerTurnId]]),
-          [codexProviderThread.id, reviewerRun.providerTurnId],
+          ...(olderStart || failedStart ? [] : [[otherHarnessThreadId, latestRun.harnessTurnId]]),
+          [codexHarnessThread.id, reviewerRun.harnessTurnId],
         ],
       );
       const after = yield* orchestrator.getThreadProjection(threadId);
@@ -1089,21 +1089,21 @@ const stopEarlierBackgroundWork = ({
       assert.equal(testerThread.nodes[0]?.status, "interrupted");
       if (failedStart) {
         assert.deepEqual(
-          after.providerThreads.find((candidate) => candidate.id === codexProviderThread.id)
+          after.harnessThreads.find((candidate) => candidate.id === codexHarnessThread.id)
             ?.pendingBackgroundTasks,
           backgroundWorkAfterStop === undefined ? [] : backgroundTasks,
         );
         assert.deepEqual(
-          after.providerThreads.find((candidate) => candidate.id === otherProviderThreadId)
+          after.harnessThreads.find((candidate) => candidate.id === otherHarnessThreadId)
             ?.pendingBackgroundTasks,
           otherBackgroundTasks,
         );
       }
     }).pipe(
       Effect.provide(
-        ProviderReplayHarness.layerWithRegistry(
+        HarnessReplayHarness.layerWithRegistry(
           { name: "background-work-stop" },
-          ProviderAdapterRegistry.layerSingle(adapter),
+          HarnessAdapterRegistry.layerSingle(adapter),
           { runEffectWorker: false },
         ),
       ),

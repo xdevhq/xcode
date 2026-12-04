@@ -1,7 +1,7 @@
 import { describe } from "@effect/vitest";
 
 import { PiOrchestratorReplayHarness } from "../Adapters/PiAdapterV2.testkit.ts";
-import { itRunsReplayFixtures, runReplayFixture } from "./ProviderReplayFixtures.ts";
+import { itRunsReplayFixtures, runReplayFixture } from "./HarnessReplayFixtures.ts";
 
 describe("Pi replay fixtures", () => {
   itRunsReplayFixtures("pi", (input) =>

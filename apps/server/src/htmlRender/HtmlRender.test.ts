@@ -1,8 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off - plain local servers stand in for LAN services.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, expect, it } from "@effect/vitest";
-import { EnvironmentId, ProviderInstanceId, ThreadId } from "@xcode/contracts";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
+import { EnvironmentId, HarnessInstanceId, ThreadId } from "@xcode/contracts";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { symlinksSupported } from "@xcode/shared/testing/symlinks";
 import * as Deferred from "effect/Deferred";
@@ -49,7 +49,7 @@ const layerHtmlRender = (
         }),
       ),
     ),
-    Layer.provideMerge(McpProviderSessions.layer),
+    Layer.provideMerge(McpHarnessSessions.layer),
     Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-html-render-" })),
     Layer.provideMerge(NodeServices.layer),
   );
@@ -262,13 +262,13 @@ describe("HtmlRender", () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const config = yield* ServerConfig.ServerConfig;
       const htmlRender = yield* HtmlRender.HtmlRender;
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       const threadId = ThreadId.make("thread-html-render");
       const session = {
         environmentId: EnvironmentId.make("html-render-environment"),
         threadId,
-        providerSessionId: "first-credential",
-        providerInstanceId: ProviderInstanceId.make("claude"),
+        harnessSessionId: "first-credential",
+        harnessInstanceId: HarnessInstanceId.make("claude"),
         endpoint: "http://localhost:8311/mcp",
         authorizationHeader: "Bearer first-token",
         browserToolsAvailable: false,
@@ -322,8 +322,8 @@ describe("HtmlRender", () => {
       yield* htmlRender.publish({ threadId, ...page });
       yield* mcpSessions.set({
         ...session,
-        providerSessionId: "replacement-credential",
-        providerInstanceId: ProviderInstanceId.make("antigravity"),
+        harnessSessionId: "replacement-credential",
+        harnessInstanceId: HarnessInstanceId.make("antigravity"),
         authorizationHeader: "Bearer replacement-token",
       });
       const replacement = yield* htmlRender.publish({ threadId, ...page });
@@ -342,7 +342,7 @@ describe("HtmlRender", () => {
       const path = yield* Path.Path;
       const config = yield* ServerConfig.ServerConfig;
       const htmlRender = yield* HtmlRender.HtmlRender;
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       const threadId = ThreadId.make("thread-html-path");
       const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-html-page-" });
       const file = path.join(directory, "report.html");
@@ -458,7 +458,7 @@ describe("HtmlRender", () => {
         const fileSystem = yield* FileSystem.FileSystem;
         const config = yield* ServerConfig.ServerConfig;
         const htmlRender = yield* HtmlRender.HtmlRender;
-        const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+        const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
         const storedPages = fileSystem
           .readDirectory(config.attachmentsDir, { recursive: true })
           .pipe(Effect.map((names) => names.filter((name) => name.endsWith(".html"))));

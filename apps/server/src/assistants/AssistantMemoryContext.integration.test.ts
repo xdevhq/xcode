@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as Handoffs from "../orchestration-v2/ContextHandoffService.ts";
 import { selectHandoffsForMemoryEpoch } from "../orchestration-v2/ContextHandoffEpoch.ts";
 import { deliverContextHandoffs } from "../orchestration-v2/ContextHandoffDelivery.ts";
@@ -14,10 +14,10 @@ import {
   EventId,
   MessageId,
   ProjectId,
-  ProviderThreadId,
-  ProviderSessionId,
-  ProviderDriverKind,
-  type OrchestrationV2ProviderThread,
+  HarnessThreadId,
+  HarnessSessionId,
+  HarnessDriverKind,
+  type OrchestrationV2HarnessThread,
   RunId,
   RunAttemptId,
   ThreadId,
@@ -66,7 +66,7 @@ import * as Sources from "./AssistantMemorySources.ts";
 import * as Resources from "./AssistantResources.ts";
 import { sourceTuple } from "../projectWork/memory/ProjectMemoryRepository.ts";
 import { instructionDeliveryDecision } from "../orchestration-v2/InstructionDelivery.ts";
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import { configuration, environmentId } from "./AssistantTestHelpers.ts";
 const decodeRetainedInstruction = Schema.decodeEffect(
   Schema.fromJsonString(Schema.Struct({ snapshot: OrchestrationV2InstructionSnapshot })),
@@ -226,13 +226,13 @@ const thread = (
   title: "Assistant home",
   createdBy: "system",
   creationSource: "server",
-  providerInstanceId: configuration.modelSelection.instanceId,
+  harnessInstanceId: configuration.modelSelection.instanceId,
   modelSelection: configuration.modelSelection,
   runtimeMode: configuration.runtimeMode,
   interactionMode: configuration.interactionMode,
   branch: null,
   worktreePath: null,
-  activeProviderThreadId: null,
+  activeHarnessThreadId: null,
   lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: id },
   forkedFrom: null,
   createdAt: now,
@@ -339,15 +339,15 @@ const createRun = Effect.fn("AssistantMemoryContextIntegration.createRun")(funct
   name: string,
   status: "preparing" | "queued" = "preparing",
   ordinal = 1,
-  native?: Pick<OrchestrationV2Run, "activeAttemptId" | "providerThreadId" | "rootNodeId">,
+  native?: Pick<OrchestrationV2Run, "activeAttemptId" | "harnessThreadId" | "rootNodeId">,
 ) {
   const run: OrchestrationV2Run = {
     id: RunId.make(name),
     threadId: home.id,
     ordinal,
-    providerInstanceId: home.modelSelection.instanceId,
+    harnessInstanceId: home.modelSelection.instanceId,
     modelSelection: home.modelSelection,
-    providerThreadId: null,
+    harnessThreadId: null,
     userMessageId: MessageId.make(`${name}:message`),
     rootNodeId: null,
     activeAttemptId: null,
@@ -385,7 +385,7 @@ const settle = Effect.fn("AssistantMemoryContextIntegration.settle")(function* (
 ) {
   const { run, result } = yield* createRun(home, name, "preparing", options?.ordinal ?? 1, {
     activeAttemptId: options?.attemptId ?? RunAttemptId.make(`${name}:attempt`),
-    providerThreadId: null,
+    harnessThreadId: null,
     rootNodeId: null,
   });
   assert.equal(result.receipt.status, "accepted");
@@ -558,11 +558,11 @@ it.live(
       const resources = yield* Resources.AssistantResources;
       const before = yield* resources.prepare(record, home.id);
       const handoffs = yield* Handoffs.ContextHandoffServiceV2;
-      const providerThread: OrchestrationV2ProviderThread = {
-        id: ProviderThreadId.make("memory-native-thread"),
-        driver: ProviderDriverKind.make("codex"),
-        providerInstanceId: home.providerInstanceId,
-        providerSessionId: null,
+      const harnessThread: OrchestrationV2HarnessThread = {
+        id: HarnessThreadId.make("memory-native-thread"),
+        driver: HarnessDriverKind.make("codex"),
+        harnessInstanceId: home.harnessInstanceId,
+        harnessSessionId: null,
         appThreadId: home.id,
         ownerNodeId: null,
         nativeThreadRef: null,
@@ -578,8 +578,8 @@ it.live(
       const oldHandoff = yield* handoffs.prepare({
         threadId: home.id,
         targetRunId: run.id,
-        fromProviderThreadIds: [],
-        toProviderThreadId: providerThread.id,
+        fromHarnessThreadIds: [],
+        toHarnessThreadId: harnessThread.id,
       });
       assert.equal(oldHandoff.memoryEpoch, before.memoryEpoch);
       const cached = { ...oldHandoff, summaryText: before.roleInstructions! };
@@ -630,7 +630,7 @@ it.live(
         function* (memoryEpoch: number, memoryContextHash: string | undefined) {
           const delivery = yield* deliverContextHandoffs({
             handoffs: selectHandoffsForMemoryEpoch(obsolete, memoryEpoch, memoryContextHash),
-            providerThread,
+            harnessThread,
             budget: 12000,
             alreadyDeliveredItemIds: new Set<string>(),
             inject: () => Effect.die("Stale private summary reached native history injection"),
@@ -668,7 +668,7 @@ it.live(
       );
       assert.equal(
         instructionDeliveryDecision({
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexHarnessCapabilitiesV2,
           previousSnapshot: before,
           requestedSnapshot: after,
           sessionHasOtherThreads: false,
@@ -693,8 +693,8 @@ it.live(
       const freshHandoff = yield* handoffs.prepare({
         threadId: home.id,
         targetRunId: run.id,
-        fromProviderThreadIds: [],
-        toProviderThreadId: providerThread.id,
+        fromHarnessThreadIds: [],
+        toHarnessThreadId: harnessThread.id,
       });
       assert.equal(freshHandoff.memoryEpoch, forgotten.memoryEpoch);
       assert.equal(
@@ -708,7 +708,7 @@ it.live(
 
       assert.equal(
         instructionDeliveryDecision({
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexHarnessCapabilitiesV2,
           previousSnapshot: after,
           requestedSnapshot: forgotten,
           sessionHasOtherThreads: false,
@@ -806,8 +806,8 @@ it.live(
       const priorHandoff = yield* handoffs.prepare({
         threadId: home.id,
         targetRunId: run.id,
-        fromProviderThreadIds: [],
-        toProviderThreadId: ProviderThreadId.make("stale-source-native-thread"),
+        fromHarnessThreadIds: [],
+        toHarnessThreadId: HarnessThreadId.make("stale-source-native-thread"),
       });
       const queued = yield* createRun(home, "queued-before-source-invalidation", "queued", 3);
       assert.equal(queued.result.receipt.status, "accepted");
@@ -839,7 +839,7 @@ it.live(
       );
       assert.equal(
         instructionDeliveryDecision({
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexHarnessCapabilitiesV2,
           previousSnapshot: beforeInvalidation,
           requestedSnapshot: afterInvalidation,
           sessionHasOtherThreads: false,
@@ -871,11 +871,11 @@ it.live(
       const memory = yield* Memory.AssistantMemory;
       const captured = yield* memory.capture(evidence);
       yield* memory.process(captured.operationKey);
-      const providerThreadId = ProviderThreadId.make("gateway-native-thread");
+      const harnessThreadId = HarnessThreadId.make("gateway-native-thread");
       const sessionId = "gateway-native-session";
       const active = yield* createRun(home, "gateway-active", "preparing", 2, {
         activeAttemptId: RunAttemptId.make("gateway-active-attempt"),
-        providerThreadId,
+        harnessThreadId,
         rootNodeId: null,
       });
       assert.equal(active.result.receipt.status, "accepted");
@@ -887,17 +887,17 @@ it.live(
           [
             {
               id: EventId.make("gateway-live-session"),
-              type: "provider-session.attached",
+              type: "harness-session.attached",
               threadId: home.id,
               occurredAt: now,
               payload: {
-                id: ProviderSessionId.make(sessionId),
-                driver: ProviderDriverKind.make("codex"),
-                providerInstanceId: home.providerInstanceId,
+                id: HarnessSessionId.make(sessionId),
+                driver: HarnessDriverKind.make("codex"),
+                harnessInstanceId: home.harnessInstanceId,
                 status: "running",
                 cwd: workspaceRoot,
                 model: home.modelSelection.model,
-                capabilities: CodexProviderCapabilitiesV2,
+                capabilities: CodexHarnessCapabilitiesV2,
                 createdAt: now,
                 updatedAt: now,
                 lastError: null,
@@ -913,14 +913,14 @@ it.live(
             },
             {
               id: EventId.make("gateway-native-thread"),
-              type: "provider-thread.updated",
+              type: "harness-thread.updated",
               threadId: home.id,
               occurredAt: now,
               payload: {
-                id: providerThreadId,
-                driver: ProviderDriverKind.make("codex"),
-                providerInstanceId: home.providerInstanceId,
-                providerSessionId: ProviderSessionId.make(sessionId),
+                id: harnessThreadId,
+                driver: HarnessDriverKind.make("codex"),
+                harnessInstanceId: home.harnessInstanceId,
+                harnessSessionId: HarnessSessionId.make(sessionId),
                 appThreadId: home.id,
                 ownerNodeId: null,
                 nativeThreadRef: null,
@@ -987,14 +987,14 @@ it.live(
         (yield* Effect.result(gateway.read({ ...scope, operation: "context" }, humanId)))._tag,
         "Failure",
       );
-      const caller = { threadId: home.id, providerSessionId: sessionId };
+      const caller = { threadId: home.id, harnessSessionId: sessionId };
       const native = yield* gateway.readNative({ ...scope, operation: "context" }, caller);
       assert.deepStrictEqual(native, human);
       assert.equal(
         (yield* Effect.result(
           gateway.readNative(
             { ...scope, operation: "context" },
-            { ...caller, providerSessionId: "stale-native-session" },
+            { ...caller, harnessSessionId: "stale-native-session" },
           ),
         ))._tag,
         "Failure",
@@ -1114,8 +1114,8 @@ it.live(
       const base = {
         threadId: home.id,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         status: "completed" as const,
@@ -1215,15 +1215,15 @@ it.live(
       const history = yield* projections.getTurnStartHistory(home.id);
       assert.equal(history.length, 3);
       const records = yield* projections.getThreadRecords(home.id, ["runs", "messages"]);
-      const providerThread: OrchestrationV2ProviderThread = {
-        id: ProviderThreadId.make("replacement-native-thread"),
-        driver: ProviderDriverKind.make("codex"),
-        providerInstanceId: home.providerInstanceId,
-        providerSessionId: null,
+      const harnessThread: OrchestrationV2HarnessThread = {
+        id: HarnessThreadId.make("replacement-native-thread"),
+        driver: HarnessDriverKind.make("codex"),
+        harnessInstanceId: home.harnessInstanceId,
+        harnessSessionId: null,
         appThreadId: home.id,
         ownerNodeId: null,
         nativeThreadRef: {
-          driver: ProviderDriverKind.make("codex"),
+          driver: HarnessDriverKind.make("codex"),
           nativeId: "fresh-after-forget",
           strength: "strong",
         },
@@ -1236,14 +1236,14 @@ it.live(
         createdAt: now,
         updatedAt: now,
       };
-      const fresh = yield* (yield* Handoffs.ContextHandoffServiceV2).prepareProviderHandoff({
+      const fresh = yield* (yield* Handoffs.ContextHandoffServiceV2).prepareHarnessHandoff({
         threadId: home.id,
         targetRunId: next.run.id,
         transferId: null,
-        fromProviderThreadIds: [],
-        toProviderThreadId: providerThread.id,
-        fromProviderInstanceId: home.providerInstanceId,
-        toProviderInstanceId: home.providerInstanceId,
+        fromHarnessThreadIds: [],
+        toHarnessThreadId: harnessThread.id,
+        fromHarnessInstanceId: home.harnessInstanceId,
+        toHarnessInstanceId: home.harnessInstanceId,
         coveredRunOrdinals: { from: 1, to: 2 },
         strategy: "full_thread_summary",
         runs: records.runs,
@@ -1266,7 +1266,7 @@ it.live(
       const sink = yield* EventSink.EventSinkV2;
       const delivery = yield* deliverContextHandoffs({
         handoffs: selected,
-        providerThread,
+        harnessThread,
         budget: 12000,
         alreadyDeliveredItemIds: new Set<string>(),
         inject: (payload) =>
@@ -1441,8 +1441,8 @@ it.live(
         threadId: home.id,
         runId: derived.run.id,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         status: "completed" as const,
@@ -1574,15 +1574,15 @@ it.live(
       const projections = yield* Projections.ProjectionStoreV2;
       const records = yield* projections.getThreadRecords(home.id, ["runs"]);
       const history = yield* projections.getTurnStartHistory(home.id);
-      const providerThread: OrchestrationV2ProviderThread = {
-        id: ProviderThreadId.make("same-epoch-native"),
-        driver: ProviderDriverKind.make("codex"),
-        providerInstanceId: home.providerInstanceId,
-        providerSessionId: null,
+      const harnessThread: OrchestrationV2HarnessThread = {
+        id: HarnessThreadId.make("same-epoch-native"),
+        driver: HarnessDriverKind.make("codex"),
+        harnessInstanceId: home.harnessInstanceId,
+        harnessSessionId: null,
         appThreadId: home.id,
         ownerNodeId: null,
         nativeThreadRef: {
-          driver: ProviderDriverKind.make("codex"),
+          driver: HarnessDriverKind.make("codex"),
           nativeId: "same-epoch-fresh",
           strength: "strong",
         },
@@ -1595,14 +1595,14 @@ it.live(
         createdAt: now,
         updatedAt: now,
       };
-      const fresh = yield* (yield* Handoffs.ContextHandoffServiceV2).prepareProviderHandoff({
+      const fresh = yield* (yield* Handoffs.ContextHandoffServiceV2).prepareHarnessHandoff({
         threadId: home.id,
         targetRunId: next.run.id,
         transferId: null,
-        fromProviderThreadIds: [],
-        toProviderThreadId: providerThread.id,
-        fromProviderInstanceId: home.providerInstanceId,
-        toProviderInstanceId: home.providerInstanceId,
+        fromHarnessThreadIds: [],
+        toHarnessThreadId: harnessThread.id,
+        fromHarnessInstanceId: home.harnessInstanceId,
+        toHarnessInstanceId: home.harnessInstanceId,
         coveredRunOrdinals: { from: 1, to: 2 },
         strategy: "full_thread_summary",
         runs: records.runs,
@@ -1615,7 +1615,7 @@ it.live(
       const sink = yield* EventSink.EventSinkV2;
       const delivery = yield* deliverContextHandoffs({
         handoffs: selectHandoffsForMemoryEpoch([fresh], after.memoryEpoch, after.memoryContextHash),
-        providerThread,
+        harnessThread,
         budget: 12000,
         alreadyDeliveredItemIds: new Set<string>(),
         inject: (payload) =>
@@ -1674,8 +1674,8 @@ it.live.each([
         threadId: home.id,
         runId: run.id,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 1,
@@ -1698,15 +1698,15 @@ it.live.each([
           captured.source,
         ),
       );
-      const providerThread: OrchestrationV2ProviderThread = {
-        id: ProviderThreadId.make("protected-budget-native"),
-        driver: ProviderDriverKind.make("codex"),
-        providerInstanceId: home.providerInstanceId,
-        providerSessionId: null,
+      const harnessThread: OrchestrationV2HarnessThread = {
+        id: HarnessThreadId.make("protected-budget-native"),
+        driver: HarnessDriverKind.make("codex"),
+        harnessInstanceId: home.harnessInstanceId,
+        harnessSessionId: null,
         appThreadId: home.id,
         ownerNodeId: null,
         nativeThreadRef: {
-          driver: ProviderDriverKind.make("codex"),
+          driver: HarnessDriverKind.make("codex"),
           nativeId: "protected-budget-native",
           strength: "strong",
         },
@@ -1720,14 +1720,14 @@ it.live.each([
         updatedAt: now,
       };
       const service = yield* Handoffs.ContextHandoffServiceV2;
-      const fresh = yield* service.prepareProviderHandoff({
+      const fresh = yield* service.prepareHarnessHandoff({
         threadId: home.id,
         targetRunId: run.id,
         transferId: null,
-        fromProviderThreadIds: [],
-        toProviderThreadId: providerThread.id,
-        fromProviderInstanceId: home.providerInstanceId,
-        toProviderInstanceId: home.providerInstanceId,
+        fromHarnessThreadIds: [],
+        toHarnessThreadId: harnessThread.id,
+        fromHarnessInstanceId: home.harnessInstanceId,
+        toHarnessInstanceId: home.harnessInstanceId,
         coveredRunOrdinals: { from: 1, to: 1 },
         strategy: "full_thread_summary",
         runs: [run],
@@ -1738,8 +1738,8 @@ it.live.each([
       const manual = yield* service.prepare({
         threadId: home.id,
         targetRunId: run.id,
-        fromProviderThreadIds: [],
-        toProviderThreadId: providerThread.id,
+        fromHarnessThreadIds: [],
+        toHarnessThreadId: harnessThread.id,
       });
       const pending =
         count === 1
@@ -1756,7 +1756,7 @@ it.live.each([
       const sink = yield* EventSink.EventSinkV2;
       const delivery = yield* deliverContextHandoffs({
         handoffs: pending,
-        providerThread,
+        harnessThread,
         budget,
         alreadyDeliveredItemIds: new Set<string>(),
         inject: (payload) =>

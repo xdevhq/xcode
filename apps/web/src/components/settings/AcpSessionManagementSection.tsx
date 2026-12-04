@@ -1,7 +1,7 @@
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
 import {
   AuthOrchestrationOperateScope,
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   AuthOrchestrationReadScope,
 } from "@xcode/contracts";
 import { useEnvironmentScope, readEnvironmentScope } from "~/state/session";
@@ -10,8 +10,8 @@ import type {
   AcpRegistrySession,
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
-  ServerProvider,
+  HarnessInstanceId,
+  ServerHarness,
 } from "@xcode/contracts";
 import {
   isAtomCommandInterrupted,
@@ -85,8 +85,8 @@ function parseProviderHeaders(
 
 interface AcpSessionManagementProps {
   readonly environmentId: EnvironmentId;
-  readonly instanceId: ProviderInstanceId;
-  readonly provider: ServerProvider;
+  readonly instanceId: HarnessInstanceId;
+  readonly harness: ServerHarness;
   readonly projects: ReadonlyArray<AcpSessionProject>;
   readonly readOnly: boolean;
 }
@@ -138,7 +138,7 @@ function InstanceSessionManagement(
   const [providers, setProviders] = useState<ReadonlyArray<AcpRegistryConfigurableProvider>>([]);
   const [loadingProviders, setLoadingProviders] = useState(false);
   const [savingProviderId, setSavingProviderId] = useState<string | null>(null);
-  const [providerDrafts, setProviderDrafts] = useState<
+  const [harnessDrafts, setProviderDrafts] = useState<
     Readonly<Record<string, { apiType: string; baseUrl: string; headers: string }>>
   >({});
   const [previousProjectId, setPreviousProjectId] = useState(projectId);
@@ -173,14 +173,13 @@ function InstanceSessionManagement(
     reportFailure: false,
   });
   const logout = useAtomCommand(serverEnvironment.logoutAcpRegistry, { reportFailure: false });
-  const canList = props.provider.nativeSessions?.canList === true;
+  const canList = props.harness.nativeSessions?.canList === true;
   const canImport =
-    props.provider.nativeSessions?.canLoad === true ||
-    props.provider.nativeSessions?.canResume === true;
-  const canLogout =
-    props.provider.auth.canLogout === true && !props.provider.setup?.canAuthenticate;
-  const canDelete = props.provider.nativeSessions?.canDelete === true;
-  const canConfigureProviders = props.provider.configurableProviders === true;
+    props.harness.nativeSessions?.canLoad === true ||
+    props.harness.nativeSessions?.canResume === true;
+  const canLogout = props.harness.auth.canLogout === true && !props.harness.setup?.canAuthenticate;
+  const canDelete = props.harness.nativeSessions?.canDelete === true;
+  const canConfigureProviders = props.harness.configurableProviders === true;
   const projectOperationPending =
     loading ||
     importingSessionId !== null ||
@@ -294,7 +293,7 @@ function InstanceSessionManagement(
     reportFailure(gt("Could not delete ACP session"), result);
   };
 
-  const loadProviders = async (resetProviderId?: string) => {
+  const loadProviders = async (resetHarnessId?: string) => {
     const generation = projectGeneration.current;
     if (projectId === null || loadingProviders) return;
     setLoadingProviders(true);
@@ -310,7 +309,7 @@ function InstanceSessionManagement(
         Object.fromEntries(
           result.value.providers.map((provider) => [
             provider.providerId,
-            (resetProviderId !== undefined && provider.providerId !== resetProviderId
+            (resetHarnessId !== undefined && provider.providerId !== resetHarnessId
               ? current[provider.providerId]
               : undefined) ?? {
               apiType: provider.current?.apiType ?? provider.supported[0] ?? "",
@@ -325,16 +324,16 @@ function InstanceSessionManagement(
     reportFailure(gt("Could not list ACP providers"), result);
   };
 
-  const saveProvider = async (provider: AcpRegistryConfigurableProvider) => {
+  const saveHarness = async (provider: AcpRegistryConfigurableProvider) => {
     const generation = projectGeneration.current;
     if (
-      !readEnvironmentScope(props.environmentId, AuthProvidersManageScope) ||
+      !readEnvironmentScope(props.environmentId, AuthHarnessesManageScope) ||
       projectId === null ||
       savingProviderId !== null ||
       loadingProviders
     )
       return;
-    const draft = providerDrafts[provider.providerId];
+    const draft = harnessDrafts[provider.providerId];
     if (draft === undefined || draft.apiType.length === 0 || draft.baseUrl.length === 0) return;
     const parsedHeaders = parseProviderHeaders(draft.headers);
     if (!parsedHeaders.ok) {
@@ -378,7 +377,7 @@ function InstanceSessionManagement(
     if (
       generation !== projectGeneration.current ||
       !confirmed ||
-      !readEnvironmentScope(props.environmentId, AuthProvidersManageScope)
+      !readEnvironmentScope(props.environmentId, AuthHarnessesManageScope)
     )
       return;
     setSavingProviderId(provider.providerId);
@@ -395,8 +394,8 @@ function InstanceSessionManagement(
     reportFailure(gt("Could not disable ACP provider"), result);
   };
 
-  const logoutProvider = async () => {
-    if (loggingOut || !readEnvironmentScope(props.environmentId, AuthProvidersManageScope)) return;
+  const logoutHarness = async () => {
+    if (loggingOut || !readEnvironmentScope(props.environmentId, AuthHarnessesManageScope)) return;
     setLoggingOut(true);
     const result = await logout({
       environmentId: props.environmentId,
@@ -429,7 +428,7 @@ function InstanceSessionManagement(
                 size="sm"
                 variant="outline"
                 disabled={props.readOnly || loggingOut}
-                onClick={() => void logoutProvider()}
+                onClick={() => void logoutHarness()}
               >
                 {loggingOut ? gt("Logging out") : gt("Log out")}
               </Button>
@@ -613,7 +612,7 @@ function InstanceSessionManagement(
           {providers.length > 0 ? (
             <div className="divide-y divide-border/60 border-y border-border/60">
               {providers.map((provider) => {
-                const draft = providerDrafts[provider.providerId] ?? {
+                const draft = harnessDrafts[provider.providerId] ?? {
                   apiType: provider.current?.apiType ?? provider.supported[0] ?? "",
                   baseUrl: provider.current?.baseUrl ?? "",
                   headers: "",
@@ -649,7 +648,7 @@ function InstanceSessionManagement(
                             draft.apiType.length === 0 ||
                             draft.baseUrl.length === 0
                           }
-                          onClick={() => void saveProvider(provider)}
+                          onClick={() => void saveHarness(provider)}
                         >
                           {savingProviderId === provider.providerId
                             ? gt("Saving")

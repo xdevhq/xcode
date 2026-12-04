@@ -14,7 +14,7 @@ const contextId = (input: object, field: string): string | undefined => {
 
 function matchesContext(query: CatalogContext, subscription: CatalogContext): boolean {
   if (query.environmentId !== subscription.environmentId) return false;
-  for (const field of ["providerInstanceId", "projectId", "threadId"]) {
+  for (const field of ["harnessInstanceId", "projectId", "threadId"]) {
     const queryId = contextId(query.input, field);
     const subscriptionId = contextId(subscription.input, field);
     if (queryId && subscriptionId && queryId !== subscriptionId) return false;

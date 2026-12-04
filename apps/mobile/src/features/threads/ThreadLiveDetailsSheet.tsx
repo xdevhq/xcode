@@ -45,7 +45,7 @@ import { Menu } from "../../components/ui/Menu";
 import * as Dialog from "../../components/ui/Dialog";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetHeader } from "../../components/ui/SheetHeader";
-import { ProviderIcon } from "../../components/ProviderIcon";
+import { HarnessIcon } from "../../components/HarnessIcon";
 import { useSideChats, useThreadShell as useThreadShellByRef } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { projectTerminalEnvironment, useProjectTerminalDock } from "../../state/projectTerminals";
@@ -186,7 +186,7 @@ function ThreadDetailsHeader(props: {
           accessibilityLabel={title}
           className="min-w-0 shrink flex-row items-center gap-1.5"
         >
-          <ProviderIcon provider={model.providerDriver} iconUrl={model.providerIconUrl} size={16} />
+          <HarnessIcon harness={model.harnessDriver} iconUrl={model.harnessIconUrl} size={16} />
           <Text
             textRole="body"
             numberOfLines={1}

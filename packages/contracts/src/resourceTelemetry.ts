@@ -115,7 +115,7 @@ export type ResourceTelemetryIoSemantics = typeof ResourceTelemetryIoSemantics.T
 export const ResourceTelemetryProcessCategory = Schema.Literals([
   "server",
   "server-child",
-  "provider-root",
+  "harness-root",
   "terminal-root",
   "electron-main",
   "electron-renderer",

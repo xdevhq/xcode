@@ -50,7 +50,7 @@ export function skillCatalogQueryKey(input: SkillCatalogListInput): string {
   return [
     input.projectId ?? EMPTY_SCOPE,
     input.threadId ?? EMPTY_SCOPE,
-    input.providerInstanceId ?? EMPTY_SCOPE,
+    input.harnessInstanceId ?? EMPTY_SCOPE,
   ].join(":");
 }
 
@@ -62,8 +62,8 @@ function matchesChange(input: SkillCatalogListInput, change: SkillCatalogChanged
       return input.projectId === change.scopeId;
     case "session":
       return input.threadId === change.scopeId;
-    case "provider":
-      return input.providerInstanceId === undefined || input.providerInstanceId === change.scopeId;
+    case "harness":
+      return input.harnessInstanceId === undefined || input.harnessInstanceId === change.scopeId;
   }
 }
 

@@ -29,11 +29,11 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as Worker from "./EffectWorker.ts";
 import * as Deadline from "./OwnerDeadlineControl.ts";
 import * as Admission from "./RunAdmission.ts";
-import * as ProviderSessions from "./ProviderSessionManager.ts";
+import * as HarnessSessions from "./HarnessSessionManager.ts";
 import * as RunFinalization from "./RunFinalizationService.ts";
 import * as CheckpointRollback from "./CheckpointRollbackService.ts";
-import * as ProviderTurnControl from "./ProviderTurnControlService.ts";
-import * as ProviderTurnStart from "./ProviderTurnStartService.ts";
+import * as HarnessTurnControl from "./HarnessTurnControlService.ts";
+import * as HarnessTurnStart from "./HarnessTurnStartService.ts";
 import * as RuntimeRequests from "./RuntimeRequestService.ts";
 import * as ThreadTitles from "./ThreadTitleRegenerationService.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
@@ -342,13 +342,13 @@ it.effect(
             deadlines,
             Layer.mock(ProjectionStore.ProjectionStoreV2)({}),
             Layer.mock(ProjectionMaintenance.ProjectionMaintenanceV2)({}),
-            Layer.mock(ProviderSessions.ProviderSessionManagerV2)({}),
+            Layer.mock(HarnessSessions.HarnessSessionManagerV2)({}),
             Layer.mock(RunFinalization.RunFinalizationService)({
               finalize: ({ threadId }) => block(threadId),
             }),
             Layer.mock(CheckpointRollback.CheckpointRollbackServiceV2)({}),
-            Layer.mock(ProviderTurnControl.ProviderTurnControlServiceV2)({}),
-            Layer.mock(ProviderTurnStart.ProviderTurnStartServiceV2)({
+            Layer.mock(HarnessTurnControl.HarnessTurnControlServiceV2)({}),
+            Layer.mock(HarnessTurnStart.HarnessTurnStartServiceV2)({
               start: ({ threadId }) => block(threadId),
             }),
             Layer.mock(RuntimeRequests.RuntimeRequestServiceV2)({}),
@@ -368,7 +368,7 @@ it.effect(
             threadId: ThreadId.make(`thread:blocked:${i}`),
             request:
               i < 2
-                ? { type: "provider-turn.start" as const, runId: RunId.make(`run:${i}`) }
+                ? { type: "harness-turn.start" as const, runId: RunId.make(`run:${i}`) }
                 : {
                     type: "checkpoint.capture" as const,
                     runId: RunId.make(`run:${i}`),

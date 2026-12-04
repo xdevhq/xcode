@@ -36,8 +36,8 @@ import { KeyboardController, KeyboardStickyView } from "react-native-keyboard-co
 
 import {
   AuthOrchestrationOperateScope,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  DEFAULT_HARNESS_INTERACTION_MODE,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
   resolveEnvironmentMachineKind,
 } from "@xcode/contracts";
 
@@ -666,11 +666,11 @@ export function NewTaskDraftScreen(props: {
       return null;
     }
     // Recovery may retain over-cap attachments; block send before uploading a turn the server would reject.
-    if (draft.attachments.length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
+    if (draft.attachments.length > HARNESS_SEND_TURN_MAX_ATTACHMENTS) {
       Dialog.alert(
         gt("Too many attachments"),
         gt("Remove attachments until there are at most {max}.", {
-          max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+          max: HARNESS_SEND_TURN_MAX_ATTACHMENTS,
         }),
       );
       return null;
@@ -1048,7 +1048,7 @@ export function NewTaskDraftScreen(props: {
               {environmentConnected && selectedEnvironmentServerConfig ? (
                 <T>
                   Your draft is saved on this device. <Var>{selectedEnvironmentLabel}</Var> has no
-                  model available. Install or sign in to a provider there to choose one.
+                  model available. Install or sign in to a harness there to choose one.
                 </T>
               ) : (
                 <T>
@@ -1077,7 +1077,7 @@ export function NewTaskDraftScreen(props: {
       threadId: ThreadId.make(creationMetadata.threadId),
       modelSelection: flow.selectedModel,
       runtimeMode: flow.runtimeMode,
-      interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+      interactionMode: DEFAULT_HARNESS_INTERACTION_MODE,
       branch: flow.selectedBranchName,
       worktreePath: flow.selectedWorktreePath,
       createdAt: creationMetadata.createdAt,
@@ -1151,7 +1151,7 @@ export function NewTaskDraftScreen(props: {
         offersSideChat={false}
         onSendCommand={async () => null}
         onReconnectEnvironment={() => onReconnectEnvironment(selectedProject.environmentId)}
-        canSwitchThreadProvider
+        canSwitchThreadHarness
         onRespondToApproval={async () => {}}
         onSelectUserInputOption={() => {}}
         onChangeUserInputCustomAnswer={() => {}}

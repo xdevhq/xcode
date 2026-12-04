@@ -1,9 +1,9 @@
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type OrchestrationV2ProviderCapabilities,
-  type ProviderSetupError,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  type OrchestrationV2HarnessCapabilities,
+  type HarnessSetupError,
 } from "@xcode/contracts";
 import type { SelfInvocation } from "@xcode/shared/nodeRuntime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -15,10 +15,10 @@ import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as EffectAcpErrors from "effect-acp/errors";
 
-import * as ProviderHost from "@xcode/provider-core/server/ProviderHost";
-import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@xcode/provider-core/server/runtimeInstructions";
-import type { AntigravityAuth } from "../../provider/AntigravityAuth.ts";
-import type * as AcpSessionRuntime from "@xcode/provider-acp/server/AcpSessionRuntime";
+import * as HarnessHost from "@xcode/harness-core/server/HarnessHost";
+import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@xcode/harness-core/server/runtimeInstructions";
+import type { AntigravityAuth } from "../../harness/AntigravityAuth.ts";
+import type * as AcpSessionRuntime from "@xcode/harness-acp/server/AcpSessionRuntime";
 import {
   antigravityAppendsSystemPrompt,
   antigravityPermissionDisposition,
@@ -28,7 +28,7 @@ import {
   applyAntigravityAcpModelSelection,
   buildAntigravityPrompt,
   type AntigravityAcpRuntimeInput,
-} from "../../provider/acp/AntigravityAcpSupport.ts";
+} from "../../harness/acp/AntigravityAcpSupport.ts";
 import {
   ANTIGRAVITY_SUBAGENT_BATCH_TITLE,
   antigravitySubagentLaunches,
@@ -37,9 +37,9 @@ import {
   readAntigravityExecutedModel,
   readAntigravityPendingReply,
   readAntigravitySubagentTranscript,
-} from "../../provider/acp/AntigravityChildWork.ts";
-import { readAntigravityClientTextFile } from "../../provider/acp/AntigravityClientFiles.ts";
-import { watchAntigravityPromptOutcome } from "../../provider/acp/AntigravityTurnOutcome.ts";
+} from "../../harness/acp/AntigravityChildWork.ts";
+import { readAntigravityClientTextFile } from "../../harness/acp/AntigravityClientFiles.ts";
+import { watchAntigravityPromptOutcome } from "../../harness/acp/AntigravityTurnOutcome.ts";
 import {
   antigravityApprovalOptions,
   antigravitySwarmAddChildSessionId,
@@ -54,34 +54,34 @@ import {
   makeAntigravityUpdateStepsPlans,
   makeAntigravityUserInputResponse,
   normalizeAntigravityToolCall,
-} from "../../provider/acp/AntigravityProtocol.ts";
-import { isAntigravitySignInRequiredError } from "../../provider/antigravityAuthSupport.ts";
+} from "../../harness/acp/AntigravityProtocol.ts";
+import { isAntigravitySignInRequiredError } from "../../harness/antigravityAuthSupport.ts";
 import {
-  AcpProviderCapabilitiesV2,
+  AcpHarnessCapabilitiesV2,
   makeAcpAdapterV2,
   type AcpAdapterV2Flavor,
   type AcpAdapterV2RuntimeInput,
-} from "@xcode/provider-acp/server/adapter";
+} from "@xcode/harness-acp/server/adapter";
 
-const ANTIGRAVITY_PROVIDER = ProviderDriverKind.make("antigravity");
+const ANTIGRAVITY_HARNESS = HarnessDriverKind.make("antigravity");
 
-const AntigravityProviderCapabilitiesV2 = {
-  ...AcpProviderCapabilitiesV2,
+const AntigravityHarnessCapabilitiesV2 = {
+  ...AcpHarnessCapabilitiesV2,
   sessions: {
-    ...AcpProviderCapabilitiesV2.sessions,
+    ...AcpHarnessCapabilitiesV2.sessions,
     supportsModelSwitchInSession: true,
     supportsRuntimeModeSwitchInSession: true,
   },
   tools: {
-    ...AcpProviderCapabilitiesV2.tools,
+    ...AcpHarnessCapabilitiesV2.tools,
     supportsMcpTools: true,
     supportsBackgroundWait: true,
   },
   subagents: {
-    ...AcpProviderCapabilitiesV2.subagents,
+    ...AcpHarnessCapabilitiesV2.subagents,
     supportsSubagents: true,
   },
-} satisfies OrchestrationV2ProviderCapabilities;
+} satisfies OrchestrationV2HarnessCapabilities;
 
 /** Thread variables reach the driver here; `makeAntigravityAcpRuntime` never reads them. */
 export type AntigravityAdapterV2RuntimeInput = Omit<
@@ -90,13 +90,13 @@ export type AntigravityAdapterV2RuntimeInput = Omit<
 > & { readonly processEnvironment?: NodeJS.ProcessEnv };
 
 export interface AntigravityAdapterV2Options {
-  readonly instanceId: ProviderInstanceId;
+  readonly instanceId: HarnessInstanceId;
   readonly selfInvocation: SelfInvocation;
   readonly makeRuntime: (
     input: AntigravityAdapterV2RuntimeInput,
   ) => Effect.Effect<
     AcpSessionRuntime.AcpSessionRuntime["Service"],
-    EffectAcpErrors.AcpError | ProviderSetupError,
+    EffectAcpErrors.AcpError | HarnessSetupError,
     Scope.Scope
   >;
   readonly withProcess: AntigravityAuth["withProcess"];
@@ -148,7 +148,7 @@ interface AntigravityFlavorServices {
   readonly random: SecureRandom.SecureRandom["Service"];
   readonly fileSystem: FileSystem.FileSystem;
   readonly path: Path.Path;
-  readonly host: ProviderHost.ProviderHost["Service"];
+  readonly host: HarnessHost.HarnessHost["Service"];
 }
 
 export function makeAntigravityAcpAdapterFlavor(
@@ -223,16 +223,16 @@ export function makeAntigravityAcpAdapterFlavor(
     },
     Effect.provideService(SecureRandom.SecureRandom, options.random),
     Effect.mapError((cause): EffectAcpErrors.AcpError =>
-      cause._tag === "ProviderSetupError"
+      cause._tag === "HarnessSetupError"
         ? new EffectAcpErrors.AcpTransportError({ detail: cause.detail, cause })
         : cause,
     ),
   );
 
   return {
-    driver: ANTIGRAVITY_PROVIDER,
+    driver: ANTIGRAVITY_HARNESS,
     runtimeHarness: "Antigravity",
-    capabilities: AntigravityProviderCapabilitiesV2,
+    capabilities: AntigravityHarnessCapabilitiesV2,
     supportsNativeGoals: options.supportsNativeGoals ?? Effect.succeed(false),
     // Agents that advertise HTTP MCP skip the stdio bridge process; others keep stdio.
     mcpOverHttp: true,
@@ -364,7 +364,7 @@ export const makeAntigravityAdapterV2 = Effect.fn("makeAntigravityAdapterV2")(fu
     random: yield* SecureRandom.SecureRandom,
     fileSystem: yield* FileSystem.FileSystem,
     path: yield* Path.Path,
-    host: yield* ProviderHost.ProviderHost,
+    host: yield* HarnessHost.HarnessHost,
   };
   return yield* makeAcpAdapterV2({
     instanceId: options.instanceId,

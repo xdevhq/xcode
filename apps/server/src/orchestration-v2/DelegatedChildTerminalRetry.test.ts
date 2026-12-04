@@ -3,16 +3,16 @@ import {
   CommandId,
   MessageId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
+  HarnessTurnId,
   ThreadId,
   type OrchestrationV2DomainEvent,
 } from "@xcode/contracts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import { checkpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -20,15 +20,15 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
+import { ClaudeHarnessCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
+import * as HarnessReplayHarness from "./testkit/HarnessReplayHarness.ts";
 
-const driver = ProviderDriverKind.make("claudeAgent");
-const instanceId = ProviderInstanceId.make("claudeAgent");
+const driver = HarnessDriverKind.make("claudeAgent");
+const instanceId = HarnessInstanceId.make("claudeAgent");
 const modelSelection = { instanceId, model: "claude-test" };
 const parentThreadId = ThreadId.make("thread:delegated-terminal-retry-parent");
 const stopRaceParentId = ThreadId.make("thread:delegated-stop-race-parent");
@@ -53,30 +53,30 @@ const runDelegation = (input: {
     const cwd = yield* checkpointWorkspace(input.name);
     let armed = false;
     const turns: Array<{
-      readonly turn: ProviderAdapter.ProviderAdapterV2TurnInput;
-      readonly events: Queue.Queue<ProviderAdapter.ProviderAdapterV2Event>;
+      readonly turn: HarnessAdapter.HarnessAdapterV2TurnInput;
+      readonly events: Queue.Queue<HarnessAdapter.HarnessAdapterV2Event>;
     }> = [];
-    const adapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
+    const adapter: HarnessAdapter.HarnessAdapterV2["Service"] = {
       instanceId,
       driver,
-      getCapabilities: () => Effect.succeed(ClaudeProviderCapabilitiesV2),
+      getCapabilities: () => Effect.succeed(ClaudeHarnessCapabilitiesV2),
       planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
       openSession: (session) =>
         Effect.gen(function* () {
           const now = yield* DateTime.now;
-          const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+          const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
           return {
             instanceId,
             driver,
-            providerSessionId: session.providerSessionId,
-            providerSession: {
-              id: session.providerSessionId,
+            harnessSessionId: session.harnessSessionId,
+            harnessSession: {
+              id: session.harnessSessionId,
               driver,
-              providerInstanceId: instanceId,
+              harnessInstanceId: instanceId,
               status: "ready",
               cwd,
               model: modelSelection.model,
-              capabilities: ClaudeProviderCapabilitiesV2,
+              capabilities: ClaudeHarnessCapabilitiesV2,
               createdAt: now,
               updatedAt: now,
               lastError: null,
@@ -85,17 +85,17 @@ const runDelegation = (input: {
             ensureThread: ({ threadId }) =>
               IdAllocator.isDelegatedTaskThread(threadId)
                 ? Effect.fail(
-                    new ProviderAdapter.ProviderAdapterEnsureThreadError({
+                    new HarnessAdapter.HarnessAdapterEnsureThreadError({
                       driver,
                       threadId,
                       cause: new Error(childError),
                     }),
                   )
                 : Effect.succeed({
-                    id: ProviderThreadId.make(`provider-thread:${threadId}`),
+                    id: HarnessThreadId.make(`harness-thread:${threadId}`),
                     driver,
-                    providerInstanceId: instanceId,
-                    providerSessionId: session.providerSessionId,
+                    harnessInstanceId: instanceId,
+                    harnessSessionId: session.harnessSessionId,
                     appThreadId: threadId,
                     ownerNodeId: null,
                     nativeThreadRef: { driver, nativeId: `native:${threadId}`, strength: "strong" },
@@ -108,20 +108,20 @@ const runDelegation = (input: {
                     createdAt: now,
                     updatedAt: now,
                   }),
-            resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
+            resumeThread: ({ harnessThread }) => Effect.succeed(harnessThread),
             startTurn: (turn) =>
               Effect.gen(function* () {
                 turns.push({ turn, events });
                 yield* Queue.offer(events, {
-                  type: "provider_turn.updated",
+                  type: "harness_turn.updated",
                   driver,
-                  providerTurn: {
-                    id: ProviderTurnId.make(`provider-turn:${turn.attemptId}`),
-                    providerThreadId: turn.providerThread.id,
+                  harnessTurn: {
+                    id: HarnessTurnId.make(`harness-turn:${turn.attemptId}`),
+                    harnessThreadId: turn.harnessThread.id,
                     nodeId: turn.rootNodeId,
                     runAttemptId: turn.attemptId,
                     nativeTurnRef: null,
-                    ordinal: turn.providerTurnOrdinal,
+                    ordinal: turn.harnessTurnOrdinal,
                     status: "running",
                     startedAt: now,
                     completedAt: null,
@@ -137,9 +137,9 @@ const runDelegation = (input: {
           };
         }),
     };
-    const layerTest = ProviderReplayHarness.layerWithRegistry(
+    const layerTest = HarnessReplayHarness.layerWithRegistry(
       { name: input.name },
-      ProviderAdapterRegistry.layerSingle(adapter),
+      HarnessAdapterRegistry.layerSingle(adapter),
       {
         runEffectWorker: false,
         runContinuationWorker: true,
@@ -197,7 +197,7 @@ const runDelegation = (input: {
         creationSource: "web",
       });
       const parentRunning = yield* watch(
-        (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
+        (event) => event.type === "harness-turn.updated" && event.payload.status === "running",
       );
       yield* orchestrator.dispatch({
         type: "message.dispatch",
@@ -233,19 +233,19 @@ const runDelegation = (input: {
 
       const endParentTurn = Effect.gen(function* () {
         const parentTurn = (yield* orchestrator.getThreadProjection(parentThreadId))
-          .providerTurns[0]!;
+          .harnessTurns[0]!;
         const parentEvents = turns.find((entry) => entry.turn.threadId === parentThreadId)!.events;
         const now = yield* DateTime.now;
         yield* Queue.offer(parentEvents, {
-          type: "provider_turn.updated",
+          type: "harness_turn.updated",
           driver,
-          providerTurn: { ...parentTurn, status: "completed", completedAt: now },
+          harnessTurn: { ...parentTurn, status: "completed", completedAt: now },
         });
         yield* Queue.offer(parentEvents, {
           type: "turn.terminal",
           driver,
-          providerThreadId: parentTurn.providerThreadId,
-          providerTurnId: parentTurn.id,
+          harnessThreadId: parentTurn.harnessThreadId,
+          harnessTurnId: parentTurn.id,
           runOrdinal: parentRun.ordinal,
           status: "completed",
           failure: null,
@@ -332,23 +332,23 @@ it.effect("stopping a delegated child with a queued message does not report the 
   Effect.gen(function* () {
     const cwd = yield* checkpointWorkspace("delegated-stop-race");
     const turns: Array<{
-      readonly turn: ProviderAdapter.ProviderAdapterV2TurnInput;
-      readonly events: Queue.Queue<ProviderAdapter.ProviderAdapterV2Event>;
+      readonly turn: HarnessAdapter.HarnessAdapterV2TurnInput;
+      readonly events: Queue.Queue<HarnessAdapter.HarnessAdapterV2Event>;
     }> = [];
     const terminal = (entry: (typeof turns)[number], status: "completed" | "interrupted") =>
       Effect.gen(function* () {
         const now = yield* DateTime.now;
-        const providerTurnId = ProviderTurnId.make(`provider-turn:${entry.turn.attemptId}`);
+        const harnessTurnId = HarnessTurnId.make(`harness-turn:${entry.turn.attemptId}`);
         yield* Queue.offer(entry.events, {
-          type: "provider_turn.updated",
+          type: "harness_turn.updated",
           driver,
-          providerTurn: {
-            id: providerTurnId,
-            providerThreadId: entry.turn.providerThread.id,
+          harnessTurn: {
+            id: harnessTurnId,
+            harnessThreadId: entry.turn.harnessThread.id,
             nodeId: entry.turn.rootNodeId,
             runAttemptId: entry.turn.attemptId,
             nativeTurnRef: null,
-            ordinal: entry.turn.providerTurnOrdinal,
+            ordinal: entry.turn.harnessTurnOrdinal,
             status,
             startedAt: now,
             completedAt: now,
@@ -357,35 +357,35 @@ it.effect("stopping a delegated child with a queued message does not report the 
         yield* Queue.offer(entry.events, {
           type: "turn.terminal",
           driver,
-          providerThreadId: entry.turn.providerThread.id,
-          providerTurnId,
+          harnessThreadId: entry.turn.harnessThread.id,
+          harnessTurnId,
           runOrdinal: entry.turn.runOrdinal,
           status,
           failure: null,
           threadDisposition: "reusable",
         });
       });
-    const adapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
+    const adapter: HarnessAdapter.HarnessAdapterV2["Service"] = {
       instanceId,
       driver,
-      getCapabilities: () => Effect.succeed(ClaudeProviderCapabilitiesV2),
+      getCapabilities: () => Effect.succeed(ClaudeHarnessCapabilitiesV2),
       planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
       openSession: (session) =>
         Effect.gen(function* () {
           const now = yield* DateTime.now;
-          const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+          const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
           return {
             instanceId,
             driver,
-            providerSessionId: session.providerSessionId,
-            providerSession: {
-              id: session.providerSessionId,
+            harnessSessionId: session.harnessSessionId,
+            harnessSession: {
+              id: session.harnessSessionId,
               driver,
-              providerInstanceId: instanceId,
+              harnessInstanceId: instanceId,
               status: "ready",
               cwd,
               model: modelSelection.model,
-              capabilities: ClaudeProviderCapabilitiesV2,
+              capabilities: ClaudeHarnessCapabilitiesV2,
               createdAt: now,
               updatedAt: now,
               lastError: null,
@@ -393,10 +393,10 @@ it.effect("stopping a delegated child with a queued message does not report the 
             events: Stream.fromQueue(events),
             ensureThread: ({ threadId }) =>
               Effect.succeed({
-                id: ProviderThreadId.make(`provider-thread:${threadId}`),
+                id: HarnessThreadId.make(`harness-thread:${threadId}`),
                 driver,
-                providerInstanceId: instanceId,
-                providerSessionId: session.providerSessionId,
+                harnessInstanceId: instanceId,
+                harnessSessionId: session.harnessSessionId,
                 appThreadId: threadId,
                 ownerNodeId: null,
                 nativeThreadRef: { driver, nativeId: `native:${threadId}`, strength: "strong" },
@@ -409,20 +409,20 @@ it.effect("stopping a delegated child with a queued message does not report the 
                 createdAt: now,
                 updatedAt: now,
               }),
-            resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
+            resumeThread: ({ harnessThread }) => Effect.succeed(harnessThread),
             startTurn: (turn) =>
               Effect.gen(function* () {
                 turns.push({ turn, events });
                 yield* Queue.offer(events, {
-                  type: "provider_turn.updated",
+                  type: "harness_turn.updated",
                   driver,
-                  providerTurn: {
-                    id: ProviderTurnId.make(`provider-turn:${turn.attemptId}`),
-                    providerThreadId: turn.providerThread.id,
+                  harnessTurn: {
+                    id: HarnessTurnId.make(`harness-turn:${turn.attemptId}`),
+                    harnessThreadId: turn.harnessThread.id,
                     nodeId: turn.rootNodeId,
                     runAttemptId: turn.attemptId,
                     nativeTurnRef: null,
-                    ordinal: turn.providerTurnOrdinal,
+                    ordinal: turn.harnessTurnOrdinal,
                     status: "running",
                     startedAt: now,
                     completedAt: null,
@@ -430,12 +430,12 @@ it.effect("stopping a delegated child with a queued message does not report the 
                 });
               }),
             steerTurn: () => Effect.die("unused"),
-            interruptTurn: ({ providerTurnId }) =>
+            interruptTurn: ({ harnessTurnId }) =>
               Effect.gen(function* () {
                 const entry = turns.find(
                   (candidate) =>
-                    ProviderTurnId.make(`provider-turn:${candidate.turn.attemptId}`) ===
-                    providerTurnId,
+                    HarnessTurnId.make(`harness-turn:${candidate.turn.attemptId}`) ===
+                    harnessTurnId,
                 );
                 if (entry !== undefined) yield* terminal(entry, "interrupted");
               }),
@@ -446,9 +446,9 @@ it.effect("stopping a delegated child with a queued message does not report the 
           };
         }),
     };
-    const layerTest = ProviderReplayHarness.layerWithRegistry(
+    const layerTest = HarnessReplayHarness.layerWithRegistry(
       { name: "delegated-stop-race" },
-      ProviderAdapterRegistry.layerSingle(adapter),
+      HarnessAdapterRegistry.layerSingle(adapter),
       { runEffectWorker: false, runContinuationWorker: true },
     );
 
@@ -483,7 +483,7 @@ it.effect("stopping a delegated child with a queued message does not report the 
         creationSource: "web",
       });
       const parentRunning = yield* watch(
-        (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
+        (event) => event.type === "harness-turn.updated" && event.payload.status === "running",
       );
       yield* orchestrator.dispatch({
         type: "message.dispatch",

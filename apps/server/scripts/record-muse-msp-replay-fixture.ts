@@ -4,7 +4,7 @@ import * as NodeChildProcess from "node:child_process";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { createUuidV7Mint } from "@muse-code/sdk";
-import type { ProviderReplayEntry, ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayEntry, HarnessReplayTranscript } from "@xcode/contracts";
 import * as Console from "effect/Console";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -18,26 +18,26 @@ import {
   layer as museReplayLayer,
   materializeMuseReplayWorkspace,
   MUSE_MSP_REPLAY_PROTOCOL,
-  MUSE_PROVIDER_KIND,
+  MUSE_HARNESS_KIND,
   museRecordLabel,
   MuseOrchestratorReplayHarness,
 } from "../src/orchestration-v2/Adapters/MuseAdapterV2.testkit.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import {
   makeMuseEnvironment,
   museLaunch,
   museServeArgs,
   museWorkspaceRoot,
   parseMuseVersion,
-} from "@xcode/provider-muse/testing";
+} from "@xcode/harness-muse/testing";
 import { provideDeterministicTestRuntime } from "../src/orchestration-v2/testkit/DeterministicRuntime.ts";
 import { ORCHESTRATOR_REPLAY_FIXTURES } from "../src/orchestration-v2/testkit/fixtures/index.ts";
 import { materializeFixtureInput } from "../src/orchestration-v2/testkit/fixtures/shared.ts";
-import { runOrchestratorV2ProviderReplayScenario } from "../src/orchestration-v2/testkit/ProviderReplayHarness.ts";
+import { runOrchestratorV2HarnessReplayScenario } from "../src/orchestration-v2/testkit/HarnessReplayHarness.ts";
 import {
   checkpointWorkspace,
   makeCheckpointWorkspace,
-} from "@xcode/provider-testing/replayWorkspace";
+} from "@xcode/harness-testing/replayWorkspace";
 
 const CLOCK_TICK = Duration.millis(20);
 
@@ -48,10 +48,10 @@ function readArgValue(name: string): string | undefined {
 
 const scenario = readArgValue("--scenario");
 const fixture = ORCHESTRATOR_REPLAY_FIXTURES.find((entry) => entry.name === scenario);
-const variant = fixture?.providers.find((provider) => provider.driver === MUSE_PROVIDER_KIND);
+const variant = fixture?.harnesses.find((harness) => harness.driver === MUSE_HARNESS_KIND);
 if (fixture === undefined || variant === undefined) {
   const names = ORCHESTRATOR_REPLAY_FIXTURES.filter((entry) =>
-    entry.providers.some((provider) => provider.driver === MUSE_PROVIDER_KIND),
+    entry.harnesses.some((harness) => harness.driver === MUSE_HARNESS_KIND),
   ).map((entry) => entry.name);
   throw new Error(`Pass --scenario with a fixture that registers Muse: ${names.join(", ")}`);
 }
@@ -66,9 +66,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function normalizeEntries(
-  entries: ReadonlyArray<ProviderReplayEntry>,
+  entries: ReadonlyArray<HarnessReplayEntry>,
   workspaces: ReadonlyArray<string>,
-): ReadonlyArray<ProviderReplayEntry> {
+): ReadonlyArray<HarnessReplayEntry> {
   const normalizeString = (value: string): string => {
     let next = value;
     for (const workspace of workspaces) next = next.replaceAll(workspace, "<workspace>");
@@ -91,7 +91,7 @@ function normalizeEntries(
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
-function encodeTranscriptNdjson(transcript: ProviderReplayTranscript): string {
+function encodeTranscriptNdjson(transcript: HarnessReplayTranscript): string {
   const { entries, ...metadata } = transcript;
   return [
     encodeJson({ type: "transcript_start", ...metadata }),
@@ -109,7 +109,7 @@ const followWallClock = Effect.gen(function* () {
 });
 
 function makeRecordingCreateHost(
-  entries: Array<ProviderReplayEntry>,
+  entries: Array<HarnessReplayEntry>,
   commandIds: Array<Array<string>>,
 ): Parameters<typeof museReplayLayer>[0]["createHost"] {
   return async (options) => {
@@ -212,10 +212,10 @@ const record = Effect.gen(function* () {
   );
   const canonicalWorkspace = yield* fs.realPath(workspace);
 
-  const entries: Array<ProviderReplayEntry> = [];
+  const entries: Array<HarnessReplayEntry> = [];
   const commandIds: Array<Array<string>> = [];
-  const placeholder: ProviderReplayTranscript = {
-    provider: MUSE_PROVIDER_KIND,
+  const placeholder: HarnessReplayTranscript = {
+    harness: MUSE_HARNESS_KIND,
     protocol: MUSE_MSP_REPLAY_PROTOCOL,
     version: museVersion,
     scenario: fixture.name,
@@ -233,7 +233,7 @@ const record = Effect.gen(function* () {
   yield* Effect.gen(function* () {
     yield* followWallClock.pipe(Effect.forkScoped);
     const materialized = yield* materializeInput;
-    yield* runOrchestratorV2ProviderReplayScenario(
+    yield* runOrchestratorV2HarnessReplayScenario(
       {
         name: `${fixture.name}/muse:record`,
         transcript: placeholder,
@@ -245,7 +245,7 @@ const record = Effect.gen(function* () {
       {
         driver: MuseOrchestratorReplayHarness.driver,
         decodeTranscript: Effect.succeed,
-        makeProviderAdapterRegistryLayer: () =>
+        makeHarnessAdapterRegistryLayer: () =>
           museReplayLayer({
             scenario: fixture.name,
             createHost: makeRecordingCreateHost(entries, commandIds),
@@ -268,12 +268,12 @@ const record = Effect.gen(function* () {
       canonicalWorkspace,
       workspace,
     ]),
-  } satisfies ProviderReplayTranscript;
+  } satisfies HarnessReplayTranscript;
 
   yield* Effect.gen(function* () {
     const replayWorkspace = yield* checkpointWorkspace(fixture.name, fixtureInput.workspaceFiles);
     const materialized = yield* materializeInput;
-    const replayResult = yield* runOrchestratorV2ProviderReplayScenario(
+    const replayResult = yield* runOrchestratorV2HarnessReplayScenario(
       {
         name: `${fixture.name}/muse:verify`,
         transcript: yield* MuseOrchestratorReplayHarness.decodeTranscript(

@@ -97,27 +97,27 @@ export const make = Effect.gen(function* () {
     const rows = yield* sql<{
       run_id: string;
       attempt_id: string | null;
-      provider_turn_id: string | null;
+      harness_turn_id: string | null;
       status: string | null;
       attempt_status: string | null;
       phase: string;
       payload_json: string | null;
-    }>`SELECT DISTINCT owned.run_id,a.attempt_id,t.provider_turn_id,t.status,a.status AS attempt_status,owned.phase,t.payload_json
+    }>`SELECT DISTINCT owned.run_id,a.attempt_id,t.harness_turn_id,t.status,a.status AS attempt_status,owned.phase,t.payload_json
       FROM (SELECT DISTINCT run_id,thread_id,phase FROM xcode_workflow_v2_run_admissions
         WHERE project_id=${input.projectId} AND root_task_id=${input.rootTaskId}
           AND phase <> 'prepared' AND run_id IS NOT NULL) owned
       LEFT JOIN orchestration_v2_projection_run_attempts a ON a.run_id=owned.run_id AND a.thread_id=owned.thread_id
-      LEFT JOIN orchestration_v2_projection_provider_turns t ON t.run_attempt_id=a.attempt_id AND t.thread_id=a.thread_id
-        AND t.provider_thread_id=a.provider_thread_id
-      ORDER BY owned.run_id,a.attempt_id,t.provider_turn_id LIMIT 4097`;
+      LEFT JOIN orchestration_v2_projection_harness_turns t ON t.run_attempt_id=a.attempt_id AND t.thread_id=a.thread_id
+        AND t.harness_thread_id=a.harness_thread_id
+      ORDER BY owned.run_id,a.attempt_id,t.harness_turn_id LIMIT 4097`;
     if (rows.length > 4096) return { _tag: "Unavailable", reason: "read-bound" };
     const operations = new Map<string, Operation>();
     let observedTokens = 0;
     for (const row of rows) {
       const operationId =
-        row.provider_turn_id === null
+        row.harness_turn_id === null
           ? `v2-attempt:${row.attempt_id ?? row.run_id}`
-          : `v2-turn:${row.provider_turn_id}`;
+          : `v2-turn:${row.harness_turn_id}`;
       if (operations.has(operationId)) continue;
       const parsed = row.payload_json === null ? undefined : decodeReceipt(row.payload_json);
       if (parsed?._tag === "None") return { _tag: "Unavailable", reason: "ledger-invalid" };

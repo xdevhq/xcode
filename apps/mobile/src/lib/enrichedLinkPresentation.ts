@@ -132,7 +132,7 @@ export function enrichedSkillInstructionsPath(skill: SelectableMarkdownSkill) {
 }
 
 export function buildEnrichedModelReferences(
-  providers: ReadonlyArray<{
+  harnesses: ReadonlyArray<{
     readonly instanceId: string;
     readonly driver: string;
     readonly displayName?: string | undefined;
@@ -140,19 +140,19 @@ export function buildEnrichedModelReferences(
     readonly models: ReadonlyArray<{
       readonly slug: string;
       readonly name: string;
-      readonly subProvider?: string | undefined;
+      readonly provider?: string | undefined;
     }>;
   }>,
   sources?: ReadonlySet<string>,
 ): ReadonlyArray<SelectableMarkdownModel> {
-  return providers.flatMap((provider) =>
-    provider.models
+  return harnesses.flatMap((harness) =>
+    harness.models
       .filter(
         (model) =>
-          !sources || sources.has(formatComposerModelMention(provider.instanceId, model.slug)),
+          !sources || sources.has(formatComposerModelMention(harness.instanceId, model.slug)),
       )
       .map((model) => {
-        const qualifier = model.subProvider?.trim();
+        const qualifier = model.provider?.trim();
         const label = qualifier
           ? model.name
               .replace(
@@ -165,11 +165,11 @@ export function buildEnrichedModelReferences(
               .trim() || model.name
           : model.name;
         return {
-          source: formatComposerModelMention(provider.instanceId, model.slug),
+          source: formatComposerModelMention(harness.instanceId, model.slug),
           label,
-          providerLabel: qualifier || provider.displayName || provider.instanceId,
-          driver: provider.driver,
-          iconUrl: provider.iconUrl,
+          harnessLabel: qualifier || harness.displayName || harness.instanceId,
+          driver: harness.driver,
+          iconUrl: harness.iconUrl,
         };
       }),
   );
@@ -196,7 +196,7 @@ export function enrichedModelReference(
 }
 
 export function enrichedModelDetails(model: SelectableMarkdownModel) {
-  return `${model.providerLabel}\n${model.source}`;
+  return `${model.harnessLabel}\n${model.source}`;
 }
 
 export function enrichedTextLinkRegex(

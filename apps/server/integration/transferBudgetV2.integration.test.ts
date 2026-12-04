@@ -23,7 +23,7 @@ import {
   OrchestrationV2ShellResumable,
   OrchestrationV2GetThreadProjectionError,
   OrchestrationV2GetShellSnapshotError,
-  ProviderDriverKind,
+  HarnessDriverKind,
   type EnvironmentOrchestrationShellSnapshotQuery,
   type EnvironmentOrchestrationThreadBoundedSnapshotQuery,
   type EnvironmentOrchestrationThreadHistoryQuery,
@@ -320,18 +320,18 @@ const synchronized = (queue: Queue.Queue<StreamItem>) =>
 it.live("reports V2 thread HTTP and WebSocket transfer budgets", () =>
   Effect.gen(function* () {
     const runs: TransferBudgetRun[] = [];
-    for (const provider of [
-      ProviderDriverKind.make("codex"),
-      ProviderDriverKind.make("claudeAgent"),
+    for (const harness of [
+      HarnessDriverKind.make("codex"),
+      HarnessDriverKind.make("claudeAgent"),
     ]) {
       const counter = makeSqlStatementCounter();
       const run = yield* Effect.scoped(
         Effect.gen(function* () {
           const sink = yield* EventSink.EventSinkV2;
           const projection = yield* ProjectionStore.ProjectionStoreV2;
-          yield* sink.write({ events: [threadCreated(provider)] });
+          yield* sink.write({ events: [threadCreated(harness)] });
           for (let index = 0; index < TRANSFER_HISTORY_TURN_COUNT; index++)
-            yield* sink.write({ events: turnEvents(provider, index, false) });
+            yield* sink.write({ events: turnEvents(harness, index, false) });
           const context = yield* Effect.context<Layer.Success<typeof layerServices>>();
           const server = yield* Layer.build(
             HttpRouter.serve(layerRoutes, { disableListenLog: true }).pipe(
@@ -391,7 +391,7 @@ it.live("reports V2 thread HTTP and WebSocket transfer budgets", () =>
           const shellBefore = shell.recorder.totals();
           const secondBefore = second.recorder.totals();
           const sqlBefore = counter.count();
-          const events = turnEvents(provider, TRANSFER_HISTORY_TURN_COUNT, true);
+          const events = turnEvents(harness, TRANSFER_HISTORY_TURN_COUNT, true);
           const stored = yield* sink.write({ events });
           const last = stored.at(-1)!;
           const threadTerminal = (item: StreamItem) =>
@@ -492,7 +492,7 @@ it.live("reports V2 thread HTTP and WebSocket transfer budgets", () =>
 
           // A phone that comes back after one ordinary turn replays it, without tool bodies.
           const shortTurn = yield* sink.write({
-            events: turnEvents(provider, TRANSFER_HISTORY_TURN_COUNT + 1, false),
+            events: turnEvents(harness, TRANSFER_HISTORY_TURN_COUNT + 1, false),
           });
           const shortTurnResume = yield* open({ thread: THREAD_ID, afterSequence: last.sequence });
           assert.notInclude(shortTurnResume.kinds, "snapshot");
@@ -504,7 +504,7 @@ it.live("reports V2 thread HTTP and WebSocket transfer budgets", () =>
           );
 
           // A turn that is still running cannot defer its work, so it loads in row-budget windows.
-          const [finishLongTurn, ...longTurnHistory] = longTurnThreadBatches(provider).toReversed();
+          const [finishLongTurn, ...longTurnHistory] = longTurnThreadBatches(harness).toReversed();
           for (const events of longTurnHistory.toReversed()) yield* sink.write({ events });
           const longTurnRunningColdOpenLegacy = yield* readColdOpen("compactTurnItems=1");
           const longTurnRunningColdOpen = yield* readColdOpen(CLIENT_BOUNDED_QUERY);
@@ -546,7 +546,7 @@ it.live("reports V2 thread HTTP and WebSocket transfer budgets", () =>
           const earlierThreads = decodedShell.threads.length + 1;
           // The fleet's project is in a repository. Earlier phases have no project, as on `main`.
           yield* (yield* ProjectStore.ProjectStoreV2).apply(fleetProjectCreated);
-          yield* sink.write({ events: shellFleetEvents(provider) });
+          yield* sink.write({ events: shellFleetEvents(harness) });
           const fleetShellLegacy = yield* readShell("");
           const fleetShell = yield* readShell(CLIENT_SHELL_QUERY);
           assert.equal(
@@ -581,7 +581,7 @@ it.live("reports V2 thread HTTP and WebSocket transfer budgets", () =>
           });
           assert.deepEqual(staleShellResume.kinds, ["snapshot-required"]);
 
-          for (const events of staleTodoListThreadBatches(provider)) yield* sink.write({ events });
+          for (const events of staleTodoListThreadBatches(harness)) yield* sink.write({ events });
           const staleTodoHttp = yield* get(
             `/api/orchestration/threads/${STALE_TODO_THREAD_ID}/bounded?${CLIENT_BOUNDED_QUERY}`,
           );
@@ -605,12 +605,12 @@ it.live("reports V2 thread HTTP and WebSocket transfer budgets", () =>
               nodes: staleTodo.nodes.length,
               subagents: staleTodo.subagents.length,
               plans: staleTodo.plans.length,
-              providerTurns: staleTodo.providerTurns.length,
+              harnessTurns: staleTodo.harnessTurns.length,
               checkpoints: staleTodo.checkpoints.length,
             },
           };
           return {
-            provider,
+            harness,
             threadSnapshot,
             shellSnapshot,
             measuredTurnWebSocket,

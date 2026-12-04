@@ -1,11 +1,11 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
   assertAssistantTextIncludes,
   assertBaseProjection,
-  assertNoExtraAppRunsForProviderChildren,
+  assertNoExtraAppRunsForHarnessChildren,
   assertSemanticProjectionIntegrity,
   projectionFor,
 } from "../shared.ts";
@@ -16,12 +16,12 @@ const SUBAGENT_MODEL = "claude-haiku-4-5";
 
 export function assertClaudeNestedSubagentModelOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["completed"] });
   const projection = projectionFor(result, transcript.scenario);
   assertSemanticProjectionIntegrity(projection);
-  assertNoExtraAppRunsForProviderChildren({ projection, expectedAppRuns: 1 });
+  assertNoExtraAppRunsForHarnessChildren({ projection, expectedAppRuns: 1 });
   assertAssistantTextIncludes(projection, "NESTED_LEAF_OK");
   assert.lengthOf(result.shellSnapshot.threads, 3);
 
@@ -41,7 +41,7 @@ export function assertClaudeNestedSubagentModelOutput(
 
   assert.equal(nested.parentNodeId, outer.id, "a nested subagent hangs off its owner");
   assert.equal(nested.model, SUBAGENT_MODEL, "a nested subagent runs on its owner's model");
-  const subagentSelection = { instanceId: outer.providerInstanceId, model: SUBAGENT_MODEL };
+  const subagentSelection = { instanceId: outer.harnessInstanceId, model: SUBAGENT_MODEL };
   assert.deepEqual(outer.modelSelection, subagentSelection);
   assert.deepEqual(nested.modelSelection, subagentSelection);
   const nestedNode = projection.nodes.find((node) => node.id === nested.id);
@@ -58,8 +58,8 @@ export function assertClaudeNestedSubagentModelOutput(
   assert.equal(nestedChild.thread.modelSelection.model, SUBAGENT_MODEL);
 
   // The result counts only the root; the process ledger adds both subagents' work once.
-  assert.lengthOf(projection.providerTurns, 1);
-  assert.deepInclude(projection.providerTurns[0]?.turnTokenUsage, {
+  assert.lengthOf(projection.harnessTurns, 1);
+  assert.deepInclude(projection.harnessTurns[0]?.turnTokenUsage, {
     usageStatus: "complete",
     hasSubagents: true,
     inputTokens: 74_167,

@@ -40,9 +40,9 @@ export function makeSkillInvalidationSignals() {
       "projectId" in input && typeof input.projectId === "string" ? input.projectId : undefined;
     const threadId =
       "threadId" in input && typeof input.threadId === "string" ? input.threadId : undefined;
-    const providerId =
-      "providerInstanceId" in input && typeof input.providerInstanceId === "string"
-        ? input.providerInstanceId
+    const harnessId =
+      "harnessInstanceId" in input && typeof input.harnessInstanceId === "string"
+        ? input.harnessInstanceId
         : undefined;
     const watched: Atom.Atom<string>[] = [];
     const watch = (scope: string, scopeId?: string) =>
@@ -67,10 +67,10 @@ export function makeSkillInvalidationSignals() {
     if (tag === WS_METHODS.skillsCatalogList || tag === WS_METHODS.skillsApplicationGet) {
       if (threadId) watch("session", threadId);
       else if (tag === WS_METHODS.skillsApplicationGet) watch("sessions");
-      watch(providerId ? "provider" : "providers", providerId);
+      watch(harnessId ? "harness" : "harnesses", harnessId);
     }
     if (tag === WS_METHODS.skillsNativeContentGet || tag === WS_METHODS.skillsDeploymentList)
-      watch("providers");
+      watch("harnesses");
     const full = fullRefresh.refresh(target);
     return Atom.make((get) => [...watched.map((value) => get(value)), get(full)].join(":"));
   };
@@ -89,7 +89,7 @@ export function makeSkillInvalidationSignals() {
         `${change.catalogRevision}:${change.eventId ?? ""}`,
       );
     update(change.scope, change.scope === "global" ? undefined : change.scopeId);
-    if (change.scope === "provider") update("providers");
+    if (change.scope === "harness") update("harnesses");
     if (change.scope === "session") update("sessions");
     // The server has already checked this thread's authoritative project before
     // delivering a project notification to its scoped subscription.

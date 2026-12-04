@@ -11,7 +11,7 @@ import type {
 } from "@xcode/contracts";
 import {
   latestExecutedRun,
-  latestRootProviderFailure,
+  latestRootHarnessFailure,
   orchestrationV2WorktreePending,
   runRanAfter,
   usageLimitBlockedRun,
@@ -31,9 +31,9 @@ import {
   CommandId,
   type GuestMessageId,
   isCompactionCommandMessage,
-  isDeliveredProviderTurn,
+  isDeliveredHarnessTurn,
   isOrchestrationV2WorkActive,
-  isProviderNativeSubagentThread,
+  isHarnessNativeSubagentThread,
   MessageId,
   NodeId,
   type ModelSelection,
@@ -55,9 +55,9 @@ import {
   type OrchestrationV2DelegatedCompletionDelivery,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ExecutionNode,
-  type OrchestrationV2ProviderSession,
-  type OrchestrationV2ProviderThread,
-  type OrchestrationV2ProviderTurn,
+  type OrchestrationV2HarnessSession,
+  type OrchestrationV2HarnessThread,
+  type OrchestrationV2HarnessTurn,
   type OrchestrationV2RemoteTaskChild,
   type OrchestrationV2ModelSwitch,
   type OrchestrationV2Run,
@@ -68,19 +68,19 @@ import {
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
-  latestProviderTurnForAttempt,
+  latestHarnessTurnForAttempt,
   repositoryRewindCheckpoint,
   parseGoalCommand,
   orchestrationV2RunWorkStartedAt,
-  ProviderInstanceId,
-  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
-  ProviderInteractionMode,
+  HarnessInstanceId,
+  HARNESS_SEND_TURN_MAX_INPUT_CHARS,
+  HarnessInteractionMode,
   isRuntimeModeAbove,
-  resolveProviderInstanceEnabled,
-  resolveProjectProviderInstanceEnabled,
-  type ProviderSessionId,
-  type ProviderThreadId,
-  type ProviderDriverKind,
+  resolveHarnessInstanceEnabled,
+  resolveProjectHarnessInstanceEnabled,
+  type HarnessSessionId,
+  type HarnessThreadId,
+  type HarnessDriverKind,
   RunId,
   RUN_STOPPED_BY_USER_REASON,
   RuntimeMode,
@@ -93,7 +93,7 @@ import {
 import * as KeyedLock from "@xcode/shared/KeyedLock";
 import { threadToolOverridesEqual } from "@xcode/shared/agentTools";
 import { modelSelectionsEqual } from "@xcode/shared/model";
-import { expandAssistantCitationsForProvider } from "@xcode/shared/assistantCitations";
+import { expandAssistantCitationsForHarness } from "@xcode/shared/assistantCitations";
 import { modelSwitchSince } from "./modelSwitch.ts";
 import {
   contextBoundaryOrdinal,
@@ -141,8 +141,8 @@ import {
   goalCommandStopsActiveRun,
   isActiveRun,
   isNativeMaintenanceCommand,
-  providerSwitchWaitsForTurn,
-  providerTurnCapabilities,
+  harnessSwitchWaitsForTurn,
+  harnessTurnCapabilities,
   resolveMessageDispatch,
   resolveMessageDispatchIntent,
 } from "./CommandPolicy.ts";
@@ -154,7 +154,7 @@ import {
   visibleConversationItems,
   visibleDeltaRunOrdinals,
 } from "./ContextHandoffService.ts";
-import { notificationTurnItem } from "@xcode/provider-core/server/notification";
+import { notificationTurnItem } from "@xcode/harness-core/server/notification";
 import {
   cancelledBeforeStart,
   continuationFailedBeforePrompt,
@@ -166,10 +166,7 @@ import {
   latestRestartContinuation,
   runOutcome,
 } from "./RestartBackgroundNote.ts";
-import {
-  isBufferedProviderNotification,
-  isUndeliveredMailboxSteer,
-} from "./NotificationMailbox.ts";
+import { isBufferedHarnessNotification, isUndeliveredMailboxSteer } from "./NotificationMailbox.ts";
 import { EventSinkV2 } from "./EventSink.ts";
 import {
   decideGuestMessageSend,
@@ -182,7 +179,7 @@ import {
 import * as EffectOutbox from "./EffectOutbox.ts";
 import { withCommandMetrics } from "../observability/Metrics.ts";
 import type { OrchestrationEffectRequestV2, PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import {
   DispatchModeLimit,
@@ -209,13 +206,13 @@ import {
   type OlderSettledThreadsQuery,
   type ShellSnapshotOptions,
 } from "./ProjectionStore.ts";
-import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
-import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
-import { makeProviderFailure } from "@xcode/provider-core/server/failure";
+import { HarnessAdapterRegistryV2 } from "./HarnessAdapterRegistry.ts";
+import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
+import { makeHarnessFailure } from "@xcode/harness-core/server/failure";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
-import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
-import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
+import { HarnessSessionManagerV2 } from "./HarnessSessionManager.ts";
+import { HarnessSwitchServiceV2 } from "./HarnessSwitchService.ts";
 import { isAutomaticCompletionRun, queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
 import { isRuntimePolicyAboveCeilingError, RuntimePolicyV2 } from "./RuntimePolicy.ts";
 import {
@@ -228,14 +225,14 @@ import {
   delegatedTaskReportRuns,
   monitorUpdateRunIds,
   subagentThreadTitle,
-} from "@xcode/provider-core/server/subagentProjection";
+} from "@xcode/harness-core/server/subagentProjection";
 import {
   forkableSourceRunStatusError,
   isForkableSourceRunStatus,
   ThreadForkServiceV2,
 } from "./ThreadForkService.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 
 const isMessageQuestionAnswer = Schema.is(
@@ -298,11 +295,11 @@ export class OrchestratorDomainEventStreamError extends Schema.TaggedError<Orche
   }
 }
 
-export class OrchestratorProviderAdapterError extends Schema.TaggedError<OrchestratorProviderAdapterError>()(
-  "OrchestratorProviderAdapterError",
+export class OrchestratorHarnessAdapterError extends Schema.TaggedError<OrchestratorHarnessAdapterError>()(
+  "OrchestratorHarnessAdapterError",
   {
     commandId: CommandId,
-    providerInstanceId: ProviderInstanceId,
+    harnessInstanceId: HarnessInstanceId,
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
@@ -353,7 +350,7 @@ export class OrchestratorThreadAboveModeLimitError extends Schema.TaggedError<Or
     threadId: ThreadId,
     mode: Schema.Literals(["runtime", "interaction"]),
     runtimeMode: RuntimeMode,
-    interactionMode: ProviderInteractionMode,
+    interactionMode: HarnessInteractionMode,
   },
 ) {
   override get message(): string {
@@ -361,8 +358,8 @@ export class OrchestratorThreadAboveModeLimitError extends Schema.TaggedError<Or
   }
 }
 
-export class OrchestratorProviderSelectionBusyError extends Schema.TaggedError<OrchestratorProviderSelectionBusyError>()(
-  "OrchestratorProviderSelectionBusyError",
+export class OrchestratorHarnessSelectionBusyError extends Schema.TaggedError<OrchestratorHarnessSelectionBusyError>()(
+  "OrchestratorHarnessSelectionBusyError",
   { commandId: CommandId, threadId: ThreadId },
 ) {
   override get message(): string {
@@ -435,14 +432,14 @@ export const OrchestratorV2Error = Schema.Union([
   OrchestratorCommandRejectedError,
   OrchestratorProjectionError,
   OrchestratorDomainEventStreamError,
-  OrchestratorProviderAdapterError,
+  OrchestratorHarnessAdapterError,
   OrchestratorCommandPreviouslyRejectedError,
   OrchestratorCommandIdConflictError,
   OrchestratorSubagentThreadReadOnlyError,
   OrchestratorAssistantHomeFixedError,
   OrchestratorThreadMovedError,
   OrchestratorThreadAboveModeLimitError,
-  OrchestratorProviderSelectionBusyError,
+  OrchestratorHarnessSelectionBusyError,
   OrchestratorRuntimeModeAboveCeilingError,
 ]);
 export type OrchestratorV2Error = typeof OrchestratorV2Error.Type;
@@ -742,7 +739,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.runtime-mode.set":
     case "thread.interaction-mode.set":
     case "thread.model-selection.set":
-    case "provider-session.detach":
+    case "harness-session.detach":
     case "message.dispatch":
     case "notification.delivery.accept":
     case "prepared-run.release":
@@ -1137,7 +1134,7 @@ function followsCurrentConversation(
   return (
     message?.delegatedCompletion !== undefined ||
     message?.followsThreadSelection === true ||
-    (message?.notification?.source.kind === "monitor" && !isBufferedProviderNotification(message))
+    (message?.notification?.source.kind === "monitor" && !isBufferedHarnessNotification(message))
   );
 }
 
@@ -1171,14 +1168,14 @@ function queueTailModelSelection(
  * a reported reset still in the future; an unknown reset is lifted, as transient 429s are.
  */
 function usageLimitHoldsQueue(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems" | "providerSessions">,
-  providerInstanceId: ModelSelection["instanceId"],
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems" | "harnessSessions">,
+  harnessInstanceId: ModelSelection["instanceId"],
   now?: DateTime.Utc,
 ): boolean {
-  let latestSession: OrchestrationV2ThreadProjection["providerSessions"][number] | undefined;
-  for (const session of projection.providerSessions) {
+  let latestSession: OrchestrationV2ThreadProjection["harnessSessions"][number] | undefined;
+  for (const session of projection.harnessSessions) {
     if (
-      session.providerInstanceId === providerInstanceId &&
+      session.harnessInstanceId === harnessInstanceId &&
       (latestSession === undefined ||
         DateTime.isGreaterThan(session.updatedAt, latestSession.updatedAt))
     ) {
@@ -1186,14 +1183,14 @@ function usageLimitHoldsQueue(
     }
   }
   const limited = usageLimitBlockedRun(
-    projection.runs.filter((run) => run.providerInstanceId === providerInstanceId),
+    projection.runs.filter((run) => run.harnessInstanceId === harnessInstanceId),
     projection.turnItems,
     latestSession?.lastError ?? null,
   );
   if (limited === null) return false;
   if (latestExecutedRun(projection.runs)?.id === limited.id) return true;
   if (now === undefined) return false;
-  const resetAt = latestRootProviderFailure(limited, projection.turnItems)?.resetAt;
+  const resetAt = latestRootHarnessFailure(limited, projection.turnItems)?.resetAt;
   return resetAt != null && Date.parse(resetAt) > DateTime.toEpochMillis(now);
 }
 
@@ -1325,7 +1322,7 @@ function queuedRunCancellationEvents(
       threadId: run.threadId,
       runId: run.id,
       ...(run.rootNodeId === null ? {} : { nodeId: run.rootNodeId }),
-      providerInstanceId: run.providerInstanceId,
+      harnessInstanceId: run.harnessInstanceId,
       occurredAt: now,
       payload: { ...run, status: "cancelled", queuePosition: null, completedAt: now },
     },
@@ -1336,7 +1333,7 @@ function queuedRunCancellationEvents(
       threadId: run.threadId,
       runId: run.id,
       nodeId: rootNode.id,
-      providerInstanceId: run.providerInstanceId,
+      harnessInstanceId: run.harnessInstanceId,
       occurredAt: now,
       payload: { ...attempt, status: "cancelled", completedAt: now },
     });
@@ -1347,7 +1344,7 @@ function queuedRunCancellationEvents(
       threadId: run.threadId,
       runId: run.id,
       nodeId: rootNode.id,
-      providerInstanceId: run.providerInstanceId,
+      harnessInstanceId: run.harnessInstanceId,
       occurredAt: now,
       payload: { ...rootNode, status: "cancelled", completedAt: now },
     });
@@ -1400,7 +1397,7 @@ function runForSourcePoint(
 const DELEGATED_CHILD_RUN_WINDOW = 20;
 
 type DelegatedChildControls = ProjectionRecords<
-  "runs" | "messages" | "subagents" | "providerThreads"
+  "runs" | "messages" | "subagents" | "harnessThreads"
 > & {
   /** Set when `runs` holds only what ran since this run, plus older unfinished and task runs. */
   readonly runsFloor?: OrchestrationV2Run | undefined;
@@ -1452,53 +1449,53 @@ function reportRunsRead(
   );
 }
 
-function providerThreadForRun(
-  projection: Pick<OrchestrationV2ThreadProjection, "providerThreads">,
+function harnessThreadForRun(
+  projection: Pick<OrchestrationV2ThreadProjection, "harnessThreads">,
   run: OrchestrationV2Run,
-): OrchestrationV2ProviderThread | undefined {
-  return run.providerThreadId === null
+): OrchestrationV2HarnessThread | undefined {
+  return run.harnessThreadId === null
     ? undefined
-    : projection.providerThreads.find((candidate) => candidate.id === run.providerThreadId);
+    : projection.harnessThreads.find((candidate) => candidate.id === run.harnessThreadId);
 }
 
-export function providerTurnForRun(
-  projection: Pick<OrchestrationV2ThreadProjection, "providerTurns" | "attempts">,
+export function harnessTurnForRun(
+  projection: Pick<OrchestrationV2ThreadProjection, "harnessTurns" | "attempts">,
   run: OrchestrationV2Run,
-): OrchestrationV2ProviderTurn | undefined {
+): OrchestrationV2HarnessTurn | undefined {
   if (run.activeAttemptId === null) {
     return undefined;
   }
-  const latest = latestProviderTurnForAttempt(projection.providerTurns, run.activeAttemptId);
+  const latest = latestHarnessTurnForAttempt(projection.harnessTurns, run.activeAttemptId);
   if (latest !== undefined) {
     return latest;
   }
   const namedTurnId = projection.attempts.find(
     (candidate) => candidate.id === run.activeAttemptId,
-  )?.providerTurnId;
+  )?.harnessTurnId;
   return namedTurnId === undefined || namedTurnId === null
     ? undefined
-    : projection.providerTurns.find((turn) => turn.id === namedTurnId);
+    : projection.harnessTurns.find((turn) => turn.id === namedTurnId);
 }
 
 function contextSourcePointForRun(
   projection: Pick<
     OrchestrationV2ThreadProjection,
-    "thread" | "providerThreads" | "providerTurns" | "attempts"
+    "thread" | "harnessThreads" | "harnessTurns" | "attempts"
   >,
   run: OrchestrationV2Run,
 ): OrchestrationV2ContextSourcePoint {
-  const providerThread = providerThreadForRun(projection, run);
-  const providerTurn = providerTurnForRun(projection, run);
+  const harnessThread = harnessThreadForRun(projection, run);
+  const harnessTurn = harnessTurnForRun(projection, run);
   return {
     threadId: projection.thread.id,
     runId: run.id,
     ...(run.checkpointId === null ? {} : { checkpointId: run.checkpointId }),
-    ...(providerThread?.nativeThreadRef === null || providerThread?.nativeThreadRef === undefined
+    ...(harnessThread?.nativeThreadRef === null || harnessThread?.nativeThreadRef === undefined
       ? {}
-      : { providerThreadRef: providerThread.nativeThreadRef }),
-    ...(providerTurn?.nativeTurnRef === null || providerTurn?.nativeTurnRef === undefined
+      : { harnessThreadRef: harnessThread.nativeThreadRef }),
+    ...(harnessTurn?.nativeTurnRef === null || harnessTurn?.nativeTurnRef === undefined
       ? {}
-      : { providerTurnRef: providerTurn.nativeTurnRef }),
+      : { harnessTurnRef: harnessTurn.nativeTurnRef }),
   };
 }
 
@@ -1517,14 +1514,14 @@ function pendingForkTransferForThread(
 function forkTransferSupersededEvent(
   transfer: OrchestrationV2ContextTransfer,
   runId: RunId,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   now: DateTime.Utc,
 ): Omit<OrchestrationV2DomainEvent, "id"> {
   return {
     type: "context-transfer.updated",
     threadId: transfer.targetThreadId,
     runId,
-    providerInstanceId,
+    harnessInstanceId,
     occurredAt: now,
     payload: {
       ...transfer,
@@ -1574,42 +1571,42 @@ export function shouldPrepareLegacyImportHandoff(input: {
 }
 
 function appendContextHandoffId(
-  handoffIds: OrchestrationV2ProviderThread["handoffIds"],
+  handoffIds: OrchestrationV2HarnessThread["handoffIds"],
   handoffId: OrchestrationV2ContextHandoff["id"] | null,
-): OrchestrationV2ProviderThread["handoffIds"] {
+): OrchestrationV2HarnessThread["handoffIds"] {
   return handoffId === null ? handoffIds : Array.from(new Set([...handoffIds, handoffId]));
 }
 
 /** The provider thread a message continues: the active one, unless a fresh-session schedule run started it or it predates the latest fresh start. */
-function conversationProviderThread(
+function conversationHarnessThread(
   projection: Pick<
     OrchestrationV2ThreadProjection,
-    "thread" | "providerThreads" | "runs" | "turnItems"
+    "thread" | "harnessThreads" | "runs" | "turnItems"
   >,
-): OrchestrationV2ProviderThread | undefined {
-  const startedByScheduledFreshRun = (providerThread: OrchestrationV2ProviderThread) =>
+): OrchestrationV2HarnessThread | undefined {
+  const startedByScheduledFreshRun = (harnessThread: OrchestrationV2HarnessThread) =>
     projection.runs.some(
       (run) =>
-        run.ordinal === providerThread.firstRunOrdinal &&
+        run.ordinal === harnessThread.firstRunOrdinal &&
         isScheduledFreshRun(run, projection.turnItems),
     );
-  const active = projection.providerThreads.find(
-    (candidate) => candidate.id === projection.thread.activeProviderThreadId,
+  const active = projection.harnessThreads.find(
+    (candidate) => candidate.id === projection.thread.activeHarnessThreadId,
   );
   if (active === undefined) return active;
   const boundary = contextBoundaryOrdinal(projection);
   // A pre-clear session that is still alive (background work) can become active again on its updates.
-  if (!startedByScheduledFreshRun(active) && !providerThreadPredatesBoundary(active, boundary)) {
+  if (!startedByScheduledFreshRun(active) && !harnessThreadPredatesBoundary(active, boundary)) {
     return active;
   }
   return (
-    projection.providerThreads
+    projection.harnessThreads
       .filter(
         (candidate) =>
           candidate.appThreadId === projection.thread.id &&
           candidate.ownerNodeId === null &&
           candidate.lastRunOrdinal !== null &&
-          !providerThreadPredatesBoundary(candidate, boundary) &&
+          !harnessThreadPredatesBoundary(candidate, boundary) &&
           !startedByScheduledFreshRun(candidate),
       )
       .toSorted((left, right) => (right.lastRunOrdinal ?? 0) - (left.lastRunOrdinal ?? 0))[0] ??
@@ -1621,82 +1618,82 @@ function conversationProviderThread(
  * Wakes and fresh starts act on the active session; a message continues the conversation. A
  * delegated task's completion goes back to the session its dispatching run ran on.
  */
-function dispatchProviderThread(
+function dispatchHarnessThread(
   projection: Pick<
     OrchestrationV2ThreadProjection,
-    "thread" | "providerThreads" | "runs" | "turnItems"
+    "thread" | "harnessThreads" | "runs" | "turnItems"
   >,
   message: Pick<OrchestrationV2ConversationMessage, "notification" | "delegatedCompletion">,
   freshContext: boolean,
-): OrchestrationV2ProviderThread | undefined {
+): OrchestrationV2HarnessThread | undefined {
   if (freshContext || message.notification !== undefined) {
-    return projection.providerThreads.find(
-      (candidate) => candidate.id === projection.thread.activeProviderThreadId,
+    return projection.harnessThreads.find(
+      (candidate) => candidate.id === projection.thread.activeHarnessThreadId,
     );
   }
   const parentRunId = message.delegatedCompletion?.parentRunId;
-  const parentProviderThreadId =
+  const parentHarnessThreadId =
     parentRunId === undefined
       ? undefined
-      : projection.runs.find((run) => run.id === parentRunId)?.providerThreadId;
-  const parentProviderThread = projection.providerThreads.find(
-    (candidate) => candidate.id === parentProviderThreadId,
+      : projection.runs.find((run) => run.id === parentRunId)?.harnessThreadId;
+  const parentHarnessThread = projection.harnessThreads.find(
+    (candidate) => candidate.id === parentHarnessThreadId,
   );
-  return parentProviderThread !== undefined &&
-    !providerThreadPredatesBoundary(parentProviderThread, contextBoundaryOrdinal(projection))
-    ? parentProviderThread
-    : conversationProviderThread(projection);
+  return parentHarnessThread !== undefined &&
+    !harnessThreadPredatesBoundary(parentHarnessThread, contextBoundaryOrdinal(projection))
+    ? parentHarnessThread
+    : conversationHarnessThread(projection);
 }
 
 /** Threads with no started run (imported, or reserved by another queued run) never cross it. */
-function providerThreadPredatesBoundary(
-  providerThread: Pick<OrchestrationV2ProviderThread, "firstRunOrdinal">,
+function harnessThreadPredatesBoundary(
+  harnessThread: Pick<OrchestrationV2HarnessThread, "firstRunOrdinal">,
   boundary: number,
 ): boolean {
   return (
     boundary > 0 &&
-    (providerThread.firstRunOrdinal === null || providerThread.firstRunOrdinal < boundary)
+    (harnessThread.firstRunOrdinal === null || harnessThread.firstRunOrdinal < boundary)
   );
 }
 
 /** A provider that hosts one native thread per session keeps the old conversation alive otherwise. */
 function sessionsReleasedByFreshContext(
-  projection: Pick<OrchestrationV2ThreadProjection, "providerSessions">,
-  activeProviderThread: OrchestrationV2ProviderThread | undefined,
-): ReadonlyArray<OrchestrationV2ProviderSession> {
-  const sessionId = activeProviderThread?.providerSessionId ?? null;
-  return projection.providerSessions.filter(
+  projection: Pick<OrchestrationV2ThreadProjection, "harnessSessions">,
+  activeHarnessThread: OrchestrationV2HarnessThread | undefined,
+): ReadonlyArray<OrchestrationV2HarnessSession> {
+  const sessionId = activeHarnessThread?.harnessSessionId ?? null;
+  return projection.harnessSessions.filter(
     (session) =>
       session.id === sessionId &&
       session.status !== "stopped" &&
       session.status !== "error" &&
-      !session.capabilities.sessions.supportsMultipleProviderThreadsPerSession,
+      !session.capabilities.sessions.supportsMultipleHarnessThreadsPerSession,
   );
 }
 
 const FRESH_CONTEXT_DETACH_REASON = "Started a fresh session.";
 
 function uniqueSessions(
-  sessions: ReadonlyArray<OrchestrationV2ProviderSession>,
-): ReadonlyArray<OrchestrationV2ProviderSession> {
+  sessions: ReadonlyArray<OrchestrationV2HarnessSession>,
+): ReadonlyArray<OrchestrationV2HarnessSession> {
   return Array.from(new Map(sessions.map((session) => [session.id, session])).values());
 }
 
-function rootProviderThreadsForProvider(
+function rootHarnessThreadsForHarness(
   projection: Pick<
     OrchestrationV2ThreadProjection,
-    "providerThreads" | "thread" | "runs" | "turnItems"
+    "harnessThreads" | "thread" | "runs" | "turnItems"
   >,
-  providerInstanceId: ModelSelection["instanceId"],
-): ReadonlyArray<OrchestrationV2ProviderThread> {
+  harnessInstanceId: ModelSelection["instanceId"],
+): ReadonlyArray<OrchestrationV2HarnessThread> {
   const boundary = contextBoundaryOrdinal(projection);
-  return projection.providerThreads
+  return projection.harnessThreads
     .filter(
-      (providerThread) =>
-        providerThread.providerInstanceId === providerInstanceId &&
-        providerThread.appThreadId === projection.thread.id &&
-        providerThread.ownerNodeId === null &&
-        !providerThreadPredatesBoundary(providerThread, boundary),
+      (harnessThread) =>
+        harnessThread.harnessInstanceId === harnessInstanceId &&
+        harnessThread.appThreadId === projection.thread.id &&
+        harnessThread.ownerNodeId === null &&
+        !harnessThreadPredatesBoundary(harnessThread, boundary),
     )
     .toSorted(
       (left, right) =>
@@ -1715,17 +1712,17 @@ function isHandoffSourceRun(run: OrchestrationV2Run): boolean {
   );
 }
 
-function lastDeliveredRunForProviderThread(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "providerTurns">,
-  providerThreadId: OrchestrationV2ProviderThread["id"],
+function lastDeliveredRunForHarnessThread(
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "harnessTurns">,
+  harnessThreadId: OrchestrationV2HarnessThread["id"],
 ): OrchestrationV2Run | undefined {
   return projection.runs.findLast(
     (run) =>
       isHandoffSourceRun(run) &&
-      run.providerThreadId === providerThreadId &&
+      run.harnessThreadId === harnessThreadId &&
       (run.status === "completed" ||
-        projection.providerTurns.some(
-          (turn) => turn.runAttemptId === run.activeAttemptId && isDeliveredProviderTurn(turn),
+        projection.harnessTurns.some(
+          (turn) => turn.runAttemptId === run.activeAttemptId && isDeliveredHarnessTurn(turn),
         )),
   );
 }
@@ -1734,7 +1731,7 @@ type DyingNativeSubagent = {
   readonly projection: Pick<OrchestrationV2ThreadProjection, "nodes" | "subagents" | "turnItems">;
   readonly subagent: Pick<
     Extract<OrchestrationV2TurnItem, { readonly type: "subagent" }>,
-    "subagentId" | "origin" | "childThreadId" | "providerInstanceId"
+    "subagentId" | "origin" | "childThreadId" | "harnessInstanceId"
   >;
 };
 
@@ -1742,7 +1739,7 @@ const nativeSubagentRef = (subagent: OrchestrationV2Subagent): DyingNativeSubage
   subagentId: subagent.id,
   origin: subagent.origin,
   childThreadId: subagent.childThreadId,
-  providerInstanceId: subagent.providerInstanceId,
+  harnessInstanceId: subagent.harnessInstanceId,
 });
 
 const hasRunningDelegatedTasks = (subagents: ReadonlyArray<OrchestrationV2Subagent>) =>
@@ -1783,16 +1780,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const providerAdapters = yield* ProviderAdapterRegistryV2;
-  const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
-  const providerSessions = yield* ProviderSessionManagerV2;
-  const providerSwitchService = yield* ProviderSwitchServiceV2;
+  const harnessAdapters = yield* HarnessAdapterRegistryV2;
+  const continuationRequests = yield* HarnessContinuationRequests.HarnessContinuationRequests;
+  const harnessSessions = yield* HarnessSessionManagerV2;
+  const harnessSwitchService = yield* HarnessSwitchServiceV2;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const runtimePolicy = yield* RuntimePolicyV2;
   const threadForkService = yield* ThreadForkServiceV2;
   const threadDispatch = yield* ThreadCommandExecutor.ThreadCommandExecutor;
   const messageIntake = yield* KeyedLock.make<ThreadId>();
-  const nativeImportLocks = yield* KeyedLock.make<ProviderThreadId>();
+  const nativeImportLocks = yield* KeyedLock.make<HarnessThreadId>();
   // Read once: the policy is fixed for the server's life, and dispatch takes it as an input.
   const { managedPolicy } = serverSettings;
   const runtimeModeCeiling: RuntimeModeCeiling | undefined =
@@ -1806,9 +1803,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   /** The driver when this provider runs `/goal` natively, else undefined. */
   const goalDriverFor = Effect.fn("Orchestrator.goalDriverFor")(function* (
     command: Pick<OrchestrationV2ServerCommand, "commandId" | "type">,
-    providerInstanceId: ProviderInstanceId,
+    harnessInstanceId: HarnessInstanceId,
   ) {
-    const adapter = yield* providerAdapters.get(providerInstanceId).pipe(mapDispatchError(command));
+    const adapter = yield* harnessAdapters.get(harnessInstanceId).pipe(mapDispatchError(command));
     const { driver } = adapter;
     if (driver === "opencode" || driver === "antigravity") {
       const capabilities = yield* adapter.getCapabilities().pipe(mapDispatchError(command));
@@ -1822,11 +1819,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     function* (
       command: Pick<OrchestrationV2ServerCommand, "commandId" | "type">,
       message: { readonly text: string; readonly attachments: ReadonlyArray<ChatAttachment> },
-      providerInstanceId: ProviderInstanceId,
+      harnessInstanceId: HarnessInstanceId,
     ) {
       const goalCommand = parseGoalCommand(message);
       if (goalCommand === null || goalCommand.type === "set") return;
-      const driver = yield* goalDriverFor(command, providerInstanceId);
+      const driver = yield* goalDriverFor(command, harnessInstanceId);
       if (driver === "antigravity") {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
@@ -1880,21 +1877,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
     );
 
-  const providerSessionIdFor = (input: {
-    readonly adapter: ProviderAdapter.ProviderAdapterV2["Service"];
-    readonly providerInstanceId: ProviderInstanceId;
+  const harnessSessionIdFor = (input: {
+    readonly adapter: HarnessAdapter.HarnessAdapterV2["Service"];
+    readonly harnessInstanceId: HarnessInstanceId;
     readonly threadId: ThreadId;
   }) =>
     input.adapter.getCapabilities().pipe(
       Effect.flatMap((capabilities) =>
-        capabilities.sessions.supportsMultipleProviderThreadsPerSession
+        capabilities.sessions.supportsMultipleHarnessThreadsPerSession
           ? Effect.succeed(
-              idAllocator.derive.providerSession({
-                providerInstanceId: input.providerInstanceId,
+              idAllocator.derive.harnessSession({
+                harnessInstanceId: input.harnessInstanceId,
               }),
             )
-          : idAllocator.allocate.providerSession({
-              providerInstanceId: input.providerInstanceId,
+          : idAllocator.allocate.harnessSession({
+              harnessInstanceId: input.harnessInstanceId,
               threadId: input.threadId,
             }),
       ),
@@ -1931,22 +1928,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   // Probe even with an empty roster: Claude's native subagents never reach
   // pendingBackgroundTasks. Sessions shared across threads probe per thread.
   const sessionHasBackgroundWork = Effect.fn("Orchestrator.sessionHasBackgroundWork")(function* (
-    detaching: OrchestrationV2ThreadProjection["providerSessions"][number],
-    providerThreads: OrchestrationV2ThreadProjection["providerThreads"],
+    detaching: OrchestrationV2ThreadProjection["harnessSessions"][number],
+    harnessThreads: OrchestrationV2ThreadProjection["harnessThreads"],
   ) {
-    const session = yield* providerSessions
+    const session = yield* harnessSessions
       .get(detaching.id)
       .pipe(Effect.orElseSucceed(() => Option.none()));
     if (Option.isNone(session)) return false;
     const runtime = session.value;
     const probes =
-      !detaching.capabilities.sessions.supportsMultipleProviderThreadsPerSession &&
+      !detaching.capabilities.sessions.supportsMultipleHarnessThreadsPerSession &&
       runtime.hasPendingBackgroundWork !== undefined
         ? [runtime.hasPendingBackgroundWork]
-        : providerThreads.flatMap((providerThread) =>
-            providerThread.providerSessionId === detaching.id &&
+        : harnessThreads.flatMap((harnessThread) =>
+            harnessThread.harnessSessionId === detaching.id &&
             runtime.hasPendingBackgroundWorkForThread !== undefined
-              ? [runtime.hasPendingBackgroundWorkForThread(providerThread)]
+              ? [runtime.hasPendingBackgroundWorkForThread(harnessThread)]
               : [],
           );
     for (const probe of probes) {
@@ -1969,9 +1966,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           "attempts",
           "nodes",
           "subagents",
-          "providerSessions",
-          "providerThreads",
-          "providerTurns",
+          "harnessSessions",
+          "harnessThreads",
+          "harnessTurns",
           "runtimeRequests",
           "messages",
           "turnItems",
@@ -2198,7 +2195,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       readonly parentRun: OrchestrationV2Run | undefined;
       readonly message: OrchestrationV2ThreadProjection["messages"][number] | undefined;
     },
-    threadProviderInstanceId: ProviderInstanceId,
+    threadHarnessInstanceId: HarnessInstanceId,
     occurredAt: DateTime.Utc,
   ): ReadonlyArray<Omit<OrchestrationV2DomainEvent, "id">> => [
     ...(plan.parentRun === undefined
@@ -2209,7 +2206,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             threadId,
             runId: plan.parentRun.id,
             ...(plan.parentRun.rootNodeId === null ? {} : { nodeId: plan.parentRun.rootNodeId }),
-            providerInstanceId: plan.parentRun.providerInstanceId,
+            harnessInstanceId: plan.parentRun.harnessInstanceId,
             occurredAt,
             payload: plan.parentRun,
           },
@@ -2222,7 +2219,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             threadId,
             ...(plan.message.runId === null ? {} : { runId: plan.message.runId }),
             ...(plan.message.nodeId === null ? {} : { nodeId: plan.message.nodeId }),
-            providerInstanceId: plan.parentRun?.providerInstanceId ?? threadProviderInstanceId,
+            harnessInstanceId: plan.parentRun?.harnessInstanceId ?? threadHarnessInstanceId,
             occurredAt,
             payload: plan.message,
           },
@@ -2285,28 +2282,28 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           runIds: [message.runId],
         });
         const run = runs.runs[0];
-        const turns = yield* projectionStore.getThreadRecords(threadId, ["providerTurns"], {
-          providerTurnAttemptIds: run?.activeAttemptId == null ? [] : [run.activeAttemptId],
+        const turns = yield* projectionStore.getThreadRecords(threadId, ["harnessTurns"], {
+          harnessTurnAttemptIds: run?.activeAttemptId == null ? [] : [run.activeAttemptId],
         });
         if (!isUndeliveredMailboxSteer({ ...messages, ...runs, ...turns }, delivery.messageId))
           return;
       }
-      const projection = yield* projectionStore.getThreadRecords(threadId, ["providerThreads"], {
-        providerThreadIds: parentRun.providerThreadId === null ? [] : [parentRun.providerThreadId],
+      const projection = yield* projectionStore.getThreadRecords(threadId, ["harnessThreads"], {
+        harnessThreadIds: parentRun.harnessThreadId === null ? [] : [parentRun.harnessThreadId],
       });
-      const providerThread =
-        parentRun.providerThreadId === null
+      const harnessThread =
+        parentRun.harnessThreadId === null
           ? undefined
-          : projection.providerThreads.find(
-              (candidate) => candidate.id === parentRun.providerThreadId,
+          : projection.harnessThreads.find(
+              (candidate) => candidate.id === parentRun.harnessThreadId,
             );
-      if (providerThread === undefined) {
+      if (harnessThread === undefined) {
         return;
       }
       yield* continuationRequests.offer({
         threadId,
-        providerThreadId: providerThread.id,
-        driver: providerThread.driver,
+        harnessThreadId: harnessThread.id,
+        driver: harnessThread.driver,
         detail: null,
         delivery: "message_text",
         delegatedCompletion: {
@@ -2423,7 +2420,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         runId: parentRun.id,
         nodeId: task.id,
         driver: task.driver,
-        providerInstanceId: task.providerInstanceId,
+        harnessInstanceId: task.harnessInstanceId,
         occurredAt: now,
         payload: { ...task, completionDelivery: { state, observedByRunId: null }, updatedAt: now },
       });
@@ -2432,7 +2429,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       type: "run.updated",
       threadId,
       runId: parentRun.id,
-      providerInstanceId: parentRun.providerInstanceId,
+      harnessInstanceId: parentRun.harnessInstanceId,
       occurredAt: now,
       payload: {
         ...parentRun,
@@ -2468,7 +2465,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   ) {
     const projection = yield* projectionStore.getThreadRecords(
       threadId,
-      ["runs", "nodes", "attempts", "providerThreads", "turnItems", "messages"],
+      ["runs", "nodes", "attempts", "harnessThreads", "turnItems", "messages"],
       { turnItemTypes: ["user_message"], messageRoles: ["user"] },
     );
     const queuedRun =
@@ -2485,8 +2482,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const now = yield* DateTime.now;
     const rootNode = projection.nodes.find((node) => node.id === queuedRun.rootNodeId);
     const attempt = projection.attempts.find((entry) => entry.id === queuedRun.activeAttemptId);
-    const providerThread = projection.providerThreads.find(
-      (entry) => entry.id === queuedRun.providerThreadId,
+    const harnessThread = projection.harnessThreads.find(
+      (entry) => entry.id === queuedRun.harnessThreadId,
     );
     const handoffUnsupported =
       typeof cause === "object" &&
@@ -2501,7 +2498,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       "cause" in cause
         ? cause.cause
         : cause;
-    const failure = makeProviderFailure({
+    const failure = makeHarnessFailure({
       cause: failureCause,
       code: handoffUnsupported ? "context_handoff_unsupported" : "queued_start_failed",
       class: handoffUnsupported ? "validation_error" : "unknown",
@@ -2512,7 +2509,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId,
         runId: queuedRun.id,
         ...(rootNode === undefined ? {} : { nodeId: rootNode.id }),
-        providerInstanceId: queuedRun.providerInstanceId,
+        harnessInstanceId: queuedRun.harnessInstanceId,
         occurredAt: now,
         payload: { ...item, status: "failed" as const, completedAt: now, updatedAt: now },
       })),
@@ -2523,7 +2520,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               threadId,
               runId: queuedRun.id,
               nodeId: rootNode.id,
-              providerInstanceId: queuedRun.providerInstanceId,
+              harnessInstanceId: queuedRun.harnessInstanceId,
               occurredAt: now,
               payload: { ...attempt, status: "failed" as const, completedAt: now },
             },
@@ -2537,12 +2534,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               threadId,
               runId: queuedRun.id,
               nodeId: rootNode.id,
-              providerInstanceId: queuedRun.providerInstanceId,
+              harnessInstanceId: queuedRun.harnessInstanceId,
               occurredAt: now,
               payload: { ...rootNode, status: "failed" as const, completedAt: now },
             },
           ]),
-      ...(rootNode === undefined || providerThread === undefined
+      ...(rootNode === undefined || harnessThread === undefined
         ? []
         : [
             {
@@ -2550,18 +2547,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               threadId,
               runId: queuedRun.id,
               nodeId: rootNode.id,
-              providerInstanceId: queuedRun.providerInstanceId,
+              harnessInstanceId: queuedRun.harnessInstanceId,
               occurredAt: now,
               payload: {
-                id: idAllocator.derive.turnItemFromProviderItem({
-                  driver: providerThread.driver,
+                id: idAllocator.derive.turnItemFromHarnessItem({
+                  driver: harnessThread.driver,
                   nativeItemId: `queued-start-failure:${queuedRun.id}`,
                 }),
                 threadId,
                 runId: queuedRun.id,
                 nodeId: rootNode.id,
-                providerThreadId: providerThread.id,
-                providerTurnId: null,
+                harnessThreadId: harnessThread.id,
+                harnessTurnId: null,
                 nativeItemRef: null,
                 parentItemId: null,
                 ordinal: yield* nextTurnItemOrdinal(projection),
@@ -2580,7 +2577,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId,
         runId: queuedRun.id,
         ...(rootNode === undefined ? {} : { nodeId: rootNode.id }),
-        providerInstanceId: queuedRun.providerInstanceId,
+        harnessInstanceId: queuedRun.harnessInstanceId,
         occurredAt: now,
         payload: { ...queuedRun, status: "failed", queuePosition: null, completedAt: now },
       },
@@ -2722,7 +2719,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             threadId,
             runId: storedQueuedRun.id,
             ...(storedQueuedRun.rootNodeId === null ? {} : { nodeId: storedQueuedRun.rootNodeId }),
-            providerInstanceId: storedQueuedRun.providerInstanceId,
+            harnessInstanceId: storedQueuedRun.harnessInstanceId,
             occurredAt: now,
             payload: { ...currentWake, updatedAt: now },
           },
@@ -2741,13 +2738,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const queuedRun = {
         ...storedQueuedRun,
         modelSelection,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
       };
       // A limited provider would fail and consume every waiting message.
       if (
         usageLimitHoldsQueue(
           projection,
-          queuedRun.providerInstanceId,
+          queuedRun.harnessInstanceId,
           options?.userStarted === true ? undefined : yield* DateTime.now,
         )
       ) {
@@ -2766,7 +2763,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : options?.failedRunId;
       const failureClass =
         failedRun && failedRunId !== undefined && failedRun.id === failedRunId
-          ? latestRootProviderFailure(failedRun, projection.turnItems)?.class
+          ? latestRootHarnessFailure(failedRun, projection.turnItems)?.class
           : undefined;
       const worktreeMissing =
         endedRunId !== undefined &&
@@ -2776,24 +2773,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         projection.thread.worktreePath === null;
       const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
       const projectOverride =
-        settings.projectSettingsOverrides[projection.thread.projectId]?.providerInstances?.[
-          queuedRun.providerInstanceId
+        settings.projectSettingsOverrides[projection.thread.projectId]?.harnessInstances?.[
+          queuedRun.harnessInstanceId
         ]?.enabled;
-      const machineInstance = Object.hasOwn(
-        settings.providerInstances,
-        queuedRun.providerInstanceId,
-      )
-        ? settings.providerInstances[queuedRun.providerInstanceId]
+      const machineInstance = Object.hasOwn(settings.harnessInstances, queuedRun.harnessInstanceId)
+        ? settings.harnessInstances[queuedRun.harnessInstanceId]
         : undefined;
       const instanceDisabledForProject =
         projectOverride !== undefined
           ? !projectOverride
-          : machineInstance !== undefined && !resolveProviderInstanceEnabled(machineInstance);
-      const providerFailed =
+          : machineInstance !== undefined && !resolveHarnessInstanceEnabled(machineInstance);
+      const harnessFailed =
         failureClass !== undefined &&
         failureClass !== "validation_error" &&
-        failedRun?.providerInstanceId === queuedRun.providerInstanceId;
-      if (worktreeMissing || instanceDisabledForProject || providerFailed) {
+        failedRun?.harnessInstanceId === queuedRun.harnessInstanceId;
+      if (worktreeMissing || instanceDisabledForProject || harnessFailed) {
         // A buffered wake prompts nothing: it replays output the CLI already produced.
         const wakes =
           worktreeMissing || instanceDisabledForProject
@@ -2805,7 +2799,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 return (
                   run.queueHeld !== true &&
                   message !== undefined &&
-                  isBufferedProviderNotification(message)
+                  isBufferedHarnessNotification(message)
                 );
               });
         const now = yield* DateTime.now;
@@ -2816,7 +2810,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               type: "run.updated" as const,
               threadId,
               runId: run.id,
-              providerInstanceId: run.providerInstanceId,
+              harnessInstanceId: run.harnessInstanceId,
               occurredAt: now,
               payload: { ...run, queueHeld: true },
             })),
@@ -2838,8 +2832,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const commandId = CommandId.make(`command:system:start-queued:${queuedRun.id}`);
       const rootNodeId = queuedRun.rootNodeId;
       const attemptId = queuedRun.activeAttemptId;
-      const providerThreadId = queuedRun.providerThreadId;
-      if (rootNodeId === null || attemptId === null || providerThreadId === null) {
+      const harnessThreadId = queuedRun.harnessThreadId;
+      if (rootNodeId === null || attemptId === null || harnessThreadId === null) {
         return yield* new OrchestratorDispatchError({
           commandId,
           commandType: "message.dispatch",
@@ -2857,8 +2851,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           candidate.runId === queuedRun.id &&
           candidate.messageId === queuedRun.userMessageId,
       );
-      const storedProviderThread = projection.providerThreads.find(
-        (candidate) => candidate.id === providerThreadId,
+      const storedHarnessThread = projection.harnessThreads.find(
+        (candidate) => candidate.id === harnessThreadId,
       );
       const storedCheckpointScope = projection.checkpointScopes.find(
         (scope) => scope.id === rootNode?.checkpointScopeId,
@@ -2867,7 +2861,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         rootNode === undefined ||
         attempt === undefined ||
         queuedMessage === undefined ||
-        storedProviderThread === undefined ||
+        storedHarnessThread === undefined ||
         (rootNode.checkpointScopeId !== null && storedCheckpointScope === undefined)
       ) {
         return yield* new OrchestratorDispatchError({
@@ -2880,7 +2874,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       yield* ensureGoalCommandSupported(
         { commandId, type: "message.dispatch" },
         queuedMessage,
-        queuedRun.providerInstanceId,
+        queuedRun.harnessInstanceId,
       );
 
       const promotionReceipt = yield* commandReceipts.getByCommandId(commandId);
@@ -2898,7 +2892,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           )
         : commandId;
       const now = yield* DateTime.now;
-      const targetAdapter = yield* providerAdapters.get(queuedRun.providerInstanceId).pipe(
+      const targetAdapter = yield* harnessAdapters.get(queuedRun.harnessInstanceId).pipe(
         Effect.mapError(
           (cause) =>
             new OrchestratorDispatchError({
@@ -2915,40 +2909,40 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         freshContext && queuedMessage.scheduledTaskId === undefined
           ? pendingForkTransferForThread(projection)
           : undefined;
-      const activeProviderThread = dispatchProviderThread(projection, queuedMessage, freshContext);
+      const activeHarnessThread = dispatchHarnessThread(projection, queuedMessage, freshContext);
       const contextBoundary = freshContext ? ordinal : contextBoundaryOrdinal(projection);
       // A run queued before a fresh run started is bound to the conversation that run left behind.
       const followsLatestContext =
         !freshContext &&
         (followsCurrent ||
-          storedProviderThread.providerInstanceId !== queuedRun.providerInstanceId ||
-          providerThreadPredatesBoundary(storedProviderThread, contextBoundary));
-      const targetProviderThread = followsLatestContext
-        ? activeProviderThread?.providerInstanceId === queuedRun.providerInstanceId &&
-          !providerThreadPredatesBoundary(activeProviderThread, contextBoundary)
-          ? activeProviderThread
-          : rootProviderThreadsForProvider(projection, queuedRun.providerInstanceId)[0]
+          storedHarnessThread.harnessInstanceId !== queuedRun.harnessInstanceId ||
+          harnessThreadPredatesBoundary(storedHarnessThread, contextBoundary));
+      const targetHarnessThread = followsLatestContext
+        ? activeHarnessThread?.harnessInstanceId === queuedRun.harnessInstanceId &&
+          !harnessThreadPredatesBoundary(activeHarnessThread, contextBoundary)
+          ? activeHarnessThread
+          : rootHarnessThreadsForHarness(projection, queuedRun.harnessInstanceId)[0]
         : freshContext &&
             // The reserved row belongs to the instance the run queued on, which may have changed.
-            (storedProviderThread.providerInstanceId !== queuedRun.providerInstanceId ||
-              storedProviderThread.firstRunOrdinal !== null ||
-              storedProviderThread.nativeThreadRef !== null)
+            (storedHarnessThread.harnessInstanceId !== queuedRun.harnessInstanceId ||
+              storedHarnessThread.firstRunOrdinal !== null ||
+              storedHarnessThread.nativeThreadRef !== null)
           ? undefined
-          : storedProviderThread;
-      const queuedProviderThread: OrchestrationV2ProviderThread = targetProviderThread ?? {
-        id: idAllocator.derive.providerThread({
+          : storedHarnessThread;
+      const queuedHarnessThread: OrchestrationV2HarnessThread = targetHarnessThread ?? {
+        id: idAllocator.derive.harnessThread({
           driver: targetAdapter.driver,
           // The queue reserved `pending:<run>` for this run; another run may have taken it. An edit
           // that moved the run to another instance of the same driver must not replace that row.
           nativeThreadId: freshContext
             ? `pending:${queuedRun.id}:fresh`
-            : storedProviderThread.providerInstanceId === queuedRun.providerInstanceId
+            : storedHarnessThread.harnessInstanceId === queuedRun.harnessInstanceId
               ? `pending:${queuedRun.id}`
-              : `pending:${queuedRun.id}:${queuedRun.providerInstanceId}`,
+              : `pending:${queuedRun.id}:${queuedRun.harnessInstanceId}`,
         }),
         driver: targetAdapter.driver,
-        providerInstanceId: queuedRun.providerInstanceId,
-        providerSessionId: null,
+        harnessInstanceId: queuedRun.harnessInstanceId,
+        harnessSessionId: null,
         appThreadId: threadId,
         ownerNodeId: null,
         nativeThreadRef: null,
@@ -2966,22 +2960,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         queuedRun.modelSelection,
       );
       // The picker may already have moved ahead of the native conversation.
-      const switchFromActiveProvider =
+      const switchFromActiveHarness =
         followsCurrent &&
-        activeProviderThread !== undefined &&
-        activeProviderThread.providerInstanceId !== queuedRun.providerInstanceId;
+        activeHarnessThread !== undefined &&
+        activeHarnessThread.harnessInstanceId !== queuedRun.harnessInstanceId;
       const switchPlan =
-        selectionChanged || switchFromActiveProvider
-          ? yield* providerSwitchService
+        selectionChanged || switchFromActiveHarness
+          ? yield* harnessSwitchService
               .plan({
-                projection: switchFromActiveProvider
+                projection: switchFromActiveHarness
                   ? {
                       ...projection,
                       thread: {
                         ...projection.thread,
                         modelSelection: {
                           ...projection.thread.modelSelection,
-                          instanceId: activeProviderThread.providerInstanceId,
+                          instanceId: activeHarnessThread.harnessInstanceId,
                         },
                       },
                     }
@@ -3000,17 +2994,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               )
           : null;
       const releasableSessions = uniqueSessions([
-        ...projection.providerSessions.filter(
+        ...projection.harnessSessions.filter(
           (session) =>
-            switchPlan?.releaseProviderSessionIds.includes(session.id) &&
+            switchPlan?.releaseHarnessSessionIds.includes(session.id) &&
             session.status !== "stopped" &&
             session.status !== "error",
         ),
-        ...(freshContext ? sessionsReleasedByFreshContext(projection, activeProviderThread) : []),
+        ...(freshContext ? sessionsReleasedByFreshContext(projection, activeHarnessThread) : []),
       ]);
-      const busySessionIds = new Set<ProviderSessionId>();
+      const busySessionIds = new Set<HarnessSessionId>();
       for (const session of releasableSessions) {
-        if (yield* sessionHasBackgroundWork(session, projection.providerThreads)) {
+        if (yield* sessionHasBackgroundWork(session, projection.harnessThreads)) {
           busySessionIds.add(session.id);
         }
       }
@@ -3024,7 +3018,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ) {
         yield* Effect.logInfo(
           "Holding the queue: the replaced provider session still runs background work",
-          { threadId, runId: queuedRun.id, providerSessionIds: Array.from(busySessionIds) },
+          { threadId, runId: queuedRun.id, harnessSessionIds: Array.from(busySessionIds) },
         );
         yield* writeSystemEvents(
           projection.runs
@@ -3033,7 +3027,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               type: "run.updated" as const,
               threadId,
               runId: run.id,
-              providerInstanceId: run.providerInstanceId,
+              harnessInstanceId: run.harnessInstanceId,
               occurredAt: now,
               payload: { ...run, queueHeld: true },
             })),
@@ -3047,17 +3041,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         !freshContext &&
         switchPlan?.instanceChanged === true &&
         switchPlan.transition.type === "restart_and_resume" &&
-        activeProviderThread !== undefined &&
-        activeProviderThread.nativeThreadRef !== null;
-      const deliveryProviderThread = canResumeAcrossInstances
+        activeHarnessThread !== undefined &&
+        activeHarnessThread.nativeThreadRef !== null;
+      const deliveryHarnessThread = canResumeAcrossInstances
         ? {
-            ...queuedProviderThread,
-            status: activeProviderThread.status,
-            nativeThreadRef: activeProviderThread.nativeThreadRef,
-            nativeConversationHeadRef: activeProviderThread.nativeConversationHeadRef,
-            nativeMetadata: activeProviderThread.nativeMetadata,
+            ...queuedHarnessThread,
+            status: activeHarnessThread.status,
+            nativeThreadRef: activeHarnessThread.nativeThreadRef,
+            nativeConversationHeadRef: activeHarnessThread.nativeConversationHeadRef,
+            nativeMetadata: activeHarnessThread.nativeMetadata,
           }
-        : queuedProviderThread;
+        : queuedHarnessThread;
       const targetCapabilities = yield* targetAdapter.getCapabilities().pipe(
         Effect.mapError(
           (cause) =>
@@ -3070,15 +3064,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
       const latestCompletedRun = projection.runs.findLast((run) => run.status === "completed");
       const latestHandoffRun = projection.runs.findLast(isHandoffSourceRun);
-      const targetLastCompletedRun = lastDeliveredRunForProviderThread(
+      const targetLastCompletedRun = lastDeliveredRunForHarnessThread(
         projection,
-        queuedProviderThread.id,
+        queuedHarnessThread.id,
       );
       const coveredRuns =
         freshContext ||
         canResumeAcrossInstances ||
         latestHandoffRun === undefined ||
-        latestHandoffRun.providerInstanceId === queuedRun.providerInstanceId
+        latestHandoffRun.harnessInstanceId === queuedRun.harnessInstanceId
           ? []
           : projection.runs.filter(
               (run) =>
@@ -3087,7 +3081,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 run.ordinal > (targetLastCompletedRun?.ordinal ?? 0) &&
                 run.ordinal <= latestHandoffRun.ordinal,
             );
-      const needsFullContext = deliveryProviderThread.nativeThreadRef === null;
+      const needsFullContext = deliveryHarnessThread.nativeThreadRef === null;
       const legacyImportItems =
         projection.thread.historyOrigin === "v1_import" && contextBoundary === 0
           ? yield* readHandoffItems(threadId, [null])
@@ -3102,7 +3096,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               .contextTransfer({
                 sourceThreadId: threadId,
                 targetThreadId: threadId,
-                type: "provider_handoff",
+                type: "harness_handoff",
               })
               .pipe(
                 Effect.mapError(
@@ -3118,7 +3112,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* commandPolicy.ensureContextHandoff({
           commandId,
           threadId,
-          providerInstanceId: queuedRun.providerInstanceId,
+          harnessInstanceId: queuedRun.harnessInstanceId,
           capabilities: targetCapabilities,
           strategy: needsFullContext ? "full_thread_summary" : "delta_context",
         });
@@ -3127,20 +3121,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         transferId === null || latestHandoffRun === undefined
           ? null
           : yield* contextHandoffService
-              .prepareProviderHandoff({
+              .prepareHarnessHandoff({
                 threadId,
                 targetRunId: queuedRun.id,
                 transferId,
-                fromProviderThreadIds: Array.from(
+                fromHarnessThreadIds: Array.from(
                   new Set(
                     coveredRuns.flatMap((run) =>
-                      run.providerThreadId === null ? [] : [run.providerThreadId],
+                      run.harnessThreadId === null ? [] : [run.harnessThreadId],
                     ),
                   ),
                 ),
-                toProviderThreadId: queuedProviderThread.id,
-                fromProviderInstanceId: latestHandoffRun.providerInstanceId,
-                toProviderInstanceId: queuedRun.providerInstanceId,
+                toHarnessThreadId: queuedHarnessThread.id,
+                fromHarnessInstanceId: latestHandoffRun.harnessInstanceId,
+                toHarnessInstanceId: queuedRun.harnessInstanceId,
                 coveredRunOrdinals: {
                   from: coveredRuns[0]!.ordinal,
                   to: coveredRuns.at(-1)!.ordinal,
@@ -3177,8 +3171,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               .prepareLegacyImport({
                 threadId,
                 targetRunId: queuedRun.id,
-                toProviderThreadId: queuedProviderThread.id,
-                toProviderInstanceId: queuedRun.providerInstanceId,
+                toHarnessThreadId: queuedHarnessThread.id,
+                toHarnessInstanceId: queuedRun.harnessInstanceId,
                 items: legacyImportItems,
                 createdAt: now,
               })
@@ -3225,22 +3219,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             threadId,
             runId: queuedRun.id,
             rootNodeId: rootNode.id,
-            providerThreadId: queuedProviderThread.id,
+            harnessThreadId: queuedHarnessThread.id,
             cwd: executionCwd,
             createdAt: now,
           })
           .pipe(mapQueuedStartError));
-      const providerSessionId =
+      const harnessSessionId =
         (!canResumeAcrossInstances &&
-        queuedProviderThread.providerSessionId !== null &&
-        !switchPlan?.releaseProviderSessionIds.includes(queuedProviderThread.providerSessionId)
-          ? queuedProviderThread.providerSessionId
+        queuedHarnessThread.harnessSessionId !== null &&
+        !switchPlan?.releaseHarnessSessionIds.includes(queuedHarnessThread.harnessSessionId)
+          ? queuedHarnessThread.harnessSessionId
           : null) ??
-        (yield* providerAdapters.get(queuedRun.providerInstanceId).pipe(
+        (yield* harnessAdapters.get(queuedRun.harnessInstanceId).pipe(
           Effect.flatMap((adapter) =>
-            providerSessionIdFor({
+            harnessSessionIdFor({
               adapter,
-              providerInstanceId: queuedRun.providerInstanceId,
+              harnessInstanceId: queuedRun.harnessInstanceId,
               threadId,
             }),
           ),
@@ -3253,14 +3247,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               }),
           ),
         ));
-      const providerThread: OrchestrationV2ProviderThread = {
-        ...deliveryProviderThread,
-        providerSessionId,
-        status: deliveryProviderThread.status === "error" ? "error" : "not_loaded",
-        firstRunOrdinal: queuedProviderThread.firstRunOrdinal ?? ordinal,
+      const harnessThread: OrchestrationV2HarnessThread = {
+        ...deliveryHarnessThread,
+        harnessSessionId,
+        status: deliveryHarnessThread.status === "error" ? "error" : "not_loaded",
+        firstRunOrdinal: queuedHarnessThread.firstRunOrdinal ?? ordinal,
         lastRunOrdinal: ordinal,
         handoffIds: appendContextHandoffId(
-          appendContextHandoffId(queuedProviderThread.handoffIds, handoff?.id ?? null),
+          appendContextHandoffId(queuedHarnessThread.handoffIds, handoff?.id ?? null),
           legacyImportRecoveryHandoff?.id ?? null,
         ),
         updatedAt: now,
@@ -3283,7 +3277,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : "automatic-queue";
       const startingRun: OrchestrationV2Run = {
         ...queuedRun,
-        providerThreadId: queuedProviderThread.id,
+        harnessThreadId: queuedHarnessThread.id,
         ordinal,
         status: "starting",
         queuePosition: null,
@@ -3308,8 +3302,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId,
           runId: queuedRun.id,
           nodeId: rootNodeId,
-          providerThreadId: queuedProviderThread.id,
-          providerTurnId: null,
+          harnessThreadId: queuedHarnessThread.id,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: ordinal * 100,
@@ -3336,7 +3330,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             : { idleCompaction: queuedMessage.idleCompaction }),
         }),
         ...(freshContext ? { freshContext: true } : {}),
-        providerThreadId: queuedProviderThread.id,
+        harnessThreadId: queuedHarnessThread.id,
         inputIntent: "queued_turn",
         status: "completed",
         startedAt: now,
@@ -3355,8 +3349,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               threadId,
               runId: queuedRun.id,
               nodeId: rootNodeId,
-              providerThreadId: queuedProviderThread.id,
-              providerTurnId: null,
+              harnessThreadId: queuedHarnessThread.id,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: ordinal * 100 - 1,
@@ -3367,12 +3361,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               updatedAt: now,
               type: "handoff",
               contextHandoffId: activeHandoff.id,
-              fromProviderThreadIds: activeHandoff.fromProviderThreadIds,
-              toProviderThreadId: activeHandoff.toProviderThreadId,
-              fromProviderInstanceIds: Array.from(
-                new Set(coveredRuns.map((run) => run.providerInstanceId)),
+              fromHarnessThreadIds: activeHandoff.fromHarnessThreadIds,
+              toHarnessThreadId: activeHandoff.toHarnessThreadId,
+              fromHarnessInstanceIds: Array.from(
+                new Set(coveredRuns.map((run) => run.harnessInstanceId)),
               ),
-              toProviderInstanceId: queuedRun.providerInstanceId,
+              toHarnessInstanceId: queuedRun.harnessInstanceId,
               fromModelSelections: Array.from(
                 new Map(
                   coveredRuns.map((run) => [
@@ -3387,28 +3381,28 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             };
       const executionIdentityEvents: ReadonlyArray<Omit<OrchestrationV2DomainEvent, "id">> =
         reusableCheckpointScope === undefined ||
-        storedProviderThread.id !== queuedProviderThread.id ||
-        attempt.providerInstanceId !== queuedRun.providerInstanceId
+        storedHarnessThread.id !== queuedHarnessThread.id ||
+        attempt.harnessInstanceId !== queuedRun.harnessInstanceId
           ? [
               {
                 type: "checkpoint-scope.created",
                 threadId,
                 runId: queuedRun.id,
                 nodeId: rootNodeId,
-                providerInstanceId: queuedRun.providerInstanceId,
+                harnessInstanceId: queuedRun.harnessInstanceId,
                 occurredAt: now,
-                payload: { ...checkpointScope, providerThreadId: queuedProviderThread.id },
+                payload: { ...checkpointScope, harnessThreadId: queuedHarnessThread.id },
               },
               {
                 type: "node.updated",
                 threadId,
                 runId: queuedRun.id,
                 nodeId: rootNodeId,
-                providerInstanceId: queuedRun.providerInstanceId,
+                harnessInstanceId: queuedRun.harnessInstanceId,
                 occurredAt: now,
                 payload: {
                   ...rootNode,
-                  providerThreadId: queuedProviderThread.id,
+                  harnessThreadId: queuedHarnessThread.id,
                   checkpointScopeId: checkpointScope.id,
                 },
               },
@@ -3417,12 +3411,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 threadId,
                 runId: queuedRun.id,
                 nodeId: rootNodeId,
-                providerInstanceId: queuedRun.providerInstanceId,
+                harnessInstanceId: queuedRun.harnessInstanceId,
                 occurredAt: now,
                 payload: {
                   ...attempt,
-                  providerInstanceId: queuedRun.providerInstanceId,
-                  providerThreadId: queuedProviderThread.id,
+                  harnessInstanceId: queuedRun.harnessInstanceId,
+                  harnessThreadId: queuedHarnessThread.id,
                 },
               },
             ]
@@ -3441,15 +3435,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               ? [
                   {
                     type:
-                      queuedRun.providerInstanceId === projection.thread.providerInstanceId
+                      queuedRun.harnessInstanceId === projection.thread.harnessInstanceId
                         ? ("thread.model-selection-updated" as const)
-                        : ("thread.provider-switched" as const),
+                        : ("thread.harness-switched" as const),
                     threadId,
-                    providerInstanceId: queuedRun.providerInstanceId,
+                    harnessInstanceId: queuedRun.harnessInstanceId,
                     occurredAt: now,
                     payload: {
                       ...projection.thread,
-                      providerInstanceId: queuedRun.providerInstanceId,
+                      harnessInstanceId: queuedRun.harnessInstanceId,
                       modelSelection: queuedRun.modelSelection,
                       updatedAt: now,
                     },
@@ -3463,11 +3457,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                     type: "context-transfer.created" as const,
                     threadId,
                     runId: queuedRun.id,
-                    providerInstanceId: queuedRun.providerInstanceId,
+                    harnessInstanceId: queuedRun.harnessInstanceId,
                     occurredAt: now,
                     payload: {
                       id: transferId,
-                      type: "provider_handoff" as const,
+                      type: "harness_handoff" as const,
                       sourceThreadId: threadId,
                       targetThreadId: threadId,
                       sourcePoint: contextSourcePointForRun(projection, latestHandoffRun),
@@ -3475,8 +3469,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                         needsFullContext || targetLastCompletedRun === undefined
                           ? null
                           : contextSourcePointForRun(projection, targetLastCompletedRun),
-                      sourceProviderInstanceId: latestHandoffRun.providerInstanceId,
-                      targetProviderInstanceId: queuedRun.providerInstanceId,
+                      sourceHarnessInstanceId: latestHandoffRun.harnessInstanceId,
+                      targetHarnessInstanceId: queuedRun.harnessInstanceId,
                       targetRunId: queuedRun.id,
                       status: "consumed" as const,
                       resolution: {
@@ -3496,7 +3490,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                     type: "context-handoff.updated" as const,
                     threadId,
                     runId: queuedRun.id,
-                    providerInstanceId: queuedRun.providerInstanceId,
+                    harnessInstanceId: queuedRun.harnessInstanceId,
                     occurredAt: now,
                     payload: handoff,
                   },
@@ -3508,7 +3502,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                     type: "context-handoff.updated" as const,
                     threadId,
                     runId: queuedRun.id,
-                    providerInstanceId: queuedRun.providerInstanceId,
+                    harnessInstanceId: queuedRun.harnessInstanceId,
                     occurredAt: now,
                     payload: legacyImportRecoveryHandoff,
                   },
@@ -3519,7 +3513,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                   forkTransferSupersededEvent(
                     supersededForkTransfer,
                     queuedRun.id,
-                    queuedRun.providerInstanceId,
+                    queuedRun.harnessInstanceId,
                     now,
                   ),
                 ]),
@@ -3531,37 +3525,37 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                     threadId,
                     runId: queuedRun.id,
                     nodeId: rootNodeId,
-                    providerInstanceId: queuedRun.providerInstanceId,
+                    harnessInstanceId: queuedRun.harnessInstanceId,
                     occurredAt: now,
                     payload: handoffTurnItem,
                   },
                 ]),
             ...sessionsToDetach.map((session) => ({
-              type: "provider-session.detached" as const,
+              type: "harness-session.detached" as const,
               threadId,
               driver: session.driver,
-              providerInstanceId: session.providerInstanceId,
+              harnessInstanceId: session.harnessInstanceId,
               occurredAt: now,
               payload: {
-                providerSessionId: session.id,
+                harnessSessionId: session.id,
                 detachedAt: now,
                 reason: detachReason,
               },
             })),
             ...executionIdentityEvents,
             {
-              type: "provider-thread.updated",
+              type: "harness-thread.updated",
               threadId,
-              providerInstanceId: queuedRun.providerInstanceId,
+              harnessInstanceId: queuedRun.harnessInstanceId,
               occurredAt: now,
-              payload: providerThread,
+              payload: harnessThread,
             },
             {
               type: "turn-item.updated",
               threadId,
               runId: queuedRun.id,
               nodeId: rootNodeId,
-              providerInstanceId: queuedRun.providerInstanceId,
+              harnessInstanceId: queuedRun.harnessInstanceId,
               occurredAt: now,
               payload: notificationTurnItem(
                 userTurnItem,
@@ -3574,7 +3568,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               threadId,
               runId: queuedRun.id,
               nodeId: rootNodeId,
-              providerInstanceId: queuedRun.providerInstanceId,
+              harnessInstanceId: queuedRun.harnessInstanceId,
               occurredAt: now,
               payload: startingRun,
             },
@@ -3583,24 +3577,24 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ),
         effects: [
           ...sessionsToDetach.map((session) => ({
-            id: `effect:${commandId}:provider-session.detach:${session.id}`,
+            id: `effect:${commandId}:harness-session.detach:${session.id}`,
             commandId,
             threadId,
             request: {
-              type: "provider-session.detach" as const,
-              providerSessionId: session.id,
+              type: "harness-session.detach" as const,
+              harnessSessionId: session.id,
               detail: detachReason,
-              ...(canResumeAcrossInstances && activeProviderThread.providerSessionId === session.id
-                ? { handoffProviderThread: activeProviderThread, handoffRunId: queuedRun.id }
+              ...(canResumeAcrossInstances && activeHarnessThread.harnessSessionId === session.id
+                ? { handoffHarnessThread: activeHarnessThread, handoffRunId: queuedRun.id }
                 : {}),
             },
           })),
           {
             // A restart can return this run to the queue after its previous start effect was cancelled.
-            id: `effect:${commandId}:provider-turn.start:${queuedRun.id}:${yield* idAllocator.allocate.event({ threadId, commandId })}`,
+            id: `effect:${commandId}:harness-turn.start:${queuedRun.id}:${yield* idAllocator.allocate.event({ threadId, commandId })}`,
             commandId,
             threadId,
-            request: { type: "provider-turn.start", runId: queuedRun.id },
+            request: { type: "harness-turn.start", runId: queuedRun.id },
           },
         ],
       });
@@ -3632,7 +3626,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   ) {
     const projection = yield* projectionStore.getThreadRecords(
       threadId,
-      ["runs", "providerTurns", "turnItems"],
+      ["runs", "harnessTurns", "turnItems"],
       { turnItemTypes: ["error"], turnItemRunIds: [runId] },
     );
     const run = projection.runs.find((candidate) => candidate.id === runId);
@@ -3661,7 +3655,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ),
           )?.request;
     const processLossCount =
-      previous?.type === "provider-runtime.continue" ? previous.processLossCount : undefined;
+      previous?.type === "harness-runtime.continue" ? previous.processLossCount : undefined;
     yield* writeSystemEvents(
       [],
       [
@@ -3670,7 +3664,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           commandId,
           threadId,
           request: {
-            type: "provider-runtime.continue",
+            type: "harness-runtime.continue",
             sourceRunId: run.id,
             ...(processLossCount === undefined ? {} : { processLossCount }),
           },
@@ -3720,7 +3714,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "run.updated" as const,
         threadId,
         runId: run.id,
-        providerInstanceId: run.providerInstanceId,
+        harnessInstanceId: run.harnessInstanceId,
         occurredAt: now,
         payload: { ...run, queueHeld: false },
       })),
@@ -3807,7 +3801,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             threadId,
             runId: run.id,
             ...(item.nodeId === null ? {} : { nodeId: item.nodeId }),
-            providerInstanceId: run.providerInstanceId,
+            harnessInstanceId: run.harnessInstanceId,
             occurredAt: now,
             payload: { ...item, status: "cancelled" as const, completedAt: now, updatedAt: now },
           },
@@ -3816,7 +3810,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             threadId,
             runId: run.id,
             ...(item.nodeId === null ? {} : { nodeId: item.nodeId }),
-            providerInstanceId: run.providerInstanceId,
+            harnessInstanceId: run.harnessInstanceId,
             occurredAt: now,
             payload: {
               id: idAllocator.derive.runSignalTurnItem({
@@ -3826,8 +3820,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               threadId,
               runId: run.id,
               nodeId: item.nodeId,
-              providerThreadId: item.providerThreadId ?? null,
-              providerTurnId: item.providerTurnId ?? null,
+              harnessThreadId: item.harnessThreadId ?? null,
+              harnessTurnId: item.harnessTurnId ?? null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: item.ordinal,
@@ -3848,7 +3842,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const firstSteer = Option.getOrUndefined(
         yield* effectOutbox.firstSteer(threadId, message.id),
       )?.request;
-      const steer = firstSteer?.type === "provider-turn.steer" ? firstSteer : undefined;
+      const steer = firstSteer?.type === "harness-turn.steer" ? firstSteer : undefined;
       const afterRunOrdinal = Math.max(
         0,
         Math.min(
@@ -3983,7 +3977,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (parentRun !== undefined && isLiveRun(parentRun)) return;
       const records = yield* loadProjectionForCommand(
         command,
-        ["runs", "subagents", "messages", "providerTurns"],
+        ["runs", "subagents", "messages", "harnessTurns"],
         { messageRoles: ["user"] },
       );
       const plan = yield* planDelegatedCompletionDelivery({
@@ -4000,14 +3994,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(task.runId === null ? {} : { runId: task.runId }),
         nodeId: task.id,
         driver: task.driver,
-        providerInstanceId: task.providerInstanceId,
+        harnessInstanceId: task.harnessInstanceId,
         occurredAt: now,
         payload: plan.task,
       });
       for (const event of delegatedCompletionPlanEvents(
         command.parentThreadId,
         plan,
-        projection.thread.providerInstanceId,
+        projection.thread.harnessInstanceId,
         now,
       )) {
         yield* emitEvent(event);
@@ -4029,7 +4023,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(task.runId === null ? {} : { runId: task.runId }),
         nodeId: task.id,
         driver: task.driver,
-        providerInstanceId: task.providerInstanceId,
+        harnessInstanceId: task.harnessInstanceId,
         occurredAt: now,
         payload: task,
       });
@@ -4052,7 +4046,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ...(task.runId === null ? {} : { runId: task.runId }),
       nodeId: task.id,
       driver: task.driver,
-      providerInstanceId: task.providerInstanceId,
+      harnessInstanceId: task.harnessInstanceId,
       occurredAt: now,
       payload: updatedTask,
     });
@@ -4099,7 +4093,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.parentThreadId,
       runId: parentRun.id,
       ...(parentRun.rootNodeId === null ? {} : { nodeId: parentRun.rootNodeId }),
-      providerInstanceId: parentRun.providerInstanceId,
+      harnessInstanceId: parentRun.harnessInstanceId,
       occurredAt: now,
       payload: {
         ...parentRun,
@@ -4140,7 +4134,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.parentThreadId,
           runId: deliveryRun.id,
           ...(deliveryRun.rootNodeId === null ? {} : { nodeId: deliveryRun.rootNodeId }),
-          providerInstanceId: deliveryRun.providerInstanceId,
+          harnessInstanceId: deliveryRun.harnessInstanceId,
           occurredAt: now,
           payload: {
             ...message,
@@ -4214,7 +4208,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: parentRun.threadId,
       runId: parentRun.id,
       ...(parentRun.rootNodeId === null ? {} : { nodeId: parentRun.rootNodeId }),
-      providerInstanceId: parentRun.providerInstanceId,
+      harnessInstanceId: parentRun.harnessInstanceId,
       occurredAt: input.now,
       payload: {
         ...parentRun,
@@ -4236,7 +4230,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(task.runId === null ? {} : { runId: task.runId }),
         nodeId: task.id,
         driver: task.driver,
-        providerInstanceId: task.providerInstanceId,
+        harnessInstanceId: task.harnessInstanceId,
         occurredAt: input.now,
         payload: {
           ...task,
@@ -4294,13 +4288,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       { concurrency: 1, discard: true },
     );
 
-  const nativeImportProviderThreadId = (
-    instanceId: ProviderInstanceId,
-    ref: { readonly driver: ProviderDriverKind; readonly nativeId: string },
+  const nativeImportHarnessThreadId = (
+    instanceId: HarnessInstanceId,
+    ref: { readonly driver: HarnessDriverKind; readonly nativeId: string },
   ) =>
-    idAllocator.derive.providerThread({
+    idAllocator.derive.harnessThread({
       driver: ref.driver,
-      providerInstanceId: instanceId,
+      harnessInstanceId: instanceId,
       nativeThreadId: ref.nativeId,
     });
 
@@ -4353,14 +4347,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       projectId: command.projectId,
       title: command.title,
       ...(command.titleRenamed === true ? { titleRenamed: true } : {}),
-      providerInstanceId: command.modelSelection.instanceId,
+      harnessInstanceId: command.modelSelection.instanceId,
       modelSelection: command.modelSelection,
       runtimeMode: command.runtimeMode,
       interactionMode: command.interactionMode,
       branch: command.branch,
       worktreePath: command.worktreePath,
       ...(command.toolOverrides === undefined ? {} : { toolOverrides: command.toolOverrides }),
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       pullRequests: [],
       ...(command.linkOrigin === undefined ? {} : { linkOrigin: command.linkOrigin }),
       // Only stamped work names a remote parent, so a client cannot claim one.
@@ -4396,36 +4390,36 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     yield* emitEvent({
       type: "thread.created",
       threadId: command.threadId,
-      providerInstanceId: command.modelSelection.instanceId,
+      harnessInstanceId: command.modelSelection.instanceId,
       occurredAt: now,
       payload: thread,
     });
     if (command.importedNativeThread !== undefined) {
-      const providerThreadId = nativeImportProviderThreadId(
+      const harnessThreadId = nativeImportHarnessThreadId(
         command.modelSelection.instanceId,
         command.importedNativeThread.ref,
       );
       // Deleted threads retain provider records referenced by their runs.
       const retained = yield* projectionStore
-        .hasProviderThread(command.threadId, providerThreadId)
+        .hasHarnessThread(command.threadId, harnessThreadId)
         .pipe(
           Effect.mapError(
             (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
           ),
         );
       yield* emitEvent({
-        type: "provider-thread.updated",
+        type: "harness-thread.updated",
         threadId: command.threadId,
         driver: command.importedNativeThread.ref.driver,
-        providerInstanceId: command.modelSelection.instanceId,
+        harnessInstanceId: command.modelSelection.instanceId,
         occurredAt: now,
         payload: {
           id: retained
-            ? IdAllocator.deriveReimportedProviderThread(providerThreadId, command.threadId)
-            : providerThreadId,
+            ? IdAllocator.deriveReimportedHarnessThread(harnessThreadId, command.threadId)
+            : harnessThreadId,
           driver: command.importedNativeThread.ref.driver,
-          providerInstanceId: command.modelSelection.instanceId,
-          providerSessionId: null,
+          harnessInstanceId: command.modelSelection.instanceId,
+          harnessSessionId: null,
           appThreadId: command.threadId,
           ownerNodeId: null,
           nativeThreadRef: command.importedNativeThread.ref,
@@ -4491,7 +4485,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     )({
       type: "thread.visit-recorded",
       threadId: command.threadId,
-      providerInstanceId: thread.providerInstanceId,
+      harnessInstanceId: thread.harnessInstanceId,
       occurredAt,
       payload: {
         lastVisitedAt: movesForward ? visitedAt.value : thread.lastVisitedAt,
@@ -4540,7 +4534,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         thread.settledAt !== null ||
         thread.handoff?.state === "departing" ||
         thread.handoff?.state === "departed" ||
-        isProviderNativeSubagentThread(thread);
+        isHarnessNativeSubagentThread(thread);
       // An idle thread dispatches immediately, bypassing queued-wake validation.
       const outdated = entries.map(
         ({ entry, link }) =>
@@ -4661,7 +4655,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     )({
       type: "thread.guest-share-updated",
       threadId: command.threadId,
-      providerInstanceId: thread.providerInstanceId,
+      harnessInstanceId: thread.harnessInstanceId,
       occurredAt: now,
       payload: decided.success,
     });
@@ -4691,7 +4685,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     )({
       type: "thread.guest-share-updated",
       threadId: command.threadId,
-      providerInstanceId: thread.providerInstanceId,
+      harnessInstanceId: thread.harnessInstanceId,
       occurredAt: now,
       payload: decided.success.thread,
     });
@@ -4778,7 +4772,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (
       command.type === "thread.pull-request.watch" &&
       command.watching &&
-      isProviderNativeSubagentThread(thread)
+      isHarnessNativeSubagentThread(thread)
     ) {
       return yield* new OrchestratorSubagentThreadReadOnlyError({
         commandId: command.commandId,
@@ -4966,7 +4960,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (command.type === "thread.settle") {
       const projection = yield* loadProjectionForCommand(
         command,
-        ["runs", "runtimeRequests", "providerThreads", "turnItems"],
+        ["runs", "runtimeRequests", "harnessThreads", "turnItems"],
         {
           turnItemTypes: ["command_execution", "dynamic_tool", "subagent"],
           turnItemStatuses: ["pending", "running", "waiting"],
@@ -5025,11 +5019,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         backgroundWorkHoldsCompletion(
           derivePendingBackgroundWork({
             latestRun: projection.runs.findLast((run) => run.status !== "queued"),
-            providerThreads: projection.providerThreads,
+            harnessThreads: projection.harnessThreads,
             turnItems: projection.turnItems.filter(
               (item) => item.type !== "subagent" || item.origin !== "app_owned",
             ),
-            activeProviderThreadId: projection.thread.activeProviderThreadId,
+            activeHarnessThreadId: projection.thread.activeHarnessThreadId,
             runs: projection.runs,
           }),
         );
@@ -5080,7 +5074,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const toolOverridesChanged =
       command.type === "thread.tool-overrides.set" &&
       !threadToolOverridesEqual(command.toolOverrides, thread.toolOverrides);
-    const needsProviderState =
+    const needsHarnessState =
       toolOverridesChanged ||
       command.type === "thread.runtime-mode.set" ||
       command.type === "thread.model-selection.set" ||
@@ -5090,9 +5084,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (command.type === "thread.metadata.update" &&
         command.worktreePath !== undefined &&
         command.worktreePath !== thread.worktreePath);
-    const providerContext = needsProviderState
+    const harnessContext = needsHarnessState
       ? yield* projectionStore
-          .getThreadProviderContext(
+          .getThreadHarnessContext(
             command.threadId,
             command.type === "thread.model-selection.set" || command.type === "provider.switch"
               ? command.modelSelection.instanceId
@@ -5100,31 +5094,31 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           )
           .pipe(mapDispatchError(command))
       : null;
-    const providerSwitchPlan =
+    const harnessSwitchPlan =
       command.type === "thread.model-selection.set" || command.type === "provider.switch"
         ? yield* Effect.gen(function* () {
-            yield* providerAdapters.get(command.modelSelection.instanceId).pipe(
+            yield* harnessAdapters.get(command.modelSelection.instanceId).pipe(
               Effect.mapError(
                 (cause) =>
-                  new OrchestratorProviderAdapterError({
+                  new OrchestratorHarnessAdapterError({
                     commandId: command.commandId,
-                    providerInstanceId: command.modelSelection.instanceId,
+                    harnessInstanceId: command.modelSelection.instanceId,
                     cause,
                   }),
               ),
             );
-            const plan = yield* providerSwitchService
+            const plan = yield* harnessSwitchService
               .plan({
-                projection: providerContext!,
+                projection: harnessContext!,
                 targetModelSelection: command.modelSelection,
               })
               .pipe(mapDispatchError(command));
-            if (plan.instanceChanged || plan.releaseProviderSessionIds.length > 0) {
+            if (plan.instanceChanged || plan.releaseHarnessSessionIds.length > 0) {
               const projection = yield* loadProjectionForCommand(command, ["runs"], {
                 turnItemTypes: [],
               });
               if (projection.runs.some(isActiveRun)) {
-                return yield* new OrchestratorProviderSelectionBusyError({
+                return yield* new OrchestratorHarnessSelectionBusyError({
                   commandId: command.commandId,
                   threadId: command.threadId,
                 });
@@ -5138,22 +5132,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // Settlement rejects active or blocked runs.
     const detachSessionIds = new Set(
       command.type === "thread.archive" || command.type === "thread.settle"
-        ? (providerContext?.providerSessions ?? []).map((session) => session.id)
+        ? (harnessContext?.harnessSessions ?? []).map((session) => session.id)
         : command.type === "thread.metadata.update" &&
             command.worktreePath !== undefined &&
             command.worktreePath !== thread.worktreePath
-          ? (providerContext?.providerSessions ?? []).map((session) => session.id)
+          ? (harnessContext?.harnessSessions ?? []).map((session) => session.id)
           : command.type === "thread.runtime-mode.set"
-            ? (providerContext?.providerSessions ?? [])
+            ? (harnessContext?.harnessSessions ?? [])
                 .filter(
                   (session) => !session.capabilities.sessions.supportsRuntimeModeSwitchInSession,
                 )
                 .map((session) => session.id)
             : toolOverridesChanged
-              ? (providerContext?.providerSessions ?? []).map((session) => session.id)
-              : (providerSwitchPlan?.releaseProviderSessionIds ?? []),
+              ? (harnessContext?.harnessSessions ?? []).map((session) => session.id)
+              : (harnessSwitchPlan?.releaseHarnessSessionIds ?? []),
     );
-    const liveSessions = (providerContext?.providerSessions ?? []).filter(
+    const liveSessions = (harnessContext?.harnessSessions ?? []).filter(
       (session) =>
         detachSessionIds.has(session.id) &&
         session.status !== "stopped" &&
@@ -5182,13 +5176,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
       // The provider context holds only the active and target provider threads; a session kept
       // busy by an earlier queued hand-off owns neither, so probe every thread of this one.
-      const { providerThreads } = yield* projectionStore
-        .getThreadRecords(command.threadId, ["providerThreads"], {
+      const { harnessThreads } = yield* projectionStore
+        .getThreadRecords(command.threadId, ["harnessThreads"], {
           omitSettledSubagentRecords: true,
         })
         .pipe(mapDispatchError(command));
       for (const session of liveSessions) {
-        if (yield* sessionHasBackgroundWork(session, providerThreads)) {
+        if (yield* sessionHasBackgroundWork(session, harnessThreads)) {
           return yield* new OrchestratorDispatchError({
             commandId: command.commandId,
             commandType: command.type,
@@ -5220,7 +5214,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         { turnItemTypes: ["error"] },
       );
       const run = usageLimitBlockedRun(projection.runs, projection.turnItems, null);
-      const failure = latestRootProviderFailure(run, projection.turnItems);
+      const failure = latestRootHarnessFailure(run, projection.turnItems);
       const resetMs = Date.parse(command.limitRecovery.resetAt);
       if (command.limitRecovery.snooze === true && resetMs <= DateTime.toEpochMillis(now)) {
         return yield* new OrchestratorDispatchError({
@@ -5317,14 +5311,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const limitRecords =
         userRuns.length === 0 || latest?.status !== "failed"
           ? null
-          : yield* loadProjectionForCommand(command, ["turnItems", "providerSessions"], {
+          : yield* loadProjectionForCommand(command, ["turnItems", "harnessSessions"], {
               turnItemTypes: ["error"],
               turnItemRunIds: [latest.id],
             });
       const heldBehindLimit =
         limitRecords !== null &&
         userRuns.every((run) =>
-          usageLimitHoldsQueue({ ...limitRecords, runs: projection.runs }, run.providerInstanceId),
+          usageLimitHoldsQueue({ ...limitRecords, runs: projection.runs }, run.harnessInstanceId),
         );
       if (userRuns.length > 0 && !heldBehindLimit) {
         return yield* new OrchestratorDispatchError({
@@ -5897,7 +5891,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         case "provider.switch":
           return {
             ...thread,
-            providerInstanceId: command.modelSelection.instanceId,
+            harnessInstanceId: command.modelSelection.instanceId,
             modelSelection: command.modelSelection,
             updatedAt: now,
           };
@@ -5911,7 +5905,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       )({
         type: "thread.pull-request-synced",
         threadId: command.threadId,
-        providerInstanceId: updatedThread.providerInstanceId,
+        harnessInstanceId: updatedThread.harnessInstanceId,
         occurredAt: now,
         payload: updatedThread,
       });
@@ -5932,7 +5926,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       )({
         type: "thread.pull-request-link-updated",
         threadId: command.threadId,
-        providerInstanceId: updatedThread.providerInstanceId,
+        harnessInstanceId: updatedThread.harnessInstanceId,
         occurredAt: now,
         payload: link,
       });
@@ -5984,11 +5978,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         case "thread.interaction-mode.set":
           return "thread.interaction-mode-updated" as const;
         case "thread.model-selection.set":
-          return thread.providerInstanceId === command.modelSelection.instanceId
+          return thread.harnessInstanceId === command.modelSelection.instanceId
             ? ("thread.model-selection-updated" as const)
-            : ("thread.provider-switched" as const);
+            : ("thread.harness-switched" as const);
         case "provider.switch":
-          return "thread.provider-switched" as const;
+          return "thread.harness-switched" as const;
       }
     })();
     yield* emit(
@@ -5997,7 +5991,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     )({
       type: eventType,
       threadId: command.threadId,
-      providerInstanceId: updatedThread.providerInstanceId,
+      harnessInstanceId: updatedThread.harnessInstanceId,
       occurredAt: now,
       payload: updatedThread,
     });
@@ -6006,16 +6000,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
     if (
       command.type === "thread.model-selection.set" &&
-      providerSwitchPlan !== null &&
-      !providerSwitchPlan.instanceChanged &&
-      providerSwitchPlan.releaseProviderSessionIds.length === 0
+      harnessSwitchPlan !== null &&
+      !harnessSwitchPlan.instanceChanged &&
+      harnessSwitchPlan.releaseHarnessSessionIds.length === 0
     ) {
-      const { providerThread, providerTurn } = yield* projectionStore
+      const { harnessThread, harnessTurn } = yield* projectionStore
         .getRunningTurnContext(command.threadId)
         .pipe(mapDispatchError(command));
-      const providerSessionId = providerThread?.providerSessionId;
-      if (providerThread !== undefined && providerTurn !== undefined && providerSessionId) {
-        const session = yield* providerSessions.get(providerSessionId).pipe(
+      const harnessSessionId = harnessThread?.harnessSessionId;
+      if (harnessThread !== undefined && harnessTurn !== undefined && harnessSessionId) {
+        const session = yield* harnessSessions.get(harnessSessionId).pipe(
           Effect.mapError(
             (cause) =>
               new OrchestratorDispatchError({
@@ -6029,13 +6023,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           yield* Ref.update(effects, (existing) => [
             ...existing,
             {
-              id: `effect:${command.commandId}:provider-session.apply-model-selection`,
+              id: `effect:${command.commandId}:harness-session.apply-model-selection`,
               commandId: command.commandId,
               threadId: command.threadId,
               request: {
-                type: "provider-session.apply-model-selection",
-                providerSessionId,
-                providerThreadId: providerThread.id,
+                type: "harness-session.apply-model-selection",
+                harnessSessionId,
+                harnessThreadId: harnessThread.id,
                 modelSelection: command.modelSelection,
               },
             } satisfies PendingOrchestrationEffectV2,
@@ -6053,10 +6047,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       yield* Ref.update(effects, (existing) => [
         ...existing,
         {
-          id: `effect:${command.commandId}:provider-session.apply-thread-title`,
+          id: `effect:${command.commandId}:harness-session.apply-thread-title`,
           commandId: command.commandId,
           threadId: command.threadId,
-          request: { type: "provider-session.apply-thread-title", title: updatedThread.title },
+          request: { type: "harness-session.apply-thread-title", title: updatedThread.title },
         } satisfies PendingOrchestrationEffectV2,
       ]);
     }
@@ -6095,7 +6089,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           type: "run.updated",
           threadId: command.threadId,
           runId: run.id,
-          providerInstanceId: run.providerInstanceId,
+          harnessInstanceId: run.harnessInstanceId,
           occurredAt: now,
           payload: { ...run, status: "cancelled", queuePosition: null, completedAt: now },
         });
@@ -6114,7 +6108,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           runId: run.id,
           nodeId: preparationItem.nodeId ?? undefined,
-          providerInstanceId: run.providerInstanceId,
+          harnessInstanceId: run.harnessInstanceId,
           occurredAt: now,
           payload: {
             ...preparationItem,
@@ -6136,7 +6130,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           runId: attempt.runId,
           nodeId: attempt.rootNodeId,
-          providerInstanceId: run.providerInstanceId,
+          harnessInstanceId: run.harnessInstanceId,
           occurredAt: now,
           payload: { ...attempt, status: "cancelled", completedAt: now },
         });
@@ -6153,7 +6147,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           runId: run.id,
           nodeId: node.id,
-          providerInstanceId: run.providerInstanceId,
+          harnessInstanceId: run.harnessInstanceId,
           occurredAt: now,
           payload: { ...node, status: "cancelled", completedAt: now },
         });
@@ -6179,13 +6173,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               events,
               command,
             )({
-              type: "provider-session.detached",
+              type: "harness-session.detached",
               threadId: command.threadId,
               driver: session.driver,
-              providerInstanceId: session.providerInstanceId,
+              harnessInstanceId: session.harnessInstanceId,
               occurredAt: now,
               payload: {
-                providerSessionId: session.id,
+                harnessSessionId: session.id,
                 detachedAt: now,
                 reason:
                   command.type === "thread.archive"
@@ -6202,12 +6196,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               },
             });
             const pendingEffect = {
-              id: `effect:${command.commandId}:provider-session.detach:${session.id}`,
+              id: `effect:${command.commandId}:harness-session.detach:${session.id}`,
               commandId: command.commandId,
               threadId: command.threadId,
               request: {
-                type: "provider-session.detach",
-                providerSessionId: session.id,
+                type: "harness-session.detach",
+                harnessSessionId: session.id,
                 detail:
                   command.type === "thread.archive"
                     ? "Thread archived."
@@ -6243,27 +6237,27 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
   });
 
-  const dispatchProviderSessionDetach = Effect.fn("orchestrationV2.dispatch.providerSessionDetach")(
+  const dispatchHarnessSessionDetach = Effect.fn("orchestrationV2.dispatch.harnessSessionDetach")(
     function* (
-      command: Extract<OrchestrationV2Command, { readonly type: "provider-session.detach" }>,
+      command: Extract<OrchestrationV2Command, { readonly type: "harness-session.detach" }>,
       events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
       effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
     ) {
       const projection = yield* projectionStore
-        .getThreadRecords(command.threadId, ["providerSessions"])
+        .getThreadRecords(command.threadId, ["harnessSessions"])
         .pipe(
           Effect.mapError(
             (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
           ),
         );
-      const session = projection.providerSessions.find(
-        (candidate) => candidate.id === command.providerSessionId,
+      const session = projection.harnessSessions.find(
+        (candidate) => candidate.id === command.harnessSessionId,
       );
       if (session === undefined) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
-          cause: `Provider session ${command.providerSessionId} does not belong to thread ${command.threadId}.`,
+          cause: `Provider session ${command.harnessSessionId} does not belong to thread ${command.threadId}.`,
         });
       }
       const now = yield* DateTime.now;
@@ -6271,24 +6265,24 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         events,
         command,
       )({
-        type: "provider-session.detached",
+        type: "harness-session.detached",
         threadId: command.threadId,
         driver: session.driver,
-        providerInstanceId: session.providerInstanceId,
+        harnessInstanceId: session.harnessInstanceId,
         occurredAt: now,
         payload: {
-          providerSessionId: session.id,
+          harnessSessionId: session.id,
           detachedAt: now,
           ...(command.reason === undefined ? {} : { reason: command.reason }),
         },
       });
       const pendingEffect = {
-        id: `effect:${command.commandId}:provider-session.detach:${command.providerSessionId}`,
+        id: `effect:${command.commandId}:harness-session.detach:${command.harnessSessionId}`,
         commandId: command.commandId,
         threadId: command.threadId,
         request: {
-          type: "provider-session.detach",
-          providerSessionId: command.providerSessionId,
+          type: "harness-session.detach",
+          harnessSessionId: command.harnessSessionId,
           ...(command.reason === undefined ? {} : { detail: command.reason }),
         },
       } satisfies PendingOrchestrationEffectV2;
@@ -6340,7 +6334,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     )({
       type: "thread.metadata-updated",
       threadId: command.threadId,
-      providerInstanceId: thread.providerInstanceId,
+      harnessInstanceId: thread.harnessInstanceId,
       occurredAt: now,
       payload: { ...thread, projectId: command.projectId, worktreePath: null, updatedAt: now },
     });
@@ -6376,7 +6370,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: ThreadId,
       modes: {
         readonly runtimeMode: RuntimeMode;
-        readonly interactionMode: ProviderInteractionMode;
+        readonly interactionMode: HarnessInteractionMode;
       },
     ) {
       const limit = narrowToCeiling(yield* DispatchModeLimit, runtimeModeCeiling);
@@ -6437,8 +6431,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       .getThreadRecords(command.sourceThreadId, [
         "runs",
         ...(command.sourcePoint.type === "checkpoint" ? (["checkpoints"] as const) : []),
-        "providerThreads",
-        "providerTurns",
+        "harnessThreads",
+        "harnessTurns",
         "attempts",
       ])
       .pipe(
@@ -6504,8 +6498,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: forkableSourceRunStatusError(sourceRun),
       });
     }
-    const sourceProviderThread =
-      sourceRun === null ? undefined : providerThreadForRun(sourceProjection, sourceRun);
+    const sourceHarnessThread =
+      sourceRun === null ? undefined : harnessThreadForRun(sourceProjection, sourceRun);
     const now = command.createdAt ?? (yield* DateTime.now);
     const emitEvent = emit(events, command);
     const transferId = yield* mapDispatchError(command)(
@@ -6519,11 +6513,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       .plan({
         sourceProjection,
         sourceRun,
-        sourceProviderThread,
+        sourceHarnessThread,
         sourceTokenUsage:
           sourceRun === null
             ? undefined
-            : providerTurnForRun(sourceProjection, sourceRun)?.tokenUsage,
+            : harnessTurnForRun(sourceProjection, sourceRun)?.tokenUsage,
         canonicalSourcePoint:
           sourceRun === null
             ? { threadId: sourceProjection.thread.id }
@@ -6541,14 +6535,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     yield* emitEvent({
       type: "thread.created",
       threadId: command.targetThreadId,
-      providerInstanceId: targetThread.providerInstanceId,
+      harnessInstanceId: targetThread.harnessInstanceId,
       occurredAt: now,
       payload: targetThread,
     });
     yield* emitEvent({
       type: "context-transfer.created",
       threadId: command.targetThreadId,
-      providerInstanceId: transfer.sourceProviderInstanceId ?? targetThread.providerInstanceId,
+      harnessInstanceId: transfer.sourceHarnessInstanceId ?? targetThread.harnessInstanceId,
       occurredAt: now,
       payload: transfer,
     });
@@ -6607,13 +6601,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               ...archived.thread,
               projectId: source.projectId,
               modelSelection: source.modelSelection,
-              providerInstanceId: source.providerInstanceId,
+              harnessInstanceId: source.harnessInstanceId,
               worktreePath: source.worktreePath,
               branch: source.branch,
             },
           },
           sourceRun: archived.run,
-          sourceProviderThread: undefined,
+          sourceHarnessThread: undefined,
           canonicalSourcePoint: { threadId: source.id, runId: archived.run.id },
           transferId,
           targetThreadId: command.targetThreadId,
@@ -6627,14 +6621,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       yield* emitEvent({
         type: "thread.created",
         threadId: command.targetThreadId,
-        providerInstanceId: targetThread.providerInstanceId,
+        harnessInstanceId: targetThread.harnessInstanceId,
         occurredAt: now,
         payload: targetThread,
       });
       yield* emitEvent({
         type: "context-transfer.created",
         threadId: command.targetThreadId,
-        providerInstanceId: archived.run.providerInstanceId,
+        harnessInstanceId: archived.run.harnessInstanceId,
         occurredAt: now,
         payload: transfer,
       });
@@ -6657,8 +6651,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       .getThreadRecords(command.sourceThreadId, [
         "runs",
         "checkpoints",
-        "providerThreads",
-        "providerTurns",
+        "harnessThreads",
+        "harnessTurns",
         "attempts",
         "contextTransfers",
       ])
@@ -6746,7 +6740,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: `Merge-back source run ${sourceRun.id} is ${sourceRun.status}; only provider-finished runs are supported.`,
+        cause: `Merge-back source run ${sourceRun.id} is ${sourceRun.status}; only harness-finished runs are supported.`,
       });
     }
 
@@ -6764,7 +6758,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
 
-    const sourceProviderThread = providerThreadForRun(sourceProjection, sourceRun);
+    const sourceHarnessThread = harnessThreadForRun(sourceProjection, sourceRun);
     const now = command.createdAt ?? (yield* DateTime.now);
     const emitEvent = emit(events, command);
     const transferId = yield* mapDispatchError(command)(
@@ -6788,14 +6782,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       targetThreadId: command.targetThreadId,
       sourcePoint: contextSourcePointForRun(sourceProjection, sourceRun),
       basePoint: forkTransfer.sourcePoint,
-      sourceProviderInstanceId: sourceRun.providerInstanceId,
-      targetProviderInstanceId: targetProjection.thread.modelSelection.instanceId,
+      sourceHarnessInstanceId: sourceRun.harnessInstanceId,
+      targetHarnessInstanceId: targetProjection.thread.modelSelection.instanceId,
       targetRunId: null,
       status: "pending",
       resolution: null,
       createdBy: command.createdBy,
       error:
-        sourceProviderThread === undefined ? "Source merge-back run has no provider thread." : null,
+        sourceHarnessThread === undefined ? "Source merge-back run has no provider thread." : null,
       createdAt: now,
       updatedAt: now,
       consumedAt: null,
@@ -6805,7 +6799,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       yield* emitEvent({
         type: "context-transfer.updated",
         threadId: command.targetThreadId,
-        providerInstanceId: sourceRun.providerInstanceId,
+        harnessInstanceId: sourceRun.harnessInstanceId,
         occurredAt: now,
         payload: {
           ...pendingTransfer,
@@ -6818,7 +6812,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     yield* emitEvent({
       type: "context-transfer.created",
       threadId: command.targetThreadId,
-      providerInstanceId: sourceRun.providerInstanceId,
+      harnessInstanceId: sourceRun.harnessInstanceId,
       occurredAt: now,
       payload: transfer,
     });
@@ -6832,12 +6826,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     message: Pick<OrchestrationV2ConversationMessage, "text" | "attachments" | "context">,
   ) {
     if (
-      expandAssistantCitationsForProvider(message.text).length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS
+      expandAssistantCitationsForHarness(message.text).length > HARNESS_SEND_TURN_MAX_INPUT_CHARS
     ) {
       return yield* new OrchestratorCommandRejectedError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: `Message exceeds ${PROVIDER_SEND_TURN_MAX_INPUT_CHARS.toLocaleString("en-US")} characters after expanding quotes. Shorten it and try again.`,
+        cause: `Message exceeds ${HARNESS_SEND_TURN_MAX_INPUT_CHARS.toLocaleString("en-US")} characters after expanding quotes. Shorten it and try again.`,
       });
     }
     if (isNativeMaintenanceCommand(message)) {
@@ -6871,9 +6865,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       OrchestrationV2ThreadProjection,
       | "runs"
       | "messages"
-      | "providerSessions"
-      | "providerThreads"
-      | "providerTurns"
+      | "harnessSessions"
+      | "harnessThreads"
+      | "harnessTurns"
       | "subagents"
       | "attempts"
       | "nodes"
@@ -6951,29 +6945,29 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: `Target run ${targetRun.id} is stopping and cannot be steered.`,
       });
     }
-    const providerThread = input.projection.providerThreads.find(
-      (candidate) => candidate.id === targetRun.providerThreadId,
+    const harnessThread = input.projection.harnessThreads.find(
+      (candidate) => candidate.id === targetRun.harnessThreadId,
     );
-    if (providerThread === undefined || providerThread.providerSessionId === null) {
+    if (harnessThread === undefined || harnessThread.harnessSessionId === null) {
       return yield* new OrchestratorDispatchError({
         commandId: input.command.commandId,
         commandType: input.command.type,
-        cause: `Provider thread ${targetRun.providerThreadId} has no active provider session for steering.`,
+        cause: `Provider thread ${targetRun.harnessThreadId} has no active provider session for steering.`,
       });
     }
-    const providerSessionId = providerThread.providerSessionId;
-    const providerTurn = input.projection.providerTurns.find(
+    const harnessSessionId = harnessThread.harnessSessionId;
+    const harnessTurn = input.projection.harnessTurns.find(
       (candidate) =>
         candidate.runAttemptId === targetRun.activeAttemptId && candidate.status === "running",
     );
-    if (providerTurn === undefined) {
+    if (harnessTurn === undefined) {
       return yield* new OrchestratorDispatchError({
         commandId: input.command.commandId,
         commandType: input.command.type,
         cause: `No running provider turn found for active run ${targetRun.id}.`,
       });
     }
-    const sessionOption = yield* providerSessions.get(providerSessionId).pipe(
+    const sessionOption = yield* harnessSessions.get(harnessSessionId).pipe(
       Effect.mapError(
         (cause) =>
           new OrchestratorDispatchError({
@@ -6987,7 +6981,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* new OrchestratorDispatchError({
         commandId: input.command.commandId,
         commandType: input.command.type,
-        cause: `Provider session ${providerThread.providerSessionId} is not active.`,
+        cause: `Provider session ${harnessThread.harnessSessionId} is not active.`,
       });
     }
 
@@ -6995,23 +6989,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const now = yield* DateTime.now;
     const emitEvent = emit(input.events, input.command);
     const selectionChanged = !modelSelectionsEqual(targetRun.modelSelection, input.modelSelection);
-    const providerInstanceChanged =
-      targetRun.providerInstanceId !== input.modelSelection.instanceId;
+    const harnessInstanceChanged = targetRun.harnessInstanceId !== input.modelSelection.instanceId;
     const selectionTransition =
-      selectionChanged && !providerInstanceChanged
-        ? yield* providerAdapters.get(targetRun.providerInstanceId).pipe(
+      selectionChanged && !harnessInstanceChanged
+        ? yield* harnessAdapters.get(targetRun.harnessInstanceId).pipe(
             Effect.flatMap((adapter) =>
               adapter.planSelectionTransition({
                 current: targetRun.modelSelection,
                 target: input.modelSelection,
-                sessionCapabilities: session.providerSession.capabilities,
+                sessionCapabilities: session.harnessSession.capabilities,
               }),
             ),
             Effect.mapError(
               (cause) =>
-                new OrchestratorProviderAdapterError({
+                new OrchestratorHarnessAdapterError({
                   commandId: input.command.commandId,
-                  providerInstanceId: targetRun.providerInstanceId,
+                  harnessInstanceId: targetRun.harnessInstanceId,
                   cause,
                 }),
             ),
@@ -7028,9 +7021,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       function* (messageInput: {
         readonly runId: OrchestrationV2Run["id"];
         readonly nodeId: OrchestrationV2ExecutionNode["id"];
-        readonly providerTurnId: typeof providerTurn.id | null;
-        readonly providerThreadId: OrchestrationV2ProviderThread["id"];
-        readonly providerInstanceId: ProviderInstanceId;
+        readonly harnessTurnId: typeof harnessTurn.id | null;
+        readonly harnessThreadId: OrchestrationV2HarnessThread["id"];
+        readonly harnessInstanceId: HarnessInstanceId;
         readonly modelSwitch?: OrchestrationV2ModelSwitch | undefined;
         readonly ordinal?: number;
       }) {
@@ -7072,8 +7065,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: input.command.threadId,
           runId: messageInput.runId,
           nodeId: messageInput.nodeId,
-          providerThreadId: messageInput.providerThreadId,
-          providerTurnId: messageInput.providerTurnId,
+          harnessThreadId: messageInput.harnessThreadId,
+          harnessTurnId: messageInput.harnessTurnId,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: messageInput.ordinal ?? (yield* nextTurnItemOrdinal(input.projection)),
@@ -7100,7 +7093,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: input.command.threadId,
           runId: messageInput.runId,
           nodeId: messageInput.nodeId,
-          providerInstanceId: messageInput.providerInstanceId,
+          harnessInstanceId: messageInput.harnessInstanceId,
           occurredAt: now,
           payload: message,
         });
@@ -7109,7 +7102,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: input.command.threadId,
           runId: messageInput.runId,
           nodeId: messageInput.nodeId,
-          providerInstanceId: messageInput.providerInstanceId,
+          harnessInstanceId: messageInput.harnessInstanceId,
           occurredAt: now,
           payload: notificationTurnItem(
             turnItem,
@@ -7125,16 +7118,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // would end the turn's native subagents, which a steer must never do.
     const selectionMustApplyNow =
       selectionChanged &&
-      (providerInstanceChanged || selectionTransition?.type !== "apply_on_next_turn");
+      (harnessInstanceChanged || selectionTransition?.type !== "apply_on_next_turn");
     const attachmentsNeedRestart =
       input.attachments.length > 0 &&
-      session.providerSession.capabilities.turns.activeSteeringAcceptsAttachments === false;
+      session.harnessSession.capabilities.turns.activeSteeringAcceptsAttachments === false;
     const steeringPolicy = yield* mapDispatchError(input.command)(
       commandPolicy.decideSteeringExecution({
         commandId: input.command.commandId,
         threadId: input.command.threadId,
-        providerInstanceId: targetRun.providerInstanceId,
-        capabilities: session.providerSession.capabilities,
+        harnessInstanceId: targetRun.harnessInstanceId,
+        capabilities: session.harnessSession.capabilities,
         forceRestart: input.forceRestart || selectionMustApplyNow || attachmentsNeedRestart,
       }),
     );
@@ -7146,7 +7139,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         turnStartedModes(input.projection.attempts, targetRun),
       );
       const instanceChanged =
-        input.projection.thread.providerInstanceId !== input.modelSelection.instanceId;
+        input.projection.thread.harnessInstanceId !== input.modelSelection.instanceId;
       // Only a user's steer carries the picker's selection; the adapter applies it to the live turn.
       const steerCarriesSelection =
         input.delegatedCompletion === undefined && input.notification === undefined;
@@ -7156,13 +7149,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           !modelSelectionsEqual(input.projection.thread.modelSelection, input.modelSelection))
       ) {
         yield* emitEvent({
-          type: instanceChanged ? "thread.provider-switched" : "thread.model-selection-updated",
+          type: instanceChanged ? "thread.harness-switched" : "thread.model-selection-updated",
           threadId: input.command.threadId,
-          providerInstanceId: input.modelSelection.instanceId,
+          harnessInstanceId: input.modelSelection.instanceId,
           occurredAt: now,
           payload: {
             ...input.projection.thread,
-            providerInstanceId: input.modelSelection.instanceId,
+            harnessInstanceId: input.modelSelection.instanceId,
             modelSelection: input.modelSelection,
             updatedAt: now,
           },
@@ -7171,21 +7164,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       yield* appendSteeringMessage({
         runId: targetRun.id,
         nodeId: rootNodeId,
-        providerTurnId: providerTurn.id,
-        providerThreadId: providerThread.id,
-        providerInstanceId: targetRun.providerInstanceId,
+        harnessTurnId: harnessTurn.id,
+        harnessThreadId: harnessThread.id,
+        harnessInstanceId: targetRun.harnessInstanceId,
       });
       yield* Ref.update(input.effects, (existing) => [
         ...existing,
         {
-          id: `effect:${input.command.commandId}:provider-turn.steer:${providerTurn.id}`,
+          id: `effect:${input.command.commandId}:harness-turn.steer:${harnessTurn.id}`,
           commandId: input.command.commandId,
           threadId: input.command.threadId,
           request: {
-            type: "provider-turn.steer",
-            providerSessionId,
-            providerThreadId: providerThread.id,
-            providerTurnId: providerTurn.id,
+            type: "harness-turn.steer",
+            harnessSessionId,
+            harnessThreadId: harnessThread.id,
+            harnessTurnId: harnessTurn.id,
             messageId: input.messageId,
             ...(steerCarriesSelection ? { modelSelection: input.modelSelection } : {}),
             steerFollowUpAfterRunOrdinal: Math.max(
@@ -7217,20 +7210,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       runId: targetRun.id,
       attemptOrdinal,
     });
-    let restartProviderThread = providerThread;
+    let restartHarnessThread = harnessThread;
     let restartSessionTransition:
       | {
           readonly type: "replace";
-          readonly replacementProviderSessionId: ProviderSessionId;
+          readonly replacementHarnessSessionId: HarnessSessionId;
         }
       | { readonly type: "detach" }
       | null = null;
     let restartHandoff: OrchestrationV2ContextHandoff | null = null;
     let restartTransfer: OrchestrationV2ContextTransfer | null = null;
     const canResumeAcrossInstances =
-      providerInstanceChanged &&
-      providerThread.nativeThreadRef !== null &&
-      (yield* providerSwitchService
+      harnessInstanceChanged &&
+      harnessThread.nativeThreadRef !== null &&
+      (yield* harnessSwitchService
         .plan({
           projection: {
             ...input.projection,
@@ -7239,18 +7232,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           targetModelSelection: input.modelSelection,
         })
         .pipe(mapDispatchError(input.command))).transition.type === "restart_and_resume";
-    const requiresProviderThreadHandoff =
-      (providerInstanceChanged && !canResumeAcrossInstances) ||
+    const requiresHarnessThreadHandoff =
+      (harnessInstanceChanged && !canResumeAcrossInstances) ||
       selectionTransition?.type === "create_with_handoff";
-    const requiresProviderSessionRestart =
+    const requiresHarnessSessionRestart =
       canResumeAcrossInstances || selectionTransition?.type === "restart_session";
-    if (requiresProviderThreadHandoff) {
-      const targetAdapter = yield* providerAdapters.get(input.modelSelection.instanceId).pipe(
+    if (requiresHarnessThreadHandoff) {
+      const targetAdapter = yield* harnessAdapters.get(input.modelSelection.instanceId).pipe(
         Effect.mapError(
           (cause) =>
-            new OrchestratorProviderAdapterError({
+            new OrchestratorHarnessAdapterError({
               commandId: input.command.commandId,
-              providerInstanceId: input.modelSelection.instanceId,
+              harnessInstanceId: input.modelSelection.instanceId,
               cause,
             }),
         ),
@@ -7258,9 +7251,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const targetCapabilities = yield* targetAdapter.getCapabilities().pipe(
         Effect.mapError(
           (cause) =>
-            new OrchestratorProviderAdapterError({
+            new OrchestratorHarnessAdapterError({
               commandId: input.command.commandId,
-              providerInstanceId: input.modelSelection.instanceId,
+              harnessInstanceId: input.modelSelection.instanceId,
               cause,
             }),
         ),
@@ -7269,34 +7262,34 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandPolicy.ensureContextHandoff({
           commandId: input.command.commandId,
           threadId: input.command.threadId,
-          providerInstanceId: input.modelSelection.instanceId,
+          harnessInstanceId: input.modelSelection.instanceId,
           capabilities: targetCapabilities,
           strategy: "full_thread_summary",
         }),
       );
-      const existingTargetProviderThread = rootProviderThreadsForProvider(
+      const existingTargetHarnessThread = rootHarnessThreadsForHarness(
         input.projection,
         input.modelSelection.instanceId,
-      ).find((candidate) => candidate.id !== providerThread.id);
-      const targetProviderSessionId =
-        existingTargetProviderThread?.providerSessionId ??
+      ).find((candidate) => candidate.id !== harnessThread.id);
+      const targetHarnessSessionId =
+        existingTargetHarnessThread?.harnessSessionId ??
         (yield* mapDispatchError(input.command)(
-          providerSessionIdFor({
+          harnessSessionIdFor({
             adapter: targetAdapter,
-            providerInstanceId: input.modelSelection.instanceId,
+            harnessInstanceId: input.modelSelection.instanceId,
             threadId: input.command.threadId,
           }),
         ));
-      const targetProviderThreadBase: OrchestrationV2ProviderThread =
-        existingTargetProviderThread === undefined
+      const targetHarnessThreadBase: OrchestrationV2HarnessThread =
+        existingTargetHarnessThread === undefined
           ? {
-              id: idAllocator.derive.providerThread({
+              id: idAllocator.derive.harnessThread({
                 driver: targetAdapter.driver,
                 nativeThreadId: `pending:${targetRun.id}:attempt:${attemptOrdinal}`,
               }),
               driver: targetAdapter.driver,
-              providerInstanceId: input.modelSelection.instanceId,
-              providerSessionId: targetProviderSessionId,
+              harnessInstanceId: input.modelSelection.instanceId,
+              harnessSessionId: targetHarnessSessionId,
               appThreadId: input.command.threadId,
               ownerNodeId: null,
               nativeThreadRef: null,
@@ -7310,8 +7303,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               updatedAt: now,
             }
           : {
-              ...existingTargetProviderThread,
-              providerSessionId: targetProviderSessionId,
+              ...existingTargetHarnessThread,
+              harnessSessionId: targetHarnessSessionId,
               lastRunOrdinal: targetRun.ordinal,
               updatedAt: now,
             };
@@ -7319,19 +7312,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         idAllocator.allocate.contextTransfer({
           sourceThreadId: input.command.threadId,
           targetThreadId: input.command.threadId,
-          type: "provider_handoff",
+          type: "harness_handoff",
         }),
       );
       const contextBoundary = contextBoundaryOrdinal(input.projection);
       restartHandoff = yield* contextHandoffService
-        .prepareProviderHandoff({
+        .prepareHarnessHandoff({
           threadId: input.command.threadId,
           targetRunId: targetRun.id,
           transferId,
-          fromProviderThreadIds: [providerThread.id],
-          toProviderThreadId: targetProviderThreadBase.id,
-          fromProviderInstanceId: targetRun.providerInstanceId,
-          toProviderInstanceId: input.modelSelection.instanceId,
+          fromHarnessThreadIds: [harnessThread.id],
+          toHarnessThreadId: targetHarnessThreadBase.id,
+          fromHarnessInstanceId: targetRun.harnessInstanceId,
+          toHarnessInstanceId: input.modelSelection.instanceId,
           coveredRunOrdinals: { from: Math.max(1, contextBoundary), to: targetRun.ordinal },
           strategy: "full_thread_summary",
           items: yield* readHandoffItems(
@@ -7346,21 +7339,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           createdAt: now,
         })
         .pipe(mapDispatchError(input.command));
-      restartProviderThread = {
-        ...targetProviderThreadBase,
-        handoffIds: Array.from(
-          new Set([...targetProviderThreadBase.handoffIds, restartHandoff.id]),
-        ),
+      restartHarnessThread = {
+        ...targetHarnessThreadBase,
+        handoffIds: Array.from(new Set([...targetHarnessThreadBase.handoffIds, restartHandoff.id])),
       };
       restartTransfer = {
         id: transferId,
-        type: "provider_handoff",
+        type: "harness_handoff",
         sourceThreadId: input.command.threadId,
         targetThreadId: input.command.threadId,
         sourcePoint: contextSourcePointForRun(input.projection, targetRun),
         basePoint: null,
-        sourceProviderInstanceId: targetRun.providerInstanceId,
-        targetProviderInstanceId: input.modelSelection.instanceId,
+        sourceHarnessInstanceId: targetRun.harnessInstanceId,
+        targetHarnessInstanceId: input.modelSelection.instanceId,
         targetRunId: targetRun.id,
         status: "consumed",
         resolution: {
@@ -7374,23 +7365,23 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         consumedAt: now,
       };
       restartSessionTransition = { type: "detach" };
-    } else if (requiresProviderSessionRestart) {
-      const nextProviderSessionId = yield* mapDispatchError(input.command)(
-        idAllocator.allocate.providerSession({
-          providerInstanceId: input.modelSelection.instanceId,
+    } else if (requiresHarnessSessionRestart) {
+      const nextHarnessSessionId = yield* mapDispatchError(input.command)(
+        idAllocator.allocate.harnessSession({
+          harnessInstanceId: input.modelSelection.instanceId,
           threadId: input.command.threadId,
         }),
       );
-      restartProviderThread = {
-        ...providerThread,
-        providerInstanceId: input.modelSelection.instanceId,
-        providerSessionId: nextProviderSessionId,
+      restartHarnessThread = {
+        ...harnessThread,
+        harnessInstanceId: input.modelSelection.instanceId,
+        harnessSessionId: nextHarnessSessionId,
         status: "not_loaded",
         updatedAt: now,
       };
       restartSessionTransition = {
         type: "replace",
-        replacementProviderSessionId: nextProviderSessionId,
+        replacementHarnessSessionId: nextHarnessSessionId,
       };
     }
     const resolvedRuntimePolicy = yield* runtimePolicy
@@ -7410,11 +7401,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: input.command.threadId,
         runId: targetRun.id,
         rootNodeId: nextRootNodeId,
-        providerThreadId: restartProviderThread.id,
+        harnessThreadId: restartHarnessThread.id,
         cwd:
           resolvedRuntimePolicy.cwd ??
           input.projection.thread.worktreePath ??
-          session.providerSession.cwd,
+          session.harnessSession.cwd,
         createdAt: now,
       })
       .pipe(
@@ -7429,9 +7420,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
     const restartedRun: OrchestrationV2Run = {
       ...targetRun,
-      providerInstanceId: input.modelSelection.instanceId,
+      harnessInstanceId: input.modelSelection.instanceId,
       modelSelection: input.modelSelection,
-      providerThreadId: restartProviderThread.id,
+      harnessThreadId: restartHarnessThread.id,
       rootNodeId: nextRootNodeId,
       activeAttemptId: nextAttemptId,
       userMessageId: input.messageId,
@@ -7443,9 +7434,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       runId: targetRun.id,
       attemptOrdinal,
       rootNodeId: nextRootNodeId,
-      providerInstanceId: input.modelSelection.instanceId,
-      providerThreadId: restartProviderThread.id,
-      providerTurnId: null,
+      harnessInstanceId: input.modelSelection.instanceId,
+      harnessThreadId: restartHarnessThread.id,
+      harnessTurnId: null,
       reason: "steering_restart",
       status: "pending",
       startedAt: null,
@@ -7460,8 +7451,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       kind: "root_turn",
       status: "pending",
       countsForRun: true,
-      providerThreadId: restartProviderThread.id,
-      providerTurnId: null,
+      harnessThreadId: restartHarnessThread.id,
+      harnessTurnId: null,
       nativeItemRef: null,
       runtimeRequestId: null,
       checkpointScopeId: checkpointScope.id,
@@ -7474,7 +7465,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: input.command.threadId,
         runId: targetRun.id,
         nodeId: rootNodeId,
-        providerInstanceId: targetRun.providerInstanceId,
+        harnessInstanceId: targetRun.harnessInstanceId,
         occurredAt: now,
         payload: { ...currentAttempt, status: "superseded", completedAt: now },
       });
@@ -7485,35 +7476,33 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: input.command.threadId,
         runId: targetRun.id,
         nodeId: rootNodeId,
-        providerInstanceId: targetRun.providerInstanceId,
+        harnessInstanceId: targetRun.harnessInstanceId,
         occurredAt: now,
         payload: { ...currentRootNode, status: "interrupted", completedAt: now },
       });
     }
     if (selectionChanged) {
       yield* emitEvent({
-        type: providerInstanceChanged
-          ? "thread.provider-switched"
-          : "thread.model-selection-updated",
+        type: harnessInstanceChanged ? "thread.harness-switched" : "thread.model-selection-updated",
         threadId: input.command.threadId,
-        providerInstanceId: input.modelSelection.instanceId,
+        harnessInstanceId: input.modelSelection.instanceId,
         occurredAt: now,
         payload: {
           ...input.projection.thread,
-          providerInstanceId: input.modelSelection.instanceId,
+          harnessInstanceId: input.modelSelection.instanceId,
           modelSelection: input.modelSelection,
           updatedAt: now,
         },
       });
     }
-    if (requiresProviderThreadHandoff || requiresProviderSessionRestart) {
+    if (requiresHarnessThreadHandoff || requiresHarnessSessionRestart) {
       yield* emitEvent({
-        type: "provider-thread.updated",
+        type: "harness-thread.updated",
         threadId: input.command.threadId,
-        driver: restartProviderThread.driver,
-        providerInstanceId: input.modelSelection.instanceId,
+        driver: restartHarnessThread.driver,
+        harnessInstanceId: input.modelSelection.instanceId,
         occurredAt: now,
-        payload: restartProviderThread,
+        payload: restartHarnessThread,
       });
     }
     if (restartHandoff !== null) {
@@ -7521,7 +7510,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "context-handoff.updated",
         threadId: input.command.threadId,
         runId: targetRun.id,
-        providerInstanceId: input.modelSelection.instanceId,
+        harnessInstanceId: input.modelSelection.instanceId,
         occurredAt: now,
         payload: restartHandoff,
       });
@@ -7531,7 +7520,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "context-transfer.created",
         threadId: input.command.threadId,
         runId: targetRun.id,
-        providerInstanceId: input.modelSelection.instanceId,
+        harnessInstanceId: input.modelSelection.instanceId,
         occurredAt: now,
         payload: restartTransfer,
       });
@@ -7541,7 +7530,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: input.command.threadId,
       runId: targetRun.id,
       nodeId: nextRootNodeId,
-      providerInstanceId: input.modelSelection.instanceId,
+      harnessInstanceId: input.modelSelection.instanceId,
       occurredAt: now,
       payload: restartedRun,
     });
@@ -7550,7 +7539,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: input.command.threadId,
       runId: targetRun.id,
       nodeId: nextRootNodeId,
-      providerInstanceId: input.modelSelection.instanceId,
+      harnessInstanceId: input.modelSelection.instanceId,
       occurredAt: now,
       payload: nextAttempt,
     });
@@ -7559,7 +7548,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: input.command.threadId,
       runId: targetRun.id,
       nodeId: nextRootNodeId,
-      providerInstanceId: input.modelSelection.instanceId,
+      harnessInstanceId: input.modelSelection.instanceId,
       occurredAt: now,
       payload: nextRootNode,
     });
@@ -7568,7 +7557,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: input.command.threadId,
       runId: targetRun.id,
       nodeId: nextRootNodeId,
-      providerInstanceId: input.modelSelection.instanceId,
+      harnessInstanceId: input.modelSelection.instanceId,
       occurredAt: now,
       payload: checkpointScope,
     });
@@ -7592,7 +7581,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: input.command.threadId,
         runId: targetRun.id,
         nodeId: nextRootNodeId,
-        providerInstanceId: input.modelSelection.instanceId,
+        harnessInstanceId: input.modelSelection.instanceId,
         occurredAt: now,
         payload: {
           id: idAllocator.derive.runSignalTurnItem({
@@ -7602,8 +7591,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: input.command.threadId,
           runId: targetRun.id,
           nodeId: nextRootNodeId,
-          providerThreadId: restartProviderThread.id,
-          providerTurnId: null,
+          harnessThreadId: restartHarnessThread.id,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: steeringOrdinal,
@@ -7614,12 +7603,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           updatedAt: now,
           type: "handoff",
           contextHandoffId: restartHandoff.id,
-          fromProviderThreadIds: restartHandoff.fromProviderThreadIds,
-          toProviderThreadId: restartHandoff.toProviderThreadId,
-          fromProviderInstanceIds: Array.from(
-            new Set(coveredRuns.map((run) => run.providerInstanceId)),
+          fromHarnessThreadIds: restartHandoff.fromHarnessThreadIds,
+          toHarnessThreadId: restartHandoff.toHarnessThreadId,
+          fromHarnessInstanceIds: Array.from(
+            new Set(coveredRuns.map((run) => run.harnessInstanceId)),
           ),
-          toProviderInstanceId: input.modelSelection.instanceId,
+          toHarnessInstanceId: input.modelSelection.instanceId,
           fromModelSelections: Array.from(
             new Map(
               coveredRuns.map((run) => [
@@ -7637,9 +7626,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     yield* appendSteeringMessage({
       runId: targetRun.id,
       nodeId: nextRootNodeId,
-      providerTurnId: null,
-      providerThreadId: restartProviderThread.id,
-      providerInstanceId: input.modelSelection.instanceId,
+      harnessTurnId: null,
+      harnessThreadId: restartHarnessThread.id,
+      harnessInstanceId: input.modelSelection.instanceId,
       // Measured on the pre-restart projection, so the rewritten run is not its own baseline.
       ...(restartHandoff === null ? modelSwitchSince(input.projection, input.modelSelection) : {}),
       ordinal: restartHandoff === null ? steeringOrdinal : steeringOrdinal + 1,
@@ -7655,14 +7644,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     yield* Ref.update(input.effects, (existing) => [
       ...existing,
       {
-        id: `effect:${input.command.commandId}:provider-turn.restart:${providerTurn.id}`,
+        id: `effect:${input.command.commandId}:harness-turn.restart:${harnessTurn.id}`,
         commandId: input.command.commandId,
         threadId: input.command.threadId,
         request: {
-          type: "provider-turn.restart",
-          providerSessionId,
-          providerThreadId: providerThread.id,
-          providerTurnId: providerTurn.id,
+          type: "harness-turn.restart",
+          harnessSessionId,
+          harnessThreadId: harnessThread.id,
+          harnessTurnId: harnessTurn.id,
           interruptedAttemptId,
           runId: targetRun.id,
           ...(restartSessionTransition === null
@@ -7684,7 +7673,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
         ),
       );
-    if (isProviderNativeSubagentThread(thread)) {
+    if (isHarnessNativeSubagentThread(thread)) {
       return yield* new OrchestratorSubagentThreadReadOnlyError({
         commandId: command.commandId,
         threadId: command.threadId,
@@ -7770,21 +7759,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
       return;
     }
-    const activeProviderInstanceId = projection.providerThreads.find(
-      (candidate) => candidate.id === projection.thread.activeProviderThreadId,
-    )?.providerInstanceId;
+    const activeHarnessInstanceId = projection.harnessThreads.find(
+      (candidate) => candidate.id === projection.thread.activeHarnessThreadId,
+    )?.harnessInstanceId;
     // Another provider is handed what ran since it last saw the thread, which can be older than
     // the compaction, so a provider switch reads the whole history.
     if (
-      activeProviderInstanceId !== undefined &&
-      activeProviderInstanceId !==
+      activeHarnessInstanceId !== undefined &&
+      activeHarnessInstanceId !==
         (command.modelSelection ?? projection.thread.modelSelection).instanceId
     ) {
       projection = yield* getProjectionWithPendingEvents(command.threadId, events);
     }
     if (command.manualContinuationOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.manualContinuationOfRunId);
-      const limited = latestRootProviderFailure(source ?? null, projection.turnItems);
+      const limited = latestRootHarnessFailure(source ?? null, projection.turnItems);
       if (
         command.dispatchMode.type !== "start_immediately" ||
         source === undefined ||
@@ -7804,7 +7793,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     if (command.usageLimitContinuationOfRunId !== undefined) {
       const run = usageLimitBlockedRun(projection.runs, projection.turnItems, null);
-      const failure = latestRootProviderFailure(run, projection.turnItems);
+      const failure = latestRootHarnessFailure(run, projection.turnItems);
       const recovery = projection.thread.limitRecovery;
       const now = yield* DateTime.now;
       if (
@@ -7819,7 +7808,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         projection.thread.archivedAt !== null ||
         projection.thread.deletedAt !== null ||
         projection.thread.settledOverride === "settled" ||
-        projection.thread.providerInstanceId !== run.providerInstanceId ||
+        projection.thread.harnessInstanceId !== run.harnessInstanceId ||
         projection.runtimeRequests.some((request) => request.status === "pending") ||
         (projection.thread.snoozedUntil != null &&
           DateTime.toEpochMillis(projection.thread.snoozedUntil) > DateTime.toEpochMillis(now))
@@ -7851,12 +7840,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (
         !source ||
         !(
-          isRestartContinuationSource(source, projection.providerTurns) ||
-          continuationFailedBeforePrompt(source, projection.providerTurns)
+          isRestartContinuationSource(source, projection.harnessTurns) ||
+          continuationFailedBeforePrompt(source, projection.harnessTurns)
         ) ||
         projection.thread.archivedAt !== null ||
         projection.thread.deletedAt !== null ||
-        projection.thread.providerInstanceId !== source.providerInstanceId ||
+        projection.thread.harnessInstanceId !== source.harnessInstanceId ||
         projection.runs.some(
           (run) =>
             run.id !== source.id &&
@@ -7919,7 +7908,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       )({
         type: "thread.metadata-updated",
         threadId: command.threadId,
-        providerInstanceId: projection.thread.providerInstanceId,
+        harnessInstanceId: projection.thread.harnessInstanceId,
         occurredAt: now,
         payload: {
           ...projection.thread,
@@ -7954,7 +7943,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       )({
         type: "thread.unsettled",
         threadId: command.threadId,
-        providerInstanceId: thread.providerInstanceId,
+        harnessInstanceId: thread.harnessInstanceId,
         occurredAt: now,
         payload: thread,
       });
@@ -7980,7 +7969,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       )({
         type: "thread.unsnoozed",
         threadId: command.threadId,
-        providerInstanceId: thread.providerInstanceId,
+        harnessInstanceId: thread.harnessInstanceId,
         occurredAt: now,
         payload: thread,
       });
@@ -8034,7 +8023,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       )({
         type: "thread.metadata-updated",
         threadId: command.threadId,
-        providerInstanceId: thread.providerInstanceId,
+        harnessInstanceId: thread.harnessInstanceId,
         occurredAt: now,
         payload: thread,
       });
@@ -8063,8 +8052,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (dispatchMode.type === "steer_active" || dispatchMode.type === "restart_active") {
       const targetRunId = dispatchMode.targetRunId;
       const target = projection.runs.find((run) => run.id === targetRunId);
-      const turn = latestProviderTurnForAttempt(
-        projection.providerTurns.filter((candidate) => candidate.nodeId === target?.rootNodeId),
+      const turn = latestHarnessTurnForAttempt(
+        projection.harnessTurns.filter((candidate) => candidate.nodeId === target?.rootNodeId),
         target?.activeAttemptId,
       );
       // The client may still show a running turn while its completion is being
@@ -8176,8 +8165,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ? projection.runs.findLast(isLiveRun)
             : undefined;
       if (target !== undefined) {
-        const goal = projection.providerThreads.find(
-          (candidate) => candidate.id === target.providerThreadId,
+        const goal = projection.harnessThreads.find(
+          (candidate) => candidate.id === target.harnessThreadId,
         )?.goal;
         const targetMessage = projection.messages.find(
           (message) => message.id === target.userMessageId,
@@ -8196,7 +8185,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (
       command.notification !== undefined &&
       (command.createdBy !== "agent" ||
-        (command.creationSource !== "server" && command.creationSource !== "provider") ||
+        (command.creationSource !== "server" && command.creationSource !== "harness") ||
         (dispatchMode.type !== "queue_after_active" &&
           !(
             command.restartContinuationOfRunId !== undefined &&
@@ -8206,7 +8195,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: "Notifications must be server- or provider-created queued messages.",
+        cause: "Notifications must be server- or harness-created queued messages.",
       });
     }
     let delegatedCompletion: OrchestrationV2ConversationMessage["delegatedCompletion"] | undefined;
@@ -8258,17 +8247,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (
         target !== undefined &&
         isActiveRun(target) &&
-        target.providerInstanceId !== command.modelSelection.instanceId &&
+        target.harnessInstanceId !== command.modelSelection.instanceId &&
         !(yield* stopReachedRun(command, command.threadId, target.id))
       ) {
         // Before the provider session starts, the adapter's capabilities stand in for its own.
         const turns =
-          providerTurnCapabilities(projection, target) ??
-          (yield* providerAdapters.get(target.providerInstanceId).pipe(
+          harnessTurnCapabilities(projection, target) ??
+          (yield* harnessAdapters.get(target.harnessInstanceId).pipe(
             Effect.flatMap((adapter) => adapter.getCapabilities()),
             mapDispatchError(command),
           )).turns;
-        if (providerSwitchWaitsForTurn(turns)) {
+        if (harnessSwitchWaitsForTurn(turns)) {
           dispatchMode = { type: "queue_after_active" };
         }
       }
@@ -8278,10 +8267,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (dispatchMode.type === "restart_active" && !isNativeMaintenanceCommand(command)) {
       const targetRunId = dispatchMode.targetRunId;
       const target = projection.runs.find((run) => run.id === targetRunId);
-      const providerSessionId = projection.providerThreads.find(
-        (candidate) => candidate.id === target?.providerThreadId,
-      )?.providerSessionId;
-      const turns = projection.providerSessions.find((session) => session.id === providerSessionId)
+      const harnessSessionId = projection.harnessThreads.find(
+        (candidate) => candidate.id === target?.harnessThreadId,
+      )?.harnessSessionId;
+      const turns = projection.harnessSessions.find((session) => session.id === harnessSessionId)
         ?.capabilities.turns;
       const targetMessage = projection.messages.find(
         (message) => message.id === target?.userMessageId,
@@ -8323,10 +8312,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         : noticeKind === "delegated_task" || commandNotice)
     ) {
       const active = projection.runs.find((run) => run.status === "running");
-      const providerThread = projection.providerThreads.find(
-        (row) => row.id === active?.providerThreadId,
+      const harnessThread = projection.harnessThreads.find(
+        (row) => row.id === active?.harnessThreadId,
       );
-      const activeTurn = projection.providerTurns.find(
+      const activeTurn = projection.harnessTurns.find(
         (turn) => turn.runAttemptId === active?.activeAttemptId && turn.status === "running",
       );
       const activeMessage = projection.messages.find(
@@ -8335,17 +8324,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (
         active !== undefined &&
         activeTurn !== undefined &&
-        providerThread?.providerSessionId != null &&
-        (!commandNotice || providerThread.goal?.status === "active") &&
+        harnessThread?.harnessSessionId != null &&
+        (!commandNotice || harnessThread.goal?.status === "active") &&
         (activeMessage === undefined || !isNativeMaintenanceCommand(activeMessage))
       ) {
-        const session = yield* providerSessions
-          .get(providerThread.providerSessionId)
+        const session = yield* harnessSessions
+          .get(harnessThread.harnessSessionId)
           .pipe(Effect.orElseSucceed(() => Option.none()));
         if (
           Option.isSome(session) &&
-          session.value.providerSession.capabilities.turns.supportsActiveSteering &&
-          session.value.providerSession.capabilities.turns.activeSteeringInterruptsTools !== true &&
+          session.value.harnessSession.capabilities.turns.supportsActiveSteering &&
+          session.value.harnessSession.capabilities.turns.activeSteeringInterruptsTools !== true &&
           !(yield* stopReachedRun(command, command.threadId, active.id))
         ) {
           dispatchMode = { type: "steer_active", targetRunId: active.id };
@@ -8424,7 +8413,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         (target?.status === "preparing" ||
           target?.status === "starting" ||
           (target?.status === "running" &&
-            !projection.providerTurns.some(
+            !projection.harnessTurns.some(
               (turn) => turn.runAttemptId === target.activeAttemptId && turn.status === "running",
             ))) &&
         !(yield* stopReachedRun(command, command.threadId, target.id))
@@ -8433,15 +8422,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         if (yield* limitForbidsParkedSteer) {
           dispatchMode = { type: "queue_after_active" };
         } else {
-          const adapter = yield* providerAdapters
-            .get(target.providerInstanceId)
+          const adapter = yield* harnessAdapters
+            .get(target.harnessInstanceId)
             .pipe(mapDispatchError(command));
           const capabilities = yield* adapter.getCapabilities().pipe(mapDispatchError(command));
           yield* commandPolicy
             .decideSteeringExecution({
               commandId: command.commandId,
               threadId: command.threadId,
-              providerInstanceId: target.providerInstanceId,
+              harnessInstanceId: target.harnessInstanceId,
               capabilities,
             })
             .pipe(mapDispatchError(command));
@@ -8483,7 +8472,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return;
     }
 
-    const activeProviderThread = dispatchProviderThread(
+    const activeHarnessThread = dispatchHarnessThread(
       projection,
       { ...command, delegatedCompletion },
       freshContext,
@@ -8538,7 +8527,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (command.scheduledTaskId !== undefined ||
         (shouldQueue &&
           !followsCurrentConversation(incomingMessage) &&
-          !isBufferedProviderNotification(incomingMessage)));
+          !isBufferedHarnessNotification(incomingMessage)));
     if (
       shouldQueue &&
       // A steer whose run ended keeps the thread's selection, as it did before it queued.
@@ -8547,7 +8536,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       command.modelSelection === undefined &&
       queuedRunStop === undefined &&
       !followsCurrentConversation(incomingMessage) &&
-      !isBufferedProviderNotification(incomingMessage)
+      !isBufferedHarnessNotification(incomingMessage)
     ) {
       modelSelection = queueTailModelSelection(projection);
     }
@@ -8573,7 +8562,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "run.updated",
         threadId: command.threadId,
         runId: held.id,
-        providerInstanceId: held.providerInstanceId,
+        harnessInstanceId: held.harnessInstanceId,
         occurredAt: releasedAt,
         payload: { ...held, queueHeld: false },
       });
@@ -8586,12 +8575,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: `Thread ${command.threadId} has a pending merge-back transfer; queued merge-back consumption is not implemented yet.`,
         });
       }
-      const queueProviderThread =
-        activeProviderThread ??
-        projection.providerThreads.find(
-          (candidate) => candidate.id === queueBehindRun.providerThreadId,
+      const queueHarnessThread =
+        activeHarnessThread ??
+        projection.harnessThreads.find(
+          (candidate) => candidate.id === queueBehindRun.harnessThreadId,
         );
-      if (queueProviderThread === undefined) {
+      if (queueHarnessThread === undefined) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
@@ -8601,40 +8590,40 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const now = yield* DateTime.now;
       const ordinal = nextRunOrdinal(projection);
       const runId = idAllocator.derive.run({ threadId: command.threadId, ordinal });
-      const targetProviderThread = freshContext
+      const targetHarnessThread = freshContext
         ? undefined
-        : modelSelection.instanceId === queueProviderThread.providerInstanceId
-          ? queueProviderThread
-          : rootProviderThreadsForProvider(projection, modelSelection.instanceId)[0];
-      const queuedAdapter = yield* providerAdapters
+        : modelSelection.instanceId === queueHarnessThread.harnessInstanceId
+          ? queueHarnessThread
+          : rootHarnessThreadsForHarness(projection, modelSelection.instanceId)[0];
+      const queuedAdapter = yield* harnessAdapters
         .get(modelSelection.instanceId)
         .pipe(mapDispatchError(command));
-      const selectedProviderSession =
-        targetProviderThread?.providerSessionId === null ||
-        targetProviderThread?.providerSessionId === undefined
+      const selectedHarnessSession =
+        targetHarnessThread?.harnessSessionId === null ||
+        targetHarnessThread?.harnessSessionId === undefined
           ? undefined
-          : projection.providerSessions.find(
-              (candidate) => candidate.id === targetProviderThread.providerSessionId,
+          : projection.harnessSessions.find(
+              (candidate) => candidate.id === targetHarnessThread.harnessSessionId,
             );
       const queuedCapabilities =
-        selectedProviderSession?.capabilities ??
+        selectedHarnessSession?.capabilities ??
         (yield* queuedAdapter.getCapabilities().pipe(mapDispatchError(command)));
       yield* mapDispatchError(command)(
         commandPolicy.ensureQueuedMessages({
           commandId: command.commandId,
           threadId: command.threadId,
-          providerInstanceId: modelSelection.instanceId,
+          harnessInstanceId: modelSelection.instanceId,
           capabilities: queuedCapabilities,
         }),
       );
-      const queuedProviderThread: OrchestrationV2ProviderThread = targetProviderThread ?? {
-        id: idAllocator.derive.providerThread({
+      const queuedHarnessThread: OrchestrationV2HarnessThread = targetHarnessThread ?? {
+        id: idAllocator.derive.harnessThread({
           driver: queuedAdapter.driver,
           nativeThreadId: `pending:${runId}`,
         }),
         driver: queuedAdapter.driver,
-        providerInstanceId: modelSelection.instanceId,
-        providerSessionId: null,
+        harnessInstanceId: modelSelection.instanceId,
+        harnessSessionId: null,
         appThreadId: command.threadId,
         ownerNodeId: null,
         nativeThreadRef: null,
@@ -8658,10 +8647,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                   threadId: command.threadId,
                   runId,
                   rootNodeId,
-                  providerThreadId: queuedProviderThread.id,
+                  harnessThreadId: queuedHarnessThread.id,
                   cwd:
                     resolvedRuntimePolicy.cwd ??
-                    selectedProviderSession?.cwd ??
+                    selectedHarnessSession?.cwd ??
                     projection.thread.worktreePath ??
                     process.cwd(),
                   createdAt: now,
@@ -8686,7 +8675,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         activeRun !== undefined &&
         queueIsHeld &&
         command.createdBy === "agent" &&
-        command.creationSource === "provider" &&
+        command.creationSource === "harness" &&
         !(yield* stopReachedRun(command, command.threadId, activeRun.id));
       let steerFollowUpQueuePosition: number | undefined;
       if (command.steerFollowUpAfterRunOrdinal !== undefined) {
@@ -8718,9 +8707,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         id: runId,
         threadId: command.threadId,
         ordinal,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         modelSelection,
-        providerThreadId: queuedProviderThread.id,
+        harnessThreadId: queuedHarnessThread.id,
         userMessageId: command.messageId,
         rootNodeId,
         activeAttemptId: attemptId,
@@ -8770,9 +8759,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         runId,
         attemptOrdinal: 1,
         rootNodeId,
-        providerInstanceId: modelSelection.instanceId,
-        providerThreadId: queuedProviderThread.id,
-        providerTurnId: null,
+        harnessInstanceId: modelSelection.instanceId,
+        harnessThreadId: queuedHarnessThread.id,
+        harnessTurnId: null,
         reason: "initial",
         status: "pending",
         startedAt: null,
@@ -8787,8 +8776,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         kind: "root_turn",
         status: "pending",
         countsForRun: true,
-        providerThreadId: queuedProviderThread.id,
-        providerTurnId: null,
+        harnessThreadId: queuedHarnessThread.id,
+        harnessTurnId: null,
         nativeItemRef: null,
         runtimeRequestId: null,
         checkpointScopeId: checkpointScope?.id ?? null,
@@ -8820,13 +8809,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(notification === undefined ? {} : { notification }),
       };
       const emitEvent = emit(events, command);
-      if (targetProviderThread === undefined) {
+      if (targetHarnessThread === undefined) {
         yield* emitEvent({
-          type: "provider-thread.updated",
+          type: "harness-thread.updated",
           threadId: command.threadId,
-          providerInstanceId: modelSelection.instanceId,
+          harnessInstanceId: modelSelection.instanceId,
           occurredAt: now,
-          payload: queuedProviderThread,
+          payload: queuedHarnessThread,
         });
       }
       yield* emitEvent({
@@ -8834,7 +8823,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId,
         nodeId: rootNodeId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: run,
       });
@@ -8849,7 +8838,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             type: "run.updated",
             threadId: command.threadId,
             runId: queued.id,
-            providerInstanceId: queued.providerInstanceId,
+            harnessInstanceId: queued.harnessInstanceId,
             occurredAt: now,
             payload: {
               ...queued,
@@ -8865,7 +8854,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId,
         nodeId: rootNodeId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: attempt,
       });
@@ -8874,7 +8863,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId,
         nodeId: rootNodeId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: rootNode,
       });
@@ -8884,7 +8873,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           runId,
           nodeId: rootNodeId,
-          providerInstanceId: modelSelection.instanceId,
+          harnessInstanceId: modelSelection.instanceId,
           occurredAt: now,
           payload: checkpointScope,
         });
@@ -8894,7 +8883,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId,
         nodeId: rootNodeId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: message,
       });
@@ -8907,14 +8896,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           runId,
           nodeId: rootNodeId,
-          providerInstanceId: modelSelection.instanceId,
+          harnessInstanceId: modelSelection.instanceId,
           occurredAt: now,
           payload: {
             ...existingItem,
             runId,
             nodeId: rootNodeId,
-            providerThreadId: queuedProviderThread.id,
-            providerTurnId: null,
+            harnessThreadId: queuedHarnessThread.id,
+            harnessTurnId: null,
             inputIntent: "queued_turn",
             status: "pending",
             startedAt: null,
@@ -8959,22 +8948,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const now = yield* DateTime.now;
     if (
       !modelSelectionsEqual(projection.thread.modelSelection, modelSelection) ||
-      projection.thread.providerInstanceId !== modelSelection.instanceId
+      projection.thread.harnessInstanceId !== modelSelection.instanceId
     ) {
       yield* emit(
         events,
         command,
       )({
         type:
-          projection.thread.providerInstanceId === modelSelection.instanceId
+          projection.thread.harnessInstanceId === modelSelection.instanceId
             ? "thread.model-selection-updated"
-            : "thread.provider-switched",
+            : "thread.harness-switched",
         threadId: command.threadId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: {
           ...projection.thread,
-          providerInstanceId: modelSelection.instanceId,
+          harnessInstanceId: modelSelection.instanceId,
           modelSelection,
           updatedAt: now,
         },
@@ -9002,13 +8991,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       projection.thread.historyOrigin === "v1_import" && contextBoundary === 0
         ? yield* readHandoffItems(command.threadId, [null])
         : [];
-    const isProviderSwitch =
-      activeProviderThread !== undefined &&
-      activeProviderThread.providerInstanceId !== modelSelection.instanceId;
+    const isHarnessSwitch =
+      activeHarnessThread !== undefined &&
+      activeHarnessThread.harnessInstanceId !== modelSelection.instanceId;
     // Account overlays share native history. Selection commands may already
     // have updated the app thread, so classify against the native thread's owner.
-    const providerSwitchPlan = isProviderSwitch
-      ? yield* providerSwitchService
+    const harnessSwitchPlan = isHarnessSwitch
+      ? yield* harnessSwitchService
           .plan({
             projection: {
               ...projection,
@@ -9016,7 +9005,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 ...projection.thread,
                 modelSelection: {
                   ...projection.thread.modelSelection,
-                  instanceId: activeProviderThread.providerInstanceId,
+                  instanceId: activeHarnessThread.harnessInstanceId,
                 },
               },
             },
@@ -9026,25 +9015,25 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       : null;
     const canResumeAcrossInstances =
       !freshContext &&
-      isProviderSwitch &&
-      activeProviderThread.nativeThreadRef !== null &&
-      providerSwitchPlan?.transition.type === "restart_and_resume";
+      isHarnessSwitch &&
+      activeHarnessThread.nativeThreadRef !== null &&
+      harnessSwitchPlan?.transition.type === "restart_and_resume";
     const releasableSessions = uniqueSessions([
-      ...projection.providerSessions.filter(
+      ...projection.harnessSessions.filter(
         (session) =>
-          providerSwitchPlan?.releaseProviderSessionIds.includes(session.id) &&
+          harnessSwitchPlan?.releaseHarnessSessionIds.includes(session.id) &&
           session.status !== "stopped" &&
           session.status !== "error",
       ),
-      ...(freshContext ? sessionsReleasedByFreshContext(projection, activeProviderThread) : []),
+      ...(freshContext ? sessionsReleasedByFreshContext(projection, activeHarnessThread) : []),
     ]);
-    const sessionsToDetach: Array<OrchestrationV2ProviderSession> = [];
+    const sessionsToDetach: Array<OrchestrationV2HarnessSession> = [];
     for (const detaching of releasableSessions) {
-      if (yield* sessionHasBackgroundWork(detaching, projection.providerThreads)) {
+      if (yield* sessionHasBackgroundWork(detaching, projection.harnessThreads)) {
         // A schedule has nobody to wait or press Stop; like a queued fresh start, leave it running.
         if (freshContext && command.scheduledTaskId !== undefined) continue;
         // A handoff starts its own session, so the busy one stays up, as for a queued handoff.
-        if (!freshContext && providerSwitchPlan?.transition.type !== "restart_and_resume") {
+        if (!freshContext && harnessSwitchPlan?.transition.type !== "restart_and_resume") {
           continue;
         }
         return yield* new OrchestratorDispatchError({
@@ -9061,37 +9050,37 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (
       pendingForkTransfer === undefined &&
       pendingMergeBackTransfer === undefined &&
-      (!isProviderSwitch || freshContext)
+      (!isHarnessSwitch || freshContext)
     ) {
-      const reusableProviderThread = freshContext ? undefined : activeProviderThread;
-      const adapter = yield* providerAdapters.get(modelSelection.instanceId).pipe(
+      const reusableHarnessThread = freshContext ? undefined : activeHarnessThread;
+      const adapter = yield* harnessAdapters.get(modelSelection.instanceId).pipe(
         Effect.mapError(
           (cause) =>
-            new OrchestratorProviderAdapterError({
+            new OrchestratorHarnessAdapterError({
               commandId: command.commandId,
-              providerInstanceId: modelSelection.instanceId,
+              harnessInstanceId: modelSelection.instanceId,
               cause,
             }),
         ),
       );
-      const providerSessionId =
-        reusableProviderThread?.providerSessionId ??
+      const harnessSessionId =
+        reusableHarnessThread?.harnessSessionId ??
         (yield* mapDispatchError(command)(
-          providerSessionIdFor({
+          harnessSessionIdFor({
             adapter,
-            providerInstanceId: modelSelection.instanceId,
+            harnessInstanceId: modelSelection.instanceId,
             threadId: command.threadId,
           }),
         ));
-      const providerThreadId =
-        reusableProviderThread?.id ??
-        idAllocator.derive.providerThread({
+      const harnessThreadId =
+        reusableHarnessThread?.id ??
+        idAllocator.derive.harnessThread({
           driver: adapter.driver,
           nativeThreadId: `pending:${runId}`,
         });
       const legacyImportHandoff = shouldPrepareLegacyImportHandoff({
         hasNativeHistory:
-          activeProviderThread !== undefined && activeProviderThread.nativeThreadRef !== null,
+          activeHarnessThread !== undefined && activeHarnessThread.nativeThreadRef !== null,
         historyOrigin: projection.thread.historyOrigin,
         hasCompletedRun: latestCompletedRun !== undefined,
         legacyImportItemCount: legacyImportItems.length,
@@ -9100,20 +9089,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             .prepareLegacyImport({
               threadId: command.threadId,
               targetRunId: runId,
-              toProviderThreadId: providerThreadId,
-              toProviderInstanceId: modelSelection.instanceId,
+              toHarnessThreadId: harnessThreadId,
+              toHarnessInstanceId: modelSelection.instanceId,
               items: legacyImportItems,
               createdAt: now,
             })
             .pipe(mapDispatchError(command))
         : null;
-      const providerThread: OrchestrationV2ProviderThread =
-        reusableProviderThread === undefined
+      const harnessThread: OrchestrationV2HarnessThread =
+        reusableHarnessThread === undefined
           ? {
-              id: providerThreadId,
+              id: harnessThreadId,
               driver: adapter.driver,
-              providerInstanceId: modelSelection.instanceId,
-              providerSessionId,
+              harnessInstanceId: modelSelection.instanceId,
+              harnessSessionId,
               appThreadId: command.threadId,
               ownerNodeId: null,
               nativeThreadRef: null,
@@ -9127,11 +9116,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               updatedAt: now,
             }
           : {
-              ...reusableProviderThread,
-              providerSessionId,
+              ...reusableHarnessThread,
+              harnessSessionId,
               lastRunOrdinal: ordinal,
               handoffIds: appendContextHandoffId(
-                reusableProviderThread.handoffIds,
+                reusableHarnessThread.handoffIds,
                 legacyImportHandoff?.id ?? null,
               ),
               updatedAt: now,
@@ -9153,7 +9142,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                     threadId: command.threadId,
                     runId,
                     rootNodeId,
-                    providerThreadId,
+                    harnessThreadId,
                     cwd:
                       resolvedRuntimePolicy.cwd ?? projection.thread.worktreePath ?? process.cwd(),
                     createdAt: now,
@@ -9165,9 +9154,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         id: runId,
         threadId: command.threadId,
         ordinal,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         modelSelection,
-        providerThreadId,
+        harnessThreadId,
         userMessageId: command.messageId,
         rootNodeId,
         activeAttemptId: attemptId,
@@ -9201,9 +9190,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         runId,
         attemptOrdinal: 1,
         rootNodeId,
-        providerInstanceId: modelSelection.instanceId,
-        providerThreadId,
-        providerTurnId: null,
+        harnessInstanceId: modelSelection.instanceId,
+        harnessThreadId,
+        harnessTurnId: null,
         reason: "initial",
         status: "pending",
         startedAt: null,
@@ -9218,8 +9207,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         kind: "root_turn",
         status: "pending",
         countsForRun: true,
-        providerThreadId,
-        providerTurnId: null,
+        harnessThreadId,
+        harnessTurnId: null,
         nativeItemRef: null,
         runtimeRequestId: null,
         checkpointScopeId: checkpointScope?.id ?? null,
@@ -9263,8 +9252,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId,
         nodeId: rootNodeId,
-        providerThreadId,
-        providerTurnId: null,
+        harnessThreadId,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: yield* nextTurnItemOrdinal(projection),
@@ -9285,15 +9274,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const preparationTurnItem: OrchestrationV2TurnItem | null =
         dispatchMode.type === "defer_start"
           ? {
-              id: idAllocator.derive.turnItemFromProviderItem({
+              id: idAllocator.derive.turnItemFromHarnessItem({
                 driver: adapter.driver,
                 nativeItemId: `workspace-preparation:${runId}`,
               }),
               threadId: command.threadId,
               runId,
               nodeId: rootNodeId,
-              providerThreadId,
-              providerTurnId: null,
+              harnessThreadId,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: turnItem.ordinal + 1,
@@ -9308,19 +9297,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : null;
       const emitEvent = emit(events, command);
       yield* emitEvent({
-        type: "provider-thread.updated",
+        type: "harness-thread.updated",
         threadId: command.threadId,
         driver: adapter.driver,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
-        payload: providerThread,
+        payload: harnessThread,
       });
       if (legacyImportHandoff !== null) {
         yield* emitEvent({
           type: "context-handoff.updated",
           threadId: command.threadId,
           runId,
-          providerInstanceId: modelSelection.instanceId,
+          harnessInstanceId: modelSelection.instanceId,
           occurredAt: now,
           payload: legacyImportHandoff,
         });
@@ -9330,7 +9319,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId,
         nodeId: rootNodeId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: run,
       });
@@ -9353,7 +9342,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId,
         nodeId: rootNodeId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: attempt,
       });
@@ -9362,7 +9351,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId,
         nodeId: rootNodeId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: rootNode,
       });
@@ -9372,7 +9361,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           runId,
           nodeId: rootNodeId,
-          providerInstanceId: modelSelection.instanceId,
+          harnessInstanceId: modelSelection.instanceId,
           occurredAt: now,
           payload: checkpointScope,
         });
@@ -9382,7 +9371,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId,
         nodeId: rootNodeId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: message,
       });
@@ -9391,7 +9380,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId,
         nodeId: rootNodeId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: notificationTurnItem(
           turnItem,
@@ -9405,21 +9394,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           runId,
           nodeId: rootNodeId,
-          providerInstanceId: modelSelection.instanceId,
+          harnessInstanceId: modelSelection.instanceId,
           occurredAt: now,
           payload: preparationTurnItem,
         });
       }
       for (const session of sessionsToDetach) {
-        if (session.id === providerSessionId) continue;
+        if (session.id === harnessSessionId) continue;
         yield* emitEvent({
-          type: "provider-session.detached",
+          type: "harness-session.detached",
           threadId: command.threadId,
           driver: session.driver,
-          providerInstanceId: session.providerInstanceId,
+          harnessInstanceId: session.harnessInstanceId,
           occurredAt: now,
           payload: {
-            providerSessionId: session.id,
+            harnessSessionId: session.id,
             detachedAt: now,
             reason: FRESH_CONTEXT_DETACH_REASON,
           },
@@ -9427,22 +9416,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* Ref.update(effects, (existing) => [
           ...existing,
           {
-            id: `effect:${command.commandId}:provider-session.detach:${session.id}`,
+            id: `effect:${command.commandId}:harness-session.detach:${session.id}`,
             commandId: command.commandId,
             threadId: command.threadId,
             request: {
-              type: "provider-session.detach",
-              providerSessionId: session.id,
+              type: "harness-session.detach",
+              harnessSessionId: session.id,
               detail: FRESH_CONTEXT_DETACH_REASON,
             },
           } satisfies PendingOrchestrationEffectV2,
         ]);
       }
       const pendingEffect = {
-        id: `effect:${command.commandId}:provider-turn.start:${runId}`,
+        id: `effect:${command.commandId}:harness-turn.start:${runId}`,
         commandId: command.commandId,
         threadId: command.threadId,
-        request: { type: "provider-turn.start", runId },
+        request: { type: "harness-turn.start", runId },
       } satisfies PendingOrchestrationEffectV2;
       if (dispatchMode.type !== "defer_start") {
         yield* Ref.update(effects, (existing) => [...existing, pendingEffect]);
@@ -9456,8 +9445,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             .getThreadRecords(pendingForkTransfer.sourceThreadId, [
               "runs",
               "attempts",
-              "providerThreads",
-              "providerTurns",
+              "harnessThreads",
+              "harnessTurns",
             ])
             .pipe(
               Effect.mapError(
@@ -9474,17 +9463,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         : (sourceProjection.runs.find(
             (candidate) => candidate.id === pendingForkTransfer.sourcePoint.runId,
           ) ?? null);
-    const sourceProviderThread =
+    const sourceHarnessThread =
       sourceProjection === null || sourceRun === null
         ? undefined
-        : providerThreadForRun(sourceProjection, sourceRun);
-    const sourceProviderTurnId =
+        : harnessThreadForRun(sourceProjection, sourceRun);
+    const sourceHarnessTurnId =
       sourceProjection === null || sourceRun === null || sourceRun.activeAttemptId === null
         ? undefined
-        : (latestProviderTurnForAttempt(sourceProjection.providerTurns, sourceRun.activeAttemptId)
+        : (latestHarnessTurnForAttempt(sourceProjection.harnessTurns, sourceRun.activeAttemptId)
             ?.id ??
           sourceProjection.attempts.find((candidate) => candidate.id === sourceRun.activeAttemptId)
-            ?.providerTurnId ??
+            ?.harnessTurnId ??
           undefined);
     const sideChatFork =
       pendingForkTransfer !== undefined && projection.thread.lineage.sideChat === true;
@@ -9492,14 +9481,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const sideChatWithoutSource =
       sideChatFork && pendingForkTransfer.sourcePoint.runId === undefined;
     if (pendingForkTransfer !== undefined) {
-      if (!sideChatWithoutSource && (sourceRun === null || sourceProviderThread === undefined)) {
+      if (!sideChatWithoutSource && (sourceRun === null || sourceHarnessThread === undefined)) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
           cause: `Pending fork transfer ${pendingForkTransfer.id} has no resolvable source provider thread.`,
         });
       }
-      if (pendingForkTransfer.sourceProviderInstanceId === null) {
+      if (pendingForkTransfer.sourceHarnessInstanceId === null) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
@@ -9508,31 +9497,31 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
     }
 
-    const adapter = yield* providerAdapters.get(modelSelection.instanceId).pipe(
+    const adapter = yield* harnessAdapters.get(modelSelection.instanceId).pipe(
       Effect.mapError(
         (cause) =>
-          new OrchestratorProviderAdapterError({
+          new OrchestratorHarnessAdapterError({
             commandId: command.commandId,
-            providerInstanceId: modelSelection.instanceId,
+            harnessInstanceId: modelSelection.instanceId,
             cause,
           }),
       ),
     );
-    const targetProviderThread =
-      isProviderSwitch && !canResumeAcrossInstances
-        ? rootProviderThreadsForProvider(projection, modelSelection.instanceId)[0]
-        : activeProviderThread;
-    const providerSessionId =
-      (canResumeAcrossInstances ? undefined : targetProviderThread?.providerSessionId) ??
+    const targetHarnessThread =
+      isHarnessSwitch && !canResumeAcrossInstances
+        ? rootHarnessThreadsForHarness(projection, modelSelection.instanceId)[0]
+        : activeHarnessThread;
+    const harnessSessionId =
+      (canResumeAcrossInstances ? undefined : targetHarnessThread?.harnessSessionId) ??
       (yield* mapDispatchError(command)(
-        providerSessionIdFor({
+        harnessSessionIdFor({
           adapter,
-          providerInstanceId: modelSelection.instanceId,
+          harnessInstanceId: modelSelection.instanceId,
           threadId: command.threadId,
         }),
       ));
-    const existingProviderSession = projection.providerSessions.find(
-      (candidate) => candidate.id === providerSessionId,
+    const existingHarnessSession = projection.harnessSessions.find(
+      (candidate) => candidate.id === harnessSessionId,
     );
     const resolvedRuntimePolicy = yield* runtimePolicy
       .resolve({ thread: projection.thread, modelSelection })
@@ -9550,9 +9539,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const capabilities = yield* adapter.getCapabilities().pipe(
       Effect.mapError(
         (cause) =>
-          new OrchestratorProviderAdapterError({
+          new OrchestratorHarnessAdapterError({
             commandId: command.commandId,
-            providerInstanceId: modelSelection.instanceId,
+            harnessInstanceId: modelSelection.instanceId,
             cause,
           }),
       ),
@@ -9570,13 +9559,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             commandPolicy.decideForkExecution({
               commandId: command.commandId,
               threadId: command.threadId,
-              providerInstanceId: modelSelection.instanceId,
+              harnessInstanceId: modelSelection.instanceId,
               capabilities,
-              sameProvider:
-                pendingForkTransfer.sourceProviderInstanceId === modelSelection.instanceId,
-              hasStrongNativeSource: sourceProviderThread?.nativeThreadRef?.strength === "strong",
+              sameHarness:
+                pendingForkTransfer.sourceHarnessInstanceId === modelSelection.instanceId,
+              hasStrongNativeSource: sourceHarnessThread?.nativeThreadRef?.strength === "strong",
               hasNativeTurnBoundary:
-                sourceProjection?.providerTurns.find((turn) => turn.id === sourceProviderTurnId)
+                sourceProjection?.harnessTurns.find((turn) => turn.id === sourceHarnessTurnId)
                   ?.nativeTurnRef != null,
               sourceRunStatus: sourceRun.status,
               fromSpecificTurn: sourceRun !== null,
@@ -9591,23 +9580,23 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandPolicy.ensureNativeFork({
           commandId: command.commandId,
           threadId: command.threadId,
-          providerInstanceId: modelSelection.instanceId,
+          harnessInstanceId: modelSelection.instanceId,
           capabilities,
           fromSpecificTurn: sourceRun !== null,
         }),
       );
     }
 
-    const ensuredProviderThread: OrchestrationV2ProviderThread =
-      targetProviderThread === undefined
+    const ensuredHarnessThread: OrchestrationV2HarnessThread =
+      targetHarnessThread === undefined
         ? {
-            id: idAllocator.derive.providerThread({
+            id: idAllocator.derive.harnessThread({
               driver: adapter.driver,
               nativeThreadId: `pending:${runId}`,
             }),
             driver: adapter.driver,
-            providerInstanceId: modelSelection.instanceId,
-            providerSessionId,
+            harnessInstanceId: modelSelection.instanceId,
+            harnessSessionId,
             appThreadId: command.threadId,
             ownerNodeId: null,
             nativeThreadRef: null,
@@ -9617,21 +9606,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             lastRunOrdinal: ordinal,
             handoffIds: [],
             forkedFrom:
-              canResolveForkNatively && sourceProviderThread !== undefined
+              canResolveForkNatively && sourceHarnessThread !== undefined
                 ? {
-                    providerThreadId: sourceProviderThread.id,
-                    ...(sourceProviderTurnId === undefined
+                    harnessThreadId: sourceHarnessThread.id,
+                    ...(sourceHarnessTurnId === undefined
                       ? {}
-                      : { providerTurnId: sourceProviderTurnId }),
+                      : { harnessTurnId: sourceHarnessTurnId }),
                   }
                 : null,
             createdAt: now,
             updatedAt: now,
           }
         : {
-            ...targetProviderThread,
-            providerInstanceId: modelSelection.instanceId,
-            providerSessionId,
+            ...targetHarnessThread,
+            harnessInstanceId: modelSelection.instanceId,
+            harnessSessionId,
             updatedAt: now,
           };
     const portableForkItems =
@@ -9655,16 +9644,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       sourceRun === null
         ? null
         : yield* contextHandoffService
-            .prepareProviderHandoff({
+            .prepareHarnessHandoff({
               threadId: command.threadId,
               sourceThreadId: sourceProjection.thread.id,
               targetRunId: runId,
               transferId: pendingForkTransfer.id,
-              fromProviderThreadIds:
-                sourceProviderThread === undefined ? [] : [sourceProviderThread.id],
-              toProviderThreadId: ensuredProviderThread.id,
-              fromProviderInstanceId: sourceRun.providerInstanceId,
-              toProviderInstanceId: modelSelection.instanceId,
+              fromHarnessThreadIds:
+                sourceHarnessThread === undefined ? [] : [sourceHarnessThread.id],
+              toHarnessThreadId: ensuredHarnessThread.id,
+              fromHarnessInstanceId: sourceRun.harnessInstanceId,
+              toHarnessInstanceId: modelSelection.instanceId,
               coveredRunOrdinals: visibleDeltaRunOrdinals(sourceProjection, portableForkItems),
               strategy: "full_thread_summary",
               items: portableForkItems,
@@ -9712,98 +9701,98 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               parentThreadId: sourceProjection.thread.id,
               targetRunId: runId,
               transferId: pendingForkTransfer.id,
-              toProviderThreadId: ensuredProviderThread.id,
-              fromProviderInstanceId:
-                pendingForkTransfer.sourceProviderInstanceId ?? modelSelection.instanceId,
-              toProviderInstanceId: modelSelection.instanceId,
+              toHarnessThreadId: ensuredHarnessThread.id,
+              fromHarnessInstanceId:
+                pendingForkTransfer.sourceHarnessInstanceId ?? modelSelection.instanceId,
+              toHarnessInstanceId: modelSelection.instanceId,
               coveredRunOrdinals: visibleDeltaRunOrdinals(sourceProjection, sideChatParentItems),
               parentItems: sideChatParentItems,
               createdAt: now,
             })
             .pipe(mapDispatchError(command));
-    const requiresFullProviderSwitchContext =
-      isProviderSwitch && pendingMergeBackTransfer !== undefined;
+    const requiresFullHarnessSwitchContext =
+      isHarnessSwitch && pendingMergeBackTransfer !== undefined;
     const targetLastCompletedRun =
-      targetProviderThread === undefined
+      targetHarnessThread === undefined
         ? undefined
-        : lastDeliveredRunForProviderThread(projection, targetProviderThread.id);
-    const providerSwitchCoveredRuns =
-      !isProviderSwitch || canResumeAcrossInstances || latestHandoffRun === undefined
+        : lastDeliveredRunForHarnessThread(projection, targetHarnessThread.id);
+    const harnessSwitchCoveredRuns =
+      !isHarnessSwitch || canResumeAcrossInstances || latestHandoffRun === undefined
         ? []
         : projection.runs.filter(
             (run) =>
               isHandoffSourceRun(run) &&
               run.ordinal >= contextBoundary &&
               run.ordinal >
-                (requiresFullProviderSwitchContext ? 0 : (targetLastCompletedRun?.ordinal ?? 0)) &&
+                (requiresFullHarnessSwitchContext ? 0 : (targetLastCompletedRun?.ordinal ?? 0)) &&
               run.ordinal <= latestHandoffRun.ordinal,
           );
-    const providerSwitchNeedsFullContext =
-      targetProviderThread === undefined ||
-      targetProviderThread.nativeThreadRef === null ||
-      requiresFullProviderSwitchContext;
-    const providerSwitchItems =
-      providerSwitchCoveredRuns.length === 0
+    const harnessSwitchNeedsFullContext =
+      targetHarnessThread === undefined ||
+      targetHarnessThread.nativeThreadRef === null ||
+      requiresFullHarnessSwitchContext;
+    const harnessSwitchItems =
+      harnessSwitchCoveredRuns.length === 0
         ? []
         : [
-            ...(providerSwitchNeedsFullContext && contextBoundary === 0
+            ...(harnessSwitchNeedsFullContext && contextBoundary === 0
               ? yield* readInheritedItems(projection.thread)
               : []),
-            ...(latestCompletedRun !== undefined && providerSwitchNeedsFullContext
+            ...(latestCompletedRun !== undefined && harnessSwitchNeedsFullContext
               ? legacyImportItems
               : []),
             ...(yield* readHandoffItems(
               command.threadId,
-              providerSwitchCoveredRuns.map((run) => run.id),
+              harnessSwitchCoveredRuns.map((run) => run.id),
             )),
           ];
-    const providerSwitchTransferId =
-      providerSwitchCoveredRuns.length === 0 || latestHandoffRun === undefined
+    const harnessSwitchTransferId =
+      harnessSwitchCoveredRuns.length === 0 || latestHandoffRun === undefined
         ? null
         : yield* mapDispatchError(command)(
             idAllocator.allocate.contextTransfer({
               sourceThreadId: command.threadId,
               targetThreadId: command.threadId,
-              type: "provider_handoff",
+              type: "harness_handoff",
             }),
           );
-    if (providerSwitchTransferId !== null) {
+    if (harnessSwitchTransferId !== null) {
       yield* mapDispatchError(command)(
         commandPolicy.ensureContextHandoff({
           commandId: command.commandId,
           threadId: command.threadId,
-          providerInstanceId: modelSelection.instanceId,
+          harnessInstanceId: modelSelection.instanceId,
           capabilities,
-          strategy: providerSwitchNeedsFullContext ? "full_thread_summary" : "delta_context",
+          strategy: harnessSwitchNeedsFullContext ? "full_thread_summary" : "delta_context",
         }),
       );
     }
-    const providerSwitchHandoff =
-      providerSwitchTransferId === null || latestHandoffRun === undefined
+    const harnessSwitchHandoff =
+      harnessSwitchTransferId === null || latestHandoffRun === undefined
         ? null
         : yield* contextHandoffService
-            .prepareProviderHandoff({
+            .prepareHarnessHandoff({
               threadId: command.threadId,
               targetRunId: runId,
-              transferId: providerSwitchTransferId,
-              fromProviderThreadIds: Array.from(
+              transferId: harnessSwitchTransferId,
+              fromHarnessThreadIds: Array.from(
                 new Set(
-                  providerSwitchCoveredRuns.flatMap((run) =>
-                    run.providerThreadId === null ? [] : [run.providerThreadId],
+                  harnessSwitchCoveredRuns.flatMap((run) =>
+                    run.harnessThreadId === null ? [] : [run.harnessThreadId],
                   ),
                 ),
               ),
-              toProviderThreadId: ensuredProviderThread.id,
-              fromProviderInstanceId: latestHandoffRun.providerInstanceId,
-              toProviderInstanceId: modelSelection.instanceId,
+              toHarnessThreadId: ensuredHarnessThread.id,
+              fromHarnessInstanceId: latestHandoffRun.harnessInstanceId,
+              toHarnessInstanceId: modelSelection.instanceId,
               coveredRunOrdinals: {
-                from: providerSwitchCoveredRuns[0]!.ordinal,
-                to: providerSwitchCoveredRuns.at(-1)!.ordinal,
+                from: harnessSwitchCoveredRuns[0]!.ordinal,
+                to: harnessSwitchCoveredRuns.at(-1)!.ordinal,
               },
-              strategy: providerSwitchNeedsFullContext
+              strategy: harnessSwitchNeedsFullContext
                 ? "full_thread_summary"
                 : "delta_since_target_last_seen",
-              items: providerSwitchItems,
+              items: harnessSwitchItems,
               runs: projection.runs,
               createdAt: now,
             })
@@ -9818,33 +9807,33 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               ),
             );
     const legacyImportRecoveryHandoff =
-      isProviderSwitch &&
+      isHarnessSwitch &&
       !canResumeAcrossInstances &&
-      ensuredProviderThread.nativeThreadRef === null &&
+      ensuredHarnessThread.nativeThreadRef === null &&
       latestCompletedRun === undefined &&
       legacyImportItems.length > 0
         ? yield* contextHandoffService
             .prepareLegacyImport({
               threadId: command.threadId,
               targetRunId: runId,
-              toProviderThreadId: ensuredProviderThread.id,
-              toProviderInstanceId: modelSelection.instanceId,
+              toHarnessThreadId: ensuredHarnessThread.id,
+              toHarnessInstanceId: modelSelection.instanceId,
               items: legacyImportItems,
               createdAt: now,
             })
             .pipe(mapDispatchError(command))
         : null;
-    const providerThread: OrchestrationV2ProviderThread = {
-      ...ensuredProviderThread,
-      status: ensuredProviderThread.status === "error" ? "error" : "active",
-      firstRunOrdinal: ensuredProviderThread.firstRunOrdinal ?? ordinal,
+    const harnessThread: OrchestrationV2HarnessThread = {
+      ...ensuredHarnessThread,
+      status: ensuredHarnessThread.status === "error" ? "error" : "active",
+      firstRunOrdinal: ensuredHarnessThread.firstRunOrdinal ?? ordinal,
       lastRunOrdinal: ordinal,
       handoffIds: [
-        ...ensuredProviderThread.handoffIds,
+        ...ensuredHarnessThread.handoffIds,
         ...[
           portableForkHandoff,
           sideChatContextHandoff,
-          providerSwitchHandoff,
+          harnessSwitchHandoff,
           legacyImportRecoveryHandoff,
         ].flatMap((handoff) => (handoff === null ? [] : [handoff.id])),
       ],
@@ -9861,8 +9850,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             .getThreadRecords(pendingMergeBackTransfer.sourceThreadId, [
               "runs",
               "attempts",
-              "providerThreads",
-              "providerTurns",
+              "harnessThreads",
+              "harnessTurns",
             ])
             .pipe(
               Effect.mapError(
@@ -9887,11 +9876,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: `Pending merge-back transfer ${pendingMergeBackTransfer.id} has no resolvable source run.`,
       });
     }
-    const mergeBackSourceProviderThread =
+    const mergeBackSourceHarnessThread =
       mergeBackSourceProjection === null || mergeBackSourceRun === null
         ? undefined
-        : providerThreadForRun(mergeBackSourceProjection, mergeBackSourceRun);
-    if (pendingMergeBackTransfer !== undefined && mergeBackSourceProviderThread === undefined) {
+        : harnessThreadForRun(mergeBackSourceProjection, mergeBackSourceRun);
+    if (pendingMergeBackTransfer !== undefined && mergeBackSourceHarnessThread === undefined) {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
@@ -9903,7 +9892,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandPolicy.ensureContextHandoff({
           commandId: command.commandId,
           threadId: command.threadId,
-          providerInstanceId: modelSelection.instanceId,
+          harnessInstanceId: modelSelection.instanceId,
           capabilities,
           strategy: "fork_delta_context",
         }),
@@ -9930,7 +9919,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       pendingMergeBackTransfer === undefined ||
       mergeBackSourceProjection === null ||
       mergeBackSourceRun === null ||
-      mergeBackSourceProviderThread === undefined
+      mergeBackSourceHarnessThread === undefined
         ? null
         : yield* contextHandoffService
             .prepareForkDelta({
@@ -9938,10 +9927,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               targetThreadId: command.threadId,
               targetRunId: runId,
               transferId: pendingMergeBackTransfer.id,
-              fromProviderThreadIds: [mergeBackSourceProviderThread.id],
-              toProviderThreadId: providerThread.id,
-              fromProviderInstanceId: mergeBackSourceRun.providerInstanceId,
-              toProviderInstanceId: modelSelection.instanceId,
+              fromHarnessThreadIds: [mergeBackSourceHarnessThread.id],
+              toHarnessThreadId: harnessThread.id,
+              fromHarnessInstanceId: mergeBackSourceRun.harnessInstanceId,
+              toHarnessInstanceId: modelSelection.instanceId,
               coveredRunOrdinals: visibleDeltaRunOrdinals(
                 mergeBackSourceProjection,
                 mergeBackDeltaItems,
@@ -9964,10 +9953,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId,
         rootNodeId,
-        providerThreadId: providerThread.id,
+        harnessThreadId: harnessThread.id,
         cwd:
           resolvedRuntimePolicy.cwd ??
-          existingProviderSession?.cwd ??
+          existingHarnessSession?.cwd ??
           projection.thread.worktreePath ??
           process.cwd(),
         createdAt: now,
@@ -9986,9 +9975,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       id: runId,
       threadId: command.threadId,
       ordinal,
-      providerInstanceId: modelSelection.instanceId,
+      harnessInstanceId: modelSelection.instanceId,
       modelSelection,
-      providerThreadId: providerThread.id,
+      harnessThreadId: harnessThread.id,
       userMessageId: command.messageId,
       rootNodeId,
       activeAttemptId: attemptId,
@@ -10000,7 +9989,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       checkpointId: null,
       contextHandoffId:
         portableForkHandoff?.id ??
-        providerSwitchHandoff?.id ??
+        harnessSwitchHandoff?.id ??
         mergeBackHandoff?.id ??
         legacyImportRecoveryHandoff?.id ??
         null,
@@ -10023,9 +10012,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       runId,
       attemptOrdinal: 1,
       rootNodeId,
-      providerInstanceId: modelSelection.instanceId,
-      providerThreadId: providerThread.id,
-      providerTurnId: null,
+      harnessInstanceId: modelSelection.instanceId,
+      harnessThreadId: harnessThread.id,
+      harnessTurnId: null,
       reason: "initial",
       status: "pending",
       startedAt: null,
@@ -10040,8 +10029,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       kind: "root_turn",
       status: "pending",
       countsForRun: true,
-      providerThreadId: providerThread.id,
-      providerTurnId: null,
+      harnessThreadId: harnessThread.id,
+      harnessTurnId: null,
       nativeItemRef: null,
       runtimeRequestId: null,
       checkpointScopeId: checkpointScope.id,
@@ -10084,8 +10073,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId,
       nodeId: rootNodeId,
-      providerThreadId: providerThread.id,
-      providerTurnId: null,
+      harnessThreadId: harnessThread.id,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: ordinal * 100,
@@ -10112,7 +10101,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // A side chat's "Context from" divider already marks its copied context.
     const activeHandoff =
       (sideChatFork ? null : portableForkHandoff) ??
-      providerSwitchHandoff ??
+      harnessSwitchHandoff ??
       mergeBackHandoff ??
       legacyImportRecoveryHandoff;
     const handoffSourceRuns =
@@ -10120,11 +10109,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ? sourceRun === null
           ? []
           : [sourceRun]
-        : providerSwitchHandoff === null
+        : harnessSwitchHandoff === null
           ? mergeBackSourceRun === null
             ? []
             : [mergeBackSourceRun]
-          : providerSwitchCoveredRuns;
+          : harnessSwitchCoveredRuns;
     const handoffFromModelSelections = Array.from(
       new Map(
         handoffSourceRuns.map((run) => [
@@ -10144,8 +10133,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             threadId: command.threadId,
             runId,
             nodeId: rootNodeId,
-            providerThreadId: providerThread.id,
-            providerTurnId: null,
+            harnessThreadId: harnessThread.id,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: ordinal * 100 - 1,
@@ -10153,7 +10142,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             title:
               portableForkHandoff !== null
                 ? "Fork context"
-                : providerSwitchHandoff !== null
+                : harnessSwitchHandoff !== null
                   ? "Provider handoff"
                   : mergeBackHandoff !== null
                     ? "Merge-back context"
@@ -10163,23 +10152,23 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             updatedAt: now,
             type: "handoff",
             contextHandoffId: activeHandoff.id,
-            fromProviderThreadIds: activeHandoff.fromProviderThreadIds,
-            toProviderThreadId: activeHandoff.toProviderThreadId,
-            fromProviderInstanceIds: Array.from(
-              new Set(handoffSourceRuns.map((run) => run.providerInstanceId)),
+            fromHarnessThreadIds: activeHandoff.fromHarnessThreadIds,
+            toHarnessThreadId: activeHandoff.toHarnessThreadId,
+            fromHarnessInstanceIds: Array.from(
+              new Set(handoffSourceRuns.map((run) => run.harnessInstanceId)),
             ),
-            toProviderInstanceId: modelSelection.instanceId,
+            toHarnessInstanceId: modelSelection.instanceId,
             fromModelSelections: handoffFromModelSelections,
             toModel: modelSelection.model,
             strategy: activeHandoff.strategy,
             summary: activeHandoff.summaryText,
           };
     const nativeForkResolution: OrchestrationV2ContextTransferResolution | null =
-      !canResolveForkNatively || providerThread.nativeThreadRef === null
+      !canResolveForkNatively || harnessThread.nativeThreadRef === null
         ? null
         : {
             strategy: "native_fork",
-            providerThreadRef: providerThread.nativeThreadRef,
+            harnessThreadRef: harnessThread.nativeThreadRef,
           };
     const portableForkContext =
       portableForkHandoff ?? (sideChatWithoutSource ? sideChatContextHandoff : null);
@@ -10203,11 +10192,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "context-transfer.updated",
         threadId: command.threadId,
         runId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: {
           ...pendingForkTransfer,
-          targetProviderInstanceId: modelSelection.instanceId,
+          targetHarnessInstanceId: modelSelection.instanceId,
           targetRunId: runId,
           status: "pending",
           resolution: null,
@@ -10221,11 +10210,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "context-transfer.updated",
         threadId: command.threadId,
         runId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: {
           ...pendingForkTransfer,
-          targetProviderInstanceId: modelSelection.instanceId,
+          targetHarnessInstanceId: modelSelection.instanceId,
           targetRunId: runId,
           status: "resolved_portable",
           resolution: portableForkResolution,
@@ -10235,18 +10224,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
     yield* emitEvent({
-      type: "provider-thread.updated",
+      type: "harness-thread.updated",
       threadId: command.threadId,
-      providerInstanceId: modelSelection.instanceId,
+      harnessInstanceId: modelSelection.instanceId,
       occurredAt: now,
-      payload: providerThread,
+      payload: harnessThread,
     });
     if (portableForkHandoff !== null) {
       yield* emitEvent({
         type: "context-handoff.updated",
         threadId: command.threadId,
         runId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: portableForkHandoff,
       });
@@ -10256,7 +10245,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "context-handoff.updated",
         threadId: command.threadId,
         runId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: sideChatContextHandoff,
       });
@@ -10266,36 +10255,36 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "context-handoff.updated",
         threadId: command.threadId,
         runId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: legacyImportRecoveryHandoff,
       });
     }
     if (
-      providerSwitchTransferId !== null &&
-      providerSwitchHandoff !== null &&
+      harnessSwitchTransferId !== null &&
+      harnessSwitchHandoff !== null &&
       latestHandoffRun !== undefined
     ) {
       const transfer: OrchestrationV2ContextTransfer = {
-        id: providerSwitchTransferId,
-        type: "provider_handoff",
+        id: harnessSwitchTransferId,
+        type: "harness_handoff",
         sourceThreadId: command.threadId,
         targetThreadId: command.threadId,
         sourcePoint: contextSourcePointForRun(projection, latestHandoffRun),
         basePoint:
-          requiresFullProviderSwitchContext || targetLastCompletedRun === undefined
+          requiresFullHarnessSwitchContext || targetLastCompletedRun === undefined
             ? null
             : contextSourcePointForRun(projection, targetLastCompletedRun),
-        sourceProviderInstanceId: latestHandoffRun.providerInstanceId,
-        targetProviderInstanceId: modelSelection.instanceId,
+        sourceHarnessInstanceId: latestHandoffRun.harnessInstanceId,
+        targetHarnessInstanceId: modelSelection.instanceId,
         targetRunId: runId,
         status: "consumed",
         resolution: {
           strategy:
-            providerSwitchHandoff.strategy === "full_thread_summary"
+            harnessSwitchHandoff.strategy === "full_thread_summary"
               ? "portable_context"
               : "delta_context",
-          contextHandoffId: providerSwitchHandoff.id,
+          contextHandoffId: harnessSwitchHandoff.id,
         },
         createdBy: command.createdBy,
         error: null,
@@ -10307,7 +10296,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "context-transfer.created",
         threadId: command.threadId,
         runId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: transfer,
       });
@@ -10315,9 +10304,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "context-handoff.updated",
         threadId: command.threadId,
         runId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
-        payload: providerSwitchHandoff,
+        payload: harnessSwitchHandoff,
       });
     }
     if (mergeBackHandoff !== null) {
@@ -10325,7 +10314,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "context-handoff.updated",
         threadId: command.threadId,
         runId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: mergeBackHandoff,
       });
@@ -10335,7 +10324,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "context-transfer.updated",
         threadId: command.threadId,
         runId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: {
           ...supersededTransfer,
@@ -10353,11 +10342,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "context-transfer.updated",
         threadId: command.threadId,
         runId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: {
           ...pendingMergeBackTransfer,
-          targetProviderInstanceId: modelSelection.instanceId,
+          targetHarnessInstanceId: modelSelection.instanceId,
           targetRunId: runId,
           status: "consumed",
           resolution: mergeBackResolution,
@@ -10372,7 +10361,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId,
       nodeId: rootNodeId,
-      providerInstanceId: modelSelection.instanceId,
+      harnessInstanceId: modelSelection.instanceId,
       occurredAt: now,
       payload: run,
     });
@@ -10382,7 +10371,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId,
       nodeId: rootNodeId,
-      providerInstanceId: modelSelection.instanceId,
+      harnessInstanceId: modelSelection.instanceId,
       occurredAt: now,
       payload: attempt,
     });
@@ -10391,7 +10380,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId,
       nodeId: rootNodeId,
-      providerInstanceId: modelSelection.instanceId,
+      harnessInstanceId: modelSelection.instanceId,
       occurredAt: now,
       payload: rootNode,
     });
@@ -10400,7 +10389,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId,
       nodeId: rootNodeId,
-      providerInstanceId: modelSelection.instanceId,
+      harnessInstanceId: modelSelection.instanceId,
       occurredAt: now,
       payload: checkpointScope,
     });
@@ -10410,7 +10399,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId,
         nodeId: rootNodeId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: handoffTurnItem,
       });
@@ -10420,7 +10409,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId,
       nodeId: rootNodeId,
-      providerInstanceId: modelSelection.instanceId,
+      harnessInstanceId: modelSelection.instanceId,
       occurredAt: now,
       payload: message,
     });
@@ -10429,7 +10418,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId,
       nodeId: rootNodeId,
-      providerInstanceId: modelSelection.instanceId,
+      harnessInstanceId: modelSelection.instanceId,
       occurredAt: now,
       payload: notificationTurnItem(
         turnItem,
@@ -10443,11 +10432,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "context-transfer.updated",
         threadId: command.threadId,
         runId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: {
           ...pendingForkTransfer,
-          targetProviderInstanceId: modelSelection.instanceId,
+          targetHarnessInstanceId: modelSelection.instanceId,
           targetRunId: runId,
           status: "consumed",
           resolution: forkResolution,
@@ -10463,13 +10452,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       : "Provider or model selection changed.";
     for (const session of sessionsToDetach) {
       yield* emitEvent({
-        type: "provider-session.detached",
+        type: "harness-session.detached",
         threadId: command.threadId,
         driver: session.driver,
-        providerInstanceId: session.providerInstanceId,
+        harnessInstanceId: session.harnessInstanceId,
         occurredAt: now,
         payload: {
-          providerSessionId: session.id,
+          harnessSessionId: session.id,
           detachedAt: now,
           reason: detachDetail,
         },
@@ -10477,25 +10466,25 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       yield* Ref.update(effects, (existing) => [
         ...existing,
         {
-          id: `effect:${command.commandId}:provider-session.detach:${session.id}`,
+          id: `effect:${command.commandId}:harness-session.detach:${session.id}`,
           commandId: command.commandId,
           threadId: command.threadId,
           request: {
-            type: "provider-session.detach",
-            providerSessionId: session.id,
+            type: "harness-session.detach",
+            harnessSessionId: session.id,
             detail: detachDetail,
-            ...(canResumeAcrossInstances && activeProviderThread.providerSessionId === session.id
-              ? { handoffProviderThread: activeProviderThread, handoffRunId: runId }
+            ...(canResumeAcrossInstances && activeHarnessThread.harnessSessionId === session.id
+              ? { handoffHarnessThread: activeHarnessThread, handoffRunId: runId }
               : {}),
           },
         } satisfies PendingOrchestrationEffectV2,
       ]);
     }
     const pendingEffect = {
-      id: `effect:${command.commandId}:provider-turn.start:${runId}`,
+      id: `effect:${command.commandId}:harness-turn.start:${runId}`,
       commandId: command.commandId,
       threadId: command.threadId,
-      request: { type: "provider-turn.start", runId },
+      request: { type: "harness-turn.start", runId },
     } satisfies PendingOrchestrationEffectV2;
     yield* Ref.update(effects, (existing) => [...existing, pendingEffect]);
   });
@@ -10509,7 +10498,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           shell.archivedAt === null &&
           shell.activeRunId === null &&
           shell.latestRunId === run.id &&
-          hasPendingBackgroundSubagent(shell.pendingBackgroundTasks, run.providerInstanceId),
+          hasPendingBackgroundSubagent(shell.pendingBackgroundTasks, run.harnessInstanceId),
       ),
       Effect.mapError(
         (cause) => new OrchestratorProjectionError({ threadId: run.threadId, cause }),
@@ -10523,7 +10512,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
     ) {
       const parentProjection = yield* projectionStore
-        .getRunProviderRecords(command.parentThreadId, command.parentRunId, command.parentNodeId)
+        .getRunHarnessRecords(command.parentThreadId, command.parentRunId, command.parentNodeId)
         .pipe(
           Effect.mapError(
             (cause) => new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
@@ -10564,12 +10553,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         });
       }
 
-      const targetAdapter = yield* providerAdapters.get(command.modelSelection.instanceId).pipe(
+      const targetAdapter = yield* harnessAdapters.get(command.modelSelection.instanceId).pipe(
         Effect.mapError(
           (cause) =>
-            new OrchestratorProviderAdapterError({
+            new OrchestratorHarnessAdapterError({
               commandId: command.commandId,
-              providerInstanceId: command.modelSelection.instanceId,
+              harnessInstanceId: command.modelSelection.instanceId,
               cause,
             }),
         ),
@@ -10599,8 +10588,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           parentThread: parentProjection.thread,
           childThreadId,
           parentNodeId: taskNodeId,
-          activeProviderThreadId: null,
-          providerInstanceId: command.modelSelection.instanceId,
+          activeHarnessThreadId: null,
+          harnessInstanceId: command.modelSelection.instanceId,
           modelSelection: command.modelSelection,
           title: taskTitle,
           now,
@@ -10619,8 +10608,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         origin: "app_owned",
         createdBy: command.createdBy,
         driver: targetAdapter.driver,
-        providerInstanceId: command.modelSelection.instanceId,
-        providerThreadId: null,
+        harnessInstanceId: command.modelSelection.instanceId,
+        harnessThreadId: null,
         childThreadId,
         nativeTaskRef: null,
         prompt: command.task,
@@ -10643,22 +10632,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         kind: "subagent",
         status: "running",
         countsForRun: false,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         runtimeRequestId: null,
         checkpointScopeId: null,
         startedAt: now,
         completedAt: null,
       };
-      const parentProviderTurn = providerTurnForRun(parentProjection, parentRun);
+      const parentHarnessTurn = harnessTurnForRun(parentProjection, parentRun);
       const taskTurnItem: OrchestrationV2TurnItem = {
         id: taskTurnItemId,
         threadId: command.parentThreadId,
         runId: parentRun.id,
         nodeId: taskNodeId,
-        providerThreadId: parentRun.providerThreadId,
-        providerTurnId: parentProviderTurn?.id ?? null,
+        harnessThreadId: parentRun.harnessThreadId,
+        harnessTurnId: parentHarnessTurn?.id ?? null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: yield* nextTurnItemOrdinal(parentProjection),
@@ -10671,7 +10660,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         subagentId: taskNodeId,
         origin: "app_owned",
         driver: targetAdapter.driver,
-        providerInstanceId: command.modelSelection.instanceId,
+        harnessInstanceId: command.modelSelection.instanceId,
         childThreadId,
         prompt: command.task,
         result: null,
@@ -10682,7 +10671,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "thread.created",
         threadId: childThreadId,
         driver: targetAdapter.driver,
-        providerInstanceId: command.modelSelection.instanceId,
+        harnessInstanceId: command.modelSelection.instanceId,
         occurredAt: now,
         payload: childThread,
       });
@@ -10692,7 +10681,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         runId: parentRun.id,
         nodeId: taskNodeId,
         driver: targetAdapter.driver,
-        providerInstanceId: command.modelSelection.instanceId,
+        harnessInstanceId: command.modelSelection.instanceId,
         occurredAt: now,
         payload: taskNode,
       });
@@ -10702,7 +10691,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         runId: parentRun.id,
         nodeId: taskNodeId,
         driver: targetAdapter.driver,
-        providerInstanceId: command.modelSelection.instanceId,
+        harnessInstanceId: command.modelSelection.instanceId,
         occurredAt: now,
         payload: task,
       });
@@ -10712,7 +10701,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         runId: parentRun.id,
         nodeId: taskNodeId,
         driver: targetAdapter.driver,
-        providerInstanceId: command.modelSelection.instanceId,
+        harnessInstanceId: command.modelSelection.instanceId,
         occurredAt: now,
         payload: taskTurnItem,
       });
@@ -10761,8 +10750,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           turnItemId: taskTurnItemId,
         },
         basePoint: null,
-        sourceProviderInstanceId: parentRun.providerInstanceId,
-        targetProviderInstanceId: command.modelSelection.instanceId,
+        sourceHarnessInstanceId: parentRun.harnessInstanceId,
+        targetHarnessInstanceId: command.modelSelection.instanceId,
         targetRunId: childRun.id,
         status: "consumed",
         resolution: null,
@@ -10776,7 +10765,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "context-transfer.created",
         threadId: childThreadId,
         runId: childRun.id,
-        providerInstanceId: command.modelSelection.instanceId,
+        harnessInstanceId: command.modelSelection.instanceId,
         occurredAt: now,
         payload: spawnTransfer,
       });
@@ -10837,10 +10826,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ? undefined
         : yield* Effect.gen(function* () {
             const records = yield* projectionStore
-              .getThreadRecords(command.threadId, ["runs", "providerThreads"])
+              .getThreadRecords(command.threadId, ["runs", "harnessThreads"])
               .pipe(mapDispatchError(command));
             const workRunIds = new Set(
-              records.providerThreads.flatMap((thread) =>
+              records.harnessThreads.flatMap((thread) =>
                 (thread.pendingBackgroundTasks ?? []).flatMap((task) =>
                   task.runId !== undefined && backgroundWorkHoldsCompletion([task])
                     ? [task.runId]
@@ -10896,10 +10885,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const owner = followUpOwnerRun(parent.runs);
     if (owner === null || owner.rootNodeId === null) return;
     const ownerRecords = yield* projectionStore
-      .getRunProviderRecords(parentThreadId, owner.id, owner.rootNodeId)
+      .getRunHarnessRecords(parentThreadId, owner.id, owner.rootNodeId)
       .pipe(mapDispatchError(command));
     const now = message.createdAt;
-    const adapter = yield* providerAdapters.get(run.providerInstanceId);
+    const adapter = yield* harnessAdapters.get(run.harnessInstanceId);
     const taskId = idAllocator.derive.delegatedTaskNode({ commandId: command.commandId });
     const task: OrchestrationV2Subagent = {
       ...original,
@@ -10908,8 +10897,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       id: taskId,
       runId: owner.id,
       parentNodeId: owner.rootNodeId,
-      providerInstanceId: run.providerInstanceId,
-      providerThreadId: run.providerThreadId,
+      harnessInstanceId: run.harnessInstanceId,
+      harnessThreadId: run.harnessThreadId,
       model: run.modelSelection.model,
       modelSelection: run.modelSelection,
       prompt: command.text,
@@ -10933,8 +10922,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       kind: "subagent",
       status: task.status,
       countsForRun: false,
-      providerThreadId: run.providerThreadId,
-      providerTurnId: null,
+      harnessThreadId: run.harnessThreadId,
+      harnessTurnId: null,
       nativeItemRef: null,
       runtimeRequestId: null,
       checkpointScopeId: null,
@@ -10946,8 +10935,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: parentThreadId,
       runId: owner.id,
       nodeId: taskId,
-      providerThreadId: owner.providerThreadId,
-      providerTurnId: providerTurnForRun(ownerRecords, owner)?.id ?? null,
+      harnessThreadId: owner.harnessThreadId,
+      harnessTurnId: harnessTurnForRun(ownerRecords, owner)?.id ?? null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: yield* nextTurnItemOrdinal(parent),
@@ -10960,7 +10949,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       subagentId: taskId,
       origin: "app_owned",
       driver: task.driver,
-      providerInstanceId: task.providerInstanceId,
+      harnessInstanceId: task.harnessInstanceId,
       childThreadId: child.id,
       prompt: command.text,
       result: null,
@@ -10980,7 +10969,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: parentThreadId,
         runId: currentOwner.id,
         nodeId: owner.rootNodeId,
-        providerInstanceId: currentOwner.providerInstanceId,
+        harnessInstanceId: currentOwner.harnessInstanceId,
         occurredAt: now,
         payload: {
           ...currentOwner,
@@ -11056,7 +11045,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       )({
         type: "thread.metadata-updated",
         threadId: command.threadId,
-        providerInstanceId: thread.providerInstanceId,
+        harnessInstanceId: thread.harnessInstanceId,
         occurredAt: now,
         payload: { ...thread, linkOrigin: { ...thread.linkOrigin, adopted: true }, updatedAt: now },
       });
@@ -11125,7 +11114,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           runId: run.id,
           ...(request.nodeId === null ? {} : { nodeId: request.nodeId }),
-          providerInstanceId: run.providerInstanceId,
+          harnessInstanceId: run.harnessInstanceId,
           occurredAt: now,
           payload: {
             ...request,
@@ -11145,7 +11134,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       )({
         type: "thread.metadata-updated",
         threadId: command.threadId,
-        providerInstanceId: thread.providerInstanceId,
+        harnessInstanceId: thread.harnessInstanceId,
         occurredAt: now,
         payload: {
           ...rest,
@@ -11171,7 +11160,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
   ) {
     const parentProjection = yield* projectionStore
-      .getThreadRecords(command.parentThreadId, ["runs", "providerTurns", "attempts", "subagents"])
+      .getThreadRecords(command.parentThreadId, ["runs", "harnessTurns", "attempts", "subagents"])
       .pipe(
         Effect.mapError(
           (cause) => new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
@@ -11223,7 +11212,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       runId: parentRun.id,
       nodeId: taskNodeId,
       driver: command.driver,
-      providerInstanceId: command.modelSelection.instanceId,
+      harnessInstanceId: command.modelSelection.instanceId,
       occurredAt: now,
     };
     const emitEvent = emit(events, command);
@@ -11239,8 +11228,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         kind: "subagent",
         status: "running",
         countsForRun: false,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         runtimeRequestId: null,
         checkpointScopeId: null,
@@ -11259,8 +11248,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         origin: "app_owned",
         createdBy: "agent",
         driver: command.driver,
-        providerInstanceId: command.modelSelection.instanceId,
-        providerThreadId: null,
+        harnessInstanceId: command.modelSelection.instanceId,
+        harnessThreadId: null,
         childThreadId: null,
         remoteChild: command.remoteChild,
         nativeTaskRef: null,
@@ -11284,8 +11273,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.parentThreadId,
         runId: parentRun.id,
         nodeId: taskNodeId,
-        providerThreadId: parentRun.providerThreadId,
-        providerTurnId: providerTurnForRun(parentProjection, parentRun)?.id ?? null,
+        harnessThreadId: parentRun.harnessThreadId,
+        harnessTurnId: harnessTurnForRun(parentProjection, parentRun)?.id ?? null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: yield* nextTurnItemOrdinal(parentProjection),
@@ -11298,7 +11287,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         subagentId: taskNodeId,
         origin: "app_owned",
         driver: command.driver,
-        providerInstanceId: command.modelSelection.instanceId,
+        harnessInstanceId: command.modelSelection.instanceId,
         childThreadId: null,
         remoteChild: command.remoteChild,
         prompt: command.task,
@@ -11327,7 +11316,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const parentProjection = yield* projectionStore
       .getThreadRecords(
         command.parentThreadId,
-        ["runs", "messages", "subagents", "providerTurns", "nodes", "turnItems"],
+        ["runs", "messages", "subagents", "harnessTurns", "nodes", "turnItems"],
         {
           turnItemTypes: ["subagent"],
           messageRoles: ["user"],
@@ -11429,7 +11418,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     for (const event of delegatedCompletionPlanEvents(
       command.parentThreadId,
       plan,
-      parentProjection.thread.providerInstanceId,
+      parentProjection.thread.harnessInstanceId,
       now,
     )) {
       yield* emitEvent(event);
@@ -11548,13 +11537,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   ) {
     // Delivery planning reads only this task and the undelivered tasks of the queued delivery.
     const parentProjection = yield* projectionStore
-      .getThreadRecords(
-        command.parentThreadId,
-        ["subagents", "runs", "messages", "providerTurns"],
-        {
-          omitSettledSubagents: { except: [command.taskId] },
-        },
-      )
+      .getThreadRecords(command.parentThreadId, ["subagents", "runs", "messages", "harnessTurns"], {
+        omitSettledSubagents: { except: [command.taskId] },
+      })
       .pipe(
         Effect.mapError(
           (cause) =>
@@ -11612,7 +11597,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ...(task.runId === null ? {} : { runId: task.runId }),
       nodeId: task.id,
       driver: task.driver,
-      providerInstanceId: task.providerInstanceId,
+      harnessInstanceId: task.harnessInstanceId,
       occurredAt: now,
       payload: completionPlan?.task ?? updatedTask,
     });
@@ -11627,7 +11612,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(completionPlan.parentRun.rootNodeId === null
           ? {}
           : { nodeId: completionPlan.parentRun.rootNodeId }),
-        providerInstanceId: completionPlan.parentRun.providerInstanceId,
+        harnessInstanceId: completionPlan.parentRun.harnessInstanceId,
         occurredAt: now,
         payload: completionPlan.parentRun,
       });
@@ -11640,9 +11625,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(completionPlan.message.nodeId === null
           ? {}
           : { nodeId: completionPlan.message.nodeId }),
-        providerInstanceId:
-          completionPlan.parentRun?.providerInstanceId ??
-          parentProjection.thread.providerInstanceId,
+        harnessInstanceId:
+          completionPlan.parentRun?.harnessInstanceId ?? parentProjection.thread.harnessInstanceId,
         occurredAt: now,
         payload: completionPlan.message,
       });
@@ -11658,7 +11642,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const parentProjection = yield* projectionStore
         .getThreadRecords(
           command.parentThreadId,
-          ["runs", "nodes", "turnItems", "attempts", "providerTurns"],
+          ["runs", "nodes", "turnItems", "attempts", "harnessTurns"],
           { turnItemTypes: [], messageRoles: ["user"] },
         )
         .pipe(
@@ -11673,7 +11657,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const targetProjection = yield* projectionStore
         .getThreadRecords(
           command.targetThreadId,
-          ["runs", "nodes", "turnItems", "attempts", "providerTurns"],
+          ["runs", "nodes", "turnItems", "attempts", "harnessTurns"],
           { turnItemTypes: [], messageRoles: ["user"] },
         )
         .pipe(
@@ -11722,14 +11706,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
 
       const now = yield* DateTime.now;
-      const parentProviderTurn = providerTurnForRun(parentProjection, parentRun);
+      const parentHarnessTurn = harnessTurnForRun(parentProjection, parentRun);
       const turnItem: OrchestrationV2TurnItem = {
         id: idAllocator.derive.createdThreadTurnItem({ commandId: command.commandId }),
         threadId: command.parentThreadId,
         runId: command.parentRunId,
         nodeId: command.parentNodeId,
-        providerThreadId: parentRun.providerThreadId,
-        providerTurnId: parentProviderTurn?.id ?? null,
+        harnessThreadId: parentRun.harnessThreadId,
+        harnessTurnId: parentHarnessTurn?.id ?? null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: yield* nextTurnItemOrdinal(parentProjection),
@@ -11741,7 +11725,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "thread_created",
         targetThreadId: command.targetThreadId,
         targetRunId: command.targetRunId,
-        targetProviderInstanceId: targetProjection.thread.modelSelection.instanceId,
+        targetHarnessInstanceId: targetProjection.thread.modelSelection.instanceId,
         targetModel: targetProjection.thread.modelSelection.model,
       };
 
@@ -11753,7 +11737,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.parentThreadId,
         runId: command.parentRunId,
         nodeId: command.parentNodeId,
-        providerInstanceId: parentRun.providerInstanceId,
+        harnessInstanceId: parentRun.harnessInstanceId,
         occurredAt: now,
         payload: turnItem,
       });
@@ -11820,12 +11804,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             // An update keeps where the card was asked, even after a restart.
             ...(existing === undefined
               ? {
-                  providerThreadId: run.providerThreadId,
-                  providerTurnId: providerTurnForRun(projection, run)?.id ?? null,
+                  harnessThreadId: run.harnessThreadId,
+                  harnessTurnId: harnessTurnForRun(projection, run)?.id ?? null,
                 }
               : {
-                  providerThreadId: existing.providerThreadId,
-                  providerTurnId: existing.providerTurnId,
+                  harnessThreadId: existing.harnessThreadId,
+                  harnessTurnId: existing.harnessTurnId,
                 }),
             nativeItemRef: null,
             parentItemId: null,
@@ -11859,7 +11843,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         )({
           type: "thread.unsnoozed",
           threadId: command.threadId,
-          providerInstanceId: projection.thread.providerInstanceId,
+          harnessInstanceId: projection.thread.harnessInstanceId,
           occurredAt: now,
           payload: { ...projection.thread, snoozedUntil: null, snoozedAt: null, updatedAt: now },
         });
@@ -11872,7 +11856,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: command.runId,
         nodeId,
-        providerInstanceId: run.providerInstanceId,
+        harnessInstanceId: run.harnessInstanceId,
         occurredAt: now,
         payload: turnItem,
       });
@@ -11891,7 +11875,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const projection = yield* projectionStore
         .getThreadRecords(
           command.threadId,
-          ["runs", "nodes", "turnItems", "attempts", "providerTurns"],
+          ["runs", "nodes", "turnItems", "attempts", "harnessTurns"],
           { turnItemTypes: ["feedback_request"], messageRoles: [] },
         )
         .pipe(
@@ -11935,18 +11919,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: command.runId,
         ...(nodeId === null ? {} : { nodeId }),
-        providerInstanceId: run.providerInstanceId,
+        harnessInstanceId: run.harnessInstanceId,
         occurredAt: now,
         payload: {
           id: command.turnItemId,
           threadId: command.threadId,
           runId: command.runId,
           nodeId,
-          providerThreadId: existing?.providerThreadId ?? run.providerThreadId,
-          providerTurnId:
+          harnessThreadId: existing?.harnessThreadId ?? run.harnessThreadId,
+          harnessTurnId:
             existing === undefined
-              ? (providerTurnForRun(projection, run)?.id ?? null)
-              : existing.providerTurnId,
+              ? (harnessTurnForRun(projection, run)?.id ?? null)
+              : existing.harnessTurnId,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: existing?.ordinal ?? (yield* nextTurnItemOrdinal(projection)),
@@ -11980,7 +11964,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const projection = yield* projectionStore
         .getThreadRecords(
           command.threadId,
-          ["runs", "nodes", "turnItems", "attempts", "providerTurns"],
+          ["runs", "nodes", "turnItems", "attempts", "harnessTurns"],
           { turnItemTypes: ["handoff_request"], messageRoles: [] },
         )
         .pipe(
@@ -12028,18 +12012,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: command.runId,
         ...(nodeId === null ? {} : { nodeId }),
-        providerInstanceId: run.providerInstanceId,
+        harnessInstanceId: run.harnessInstanceId,
         occurredAt: now,
         payload: {
           id: command.turnItemId,
           threadId: command.threadId,
           runId: command.runId,
           nodeId,
-          providerThreadId: existing?.providerThreadId ?? run.providerThreadId,
-          providerTurnId:
+          harnessThreadId: existing?.harnessThreadId ?? run.harnessThreadId,
+          harnessTurnId:
             existing === undefined
-              ? (providerTurnForRun(projection, run)?.id ?? null)
-              : existing.providerTurnId,
+              ? (harnessTurnForRun(projection, run)?.id ?? null)
+              : existing.harnessTurnId,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: existing?.ordinal ?? (yield* nextTurnItemOrdinal(projection)),
@@ -12153,13 +12137,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             // An update keeps where the card was asked, even after a restart.
             ...(existing === undefined
               ? {
-                  providerThreadId: run.providerThreadId,
-                  providerTurnId: providerTurnForRun(projection, run)?.id ?? null,
+                  harnessThreadId: run.harnessThreadId,
+                  harnessTurnId: harnessTurnForRun(projection, run)?.id ?? null,
                 }
               : {
                   nodeId: existing.nodeId,
-                  providerThreadId: existing.providerThreadId,
-                  providerTurnId: existing.providerTurnId,
+                  harnessThreadId: existing.harnessThreadId,
+                  harnessTurnId: existing.harnessTurnId,
                 }),
             nativeItemRef: null,
             parentItemId: null,
@@ -12184,7 +12168,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         )({
           type: "thread.unsnoozed",
           threadId: command.threadId,
-          providerInstanceId: projection.thread.providerInstanceId,
+          harnessInstanceId: projection.thread.harnessInstanceId,
           occurredAt: now,
           payload: { ...projection.thread, snoozedUntil: null, snoozedAt: null, updatedAt: now },
         });
@@ -12197,7 +12181,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: command.runId,
         nodeId,
-        providerInstanceId: run.providerInstanceId,
+        harnessInstanceId: run.harnessInstanceId,
         occurredAt: now,
         payload: turnItem,
       });
@@ -12355,11 +12339,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: "Feedback requires a live approval that supports it and a decline decision.",
         });
       }
-      const providerSessionId =
+      const harnessSessionId =
         runtimeRequest.responseCapability.type === "live"
-          ? runtimeRequest.responseCapability.providerSessionId
+          ? runtimeRequest.responseCapability.harnessSessionId
           : null;
-      if (providerSessionId !== null && (yield* DispatchModeLimit) !== undefined) {
+      if (harnessSessionId !== null && (yield* DispatchModeLimit) !== undefined) {
         // The answer goes into the turn that asked, which keeps the modes it started with.
         const live = yield* projectionStore
           .getThreadRecords(command.threadId, ["runs", "attempts"])
@@ -12377,12 +12361,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ),
         );
       }
-      const providerSession = context.session;
-      if (providerSessionId !== null && providerSession === undefined) {
+      const harnessSession = context.session;
+      if (harnessSessionId !== null && harnessSession === undefined) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
-          cause: `Provider session ${providerSessionId} was not found.`,
+          cause: `Provider session ${harnessSessionId} was not found.`,
         });
       }
       let answers = command.answers;
@@ -12419,10 +12403,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* refuseMovedThread(command, thread.handoff);
         const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
         if (
-          !resolveProjectProviderInstanceEnabled(
+          !resolveProjectHarnessInstanceEnabled(
             settings,
             thread.projectId,
-            thread.providerInstanceId,
+            thread.harnessInstanceId,
           )
         ) {
           return yield* new OrchestratorDispatchError({
@@ -12527,9 +12511,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             threadId: command.threadId,
             runId: requestNode?.runId ?? null,
             nodeId: runtimeRequest.nodeId,
-            providerThreadId:
-              context.item?.providerThreadId ?? requestNode?.providerThreadId ?? null,
-            providerTurnId: runtimeRequest.providerTurnId,
+            harnessThreadId: context.item?.harnessThreadId ?? requestNode?.harnessThreadId ?? null,
+            harnessTurnId: runtimeRequest.harnessTurnId,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: yield* projectionStore
@@ -12559,11 +12542,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         ...(requestNode?.runId == null ? {} : { runId: requestNode.runId }),
         nodeId: runtimeRequest.nodeId,
-        ...(providerSession === undefined
+        ...(harnessSession === undefined
           ? {}
           : {
-              driver: providerSession.driver,
-              providerInstanceId: providerSession.providerInstanceId,
+              driver: harnessSession.driver,
+              harnessInstanceId: harnessSession.harnessInstanceId,
             }),
         occurredAt: now,
         payload: resolvedRequest,
@@ -12574,11 +12557,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           ...(requestNode.runId === null ? {} : { runId: requestNode.runId }),
           nodeId: requestNode.id,
-          ...(providerSession === undefined
+          ...(harnessSession === undefined
             ? {}
             : {
-                driver: providerSession.driver,
-                providerInstanceId: providerSession.providerInstanceId,
+                driver: harnessSession.driver,
+                harnessInstanceId: harnessSession.harnessInstanceId,
               }),
           occurredAt: now,
           payload: {
@@ -12595,11 +12578,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           ...(approvalTurnItem.runId === null ? {} : { runId: approvalTurnItem.runId }),
           ...(approvalTurnItem.nodeId === null ? {} : { nodeId: approvalTurnItem.nodeId }),
-          ...(providerSession === undefined
+          ...(harnessSession === undefined
             ? {}
             : {
-                driver: providerSession.driver,
-                providerInstanceId: providerSession.providerInstanceId,
+                driver: harnessSession.driver,
+                harnessInstanceId: harnessSession.harnessInstanceId,
               }),
           occurredAt: now,
           payload: {
@@ -12635,14 +12618,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         };
         const {
           run: activeRun,
-          providerThread: activeProviderThread,
-          providerTurn: activeProviderTurn,
+          harnessThread: activeHarnessThread,
+          harnessTurn: activeHarnessTurn,
         } = yield* projectionStore
           .getRunningTurnContext(command.threadId)
           .pipe(mapDispatchError(command));
-        if (activeRun && activeProviderTurn && activeProviderThread?.providerSessionId) {
-          const activeSession = yield* providerSessions
-            .get(activeProviderThread.providerSessionId)
+        if (activeRun && activeHarnessTurn && activeHarnessThread?.harnessSessionId) {
+          const activeSession = yield* harnessSessions
+            .get(activeHarnessThread.harnessSessionId)
             .pipe(
               Effect.mapError(
                 (cause) =>
@@ -12655,7 +12638,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             );
           if (
             Option.isSome(activeSession) &&
-            activeSession.value.providerSession.capabilities.turns.supportsActiveSteering
+            activeSession.value.harnessSession.capabilities.turns.supportsActiveSteering
           ) {
             dispatchMode = { type: "steer_active", targetRunId: activeRun.id };
           }
@@ -12674,7 +12657,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* dispatchMessage(answer, events, effects);
         return yield* recordSubagentFollowup(answer, events).pipe(mapDispatchError(answer));
       }
-      if (providerSessionId === null) return;
+      if (harnessSessionId === null) return;
       if (runtimeRequest.kind === "user_input" && resolvedNodeStatus === "completed") {
         const thread = yield* projectionStore
           .getThread(command.threadId)
@@ -12683,7 +12666,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           yield* emitEvent({
             type: "thread.unsnoozed",
             threadId: command.threadId,
-            providerInstanceId: thread.providerInstanceId,
+            harnessInstanceId: thread.harnessInstanceId,
             occurredAt: now,
             payload: { ...thread, snoozedUntil: null, snoozedAt: null, updatedAt: now },
           });
@@ -12697,7 +12680,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           request: {
             type: "runtime-request.respond",
-            providerSessionId,
+            harnessSessionId,
             requestId: command.requestId,
             ...(command.decision === undefined ? {} : { decision: command.decision }),
             ...(command.feedback === undefined ? {} : { feedback: command.feedback }),
@@ -12739,15 +12722,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       ...(node.runId === null ? {} : { runId: node.runId }),
       nodeId: node.id,
-      providerInstanceId: thread.providerInstanceId,
+      harnessInstanceId: thread.harnessInstanceId,
       occurredAt: now,
       payload: {
         id: TurnItemId.make(`turn-item:runtime-request-delivery-failure:${command.requestId}`),
         threadId: command.threadId,
         runId: node.runId,
         nodeId: node.id,
-        providerThreadId: node.providerThreadId,
-        providerTurnId: node.providerTurnId,
+        harnessThreadId: node.harnessThreadId,
+        harnessTurnId: node.harnessTurnId,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: yield* nextTurnItemOrdinal({ thread }),
@@ -12900,9 +12883,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         "nodes",
         "attempts",
         "messages",
-        "providerThreads",
-        "providerTurns",
-        "providerSessions",
+        "harnessThreads",
+        "harnessTurns",
+        "harnessSessions",
         "turnItems",
         "runtimeRequests",
         "subagents",
@@ -12986,7 +12969,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: queuedRun.id,
         nodeId: queuedRootNode.id,
-        providerInstanceId: queuedRun.providerInstanceId,
+        harnessInstanceId: queuedRun.harnessInstanceId,
         occurredAt: now,
         payload: { ...queuedRun, queuePosition: 1 },
       });
@@ -13024,15 +13007,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (goalCommand !== null) {
         yield* ensureGoalCommandSupported(command, queuedMessage, modelSelection.instanceId);
       }
-      const goal = projection.providerThreads.find(
-        (candidate) => candidate.id === target?.providerThreadId,
+      const goal = projection.harnessThreads.find(
+        (candidate) => candidate.id === target?.harnessThreadId,
       )?.goal;
       yield* emitEvent({
         type: "run.updated",
         threadId: command.threadId,
         runId: queuedRun.id,
         nodeId: queuedRootNode.id,
-        providerInstanceId: queuedRun.providerInstanceId,
+        harnessInstanceId: queuedRun.harnessInstanceId,
         occurredAt: now,
         payload: { ...queuedRun, queuePosition: 1 },
       });
@@ -13058,7 +13041,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (target?.status === "preparing" ||
         target?.status === "starting" ||
         (target?.status === "running" &&
-          !projection.providerTurns.some(
+          !projection.harnessTurns.some(
             (turn) => turn.runAttemptId === target.activeAttemptId && turn.status === "running",
           ))) &&
       !(yield* stopReachedRun(command, command.threadId, target.id))
@@ -13071,15 +13054,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         });
       }
       yield* ensureSteeringMessage(command, queuedMessage);
-      const adapter = yield* providerAdapters
-        .get(target.providerInstanceId)
+      const adapter = yield* harnessAdapters
+        .get(target.harnessInstanceId)
         .pipe(mapDispatchError(command));
       const capabilities = yield* adapter.getCapabilities().pipe(mapDispatchError(command));
       yield* commandPolicy
         .decideSteeringExecution({
           commandId: command.commandId,
           threadId: command.threadId,
-          providerInstanceId: target.providerInstanceId,
+          harnessInstanceId: target.harnessInstanceId,
           capabilities,
         })
         .pipe(mapDispatchError(command));
@@ -13088,7 +13071,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: queuedRun.id,
         nodeId: queuedRootNode.id,
-        providerInstanceId: queuedRun.providerInstanceId,
+        harnessInstanceId: queuedRun.harnessInstanceId,
         occurredAt: now,
         payload: { ...queuedRun, steerWhenReadyRunId: target.id },
       });
@@ -13099,7 +13082,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId: queuedRun.id,
       nodeId: queuedRootNode.id,
-      providerInstanceId: queuedRun.providerInstanceId,
+      harnessInstanceId: queuedRun.harnessInstanceId,
       occurredAt: now,
       payload: {
         ...queuedRun,
@@ -13113,7 +13096,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId: queuedRun.id,
       nodeId: queuedRootNode.id,
-      providerInstanceId: queuedRun.providerInstanceId,
+      harnessInstanceId: queuedRun.harnessInstanceId,
       occurredAt: now,
       payload: {
         ...queuedAttempt,
@@ -13126,7 +13109,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId: queuedRun.id,
       nodeId: queuedRootNode.id,
-      providerInstanceId: queuedRun.providerInstanceId,
+      harnessInstanceId: queuedRun.harnessInstanceId,
       occurredAt: now,
       payload: {
         ...queuedRootNode,
@@ -13238,7 +13221,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             threadId: command.threadId,
             runId: run.id,
             ...(run.rootNodeId === null ? {} : { nodeId: run.rootNodeId }),
-            providerInstanceId: run.providerInstanceId,
+            harnessInstanceId: run.harnessInstanceId,
             occurredAt: now,
             payload: {
               ...run,
@@ -13302,7 +13285,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* emitEvent({
           type: "thread.guest-share-updated",
           threadId: command.threadId,
-          providerInstanceId: thread.providerInstanceId,
+          harnessInstanceId: thread.harnessInstanceId,
           occurredAt: now,
           payload: thread,
         });
@@ -13352,7 +13335,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId: run.id,
       ...(run.rootNodeId === null ? {} : { nodeId: run.rootNodeId }),
-      providerInstanceId: run.providerInstanceId,
+      harnessInstanceId: run.harnessInstanceId,
       occurredAt: now,
       payload: {
         runId: run.id,
@@ -13442,7 +13425,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     let updatedRun =
       command.modelSelection === undefined
         ? queuedRun
-        : { ...queuedRun, modelSelection, providerInstanceId: modelSelection.instanceId };
+        : { ...queuedRun, modelSelection, harnessInstanceId: modelSelection.instanceId };
     if (
       updatedRun.steerWhenReadyRunId !== undefined &&
       (isSlashCommand({
@@ -13460,7 +13443,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: queuedRun.id,
         ...(queuedRun.rootNodeId === null ? {} : { nodeId: queuedRun.rootNodeId }),
-        providerInstanceId: updatedRun.providerInstanceId,
+        harnessInstanceId: updatedRun.harnessInstanceId,
         occurredAt: now,
         payload: updatedRun,
       });
@@ -13473,7 +13456,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId: queuedRun.id,
       ...(queuedRun.rootNodeId === null ? {} : { nodeId: queuedRun.rootNodeId }),
-      providerInstanceId: queuedRun.providerInstanceId,
+      harnessInstanceId: queuedRun.harnessInstanceId,
       occurredAt: now,
       payload: withoutGuestAttribution({
         ...(command.modelSelection === undefined ? queuedMessage : pinnedMessage),
@@ -13489,7 +13472,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: queuedRun.id,
         ...(queuedRun.rootNodeId === null ? {} : { nodeId: queuedRun.rootNodeId }),
-        providerInstanceId: queuedRun.providerInstanceId,
+        harnessInstanceId: queuedRun.harnessInstanceId,
         occurredAt: now,
         payload: withoutGuestAttribution({
           ...queuedTurnItem,
@@ -13555,14 +13538,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     >,
     projection: Pick<
       OrchestrationV2ThreadProjection,
-      "runs" | "attempts" | "nodes" | "providerThreads" | "turnItems"
+      "runs" | "attempts" | "nodes" | "harnessThreads" | "turnItems"
     >,
   ) => {
     const run = projection.runs.find((candidate) => candidate.id === command.runId);
     const attempt = projection.attempts.find((candidate) => candidate.id === run?.activeAttemptId);
     const rootNode = projection.nodes.find((candidate) => candidate.id === run?.rootNodeId);
-    const providerThread = projection.providerThreads.find(
-      (candidate) => candidate.id === run?.providerThreadId,
+    const harnessThread = projection.harnessThreads.find(
+      (candidate) => candidate.id === run?.harnessThreadId,
     );
     const preparationItem = projection.turnItems.find(
       (
@@ -13579,12 +13562,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         : run.status !== "preparing") ||
       attempt === undefined ||
       rootNode === undefined ||
-      providerThread === undefined ||
+      harnessThread === undefined ||
       preparationItem === undefined
     ) {
       return null;
     }
-    return { run, attempt, rootNode, providerThread, preparationItem } as const;
+    return { run, attempt, rootNode, harnessThread, preparationItem } as const;
   };
 
   const dispatchPreparedRunProgress = Effect.fn("Orchestrator.dispatchPreparedRunProgress")(
@@ -13594,7 +13577,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ) {
       const projection = yield* loadProjectionForCommand(
         command,
-        ["runs", "attempts", "nodes", "providerThreads", "turnItems"],
+        ["runs", "attempts", "nodes", "harnessThreads", "turnItems"],
         { turnItemTypes: ["command_execution"], turnItemRunId: command.runId },
       );
       const state = preparedRunState(command, projection);
@@ -13614,7 +13597,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: state.run.id,
         nodeId: state.rootNode.id,
-        providerInstanceId: state.run.providerInstanceId,
+        harnessInstanceId: state.run.harnessInstanceId,
         occurredAt: now,
         payload: {
           ...state.preparationItem,
@@ -13633,7 +13616,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ) {
       const projection = yield* loadProjectionForCommand(
         command,
-        ["runs", "attempts", "nodes", "providerThreads", "turnItems"],
+        ["runs", "attempts", "nodes", "harnessThreads", "turnItems"],
         { turnItemTypes: ["command_execution"], turnItemRunId: command.runId },
       );
       const state = preparedRunState(command, projection);
@@ -13653,7 +13636,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           runId: state.run.id,
           rootNodeId: state.rootNode.id,
-          providerThreadId: state.providerThread.id,
+          harnessThreadId: state.harnessThread.id,
           cwd: resolvedRuntimePolicy.cwd ?? projection.thread.worktreePath ?? process.cwd(),
           createdAt: now,
         })
@@ -13664,7 +13647,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: state.run.id,
         nodeId: state.rootNode.id,
-        providerInstanceId: state.run.providerInstanceId,
+        harnessInstanceId: state.run.harnessInstanceId,
         occurredAt: now,
         payload: checkpointScope,
       });
@@ -13673,7 +13656,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: state.run.id,
         nodeId: state.rootNode.id,
-        providerInstanceId: state.run.providerInstanceId,
+        harnessInstanceId: state.run.harnessInstanceId,
         occurredAt: now,
         payload: { ...state.rootNode, checkpointScopeId: checkpointScope.id },
       });
@@ -13682,7 +13665,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: state.run.id,
         nodeId: state.rootNode.id,
-        providerInstanceId: state.run.providerInstanceId,
+        harnessInstanceId: state.run.harnessInstanceId,
         occurredAt: now,
         payload: {
           ...state.preparationItem,
@@ -13699,17 +13682,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: state.run.id,
         nodeId: state.rootNode.id,
-        providerInstanceId: state.run.providerInstanceId,
+        harnessInstanceId: state.run.harnessInstanceId,
         occurredAt: now,
         payload: { ...state.run, status: "starting" },
       });
       yield* Ref.update(effects, (existing) => [
         ...existing,
         {
-          id: `effect:${command.commandId}:provider-turn.start:${state.run.id}`,
+          id: `effect:${command.commandId}:harness-turn.start:${state.run.id}`,
           commandId: command.commandId,
           threadId: command.threadId,
-          request: { type: "provider-turn.start", runId: state.run.id },
+          request: { type: "harness-turn.start", runId: state.run.id },
         } satisfies PendingOrchestrationEffectV2,
       ]);
     },
@@ -13721,7 +13704,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   ) {
     const projection = yield* loadProjectionForCommand(
       command,
-      ["runs", "attempts", "nodes", "providerThreads", "turnItems"],
+      ["runs", "attempts", "nodes", "harnessThreads", "turnItems"],
       { turnItemTypes: ["command_execution"], turnItemRunId: command.runId },
     );
     const state = preparedRunState(command, projection);
@@ -13739,7 +13722,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId: state.run.id,
       nodeId: state.rootNode.id,
-      providerInstanceId: state.run.providerInstanceId,
+      harnessInstanceId: state.run.harnessInstanceId,
       occurredAt: now,
       payload: { ...state.attempt, status: "failed", completedAt: now },
     });
@@ -13748,7 +13731,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId: state.run.id,
       nodeId: state.rootNode.id,
-      providerInstanceId: state.run.providerInstanceId,
+      harnessInstanceId: state.run.harnessInstanceId,
       occurredAt: now,
       payload: { ...state.rootNode, status: "failed", completedAt: now },
     });
@@ -13757,7 +13740,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId: state.run.id,
       nodeId: state.rootNode.id,
-      providerInstanceId: state.run.providerInstanceId,
+      harnessInstanceId: state.run.harnessInstanceId,
       occurredAt: now,
       payload: {
         ...state.preparationItem,
@@ -13774,18 +13757,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId: state.run.id,
       nodeId: state.rootNode.id,
-      providerInstanceId: state.run.providerInstanceId,
+      harnessInstanceId: state.run.harnessInstanceId,
       occurredAt: now,
       payload: {
-        id: idAllocator.derive.turnItemFromProviderItem({
-          driver: state.providerThread.driver,
+        id: idAllocator.derive.turnItemFromHarnessItem({
+          driver: state.harnessThread.driver,
           nativeItemId: `workspace-preparation-failure:${state.run.id}`,
         }),
         threadId: command.threadId,
         runId: state.run.id,
         nodeId: state.rootNode.id,
-        providerThreadId: state.providerThread.id,
-        providerTurnId: null,
+        harnessThreadId: state.harnessThread.id,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: yield* nextTurnItemOrdinal(projection),
@@ -13806,7 +13789,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId: state.run.id,
       nodeId: state.rootNode.id,
-      providerInstanceId: state.run.providerInstanceId,
+      harnessInstanceId: state.run.harnessInstanceId,
       occurredAt: now,
       payload: { ...state.run, status: "failed", completedAt: now },
     });
@@ -13826,7 +13809,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     const projection = yield* loadProjectionForCommand(
       command,
-      ["runs", "attempts", "nodes", "providerThreads", "turnItems"],
+      ["runs", "attempts", "nodes", "harnessThreads", "turnItems"],
       {
         turnItemTypes: [
           "command_execution",
@@ -13883,7 +13866,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId: state.run.id,
       nodeId: state.rootNode.id,
-      providerInstanceId: state.run.providerInstanceId,
+      harnessInstanceId: state.run.harnessInstanceId,
       occurredAt: now,
     };
     // Retry reuses the run, so an earlier Stop must stop applying to it.
@@ -13934,7 +13917,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "run.updated",
         threadId: command.threadId,
         runId: run.id,
-        providerInstanceId: run.providerInstanceId,
+        harnessInstanceId: run.harnessInstanceId,
         occurredAt: now,
         payload: { ...run, queueHeld: false },
       });
@@ -13973,7 +13956,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* Ref.update(input.events, (events) => [...events, ...ended]);
         const childThreadId = subagent.childThreadId;
         if (
-          subagent.origin !== "provider_native" ||
+          subagent.origin !== "harness_native" ||
           childThreadId === null ||
           childThreadIds.has(childThreadId)
         ) {
@@ -13981,7 +13964,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
         childThreadIds.add(childThreadId);
         const child = yield* projectionStore
-          .getThreadRecords(childThreadId, ["nodes", "providerTurns", "subagents", "turnItems"], {
+          .getThreadRecords(childThreadId, ["nodes", "harnessTurns", "subagents", "turnItems"], {
             // Runless items are the subagent's; any run there is the user's own.
             turnItemRunIds: [null],
             turnItemStatuses: ["pending", "running", "waiting"],
@@ -13993,7 +13976,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         if (child === null) continue;
         const childEnded = yield* endRunlessRootTurns({
           threadId: childThreadId,
-          providerInstanceId: subagent.providerInstanceId,
+          harnessInstanceId: subagent.harnessInstanceId,
           projection: child,
           status: "interrupted",
           now: input.now,
@@ -14005,7 +13988,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           if (nested.type === "subagent") dying.push({ projection: child, subagent: nested });
         }
         for (const nested of child.subagents) {
-          if (nested.origin === "provider_native" && nested.runId === null) {
+          if (nested.origin === "harness_native" && nested.runId === null) {
             dying.push({ projection: child, subagent: nativeSubagentRef(nested) });
           }
         }
@@ -14021,9 +14004,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     readonly events: Ref.Ref<Array<OrchestrationV2DomainEvent>>;
     readonly projection: Pick<
       OrchestrationV2ThreadProjection,
-      "runs" | "nodes" | "subagents" | "turnItems" | "providerThreads"
+      "runs" | "nodes" | "subagents" | "turnItems" | "harnessThreads"
     >;
-    readonly stoppedProviderThreadId: OrchestrationV2ProviderThread["id"] | null;
+    readonly stoppedHarnessThreadId: OrchestrationV2HarnessThread["id"] | null;
     readonly throughRunOrdinal: number;
     readonly now: DateTime.Utc;
   }) {
@@ -14032,35 +14015,35 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const childThreadIds = new Set<ThreadId>();
     const liveness = new Map<string, boolean>();
     const hasLiveSession = Effect.fn("Orchestrator.hasLiveSession")(function* (
-      providerThreadId: OrchestrationV2ProviderThread["id"],
+      harnessThreadId: OrchestrationV2HarnessThread["id"],
     ) {
-      const known = liveness.get(providerThreadId);
+      const known = liveness.get(harnessThreadId);
       if (known !== undefined) return known;
-      const sessionId = input.projection.providerThreads.find(
-        (candidate) => candidate.id === providerThreadId,
-      )?.providerSessionId;
+      const sessionId = input.projection.harnessThreads.find(
+        (candidate) => candidate.id === harnessThreadId,
+      )?.harnessSessionId;
       const live =
         sessionId !== null &&
         sessionId !== undefined &&
         Option.isSome(
-          yield* providerSessions.get(sessionId).pipe(Effect.orElseSucceed(() => Option.none())),
+          yield* harnessSessions.get(sessionId).pipe(Effect.orElseSucceed(() => Option.none())),
         );
-      liveness.set(providerThreadId, live);
+      liveness.set(harnessThreadId, live);
       return live;
     });
     const stillReportsBackgroundWork = Effect.fnUntraced(function* (
-      providerThread: OrchestrationV2ProviderThread,
+      harnessThread: OrchestrationV2HarnessThread,
     ) {
-      if (providerThread.providerSessionId == null) return false;
-      const session = yield* providerSessions
-        .get(providerThread.providerSessionId)
+      if (harnessThread.harnessSessionId == null) return false;
+      const session = yield* harnessSessions
+        .get(harnessThread.harnessSessionId)
         .pipe(Effect.orElseSucceed(() => Option.none()));
       if (Option.isNone(session) || session.value.hasPendingBackgroundWorkForThread === undefined) {
         return false;
       }
       return yield* (
         session.value
-          .hasPendingBackgroundWorkForThread(providerThread)
+          .hasPendingBackgroundWorkForThread(harnessThread)
           // A failed probe cannot confirm that the work ended.
           .pipe(Effect.catchCause(() => Effect.succeed(true)))
       );
@@ -14071,11 +14054,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     })) {
       const itemRunOrdinal = item.runId === null ? undefined : runOrdinals.get(item.runId);
       if (itemRunOrdinal !== undefined && itemRunOrdinal > input.throughRunOrdinal) continue;
-      const providerThreadId = item.providerThreadId ?? null;
+      const harnessThreadId = item.harnessThreadId ?? null;
       if (
-        providerThreadId !== null &&
-        providerThreadId !== input.stoppedProviderThreadId &&
-        (yield* hasLiveSession(providerThreadId))
+        harnessThreadId !== null &&
+        harnessThreadId !== input.stoppedHarnessThreadId &&
+        (yield* hasLiveSession(harnessThreadId))
       ) {
         continue;
       }
@@ -14085,7 +14068,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: input.command.threadId,
         ...(item.runId === null ? {} : { runId: item.runId }),
         ...(item.nodeId === null ? {} : { nodeId: item.nodeId }),
-        ...(run === undefined ? {} : { providerInstanceId: run.providerInstanceId }),
+        ...(run === undefined ? {} : { harnessInstanceId: run.harnessInstanceId }),
         occurredAt: input.now,
         payload: {
           ...item,
@@ -14104,29 +14087,29 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         now: input.now,
       });
     }
-    for (const providerThread of input.projection.providerThreads) {
-      if ((providerThread.pendingBackgroundTasks?.length ?? 0) === 0) continue;
-      if (providerThread.id === input.stoppedProviderThreadId) {
+    for (const harnessThread of input.projection.harnessThreads) {
+      if ((harnessThread.pendingBackgroundTasks?.length ?? 0) === 0) continue;
+      if (harnessThread.id === input.stoppedHarnessThreadId) {
         // A refused newer start can take ownership and reject the stopped
         // turn's roster clear. Reconcile it without hiding surviving work.
-        if (yield* stillReportsBackgroundWork(providerThread)) continue;
-      } else if (yield* hasLiveSession(providerThread.id)) {
+        if (yield* stillReportsBackgroundWork(harnessThread)) continue;
+      } else if (yield* hasLiveSession(harnessThread.id)) {
         continue;
       }
       yield* emitEvent({
-        type: "provider-thread.updated",
+        type: "harness-thread.updated",
         threadId: input.command.threadId,
-        driver: providerThread.driver,
-        providerInstanceId: providerThread.providerInstanceId,
+        driver: harnessThread.driver,
+        harnessInstanceId: harnessThread.harnessInstanceId,
         occurredAt: input.now,
         payload: {
-          ...providerThread,
+          ...harnessThread,
           status:
-            providerThread.status === "active" &&
-            providerThread.lastRunOrdinal !== null &&
-            providerThread.lastRunOrdinal <= input.throughRunOrdinal
+            harnessThread.status === "active" &&
+            harnessThread.lastRunOrdinal !== null &&
+            harnessThread.lastRunOrdinal <= input.throughRunOrdinal
               ? "idle"
-              : providerThread.status,
+              : harnessThread.status,
           pendingBackgroundTasks: [],
           updatedAt: input.now,
         },
@@ -14176,15 +14159,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       | "runtimeRequests"
       | "messages"
       | "turnItems"
-      | "providerThreads"
+      | "harnessThreads"
     >;
-    readonly providerTurn: OrchestrationV2ProviderTurn;
+    readonly harnessTurn: OrchestrationV2HarnessTurn;
     readonly events: Ref.Ref<Array<OrchestrationV2DomainEvent>>;
     readonly effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>;
     readonly now: DateTime.Utc;
   }) {
     const attempt = input.projection.attempts.find(
-      (candidate) => candidate.id === input.providerTurn.runAttemptId,
+      (candidate) => candidate.id === input.harnessTurn.runAttemptId,
     );
     const run = input.projection.runs.find((candidate) => candidate.id === attempt?.runId);
     const rootNode = input.projection.nodes.find((candidate) => candidate.id === run?.rootNodeId);
@@ -14202,15 +14185,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: input.command.threadId,
       runId: run.id,
       nodeId: rootNode.id,
-      providerInstanceId: run.providerInstanceId,
+      harnessInstanceId: run.harnessInstanceId,
       occurredAt: input.now,
     };
-    if (input.providerTurn.status === "running") {
+    if (input.harnessTurn.status === "running") {
       yield* emitEvent({
         ...base,
-        type: "provider-turn.updated",
+        type: "harness-turn.updated",
         payload: {
-          ...input.providerTurn,
+          ...input.harnessTurn,
           status: "interrupted",
           completedAt: input.now,
         },
@@ -14228,14 +14211,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         },
       });
     }
-    const providerThread = input.projection.providerThreads.find(
-      (candidate) => candidate.id === input.providerTurn.providerThreadId,
+    const harnessThread = input.projection.harnessThreads.find(
+      (candidate) => candidate.id === input.harnessTurn.harnessThreadId,
     );
-    if (providerThread?.status === "active" && providerThread.lastRunOrdinal === run.ordinal) {
+    if (harnessThread?.status === "active" && harnessThread.lastRunOrdinal === run.ordinal) {
       yield* emitEvent({
         ...base,
-        type: "provider-thread.updated",
-        payload: { ...providerThread, status: "idle", updatedAt: input.now },
+        type: "harness-thread.updated",
+        payload: { ...harnessThread, status: "idle", updatedAt: input.now },
       });
     }
     for (const message of input.projection.messages) {
@@ -14313,7 +14296,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         },
       });
     }
-    if (providerThread !== undefined) {
+    if (harnessThread !== undefined) {
       yield* emitEvent({
         ...base,
         type: "turn-item.updated",
@@ -14321,7 +14304,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           idAllocator,
           run,
           rootNode,
-          providerThread,
+          harnessThread,
           reason:
             (input.command.type === "thread.background-work.settle"
               ? input.command.reason
@@ -14376,7 +14359,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     readonly now: DateTime.Utc;
   }) {
     const { command, events, thread, run, now } = input;
-    if (run.rootNodeId === null || run.providerThreadId === null) return;
+    if (run.rootNodeId === null || run.harnessThreadId === null) return;
     const pendingItems = (yield* Ref.get(events)).flatMap((event) =>
       event.type === "turn-item.updated" ? [event.payload] : [],
     );
@@ -14394,15 +14377,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: thread.id,
       runId: run.id,
       nodeId: run.rootNodeId,
-      providerInstanceId: run.providerInstanceId,
+      harnessInstanceId: run.harnessInstanceId,
       occurredAt: now,
       payload: {
         id: idAllocator.derive.runSignalTurnItem({ runId: run.id, signal: "interrupt-request" }),
         threadId: thread.id,
         runId: run.id,
         nodeId: run.rootNodeId,
-        providerThreadId: run.providerThreadId,
-        providerTurnId: null,
+        harnessThreadId: run.harnessThreadId,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: yield* nextTurnItemOrdinal({ thread, turnItems: pendingItems }),
@@ -14439,7 +14422,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           turnItemRunIds: [latest.id],
         })
         .pipe(mapDispatchError(input.command));
-      const failure = latestRootProviderFailure(latest, turnItems);
+      const failure = latestRootHarnessFailure(latest, turnItems);
       if (
         failure?.class === "usage_limit" &&
         failure.resetAt != null &&
@@ -14485,7 +14468,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               ),
             )).messages;
     const bufferedMessageIds = new Set(
-      queuedMessages.filter(isBufferedProviderNotification).map((message) => message.id),
+      queuedMessages.filter(isBufferedHarnessNotification).map((message) => message.id),
     );
     for (const run of runs) {
       // A resumed queue can have a lower ordinal than a pending continuation source.
@@ -14515,7 +14498,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "run.updated",
         threadId: thread.id,
         runId: run.id,
-        providerInstanceId: run.providerInstanceId,
+        harnessInstanceId: run.harnessInstanceId,
         occurredAt: input.now,
         payload: { ...run, queueHeld: true },
       });
@@ -14525,7 +14508,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       yield* emitEvent({
         type: "thread.pull-request-synced",
         threadId: thread.id,
-        providerInstanceId: thread.providerInstanceId,
+        harnessInstanceId: thread.harnessInstanceId,
         occurredAt: input.now,
         payload: {
           ...thread,
@@ -14571,10 +14554,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       >,
       events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
     ) {
-      const { providerTurn } = yield* projectionStore
-        .getProviderControlContext(command.threadId, {
-          providerThreadId: command.providerThreadId,
-          providerTurnId: command.providerTurnId,
+      const { harnessTurn } = yield* projectionStore
+        .getHarnessControlContext(command.threadId, {
+          harnessThreadId: command.harnessThreadId,
+          harnessTurnId: command.harnessTurnId,
         })
         .pipe(mapDispatchError(command));
       const { runs } = yield* projectionStore
@@ -14582,7 +14565,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         .pipe(mapDispatchError(command));
       const run = runs.find(
         (candidate) =>
-          providerTurn !== undefined && candidate.activeAttemptId === providerTurn.runAttemptId,
+          harnessTurn !== undefined && candidate.activeAttemptId === harnessTurn.runAttemptId,
       );
       // A settled run still counts: Stop may have targeted its background work.
       if (run === undefined) return;
@@ -14606,7 +14589,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: run.id,
         ...(request.nodeId === null ? {} : { nodeId: request.nodeId }),
-        providerInstanceId: run.providerInstanceId,
+        harnessInstanceId: run.harnessInstanceId,
         occurredAt: now,
         payload: { ...request, unresponsiveAt: now, updatedAt: now },
       });
@@ -14632,7 +14615,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             "subagents",
             "runtimeRequests",
             "turnItems",
-            "providerThreads",
+            "harnessThreads",
           ],
           {
             turnItemTypes: [
@@ -14645,9 +14628,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             turnItemStatuses: ["pending", "running", "waiting"],
           },
         ),
-        projectionStore.getProviderControlContext(command.threadId, {
-          providerThreadId: command.providerThreadId,
-          providerTurnId: command.providerTurnId,
+        projectionStore.getHarnessControlContext(command.threadId, {
+          harnessThreadId: command.harnessThreadId,
+          harnessTurnId: command.harnessTurnId,
         }),
       ]).pipe(
         Effect.mapError(
@@ -14658,7 +14641,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         const outcome = command.subagent.outcome;
         const subagent = projection.subagents.find((task) => task.id === command.subagent?.id);
         if (
-          subagent?.origin !== "provider_native" ||
+          subagent?.origin !== "harness_native" ||
           !["pending", "running", "waiting"].includes(subagent.status) ||
           (subagent.startedAt !== null &&
             DateTime.toEpochMillis(subagent.startedAt) >
@@ -14684,7 +14667,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* Ref.update(events, (current) => [...current, ...ended]);
         if (subagent.childThreadId !== null) {
           const child = yield* projectionStore
-            .getThreadRecords(subagent.childThreadId, ["nodes", "providerTurns", "turnItems"], {
+            .getThreadRecords(subagent.childThreadId, ["nodes", "harnessTurns", "turnItems"], {
               turnItemRunIds: [null],
               turnItemStatuses: ["pending", "running", "waiting"],
             })
@@ -14695,7 +14678,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           if (child !== null) {
             const childEnded = yield* endRunlessRootTurns({
               threadId: subagent.childThreadId,
-              providerInstanceId: subagent.providerInstanceId,
+              harnessInstanceId: subagent.harnessInstanceId,
               projection: child,
               status: outcome.status,
               completedAt: outcome.completedAt,
@@ -14709,17 +14692,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         return;
       }
       const stoppedRunId = projection.attempts.find(
-        (attempt) => attempt.id === stopped.providerTurn?.runAttemptId,
+        (attempt) => attempt.id === stopped.harnessTurn?.runAttemptId,
       )?.runId;
       const stoppedRun = projection.runs.find((run) => run.id === stoppedRunId);
       if (
         stoppedRun === undefined ||
         (["preparing", "starting", "running"].includes(stoppedRun.status) &&
-          stoppedRun.activeAttemptId !== stopped.providerTurn?.runAttemptId)
+          stoppedRun.activeAttemptId !== stopped.harnessTurn?.runAttemptId)
       )
         return;
       const now = yield* DateTime.now;
-      if (stopped.providerTurn !== undefined && stoppedRun.status === "running") {
+      if (stopped.harnessTurn !== undefined && stoppedRun.status === "running") {
         const output = yield* projectionStore
           .getThreadRecords(command.threadId, ["messages"], {
             messageRunIds: [stoppedRun.id],
@@ -14729,7 +14712,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* settleInterruptedRun({
           command,
           projection: { ...projection, messages: output.messages },
-          providerTurn: stopped.providerTurn,
+          harnessTurn: stopped.harnessTurn,
           events,
           effects,
           now,
@@ -14749,7 +14732,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         command,
         events,
         projection,
-        stoppedProviderThreadId: command.providerThreadId,
+        stoppedHarnessThreadId: command.harnessThreadId,
         throughRunOrdinal: stoppedRun.ordinal,
         now,
       });
@@ -14764,8 +14747,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const projection = yield* loadProjectionForCommand(command, [
       "runs",
       "subagents",
-      "providerThreads",
-      "providerTurns",
+      "harnessThreads",
+      "harnessTurns",
     ]);
     const run = projection.runs.find((candidate) => candidate.id === command.runId);
     const subagent = projection.subagents.find((candidate) => candidate.id === command.subagentId);
@@ -14812,7 +14795,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (
       subagent === undefined ||
       subagent.runId !== command.runId ||
-      subagent.origin !== "provider_native" ||
+      subagent.origin !== "harness_native" ||
       subagent.driver !== "claudeAgent" ||
       subagent.nativeTaskRef?.strength !== "strong" ||
       subagent.nativeTaskRef.nativeId === null
@@ -14824,17 +14807,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
     if (!["pending", "running", "waiting"].includes(subagent.status)) return;
-    const providerThread = projection.providerThreads.find(
-      (candidate) => candidate.id === run?.providerThreadId,
+    const harnessThread = projection.harnessThreads.find(
+      (candidate) => candidate.id === run?.harnessThreadId,
     );
-    const providerTurn = projection.providerTurns.findLast(
-      (candidate) => candidate.providerThreadId === providerThread?.id,
+    const harnessTurn = projection.harnessTurns.findLast(
+      (candidate) => candidate.harnessThreadId === harnessThread?.id,
     );
     if (
-      providerThread?.providerSessionId == null ||
-      providerTurn === undefined ||
-      providerThread.driver !== subagent.driver ||
-      providerThread.providerInstanceId !== subagent.providerInstanceId
+      harnessThread?.harnessSessionId == null ||
+      harnessTurn === undefined ||
+      harnessThread.driver !== subagent.driver ||
+      harnessThread.harnessInstanceId !== subagent.harnessInstanceId
     ) {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
@@ -14842,7 +14825,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: "The requested native subagent has no owning provider session.",
       });
     }
-    const providerSessionId = providerThread.providerSessionId;
+    const harnessSessionId = harnessThread.harnessSessionId;
     const nativeTaskId = subagent.nativeTaskRef.nativeId;
     const now = yield* DateTime.now;
     yield* emit(
@@ -14853,7 +14836,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId: command.runId,
       nodeId: subagent.id,
-      providerInstanceId: subagent.providerInstanceId,
+      harnessInstanceId: subagent.harnessInstanceId,
       occurredAt: now,
       payload: { ...subagent, updatedAt: now },
     });
@@ -14864,10 +14847,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandId: command.commandId,
         threadId: command.threadId,
         request: {
-          type: "provider-turn.interrupt",
-          providerSessionId,
-          providerThreadId: providerThread.id,
-          providerTurnId: providerTurn.id,
+          type: "harness-turn.interrupt",
+          harnessSessionId,
+          harnessThreadId: harnessThread.id,
+          harnessTurnId: harnessTurn.id,
           subagent: { id: subagent.id, nativeTaskId },
         },
       } satisfies PendingOrchestrationEffectV2,
@@ -14885,8 +14868,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       [
         "runs",
         "nodes",
-        "providerThreads",
-        "providerTurns",
+        "harnessThreads",
+        "harnessTurns",
         "messages",
         "attempts",
         "turnItems",
@@ -14913,33 +14896,33 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       run?.rootNodeId === null
         ? undefined
         : projection.nodes.find((candidate) => candidate.id === run?.rootNodeId);
-    const providerThread =
-      run?.providerThreadId === null
+    const harnessThread =
+      run?.harnessThreadId === null
         ? undefined
-        : projection.providerThreads.find((candidate) => candidate.id === run?.providerThreadId);
+        : projection.harnessThreads.find((candidate) => candidate.id === run?.harnessThreadId);
     const hasBackgroundWork =
       run?.id === projection.runs.findLast((candidate) => candidate.status !== "queued")?.id &&
       derivePendingBackgroundWork({
         latestRun: run,
-        providerThreads: projection.providerThreads,
+        harnessThreads: projection.harnessThreads,
         turnItems: projection.turnItems,
-        activeProviderThreadId: projection.thread.activeProviderThreadId,
+        activeHarnessThreadId: projection.thread.activeHarnessThreadId,
         runs: projection.runs,
       }).length > 0;
     // A failed start has no provider turn. Background work still belongs
     // to the provider thread, so Stop reaches its latest accepted turn.
-    const providerTurn =
-      projection.providerTurns.findLast(
+    const harnessTurn =
+      projection.harnessTurns.findLast(
         (candidate) =>
           candidate.runAttemptId === run?.activeAttemptId &&
           (run?.status === "running" || candidate.status === "running" || hasBackgroundWork),
       ) ??
       (hasBackgroundWork
-        ? projection.providerTurns.findLast(
-            (candidate) => candidate.providerThreadId === run?.providerThreadId,
+        ? projection.harnessTurns.findLast(
+            (candidate) => candidate.harnessThreadId === run?.harnessThreadId,
           )
         : undefined);
-    if (run === undefined || rootNode === undefined || providerThread === undefined) {
+    if (run === undefined || rootNode === undefined || harnessThread === undefined) {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
@@ -14985,8 +14968,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId: run.id,
       nodeId: rootNode.id,
-      providerThreadId: providerThread.id,
-      providerTurnId: providerTurn?.id ?? null,
+      harnessThreadId: harnessThread.id,
+      harnessTurnId: harnessTurn?.id ?? null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: yield* nextTurnItemOrdinal(projection),
@@ -14999,7 +14982,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       message: command.reason ?? RUN_STOPPED_BY_USER_REASON,
     };
 
-    const otherProviderInterrupts: Array<PendingOrchestrationEffectV2> = [];
+    const otherHarnessInterrupts: Array<PendingOrchestrationEffectV2> = [];
     if (hasBackgroundWork || command.holdQueue === true) {
       const runOrdinals = new Map(
         projection.runs.map((candidate) => [candidate.id, candidate.ordinal]),
@@ -15009,49 +14992,49 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // Interrupt each provider thread at its latest pending turn so settlement covers all its work.
       // Use the item's provider turn: native subagent items name the child thread but the parent turn,
       // and interrupting the parent turn reaches the subagent.
-      const latestTurnByProviderThread = new Map<
-        OrchestrationV2ProviderThread["id"],
-        { readonly turn: (typeof projection.providerTurns)[number]; readonly runOrdinal: number }
+      const latestTurnByHarnessThread = new Map<
+        OrchestrationV2HarnessThread["id"],
+        { readonly turn: (typeof projection.harnessTurns)[number]; readonly runOrdinal: number }
       >();
       for (const item of pendingBackgroundTurnItems({
         turnItems: projection.turnItems,
         runs: projection.runs,
       })) {
-        const turn = projection.providerTurns.find(
-          (candidate) => candidate.id === item.providerTurnId,
+        const turn = projection.harnessTurns.find(
+          (candidate) => candidate.id === item.harnessTurnId,
         );
-        if (turn === undefined || turn.providerThreadId === providerThread.id) continue;
+        if (turn === undefined || turn.harnessThreadId === harnessThread.id) continue;
         const runOrdinal = runOrdinalOf(item);
-        const latest = latestTurnByProviderThread.get(turn.providerThreadId);
+        const latest = latestTurnByHarnessThread.get(turn.harnessThreadId);
         if (latest === undefined || runOrdinal > latest.runOrdinal) {
-          latestTurnByProviderThread.set(turn.providerThreadId, { turn, runOrdinal });
+          latestTurnByHarnessThread.set(turn.harnessThreadId, { turn, runOrdinal });
         }
       }
-      for (const { turn } of latestTurnByProviderThread.values()) {
-        const owner = projection.providerThreads.find(
-          (candidate) => candidate.id === turn.providerThreadId,
+      for (const { turn } of latestTurnByHarnessThread.values()) {
+        const owner = projection.harnessThreads.find(
+          (candidate) => candidate.id === turn.harnessThreadId,
         );
-        if (owner === undefined || owner.providerSessionId === null) continue;
-        const ownerSession = yield* providerSessions
-          .get(owner.providerSessionId)
+        if (owner === undefined || owner.harnessSessionId === null) continue;
+        const ownerSession = yield* harnessSessions
+          .get(owner.harnessSessionId)
           .pipe(Effect.orElseSucceed(() => Option.none()));
         if (Option.isNone(ownerSession)) continue;
-        otherProviderInterrupts.push({
-          id: `effect:${command.commandId}:provider-turn.interrupt:${turn.id}`,
+        otherHarnessInterrupts.push({
+          id: `effect:${command.commandId}:harness-turn.interrupt:${turn.id}`,
           commandId: command.commandId,
           threadId: command.threadId,
           request: {
-            type: "provider-turn.interrupt",
-            providerSessionId: owner.providerSessionId,
-            providerThreadId: owner.id,
-            providerTurnId: turn.id,
+            type: "harness-turn.interrupt",
+            harnessSessionId: owner.harnessSessionId,
+            harnessThreadId: owner.id,
+            harnessTurnId: turn.id,
           },
         });
       }
     }
 
     if (
-      providerTurn === undefined &&
+      harnessTurn === undefined &&
       (run.status === "preparing" || run.status === "starting" || run.status === "running")
     ) {
       const attempt = projection.attempts.find((candidate) => candidate.id === run.activeAttemptId);
@@ -15070,8 +15053,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: run.id,
         nodeId: rootNode.id,
-        providerThreadId: providerThread.id,
-        providerTurnId: null,
+        harnessThreadId: harnessThread.id,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: interruptRequestItem.id,
         ordinal: interruptRequestItem.ordinal + 1,
@@ -15088,7 +15071,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: run.id,
         nodeId: rootNode.id,
-        providerInstanceId: run.providerInstanceId,
+        harnessInstanceId: run.harnessInstanceId,
         occurredAt: now,
         payload: interruptRequestItem,
       });
@@ -15097,7 +15080,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: run.id,
         nodeId: rootNode.id,
-        providerInstanceId: run.providerInstanceId,
+        harnessInstanceId: run.harnessInstanceId,
         occurredAt: now,
         payload: interruptResultItem,
       });
@@ -15116,7 +15099,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           runId: run.id,
           nodeId: rootNode.id,
-          providerInstanceId: run.providerInstanceId,
+          harnessInstanceId: run.harnessInstanceId,
           occurredAt: now,
           payload: {
             ...preparationItem,
@@ -15133,7 +15116,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: run.id,
         nodeId: rootNode.id,
-        providerInstanceId: run.providerInstanceId,
+        harnessInstanceId: run.harnessInstanceId,
         occurredAt: now,
         payload: { ...attempt, status: "interrupted", completedAt: now },
       });
@@ -15142,7 +15125,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: run.id,
         nodeId: rootNode.id,
-        providerInstanceId: run.providerInstanceId,
+        harnessInstanceId: run.harnessInstanceId,
         occurredAt: now,
         payload: { ...rootNode, status: "interrupted", completedAt: now },
       });
@@ -15151,12 +15134,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: run.id,
         nodeId: rootNode.id,
-        providerInstanceId: run.providerInstanceId,
+        harnessInstanceId: run.harnessInstanceId,
         occurredAt: now,
         payload: { ...run, status: "interrupted", completedAt: now },
       });
       // Stop cancels a pending restart, so it must end the turn that restart could not stop.
-      const supersededTurn = projection.providerTurns.findLast(
+      const supersededTurn = projection.harnessTurns.findLast(
         (candidate) =>
           candidate.status === "running" &&
           projection.attempts.some(
@@ -15166,38 +15149,38 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const supersededOwner =
         supersededTurn === undefined
           ? undefined
-          : projection.providerThreads.find(
-              (candidate) => candidate.id === supersededTurn.providerThreadId,
+          : projection.harnessThreads.find(
+              (candidate) => candidate.id === supersededTurn.harnessThreadId,
             );
       if (
         supersededTurn !== undefined &&
         supersededOwner !== undefined &&
-        supersededOwner.providerSessionId !== null &&
+        supersededOwner.harnessSessionId !== null &&
         Option.isSome(
-          yield* providerSessions
-            .get(supersededOwner.providerSessionId)
+          yield* harnessSessions
+            .get(supersededOwner.harnessSessionId)
             .pipe(Effect.orElseSucceed(() => Option.none())),
         )
       ) {
-        const id = `effect:${command.commandId}:provider-turn.interrupt:${supersededTurn.id}`;
-        if (!otherProviderInterrupts.some((effect) => effect.id === id)) {
-          otherProviderInterrupts.push({
+        const id = `effect:${command.commandId}:harness-turn.interrupt:${supersededTurn.id}`;
+        if (!otherHarnessInterrupts.some((effect) => effect.id === id)) {
+          otherHarnessInterrupts.push({
             id,
             commandId: command.commandId,
             threadId: command.threadId,
             request: {
-              type: "provider-turn.interrupt",
-              providerSessionId: supersededOwner.providerSessionId,
-              providerThreadId: supersededOwner.id,
-              providerTurnId: supersededTurn.id,
+              type: "harness-turn.interrupt",
+              harnessSessionId: supersededOwner.harnessSessionId,
+              harnessThreadId: supersededOwner.id,
+              harnessTurnId: supersededTurn.id,
             },
           });
         }
       }
       yield* stopRemainingWork();
-      yield* Ref.update(effects, (existing) => [...existing, ...otherProviderInterrupts]);
+      yield* Ref.update(effects, (existing) => [...existing, ...otherHarnessInterrupts]);
       return {
-        effectTypes: ["provider-turn.start", "provider-turn.restart"],
+        effectTypes: ["harness-turn.start", "harness-turn.restart"],
         reason: `Run ${run.id} was interrupted before its provider turn started.`,
       } satisfies {
         readonly effectTypes: ReadonlyArray<OrchestrationEffectRequestV2["type"]>;
@@ -15205,7 +15188,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       };
     }
 
-    if (providerTurn === undefined) {
+    if (harnessTurn === undefined) {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
@@ -15213,14 +15196,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
     const sessionOption =
-      providerThread.providerSessionId === null
+      harnessThread.harnessSessionId === null
         ? Option.none()
-        : yield* providerSessions.get(providerThread.providerSessionId).pipe(
+        : yield* harnessSessions.get(harnessThread.harnessSessionId).pipe(
             Effect.mapError(
               (cause) =>
-                new OrchestratorProviderAdapterError({
+                new OrchestratorHarnessAdapterError({
                   commandId: command.commandId,
-                  providerInstanceId: run.providerInstanceId,
+                  harnessInstanceId: run.harnessInstanceId,
                   cause,
                 }),
             ),
@@ -15231,37 +15214,37 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         runId: run.id,
         nodeId: rootNode.id,
-        providerInstanceId: run.providerInstanceId,
+        harnessInstanceId: run.harnessInstanceId,
         occurredAt: now,
         payload: interruptRequestItem,
       });
       yield* stopRemainingWork();
-      yield* settleInterruptedRun({ command, projection, providerTurn, events, effects, now });
+      yield* settleInterruptedRun({ command, projection, harnessTurn, events, effects, now });
       yield* settleBackgroundWork({
         command,
         events,
         projection,
-        stoppedProviderThreadId: providerThread.id,
+        stoppedHarnessThreadId: harnessThread.id,
         throughRunOrdinal: run.ordinal,
         now,
       });
-      yield* Ref.update(effects, (existing) => [...existing, ...otherProviderInterrupts]);
+      yield* Ref.update(effects, (existing) => [...existing, ...otherHarnessInterrupts]);
       return undefined;
     }
-    if (providerThread.providerSessionId === null) {
+    if (harnessThread.harnessSessionId === null) {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: `Provider thread ${providerThread.id} has no active provider session.`,
+        cause: `Provider thread ${harnessThread.id} has no active provider session.`,
       });
     }
-    const providerSessionId = providerThread.providerSessionId;
+    const harnessSessionId = harnessThread.harnessSessionId;
     yield* mapDispatchError(command)(
       commandPolicy.ensureInterrupt({
         commandId: command.commandId,
         threadId: command.threadId,
-        providerInstanceId: run.providerInstanceId,
-        capabilities: sessionOption.value.providerSession.capabilities,
+        harnessInstanceId: run.harnessInstanceId,
+        capabilities: sessionOption.value.harnessSession.capabilities,
       }),
     );
 
@@ -15270,7 +15253,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.threadId,
       runId: run.id,
       nodeId: rootNode.id,
-      providerInstanceId: run.providerInstanceId,
+      harnessInstanceId: run.harnessInstanceId,
       occurredAt: now,
       payload: interruptRequestItem,
     });
@@ -15278,17 +15261,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     yield* Ref.update(effects, (existing) => [
       ...existing,
       {
-        id: `effect:${command.commandId}:provider-turn.interrupt:${providerTurn.id}`,
+        id: `effect:${command.commandId}:harness-turn.interrupt:${harnessTurn.id}`,
         commandId: command.commandId,
         threadId: command.threadId,
         request: {
-          type: "provider-turn.interrupt",
-          providerSessionId,
-          providerThreadId: providerThread.id,
-          providerTurnId: providerTurn.id,
+          type: "harness-turn.interrupt",
+          harnessSessionId,
+          harnessThreadId: harnessThread.id,
+          harnessTurnId: harnessTurn.id,
         },
       } satisfies PendingOrchestrationEffectV2,
-      ...otherProviderInterrupts,
+      ...otherHarnessInterrupts,
     ]);
     return undefined;
   });
@@ -15348,7 +15331,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const pending = yield* Ref.get(events);
       const children = new Map<
         ThreadId,
-        ProjectionRecords<"runs" | "providerThreads" | "runtimeRequests" | "turnItems"> | null
+        ProjectionRecords<"runs" | "harnessThreads" | "runtimeRequests" | "turnItems"> | null
       >();
       const idleChildren = new Map<ThreadId, boolean>();
       let nodes: ReadonlyArray<OrchestrationV2ExecutionNode> | undefined;
@@ -15369,7 +15352,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : yield* projectionStore
               .getThreadRecords(
                 childThreadId,
-                ["runs", "providerThreads", "runtimeRequests", "turnItems"],
+                ["runs", "harnessThreads", "runtimeRequests", "turnItems"],
                 {
                   turnItemTypes: ["command_execution", "dynamic_tool", "subagent"],
                   turnItemStatuses: ["pending", "running", "waiting"],
@@ -15396,7 +15379,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         const idle =
           idleChildren.get(task.childThreadId) ??
           (!child.runs.some((run) => run.status === "queued" || isActiveRun(run)) &&
-            !child.providerThreads.some(
+            !child.harnessThreads.some(
               (thread) =>
                 thread.status === "active" || (thread.pendingBackgroundTasks?.length ?? 0) > 0,
             ) &&
@@ -15458,7 +15441,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           runId: run.id,
           ...(run.rootNodeId === null ? {} : { nodeId: run.rootNodeId }),
-          providerInstanceId: run.providerInstanceId,
+          harnessInstanceId: run.harnessInstanceId,
           occurredAt: now,
           payload: { ...run, queuePosition },
         });
@@ -15504,7 +15487,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
   ) {
     const projection = yield* projectionStore
-      .getThreadRecords(command.threadId, ["runs", "providerThreads", "turnItems", "subagents"], {
+      .getThreadRecords(command.threadId, ["runs", "harnessThreads", "turnItems", "subagents"], {
         turnItemTypes: ["command_execution", "dynamic_tool", "subagent"],
         turnItemStatuses: ["pending", "running", "waiting"],
       })
@@ -15532,9 +15515,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ) ??
       (derivePendingBackgroundWork({
         latestRun,
-        providerThreads: projection.providerThreads,
+        harnessThreads: projection.harnessThreads,
         turnItems: projection.turnItems,
-        activeProviderThreadId: projection.thread.activeProviderThreadId,
+        activeHarnessThreadId: projection.thread.activeHarnessThreadId,
         runs: projection.runs,
       }).length > 0
         ? latestRun
@@ -15585,7 +15568,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // Record and item are written together, so an active record without a live item lost its end.
     const staleNative = (target === undefined ? projection.subagents : []).filter(
       (subagent) =>
-        subagent.origin === "provider_native" &&
+        subagent.origin === "harness_native" &&
         subagent.runId !== null &&
         isOrchestrationV2WorkActive(subagent.status) &&
         !projection.turnItems.some(
@@ -15626,7 +15609,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ) {
       const projection = yield* loadProjectionForCommand(
         command,
-        ["providerThreads", "checkpoints", "checkpointScopes", "runs", "providerTurns", "attempts"],
+        ["harnessThreads", "checkpoints", "checkpointScopes", "runs", "harnessTurns", "attempts"],
         { turnItemTypes: [], messageRoles: ["user"] },
       );
       if (projection.thread.deletedAt !== null) {
@@ -15636,32 +15619,32 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: `Thread ${command.threadId} is deleted.`,
         });
       }
-      const providerThread = projection.providerThreads.find(
-        (candidate) => candidate.id === projection.thread.activeProviderThreadId,
+      const harnessThread = projection.harnessThreads.find(
+        (candidate) => candidate.id === projection.thread.activeHarnessThreadId,
       );
-      if (providerThread === undefined) {
+      if (harnessThread === undefined) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
           cause: "No active provider thread exists for rollback.",
         });
       }
-      if (providerThread.providerSessionId === null) {
+      if (harnessThread.harnessSessionId === null) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
-          cause: `Provider thread ${providerThread.id} has no provider session.`,
+          cause: `Provider thread ${harnessThread.id} has no provider session.`,
         });
       }
 
       const modelSelection = projection.thread.modelSelection;
-      const capabilities = yield* providerAdapters.get(modelSelection.instanceId).pipe(
+      const capabilities = yield* harnessAdapters.get(modelSelection.instanceId).pipe(
         Effect.flatMap((adapter) => adapter.getCapabilities()),
         Effect.mapError(
           (cause) =>
-            new OrchestratorProviderAdapterError({
+            new OrchestratorHarnessAdapterError({
               commandId: command.commandId,
-              providerInstanceId: modelSelection.instanceId,
+              harnessInstanceId: modelSelection.instanceId,
               cause,
             }),
         ),
@@ -15670,7 +15653,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandPolicy.ensureRollback({
           commandId: command.commandId,
           threadId: command.threadId,
-          providerInstanceId: modelSelection.instanceId,
+          harnessInstanceId: modelSelection.instanceId,
           capabilities,
         }),
       );
@@ -15783,12 +15766,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const targetOrdinal = targetCheckpoint.appRunOrdinal ?? 0;
       if (targetOrdinal > 0) {
         const targetRun = projection.runs.find((run) => run.ordinal === targetOrdinal);
-        const targetProviderTurn =
-          targetRun === undefined ? undefined : providerTurnForRun(projection, targetRun);
+        const targetHarnessTurn =
+          targetRun === undefined ? undefined : harnessTurnForRun(projection, targetRun);
         if (
           targetRun === undefined ||
           targetRun.status === "rolled_back" ||
-          targetProviderTurn === undefined
+          targetHarnessTurn === undefined
         ) {
           return yield* new OrchestratorDispatchError({
             commandId: command.commandId,
@@ -15796,11 +15779,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             cause: `Cannot roll back to checkpoint ${targetCheckpoint.id}: its provider turn is unavailable.`,
           });
         }
-        if (targetProviderTurn.providerThreadId !== providerThread.id) {
+        if (targetHarnessTurn.harnessThreadId !== harnessThread.id) {
           return yield* new OrchestratorDispatchError({
             commandId: command.commandId,
             commandType: command.type,
-            cause: `Cannot roll back provider thread ${providerThread.id} to checkpoint ${targetCheckpoint.id}: target provider turn ${targetProviderTurn.id} belongs to provider thread ${targetProviderTurn.providerThreadId}.`,
+            cause: `Cannot roll back provider thread ${harnessThread.id} to checkpoint ${targetCheckpoint.id}: target provider turn ${targetHarnessTurn.id} belongs to provider thread ${targetHarnessTurn.harnessThreadId}.`,
           });
         }
       }
@@ -15812,7 +15795,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       )({
         type: "thread.metadata-updated",
         threadId: command.threadId,
-        providerInstanceId: projection.thread.providerInstanceId,
+        harnessInstanceId: projection.thread.harnessInstanceId,
         occurredAt: now,
         payload: {
           ...projection.thread,
@@ -15828,7 +15811,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       )({
         type: "checkpoint.rollback-requested",
         threadId: command.threadId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: now,
         payload: {
           scopeId: targetScope.id,
@@ -15839,13 +15822,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       yield* Ref.update(effects, (existing) => [
         ...existing,
         {
-          id: `effect:${command.commandId}:provider-thread.rollback:${providerThread.id}:${targetCheckpoint.id}`,
+          id: `effect:${command.commandId}:harness-thread.rollback:${harnessThread.id}:${targetCheckpoint.id}`,
           commandId: command.commandId,
           threadId: command.threadId,
           request: {
-            type: "provider-thread.rollback",
+            type: "harness-thread.rollback",
             ...(command.restoreFiles === undefined ? {} : { restoreFiles: command.restoreFiles }),
-            providerThreadId: providerThread.id,
+            harnessThreadId: harnessThread.id,
             checkpointId: targetCheckpoint.id,
             scopeId: targetScope.id,
           },
@@ -15880,7 +15863,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       )({
         type: "thread.metadata-updated",
         threadId: command.threadId,
-        providerInstanceId: thread.providerInstanceId,
+        harnessInstanceId: thread.harnessInstanceId,
         occurredAt: now,
         payload: {
           ...thread,
@@ -16125,27 +16108,27 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           // timer keeps their process pinned.
           if (
             progress.state !== "result_available" ||
-            child.providerThreads.some((thread) => (thread.pendingBackgroundTasks ?? []).length > 0)
+            child.harnessThreads.some((thread) => (thread.pendingBackgroundTasks ?? []).length > 0)
           )
             return;
-          const { providerSessions } = yield* projectionStore.getThreadRecords(childThreadId, [
-            "providerSessions",
+          const { harnessSessions } = yield* projectionStore.getThreadRecords(childThreadId, [
+            "harnessSessions",
           ]);
-          for (const session of providerSessions) {
+          for (const session of harnessSessions) {
             // Shared processes unload their threads themselves; only a per-thread process lingers.
             if (
               session.status === "stopped" ||
               session.status === "error" ||
-              session.capabilities.sessions.supportsMultipleProviderThreadsPerSession
+              session.capabilities.sessions.supportsMultipleHarnessThreadsPerSession
             )
               continue;
             yield* dispatchWithReceiptEffect({
-              type: "provider-session.detach",
+              type: "harness-session.detach",
               commandId: CommandId.make(
                 `command:system:delegated-task-release:${resultRunId}:${session.id}`,
               ),
               threadId: childThreadId,
-              providerSessionId: session.id,
+              harnessSessionId: session.id,
               reason: "Delegated task finished.",
             });
           }
@@ -16160,7 +16143,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const readAllDelegatedChildControls = (childThreadId: ThreadId) =>
     projectionStore.getThreadRecords(
       childThreadId,
-      ["runs", "messages", "subagents", "providerThreads"],
+      ["runs", "messages", "subagents", "harnessThreads"],
       { messageRoles: ["user"], delegatedTaskMessagesOnly: true },
     );
 
@@ -16258,7 +16241,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: parent.thread.id,
           ...(task.runId === null ? {} : { runId: task.runId }),
           nodeId: task.id,
-          providerInstanceId: task.providerInstanceId,
+          harnessInstanceId: task.harnessInstanceId,
           occurredAt: now,
         };
         const node = parent.nodes.find((row) => row.id === task.id);
@@ -16299,7 +16282,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           taskRuns,
           options.task.cancelledRunId === undefined
             ? childControls
-            : { subagents: childControls.subagents, providerThreads: [] },
+            : { subagents: childControls.subagents, harnessThreads: [] },
         )
       )
         return;
@@ -16325,33 +16308,33 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const resultRunIds = [childRun.id, ...reportRuns.map((run) => run.id)];
       const childResult = yield* projectionStore.getThreadRecords(
         childThreadId,
-        ["messages", "turnItems", "providerTurns", "attempts"],
+        ["messages", "turnItems", "harnessTurns", "attempts"],
         {
           messageRoles: ["assistant"],
           messageRunIds: resultRunIds,
           turnItemRunIds: resultRunIds,
           turnItemTypes: [...SUBAGENT_RESULT_TURN_ITEM_TYPES, "run_interrupt_request"],
-          providerTurnAttemptIds: [childRun, ...reportRuns].flatMap(
+          harnessTurnAttemptIds: [childRun, ...reportRuns].flatMap(
             (run) => run.activeAttemptId ?? [],
           ),
           attemptIds: childRun.activeAttemptId === null ? [] : [childRun.activeAttemptId],
         },
       );
       // A steered run's attempt can point at a provider turn that another attempt started.
-      const attemptTurnId = childResult.attempts[0]?.providerTurnId;
+      const attemptTurnId = childResult.attempts[0]?.harnessTurnId;
       const steeredTurns =
         attemptTurnId == null ||
-        childResult.providerTurns.some((turn) => turn.runAttemptId === childRun.activeAttemptId)
+        childResult.harnessTurns.some((turn) => turn.runAttemptId === childRun.activeAttemptId)
           ? []
-          : (yield* projectionStore.getThreadRecords(childThreadId, ["providerTurns"], {
-              providerTurnIds: [attemptTurnId],
-            })).providerTurns;
+          : (yield* projectionStore.getThreadRecords(childThreadId, ["harnessTurns"], {
+              harnessTurnIds: [attemptTurnId],
+            })).harnessTurns;
       const childProjection = {
         ...childControls,
         runs: reportRuns,
         messages: childResult.messages,
         turnItems: childResult.turnItems,
-        providerTurns: [...childResult.providerTurns, ...steeredTurns],
+        harnessTurns: [...childResult.harnessTurns, ...steeredTurns],
         attempts: childResult.attempts,
       };
       const parentThreadId = childControls.thread.lineage.parentThreadId;
@@ -16385,7 +16368,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           (item) =>
             item.runId === childRun.id &&
             item.type === "run_interrupt_request" &&
-            item.providerTurnId !== null,
+            item.harnessTurnId !== null,
         );
       if ((cancelled || stopped) && terminalStatus === "completed")
         outcome = terminalStatus = "interrupted";
@@ -16417,7 +16400,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
       const updatedTask: OrchestrationV2Subagent = {
         ...task,
-        providerThreadId: childRun.providerThreadId,
+        harnessThreadId: childRun.harnessThreadId,
         status: terminalStatus,
         result: result.text,
         completedAt: now,
@@ -16452,9 +16435,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ...(result.turnItemId === null ? {} : { turnItemId: result.turnItemId }),
         },
         basePoint: null,
-        sourceProviderInstanceId: childRun.providerInstanceId,
-        targetProviderInstanceId:
-          parentRun?.providerInstanceId ?? parentProjection.thread.providerInstanceId,
+        sourceHarnessInstanceId: childRun.harnessInstanceId,
+        targetHarnessInstanceId:
+          parentRun?.harnessInstanceId ?? parentProjection.thread.harnessInstanceId,
         targetRunId: parentRun?.id ?? null,
         status: "consumed",
         resolution: null,
@@ -16478,7 +16461,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...delegatedCompletionPlanEvents(
           parentThreadId,
           completionPlan,
-          parentProjection.thread.providerInstanceId,
+          parentProjection.thread.harnessInstanceId,
           now,
         ),
         ...(parentNode === undefined
@@ -16494,7 +16477,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 payload: {
                   ...parentNode,
                   status: terminalStatus,
-                  providerThreadId: childRun.providerThreadId,
+                  harnessThreadId: childRun.harnessThreadId,
                   completedAt: now,
                 },
               },
@@ -16522,7 +16505,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           type: "context-transfer.created",
           threadId: parentThreadId,
           ...(parentRun === undefined ? {} : { runId: parentRun.id }),
-          providerInstanceId: childRun.providerInstanceId,
+          harnessInstanceId: childRun.harnessInstanceId,
           occurredAt: now,
           payload: resultTransfer,
         },
@@ -16787,7 +16770,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ...(task.runId === null ? {} : { runId: task.runId }),
           nodeId: task.id,
           driver: task.driver,
-          providerInstanceId: task.providerInstanceId,
+          harnessInstanceId: task.harnessInstanceId,
           occurredAt: now,
           payload: {
             ...task,
@@ -16804,7 +16787,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId,
         runId: updatedParentRun.id,
         ...(updatedParentRun.rootNodeId === null ? {} : { nodeId: updatedParentRun.rootNodeId }),
-        providerInstanceId: updatedParentRun.providerInstanceId,
+        harnessInstanceId: updatedParentRun.harnessInstanceId,
         occurredAt: now,
         payload: updatedParentRun,
       },
@@ -16992,7 +16975,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               "nodes",
               "runtimeRequests",
               "subagents",
-              "providerSessions",
+              "harnessSessions",
             ])
             .pipe(
               Effect.mapError(
@@ -17040,7 +17023,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           effects: plans.flatMap((plan) => plan.effects),
           // A continuation would hold off the purge, and a late title would bring text back.
           cancelUnsettledEffects: {
-            effectTypes: ["provider-runtime.continue", "thread-title.generate"],
+            effectTypes: ["harness-runtime.continue", "thread-title.generate"],
             reason: "Thread deleted.",
           },
         };
@@ -17132,8 +17115,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.guest-message.dismiss":
         yield* dispatchGuestShare(command, events, effects);
         break;
-      case "provider-session.detach":
-        yield* dispatchProviderSessionDetach(command, events, effects);
+      case "harness-session.detach":
+        yield* dispatchHarnessSessionDetach(command, events, effects);
         break;
       case "thread.project.adopt-folder":
         yield* dispatchThreadProjectAdoptFolder(command, events);
@@ -17238,7 +17221,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "queue.resume": {
         const projection = yield* loadProjectionForCommand(
           command,
-          ["runs", "turnItems", "providerSessions", "messages"],
+          ["runs", "turnItems", "harnessSessions", "messages"],
           { turnItemTypes: ["error"], messageRoles: ["user"] },
         );
         if (projection.thread.archivedAt !== null || projection.thread.deletedAt !== null) {
@@ -17276,7 +17259,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           usageLimitHoldsQueue(
             projection,
             nextRun === undefined
-              ? projection.thread.providerInstanceId
+              ? projection.thread.harnessInstanceId
               : queuedRunModelSelection(projection, nextRun).instanceId,
           )
         ) {
@@ -17303,7 +17286,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             type: "run.updated",
             threadId: command.threadId,
             runId: run.id,
-            providerInstanceId: run.providerInstanceId,
+            harnessInstanceId: run.harnessInstanceId,
             occurredAt: now,
             payload: { ...run, queueHeld: false },
           });
@@ -17824,19 +17807,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         Effect.gen(function* () {
           const projection = yield* projectionStore.getThreadRecords(
             input.threadId,
-            ["runs", "providerThreads"],
+            ["runs", "harnessThreads"],
             { runIds: [input.runId] },
           );
           const run = projection.runs.find((candidate) => candidate.id === input.runId);
-          const providerThread = projection.providerThreads.find(
-            (candidate) => candidate.id === input.providerThreadId,
+          const harnessThread = projection.harnessThreads.find(
+            (candidate) => candidate.id === input.harnessThreadId,
           );
           if (
             run?.activeAttemptId !== input.runAttemptId ||
             run.rootNodeId !== input.rootNodeId ||
-            run.providerThreadId !== input.providerThreadId ||
-            providerThread?.providerSessionId !== input.providerSessionId ||
-            providerThread.ownerNodeId !== input.rootNodeId ||
+            run.harnessThreadId !== input.harnessThreadId ||
+            harnessThread?.harnessSessionId !== input.harnessSessionId ||
+            harnessThread.ownerNodeId !== input.rootNodeId ||
             !["preparing", "starting", "running", "waiting"].includes(run.status)
           )
             return;
@@ -17956,7 +17939,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (command.type === "thread.create" && command.importedNativeThread !== undefined) {
       // Separate app thread locks cannot serialize the check and write of a shared provider ID.
       return yield* nativeImportLocks.withLock(
-        nativeImportProviderThreadId(
+        nativeImportHarnessThreadId(
           command.modelSelection.instanceId,
           command.importedNativeThread.ref,
         ),
@@ -18062,7 +18045,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 mapDispatchError(command),
               )) !== undefined;
           if (!owesContinuation) return { run };
-          if (run.rootNodeId === null || run.providerThreadId === null) {
+          if (run.rootNodeId === null || run.harnessThreadId === null) {
             return yield* new OrchestratorDispatchError({
               commandId: command.commandId,
               commandType: command.type,
@@ -18247,17 +18230,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     );
 
   yield* eventSink
-    .stream({ afterSequence: terminalEventsAfterSequence, eventType: "provider-turn.updated" })
+    .stream({ afterSequence: terminalEventsAfterSequence, eventType: "harness-turn.updated" })
     .pipe(
       Stream.filter(
         (stored) =>
-          stored.event.type === "provider-turn.updated" &&
-          stored.event.payload.status === "running",
+          stored.event.type === "harness-turn.updated" && stored.event.payload.status === "running",
       ),
       Stream.runForEach(
         Effect.fn("Orchestrator.deliverDeferredSteers")(
           function* (stored) {
-            if (stored.event.type !== "provider-turn.updated") return;
+            if (stored.event.type !== "harness-turn.updated") return;
             const threadId = stored.event.threadId;
             const turn = stored.event.payload;
             const projection = yield* projectionStore.getThreadRecords(threadId, ["runs"], {
@@ -18309,26 +18291,26 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   // A child whose run ends while its background tasks or its own subagents still run has no
   // result yet. When that work settles there is no run update to finalize it, so these events
   // do it. A roster counts when a task seen holding leaves it, since that may be one follow-up's.
-  const holdingTaskIdsByProviderThread = new Map<string, ReadonlySet<string>>();
+  const holdingTaskIdsByHarnessThread = new Map<string, ReadonlySet<string>>();
   const settlesChildWork = (stored: OrchestrationV2StoredEvent) => {
     const { event } = stored;
     if (event.type === "subagent.updated")
       return !isOrchestrationV2WorkActive(event.payload.status);
-    if (event.type !== "provider-thread.updated") return false;
+    if (event.type !== "harness-thread.updated") return false;
     const holding = new Set(
       (event.payload.pendingBackgroundTasks ?? [])
         .filter((task) => backgroundWorkHoldsCompletion([task]))
         .map((task) => task.taskId),
     );
-    const previous = holdingTaskIdsByProviderThread.get(event.payload.id);
-    if (holding.size > 0) holdingTaskIdsByProviderThread.set(event.payload.id, holding);
-    else holdingTaskIdsByProviderThread.delete(event.payload.id);
+    const previous = holdingTaskIdsByHarnessThread.get(event.payload.id);
+    if (holding.size > 0) holdingTaskIdsByHarnessThread.set(event.payload.id, holding);
+    else holdingTaskIdsByHarnessThread.delete(event.payload.id);
     return previous !== undefined && [...previous].some((taskId) => !holding.has(taskId));
   };
   yield* Stream.merge(
     eventSink.stream({
       afterSequence: terminalEventsAfterSequence,
-      eventType: "provider-thread.updated",
+      eventType: "harness-thread.updated",
     }),
     eventSink.stream({ afterSequence: terminalEventsAfterSequence, eventType: "subagent.updated" }),
   ).pipe(
@@ -18459,7 +18441,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     function* (childThreadId: ThreadId, taskId?: NodeId) {
       const child = yield* projectionStore.getThreadRecords(
         childThreadId,
-        ["runs", "messages", "subagents", "providerThreads", "providerTurns", "attempts"],
+        ["runs", "messages", "subagents", "harnessThreads", "harnessTurns", "attempts"],
         { messageRoles: ["user"] },
       );
       if (taskId !== undefined) {
@@ -18549,11 +18531,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             isOrchestrationV2WorkActive(candidate.status),
         );
         const child = yield* projectionStore
-          .getThreadRecords(
-            command.threadId,
-            ["runs", "messages", "subagents", "providerThreads"],
-            { messageRoles: ["user"] },
-          )
+          .getThreadRecords(command.threadId, ["runs", "messages", "subagents", "harnessThreads"], {
+            messageRoles: ["user"],
+          })
           .pipe(mapDispatchError(command));
         const followUpRun = child.runs
           .filter((run) => run.delegatedTaskId === input.taskId)
@@ -18577,7 +18557,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             const child = yield* projectionStore
               .getThreadRecords(
                 command.threadId,
-                ["runs", "messages", "subagents", "providerThreads"],
+                ["runs", "messages", "subagents", "harnessThreads"],
                 { messageRoles: ["user"] },
               )
               .pipe(mapDispatchError(command));
@@ -18866,9 +18846,9 @@ export const layer: Layer.Layer<
   | EventSinkV2
   | IdAllocator.IdAllocatorV2
   | ProjectStore.ProjectStoreV2
-  | ProviderAdapterRegistryV2
-  | ProviderSessionManagerV2
-  | ProviderSwitchServiceV2
+  | HarnessAdapterRegistryV2
+  | HarnessSessionManagerV2
+  | HarnessSwitchServiceV2
   | ProjectionStoreV2
   | RuntimePolicyV2
   | ServerSettings.ServerSettingsService

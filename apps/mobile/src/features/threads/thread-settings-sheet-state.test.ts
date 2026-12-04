@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
 
-import { ProviderInstanceId, type ProviderOptionSelection } from "@xcode/contracts";
-import { getProviderOptionDescriptors } from "@xcode/shared/model";
+import { HarnessInstanceId, type HarnessOptionSelection } from "@xcode/contracts";
+import { getHarnessOptionDescriptors } from "@xcode/shared/model";
 
 import type { ModelOption } from "../../lib/modelOptions";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -20,15 +20,15 @@ import {
 
 function modelOption(
   model: string,
-  options: ReadonlyArray<ProviderOptionSelection> = [],
+  options: ReadonlyArray<HarnessOptionSelection> = [],
 ): ModelOption {
   return {
     key: `codex:${model}`,
     label: model,
     subtitle: "",
-    providerKey: "codex",
-    providerLabel: "Codex",
-    providerDriver: "codex",
+    harnessKey: "codex",
+    harnessLabel: "Codex",
+    harnessDriver: "codex",
     isDefault: false,
     isLegacy: false,
     capabilities: {
@@ -56,7 +56,7 @@ function modelOption(
       ],
     },
     selection: {
-      instanceId: ProviderInstanceId.make("codex"),
+      instanceId: HarnessInstanceId.make("codex"),
       model,
       options,
     },
@@ -104,7 +104,7 @@ describe("thread settings sheet state", () => {
     });
 
     expect(pending?.selection).toEqual({ ...pressed.selection, options: remembered });
-    const preview = getProviderOptionDescriptors({
+    const preview = getHarnessOptionDescriptors({
       caps: pressed.capabilities!,
       selections: pending?.selection.options,
     });
@@ -128,7 +128,7 @@ describe("thread settings sheet state", () => {
     });
 
     expect(pending?.selection).toEqual(pressed.selection);
-    const preview = getProviderOptionDescriptors({
+    const preview = getHarnessOptionDescriptors({
       caps: pressed.capabilities!,
       selections: pending?.selection.options,
     });
@@ -143,14 +143,14 @@ describe("thread settings sheet state", () => {
     const pending = modelOption("gpt-next");
     expect(
       canCommitPendingModel(pending, [
-        { providerKey: "codex", providerLabel: "Codex", models: [{ ...pending, isHidden: true }] },
+        { harnessKey: "codex", harnessLabel: "Codex", models: [{ ...pending, isHidden: true }] },
       ]),
     ).toBe(false);
   });
 
   it("cannot save a staged model after sign-out removes it from the catalog", () => {
     const pending = modelOption("gemini-native");
-    const group = { providerKey: "codex", providerLabel: "Codex", models: [pending] };
+    const group = { harnessKey: "codex", harnessLabel: "Codex", models: [pending] };
 
     expect(canCommitPendingModel(pending, [group])).toBe(true);
     expect(canCommitPendingModel(pending, [])).toBe(false);
@@ -170,7 +170,7 @@ describe("thread settings sheet state", () => {
     const visible = (query: string) =>
       visibleCatalogModels({
         models: [current, legacy],
-        providerLabel: "Codex",
+        harnessLabel: "Codex",
         query,
         favoriteKeys: new Set(),
         favoritesOnly: false,
@@ -190,41 +190,41 @@ describe("thread settings sheet state", () => {
       ...modelOption("grok-build"),
       key: "fx:grok-build",
       subtitle: "Grok subscription",
-      providerKey: "fx",
-      providerLabel: "fx",
-      providerDriver: "fx",
-      selection: { instanceId: ProviderInstanceId.make("fx"), model: "grok-build" },
+      harnessKey: "fx",
+      harnessLabel: "fx",
+      harnessDriver: "fx",
+      selection: { instanceId: HarnessInstanceId.make("fx"), model: "grok-build" },
     };
     const claudeFav: ModelOption = {
       ...modelOption("claude-opus-5-5"),
       key: "claude:claude-opus-5-5",
       label: "Claude Opus 5.5",
-      providerKey: "claude",
-      providerLabel: "Claude",
-      providerDriver: "claudeAgent",
+      harnessKey: "claude",
+      harnessLabel: "Claude",
+      harnessDriver: "claudeAgent",
       isLegacy: true,
       selection: {
-        instanceId: ProviderInstanceId.make("claude"),
+        instanceId: HarnessInstanceId.make("claude"),
         model: "claude-opus-5-5",
         options: [],
       },
     };
-    const providerGroups = [
-      { providerKey: "codex", providerLabel: "Codex", models: [codexOther, codexFav] },
-      { providerKey: "claude", providerLabel: "Claude", models: [claudeFav] },
+    const harnessGroups = [
+      { harnessKey: "codex", harnessLabel: "Codex", models: [codexOther, codexFav] },
+      { harnessKey: "claude", harnessLabel: "Claude", models: [claudeFav] },
       {
-        providerKey: "fx",
-        providerLabel: "fx",
+        harnessKey: "fx",
+        harnessLabel: "fx",
         models: [unavailableFav],
-        subProviders: [{ name: "Grok subscription", unavailableReason: "Signed out." }],
+        providers: [{ name: "Grok subscription", unavailableReason: "Signed out." }],
       },
     ];
     const favoriteKeys = new Set([codexFav.key, claudeFav.key, unavailableFav.key]);
 
-    expect(favoriteCatalogModels(providerGroups, favoriteKeys).map((model) => model.key)).toEqual([
+    expect(favoriteCatalogModels(harnessGroups, favoriteKeys).map((model) => model.key)).toEqual([
       codexFav.key,
       claudeFav.key,
     ]);
-    expect(favoriteCatalogModels(providerGroups, new Set())).toEqual([]);
+    expect(favoriteCatalogModels(harnessGroups, new Set())).toEqual([]);
   });
 });

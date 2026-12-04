@@ -1,5 +1,5 @@
 import type { ContextChipIconRef } from "./composerChipPresentation";
-import { CONTEXT_CHIP_ICON_SOURCES, PROVIDER_CHIP_ICONS } from "./contextChipIcons.generated";
+import { CONTEXT_CHIP_ICON_SOURCES, HARNESS_CHIP_ICONS } from "./contextChipIcons.generated";
 import { markdownFileIconSource, markdownIconAssetUri } from "./markdownFileIcons";
 
 export function contextChipIconSource(icon: ContextChipIconRef) {
@@ -20,10 +20,10 @@ const isRasterIconUrl = (url: string | undefined): url is string =>
 export function modelChipIcon(model: {
   readonly driver: string;
   readonly iconUrl?: string | undefined;
-}): (typeof PROVIDER_CHIP_ICONS)[string] {
+}): (typeof HARNESS_CHIP_ICONS)[string] {
   if (isRasterIconUrl(model.iconUrl)) return { source: { uri: model.iconUrl }, tintsIcon: false };
   return (
-    PROVIDER_CHIP_ICONS[model.driver] ?? { source: CONTEXT_CHIP_ICON_SOURCES.bot, tintsIcon: true }
+    HARNESS_CHIP_ICONS[model.driver] ?? { source: CONTEXT_CHIP_ICON_SOURCES.bot, tintsIcon: true }
   );
 }
 

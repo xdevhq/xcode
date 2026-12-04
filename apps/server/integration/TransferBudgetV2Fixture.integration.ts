@@ -8,14 +8,14 @@ import {
   NodeId,
   PlanId,
   ProjectId,
-  ProviderInstanceId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessInstanceId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunId,
   ThreadId,
   TurnItemId,
   type ApplicationProjectEvent,
-  type ProviderDriverKind,
+  type HarnessDriverKind,
   type OrchestrationV2DomainEvent,
   type RepositoryIdentity,
   type OrchestrationV2TurnItem,
@@ -32,7 +32,7 @@ import {
 export const THREAD_ID = ThreadId.make("transfer-budget-thread");
 type ThreadCreatedEvent = Extract<OrchestrationV2DomainEvent, { readonly type: "thread.created" }>;
 export function threadCreated(
-  provider: ProviderDriverKind,
+  harness: HarnessDriverKind,
   threadId: ThreadId = THREAD_ID,
   overrides: Partial<ThreadCreatedEvent["payload"]> = {},
 ): ThreadCreatedEvent {
@@ -46,16 +46,16 @@ export function threadCreated(
       id: threadId,
       projectId: ProjectId.make("transfer-project"),
       title: "Transfer budget",
-      providerInstanceId: ProviderInstanceId.make(provider),
+      harnessInstanceId: HarnessInstanceId.make(harness),
       modelSelection: {
-        instanceId: ProviderInstanceId.make(provider),
-        model: provider === "codex" ? "gpt-5.4" : "claude-sonnet-4-6",
+        instanceId: HarnessInstanceId.make(harness),
+        model: harness === "codex" ? "gpt-5.4" : "claude-sonnet-4-6",
       },
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
       forkedFrom: null,
       createdBy: "user",
@@ -72,7 +72,7 @@ export function threadCreated(
   };
 }
 export function turnEvents(
-  provider: ProviderDriverKind,
+  harness: HarnessDriverKind,
   index: number,
   measured: boolean,
 ): ReadonlyArray<OrchestrationV2DomainEvent> {
@@ -80,17 +80,17 @@ export function turnEvents(
   const runId = RunId.make(`run-${index}`);
   const nodeId = NodeId.make(`node-${index}`);
   const userMessageId = MessageId.make(`user-${index}`);
-  const providerInstanceId = ProviderInstanceId.make(provider);
+  const harnessInstanceId = HarnessInstanceId.make(harness);
   const run = {
     id: runId,
     threadId: THREAD_ID,
     ordinal: index + 1,
-    providerInstanceId,
+    harnessInstanceId,
     modelSelection: {
-      instanceId: ProviderInstanceId.make(provider),
-      model: provider === "codex" ? "gpt-5.4" : "claude-sonnet-4-6",
+      instanceId: HarnessInstanceId.make(harness),
+      model: harness === "codex" ? "gpt-5.4" : "claude-sonnet-4-6",
     },
-    providerThreadId: null,
+    harnessThreadId: null,
     userMessageId,
     rootNodeId: nodeId,
     activeAttemptId: null,
@@ -105,15 +105,15 @@ export function turnEvents(
     threadId: THREAD_ID,
     runId,
     nodeId,
-    driver: provider,
-    providerInstanceId,
+    driver: harness,
+    harnessInstanceId,
     occurredAt: now,
   };
   const events: OrchestrationV2DomainEvent[] = [
     { ...common, id: EventId.make(`run-${index}`), type: "run.created", payload: run },
   ];
   const answer =
-    `Completed ${provider} inspection ${index}. ` +
+    `Completed ${harness} inspection ${index}. ` +
     "The projection preserves transcript text and bounds tool output. ".repeat(60);
   for (const role of ["user", "assistant"] as const) {
     events.push({
@@ -142,8 +142,8 @@ export function turnEvents(
     threadId: THREAD_ID,
     runId,
     nodeId,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal,
@@ -156,7 +156,7 @@ export function turnEvents(
   for (let tool = 0; tool <= toolCount; tool++) {
     const mcp = tool === toolCount;
     const output = diagnosticOutput({
-      provider,
+      harness,
       turnIndex: index,
       toolIndex: tool,
       targetBytes: mcp
@@ -225,47 +225,47 @@ export const LONG_TURN_WORK_ROWS = 900;
  * every assistant message has its record, as real threads do.
  */
 export function longTurnThreadBatches(
-  provider: ProviderDriverKind,
+  harness: HarnessDriverKind,
 ): ReadonlyArray<ReadonlyArray<OrchestrationV2DomainEvent>> {
   const threadId = LONG_TURN_THREAD_ID;
-  const providerInstanceId = ProviderInstanceId.make(provider);
+  const harnessInstanceId = HarnessInstanceId.make(harness);
   const modelSelection = {
-    instanceId: providerInstanceId,
-    model: provider === "codex" ? "gpt-5.4" : "claude-sonnet-4-6",
+    instanceId: harnessInstanceId,
+    model: harness === "codex" ? "gpt-5.4" : "claude-sonnet-4-6",
   };
   let ordinal = 0;
   const text = (turn: number, row: number, targetBytes: number) =>
-    diagnosticOutput({ provider, turnIndex: 100 + turn, toolIndex: row, targetBytes });
+    diagnosticOutput({ harness, turnIndex: 100 + turn, toolIndex: row, targetBytes });
 
   const turn = (index: number, workRows: number): OrchestrationV2DomainEvent[] => {
     const now = DateTime.makeUnsafe(`2026-06-02T00:${String(index).padStart(2, "0")}:00Z`);
     const runId = RunId.make(`run:thread:${threadId}:ordinal:${index + 1}`);
     const nodeId = NodeId.make(`node:run:${encodeURIComponent(runId)}:root`);
-    const providerThreadId = ProviderThreadId.make(
-      `provider-thread:provider:${provider}:native-thread:${encodeURIComponent(`pending:${runId}`)}`,
+    const harnessThreadId = HarnessThreadId.make(
+      `harness-thread:provider:${harness}:native-thread:${encodeURIComponent(`pending:${runId}`)}`,
     );
-    const providerTurnId = ProviderTurnId.make(
-      `provider-turn:provider:${provider}:native-turn:${encodeURIComponent(`turn:run-attempt:${encodeURIComponent(runId)}:attempt:1`)}`,
+    const harnessTurnId = HarnessTurnId.make(
+      `harness-turn:provider:${harness}:native-turn:${encodeURIComponent(`turn:run-attempt:${encodeURIComponent(runId)}:attempt:1`)}`,
     );
     const common = {
       threadId,
       runId,
       nodeId,
-      driver: provider,
-      providerInstanceId,
+      driver: harness,
+      harnessInstanceId,
       occurredAt: now,
     };
     const messageId = (role: "user" | "assistant", row: string) =>
       MessageId.make(
-        `message:provider:${provider}:native-item:msg_01LongTurn${role}${index}x${row}`,
+        `message:provider:${harness}:native-item:msg_01LongTurn${role}${index}x${row}`,
       );
     const run = {
       id: runId,
       threadId,
       ordinal: index + 1,
-      providerInstanceId,
+      harnessInstanceId,
       modelSelection,
-      providerThreadId: null,
+      harnessThreadId: null,
       userMessageId: messageId("user", "prompt"),
       rootNodeId: nodeId,
       activeAttemptId: null,
@@ -280,13 +280,13 @@ export function longTurnThreadBatches(
       ordinal += 1;
       const nativeId = `toolu_01LongTurn${index}x${row}`;
       return {
-        id: TurnItemId.make(`turn-item:provider:${provider}:native-item:${nativeId}`),
+        id: TurnItemId.make(`turn-item:provider:${harness}:native-item:${nativeId}`),
         threadId,
         runId,
         nodeId,
-        providerThreadId,
-        providerTurnId,
-        nativeItemRef: { driver: provider, nativeId, strength: "strong" as const },
+        harnessThreadId,
+        harnessTurnId,
+        nativeItemRef: { driver: harness, nativeId, strength: "strong" as const },
         parentItemId: null,
         ordinal,
         status: "completed" as const,
@@ -369,8 +369,8 @@ export function longTurnThreadBatches(
           type: "subagent",
           subagentId: NodeId.make(`long-turn-subagent-${index}-${row}`),
           origin: "app_owned",
-          driver: provider,
-          providerInstanceId,
+          driver: harness,
+          harnessInstanceId,
           childThreadId: null,
           prompt: text(index, row, 2_048),
           result: text(index, row + 1, 3_072),
@@ -438,7 +438,7 @@ export function longTurnThreadBatches(
 
   const longTurn = turn(3, LONG_TURN_WORK_ROWS);
   return [
-    [threadCreated(provider, threadId)],
+    [threadCreated(harness, threadId)],
     turn(0, 4),
     turn(1, 4),
     turn(2, 4),
@@ -468,21 +468,21 @@ export const STALE_TODO_LIVE_RUN_ID = staleTodoRunId(STALE_TODO_SETTLED_RUNS);
  * and has subagents, a provider turn and (once finished) a checkpoint. One batch per run.
  */
 export function staleTodoListThreadBatches(
-  provider: ProviderDriverKind,
+  harness: HarnessDriverKind,
 ): ReadonlyArray<ReadonlyArray<OrchestrationV2DomainEvent>> {
   const threadId = STALE_TODO_THREAD_ID;
-  const providerInstanceId = ProviderInstanceId.make(provider);
+  const harnessInstanceId = HarnessInstanceId.make(harness);
   const modelSelection = {
-    instanceId: providerInstanceId,
-    model: provider === "codex" ? "gpt-5.4" : "claude-sonnet-4-6",
+    instanceId: harnessInstanceId,
+    model: harness === "codex" ? "gpt-5.4" : "claude-sonnet-4-6",
   };
-  const providerThreadId = ProviderThreadId.make(
-    `provider-thread:provider:${provider}:native-thread:stale-todo-lists`,
+  const harnessThreadId = HarnessThreadId.make(
+    `harness-thread:provider:${harness}:native-thread:stale-todo-lists`,
   );
   const scopeId = CheckpointScopeId.make(`checkpoint-scope:thread:${threadId}:root`);
   let ordinal = 0;
   const text = (run: number, row: number, targetBytes: number) =>
-    diagnosticOutput({ provider, turnIndex: 200 + run, toolIndex: row, targetBytes });
+    diagnosticOutput({ harness, turnIndex: 200 + run, toolIndex: row, targetBytes });
 
   const turn = (index: number, live: boolean): OrchestrationV2DomainEvent[] => {
     const now = DateTime.makeUnsafe(Date.UTC(2026, 5, 4, 0, index));
@@ -491,8 +491,8 @@ export function staleTodoListThreadBatches(
     const rootNodeId = NodeId.make(`node:run:${runKey}:root`);
     const todoNodeId = NodeId.make(`node:run:${runKey}:todo-list`);
     const planId = PlanId.make(`plan:run:${runKey}:todo-list`);
-    const providerTurnId = ProviderTurnId.make(
-      `provider-turn:provider:${provider}:native-turn:${encodeURIComponent(`turn:run-attempt:${runKey}:attempt:1`)}`,
+    const harnessTurnId = HarnessTurnId.make(
+      `harness-turn:provider:${harness}:native-turn:${encodeURIComponent(`turn:run-attempt:${runKey}:attempt:1`)}`,
     );
     const status = live ? ("running" as const) : ("completed" as const);
     const completedAt = live ? null : now;
@@ -500,19 +500,19 @@ export function staleTodoListThreadBatches(
       threadId,
       runId,
       nodeId: rootNodeId,
-      driver: provider,
-      providerInstanceId,
+      driver: harness,
+      harnessInstanceId,
       occurredAt: now,
     };
     const messageId = (role: "user" | "assistant") =>
-      MessageId.make(`message:provider:${provider}:native-item:msg_01StaleTodo${role}${index}`);
+      MessageId.make(`message:provider:${harness}:native-item:msg_01StaleTodo${role}${index}`);
     const run = {
       id: runId,
       threadId,
       ordinal: index + 1,
-      providerInstanceId,
+      harnessInstanceId,
       modelSelection,
-      providerThreadId: null,
+      harnessThreadId: null,
       userMessageId: messageId("user"),
       rootNodeId,
       activeAttemptId: null,
@@ -527,13 +527,13 @@ export function staleTodoListThreadBatches(
       ordinal += 1;
       const nativeId = `toolu_01StaleTodo${index}x${row}`;
       return {
-        id: TurnItemId.make(`turn-item:provider:${provider}:native-item:${nativeId}`),
+        id: TurnItemId.make(`turn-item:provider:${harness}:native-item:${nativeId}`),
         threadId,
         runId,
         nodeId,
-        providerThreadId,
-        providerTurnId,
-        nativeItemRef: { driver: provider, nativeId, strength: "strong" as const },
+        harnessThreadId,
+        harnessTurnId,
+        nativeItemRef: { driver: harness, nativeId, strength: "strong" as const },
         parentItemId: null,
         ordinal,
         status: "completed" as const,
@@ -565,8 +565,8 @@ export function staleTodoListThreadBatches(
           kind,
           status: nodeStatus,
           countsForRun: kind === "root_turn",
-          providerThreadId,
-          providerTurnId,
+          harnessThreadId,
+          harnessTurnId,
           nativeItemRef: null,
           runtimeRequestId: null,
           checkpointScopeId: kind === "root_turn" ? scopeId : null,
@@ -635,7 +635,7 @@ export function staleTodoListThreadBatches(
           runId,
           nodeId: rootNodeId,
           parentScopeId: null,
-          providerThreadId,
+          harnessThreadId,
           kind: "root_run",
           ordinalWithinParent: 0,
           advancesAppRunCount: true,
@@ -646,11 +646,11 @@ export function staleTodoListThreadBatches(
     node(rootNodeId, "root_turn", status);
     events.push({
       ...common,
-      id: EventId.make(`stale-todo-provider-turn-${index}`),
-      type: "provider-turn.updated",
+      id: EventId.make(`stale-todo-harness-turn-${index}`),
+      type: "harness-turn.updated",
       payload: {
-        id: providerTurnId,
-        providerThreadId,
+        id: harnessTurnId,
+        harnessThreadId,
         nodeId: rootNodeId,
         runAttemptId: null,
         nativeTurnRef: null,
@@ -709,9 +709,9 @@ export function staleTodoListThreadBatches(
           parentNodeId: rootNodeId,
           origin: "app_owned",
           createdBy: "agent",
-          driver: provider,
-          providerInstanceId,
-          providerThreadId: null,
+          driver: harness,
+          harnessInstanceId,
+          harnessThreadId: null,
           childThreadId: null,
           nativeTaskRef: null,
           prompt: text(index, subagent * 2, 2_048),
@@ -761,8 +761,8 @@ export function staleTodoListThreadBatches(
           transferId: null,
           threadId,
           targetRunId: runId,
-          fromProviderThreadIds: [providerThreadId],
-          toProviderThreadId: providerThreadId,
+          fromHarnessThreadIds: [harnessThreadId],
+          toHarnessThreadId: harnessThreadId,
           coveredRunOrdinals: { from: 1, to: index },
           strategy: "full_thread_summary",
           status: "ready",
@@ -776,7 +776,7 @@ export function staleTodoListThreadBatches(
                 threadId,
                 runId: null,
                 itemId: earlierItemId,
-                providerThreadId,
+                harnessThreadId,
                 status: "completed",
                 kind: "user_message",
               },
@@ -785,7 +785,7 @@ export function staleTodoListThreadBatches(
             omittedItems: 0,
           },
           delivery: { nativeThreadId: "native", status: "injected", itemIds: [earlierItemId] },
-          createdByProviderInstanceId: providerInstanceId,
+          createdByHarnessInstanceId: harnessInstanceId,
           createdAt: now,
           updatedAt: now,
         },
@@ -833,7 +833,7 @@ export function staleTodoListThreadBatches(
   };
 
   return [
-    [threadCreated(provider, threadId)],
+    [threadCreated(harness, threadId)],
     ...Array.from({ length: STALE_TODO_SETTLED_RUNS }, (_, index) => turn(index, false)),
     turn(STALE_TODO_SETTLED_RUNS, true),
   ];
@@ -885,12 +885,12 @@ export const SHELL_IDLE_SUBAGENTS = 40;
  * under the newest ones. Opted-in cold connects skip the children and all but 25 settled threads.
  */
 export function shellFleetEvents(
-  provider: ProviderDriverKind,
+  harness: HarnessDriverKind,
 ): ReadonlyArray<OrchestrationV2DomainEvent> {
   return Array.from({ length: SHELL_SETTLED_THREADS }, (_, index) => {
     const threadId = ThreadId.make(`transfer-budget-settled-${index}`);
     const settledAt = DateTime.makeUnsafe(Date.UTC(2026, 5, 3, 0, index));
-    const settled = threadCreated(provider, threadId, {
+    const settled = threadCreated(harness, threadId, {
       title: `Settled transfer thread ${index}`,
       branch: `feature/settled-${index}`,
       settledOverride: "settled",
@@ -901,7 +901,7 @@ export function shellFleetEvents(
     const childId = ThreadId.make(`transfer-budget-settled-${index}-subagent`);
     return [
       settled,
-      threadCreated(provider, childId, {
+      threadCreated(harness, childId, {
         title: `Subagent of settled thread ${index}`,
         createdBy: "agent",
         lineage: {

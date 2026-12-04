@@ -1,5 +1,5 @@
 import type {
-  OrchestrationV2ProviderFailure,
+  OrchestrationV2HarnessFailure,
   OrchestrationV2Run,
   OrchestrationV2TurnItem,
 } from "@xcode/contracts";
@@ -11,14 +11,14 @@ type FailureScanTurnItem =
   | ErrorTurnItem
   | { readonly type: Exclude<OrchestrationV2TurnItem["type"], "error"> };
 
-export function latestRootProviderFailure(
+export function latestRootHarnessFailure(
   run: OrchestrationV2Run | null,
   turnItems: ReadonlyArray<FailureScanTurnItem>,
-): OrchestrationV2ProviderFailure | null {
-  return latestRootProviderFailureItem(run, turnItems)?.failure ?? null;
+): OrchestrationV2HarnessFailure | null {
+  return latestRootHarnessFailureItem(run, turnItems)?.failure ?? null;
 }
 
-export function latestRootProviderFailureItem(
+export function latestRootHarnessFailureItem(
   run: OrchestrationV2Run | null,
   turnItems: ReadonlyArray<FailureScanTurnItem>,
 ): ErrorTurnItem | null {
@@ -45,7 +45,7 @@ export function latestRootProviderFailureItem(
 }
 
 export function threadErrorSummary(
-  failure: OrchestrationV2ProviderFailure | null,
+  failure: OrchestrationV2HarnessFailure | null,
   sessionError: string | null,
 ) {
   const currentFailure =
@@ -110,7 +110,7 @@ export function usageLimitBlockedRun(
 ): OrchestrationV2Run | null {
   const executed = latestExecutedRun(runs);
   if (executed?.status !== "failed") return null;
-  const summary = threadErrorSummary(latestRootProviderFailure(executed, turnItems), sessionError);
+  const summary = threadErrorSummary(latestRootHarnessFailure(executed, turnItems), sessionError);
   return summary.lastErrorClass === "usage_limit" ? executed : null;
 }
 

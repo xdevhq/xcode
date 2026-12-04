@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import {
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type ServerSettings,
   type SourceControlWritingStyleMode,
   textGeneratorForSelection,
@@ -21,16 +21,16 @@ import {
 } from "./useScopedSettings";
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
 import { useSettingsScope } from "./SettingsScopeContext";
-import { providerInstanceEntriesFor } from "../../providerInstances";
+import { harnessInstanceEntriesFor } from "../../harnessInstances";
 import { useTextGenerationTargets } from "../../textGenerators";
 import {
   getTextGenerationModelOptionsByInstance,
   resolveAppModelSelectionState,
   selectsPlanAgent,
 } from "../../modelSelection";
-import { useEnvironmentProviders } from "../../state/environments";
-import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
-import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { useEnvironmentHarnesses } from "../../state/environments";
+import { EMPTY_SERVER_HARNESSES } from "../../state/server";
+import { HarnessModelPicker } from "../chat/HarnessModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
@@ -79,11 +79,11 @@ export function SourceControlWritingSettingsSection() {
   const { environment, connectedEnvironments, targets, target } = useSettingsScope();
   const environmentId = environment?.environmentId ?? null;
   const hasServerTargets = connectedEnvironments.length > 0;
-  const providersByEnvironment = useEnvironmentProviders();
-  const serverProviders =
+  const harnessesByEnvironment = useEnvironmentHarnesses();
+  const serverHarnesses =
     (environment?.serverConfig
-      ? providersByEnvironment.get(environment.environmentId)
-      : undefined) ?? EMPTY_SERVER_PROVIDERS;
+      ? harnessesByEnvironment.get(environment.environmentId)
+      : undefined) ?? EMPTY_SERVER_HARNESSES;
   const styleFieldMixed = (field: keyof ServerSettings["sourceControlWritingStyle"]) => {
     const first = targets[0];
     return (
@@ -114,11 +114,11 @@ export function SourceControlWritingSettingsSection() {
     style.mode !== defaults.mode ||
     style.customInstructions !== defaults.customInstructions;
 
-  const textGenerationProviders = serverProviders.filter(
-    (provider) => provider.supportsTextGeneration !== false,
+  const textGenerationHarnesses = serverHarnesses.filter(
+    (harness) => harness.supportsTextGeneration !== false,
   );
-  const instanceEntries = providerInstanceEntriesFor(
-    textGenerationProviders,
+  const instanceEntries = harnessInstanceEntriesFor(
+    textGenerationHarnesses,
     settings,
     target?.projectId ?? null,
   );
@@ -126,7 +126,7 @@ export function SourceControlWritingSettingsSection() {
   const writerTargets = useTextGenerationTargets({
     environmentId,
     settings,
-    providers: textGenerationProviders,
+    harnesses: textGenerationHarnesses,
     projectId: target?.projectId ?? null,
     selections: [settings.sourceControlWriterModelSelection, settings.textGenerationModelSelection],
   });
@@ -136,12 +136,12 @@ export function SourceControlWritingSettingsSection() {
       .filter((entry) => entry.enabled && entry.isAvailable)
       .map((entry) => entry.instanceId),
   );
-  const projectEffectiveTextGenerationProviders = writerTargets.providers.filter((provider) =>
-    projectEnabledInstanceIds.has(provider.instanceId),
+  const projectEffectiveTextGenerationHarnesses = writerTargets.harnesses.filter((harness) =>
+    projectEnabledInstanceIds.has(harness.instanceId),
   );
   const defaultModelSelection = resolveAppModelSelectionState(
     settings,
-    projectEffectiveTextGenerationProviders,
+    projectEffectiveTextGenerationHarnesses,
   );
   const usesDedicatedModel = settings.sourceControlWriterModelSelection !== null;
   const activeSelection = resolveAppModelSelectionState(
@@ -149,11 +149,11 @@ export function SourceControlWritingSettingsSection() {
       ...settings,
       textGenerationModelSelection: resolveSourceControlWriterModelSelection(
         settings,
-        projectEffectiveTextGenerationProviders,
+        projectEffectiveTextGenerationHarnesses,
         target?.projectId ?? null,
       ),
     },
-    projectEffectiveTextGenerationProviders,
+    projectEffectiveTextGenerationHarnesses,
   );
   const canEnableDedicatedModel = writerEntries.some(
     (entry) =>
@@ -161,7 +161,7 @@ export function SourceControlWritingSettingsSection() {
   );
   const modelOptionsByInstance = getTextGenerationModelOptionsByInstance(
     settings,
-    projectEffectiveTextGenerationProviders,
+    projectEffectiveTextGenerationHarnesses,
     activeSelection.instanceId,
     activeSelection.model,
   );
@@ -171,9 +171,9 @@ export function SourceControlWritingSettingsSection() {
   );
   const usesReviewGuideModel = settings.reviewGuideModelSelection !== null;
   // Resolve against agents this project can use, so the fallback never lands on one it turned off.
-  const projectAgentProviders = textGenerationProviders.filter((provider) =>
+  const projectAgentHarnesses = textGenerationHarnesses.filter((harness) =>
     instanceEntries.some(
-      (entry) => entry.instanceId === provider.instanceId && entry.enabled && entry.isAvailable,
+      (entry) => entry.instanceId === harness.instanceId && entry.enabled && entry.isAvailable,
     ),
   );
   const reviewGuideSelection = resolveAppModelSelectionState(
@@ -181,15 +181,15 @@ export function SourceControlWritingSettingsSection() {
       ...settings,
       textGenerationModelSelection: resolveReviewGuideModelSelection(
         settings,
-        projectAgentProviders,
+        projectAgentHarnesses,
         target?.projectId ?? null,
       ),
     },
-    projectAgentProviders,
+    projectAgentHarnesses,
   );
   const reviewGuideModelOptionsByInstance = getTextGenerationModelOptionsByInstance(
     settings,
-    projectAgentProviders,
+    projectAgentHarnesses,
     reviewGuideSelection.instanceId,
     reviewGuideSelection.model,
   );
@@ -359,11 +359,11 @@ export function SourceControlWritingSettingsSection() {
               ) : (
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   {(usesReviewGuideModel || mixedReviewGuideModel) && canEnableReviewGuideModel ? (
-                    <ProviderModelPicker
+                    <HarnessModelPicker
                       environmentId={environmentId}
                       activeInstanceId={reviewGuideSelection.instanceId}
                       model={reviewGuideSelection.model}
-                      lockedProvider={null}
+                      lockedHarness={null}
                       instanceEntries={instanceEntries}
                       modelOptionsByInstance={reviewGuideModelOptionsByInstance}
                       triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
@@ -395,7 +395,7 @@ export function SourceControlWritingSettingsSection() {
                   !mixedReviewGuideModel &&
                   reviewGuideInstanceEntry ? (
                     <TraitsPicker
-                      provider={reviewGuideInstanceEntry.driverKind}
+                      harness={reviewGuideInstanceEntry.driverKind}
                       models={reviewGuideInstanceEntry.models}
                       model={reviewGuideSelection.model}
                       modelOptions={reviewGuideSelection.options ?? []}
@@ -554,15 +554,15 @@ export function SourceControlWritingSettingsSection() {
               <div className="flex flex-wrap items-center justify-end gap-2">
                 {usesDedicatedModel && !canEnableDedicatedModel ? (
                   <span className="text-sm text-muted-foreground">
-                    <T>No text generation providers available.</T>
+                    <T>No text generation harnesses available.</T>
                   </span>
                 ) : null}
                 {usesDedicatedModel && canEnableDedicatedModel ? (
-                  <ProviderModelPicker
+                  <HarnessModelPicker
                     environmentId={environmentId}
                     activeInstanceId={activeSelection.instanceId}
                     model={activeSelection.model}
-                    lockedProvider={null}
+                    lockedHarness={null}
                     instanceEntries={writerEntries}
                     modelOptionsByInstance={modelOptionsByInstance}
                     triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
@@ -570,9 +570,9 @@ export function SourceControlWritingSettingsSection() {
                     {...(mixedWriterModel ? { triggerLabel: gt("Mixed") } : {})}
                     {...(environmentId
                       ? {
-                          onOpenProviderSetup: (instanceId: ProviderInstanceId) => {
+                          onOpenHarnessSetup: (instanceId: HarnessInstanceId) => {
                             void navigate({
-                              to: "/settings/providers",
+                              to: "/settings/harnesses",
                               search: { environmentId, instanceId },
                             });
                           },
@@ -604,7 +604,7 @@ export function SourceControlWritingSettingsSection() {
                 !mixedWriterModel &&
                 writerInstanceEntry ? (
                   <TraitsPicker
-                    provider={writerInstanceEntry.driverKind}
+                    harness={writerInstanceEntry.driverKind}
                     models={writerInstanceEntry.models}
                     model={activeSelection.model}
                     modelOptions={activeSelection.options ?? []}

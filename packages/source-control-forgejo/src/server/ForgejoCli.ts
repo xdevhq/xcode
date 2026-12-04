@@ -18,7 +18,7 @@ import { VcsProcessExitError } from "@xcode/contracts";
 import { decodeJsonResult } from "@xcode/shared/schemaJson";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import * as SourceControlHost from "@xcode/source-control-core/server/SourceControlHost";
-import { collectUint8StreamText } from "@xcode/provider-core/server/collectStreamText";
+import { collectUint8StreamText } from "@xcode/harness-core/server/collectStreamText";
 import type { SourceControlProviderContext } from "@xcode/source-control-core/server/SourceControlProvider";
 
 // A Gitea list page can hold 50 pull request bodies; gt's output is otherwise capped at 1 MB.

@@ -3,7 +3,7 @@ import { formatPercent, formatTokens, formatUsd } from "@xcode/shared/usageForma
 import { isModelCostUnknown, type ModelTotals } from "@xcode/shared/usageMerge";
 
 import { mergeAnsweredUsage, type EnvironmentUsageStatus } from "../../state/usage";
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
+import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -14,7 +14,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../ui/dialog";
-import { UsageProviderChart, type UsageChartMetric } from "./UsageProviderChart";
+import { UsageHarnessChart, type UsageChartMetric } from "./UsageHarnessChart";
 import { UsageShareBar } from "./UsageShareBar";
 import {
   cacheHitRate,
@@ -23,7 +23,7 @@ import {
   speedCostSegments,
   tokenTypeSegments,
 } from "./usageBreakdown";
-import { PROVIDER_PRESENTATION } from "./usageProviders";
+import { HARNESS_PRESENTATION } from "./usageHarnesses";
 
 export interface UsageChartWindow {
   readonly days: readonly string[];
@@ -53,10 +53,10 @@ export function UsageModelDialog({
   const locale = useLocale();
   const usage = mergeAnsweredUsage(
     environments,
-    (bucket) => bucket.provider === model.provider && bucket.model === model.model,
+    (bucket) => bucket.harness === model.harness && bucket.model === model.model,
   );
-  const providers = [model.provider];
-  const presentation = PROVIDER_PRESENTATION[model.provider];
+  const harnesses = [model.harness];
+  const presentation = HARNESS_PRESENTATION[model.harness];
   const costUnknown = isModelCostUnknown(model);
   const hitRate = cacheHitRate(model);
   const perMillion = costPerMillionTokens(model);
@@ -79,7 +79,7 @@ export function UsageModelDialog({
       <DialogPopup className="max-w-3xl">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <ProviderInstanceIcon
+            <HarnessInstanceIcon
               driverKind={presentation.driverKind}
               displayName={presentation.label}
               iconClassName="size-5"
@@ -105,8 +105,8 @@ export function UsageModelDialog({
             </dl>
 
             {/* Unpriced cost is unknown, not zero, so its trend shows tokens. */}
-            <UsageProviderChart
-              providers={providers}
+            <UsageHarnessChart
+              harnesses={harnesses}
               days={chartWindow.days}
               daily={usage.daily}
               hours={chartWindow.hours}

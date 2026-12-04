@@ -1,22 +1,22 @@
-import { formatProviderSkillDisplayName } from "@xcode/shared/inlineSkills";
+import { formatHarnessSkillDisplayName } from "@xcode/shared/inlineSkills";
 import type { ComposerPathSearchTarget } from "@xcode/client-runtime/state/threads";
 import {
-  resolveProviderSkillSourceKind,
-  type ProviderSkillSourceKind,
-} from "@xcode/client-runtime/providerSkills";
+  resolveHarnessSkillSourceKind,
+  type HarnessSkillSourceKind,
+} from "@xcode/client-runtime/harnessSkills";
 import {
   type EnvironmentId,
   type EnvironmentMachineKind,
   type IssueSearchEntry,
   type ManagedTextResourceSummary,
   type ProjectEntry,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
+  type HarnessDriverKind,
+  type HarnessInstanceId,
   type PullRequestContextMetadata,
   type SkillManagedCatalogSummary,
   type ScopedThreadRef,
-  type ServerProviderSkill,
-  type ServerProviderSlashCommand,
+  type ServerHarnessSkill,
+  type ServerHarnessSlashCommand,
 } from "@xcode/contracts";
 import {
   BlocksIcon,
@@ -39,7 +39,7 @@ import { Command, CommandGroup, CommandItem, CommandList } from "../ui/command";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PierreEntryIcon } from "./PierreEntryIcon";
-import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { HarnessInstanceIcon } from "./HarnessInstanceIcon";
 import { ComposerBanner } from "./ComposerBanner";
 import { resolvePullRequestState } from "../pullRequest/pullRequestPresentation";
 
@@ -62,17 +62,17 @@ export type ComposerCommandItem =
     }
   | {
       id: string;
-      type: "provider-slash-command";
-      provider: ProviderDriverKind;
-      command: ServerProviderSlashCommand;
+      type: "harness-slash-command";
+      harness: HarnessDriverKind;
+      command: ServerHarnessSlashCommand;
       label: string;
       description: string;
     }
   | {
       id: string;
       type: "skill";
-      provider: ProviderDriverKind;
-      skill: ServerProviderSkill;
+      harness: HarnessDriverKind;
+      skill: ServerHarnessSkill;
       label: string;
       description: string;
     }
@@ -126,10 +126,10 @@ export type ComposerCommandItem =
   | {
       id: string;
       type: "model";
-      instanceId: ProviderInstanceId;
+      instanceId: HarnessInstanceId;
       model: string;
-      driverKind: ProviderDriverKind;
-      providerDisplayName: string;
+      driverKind: HarnessDriverKind;
+      harnessDisplayName: string;
       acpRegistryAgentId: string | undefined;
       acpRegistryIconUrl: string | undefined;
       label: string;
@@ -247,7 +247,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
                       : gt("Searching workspace files...")
                 : (props.emptyStateText ??
                   (props.triggerKind === "skill"
-                    ? gt("No skills found. Try / to browse provider commands.")
+                    ? gt("No skills found. Try / to browse harness commands.")
                     : props.triggerKind === "path"
                       ? gt("No matching files or folders.")
                       : gt("No matching command.")))}
@@ -271,7 +271,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
 }) {
   const m = useMessages();
   const skillSourceKind =
-    props.item.type === "skill" ? resolveProviderSkillSourceKind(props.item.skill) : null;
+    props.item.type === "skill" ? resolveHarnessSkillSourceKind(props.item.skill) : null;
   const isSlashSkill =
     props.triggerKind === "slash-command" && props.item.type === "skill" ? props.item.skill : null;
   const pullRequestPresentation =
@@ -336,9 +336,9 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
         />
       ) : null}
       {props.item.type === "model" ? (
-        <ProviderInstanceIcon
+        <HarnessInstanceIcon
           driverKind={props.item.driverKind}
-          displayName={props.item.providerDisplayName}
+          displayName={props.item.harnessDisplayName}
           acpRegistryAgentId={props.item.acpRegistryAgentId}
           acpRegistryIconUrl={props.item.acpRegistryIconUrl}
           className="size-4 shrink-0"
@@ -357,7 +357,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           {isSlashSkill ? (
             <>
               <span className="text-secondary-label">/skill:</span>
-              {formatProviderSkillDisplayName(isSlashSkill)}
+              {formatHarnessSkillDisplayName(isSlashSkill)}
             </>
           ) : (
             props.item.label
@@ -413,7 +413,7 @@ const LISTBOX_LABEL_BY_TRIGGER: Record<ComposerTriggerKind, string> = {
   skill: msg("Skills"),
 };
 
-const SKILL_SOURCE_ICON_BY_KIND: Record<ProviderSkillSourceKind, LucideIcon> = {
+const SKILL_SOURCE_ICON_BY_KIND: Record<HarnessSkillSourceKind, LucideIcon> = {
   app: BlocksIcon,
   repo: FolderIcon,
   project: FolderIcon,
@@ -423,7 +423,7 @@ const SKILL_SOURCE_ICON_BY_KIND: Record<ProviderSkillSourceKind, LucideIcon> = {
 };
 
 const SKILL_SOURCE_LABEL_BY_KIND: Record<
-  ProviderSkillSourceKind,
+  HarnessSkillSourceKind,
   { readonly label: string; readonly skillLabel: string }
 > = {
   app: {
@@ -447,12 +447,12 @@ const SKILL_SOURCE_LABEL_BY_KIND: Record<
     skillLabel: msg("System Skill"),
   },
   other: {
-    label: msg("Provider", { $context: "skill source badge" }),
-    skillLabel: msg("Provider Skill"),
+    label: msg("Harness", { $context: "skill source badge" }),
+    skillLabel: msg("Harness Skill"),
   },
 };
 
-function SkillSourceBadge(props: { kind: ProviderSkillSourceKind; showSkillSuffix: boolean }) {
+function SkillSourceBadge(props: { kind: HarnessSkillSourceKind; showSkillSuffix: boolean }) {
   const m = useMessages();
   const Icon = SKILL_SOURCE_ICON_BY_KIND[props.kind];
   const labels = SKILL_SOURCE_LABEL_BY_KIND[props.kind];
@@ -470,7 +470,7 @@ function ManagedSourceBadge(props: { label: string; collides: boolean }) {
   return (
     <Badge className="ms-auto" variant={props.collides ? "warning" : "secondary"}>
       {props.label}
-      {props.collides ? m(msg(" · same name as provider")) : null}
+      {props.collides ? m(msg(" · same name as harness")) : null}
     </Badge>
   );
 }

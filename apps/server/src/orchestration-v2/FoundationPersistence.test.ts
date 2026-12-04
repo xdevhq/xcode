@@ -17,17 +17,17 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
   RunAttemptId,
   RunId,
   ThreadId,
   TurnItemId,
 } from "@xcode/contracts";
 import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Queue from "effect/Queue";
 import * as Arr from "effect/Array";
@@ -60,19 +60,19 @@ import * as DatabaseStorage from "../persistence/DatabaseStorage.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { LIVE_STREAM_MAX_ITEMS, LiveStreamBufferError } from "./LiveStreamBudget.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
 import * as EventStore from "./EventStore.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as ProjectionMaintenance from "./ProjectionMaintenance.ts";
 import * as ProjectionReplay from "./testkit/ProjectionReplay.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
-import * as ProviderRuntimeRecovery from "./ProviderRuntimeRecoveryService.ts";
+import * as HarnessRuntimeRecovery from "./HarnessRuntimeRecoveryService.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 
 const workerStatements = vi.hoisted(
@@ -134,10 +134,10 @@ const layerTest = Layer.mergeAll(
   layerProjectionReplayProvided,
 );
 
-const providerInstanceId = ProviderInstanceId.make("codex");
-const providerDriver = ProviderDriverKind.make("codex");
+const harnessInstanceId = HarnessInstanceId.make("codex");
+const harnessDriver = HarnessDriverKind.make("codex");
 const modelSelection = {
-  instanceId: providerInstanceId,
+  instanceId: harnessInstanceId,
   model: "gpt-5.4",
 } satisfies ModelSelection;
 
@@ -148,13 +148,13 @@ function makeThread(threadId: ThreadId, now: DateTime.Utc): OrchestrationV2AppTh
     id: threadId,
     projectId: ProjectId.make(`project:${threadId}`),
     title: `Thread ${threadId}`,
-    providerInstanceId,
+    harnessInstanceId,
     modelSelection,
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: null,
     worktreePath: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: {
       parentThreadId: null,
       relationshipToParent: null,
@@ -180,7 +180,7 @@ function threadCreatedEvent(input: {
     id: EventId.make(input.id),
     type: "thread.created",
     threadId: input.thread.id,
-    providerInstanceId,
+    harnessInstanceId,
     occurredAt: input.now,
     payload: input.thread,
   };
@@ -356,7 +356,7 @@ it.effect(
           runId: null,
           nodeId: null,
           createdBy: "agent",
-          creationSource: "provider",
+          creationSource: "harness",
           role: "assistant",
           text: id,
           streaming: true,
@@ -368,11 +368,11 @@ it.effect(
       const highWater = yield* sink.latestSequence();
       const callerError = { _tag: "CallerError" } as const;
       assert.strictEqual(
-        yield* sink.withProviderBatch(Effect.fail(callerError)).pipe(Effect.flip),
+        yield* sink.withHarnessBatch(Effect.fail(callerError)).pipe(Effect.flip),
         callerError,
       );
       const failed = yield* sink
-        .withProviderBatch(
+        .withHarnessBatch(
           Effect.gen(function* () {
             yield* sink.write({ events: [message("batch-duplicate")] });
             yield* sink.write({ events: [message("batch-duplicate")] });
@@ -393,7 +393,7 @@ it.effect(
         Effect.forkScoped({ startImmediately: true }),
       );
       const batch = yield* sink
-        .withProviderBatch(
+        .withHarnessBatch(
           Effect.gen(function* () {
             yield* sink.write({ events: [message("batch-first")] });
             yield* sink.write({ events: [message("batch-second")] });
@@ -440,8 +440,8 @@ function nodeComparisonEvent(thread: OrchestrationV2AppThread, now: DateTime.Utc
       kind: "assistant_message",
       status: "running",
       countsForRun: false,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       runtimeRequestId: null,
       checkpointScopeId: null,
@@ -467,7 +467,7 @@ it.effect("commits other threads' writes ahead of a thread's queued provider sna
     const busyNode = nodeComparisonEvent(busy!, now);
     const snapshot = {
       type: "node.updated" as const,
-      driver: providerDriver,
+      driver: harnessDriver,
       node: busyNode.payload,
     };
     const started = yield* Deferred.make<void>();
@@ -476,15 +476,15 @@ it.effect("commits other threads' writes ahead of a thread's queued provider sna
     let writes = 0;
     let pulls = 0;
     const input = yield* Queue.unbounded<typeof snapshot>();
-    const provider = yield* sink
-      .consumeProviderEvents(
+    const harness = yield* sink
+      .consumeHarnessEvents(
         Stream.fromQueue(input).pipe(
           Stream.take(3),
           Stream.tap(() => (++pulls === 3 ? Deferred.succeed(pulled, undefined) : Effect.void)),
         ),
         () =>
           Effect.gen(function* () {
-            const id = EventId.make(`busy-provider-${++writes}`);
+            const id = EventId.make(`busy-harness-${++writes}`);
             yield* sink.write({ events: [{ ...busyNode, id }] });
             if (writes > 1) return;
             yield* Deferred.succeed(started, undefined);
@@ -514,16 +514,16 @@ it.effect("commits other threads' writes ahead of a thread's queued provider sna
     const childOfBusy = yield* writeTo(
       {
         id: EventId.make("unused"),
-        type: "provider-thread.updated",
+        type: "harness-thread.updated",
         threadId: independent!.id,
-        driver: providerDriver,
-        providerInstanceId,
+        driver: harnessDriver,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
-          id: ProviderThreadId.make("provider-thread:busy-child"),
-          driver: providerDriver,
-          providerInstanceId,
-          providerSessionId: null,
+          id: HarnessThreadId.make("harness-thread:busy-child"),
+          driver: harnessDriver,
+          harnessInstanceId,
+          harnessSessionId: null,
           appThreadId: busy!.id,
           ownerNodeId: null,
           nativeThreadRef: null,
@@ -541,7 +541,7 @@ it.effect("commits other threads' writes ahead of a thread's queued provider sna
     );
     yield* TestClock.adjust(0);
     yield* Deferred.succeed(release, undefined);
-    yield* Fiber.join(provider);
+    yield* Fiber.join(harness);
     yield* Fiber.join(sameThread);
     yield* Fiber.join(otherThread);
     yield* Fiber.join(childOfBusy);
@@ -550,10 +550,10 @@ it.effect("commits other threads' writes ahead of a thread's queued provider sna
     assert.deepEqual(
       events.map((stored) => stored.event.id),
       [
-        "busy-provider-1",
+        "busy-harness-1",
         "independent",
-        "busy-provider-2",
-        "busy-provider-3",
+        "busy-harness-2",
+        "busy-harness-3",
         "busy-command",
         "busy-child",
       ],
@@ -588,7 +588,7 @@ it.effect(
       };
       const lastOccurredAt = DateTime.add(now, { minutes: 3 });
       yield* sink
-        .withProviderBatch(
+        .withHarnessBatch(
           Effect.gen(function* () {
             for (let n = 0; n < 21; n++)
               assert.isFalse(yield* projections.isNodeStored(event.payload));
@@ -624,7 +624,7 @@ it.effect(
       yield* sink.write({
         events: [{ ...event, id: EventId.make("node-cache-completed"), payload: completed }],
       });
-      yield* sink.withProviderBatch(
+      yield* sink.withHarnessBatch(
         Effect.gen(function* () {
           assert.isFalse(yield* projections.isNodeStored(event.payload));
           assert.isTrue(yield* projections.isNodeStored(completed));
@@ -650,7 +650,7 @@ it.effect.each(
         const end = span.end.bind(span);
         span.end = (time, exit) => {
           end(time, exit);
-          if (span.name === "orchestrationV2.EventSink.providerBatch" && Exit.isSuccess(exit)) {
+          if (span.name === "orchestrationV2.EventSink.harnessBatch" && Exit.isSuccess(exit)) {
             writes.push(Number(span.attributes.get("orchestration_v2.batch_writes")));
           }
         };
@@ -681,11 +681,11 @@ it.effect.each(
       const pulled = yield* Deferred.make<void>();
       let arrivals = 0;
       const inputs = yield* Effect.forEach(threads, () =>
-        Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event, Cause.Done>(),
+        Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event, Cause.Done>(),
       );
       const consumers = yield* Effect.forEach(inputs, (input, index) =>
         sink
-          .consumeProviderEvents(
+          .consumeHarnessEvents(
             Stream.fromQueue(input).pipe(
               Stream.tap(() =>
                 ++arrivals === streams ? Deferred.succeed(pulled, undefined) : Effect.void,
@@ -738,14 +738,14 @@ it.effect.each(
       for (let index = 0; index < threads.length; index++) {
         yield* Queue.offer(inputs[index]!, {
           type: "message.updated",
-          driver: ProviderDriverKind.make("codex"),
+          driver: HarnessDriverKind.make("codex"),
           message: {
             id: MessageId.make(`message:${index}`),
             threadId: threads[index]!.id,
             runId: null,
             nodeId: null,
             createdBy: "agent",
-            creationSource: "provider",
+            creationSource: "harness",
             role: "assistant",
             text: `stream:${index}`,
             streaming: true,
@@ -797,7 +797,7 @@ it.effect.each(
       Effect.withTracerEnabled(true),
       Effect.provideService(
         ConfigProvider.ConfigProvider,
-        ConfigProvider.fromUnknown({ XCODEAPP_PROVIDER_COMMIT_BATCHING: true }),
+        ConfigProvider.fromUnknown({ XCODEAPP_HARNESS_COMMIT_BATCHING: true }),
       ),
     );
   },
@@ -827,13 +827,13 @@ it.effect.each([false, true])("groups shutdown commits with rollback=%s", (fail)
       ThreadId.make(`shutdown-group:${String(i).padStart(2, "0")}`),
     );
     const sharedSession = {
-      id: ProviderSessionId.make("shutdown-shared"),
-      driver: providerDriver,
-      providerInstanceId,
+      id: HarnessSessionId.make("shutdown-shared"),
+      driver: harnessDriver,
+      harnessInstanceId,
       status: "ready" as const,
       cwd: process.cwd(),
       model: modelSelection.model,
-      capabilities: CodexProviderCapabilitiesV2,
+      capabilities: CodexHarnessCapabilitiesV2,
       createdAt: now,
       updatedAt: now,
       lastError: null,
@@ -845,7 +845,7 @@ it.effect.each([false, true])("groups shutdown commits with rollback=%s", (fail)
           ? [
               {
                 id: EventId.make(`shutdown-session:${i}`),
-                type: "provider-session.attached" as const,
+                type: "harness-session.attached" as const,
                 threadId,
                 occurredAt: now,
                 payload: sharedSession,
@@ -853,15 +853,15 @@ it.effect.each([false, true])("groups shutdown commits with rollback=%s", (fail)
             ]
           : []),
         {
-          id: EventId.make(`shutdown-provider:${i}`),
-          type: "provider-thread.updated",
+          id: EventId.make(`shutdown-harness:${i}`),
+          type: "harness-thread.updated",
           threadId,
           occurredAt: now,
           payload: {
-            id: ProviderThreadId.make(`shutdown-provider:${i}`),
-            driver: providerDriver,
-            providerInstanceId,
-            providerSessionId: i < 2 ? sharedSession.id : null,
+            id: HarnessThreadId.make(`shutdown-harness:${i}`),
+            driver: harnessDriver,
+            harnessInstanceId,
+            harnessSessionId: i < 2 ? sharedSession.id : null,
             appThreadId: threadId,
             ownerNodeId: null,
             nativeThreadRef: null,
@@ -882,12 +882,12 @@ it.effect.each([false, true])("groups shutdown commits with rollback=%s", (fail)
         id: `shutdown-effect:${i}`,
         commandId: CommandId.make(`shutdown-command:${i}`),
         threadId,
-        request: { type: "provider-turn.start" as const, runId: RunId.make(`shutdown-run:${i}`) },
+        request: { type: "harness-turn.start" as const, runId: RunId.make(`shutdown-run:${i}`) },
       })),
     );
     let eventlessNotifications = 0;
     let armed = fail;
-    const recovery = yield* ProviderRuntimeRecovery.make.pipe(
+    const recovery = yield* HarnessRuntimeRecovery.make.pipe(
       Effect.provide(ServerSettings.layerTest()),
       Effect.provideService(EffectOutbox.EffectOutboxV2, {
         ...outbox,
@@ -924,7 +924,7 @@ it.effect.each([false, true])("groups shutdown commits with rollback=%s", (fail)
     assert.equal(Exit.isFailure(result), fail);
     assert.equal(commits, fail ? 1 : 3);
     const receipts =
-      yield* sql`SELECT aggregate_id FROM orchestration_command_receipts WHERE command_type = 'provider-runtime.reconcile' ORDER BY aggregate_id`;
+      yield* sql`SELECT aggregate_id FROM orchestration_command_receipts WHERE command_type = 'harness-runtime.reconcile' ORDER BY aggregate_id`;
     assert.deepEqual(
       receipts.map((r) => r.aggregate_id),
       threads.slice(0, fail ? 32 : 65).filter((_, i) => i !== 1 && i !== 32),
@@ -941,7 +941,7 @@ it.effect.each([false, true])("groups shutdown commits with rollback=%s", (fail)
     assert.equal(
       (yield* events.read({ afterSequence: 0 }).pipe(Stream.runCollect)).filter(
         (e) =>
-          e.event.type === "provider-session.updated" && e.event.payload.id === sharedSession.id,
+          e.event.type === "harness-session.updated" && e.event.payload.id === sharedSession.id,
       ).length,
       1,
     );
@@ -976,8 +976,8 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         threadId: thread.id,
         runId: null,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 1,
@@ -1180,9 +1180,9 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         id: RunId.make("run:filtered-worker"),
         threadId: thread.id,
         ordinal: 1,
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
-        providerThreadId: null,
+        harnessThreadId: null,
         userMessageId: MessageId.make("message:filtered-worker"),
         rootNodeId: null,
         activeAttemptId: null,
@@ -1271,7 +1271,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           id: EventId.make(`event:foundation-catch-up:${index + 1}`),
           type: "thread.metadata-updated" as const,
           threadId,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: now,
           payload: {
             ...thread,
@@ -1312,7 +1312,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           id: EventId.make(`event:foundation-stream-race:${index}`),
           type: "thread.metadata-updated" as const,
           threadId,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: now,
           payload: { ...thread, title: `Race update ${index}` },
         } satisfies OrchestrationV2DomainEvent;
@@ -1332,7 +1332,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
     }),
   );
 
-  it.effect("replays shared provider-session payloads across every bound thread", () =>
+  it.effect("replays shared harness-session payloads across every bound thread", () =>
     Effect.gen(function* () {
       const eventSink = yield* EventSink.EventSinkV2;
       const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
@@ -1340,15 +1340,15 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       const now = yield* DateTime.now;
       const firstThreadId = ThreadId.make("thread:foundation-shared-session:first");
       const secondThreadId = ThreadId.make("thread:foundation-shared-session:second");
-      const providerSessionId = ProviderSessionId.make("provider-session:foundation:shared");
+      const harnessSessionId = HarnessSessionId.make("harness-session:foundation:shared");
       const firstSession = {
-        id: providerSessionId,
-        driver: providerDriver,
-        providerInstanceId,
+        id: harnessSessionId,
+        driver: harnessDriver,
+        harnessInstanceId,
         status: "ready" as const,
         cwd: "/workspace/first",
         model: modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: CodexHarnessCapabilitiesV2,
         createdAt: now,
         updatedAt: now,
         lastError: null,
@@ -1364,10 +1364,10 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           }),
           {
             id: EventId.make("event:foundation-shared-session:first-attachment"),
-            type: "provider-session.attached",
+            type: "harness-session.attached",
             threadId: firstThreadId,
-            driver: providerDriver,
-            providerInstanceId,
+            driver: harnessDriver,
+            harnessInstanceId,
             occurredAt: now,
             payload: firstSession,
           },
@@ -1378,10 +1378,10 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           }),
           {
             id: EventId.make("event:foundation-shared-session:second-attachment"),
-            type: "provider-session.attached",
+            type: "harness-session.attached",
             threadId: secondThreadId,
-            driver: providerDriver,
-            providerInstanceId,
+            driver: harnessDriver,
+            harnessInstanceId,
             occurredAt: now,
             payload: secondSession,
           },
@@ -1389,7 +1389,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       });
 
       assert.equal(
-        (yield* projectionStore.getThreadProjection(firstThreadId)).providerSessions[0]?.cwd,
+        (yield* projectionStore.getThreadProjection(firstThreadId)).harnessSessions[0]?.cwd,
         secondSession.cwd,
       );
       assert.isTrue((yield* maintenance.verify).valid);
@@ -1415,7 +1415,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         id: EventId.make(`event:foundation-compact:${suffix}`),
         type,
         threadId,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: { ...thread, lastVisitedAt: now },
       });
@@ -1457,8 +1457,8 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           kind: "assistant_message",
           status,
           countsForRun: false,
-          providerThreadId: null,
-          providerTurnId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
           nativeItemRef: null,
           runtimeRequestId: null,
           checkpointScopeId: null,
@@ -1476,8 +1476,8 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           threadId,
           runId: null,
           nodeId: null,
-          providerThreadId: null,
-          providerTurnId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: 1,
@@ -1604,8 +1604,8 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       const now = yield* DateTime.now;
       const parentThreadId = ThreadId.make("thread:foundation-cross-thread:parent");
       const childThreadId = ThreadId.make("thread:foundation-cross-thread:child");
-      const childProviderThreadId = ProviderThreadId.make(
-        "provider-thread:foundation-cross-thread:child",
+      const childHarnessThreadId = HarnessThreadId.make(
+        "harness-thread:foundation-cross-thread:child",
       );
       const subagentId = NodeId.make("subagent:foundation-cross-thread");
       const spawnTransferId = ContextTransferId.make("transfer:foundation-cross-thread:spawn");
@@ -1614,7 +1614,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       const childThread = {
         ...makeThread(childThreadId, now),
         createdBy: "agent" as const,
-        creationSource: "provider" as const,
+        creationSource: "harness" as const,
         lineage: {
           parentThreadId,
           relationshipToParent: "subagent" as const,
@@ -1639,7 +1639,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             type: "subagent.updated",
             threadId: parentThreadId,
             nodeId: subagentId,
-            providerInstanceId,
+            harnessInstanceId,
             occurredAt: now,
             payload: {
               id: subagentId,
@@ -1648,9 +1648,9 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
               parentNodeId: NodeId.make("node:foundation-cross-thread:parent"),
               origin: "app_owned",
               createdBy: "agent",
-              driver: providerDriver,
-              providerInstanceId,
-              providerThreadId: childProviderThreadId,
+              driver: harnessDriver,
+              harnessInstanceId,
+              harnessThreadId: childHarnessThreadId,
               childThreadId,
               nativeTaskRef: null,
               prompt: "Inspect the child flow",
@@ -1667,7 +1667,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             id: EventId.make("event:foundation-cross-thread:spawn-transfer"),
             type: "context-transfer.created",
             threadId: childThreadId,
-            providerInstanceId,
+            harnessInstanceId,
             occurredAt: now,
             payload: {
               id: spawnTransferId,
@@ -1676,8 +1676,8 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
               targetThreadId: childThreadId,
               sourcePoint: { threadId: parentThreadId },
               basePoint: null,
-              sourceProviderInstanceId: providerInstanceId,
-              targetProviderInstanceId: providerInstanceId,
+              sourceHarnessInstanceId: harnessInstanceId,
+              targetHarnessInstanceId: harnessInstanceId,
               targetRunId: null,
               status: "consumed",
               resolution: null,
@@ -1689,17 +1689,17 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             },
           },
           {
-            id: EventId.make("event:foundation-cross-thread:provider-thread"),
-            type: "provider-thread.updated",
+            id: EventId.make("event:foundation-cross-thread:harness-thread"),
+            type: "harness-thread.updated",
             threadId: parentThreadId,
-            driver: providerDriver,
-            providerInstanceId,
+            driver: harnessDriver,
+            harnessInstanceId,
             occurredAt: now,
             payload: {
-              id: childProviderThreadId,
-              driver: providerDriver,
-              providerInstanceId,
-              providerSessionId: null,
+              id: childHarnessThreadId,
+              driver: harnessDriver,
+              harnessInstanceId,
+              harnessSessionId: null,
               appThreadId: childThreadId,
               ownerNodeId: null,
               nativeThreadRef: null,
@@ -1717,7 +1717,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             id: EventId.make("event:foundation-cross-thread:result-transfer"),
             type: "context-transfer.created",
             threadId: parentThreadId,
-            providerInstanceId,
+            harnessInstanceId,
             occurredAt: now,
             payload: {
               id: resultTransferId,
@@ -1726,8 +1726,8 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
               targetThreadId: parentThreadId,
               sourcePoint: { threadId: childThreadId },
               basePoint: null,
-              sourceProviderInstanceId: providerInstanceId,
-              targetProviderInstanceId: providerInstanceId,
+              sourceHarnessInstanceId: harnessInstanceId,
+              targetHarnessInstanceId: harnessInstanceId,
               targetRunId: null,
               status: "consumed",
               resolution: null,
@@ -1754,17 +1754,17 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           expectedTransferIds,
         );
         assert.deepEqual(
-          parent.providerThreads.map((providerThread) => providerThread.id),
-          [childProviderThreadId],
+          parent.harnessThreads.map((harnessThread) => harnessThread.id),
+          [childHarnessThreadId],
         );
-        assert.equal(child.thread.activeProviderThreadId, childProviderThreadId);
+        assert.equal(child.thread.activeHarnessThreadId, childHarnessThreadId);
       });
 
       yield* assertCrossThreadProjection;
       assert.isTrue((yield* maintenance.verify).valid);
       yield* sql`
-        UPDATE orchestration_v2_projection_provider_threads SET payload_json = '{}'
-        WHERE provider_thread_id = ${childProviderThreadId}
+        UPDATE orchestration_v2_projection_harness_threads SET payload_json = '{}'
+        WHERE harness_thread_id = ${childHarnessThreadId}
       `;
       assert.deepEqual(
         new Set((yield* maintenance.verify).unreadableThreadIds),
@@ -1826,7 +1826,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
                 commandId,
                 threadId,
                 request: {
-                  type: "provider-turn.start",
+                  type: "harness-turn.start",
                   runId: RunId.make("run:foundation-atomic-failure"),
                 },
               },
@@ -1877,14 +1877,14 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         aggregate_kind: input.aggregateKind ?? "thread",
         stream_id: input.streamId ?? threadId,
         stream_version: ordinal,
-        event_type: "provider-session.detached",
+        event_type: "harness-session.detached",
         occurred_at: occurredAt,
         command_id: input.commandId ?? null,
         causation_event_id: null,
         correlation_id: null,
         actor_kind: "server",
         payload_json: JSON.stringify({
-          providerSessionId: `session:paged-command-replay:${ordinal}`,
+          harnessSessionId: `session:paged-command-replay:${ordinal}`,
           detachedAt: occurredAt,
         }),
         metadata_json: "{}",
@@ -2028,7 +2028,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         commandId,
         threadId,
         request: {
-          type: "provider-turn.start" as const,
+          type: "harness-turn.start" as const,
           runId: RunId.make("run:foundation-effect-recovery"),
         },
       };
@@ -2089,18 +2089,18 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
       const outbox = yield* EffectOutbox.EffectOutboxV2;
       const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread:foundation-stale-provider-start");
-      const runId = RunId.make("run:foundation-stale-provider-start");
-      const attemptId = RunAttemptId.make("run-attempt:foundation-stale-provider-start");
+      const threadId = ThreadId.make("thread:foundation-stale-harness-start");
+      const runId = RunId.make("run:foundation-stale-harness-start");
+      const attemptId = RunAttemptId.make("run-attempt:foundation-stale-harness-start");
       const thread = makeThread(threadId, now);
       const startingRun: OrchestrationV2Run = {
         id: runId,
         threadId,
         ordinal: 1,
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
-        providerThreadId: null,
-        userMessageId: MessageId.make("message:foundation-stale-provider-start"),
+        harnessThreadId: null,
+        userMessageId: MessageId.make("message:foundation-stale-harness-start"),
         rootNodeId: null,
         activeAttemptId: attemptId,
         status: "starting",
@@ -2114,16 +2114,16 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       yield* eventSink.write({
         events: [
           threadCreatedEvent({
-            id: "event:foundation-stale-provider-start:thread",
+            id: "event:foundation-stale-harness-start:thread",
             thread,
             now,
           }),
           {
-            id: EventId.make("event:foundation-stale-provider-start:run"),
+            id: EventId.make("event:foundation-stale-harness-start:run"),
             type: "run.created",
             threadId,
             runId,
-            providerInstanceId,
+            harnessInstanceId,
             occurredAt: now,
             payload: startingRun,
           },
@@ -2156,7 +2156,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
 
       const reachedPrecommitGap = yield* Deferred.make<void>();
       const releaseStaleStart = yield* Deferred.make<void>();
-      const providerStartCount = yield* Ref.make(0);
+      const harnessStartCount = yield* Ref.make(0);
       const staleStartFiber = yield* Effect.gen(function* () {
         yield* Deferred.succeed(reachedPrecommitGap, undefined);
         yield* Deferred.await(releaseStaleStart);
@@ -2168,18 +2168,18 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           effects: [staleCaptureEffect],
           events: [
             {
-              id: EventId.make("event:foundation-stale-provider-start:running"),
+              id: EventId.make("event:foundation-stale-harness-start:running"),
               type: "run.updated",
               threadId,
               runId,
-              providerInstanceId,
+              harnessInstanceId,
               occurredAt: now,
               payload: { ...startingRun, status: "running", startedAt: now },
             },
           ],
         });
         if (result.committed) {
-          yield* Ref.update(providerStartCount, (count) => count + 1);
+          yield* Ref.update(harnessStartCount, (count) => count + 1);
         }
         return result;
       }).pipe(Effect.forkChild);
@@ -2189,11 +2189,11 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       yield* eventSink.write({
         events: [
           {
-            id: EventId.make("event:foundation-stale-provider-start:cancelled"),
+            id: EventId.make("event:foundation-stale-harness-start:cancelled"),
             type: "run.updated",
             threadId,
             runId,
-            providerInstanceId,
+            harnessInstanceId,
             occurredAt: interruptedAt,
             payload: {
               ...startingRun,
@@ -2209,7 +2209,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       assert.isFalse(staleResult.committed);
       assert.isTrue(Option.isNone(yield* outbox.get(staleCaptureEffect.id)));
       assert.deepEqual(staleResult.storedEvents, []);
-      assert.equal(yield* Ref.get(providerStartCount), 0);
+      assert.equal(yield* Ref.get(harnessStartCount), 0);
       const projection = yield* projectionStore.getThreadProjection(threadId);
       assert.equal(projection.runs[0]?.status, "cancelled");
     }).pipe(Effect.provide(Layer.fresh(layerTest))),
@@ -2228,9 +2228,9 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         id: runId,
         threadId,
         ordinal: 1,
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
-        providerThreadId: null,
+        harnessThreadId: null,
         userMessageId: MessageId.make("message:foundation-interrupt-guard"),
         rootNodeId: null,
         activeAttemptId: attemptId,
@@ -2254,7 +2254,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             type: "run.created",
             threadId,
             runId,
-            providerInstanceId,
+            harnessInstanceId,
             occurredAt: now,
             payload: run,
           },
@@ -2272,8 +2272,8 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             threadId,
             runId,
             nodeId: null,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: 1,
@@ -2299,7 +2299,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
               type: "run.updated",
               threadId,
               runId,
-              providerInstanceId,
+              harnessInstanceId,
               occurredAt: now,
               payload: { ...run, status: "waiting" },
             },
@@ -2316,30 +2316,30 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
     }).pipe(Effect.provide(Layer.fresh(layerTest))),
   );
 
-  it.effect("guards post-terminal provider-thread writes by attempt and run ordinal", () =>
+  it.effect("guards post-terminal harness-thread writes by attempt and run ordinal", () =>
     Effect.gen(function* () {
       const eventSink = yield* EventSink.EventSinkV2;
       const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
       const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread:foundation-provider-thread-owner");
-      const runId = RunId.make("run:foundation-provider-thread-owner");
-      const attemptId = RunAttemptId.make("attempt:foundation-provider-thread-owner");
+      const threadId = ThreadId.make("thread:foundation-harness-thread-owner");
+      const runId = RunId.make("run:foundation-harness-thread-owner");
+      const attemptId = RunAttemptId.make("attempt:foundation-harness-thread-owner");
       const replacementAttemptId = RunAttemptId.make(
-        "attempt:foundation-provider-thread-owner:replacement",
+        "attempt:foundation-harness-thread-owner:replacement",
       );
-      const rootNodeId = NodeId.make("node:foundation-provider-thread-owner");
-      const providerThreadId = ProviderThreadId.make(
-        "provider-thread:foundation-provider-thread-owner",
+      const rootNodeId = NodeId.make("node:foundation-harness-thread-owner");
+      const harnessThreadId = HarnessThreadId.make(
+        "harness-thread:foundation-harness-thread-owner",
       );
       const thread = makeThread(threadId, now);
       const run: OrchestrationV2Run = {
         id: runId,
         threadId,
         ordinal: 1,
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
-        providerThreadId,
-        userMessageId: MessageId.make("message:foundation-provider-thread-owner"),
+        harnessThreadId,
+        userMessageId: MessageId.make("message:foundation-harness-thread-owner"),
         rootNodeId,
         activeAttemptId: attemptId,
         status: "completed",
@@ -2350,11 +2350,11 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         checkpointId: null,
         contextHandoffId: null,
       };
-      const baseProviderThread = {
-        id: providerThreadId,
-        driver: providerDriver,
-        providerInstanceId,
-        providerSessionId: null,
+      const baseHarnessThread = {
+        id: harnessThreadId,
+        driver: harnessDriver,
+        harnessInstanceId,
+        harnessSessionId: null,
         appThreadId: threadId,
         ownerNodeId: null,
         nativeThreadRef: null,
@@ -2374,47 +2374,47 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       yield* eventSink.write({
         events: [
           threadCreatedEvent({
-            id: "event:foundation-provider-thread-owner:thread",
+            id: "event:foundation-harness-thread-owner:thread",
             thread,
             now,
           }),
           {
-            id: EventId.make("event:foundation-provider-thread-owner:run"),
+            id: EventId.make("event:foundation-harness-thread-owner:run"),
             type: "run.created",
             threadId,
             runId,
             nodeId: rootNodeId,
-            providerInstanceId,
+            harnessInstanceId,
             occurredAt: now,
             payload: run,
           },
           {
-            id: EventId.make("event:foundation-provider-thread-owner:provider-thread"),
-            type: "provider-thread.updated",
+            id: EventId.make("event:foundation-harness-thread-owner:harness-thread"),
+            type: "harness-thread.updated",
             threadId,
-            driver: providerDriver,
-            providerInstanceId,
+            driver: harnessDriver,
+            harnessInstanceId,
             occurredAt: now,
-            payload: baseProviderThread,
+            payload: baseHarnessThread,
           },
         ],
       });
 
-      const ownedClear = yield* eventSink.writeIfProviderThreadOwner({
-        providerThreadId,
+      const ownedClear = yield* eventSink.writeIfHarnessThreadOwner({
+        harnessThreadId,
         runId,
         activeAttemptId: attemptId,
         expectedLastRunOrdinal: 1,
         events: [
           {
-            id: EventId.make("event:foundation-provider-thread-owner:clear"),
-            type: "provider-thread.updated",
+            id: EventId.make("event:foundation-harness-thread-owner:clear"),
+            type: "harness-thread.updated",
             threadId,
-            driver: providerDriver,
-            providerInstanceId,
+            driver: harnessDriver,
+            harnessInstanceId,
             occurredAt: now,
             payload: {
-              ...baseProviderThread,
+              ...baseHarnessThread,
               pendingBackgroundTasks: [],
               updatedAt: now,
             },
@@ -2428,12 +2428,12 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       yield* eventSink.write({
         events: [
           {
-            id: EventId.make("event:foundation-provider-thread-owner:replacement-attempt"),
+            id: EventId.make("event:foundation-harness-thread-owner:replacement-attempt"),
             type: "run.updated",
             threadId,
             runId,
             nodeId: rootNodeId,
-            providerInstanceId,
+            harnessInstanceId,
             occurredAt: afterReplacement,
             payload: {
               ...run,
@@ -2444,21 +2444,21 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         ],
       });
 
-      const supersededAttemptWrite = yield* eventSink.writeIfProviderThreadOwner({
-        providerThreadId,
+      const supersededAttemptWrite = yield* eventSink.writeIfHarnessThreadOwner({
+        harnessThreadId,
         runId,
         activeAttemptId: attemptId,
         expectedLastRunOrdinal: 1,
         events: [
           {
-            id: EventId.make("event:foundation-provider-thread-owner:superseded-attempt"),
-            type: "provider-thread.updated",
+            id: EventId.make("event:foundation-harness-thread-owner:superseded-attempt"),
+            type: "harness-thread.updated",
             threadId,
-            driver: providerDriver,
-            providerInstanceId,
+            driver: harnessDriver,
+            harnessInstanceId,
             occurredAt: afterReplacement,
             payload: {
-              ...baseProviderThread,
+              ...baseHarnessThread,
               status: "active",
               pendingBackgroundTasks: [
                 {
@@ -2478,12 +2478,12 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       yield* eventSink.write({
         events: [
           {
-            id: EventId.make("event:foundation-provider-thread-owner:replacement-completed"),
+            id: EventId.make("event:foundation-harness-thread-owner:replacement-completed"),
             type: "run.updated",
             threadId,
             runId,
             nodeId: rootNodeId,
-            providerInstanceId,
+            harnessInstanceId,
             occurredAt: afterReplacement,
             payload: {
               ...run,
@@ -2491,14 +2491,14 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             },
           },
           {
-            id: EventId.make("event:foundation-provider-thread-owner:newer-run"),
-            type: "provider-thread.updated",
+            id: EventId.make("event:foundation-harness-thread-owner:newer-run"),
+            type: "harness-thread.updated",
             threadId,
-            driver: providerDriver,
-            providerInstanceId,
+            driver: harnessDriver,
+            harnessInstanceId,
             occurredAt: afterReplacement,
             payload: {
-              ...baseProviderThread,
+              ...baseHarnessThread,
               lastRunOrdinal: 2,
               status: "active",
               pendingBackgroundTasks: [],
@@ -2508,20 +2508,20 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         ],
       });
 
-      const staleOrdinalWrite = yield* eventSink.writeIfProviderThreadOwner({
-        providerThreadId,
+      const staleOrdinalWrite = yield* eventSink.writeIfHarnessThreadOwner({
+        harnessThreadId,
         runId,
         activeAttemptId: replacementAttemptId,
         expectedLastRunOrdinal: 1,
         events: [
           {
-            id: EventId.make("event:foundation-provider-thread-owner:stale-ordinal"),
-            type: "provider-thread.updated",
+            id: EventId.make("event:foundation-harness-thread-owner:stale-ordinal"),
+            type: "harness-thread.updated",
             threadId,
-            driver: providerDriver,
-            providerInstanceId,
+            driver: harnessDriver,
+            harnessInstanceId,
             occurredAt: afterReplacement,
-            payload: baseProviderThread,
+            payload: baseHarnessThread,
           },
         ],
       });
@@ -2529,13 +2529,13 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       assert.deepEqual(staleOrdinalWrite.storedEvents, []);
 
       const projection = yield* projectionStore.getThreadProjection(threadId);
-      const providerThread = projection.providerThreads.find(
-        (candidate) => candidate.id === providerThreadId,
+      const harnessThread = projection.harnessThreads.find(
+        (candidate) => candidate.id === harnessThreadId,
       );
-      assert.isDefined(providerThread);
-      assert.equal(providerThread?.lastRunOrdinal, 2);
-      assert.equal(providerThread?.status, "active");
-      assert.deepEqual(providerThread?.pendingBackgroundTasks ?? [], []);
+      assert.isDefined(harnessThread);
+      assert.equal(harnessThread?.lastRunOrdinal, 2);
+      assert.equal(harnessThread?.status, "active");
+      assert.deepEqual(harnessThread?.pendingBackgroundTasks ?? [], []);
     }),
   );
 
@@ -2553,7 +2553,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           commandId,
           threadId,
           request: {
-            type: "provider-turn.start",
+            type: "harness-turn.start",
             runId: RunId.make("run:foundation-cancel-running-effect"),
           },
         },
@@ -2585,7 +2585,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         yield* Deferred.await(started);
         const cancelledEffectIds = yield* outbox.cancelUnsettled({
           threadId,
-          effectTypes: ["provider-turn.start"],
+          effectTypes: ["harness-turn.start"],
           reason: "The owning run was interrupted.",
         });
         assert.deepEqual(cancelledEffectIds, [effectId]);
@@ -2612,7 +2612,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           commandId,
           threadId,
           request: {
-            type: "provider-turn.start",
+            type: "harness-turn.start",
             runId: RunId.make("run:foundation-settle-on-cancel"),
           },
         },
@@ -2646,7 +2646,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
 
       const cancelledEffectIds = yield* outbox.cancelUnsettled({
         threadId,
-        effectTypes: ["provider-turn.start"],
+        effectTypes: ["harness-turn.start"],
         reason: "Test settle on cancel.",
       });
       assert.deepEqual(cancelledEffectIds, [effectId]);
@@ -2722,7 +2722,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           commandId,
           threadId: ThreadId.make("thread:foundation-exclusive-claim"),
           request: {
-            type: "provider-turn.start",
+            type: "harness-turn.start",
             runId: RunId.make("run:foundation-exclusive-claim"),
           },
         },
@@ -2755,7 +2755,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           commandId: CommandId.make("command:foundation-await-settled"),
           threadId: ThreadId.make("thread:foundation-await-settled"),
           request: {
-            type: "provider-runtime.continue",
+            type: "harness-runtime.continue",
             sourceRunId: RunId.make("run:foundation-await-settled"),
           },
         },
@@ -2780,7 +2780,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       const commandId = CommandId.make("command:foundation-title-effect-lane");
       const threadId = ThreadId.make("thread:foundation-title-effect-lane");
       const titleEffectId = "effect:foundation-title-effect-lane:a-title";
-      const providerEffectId = "effect:foundation-title-effect-lane:b-provider";
+      const harnessEffectId = "effect:foundation-title-effect-lane:b-harness";
       const nextTitleEffectId = "effect:foundation-title-effect-lane:c-title";
       const nextCriticalEffectId = "effect:foundation-title-effect-lane:d-critical";
       yield* outbox.enqueue([
@@ -2797,11 +2797,11 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           },
         },
         {
-          id: providerEffectId,
+          id: harnessEffectId,
           commandId,
           threadId,
           request: {
-            type: "provider-turn.start",
+            type: "harness-turn.start",
             runId: RunId.make("run:foundation-title-effect-lane"),
           },
         },
@@ -2826,12 +2826,12 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       if (Option.isNone(title)) return;
       assert.equal(title.value.id, titleEffectId);
 
-      const provider = yield* outbox.claimNext({
+      const harness = yield* outbox.claimNext({
         workerId: "critical-lane-worker",
       });
-      assert.isTrue(Option.isSome(provider));
-      if (Option.isNone(provider)) return;
-      assert.equal(provider.value.id, providerEffectId);
+      assert.isTrue(Option.isSome(harness));
+      if (Option.isNone(harness)) return;
+      assert.equal(harness.value.id, harnessEffectId);
 
       assert.isTrue(
         Option.isNone(
@@ -2842,7 +2842,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       );
 
       yield* outbox.succeed({
-        effectId: provider.value.id,
+        effectId: harness.value.id,
         workerId: "critical-lane-worker",
       });
       const nextCritical = yield* outbox.claimNext({
@@ -3018,7 +3018,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           id: "effect:foundation-undecodable:b",
           commandId,
           threadId,
-          request: { type: "provider-turn.start", runId: RunId.make("run:foundation-undecodable") },
+          request: { type: "harness-turn.start", runId: RunId.make("run:foundation-undecodable") },
         },
       ]);
 
@@ -3068,12 +3068,12 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         INSERT INTO orchestration_v2_effect_outbox
           (effect_id, command_id, thread_id, effect_type, payload_json, status, available_at, created_at, updated_at, completed_at)
         VALUES ('effect:retained-recovery', 'command:retained-recovery', 'thread:retained-recovery',
-          'provider-runtime.continue', '{"type":"provider-runtime.continue","sourceRunId":"run:retained-source","processLossCount":3}',
+          'harness-runtime.continue', '{"type":"harness-runtime.continue","sourceRunId":"run:retained-source","processLossCount":3}',
           'succeeded', ${old}, ${old}, ${old}, ${old})
       `;
         yield* sql`
         INSERT INTO orchestration_v2_projection_runs
-          (run_id, thread_id, ordinal, provider, status, requested_at, payload_json)
+          (run_id, thread_id, ordinal, harness, status, requested_at, payload_json)
         VALUES ('run:retained-recovery', 'thread:retained-recovery', 1, 'codex', ${status}, ${timestamp},
           '{"restartContinuationOfRunId":"run:retained-source"}')
       `;
@@ -3094,7 +3094,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           commandId,
           threadId,
           request: {
-            type: "provider-turn.start",
+            type: "harness-turn.start",
             runId: RunId.make("run:foundation-cancellation-wakeup"),
           },
         },
@@ -3111,11 +3111,11 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       });
       assert.isTrue(Option.isSome(running));
       if (Option.isNone(running)) return;
-      assert.equal(running.value.request.type, "provider-turn.start");
+      assert.equal(running.value.request.type, "harness-turn.start");
 
       const cancelledEffectIds = yield* outbox.cancelUnsettled({
         threadId,
-        effectTypes: ["provider-turn.start"],
+        effectTypes: ["harness-turn.start"],
         reason: "Test cancellation wakeup.",
       });
       yield* outbox.signalCancellations(cancelledEffectIds);
@@ -3150,8 +3150,8 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           commandId,
           threadId,
           request: {
-            type: "provider-thread.rollback",
-            providerThreadId: ProviderThreadId.make("provider-thread:foundation-retry-order"),
+            type: "harness-thread.rollback",
+            harnessThreadId: HarnessThreadId.make("harness-thread:foundation-retry-order"),
             checkpointId: CheckpointId.make("checkpoint:foundation-retry-order"),
             scopeId: CheckpointScopeId.make("scope:foundation-retry-order"),
           },
@@ -3172,7 +3172,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           id: "effect:foundation-retry-order:a-start",
           commandId: CommandId.make("command:foundation-retry-order:start"),
           threadId,
-          request: { type: "provider-turn.start", runId: RunId.make("run:foundation-retry-order") },
+          request: { type: "harness-turn.start", runId: RunId.make("run:foundation-retry-order") },
         },
         {
           id: "effect:foundation-retry-order:b-title",
@@ -3196,7 +3196,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
 
       yield* outbox.cancelUnsettled({
         threadId,
-        effectTypes: ["provider-thread.rollback"],
+        effectTypes: ["harness-thread.rollback"],
         reason: "Test cleanup.",
       });
       const unblocked = yield* outbox.claimNext({ workerId });
@@ -3275,7 +3275,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             commandId,
             threadId: threadA,
             request: {
-              type: "provider-turn.start",
+              type: "harness-turn.start",
               runId: RunId.make("run:foundation-concurrent-effects:a1"),
             },
           },
@@ -3284,7 +3284,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             commandId,
             threadId: threadA,
             request: {
-              type: "provider-turn.start",
+              type: "harness-turn.start",
               runId: RunId.make("run:foundation-concurrent-effects:a2"),
             },
           },
@@ -3293,7 +3293,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             commandId,
             threadId: threadB,
             request: {
-              type: "provider-turn.start",
+              type: "harness-turn.start",
               runId: RunId.make("run:foundation-concurrent-effects:b1"),
             },
           },
@@ -3363,7 +3363,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             commandId,
             threadId: titleThreads[0]!,
             request: {
-              type: "provider-turn.start",
+              type: "harness-turn.start",
               runId: RunId.make("run:foundation-title-starvation"),
             },
           },
@@ -3377,7 +3377,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         yield* TestClock.adjust(Duration.seconds(1));
         assert.isTrue(
           Option.isSome(yield* Fiber.join(started)),
-          "provider-turn.start was never claimed: thread title generations occupied every effect worker",
+          "harness-turn.start was never claimed: thread title generations occupied every effect worker",
         );
         assert.isFalse(yield* Deferred.isDone(releaseTitles));
 
@@ -3537,7 +3537,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
               id: `effect:${key}:turn`,
               commandId: CommandId.make(`command:${key}:turn`),
               threadId,
-              request: { type: "provider-turn.start", runId: RunId.make(`run:${key}`) },
+              request: { type: "harness-turn.start", runId: RunId.make(`run:${key}`) },
             },
           ]);
           yield* outbox.notifyAvailable();
@@ -3549,7 +3549,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           yield* TestClock.adjust("1 hour");
           assert.isTrue(
             Option.isSome(yield* Fiber.join(turn)),
-            "provider-turn.start never ran behind the hung delegated-tasks.stop",
+            "harness-turn.start never ran behind the hung delegated-tasks.stop",
           );
           const stop = yield* outbox.get(stopEffectId);
           assert.isTrue(Option.isSome(stop));
@@ -3564,7 +3564,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             outbox
               .cancelUnsettled({
                 threadId,
-                effectTypes: ["delegated-tasks.stop", "provider-turn.start"],
+                effectTypes: ["delegated-tasks.stop", "harness-turn.start"],
                 reason: "fixture complete",
               })
               .pipe(Effect.orDie),
@@ -3578,7 +3578,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
     () =>
       Effect.gen(function* () {
         const outbox = yield* EffectOutbox.EffectOutboxV2;
-        const key = "foundation-hung-provider-starts";
+        const key = "foundation-hung-harness-starts";
         const wedgedThreadIds = [0, 1].map((index) =>
           ThreadId.make(`thread:${key}:wedged:${index}`),
         );
@@ -3592,7 +3592,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             commandId: CommandId.make(`command:${key}:wedged:${index}`),
             threadId,
             request: {
-              type: "provider-turn.start",
+              type: "harness-turn.start",
               runId: RunId.make(`run:${key}:wedged:${index}`),
             },
           })),
@@ -3615,7 +3615,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           }),
         );
         const layerWorker = EffectWorker.layerWithOptions({
-          workerId: "hung-provider-starts-worker",
+          workerId: "hung-harness-starts-worker",
         }).pipe(
           Layer.provide(
             Layer.merge(Layer.succeed(EffectOutbox.EffectOutboxV2, outbox), layerExecutor),
@@ -3632,7 +3632,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
               id: `effect:${key}:other`,
               commandId: CommandId.make(`command:${key}:other`),
               threadId: otherThreadId,
-              request: { type: "provider-turn.start", runId: RunId.make(`run:${key}:other`) },
+              request: { type: "harness-turn.start", runId: RunId.make(`run:${key}:other`) },
             },
           ]);
           yield* outbox.notifyAvailable();
@@ -3644,7 +3644,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           yield* TestClock.adjust("1 hour");
           assert.isTrue(
             Option.isSome(yield* Fiber.join(other)),
-            "another thread's provider-turn.start never ran behind starts that never return",
+            "another thread's harness-turn.start never ran behind starts that never return",
           );
         }).pipe(
           Effect.provide(layerWorker),
@@ -3655,7 +3655,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
               (threadId) =>
                 outbox.cancelUnsettled({
                   threadId,
-                  effectTypes: ["provider-turn.start"],
+                  effectTypes: ["harness-turn.start"],
                   reason: "fixture complete",
                 }),
               { discard: true },
@@ -3673,8 +3673,8 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         const now = yield* DateTime.now;
         const threadId = ThreadId.make("thread:shutdown-prepare");
         const runId = RunId.make("run:shutdown-prepare");
-        const providerThreadId = ProviderThreadId.make("provider-thread:shutdown-prepare");
-        const sessionId = ProviderSessionId.make("session:shutdown-prepare");
+        const harnessThreadId = HarnessThreadId.make("harness-thread:shutdown-prepare");
+        const sessionId = HarnessSessionId.make("session:shutdown-prepare");
         const attemptId = RunAttemptId.make("attempt:shutdown-prepare");
         const projection = {
           thread: makeThread(threadId, now),
@@ -3683,19 +3683,19 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
               id: runId,
               ordinal: 1,
               status: "running",
-              providerInstanceId,
-              providerThreadId,
+              harnessInstanceId,
+              harnessThreadId,
               activeAttemptId: attemptId,
             },
           ],
-          providerThreads: [
+          harnessThreads: [
             {
-              id: providerThreadId,
+              id: harnessThreadId,
               appThreadId: threadId,
               ownerNodeId: null,
               driver: "codex",
-              providerInstanceId,
-              providerSessionId: sessionId,
+              harnessInstanceId,
+              harnessSessionId: sessionId,
               status: "active",
               nativeThreadRef: {
                 driver: "codex",
@@ -3704,14 +3704,14 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
               },
             },
           ],
-          providerSessions: [
-            { id: sessionId, driver: "codex", providerInstanceId, status: "running" },
+          harnessSessions: [
+            { id: sessionId, driver: "codex", harnessInstanceId, status: "running" },
           ],
-          providerTurns: [{ providerThreadId, runAttemptId: attemptId, status: "running" }],
+          harnessTurns: [{ harnessThreadId, runAttemptId: attemptId, status: "running" }],
           runtimeRequests: [],
           turnItems: [],
         } as unknown as OrchestrationV2ThreadProjection;
-        const recovery = yield* ProviderRuntimeRecovery.make.pipe(
+        const recovery = yield* HarnessRuntimeRecovery.make.pipe(
           Effect.provide(
             Layer.mergeAll(
               ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true }),
@@ -3731,13 +3731,13 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         assert.lengthOf(effects, 1);
         assert.equal(effects[0]?.status, "pending");
         assert.deepEqual(effects[0]?.request, {
-          type: "provider-runtime.continue",
+          type: "harness-runtime.continue",
           sourceRunId: runId,
           processLossCount: 0,
         });
         yield* outbox.cancelUnsettled({
           threadId,
-          effectTypes: ["provider-runtime.continue"],
+          effectTypes: ["harness-runtime.continue"],
           reason: "fixture complete",
         });
       }),
@@ -3753,7 +3753,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           id: "effect:activation-a-restart",
           commandId,
           threadId,
-          request: { type: "provider-runtime.continue", sourceRunId: RunId.make("run:activation") },
+          request: { type: "harness-runtime.continue", sourceRunId: RunId.make("run:activation") },
         },
         {
           id: "effect:activation-b-cleanup",
@@ -3785,7 +3785,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       const resumed = yield* outbox.claimNext({ workerId: "activated" });
       assert.isTrue(Option.isSome(resumed));
       if (Option.isSome(resumed)) {
-        assert.equal(resumed.value.request.type, "provider-runtime.continue");
+        assert.equal(resumed.value.request.type, "harness-runtime.continue");
         yield* outbox.succeed({ effectId: resumed.value.id, workerId: "activated" });
       }
     }),
@@ -3793,7 +3793,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
 
   it.effect.each([
     { type: "terminal.cleanup" },
-    { type: "provider-runtime.continue", sourceRunId: RunId.make("run:restart-replay") },
+    { type: "harness-runtime.continue", sourceRunId: RunId.make("run:restart-replay") },
   ] as const)(
     "retires live provider effects and requeues $type after process loss",
     (replayRequest) =>
@@ -3804,11 +3804,11 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         );
         yield* outbox.enqueue([
           {
-            id: `effect:a-foundation-cancel-provider-turn:${replayRequest.type}`,
+            id: `effect:a-foundation-cancel-harness-turn:${replayRequest.type}`,
             commandId,
             threadId: ThreadId.make(`thread:foundation-reclaim-running:${replayRequest.type}`),
             request: {
-              type: "provider-turn.start",
+              type: "harness-turn.start",
               runId: RunId.make(`run:foundation-reclaim-running:${replayRequest.type}`),
             },
           },
@@ -3826,7 +3826,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           requeued: 1,
         });
         const cancelled = yield* outbox.get(
-          `effect:a-foundation-cancel-provider-turn:${replayRequest.type}`,
+          `effect:a-foundation-cancel-harness-turn:${replayRequest.type}`,
         );
         assert.isTrue(Option.isSome(cancelled));
         if (Option.isSome(cancelled)) assert.equal(cancelled.value.status, "cancelled");
@@ -3865,15 +3865,15 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             type: "run.created",
             threadId,
             runId,
-            providerInstanceId,
+            harnessInstanceId,
             occurredAt: now,
             payload: {
               id: runId,
               threadId,
               ordinal: 1,
-              providerInstanceId,
+              harnessInstanceId,
               modelSelection,
-              providerThreadId: null,
+              harnessThreadId: null,
               userMessageId: MessageId.make("message:foundation-process-loss"),
               rootNodeId: null,
               activeAttemptId: null,
@@ -3892,13 +3892,13 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             id: "effect:foundation-process-loss",
             commandId,
             threadId,
-            request: { type: "provider-turn.start", runId },
+            request: { type: "harness-turn.start", runId },
           },
         ],
       });
       assert.isTrue(Option.isSome(yield* outbox.claimNext({ workerId: "crashed-worker" })));
 
-      const recovery = yield* ProviderRuntimeRecovery.make.pipe(
+      const recovery = yield* HarnessRuntimeRecovery.make.pipe(
         Effect.provide(ServerSettings.layerTest()),
         Effect.provideService(
           EffectWorker.OrchestrationEffectWorkerV2,
@@ -3943,7 +3943,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       const child: OrchestrationV2AppThread = {
         ...makeThread(childId, now),
         createdBy: "agent",
-        creationSource: "provider",
+        creationSource: "harness",
         lineage: {
           parentThreadId: parentId,
           relationshipToParent: "subagent",
@@ -3962,8 +3962,8 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         rootNodeId: input.id,
         status: "running" as const,
         countsForRun: false,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         runtimeRequestId: null,
         checkpointScopeId: null,
@@ -3987,15 +3987,15 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             type: "run.created",
             threadId: parentId,
             runId,
-            providerInstanceId,
+            harnessInstanceId,
             occurredAt: now,
             payload: {
               id: runId,
               threadId: parentId,
               ordinal: 1,
-              providerInstanceId,
+              harnessInstanceId,
               modelSelection,
-              providerThreadId: null,
+              harnessThreadId: null,
               userMessageId: MessageId.make("message:foundation-native-subagent"),
               rootNodeId: null,
               activeAttemptId: null,
@@ -4036,8 +4036,8 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
               threadId: childId,
               runId: null,
               nodeId: childRootId,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: 101,
@@ -4057,19 +4057,19 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             threadId: parentId,
             runId,
             nodeId: subagentId,
-            driver: providerDriver,
-            providerInstanceId,
+            driver: harnessDriver,
+            harnessInstanceId,
             occurredAt: now,
             payload: {
               id: subagentId,
               threadId: parentId,
               runId,
               parentNodeId: subagentId,
-              origin: "provider_native",
+              origin: "harness_native",
               createdBy: "agent",
-              driver: providerDriver,
-              providerInstanceId,
-              providerThreadId: null,
+              driver: harnessDriver,
+              harnessInstanceId,
+              harnessThreadId: null,
               childThreadId: childId,
               nativeTaskRef: null,
               prompt: "Audit the adapters",
@@ -4094,8 +4094,8 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
               threadId: parentId,
               runId,
               nodeId: subagentId,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: 1,
@@ -4106,9 +4106,9 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
               completedAt: null,
               updatedAt: now,
               subagentId,
-              origin: "provider_native",
-              driver: providerDriver,
-              providerInstanceId,
+              origin: "harness_native",
+              driver: harnessDriver,
+              harnessInstanceId,
               childThreadId: childId,
               prompt: "Audit the adapters",
               result: null,
@@ -4118,7 +4118,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         effects: [],
       });
 
-      const recovery = yield* ProviderRuntimeRecovery.make.pipe(
+      const recovery = yield* HarnessRuntimeRecovery.make.pipe(
         Effect.provide(ServerSettings.layerTest()),
         Effect.provideService(
           EffectWorker.OrchestrationEffectWorkerV2,
@@ -4164,19 +4164,19 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       const now = yield* DateTime.now;
       const threadId = ThreadId.make("thread:foundation-many-items");
       const runId = RunId.make("run:foundation-many-items");
-      const providerThreadId = ProviderThreadId.make("provider-thread:foundation-many-items");
+      const harnessThreadId = HarnessThreadId.make("harness-thread:foundation-many-items");
       const thread = makeThread(threadId, now);
-      const providerThreadEvent = {
-        id: EventId.make("event:foundation-many-items:provider-thread"),
-        type: "provider-thread.updated" as const,
+      const harnessThreadEvent = {
+        id: EventId.make("event:foundation-many-items:harness-thread"),
+        type: "harness-thread.updated" as const,
         threadId,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
-          id: providerThreadId,
-          driver: providerDriver,
-          providerInstanceId,
-          providerSessionId: null,
+          id: harnessThreadId,
+          driver: harnessDriver,
+          harnessInstanceId,
+          harnessSessionId: null,
           appThreadId: threadId,
           ownerNodeId: null,
           nativeThreadRef: null,
@@ -4195,15 +4195,15 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         type: "run.created" as const,
         threadId,
         runId,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           id: runId,
           threadId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId: null,
+          harnessThreadId: null,
           userMessageId: MessageId.make("message:foundation-many-items"),
           rootNodeId: null,
           activeAttemptId: null,
@@ -4221,8 +4221,8 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         threadId,
         runId,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: index % 3,
@@ -4243,7 +4243,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             type: "turn-item.updated",
             threadId,
             runId,
-            providerInstanceId,
+            harnessInstanceId,
             occurredAt: now,
             payload: item,
           }) satisfies OrchestrationV2DomainEvent,
@@ -4252,13 +4252,13 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       yield* eventSink.write({
         events: [
           threadCreatedEvent({ id: "event:foundation-many-items:thread", thread, now }),
-          providerThreadEvent,
+          harnessThreadEvent,
           runEvent,
           ...itemEvents,
         ],
       });
       const beforeUpdate = yield* projectionStore.getThreadProjection(threadId);
-      assert.equal(beforeUpdate.thread.activeProviderThreadId, providerThreadId);
+      assert.equal(beforeUpdate.thread.activeHarnessThreadId, harnessThreadId);
       const ordinals = beforeUpdate.turnItems.map((item) => item.ordinal);
       assert.lengthOf(ordinals, 151);
       assert.equal(new Set(ordinals).size, 151);
@@ -4274,7 +4274,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             type: "turn-item.updated",
             threadId,
             runId,
-            providerInstanceId,
+            harnessInstanceId,
             occurredAt: now,
             payload: { ...items[0]!, ordinal: 99_999_999, title: "Updated" },
           },
@@ -4302,7 +4302,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
   );
 });
 
-it.effect.each(["direct", "provider-batch", "cancel-provider-batch"] as const)(
+it.effect.each(["direct", "harness-batch", "cancel-harness-batch"] as const)(
   "publishes live events in commit order across concurrent writers with %s",
   (mode) =>
     Effect.gen(function* () {
@@ -4363,7 +4363,7 @@ it.effect.each(["direct", "provider-batch", "cancel-provider-batch"] as const)(
             ],
           })
           .pipe(
-            (write) => (mode === "direct" ? write : eventSink.withProviderBatch(write)),
+            (write) => (mode === "direct" ? write : eventSink.withHarnessBatch(write)),
             Effect.forkScoped,
           );
         yield* Deferred.await(firstCommitted);
@@ -4383,7 +4383,7 @@ it.effect.each(["direct", "provider-batch", "cancel-provider-batch"] as const)(
           );
         yield* Effect.yieldNow;
         const interrupted =
-          mode === "cancel-provider-batch"
+          mode === "cancel-harness-batch"
             ? yield* Fiber.interrupt(firstWrite).pipe(Effect.forkScoped({ startImmediately: true }))
             : undefined;
         yield* Deferred.succeed(releaseFirst, undefined);
@@ -4530,8 +4530,8 @@ it.effect("routes projection node lookups to the reader connection", () =>
         kind: "subagent" as const,
         status: "running" as const,
         countsForRun: false,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         runtimeRequestId: null,
         checkpointScopeId: null,

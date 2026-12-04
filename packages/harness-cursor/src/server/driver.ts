@@ -1,0 +1,361 @@
+import { skillInstallTargets } from "@xcode/harness-core/server/driver";
+import { HarnessDriverKind, HarnessSetupError, type ServerHarnessModel } from "@xcode/contracts";
+import { CursorSettings } from "../settings.ts";
+import type { SDKModel } from "@cursor/sdk";
+import * as Effect from "effect/Effect";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import * as HttpClient from "effect/http/HttpClient";
+import { cursorRateModel } from "./accountUsage.ts";
+import { readCursorUsageLimits } from "./usageLimits.ts";
+
+import * as HarnessHost from "@xcode/harness-core/server/HarnessHost";
+import { makeCursorTextGeneration } from "./textGeneration.ts";
+import { makeCursorAdapterV2, type CursorAdapterV2DriverEnv } from "./adapter.ts";
+import { HarnessDriverError } from "@xcode/harness-core/server/errors";
+import { buildInitialCursorHarnessSnapshot, checkCursorHarnessStatus } from "./status.ts";
+import * as CursorSdkCatalog from "./CursorSdkCatalog.ts";
+import { makeManagedServerHarness } from "@xcode/harness-core/server/managedHarness";
+import {
+  defaultHarnessContinuationIdentity,
+  type HarnessDriver,
+  type HarnessInstance,
+} from "@xcode/harness-core/server/driver";
+import { withInstanceIdentity } from "@xcode/harness-core/server/instanceIdentity";
+import { mergeHarnessInstanceEnvironment } from "@xcode/harness-core/server/instanceEnvironment";
+import { makeManualOnlyHarnessMaintenanceCapabilities } from "@xcode/harness-core/server/maintenanceResolver";
+import {
+  haveHarnessSnapshotSettingsChanged,
+  makeHarnessSnapshotSettingsSource,
+  type HarnessSnapshotSettings,
+} from "@xcode/harness-core/server/snapshotSettings";
+import { probeCursorSkills } from "./skills.ts";
+import { makeCursorAuth } from "./auth.ts";
+import * as CursorCredentialStore from "./credentialStore.ts";
+import * as CursorAgentSdk from "./CursorAgentSdk.ts";
+import * as CursorSdk from "./CursorSdk.ts";
+import * as CursorUsageAccounts from "./CursorUsageAccounts.ts";
+
+const decodeCursorSettings = Schema.decodeSync(CursorSettings);
+const isSdkRunnerError = Schema.is(CursorAgentSdk.CursorAgentSdkRunnerError);
+
+const DRIVER_KIND = HarnessDriverKind.make("cursor");
+const MAINTENANCE_CAPABILITIES = makeManualOnlyHarnessMaintenanceCapabilities({
+  harness: DRIVER_KIND,
+  packageName: null,
+});
+
+export type CursorDriverEnv =
+  | CursorAdapterV2DriverEnv
+  | SecureRandom.SecureRandom
+  | FileSystem.FileSystem
+  | Path.Path
+  | HttpClient.HttpClient
+  | CursorSdk.CursorSdk
+  | HarnessHost.HarnessHost;
+
+export const CursorDriver: HarnessDriver<
+  CursorSettings,
+  CursorDriverEnv,
+  CursorUsageAccounts.CursorUsageAccounts
+> = {
+  driverKind: DRIVER_KIND,
+  metadata: {
+    displayName: "Grok Build",
+    supportsMultipleInstances: true,
+  },
+  configSchema: CursorSettings,
+  defaultConfig: (): CursorSettings => decodeCursorSettings({}),
+  usage: {
+    kind: "scan",
+    harness: "cursor",
+    rateModel: cursorRateModel,
+    scan: ({ instances, windowStartMs, retentionCutoffMs, awaitRefresh }) =>
+      CursorUsageAccounts.CursorUsageAccounts.pipe(
+        Effect.flatMap((accounts) =>
+          accounts.scan({
+            instances,
+            windowStartMs,
+            retentionCutoffMs,
+            awaitRefresh,
+          }),
+        ),
+      ),
+  },
+  create: Effect.fn("CursorDriver.create")(function* ({
+    instanceId,
+    displayName,
+    accentColor,
+    environment,
+    enabled,
+    config,
+  }) {
+    const host = yield* HarnessHost.HarnessHost;
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const httpClient = yield* HttpClient.HttpClient;
+    const sdkRunner = yield* CursorAgentSdk.CursorAgentSdkRunner;
+    const processEnv = yield* mergeHarnessInstanceEnvironment(environment);
+    const continuationIdentity = defaultHarnessContinuationIdentity({
+      driverKind: DRIVER_KIND,
+      instanceId,
+    });
+    const stampIdentity = withInstanceIdentity({
+      instanceId,
+      driverKind: DRIVER_KIND,
+      displayName: displayName ?? "Grok Build",
+      accentColor,
+      continuationGroupKey: continuationIdentity.continuationKey,
+    });
+    const effectiveConfig = { ...config, enabled } satisfies CursorSettings;
+    const credentials = yield* CursorCredentialStore.makeCursorCredentialStore(
+      instanceId,
+      path.join(
+        host.paths.stateDir,
+        "provider-auth",
+        encodeURIComponent(instanceId),
+        "cursor.json",
+      ),
+    ).pipe(
+      Effect.mapError(
+        (cause) =>
+          new HarnessDriverError({
+            driver: DRIVER_KIND,
+            instanceId,
+            detail: "Could not open the Grok Build credential store.",
+            cause,
+          }),
+      ),
+    );
+    const auth = yield* makeCursorAuth({
+      instanceId,
+      displayName: displayName ?? "Grok Build",
+      enabled,
+      ...(processEnv.CURSOR_API_KEY ? { apiKey: processEnv.CURSOR_API_KEY } : {}),
+      store: credentials.store,
+      credentialBinding: credentials.binding,
+      onChanged: (signedIn): Effect.Effect<void, HarnessSetupError> =>
+        snapshot.refresh.pipe(
+          Effect.flatMap((harness) =>
+            !signedIn || harness.auth.status === "authenticated"
+              ? Effect.void
+              : Effect.fail(
+                  new HarnessSetupError({
+                    instanceId,
+                    operation: "start",
+                    detail:
+                      harness.message ?? "Could not verify the Grok Build sign-in. Try again.",
+                  }),
+                ),
+          ),
+        ),
+    });
+    const stampSnapshot: typeof stampIdentity = (draft) =>
+      stampIdentity({
+        ...draft,
+        setup: { canAuthenticate: !auth.usesApiKey, canInstall: false },
+        auth: {
+          ...draft.auth,
+          canLogout: !auth.usesApiKey,
+        },
+      });
+
+    let catalogModels: ReadonlyArray<ServerHarnessModel> = [];
+    let catalogSdkModels: ReadonlyArray<SDKModel> = [];
+    // The status check needs api.cursor.com, so a failure Cursor did not answer with a 4xx
+    // (a network outage, timeout or 5xx) is retried soon, not after a full interval.
+    let catalogRejected = false;
+    const orchestrationAdapter = yield* makeCursorAdapterV2({
+      instanceId,
+      environment: processEnv,
+      getModels: () => catalogModels,
+      getSdkModels: () => catalogSdkModels,
+    }).pipe(
+      Effect.provideService(CursorAgentSdk.CursorAgentSdkRunner, {
+        ...sdkRunner,
+        open: (input) =>
+          auth.requireApiKey.pipe(
+            Effect.flatMap((apiKey) =>
+              Effect.acquireRelease(
+                sdkRunner
+                  .open({ ...input, options: { ...input.options, apiKey } })
+                  .pipe(
+                    Effect.flatMap((session) =>
+                      Effect.cached(session.close).pipe(
+                        Effect.map((close) => ({ ...session, close })),
+                      ),
+                    ),
+                  ),
+                (session) => session.close.pipe(Effect.ignore),
+              ),
+            ),
+            auth.withAccess,
+            Effect.mapError((cause) =>
+              isSdkRunnerError(cause)
+                ? cause
+                : new CursorAgentSdk.CursorAgentSdkRunnerError({ method: "open", cause }),
+            ),
+          ),
+      }),
+      Effect.mapError(
+        (cause) =>
+          new HarnessDriverError({
+            driver: DRIVER_KIND,
+            instanceId,
+            detail: "Failed to build Grok Build orchestration adapter.",
+            cause,
+          }),
+      ),
+    );
+    const textGeneration = yield* makeCursorTextGeneration(
+      effectiveConfig,
+      processEnv,
+      auth.requireApiKey,
+      auth.withAccess,
+      () => catalogModels,
+      () => catalogSdkModels,
+      sdkRunner,
+    );
+
+    const checkHarness = auth.readApiKey.pipe(
+      Effect.orElseSucceed(() => undefined),
+      Effect.flatMap((apiKey) =>
+        checkCursorHarnessStatus(
+          effectiveConfig,
+          {
+            ...processEnv,
+            CURSOR_API_KEY: apiKey,
+          },
+          auth.usesApiKey ? "api-key" : "browser",
+        ).pipe(
+          Effect.filterOrElse(
+            (snapshot) =>
+              !(
+                effectiveConfig.enabled &&
+                snapshot.installed &&
+                snapshot.auth.status === "authenticated"
+              ),
+            (snapshot) =>
+              readCursorUsageLimits(effectiveConfig, {
+                ...processEnv,
+                CURSOR_API_KEY: apiKey,
+              }).pipe(Effect.map((usageLimits) => ({ ...snapshot, usageLimits }))),
+          ),
+        ),
+      ),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+      Effect.map(stampSnapshot),
+      Effect.tap((harness) =>
+        Effect.sync(() => {
+          // A failed check lists only custom models, so keep the last loaded catalog.
+          if (harness.models.some((model) => !model.isCustom)) {
+            catalogModels = harness.models;
+          }
+        }),
+      ),
+      Effect.provideServiceEffect(
+        CursorSdkCatalog.CursorSdkCatalog,
+        Effect.map(CursorSdkCatalog.CursorSdkCatalog, (catalog) =>
+          CursorSdkCatalog.CursorSdkCatalog.of({
+            // Untraced: CursorSdkCatalog.read already spans this call.
+            read: Effect.fnUntraced(function* (apiKey) {
+              catalogRejected = false;
+              const snapshot = yield* catalog.read(apiKey).pipe(
+                Effect.tapError((error) =>
+                  Effect.sync(() => {
+                    catalogRejected = error.status !== undefined && error.status < 500;
+                  }),
+                ),
+              );
+              if (snapshot.models.length > 0) catalogSdkModels = snapshot.models;
+              return snapshot;
+            }),
+          }),
+        ),
+      ),
+      Effect.provide(CursorSdkCatalog.layer),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+    );
+
+    const checkUsageLimits = auth.readApiKey.pipe(
+      Effect.orElseSucceed(() => undefined),
+      Effect.flatMap((apiKey) =>
+        readCursorUsageLimits(effectiveConfig, {
+          ...processEnv,
+          CURSOR_API_KEY: apiKey,
+        }),
+      ),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+    );
+
+    const snapshotSettings = yield* makeHarnessSnapshotSettingsSource(effectiveConfig);
+    const snapshot = yield* makeManagedServerHarness<HarnessSnapshotSettings<CursorSettings>>({
+      resolveMaintenance: () => Effect.succeed(MAINTENANCE_CAPABILITIES),
+      getSettings: snapshotSettings.getSettings,
+      streamSettings: snapshotSettings.streamSettings,
+      haveSettingsChanged: haveHarnessSnapshotSettingsChanged,
+      initialSnapshot: (settings) =>
+        buildInitialCursorHarnessSnapshot(settings.harness).pipe(Effect.map(stampSnapshot)),
+      checkHarness,
+      checkUsageLimits,
+      retryCheckSoon: (harness) =>
+        harness.enabled &&
+        harness.status === "error" &&
+        harness.auth.status !== "unauthenticated" &&
+        !catalogRejected,
+    }).pipe(
+      Effect.mapError(
+        (cause) =>
+          new HarnessDriverError({
+            driver: DRIVER_KIND,
+            instanceId,
+            detail: "Failed to build Grok Build snapshot.",
+            cause,
+          }),
+      ),
+    );
+
+    return {
+      instanceId,
+      driverKind: DRIVER_KIND,
+      resolveSkillInstallTargets: (projectRoot?: string) =>
+        Effect.succeed(
+          skillInstallTargets({
+            driverKind: DRIVER_KIND,
+            environment: processEnv,
+            ...(projectRoot ? { projectRoot } : {}),
+          }),
+        ),
+      continuationIdentity,
+      displayName,
+      accentColor,
+      enabled,
+      auth: auth.controller,
+      snapshot,
+      snapshotForCwd: (cwd) =>
+        !effectiveConfig.enabled
+          ? snapshot.getSnapshot
+          : Effect.all([
+              snapshot.getSnapshot,
+              probeCursorSkills(cwd, processEnv).pipe(
+                Effect.provideService(FileSystem.FileSystem, fileSystem),
+                Effect.provideService(Path.Path, path),
+                Effect.mapError(
+                  (cause) =>
+                    new HarnessDriverError({
+                      driver: DRIVER_KIND,
+                      instanceId,
+                      detail: `Failed to discover Grok Build skills for '${cwd}'`,
+                      cause,
+                    }),
+                ),
+              ),
+            ]).pipe(Effect.map(([machineSnapshot, skills]) => ({ ...machineSnapshot, skills }))),
+      orchestrationAdapter,
+      textGeneration,
+    } satisfies HarnessInstance;
+  }),
+};

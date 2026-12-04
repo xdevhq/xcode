@@ -5,11 +5,11 @@ import type {
   OrchestrationV2ThreadProjection,
   OrchestrationV2RuntimeRequest,
   OrchestrationV2UserInputQuestion,
-  ProviderApprovalFullAccessOverride,
-  ProviderApprovalOption,
-  ProviderApprovalPushHooks,
-  ProviderApprovalDecision,
-  ProviderRequestKind,
+  HarnessApprovalFullAccessOverride,
+  HarnessApprovalOption,
+  HarnessApprovalPushHooks,
+  HarnessApprovalDecision,
+  HarnessRequestKind,
   RuntimeRequestId,
 } from "@xcode/contracts";
 import { Atom } from "effect/reactivity";
@@ -24,7 +24,7 @@ import type { MFunctionType } from "gt-i18n/types";
 
 export type ApprovalResponder = (
   requestId: RuntimeRequestId,
-  decision: ProviderApprovalDecision,
+  decision: HarnessApprovalDecision,
   feedback?: string,
 ) => Promise<AtomCommandResult<unknown, unknown> | undefined>;
 
@@ -54,15 +54,15 @@ export async function declinePendingApprovals(
 
 export interface ThreadPendingApproval {
   readonly requestId: RuntimeRequestId;
-  readonly requestKind: ProviderRequestKind;
+  readonly requestKind: HarnessRequestKind;
   readonly createdAt: string;
   readonly detail?: string;
   readonly reason?: string;
-  readonly fullAccessOverride?: ProviderApprovalFullAccessOverride;
+  readonly fullAccessOverride?: HarnessApprovalFullAccessOverride;
   readonly appName?: string;
   /** Set when X Code itself asks to run a repository's push hooks; `detail` is the same in one sentence. */
-  readonly pushHooks?: ProviderApprovalPushHooks;
-  readonly options?: ReadonlyArray<ProviderApprovalOption>;
+  readonly pushHooks?: HarnessApprovalPushHooks;
+  readonly options?: ReadonlyArray<HarnessApprovalOption>;
   readonly responseCapability: "live" | "not_resumable";
   readonly supportsFeedback?: boolean;
 }
@@ -297,7 +297,7 @@ export interface ApprovalDetailRow {
 
 /** What a push hooks approval names: the branch, then each hook the push would run. */
 export function pushHooksApprovalRows(
-  pushHooks: ProviderApprovalPushHooks,
+  pushHooks: HarnessApprovalPushHooks,
   resolve: MFunctionType = mFallback,
 ): ReadonlyArray<ApprovalDetailRow> {
   return [
@@ -314,7 +314,7 @@ export function pushHooksApprovalRows(
 export const FULL_ACCESS_OVERRIDE_QUESTION = msg("Why am I being asked this?");
 
 export function fullAccessOverrideExplanation(
-  override: ProviderApprovalFullAccessOverride,
+  override: HarnessApprovalFullAccessOverride,
   resolve: MFunctionType = mFallback,
 ): string {
   return override === "ask_rule"

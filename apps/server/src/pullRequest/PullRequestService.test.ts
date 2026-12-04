@@ -1746,7 +1746,7 @@ it.effect.each([false, true])(
 );
 
 it.effect(
-  "refreshes provider-cached checks before retrying and forwards their native identity",
+  "refreshes harness-cached checks before retrying and forwards their native identity",
   () =>
     Effect.gen(function* () {
       let currentId = 11;

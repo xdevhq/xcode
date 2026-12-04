@@ -16,7 +16,7 @@ import {
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@xcode/client-runtime/thread-row-layout";
-import { EnvironmentId, ProviderDriverKind } from "@xcode/contracts";
+import { EnvironmentId, HarnessDriverKind } from "@xcode/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
 import { useState, type ReactNode } from "react";
@@ -90,7 +90,7 @@ function useSampleContent() {
     environmentMachine: "laptop",
     agents: {
       instance: {
-        driverKind: ProviderDriverKind.make("codex"),
+        driverKind: HarnessDriverKind.make("codex"),
         displayName: "Codex",
         showBadge: false,
       },
@@ -105,7 +105,7 @@ function useSampleContent() {
       icon: "accent-foreground-tertiary",
       mutedIcon: "accent-foreground-muted",
       time: "text-foreground-tertiary",
-      providerSurfaceColor: undefined,
+      harnessSurfaceColor: undefined,
     },
   };
   const sparse: ThreadRowItemContent = {

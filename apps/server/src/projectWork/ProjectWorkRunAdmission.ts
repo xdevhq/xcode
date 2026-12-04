@@ -3,7 +3,7 @@ import * as ModelAccounting from "./ProjectTeamModelAccounting.ts";
 import * as NodeCrypto from "node:crypto";
 import {
   ProjectId,
-  ProviderOptionSelections,
+  HarnessOptionSelections,
   canonicalProjectWorkPayload,
   OrchestrationV2InstructionSnapshot,
   ProjectWorkTaskId,
@@ -14,7 +14,7 @@ import {
   ThreadId,
   type ProjectTeamRecord,
 } from "@xcode/contracts";
-import { freezeInstructionSnapshot } from "@xcode/provider-core/server/instructionSnapshot";
+import { freezeInstructionSnapshot } from "@xcode/harness-core/server/instructionSnapshot";
 import * as Schema from "effect/Schema";
 import * as DateTime from "effect/DateTime";
 import type * as SqlError from "effect/sql/SqlError";
@@ -41,9 +41,9 @@ const resourceBaseHash = (input: CompositionInput) =>
 
 const configurationJson = Schema.fromJsonString(
   Schema.Struct({
-    providerInstanceId: Schema.String,
+    harnessInstanceId: Schema.String,
     model: Schema.String,
-    options: Schema.optionalKey(ProviderOptionSelections),
+    options: Schema.optionalKey(HarnessOptionSelections),
     instructionsHash: Schema.String,
     instructionSnapshot: Schema.optionalKey(OrchestrationV2InstructionSnapshot),
     roleInstructions: Schema.optionalKey(Schema.String),
@@ -389,7 +389,7 @@ const make = Effect.gen(function* () {
     if (sessionId === undefined) return threadId;
     const sessions = yield* sql<{
       thread_id: string | null;
-    }>`SELECT thread_id FROM orchestration_v2_projection_provider_sessions WHERE provider_session_id = ${sessionId}`;
+    }>`SELECT thread_id FROM orchestration_v2_projection_harness_sessions WHERE harness_session_id = ${sessionId}`;
     const actual = sessions[0]?.thread_id;
     if (actual === undefined || actual === null) return threadId;
     if (threadId !== undefined && actual !== threadId) return null;
@@ -558,7 +558,7 @@ const make = Effect.gen(function* () {
         resourceRoot: root,
         projectId: binding.projectId,
         threadId: input.threadId,
-        providerInstanceId: configuration.providerInstanceId,
+        harnessInstanceId: configuration.harnessInstanceId,
         configuration,
         roleRevisionId: configuration.roleRevisionId ?? binding.roleRevisionId,
         roleRevision: configuration.roleRevision ?? 0,
@@ -807,11 +807,11 @@ const make = Effect.gen(function* () {
       priorConfiguration === undefined
         ? {
             ...rootBinding.configuration,
-            providerInstanceId: rootBinding.providerInstanceId,
+            harnessInstanceId: rootBinding.harnessInstanceId,
             model: rootBinding.model,
           }
         : {
-            providerInstanceId: priorConfiguration.providerInstanceId,
+            harnessInstanceId: priorConfiguration.harnessInstanceId,
             model: priorConfiguration.model,
             ...(priorConfiguration.options === undefined
               ? {}
@@ -857,7 +857,7 @@ const make = Effect.gen(function* () {
       resourceRoot,
       projectId: ProjectId.make(projectId),
       threadId: input.threadId,
-      providerInstanceId: configuration.providerInstanceId,
+      harnessInstanceId: configuration.harnessInstanceId,
       configuration,
       roleRevisionId: baseRoleRevisionId,
       roleRevision: baseRoleRevision,
@@ -1005,35 +1005,35 @@ const make = Effect.gen(function* () {
       if (row.run_attempt_id !== nativeTarget.runAttemptId) return denied("native-target-stale");
       const current = yield* sql`SELECT r.run_id FROM orchestration_v2_projection_runs r
         JOIN orchestration_v2_projection_run_attempts a ON a.run_id=r.run_id AND a.thread_id=r.thread_id AND a.attempt_id=${nativeTarget.runAttemptId}
-        JOIN orchestration_v2_projection_provider_threads p ON p.provider_thread_id=a.provider_thread_id AND p.thread_id=r.thread_id
-        JOIN orchestration_v2_projection_provider_sessions s ON s.provider_session_id=p.provider_session_id AND s.thread_id=r.thread_id
+        JOIN orchestration_v2_projection_harness_threads p ON p.harness_thread_id=a.harness_thread_id AND p.thread_id=r.thread_id
+        JOIN orchestration_v2_projection_harness_sessions s ON s.harness_session_id=p.harness_session_id AND s.thread_id=r.thread_id
         WHERE r.run_id=${row.run_id} AND r.thread_id=${input.threadId}
           AND json_extract(r.payload_json,'$.activeAttemptId')=${nativeTarget.runAttemptId}
-          AND p.provider_thread_id=${nativeTarget.providerThreadId} AND p.provider_session_id=${nativeTarget.providerSessionId}
+          AND p.harness_thread_id=${nativeTarget.harnessThreadId} AND p.harness_session_id=${nativeTarget.harnessSessionId}
           AND r.completed_at IS NULL AND r.status IN ('starting','running','waiting')
           AND a.status IN ('pending','running') AND p.status IN ('idle','active')
           AND s.status IN ('starting','ready','running','waiting')`;
       if (current.length !== 1) return denied("native-target-stale");
-      if (nativeTarget.providerTurnId !== undefined) {
+      if (nativeTarget.harnessTurnId !== undefined) {
         const turns =
-          yield* sql`SELECT provider_turn_id FROM orchestration_v2_projection_provider_turns
-          WHERE provider_turn_id=${nativeTarget.providerTurnId} AND thread_id=${input.threadId}
-            AND provider_thread_id=${nativeTarget.providerThreadId} AND run_attempt_id=${nativeTarget.runAttemptId}
+          yield* sql`SELECT harness_turn_id FROM orchestration_v2_projection_harness_turns
+          WHERE harness_turn_id=${nativeTarget.harnessTurnId} AND thread_id=${input.threadId}
+            AND harness_thread_id=${nativeTarget.harnessThreadId} AND run_attempt_id=${nativeTarget.runAttemptId}
             AND completed_at IS NULL AND status IN ('pending','running')`;
         if (turns.length !== 1) return denied("native-target-stale");
       }
       if (nativeTarget.nodeId !== undefined) {
         const nodes =
           yield* sql`SELECT n.node_id FROM orchestration_v2_projection_nodes n WHERE n.node_id=${nativeTarget.nodeId}
-          AND n.thread_id=${input.threadId} AND n.run_id=${row.run_id} AND n.provider_thread_id=${nativeTarget.providerThreadId}
-          AND (${nativeTarget.providerTurnId ?? null} IS NULL OR n.provider_turn_id=${nativeTarget.providerTurnId ?? null})
+          AND n.thread_id=${input.threadId} AND n.run_id=${row.run_id} AND n.harness_thread_id=${nativeTarget.harnessThreadId}
+          AND (${nativeTarget.harnessTurnId ?? null} IS NULL OR n.harness_turn_id=${nativeTarget.harnessTurnId ?? null})
           AND ((n.completed_at IS NULL AND n.status IN ('idle','pending','running','waiting'))
             OR (n.kind IN ('approval_request','user_input_request') AND n.status IN ('completed','cancelled') AND n.completed_at IS NOT NULL
               AND EXISTS (SELECT 1 FROM orchestration_v2_projection_runtime_requests q
                 WHERE q.runtime_request_id=n.runtime_request_id AND q.node_id=n.node_id AND q.thread_id=n.thread_id
-                  AND q.provider_turn_id=n.provider_turn_id AND q.status='resolved' AND q.resolved_at IS NOT NULL
+                  AND q.harness_turn_id=n.harness_turn_id AND q.status='resolved' AND q.resolved_at IS NOT NULL
                   AND json_extract(q.payload_json,'$.responseCapability.type')='live'
-                  AND json_extract(q.payload_json,'$.responseCapability.providerSessionId')=${nativeTarget.providerSessionId})))`;
+                  AND json_extract(q.payload_json,'$.responseCapability.harnessSessionId')=${nativeTarget.harnessSessionId})))`;
         if (nodes.length !== 1) return denied("native-target-stale");
       }
     }

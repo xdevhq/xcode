@@ -1,10 +1,10 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
   assertBaseProjection,
-  assertNoExtraAppRunsForProviderChildren,
+  assertNoExtraAppRunsForHarnessChildren,
   assertSemanticProjectionIntegrity,
   assertUserMessagesInclude,
   projectionFor,
@@ -15,7 +15,7 @@ import {
 
 export function assertSubagentContinueOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -26,7 +26,7 @@ export function assertSubagentContinueOutput(
 
   const projection = projectionFor(result, transcript.scenario);
   assertSemanticProjectionIntegrity(projection);
-  assertNoExtraAppRunsForProviderChildren({ projection, expectedAppRuns: 2 });
+  assertNoExtraAppRunsForHarnessChildren({ projection, expectedAppRuns: 2 });
   assertUserMessagesInclude(projection, [
     SUBAGENT_CONTINUE_PROMPT,
     SUBAGENT_CONTINUE_PARENT_PROMPT,
@@ -45,7 +45,7 @@ export function assertSubagentContinueOutput(
   const childProjection = result.projections.get(subagent.childThreadId);
   assert.isDefined(childProjection);
   assert.lengthOf(childProjection.runs, 0);
-  assert.lengthOf(childProjection.providerTurns, 2);
+  assert.lengthOf(childProjection.harnessTurns, 2);
   assertUserMessagesInclude(childProjection, [subagent.prompt, SUBAGENT_CONTINUE_CHILD_PROMPT]);
   assert.isTrue(
     childProjection.turnItems.some(

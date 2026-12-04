@@ -9,7 +9,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
-import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
+import { HarnessDriverKind, HarnessInstanceId } from "./harnessInstance.ts";
 
 const MANAGED_SKILL_KEY_MAX_LENGTH = 64;
 const MANAGED_SKILL_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -221,14 +221,14 @@ export type SkillNativeFreshness = typeof SkillNativeFreshness.Type;
 
 const SkillNativeObservationFields = {
   observationId: SkillNativeObservationId,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   nativeIdentity: TrimmedNonEmptyString,
   contentAccess: Schema.optionalKey(Schema.Literals(["local", "external"])),
   key: TrimmedNonEmptyString,
   displayName: TrimmedNonEmptyString,
   source: TrimmedNonEmptyString,
   scopeSummary: TrimmedNonEmptyString,
-  providerEnabled: Schema.optionalKey(Schema.Boolean),
+  harnessEnabled: Schema.optionalKey(Schema.Boolean),
   modelAvailable: Schema.optionalKey(Schema.Boolean),
   userInvocable: Schema.optionalKey(Schema.Boolean),
   freshness: SkillNativeFreshness,
@@ -248,7 +248,7 @@ export const SkillNativeObservationWithPath = Schema.Struct({
 export type SkillNativeObservationWithPath = typeof SkillNativeObservationWithPath.Type;
 
 export const SkillNativeDiscoveryResult = Schema.Struct({
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   freshness: SkillNativeFreshness,
   attemptedAt: IsoDateTime,
   observations: Schema.Array(SkillNativeObservation),
@@ -272,7 +272,7 @@ export const SkillApplicationMode = Schema.Literals([
 export type SkillApplicationMode = typeof SkillApplicationMode.Type;
 
 export const SkillCompatibility = Schema.Struct({
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   support: SkillCompatibilitySupport,
   applicationMode: SkillApplicationMode,
   reasons: Schema.Array(SkillReasonSummary).check(
@@ -309,7 +309,7 @@ export type SkillApplicationDiagnostic = typeof SkillApplicationDiagnostic.Type;
 
 export const SkillApplicationDetail = Schema.Struct({
   ...SkillApplicationSummary.fields,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   threadId: Schema.optionalKey(ThreadId),
   outcomes: Schema.Array(
     Schema.Struct({
@@ -336,7 +336,7 @@ export type SkillConflictShadowSummary = typeof SkillConflictShadowSummary.Type;
 const SkillCatalogSummaryCommonFields = {
   key: ManagedSkillKey,
   name: TrimmedNonEmptyString,
-  scope: Schema.Literals(["global", "project", "provider"]),
+  scope: Schema.Literals(["global", "project", "harness"]),
   scopeId: TrimmedNonEmptyString,
   projectState: SkillProjectState,
   revision: SkillRevisionRef,
@@ -357,7 +357,7 @@ export type SkillManagedCatalogSummary = typeof SkillManagedCatalogSummary.Type;
 export const SkillNativeCatalogSummary = Schema.Struct({
   origin: Schema.Literal("native"),
   id: SkillNativeObservationId,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   ...SkillCatalogSummaryCommonFields,
   key: TrimmedNonEmptyString,
 });
@@ -372,13 +372,13 @@ export type SkillCatalogSummary = typeof SkillCatalogSummary.Type;
 export const SkillCatalogListInput = Schema.Struct({
   projectId: Schema.optionalKey(ProjectId),
   threadId: Schema.optionalKey(ThreadId),
-  providerInstanceId: Schema.optionalKey(ProviderInstanceId),
+  harnessInstanceId: Schema.optionalKey(HarnessInstanceId),
 });
 export type SkillCatalogListInput = typeof SkillCatalogListInput.Type;
 
 export const SkillCatalogListResult = Schema.Struct({
   catalogRevision: SkillCatalogRevision,
-  installProviderInstances: Schema.optionalKey(Schema.Array(ProviderInstanceId)),
+  installHarnessInstances: Schema.optionalKey(Schema.Array(HarnessInstanceId)),
   entries: Schema.Array(SkillCatalogSummary),
   diagnostics: Schema.optionalKey(
     Schema.Array(
@@ -393,7 +393,7 @@ export const SkillCatalogListResult = Schema.Struct({
   nativeDiscoveries: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({
-        providerInstanceId: ProviderInstanceId,
+        harnessInstanceId: HarnessInstanceId,
         freshness: SkillNativeFreshness,
         attemptedAt: IsoDateTime,
         discoveryError: Schema.optionalKey(SkillDiscoveryError),
@@ -405,7 +405,7 @@ export type SkillCatalogListResult = typeof SkillCatalogListResult.Type;
 
 export const SkillSessionOverlay = Schema.Struct({
   threadId: ThreadId,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   key: ManagedSkillKey,
   enabled: Schema.Boolean,
   revision: SkillCatalogRevision,
@@ -462,7 +462,7 @@ export const SkillNativeContentGetResult = SkillNativeContentDetail;
 export type SkillNativeContentGetResult = typeof SkillNativeContentGetResult.Type;
 
 export const SkillApplicationGetInput = Schema.Struct({
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   threadId: Schema.optionalKey(ThreadId),
 });
 export type SkillApplicationGetInput = typeof SkillApplicationGetInput.Type;
@@ -545,7 +545,7 @@ export type SkillProjectRenameInput = typeof SkillProjectRenameInput.Type;
 
 export const SkillSessionSetEnabledInput = Schema.Struct({
   threadId: ThreadId,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   ...ExpectedCatalogRevisionFields,
   key: ManagedSkillKey,
   enabled: Schema.Boolean,
@@ -554,7 +554,7 @@ export type SkillSessionSetEnabledInput = typeof SkillSessionSetEnabledInput.Typ
 
 export const SkillSessionResetInput = Schema.Struct({
   threadId: ThreadId,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   ...ExpectedCatalogRevisionFields,
   key: Schema.optionalKey(ManagedSkillKey),
 });
@@ -569,8 +569,8 @@ export const SkillNativeImportInput = Schema.Struct({
 export type SkillNativeImportInput = typeof SkillNativeImportInput.Type;
 
 export const SkillInstallTargetId = Schema.Literals([
-  "provider-project",
-  "provider-user",
+  "harness-project",
+  "harness-user",
   "agents-project",
   "agents-user",
 ]);
@@ -578,7 +578,7 @@ export type SkillInstallTargetId = typeof SkillInstallTargetId.Type;
 
 export const SkillDeploymentListInput = Schema.Struct({
   skillId: Schema.optionalKey(ManagedSkillId),
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   projectId: Schema.optionalKey(ProjectId),
 });
 export type SkillDeploymentListInput = typeof SkillDeploymentListInput.Type;
@@ -587,7 +587,7 @@ export const SkillDeploymentTargetSummary = Schema.Struct({
   id: SkillInstallTargetId,
   key: Schema.optionalKey(ManagedSkillKey),
   path: TrimmedNonEmptyString,
-  readers: Schema.Array(ProviderDriverKind),
+  readers: Schema.Array(HarnessDriverKind),
   status: Schema.Literals(["absent", "owned", "drifted", "blocked"]),
   detail: Schema.optionalKey(TrimmedNonEmptyString),
 });
@@ -642,7 +642,7 @@ export type SkillSessionResetResult = typeof SkillSessionResetResult.Type;
 export const SkillNativeImportResult = SkillMutationResult;
 export type SkillNativeImportResult = typeof SkillNativeImportResult.Type;
 
-export const SkillChangedScope = Schema.Literals(["global", "project", "session", "provider"]);
+export const SkillChangedScope = Schema.Literals(["global", "project", "session", "harness"]);
 export type SkillChangedScope = typeof SkillChangedScope.Type;
 
 export const SkillCatalogChanged = Schema.Struct({

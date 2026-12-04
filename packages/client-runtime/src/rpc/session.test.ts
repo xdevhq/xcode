@@ -5,7 +5,7 @@ import {
   type ServerConfig as ServerConfigType,
   ServerConfigStreamEvent,
   type ServerConfigStreamEvent as ServerConfigStreamEventType,
-  ServerProvider,
+  ServerHarness,
   WS_METHODS,
   UsageLimitSourceId,
   CALM_HOST_PRESSURE,
@@ -145,7 +145,7 @@ const SERVER_CONFIG: ServerConfigType = {
   keybindingsConfigPath: "/tmp/workspace/keybindings.json",
   keybindings: [],
   issues: [],
-  providers: [],
+  harnesses: [],
   availableEditors: [],
   observability: {
     logsDirectoryPath: "/tmp/logs",
@@ -187,7 +187,7 @@ const SOURCE_SERVER_CONFIG: ServerConfigType = {
     capabilities: { ...THEME_SERVER_CONFIG.environment.capabilities, usageLimitSources: true },
   },
 };
-const PROVIDER = Schema.decodeSync(ServerProvider)({
+const PROVIDER = Schema.decodeSync(ServerHarness)({
   instanceId: "codex",
   driver: "codex",
   enabled: true,
@@ -196,7 +196,7 @@ const PROVIDER = Schema.decodeSync(ServerProvider)({
   status: "ready",
   auth: { status: "authenticated" },
   checkedAt: "2026-04-10T00:00:00.000Z",
-  models: [{ slug: "gpt", name: "GPT", isCustom: false, capabilities: null }],
+  models: [{ slug: "gpt", name: "GPT", provider: "test", isCustom: false, capabilities: null }],
   slashCommands: [{ name: "compact" }],
 });
 const SOURCE_EVENT: ServerConfigStreamEventType = {
@@ -765,7 +765,7 @@ describe("RpcSessionFactory", () => {
       socket.open();
       yield* completeInitialConfig(
         socket,
-        encodeServerConfig({ ...SOURCE_SERVER_CONFIG, providers: [PROVIDER] }),
+        encodeServerConfig({ ...SOURCE_SERVER_CONFIG, harnesses: [PROVIDER] }),
         { environmentThemes: true, usageLimitSources: true },
       );
       yield* Fiber.join(readyFiber);
@@ -829,14 +829,14 @@ describe("RpcSessionFactory", () => {
       ];
       // A delta carries no lists; a subscriber that misses it must still get its result.
       const { models: _models, slashCommands: _commands, skills: _skills, ...status } = PROVIDER;
-      const providerEvent: ServerConfigStreamEventType = {
+      const harnessEvent: ServerConfigStreamEventType = {
         version: 1,
-        type: "providerStatusDeltas",
+        type: "harnessStatusDeltas",
         payload: {
-          providers: [{ ...status, checkedAt: "2026-04-10T00:05:00.000Z", message: "Checked" }],
+          harnesses: [{ ...status, checkedAt: "2026-04-10T00:05:00.000Z", message: "Checked" }],
         },
       };
-      const allEvents = [providerEvent, ...themeEvents, ...sourceEvents, ...settingsEvents];
+      const allEvents = [harnessEvent, ...themeEvents, ...sourceEvents, ...settingsEvents];
       const observedByFastSubscriber = yield* Queue.unbounded<ServerConfigStreamEventType>();
       yield* session
         .subscribeServerConfig({ environmentThemes: true, usageLimitSources: true })
@@ -860,7 +860,7 @@ describe("RpcSessionFactory", () => {
       ]);
       expect(recovered[1]).toMatchObject({
         config: {
-          providers: [{ ...PROVIDER, checkedAt: "2026-04-10T00:05:00.000Z", message: "Checked" }],
+          harnesses: [{ ...PROVIDER, checkedAt: "2026-04-10T00:05:00.000Z", message: "Checked" }],
         },
       });
       expect(recovered[2]).toMatchObject({ payload: { themes: [] } });

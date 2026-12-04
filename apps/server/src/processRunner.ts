@@ -14,7 +14,7 @@ import {
   collectUint8StreamText,
   decodeUtf8,
   type CollectedUint8StreamText,
-} from "@xcode/provider-core/server/collectStreamText";
+} from "@xcode/harness-core/server/collectStreamText";
 
 export interface ProcessRunInput {
   readonly command: string;

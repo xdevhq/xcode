@@ -1,5 +1,5 @@
 import type { SelectableMarkdownModel } from "./SelectableMarkdownText.types";
-import type { OrchestrationMessageContext, ServerProviderSkill } from "@xcode/contracts";
+import type { OrchestrationMessageContext, ServerHarnessSkill } from "@xcode/contracts";
 import type { Ref } from "react";
 import type { StyleProp, TextStyle, ViewStyle } from "react-native";
 
@@ -42,10 +42,10 @@ export interface ComposerEditorProps {
   ) => void;
   readonly skills?: ReadonlyArray<
     Pick<
-      ServerProviderSkill,
+      ServerHarnessSkill,
       "name" | "displayName" | "shortDescription" | "description" | "enabled" | "userInvocable"
     > &
-      Partial<Pick<ServerProviderSkill, "path">>
+      Partial<Pick<ServerHarnessSkill, "path">>
   >;
   readonly models?: ReadonlyArray<SelectableMarkdownModel>;
   readonly selection?: ComposerEditorSelection;

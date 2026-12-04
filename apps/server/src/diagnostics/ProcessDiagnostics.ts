@@ -49,9 +49,7 @@ function formatElapsed(runTimeMs: number): string {
 }
 
 function canSignalCategory(category: ResourceTelemetryProcessCategory): boolean {
-  return (
-    category === "server-child" || category === "provider-root" || category === "terminal-root"
-  );
+  return category === "server-child" || category === "harness-root" || category === "terminal-root";
 }
 
 /** @public */

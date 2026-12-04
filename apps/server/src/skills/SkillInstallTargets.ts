@@ -4,4 +4,4 @@ export {
   verifyExternalOpenCodeInstallTargets,
   type SkillInstallTarget,
   type SkillInstallTargetId,
-} from "@xcode/provider-core/server/driver";
+} from "@xcode/harness-core/server/driver";

@@ -1,6 +1,6 @@
 import {
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   PullRequestOperationError,
   PullRequestUnavailableError,
@@ -60,7 +60,7 @@ function makeThread(pullRequests: ReadonlyArray<ThreadPullRequestLink>): PullReq
     id: THREAD_ID,
     projectId: PROJECT_ID,
     title: "Thread",
-    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
+    modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5" },
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: null,

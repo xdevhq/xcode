@@ -3,22 +3,22 @@ import {
   getDescriptorStringValue,
   getTraitSelectChange,
   replaceDescriptorCurrentValue,
-  selectableProviderOptionChoices,
+  selectableHarnessOptionChoices,
   isReasoningSelect,
 } from "@xcode/client-runtime/model-traits";
 import {
   type ModelSelection,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type ProviderOptionDescriptor,
-  type ProviderOptionSelection,
+  type HarnessDriverKind,
+  type HarnessInstanceId,
+  type HarnessOptionDescriptor,
+  type HarnessOptionSelection,
   type ScopedThreadRef,
-  type ServerProviderModel,
+  type ServerHarnessModel,
 } from "@xcode/contracts";
 import {
-  buildProviderOptionSelectionsFromDescriptors,
-  getProviderOptionCurrentLabel,
-  getProviderOptionDescriptors,
+  buildHarnessOptionSelectionsFromDescriptors,
+  getHarnessOptionCurrentLabel,
+  getHarnessOptionDescriptors,
   isClaudeUltrathinkPrompt,
   resolveSelectableModel,
 } from "@xcode/shared/model";
@@ -35,7 +35,7 @@ import {
   MenuTrigger,
 } from "../ui/menu";
 import { useComposerDraftStore, DraftId } from "../../composerDraftStore";
-import { getProviderModelCapabilities, keepsUnavailableModelOptions } from "../../providerModels";
+import { getHarnessModelCapabilities, keepsUnavailableModelOptions } from "../../harnessModels";
 import { m, type MessageResolver } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { Badge } from "../ui/badge";
@@ -43,7 +43,7 @@ import { ComposerControl, ComposerControlIcon, type ComposerControlSize } from "
 import { useComposerMenuState } from "./useComposerMenuState";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-type ProviderOptions = ReadonlyArray<ProviderOptionSelection>;
+type HarnessOptions = ReadonlyArray<HarnessOptionSelection>;
 
 /**
  * All the picker reads from the prompt while rendering. Passing this instead of
@@ -73,9 +73,9 @@ function savedOptionLabel(id: string, resolve: MessageResolver): string {
 }
 
 function buildUnavailableModelOptionDescriptors(
-  selections: ProviderOptions | null | undefined,
+  selections: HarnessOptions | null | undefined,
   resolve: MessageResolver,
-): ReadonlyArray<ProviderOptionDescriptor> {
+): ReadonlyArray<HarnessOptionDescriptor> {
   return (selections ?? []).map((selection) =>
     typeof selection.value === "boolean"
       ? {
@@ -105,7 +105,7 @@ type TraitsPersistence =
   | {
       threadRef?: undefined;
       onDraftModelOptionsChange?: never;
-      onModelOptionsChange: (nextOptions: ProviderOptions | undefined) => void;
+      onModelOptionsChange: (nextOptions: HarnessOptions | undefined) => void;
     };
 
 function DefaultBadge() {
@@ -117,19 +117,19 @@ function DefaultBadge() {
 }
 
 function getSelectedTraits(
-  provider: ProviderDriverKind,
-  models: ReadonlyArray<ServerProviderModel>,
+  harness: HarnessDriverKind,
+  models: ReadonlyArray<ServerHarnessModel>,
   model: string | null | undefined,
   promptUltrathink: PromptUltrathink,
-  modelOptions: ProviderOptions | null | undefined,
+  modelOptions: HarnessOptions | null | undefined,
   allowPromptInjectedEffort: boolean,
   includePlanAgent: boolean | undefined,
   resolve: MessageResolver = m,
 ) {
-  const caps = getProviderModelCapabilities(models, model, provider, includePlanAgent);
+  const caps = getHarnessModelCapabilities(models, model, harness, includePlanAgent);
   const modelIsUnavailable =
-    keepsUnavailableModelOptions(provider, model) &&
-    resolveSelectableModel(provider, model, models) === null;
+    keepsUnavailableModelOptions(harness, model) &&
+    resolveSelectableModel(harness, model, models) === null;
   const descriptors = modelIsUnavailable
     ? buildUnavailableModelOptionDescriptors(
         includePlanAgent
@@ -137,16 +137,16 @@ function getSelectedTraits(
           : modelOptions?.filter((option) => option.id !== "agent" || option.value !== "plan"),
         resolve,
       )
-    : getProviderOptionDescriptors({
+    : getHarnessOptionDescriptors({
         caps,
         selections: modelOptions,
       });
   const selectDescriptors = descriptors.filter(
-    (descriptor): descriptor is Extract<ProviderOptionDescriptor, { type: "select" }> =>
+    (descriptor): descriptor is Extract<HarnessOptionDescriptor, { type: "select" }> =>
       descriptor.type === "select",
   );
   const booleanDescriptors = descriptors.filter(
-    (descriptor): descriptor is Extract<ProviderOptionDescriptor, { type: "boolean" }> =>
+    (descriptor): descriptor is Extract<HarnessOptionDescriptor, { type: "boolean" }> =>
       descriptor.type === "boolean",
   );
   const primarySelectDescriptor = selectDescriptors[0] ?? null;
@@ -171,9 +171,7 @@ function getSelectedTraits(
     typeof thinkingDescriptor?.currentValue === "boolean" ? thinkingDescriptor.currentValue : null;
   const contextWindow = getDescriptorStringValue(contextWindowDescriptor);
   const selectedAgent = getDescriptorStringValue(agentDescriptor);
-  const selectedAgentLabel = agentDescriptor
-    ? getProviderOptionCurrentLabel(agentDescriptor)
-    : null;
+  const selectedAgentLabel = agentDescriptor ? getHarnessOptionCurrentLabel(agentDescriptor) : null;
 
   return {
     caps,
@@ -197,17 +195,17 @@ function getSelectedTraits(
 }
 
 export function getTraitsSectionVisibility(input: {
-  provider: ProviderDriverKind;
-  models: ReadonlyArray<ServerProviderModel>;
+  harness: HarnessDriverKind;
+  models: ReadonlyArray<ServerHarnessModel>;
   model: string | null | undefined;
   promptUltrathink?: PromptUltrathink | undefined;
-  modelOptions?: ProviderOptions | null | undefined;
+  modelOptions?: HarnessOptions | null | undefined;
   allowPromptInjectedEffort?: boolean;
   includePlanAgent?: boolean | undefined;
   resolve?: MessageResolver;
 }) {
   const selected = getSelectedTraits(
-    input.provider,
+    input.harness,
     input.models,
     input.model,
     input.promptUltrathink ?? "none",
@@ -246,18 +244,18 @@ export function getTraitsSectionVisibility(input: {
  * picker would write.
  */
 export function getReasoningTraitStep(input: {
-  provider: ProviderDriverKind;
-  instanceId: ProviderInstanceId;
+  harness: HarnessDriverKind;
+  instanceId: HarnessInstanceId;
   model: string;
-  models: ReadonlyArray<ServerProviderModel>;
-  modelOptions: ProviderOptions | undefined;
+  models: ReadonlyArray<ServerHarnessModel>;
+  modelOptions: HarnessOptions | undefined;
   reportedModelSelection: ModelSelection | null | undefined;
   prompt: string;
   includePlanAgent?: boolean | undefined;
   direction: 1 | -1;
 }) {
   const selected = getSelectedTraits(
-    input.provider,
+    input.harness,
     input.models,
     input.model,
     readPromptUltrathink(input.prompt),
@@ -267,7 +265,7 @@ export function getReasoningTraitStep(input: {
   );
   if (selected.modelIsUnavailable || selected.ultrathinkInBodyText) return null;
   const descriptor = selected.selectDescriptors.find(isReasoningSelect);
-  const choices = descriptor ? selectableProviderOptionChoices(descriptor) : [];
+  const choices = descriptor ? selectableHarnessOptionChoices(descriptor) : [];
   if (!descriptor || choices.length < 2) return null;
   const isPrimary = descriptor.id === selected.primarySelectDescriptor?.id;
   const current =
@@ -292,14 +290,14 @@ export function getReasoningTraitStep(input: {
 }
 
 export interface TraitsMenuContentProps {
-  provider: ProviderDriverKind;
-  instanceId?: ProviderInstanceId;
-  models: ReadonlyArray<ServerProviderModel>;
+  harness: HarnessDriverKind;
+  instanceId?: HarnessInstanceId;
+  models: ReadonlyArray<ServerHarnessModel>;
   model: string | null | undefined;
   promptUltrathink?: PromptUltrathink | undefined;
   /** Receives an edit of the live prompt; the picker never holds the prompt text itself. */
   onPromptEdit?: (edit: (prompt: string) => string) => void;
-  modelOptions?: ProviderOptions | null | undefined;
+  modelOptions?: HarnessOptions | null | undefined;
   reportedModelSelection?: ModelSelection | null | undefined;
   allowPromptInjectedEffort?: boolean;
   includePlanAgent?: boolean | undefined;
@@ -310,7 +308,7 @@ export type TraitsSelectionInput = TraitsMenuContentProps & TraitsPersistence;
 
 /** The model's traits with their shown values, and writers that persist a change. */
 export function useTraitsSelection({
-  provider,
+  harness,
   instanceId,
   models,
   model,
@@ -325,9 +323,9 @@ export function useTraitsSelection({
 }: TraitsSelectionInput) {
   const modelSelection =
     instanceId && model ? { instanceId, model, options: modelOptions ?? [] } : null;
-  const setProviderModelOptions = useComposerDraftStore((store) => store.setProviderModelOptions);
+  const setHarnessModelOptions = useComposerDraftStore((store) => store.setHarnessModelOptions);
   const resolve = useMessages();
-  const updateModelOptions = (nextOptions: ProviderOptions | undefined) => {
+  const updateModelOptions = (nextOptions: HarnessOptions | undefined) => {
     if ("onModelOptionsChange" in persistence) {
       persistence.onModelOptionsChange(nextOptions);
       return;
@@ -336,7 +334,7 @@ export function useTraitsSelection({
     if (!threadTarget) {
       return;
     }
-    setProviderModelOptions(threadTarget, provider, nextOptions, {
+    setHarnessModelOptions(threadTarget, harness, nextOptions, {
       ...(instanceId ? { instanceId } : {}),
       model,
       persistSticky: true,
@@ -344,7 +342,7 @@ export function useTraitsSelection({
     persistence.onDraftModelOptionsChange?.();
   };
   const selected = getTraitsSectionVisibility({
-    provider,
+    harness,
     models,
     model,
     promptUltrathink,
@@ -356,14 +354,14 @@ export function useTraitsSelection({
   return {
     ...selected,
     /** The option a select shows, where an Ultrathink prompt owns the primary select. */
-    selectValue: (descriptor: Extract<ProviderOptionDescriptor, { type: "select" }>) =>
+    selectValue: (descriptor: Extract<HarnessOptionDescriptor, { type: "select" }>) =>
       selected.ultrathinkPromptControlled && descriptor.id === selected.primarySelectDescriptor?.id
         ? "ultrathink"
         : (getDescriptorStringValue(descriptor, modelSelection, reportedModelSelection) ?? ""),
-    currentLabel: (descriptor: ProviderOptionDescriptor) =>
-      getProviderOptionCurrentLabel(descriptor, modelSelection, reportedModelSelection),
+    currentLabel: (descriptor: HarnessOptionDescriptor) =>
+      getHarnessOptionCurrentLabel(descriptor, modelSelection, reportedModelSelection),
     changeSelect: (
-      descriptor: Extract<ProviderOptionDescriptor, { type: "select" }>,
+      descriptor: Extract<HarnessOptionDescriptor, { type: "select" }>,
       value: string,
     ) => {
       // Whether a pick applies, and the options it writes, do not depend on the prompt text.
@@ -376,7 +374,7 @@ export function useTraitsSelection({
     },
     changeBoolean: (descriptorId: string, value: boolean) => {
       updateModelOptions(
-        buildProviderOptionSelectionsFromDescriptors(
+        buildHarnessOptionSelectionsFromDescriptors(
           replaceDescriptorCurrentValue(selected.descriptors, descriptorId, value),
         ),
       );
@@ -445,7 +443,7 @@ const TraitsMenuContent = memo(function TraitsMenuContentImpl(props: TraitsSelec
               value={traits.selectValue(descriptor)}
               onValueChange={(value) => traits.changeSelect(descriptor, value)}
             >
-              {selectableProviderOptionChoices(descriptor).map((option) => (
+              {selectableHarnessOptionChoices(descriptor).map((option) => (
                 <MenuRadioItem
                   key={option.id}
                   value={option.id}
@@ -531,7 +529,7 @@ export const TraitsPicker = memo(function TraitsPicker({
     },
     resolve,
   );
-  const isCodexStyle = props.provider === "codex";
+  const isCodexStyle = props.harness === "codex";
 
   return (
     <Menu

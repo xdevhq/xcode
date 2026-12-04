@@ -6,7 +6,7 @@ import {
   GuestShareId,
   GuestStreamEvent,
   MessageId,
-  ProviderDriverKind,
+  HarnessDriverKind,
   RunId,
   TurnItemId,
   type GuestShareView,
@@ -37,9 +37,9 @@ const run = (id: string, ordinal: number, status: OrchestrationV2Run["status"]) 
     id: RunId.make(id),
     threadId,
     ordinal,
-    providerInstanceId: fixture.thread.providerInstanceId,
+    harnessInstanceId: fixture.thread.harnessInstanceId,
     modelSelection: fixture.thread.modelSelection,
-    providerThreadId: null,
+    harnessThreadId: null,
     userMessageId: MessageId.make(`user-${id}`),
     rootNodeId: null,
     activeAttemptId: null,
@@ -56,8 +56,8 @@ const itemBase = (id: string, ordinal: number, runId = "run-1") => ({
   threadId,
   runId: RunId.make(runId),
   nodeId: null,
-  providerThreadId: null,
-  providerTurnId: null,
+  harnessThreadId: null,
+  harnessTurnId: null,
   nativeItemRef: null,
   parentItemId: null,
   ordinal,
@@ -112,7 +112,7 @@ const view: GuestShareView = {
   guestName: "Sam",
   expiresAt: "2026-10-24T10:00:00.000Z",
   messages: [],
-  model: { driver: ProviderDriverKind.make("codex"), name: "GPT-5.4", shortName: "5.4" },
+  model: { driver: HarnessDriverKind.make("codex"), name: "GPT-5.4", shortName: "5.4" },
 };
 
 /** The stream's opening, as the server sends it: the share, then the owner's snapshot. */
@@ -152,7 +152,7 @@ const threadEvent = (
   const common = {
     id: EventId.make(`event-${sequence}`),
     threadId,
-    providerInstanceId: fixture.thread.providerInstanceId,
+    harnessInstanceId: fixture.thread.harnessInstanceId,
     occurredAt: finished,
   };
   return {
@@ -166,7 +166,7 @@ const threadEvent = (
           : {
               ...common,
               type: "turn-item.updated",
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
               payload: event.payload,
             },
     },

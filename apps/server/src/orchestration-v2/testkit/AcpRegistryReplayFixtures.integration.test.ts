@@ -1,9 +1,9 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ProviderReplayTranscript,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  type HarnessReplayTranscript,
 } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -12,8 +12,8 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
 
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import { checkpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
 import { AcpRegistryOrchestratorReplayHarness } from "../Adapters/AcpRegistryAdapterV2.testkit.ts";
 import * as EffectWorker from "../EffectWorker.ts";
 import * as Orchestrator from "../Orchestrator.ts";
@@ -23,8 +23,8 @@ import {
   itRunsReplayFixtures,
   readReplayFixtureTranscript,
   runReplayFixture,
-} from "./ProviderReplayFixtures.ts";
-import { layerProviderReplay } from "./ProviderReplayHarness.ts";
+} from "./HarnessReplayFixtures.ts";
+import { layerHarnessReplay } from "./HarnessReplayHarness.ts";
 import { materializeReplayTranscriptRuntimeInstructions } from "./ReplayRuntimeInstructions.ts";
 
 describe("ACP registry replay fixtures", () => {
@@ -38,7 +38,7 @@ describe("ACP registry replay fixtures", () => {
       const sessionId = "grok-replay-session-1";
       const rejectedModel = "replay-model-b";
       const modelSelection = {
-        instanceId: ProviderInstanceId.make("acpRegistry"),
+        instanceId: HarnessInstanceId.make("acpRegistry"),
         model: rejectedModel,
       };
       const recorded = yield* readReplayFixtureTranscript(
@@ -104,7 +104,7 @@ describe("ACP registry replay fixtures", () => {
             },
           },
         ],
-      } satisfies ProviderReplayTranscript;
+      } satisfies HarnessReplayTranscript;
       const materialized = yield* materializeFixtureInput({
         scenario: name,
         fixtureInput: {
@@ -113,7 +113,7 @@ describe("ACP registry replay fixtures", () => {
             text: SIMPLE_PROMPT,
           })),
         },
-        driver: ProviderDriverKind.make("acpRegistry"),
+        driver: HarnessDriverKind.make("acpRegistry"),
         modelSelection: {
           ...modelSelection,
           model: testCase.firstTurn ? "replay-model-a" : rejectedModel,
@@ -124,7 +124,7 @@ describe("ACP registry replay fixtures", () => {
         name,
         transcript: yield* AcpRegistryOrchestratorReplayHarness.decodeTranscript(
           materializeReplayTranscriptRuntimeInstructions(transcript, {
-            driver: ProviderDriverKind.make("acpRegistry"),
+            driver: HarnessDriverKind.make("acpRegistry"),
             model: "replay-model-a",
           }),
         ),
@@ -181,7 +181,7 @@ describe("ACP registry replay fixtures", () => {
         );
         const errors = projection.turnItems.filter((item) => item.type === "error");
         assert.lengthOf(errors, 1);
-        assert.equal(errors[0]?.failure.class, "provider_error");
+        assert.equal(errors[0]?.failure.class, "harness_error");
         assert.equal(
           errors[0]?.failure.message,
           testCase.code === -32602
@@ -190,7 +190,7 @@ describe("ACP registry replay fixtures", () => {
         );
       }).pipe(
         Effect.provide(
-          layerProviderReplay(scenario, AcpRegistryOrchestratorReplayHarness, {
+          layerHarnessReplay(scenario, AcpRegistryOrchestratorReplayHarness, {
             runEffectWorker: false,
           }),
         ),

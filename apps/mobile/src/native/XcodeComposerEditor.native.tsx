@@ -1,5 +1,5 @@
 import { PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES } from "@xcode/client-runtime/text-paste";
-import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@xcode/contracts";
+import { HARNESS_SEND_TURN_MAX_INPUT_CHARS } from "@xcode/contracts";
 import { collectComposerInlineTokens } from "@xcode/shared/composerInlineTokens";
 import { markdownMathRanges } from "@xcode/shared/markdownMath";
 import { composerContextEditorTokens, composerSkillLabels } from "../lib/composerContext";
@@ -358,7 +358,7 @@ export function ComposerEditor({
         enterBehavior={props.enterBehavior ?? DEFAULT_COMPOSER_ENTER_BEHAVIOR}
         submitEnabled={onSubmit !== undefined}
         textPasteThresholdBytes={onPasteText ? PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES : 0}
-        maxInputChars={PROVIDER_SEND_TURN_MAX_INPUT_CHARS}
+        maxInputChars={HARNESS_SEND_TURN_MAX_INPUT_CHARS}
         style={{ flex: 1, minHeight: 0 }}
         onComposerChange={(event) => {
           const acknowledgedEventCount = acceptNativeEvent(

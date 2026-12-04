@@ -2,18 +2,18 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
-  ProviderInstanceId,
-  ProviderDriverKind,
+  HarnessInstanceId,
+  HarnessDriverKind,
   TextGenerationError,
   MemoryExtractionResult,
 } from "@xcode/contracts";
-import type { ProviderInstance } from "@xcode/provider-core/server/driver";
-import type { MemoryExtractionInput } from "@xcode/provider-core/server/textGeneration";
+import type { HarnessInstance } from "@xcode/harness-core/server/driver";
+import type { MemoryExtractionInput } from "@xcode/harness-core/server/textGeneration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
-import * as Registry from "../provider/ProviderInstanceRegistry.ts";
+import * as HarnessInstallationGate from "../harness/HarnessInstallationGate.ts";
+import * as Registry from "../harness/HarnessInstanceRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as Hosts from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as Text from "./TextGeneration.ts";
@@ -22,9 +22,9 @@ const makeInstance = (
   extract: (
     input: MemoryExtractionInput,
   ) => Effect.Effect<MemoryExtractionResult, TextGenerationError>,
-): ProviderInstance => {
-  const instanceId = ProviderInstanceId.make(id);
-  const driverKind = ProviderDriverKind.make("codex");
+): HarnessInstance => {
+  const instanceId = HarnessInstanceId.make(id);
+  const driverKind = HarnessDriverKind.make("codex");
   const unsupported = () =>
     Effect.fail(
       new TextGenerationError({ operation: "unrelated", detail: "Unexpected text operation." }),
@@ -54,16 +54,16 @@ const makeInstance = (
     },
   };
 };
-const service = (instances: readonly ProviderInstance[]) =>
+const service = (instances: readonly HarnessInstance[]) =>
   Text.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
-        Layer.mock(Registry.ProviderInstanceRegistry)({
+        Layer.mock(Registry.HarnessInstanceRegistry)({
           getInstance: (id) =>
             Effect.succeed(instances.find((instance) => instance.instanceId === id)),
         }),
         Layer.mock(Hosts.SourceControlProviderRegistry)({ resolveLink: () => undefined }),
-        ProviderInstallationGate.layer,
+        HarnessInstallationGate.layer,
         ServerSettings.layerTest(),
         NodeServices.layer,
         NodeCrypto.layer,
@@ -113,7 +113,7 @@ it.effect("missing selected instance never falls back to another account", () =>
       text.extractMemoryFacts({
         cwd: "/project",
         sourceText: "A fact",
-        modelSelection: { instanceId: ProviderInstanceId.make("missing"), model: "model" },
+        modelSelection: { instanceId: HarnessInstanceId.make("missing"), model: "model" },
       }),
     ).pipe(Effect.provide(service([other])), Effect.result);
     assert.equal(outcome._tag, "Failure");

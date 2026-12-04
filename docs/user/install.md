@@ -4,7 +4,7 @@ X Code runs coding agents on your computer (or server) and lets you control them
 
 ## Requirements
 
-You need at least one installed, authenticated coding agent (provider) before starting a thread. You can launch X Code first and set up providers from the [Welcome page](./welcome-page.md) or **Settings → Providers**.
+You need at least one installed, authenticated coding agent (harness) before starting a thread. You can launch X Code first and set up harnesses from the [Welcome page](./welcome-page.md) or **Settings → Harnesses**.
 
 ## Command line
 
@@ -58,7 +58,7 @@ The desktop app bundles `xcode-cli` and sets it up on first launch (manage anyti
 
 ### Windows Subsystem for Linux
 
-Select a WSL distro in **Settings → Sharing & access** to run agents and projects inside WSL (install provider CLIs inside that distro). X Code manages its own server runtime inside WSL automatically.
+Select a WSL distro in **Settings → Sharing & access** to run agents and projects inside WSL (install harness CLIs inside that distro). X Code manages its own server runtime inside WSL automatically.
 
 ## Mobile app
 
@@ -66,29 +66,29 @@ There is no store listing; build the app from source (see the [mobile README](ht
 
 - If the mobile app crashes on launch, open **Settings → Diagnostics** on the next launch to copy recent startup crash reports.
 
-## Providers
+## Harnesses
 
-Open **Settings → Providers** (web or desktop), select the environment, and enable the providers you use. Installation and sign-in always happen on the **environment's machine**.
+Open **Settings → Harnesses** (web or desktop), select the environment, and enable the harnesses you use. Installation and sign-in always happen on the **environment's machine**.
 
-| Provider         | Install and authenticate                                                                                                 | Guide                                     |
+| Harness          | Install and authenticate                                                                                                 | Guide                                     |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
-| **Codex**        | Connect with ChatGPT in Settings, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`. | [Codex](./providers-codex.md)             |
-| **Claude**       | Install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`.                               | [Claude](./providers-claude.md)           |
-| **Grok Build**   | Enable Grok Build and sign in in Settings, or set `CURSOR_API_KEY`.                                                      | [Grok Build](./providers-grok.md)         |
-| **Antigravity**  | Install managed runtime and sign in with Google in Settings.                                                             | [Antigravity](./providers-antigravity.md) |
-| **OpenCode**     | Install [OpenCode](https://opencode.ai) and run `opencode auth login`.                                                   | [OpenCode](./providers-opencode.md)       |
-| **Kiro**         | Install [Kiro CLI](https://kiro.dev/docs/cli/) and run `kiro-cli login`.                                                 | [Kiro](./providers-kiro.md)               |
-| **OMP**          | Install the supported OMP package and Bun runtime on the server, then authenticate.                                      | [OMP](./providers-omp.md#set-up-omp)      |
-| **Pi**           | Install [Pi](./providers-pi.md) (Node.js 22.19+) and run `pi` → `/login`.                                                | [Pi](./providers-pi.md)                   |
-| **Muse Code**    | Install [Muse Code](https://dev.meta.ai/docs/muse-code) and run `muse login`.                                            | [Muse Code](./providers-muse.md)          |
-| **fx**           | Install [fx](https://fx.sh) and run `fx login`.                                                                          | [fx](./providers-fx.md)                   |
-| **ACP Registry** | Add GitHub Copilot and other agents in **Settings → Providers → Add provider → Show more**.                              | [ACP](./providers-acp.md)                 |
+| **Codex**        | Connect with ChatGPT in Settings, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`. | [Codex](./harnesses-codex.md)             |
+| **Claude**       | Install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`.                               | [Claude](./harnesses-claude.md)           |
+| **Grok Build**   | Enable Grok Build and sign in in Settings, or set `CURSOR_API_KEY`.                                                      | [Grok Build](./harnesses-grok.md)         |
+| **Antigravity**  | Install managed runtime and sign in with Google in Settings.                                                             | [Antigravity](./harnesses-antigravity.md) |
+| **OpenCode**     | Install [OpenCode](https://opencode.ai) and run `opencode auth login`.                                                   | [OpenCode](./harnesses-opencode.md)       |
+| **Kiro**         | Install [Kiro CLI](https://kiro.dev/docs/cli/) and run `kiro-cli login`.                                                 | [Kiro](./harnesses-kiro.md)               |
+| **OMP**          | Install the supported OMP package and Bun runtime on the server, then authenticate.                                      | [OMP](./harnesses-omp.md#set-up-omp)      |
+| **Pi**           | Install [Pi](./harnesses-pi.md) (Node.js 22.19+) and run `pi` → `/login`.                                                | [Pi](./harnesses-pi.md)                   |
+| **Muse Code**    | Install [Muse Code](https://dev.meta.ai/docs/muse-code) and run `muse login`.                                            | [Muse Code](./harnesses-muse.md)          |
+| **fx**           | Install [fx](https://fx.sh) and run `fx login`.                                                                          | [fx](./harnesses-fx.md)                   |
+| **ACP Registry** | Add GitHub Copilot and other agents in **Settings → Harnesses → Add harness → Show more**.                               | [ACP](./harnesses-acp.md)                 |
 
-- **Binary path**: If a CLI isn't on the server's `PATH` (common with version managers), set **Binary path** in the provider's settings.
-- **Updates**: Click **Update now** on outdated provider cards (supports Homebrew, mise `latest`, npm/pnpm/Yarn/Bun/Volta/Vite+, or the CLI's own updater; update Nix, Chocolatey, or pinned mise installs manually).
-- **Multiple instances**: Add extra provider instances for separate accounts, API keys, or custom endpoints (mark secret env vars as sensitive).
+- **Binary path**: If a CLI isn't on the server's `PATH` (common with version managers), set **Binary path** in the harness's settings.
+- **Updates**: Click **Update now** on outdated harness cards (supports Homebrew, mise `latest`, npm/pnpm/Yarn/Bun/Volta/Vite+, or the CLI's own updater; update Nix, Chocolatey, or pinned mise installs manually).
+- **Multiple instances**: Add extra harness instances for separate accounts, API keys, or custom endpoints (mark secret env vars as sensitive).
 
-### Provider check timeouts
+### Harness check timeouts
 
 If a working CLI times out during X Code's readiness check, increase its probe deadline (in milliseconds) in the server's environment (or systemd override / `service.env`) and restart:
 
@@ -96,7 +96,7 @@ If a working CLI times out during X Code's readiness check, increase its probe d
 XCODEAPP_CODEX_PROBE_TIMEOUT_MS=60000 XCODEAPP_CLAUDE_PROBE_TIMEOUT_MS=60000 xcode-cli serve
 ```
 
-| Provider     | Environment variable                     |
+| Harness      | Environment variable                     |
 | ------------ | ---------------------------------------- |
 | Codex        | `XCODEAPP_CODEX_PROBE_TIMEOUT_MS`        |
 | Claude       | `XCODEAPP_CLAUDE_PROBE_TIMEOUT_MS`       |
@@ -115,4 +115,4 @@ XCODEAPP_CODEX_PROBE_TIMEOUT_MS=60000 XCODEAPP_CLAUDE_PROBE_TIMEOUT_MS=60000 xco
 - [Working with threads](./thread-sidebar.md): start tasks and organize parallel work.
 - [Permission modes](./permission-modes.md): control when agents ask before acting.
 - [Remote access](./remote-access.md): connect from another device.
-- [Updating X Code](./updating.md): keep apps, servers, and providers up to date.
+- [Updating X Code](./updating.md): keep apps, servers, and harnesses up to date.

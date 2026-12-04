@@ -66,8 +66,8 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.projectTerminalMetadata
   | typeof WS_METHODS.skillsCatalogSubscribe
   | typeof WS_METHODS.managedTextResourcesCatalogSubscribe
-  | typeof WS_METHODS.providerAuthSubscribe
-  | typeof WS_METHODS.providerInstallSubscribe
+  | typeof WS_METHODS.harnessAuthSubscribe
+  | typeof WS_METHODS.harnessInstallSubscribe
   | typeof ORCHESTRATION_V2_WS_METHODS.subscribeShell
   | typeof ORCHESTRATION_V2_WS_METHODS.subscribeThread
   | typeof WS_METHODS.peerLinksSubscribeThread

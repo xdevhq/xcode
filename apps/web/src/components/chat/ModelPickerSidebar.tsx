@@ -1,20 +1,20 @@
 import { Toolbar } from "@base-ui/react/toolbar";
-import { type ProviderInstanceId } from "@xcode/contracts";
+import { type HarnessInstanceId } from "@xcode/contracts";
 import { memo, type Dispatch, type SetStateAction, useLayoutEffect, useRef, useState } from "react";
 import { msg, T, useMessages } from "gt-react";
 import { StarIcon } from "lucide-react";
-import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { HarnessInstanceIcon } from "./HarnessInstanceIcon";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import type { MessageResolver } from "../../i18n/messages";
 import {
-  isProviderInstancePickerReady,
+  isHarnessInstancePickerReady,
   shouldShowInstanceBadge,
-  type ProviderInstanceEntry,
-} from "../../providerInstances";
+  type HarnessInstanceEntry,
+} from "../../harnessInstances";
 
 function describeUnavailableInstance(
-  entry: ProviderInstanceEntry,
+  entry: HarnessInstanceEntry,
   resolve: MessageResolver,
 ): string {
   const label = entry.displayName;
@@ -48,18 +48,18 @@ const PICKER_TOOLTIP_SIDE = "left" as const;
 const PICKER_TOOLTIP_SIDE_OFFSET = 8;
 
 const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
-  entry: ProviderInstanceEntry;
-  instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
+  entry: HarnessInstanceEntry;
+  instanceEntries: ReadonlyArray<HarnessInstanceEntry>;
   selected: boolean;
   hovered: boolean;
-  disabledInstanceIds: ReadonlySet<ProviderInstanceId> | undefined;
-  selectableUnavailableInstanceIds: ReadonlySet<ProviderInstanceId> | undefined;
-  getDisabledInstanceTooltip: ((entry: ProviderInstanceEntry) => string) | undefined;
+  disabledInstanceIds: ReadonlySet<HarnessInstanceId> | undefined;
+  selectableUnavailableInstanceIds: ReadonlySet<HarnessInstanceId> | undefined;
+  getDisabledInstanceTooltip: ((entry: HarnessInstanceEntry) => string) | undefined;
   messageResolver: MessageResolver;
-  onSelectInstance: (instanceId: ProviderInstanceId | "favorites") => void;
-  setHoveredInstanceId: Dispatch<SetStateAction<ProviderInstanceId | null>>;
+  onSelectInstance: (instanceId: HarnessInstanceId | "favorites") => void;
+  setHoveredInstanceId: Dispatch<SetStateAction<HarnessInstanceId | null>>;
 }) {
-  const isUnavailable = !isProviderInstancePickerReady(props.entry);
+  const isUnavailable = !isHarnessInstancePickerReady(props.entry);
   const isContextDisabled = props.disabledInstanceIds?.has(props.entry.instanceId) ?? false;
   const unavailableSelectionIsReachable =
     props.selectableUnavailableInstanceIds?.has(props.entry.instanceId) ?? false;
@@ -77,7 +77,7 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
         "relative isolate flex w-full cursor-pointer aspect-square items-center justify-center rounded-md transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10 focus-visible:outline-none",
         isDisabled && "opacity-50 cursor-not-allowed hover:bg-transparent",
       )}
-      data-provider-accent-color={props.entry.accentColor}
+      data-harness-accent-color={props.entry.accentColor}
       onClick={() => !isDisabled && props.onSelectInstance(props.entry.instanceId)}
       onMouseEnter={() => props.setHoveredInstanceId(props.entry.instanceId)}
       onMouseLeave={() =>
@@ -97,7 +97,7 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
       type="button"
       aria-label={isUnavailable || isContextDisabled ? tooltip : props.entry.displayName}
     >
-      <ProviderInstanceIcon
+      <HarnessInstanceIcon
         driverKind={props.entry.driverKind}
         displayName={props.entry.displayName}
         accentColor={props.entry.accentColor}
@@ -121,7 +121,7 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
   const trigger = isDisabled ? <span className="relative block w-full">{button}</span> : button;
 
   return (
-    <div className="relative w-full" data-model-picker-provider={props.entry.instanceId}>
+    <div className="relative w-full" data-model-picker-harness={props.entry.instanceId}>
       <Tooltip>
         <TooltipTrigger render={trigger} />
         <TooltipPopup
@@ -137,18 +137,18 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
 });
 
 export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
-  selectedInstanceId: ProviderInstanceId | "favorites";
-  onSelectInstance: (instanceId: ProviderInstanceId | "favorites") => void;
+  selectedInstanceId: HarnessInstanceId | "favorites";
+  onSelectInstance: (instanceId: HarnessInstanceId | "favorites") => void;
   onFocusSearch: () => void;
-  instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
+  instanceEntries: ReadonlyArray<HarnessInstanceEntry>;
   showFavorites?: boolean;
-  disabledInstanceIds?: ReadonlySet<ProviderInstanceId>;
-  selectableUnavailableInstanceIds?: ReadonlySet<ProviderInstanceId>;
-  getDisabledInstanceTooltip?: (entry: ProviderInstanceEntry) => string;
+  disabledInstanceIds?: ReadonlySet<HarnessInstanceId>;
+  selectableUnavailableInstanceIds?: ReadonlySet<HarnessInstanceId>;
+  getDisabledInstanceTooltip?: (entry: HarnessInstanceEntry) => string;
 }) {
   const m = useMessages();
   const showFavorites = props.showFavorites ?? true;
-  const [hoveredInstanceId, setHoveredInstanceId] = useState<ProviderInstanceId | null>(null);
+  const [hoveredInstanceId, setHoveredInstanceId] = useState<HarnessInstanceId | null>(null);
   const sidebarContentRef = useRef<HTMLDivElement>(null);
   const [selectedIndicatorTop, setSelectedIndicatorTop] = useState<number | null>(null);
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- reads the selected provider item's DOM offset to position the selection indicator
@@ -158,8 +158,8 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
       return;
     }
     const selectedItem = Array.from(
-      content.querySelectorAll<HTMLElement>("[data-model-picker-provider]"),
-    ).find((item) => item.dataset.modelPickerProvider === props.selectedInstanceId);
+      content.querySelectorAll<HTMLElement>("[data-model-picker-harness]"),
+    ).find((item) => item.dataset.modelPickerHarness === props.selectedInstanceId);
     if (!selectedItem) {
       setSelectedIndicatorTop(null);
       return;
@@ -176,7 +176,7 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
     <Toolbar.Root
       className="w-11 shrink-0 overflow-hidden bg-muted/30"
       data-model-picker-sidebar="true"
-      aria-label={m(msg("Providers"))}
+      aria-label={m(msg("Harnesses"))}
       orientation="vertical"
       onKeyDown={(event) => {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -198,7 +198,7 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
           ) : null}
           {showFavorites ? (
             <>
-              <div className="relative w-full" data-model-picker-provider="favorites">
+              <div className="relative w-full" data-model-picker-harness="favorites">
                 <Tooltip>
                   <TooltipTrigger
                     render={

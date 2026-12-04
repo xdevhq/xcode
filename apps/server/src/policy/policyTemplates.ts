@@ -6,7 +6,7 @@ import {
   WINDOWS_POLICY_VALUES,
 } from "@xcode/shared/managedPolicyFile";
 
-import { knownDriverLabels } from "./managedProviders.ts";
+import { knownDriverLabels } from "./managedHarnesses.ts";
 
 type ValueName = keyof typeof WINDOWS_POLICY_VALUES;
 type ListKey = keyof typeof WINDOWS_POLICY_LISTS;
@@ -168,11 +168,11 @@ const policies = (): ReadonlyArray<Policy> => [
     elements: [{ kind: "text", name: "Settings", label: "Settings JSON", json: true }],
   },
   {
-    id: "ProviderInstances",
+    id: "HarnessInstances",
     title: "Provider settings (JSON)",
-    help: 'Fields set on every instance of a provider, as the "limits.providers.instances" object of an X Code policy: environment variables, binaryPath, launchArgs.\n\nExample: {"claudeAgent": {"locked": true, "environment": [{"name": "CLAUDE_CODE_USE_BEDROCK", "value": "1"}]}}\n\nEvery user on the machine can read this value, so do not put credentials in it.',
+    help: 'Fields set on every instance of a harness, as the "limits.harnesses.instances" object of an X Code policy: environment variables, binaryPath, launchArgs.\n\nExample: {"claudeAgent": {"locked": true, "environment": [{"name": "CLAUDE_CODE_USE_BEDROCK", "value": "1"}]}}\n\nEvery user on the machine can read this value, so do not put credentials in it.',
     elements: [
-      { kind: "text", name: "ProviderInstances", label: "Provider settings JSON", json: true },
+      { kind: "text", name: "HarnessInstances", label: "Provider settings JSON", json: true },
     ],
   },
 ];

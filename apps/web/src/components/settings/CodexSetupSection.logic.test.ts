@@ -1,13 +1,13 @@
-import type { ProviderAuthState, ProviderInstallState } from "@xcode/contracts";
+import type { HarnessAuthState, HarnessInstallState } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   settleAuthorizationPage,
   settleHandoffAuthorizationPage,
-  settleProviderInstall,
+  settleHarnessInstall,
 } from "./CodexSetupSection.logic";
 
-const install = (overrides: Partial<ProviderInstallState>) =>
+const install = (overrides: Partial<HarnessInstallState>) =>
   ({
     driver: "codex",
     operationId: "op-1",
@@ -19,9 +19,9 @@ const install = (overrides: Partial<ProviderInstallState>) =>
     canRemove: true,
     message: null,
     ...overrides,
-  }) as ProviderInstallState;
+  }) as HarnessInstallState;
 
-const auth = (overrides: Partial<ProviderAuthState>) =>
+const auth = (overrides: Partial<HarnessAuthState>) =>
   ({
     instanceId: "codex",
     phase: "starting",
@@ -30,39 +30,39 @@ const auth = (overrides: Partial<ProviderAuthState>) =>
     expiresAt: null,
     message: null,
     ...overrides,
-  }) as ProviderAuthState;
+  }) as HarnessAuthState;
 
-describe("settleProviderInstall", () => {
+describe("settleHarnessInstall", () => {
   it("ignores the previous runtime while the update it started has not been pushed yet", () => {
     const started = install({ operationId: "op-2", phase: "downloading" });
     const previous = install({ operationId: "op-1", phase: "succeeded" });
-    expect(settleProviderInstall(started, previous)).toBeUndefined();
-    expect(settleProviderInstall(started, null)).toBeUndefined();
-    expect(settleProviderInstall(started, { ...started, phase: "extracting" })).toBeUndefined();
+    expect(settleHarnessInstall(started, previous)).toBeUndefined();
+    expect(settleHarnessInstall(started, null)).toBeUndefined();
+    expect(settleHarnessInstall(started, { ...started, phase: "extracting" })).toBeUndefined();
   });
 
   it("settles on the started operation's terminal phase", () => {
     const started = install({ operationId: "op-2" });
     expect(
-      settleProviderInstall(
+      settleHarnessInstall(
         started,
         install({ operationId: "op-2", phase: "succeeded", installedVersion: "0.2.0" }),
       ),
     ).toBe(true);
-    expect(settleProviderInstall(started, install({ operationId: "op-2", phase: "failed" }))).toBe(
+    expect(settleHarnessInstall(started, install({ operationId: "op-2", phase: "failed" }))).toBe(
       false,
     );
     expect(
-      settleProviderInstall(started, install({ operationId: "op-2", phase: "cancelled" })),
+      settleHarnessInstall(started, install({ operationId: "op-2", phase: "cancelled" })),
     ).toBe(false);
   });
 
   it("settles immediately when start reused an existing runtime", () => {
-    expect(settleProviderInstall(install({ operationId: null, phase: "succeeded" }), null)).toBe(
+    expect(settleHarnessInstall(install({ operationId: null, phase: "succeeded" }), null)).toBe(
       true,
     );
     expect(
-      settleProviderInstall(
+      settleHarnessInstall(
         install({ operationId: null, phase: "idle", installedVersion: null }),
         null,
       ),
@@ -87,7 +87,7 @@ describe("settleAuthorizationPage", () => {
             id: "interaction-1",
             url: "https://b",
             requiresConsent: false,
-          } as ProviderAuthState["interaction"],
+          } as HarnessAuthState["interaction"],
         }),
         "flow-1",
       ),

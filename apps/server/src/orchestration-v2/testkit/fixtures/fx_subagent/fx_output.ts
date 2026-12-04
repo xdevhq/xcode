@@ -1,11 +1,11 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
   assertBaseProjection,
   assertExecutionNodeKinds,
-  assertNoExtraAppRunsForProviderChildren,
+  assertNoExtraAppRunsForHarnessChildren,
   assertSemanticProjectionIntegrity,
   assertTurnItemTypes,
   assertUserMessagesInclude,
@@ -19,14 +19,14 @@ import {
  */
 export function assertFxSubagentOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["completed"] });
 
   const projection = projectionFor(result, transcript.scenario);
   assertSemanticProjectionIntegrity(projection);
   assertExecutionNodeKinds(projection, ["root_turn", "subagent"]);
-  assertNoExtraAppRunsForProviderChildren({ projection, expectedAppRuns: 1 });
+  assertNoExtraAppRunsForHarnessChildren({ projection, expectedAppRuns: 1 });
   assertUserMessagesInclude(projection, [SUBAGENT_PROMPT]);
   assertTurnItemTypes(projection, ["user_message", "subagent", "assistant_message"]);
   assert.notInclude(
@@ -39,7 +39,7 @@ export function assertFxSubagentOutput(
   assert.lengthOf(result.shellSnapshot.threads, 3);
   for (const subagent of projection.subagents) {
     assert.equal(subagent.status, "completed");
-    assert.equal(subagent.origin, "provider_native");
+    assert.equal(subagent.origin, "harness_native");
     assert.equal(subagent.driver, "fx");
     assert.isNotNull(subagent.nativeTaskRef);
     assert.isNotEmpty(subagent.prompt);

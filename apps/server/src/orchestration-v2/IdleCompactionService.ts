@@ -3,7 +3,7 @@ import {
   IDLE_COMPACTION_TEXT,
   MessageId,
   resolveIdleCompaction,
-  resolveProjectProviderInstanceEnabled,
+  resolveProjectHarnessInstanceEnabled,
   type RunId,
   type ThreadId,
 } from "@xcode/contracts";
@@ -37,28 +37,24 @@ export const make = Effect.gen(function* () {
       while (true) {
         const current = yield* settings.getSettings;
         const thread = yield* projections.getThread(threadId);
-        const claudeInstance = Object.hasOwn(current.providerInstances, thread.providerInstanceId)
-          ? current.providerInstances[thread.providerInstanceId]?.driver === "claudeAgent"
-          : thread.providerInstanceId === "claudeAgent";
+        const claudeInstance = Object.hasOwn(current.harnessInstances, thread.harnessInstanceId)
+          ? current.harnessInstances[thread.harnessInstanceId]?.driver === "claudeAgent"
+          : thread.harnessInstanceId === "claudeAgent";
         if (
           !claudeInstance ||
-          resolveIdleCompaction(current, thread.providerInstanceId) !== "beforeCacheExpires" ||
-          !resolveProjectProviderInstanceEnabled(
-            current,
-            thread.projectId,
-            thread.providerInstanceId,
-          )
+          resolveIdleCompaction(current, thread.harnessInstanceId) !== "beforeCacheExpires" ||
+          !resolveProjectHarnessInstanceEnabled(current, thread.projectId, thread.harnessInstanceId)
         )
           return;
-        const activeProviderThreadIds =
-          thread.activeProviderThreadId === null ? [] : [thread.activeProviderThreadId];
+        const activeHarnessThreadIds =
+          thread.activeHarnessThreadId === null ? [] : [thread.activeHarnessThreadId];
         const records = yield* projections.getThreadRecords(
           threadId,
           [
             "runs",
             "messages",
-            "providerThreads",
-            "providerTurns",
+            "harnessThreads",
+            "harnessTurns",
             "runtimeRequests",
             "turnItems",
             "contextTransfers",
@@ -71,20 +67,20 @@ export const make = Effect.gen(function* () {
             runStatuses: ["preparing", "starting", "running", "rolled_back"],
             includeLatestRun: true,
             // Without an active provider thread there is no session to compact.
-            providerThreadIds: activeProviderThreadIds,
-            providerTurnThreadIds: activeProviderThreadIds,
-            latestProviderTurnUsageOnly: true,
+            harnessThreadIds: activeHarnessThreadIds,
+            harnessTurnThreadIds: activeHarnessThreadIds,
+            latestHarnessTurnUsageOnly: true,
             runtimeRequestStatuses: ["pending"],
             contextTransferStatuses: ["pending"],
           },
         );
         if (
-          resolveIdleCompaction(current, records.thread.providerInstanceId) !==
+          resolveIdleCompaction(current, records.thread.harnessInstanceId) !==
             "beforeCacheExpires" ||
-          !resolveProjectProviderInstanceEnabled(
+          !resolveProjectHarnessInstanceEnabled(
             current,
             records.thread.projectId,
-            records.thread.providerInstanceId,
+            records.thread.harnessInstanceId,
           )
         )
           return;

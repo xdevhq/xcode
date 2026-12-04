@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { EnvironmentId } from "@xcode/contracts";
-import { providerClients } from "@xcode/client-runtime/provider-clients";
-import { normalizeProviderAccentColor } from "@xcode/client-runtime/state/provider-instance-display";
+import { harnessClients } from "@xcode/client-runtime/harness-clients";
+import { normalizeHarnessAccentColor } from "@xcode/client-runtime/state/harness-instance-display";
 import {
   collectHttpQuotaSources,
   collectLimitAccounts,
@@ -29,14 +29,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { ProviderIcon } from "../../components/ProviderIcon";
+import { HarnessIcon } from "../../components/HarnessIcon";
 import type { MessageResolver } from "../../i18n/messages";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { environmentPresentations } from "../../state/presentation";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
-import { usageProviderKind, useProviderColors } from "./usageProviders";
+import { usageHarnessKind, useHarnessColors } from "./usageHarnesses";
 
 const PACE_LABEL = {
   ahead: msg("Ahead of pace"),
@@ -46,7 +46,7 @@ const PACE_LABEL = {
 
 function accountName(account: LimitAccount, resolve: MessageResolver) {
   if (account.displayName) return account.displayName;
-  if (!account.email) return providerClients.get(account.driver)?.label ?? account.driver;
+  if (!account.email) return harnessClients.get(account.driver)?.label ?? account.driver;
   return (
     emailInitials(account.email) || resolve(msg("Account", { $context: "fallback account name" }))
   );
@@ -283,7 +283,7 @@ function PoolWindowCard({
               <View className="absolute inset-0 overflow-hidden rounded-md">
                 <AccountSegment
                   remaining={remainingPercent(window)}
-                  color={normalizeProviderAccentColor(account.accentColor) ?? color}
+                  color={normalizeHarnessAccentColor(account.accentColor) ?? color}
                   refillPercent={window.resetsAt ? member.refillPercent : 0}
                 />
               </View>
@@ -354,7 +354,7 @@ function PoolWindowCard({
     <View>
       {pool.columns.map(({ account, window }, index) => {
         if (!window) return null;
-        const segmentColor = normalizeProviderAccentColor(account.accentColor) ?? color;
+        const segmentColor = normalizeHarnessAccentColor(account.accentColor) ?? color;
         const credits = account.limits.resetCredits?.availableCount ?? 0;
         const reset = resetLabels(window, now, m);
         const resetsIn = reset?.full;
@@ -480,7 +480,7 @@ export function UsageLimitsSection({
   readonly wide?: boolean;
 }) {
   const presentations = useAtomValueWhileVisible(
-    environmentPresentations.presentationsWithProvidersAtom,
+    environmentPresentations.presentationsWithHarnessesAtom,
     use(NativeWorkspaceTabActivityContext)?.active ?? true,
   );
   const selected =
@@ -492,7 +492,7 @@ export function UsageLimitsSection({
   const m = useMessages();
   const notices = collectLimitNotices(selected, m);
   const externalLinks = collectExternalUsageLinks(selected, m);
-  const colors = useProviderColors();
+  const colors = useHarnessColors();
   const gt = useGT();
   return (
     <View className="gap-6">
@@ -504,7 +504,7 @@ export function UsageLimitsSection({
         <Text className="py-12 text-center text-base text-foreground-muted">
           {selected.size === 0
             ? gt("Select an environment to see limits.")
-            : gt("No provider on the selected environments reports subscription limits.")}
+            : gt("No harness on the selected environments reports subscription limits.")}
         </Text>
       ) : null}
       {quotaSources.map((source) => (
@@ -535,9 +535,9 @@ export function UsageLimitsSection({
           <Fragment key={pool.driver}>
             <View className="gap-3">
               <View className="flex-row items-center gap-2 px-1">
-                <ProviderIcon provider={pool.driver} size={18} />
+                <HarnessIcon harness={pool.driver} size={18} />
                 <Text className="text-base font-xcode-medium text-foreground">
-                  {providerClients.get(pool.driver)?.label ?? pool.driver}
+                  {harnessClients.get(pool.driver)?.label ?? pool.driver}
                 </Text>
               </View>
               {windows.map((window) => {
@@ -549,7 +549,7 @@ export function UsageLimitsSection({
                   <PoolWindowCard
                     key={`${window.kind}:${window.id}`}
                     pool={window}
-                    color={colors[usageProviderKind(pool.driver) ?? "codex"]}
+                    color={colors[usageHarnessKind(pool.driver) ?? "codex"]}
                     now={now}
                     environmentIds={
                       selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]
@@ -624,7 +624,7 @@ type AccountScreenProps = StaticScreenProps<{
 
 export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
   const insets = useSafeAreaInsets();
-  const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
+  const presentations = useAtomValue(environmentPresentations.presentationsWithHarnessesAtom);
   const { accountKey, windowId, windowKind, environmentIds } = route.params;
   const now = useNowMinuteMs();
   const selectedIds =
@@ -658,10 +658,10 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
           <>
             <View className="gap-2">
               <View className="flex-row items-center gap-2">
-                <ProviderIcon provider={account.driver} size={24} />
+                <HarnessIcon harness={account.driver} size={24} />
                 <Text className="flex-1 text-xl font-xcode-bold text-foreground">
                   {account.displayName ??
-                    providerClients.get(account.driver)?.label ??
+                    harnessClients.get(account.driver)?.label ??
                     account.driver}
                 </Text>
               </View>

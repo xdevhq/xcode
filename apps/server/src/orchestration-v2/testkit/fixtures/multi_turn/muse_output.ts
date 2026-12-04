@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -17,7 +17,7 @@ import {
 
 export function assertMuseMultiTurnOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -39,5 +39,5 @@ export function assertMuseMultiTurnOutput(
     ),
     `unexpected rows: ${projection.turnItems.map((item) => item.type).join(", ")}`,
   );
-  assert.lengthOf(projection.providerThreads, 1);
+  assert.lengthOf(projection.harnessThreads, 1);
 }

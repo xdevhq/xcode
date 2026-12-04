@@ -1,6 +1,6 @@
 import { msg } from "gt-react";
 import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@xcode/contracts";
-import type { UsageChartMetric } from "./UsageProviderChart";
+import type { UsageChartMetric } from "./UsageHarnessChart";
 import { resolveShortcutCommand, type ShortcutEventLike } from "../../keybindings";
 
 export type UsageMetric = UsageChartMetric | "limits";

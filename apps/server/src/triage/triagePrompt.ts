@@ -228,9 +228,9 @@ export interface TriageContextInput {
     readonly serviceLogPath: string;
     readonly desktopBackendLogGlob: string;
     readonly serverTracePath: string;
-    readonly providerEventLogPath: string;
+    readonly harnessEventLogPath: string;
     readonly terminalLogsDir: string;
-    readonly providerStatusCacheDir: string;
+    readonly harnessStatusCacheDir: string;
     readonly secretsDir: string;
     readonly sourceCacheDir: string;
   };
@@ -313,9 +313,9 @@ ${input.entry.kind === "app" ? IN_APP_SECTION : ""}${input.sourceClone === undef
 - Service log (systemd/launchd service installs only): ${input.paths.serviceLogPath}
 - Desktop backend logs (glob; one file per backend plus rotated copies; written only when a backend crashes or fails to start): ${input.paths.desktopBackendLogGlob}
 - Server trace (ndjson): ${input.paths.serverTracePath}
-- Provider event log: ${input.paths.providerEventLogPath}
+- Provider event log: ${input.paths.harnessEventLogPath}
 - Terminal logs: ${input.paths.terminalLogsDir}
-- Provider status cache: ${input.paths.providerStatusCacheDir}
+- Provider status cache: ${input.paths.harnessStatusCacheDir}
 - Secrets dir (NEVER read this): ${input.paths.secretsDir}
 - Source cache dir (clone the repo here): ${input.paths.sourceCacheDir}
 `;

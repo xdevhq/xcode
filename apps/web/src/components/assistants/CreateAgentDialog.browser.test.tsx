@@ -1,9 +1,9 @@
 import {
   DEFAULT_UNIFIED_SETTINGS,
   EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  type ServerHarness,
 } from "@xcode/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -21,25 +21,33 @@ vi.mock(import("../../hooks/useSettings"), async (original) => ({
 vi.mock(import("../../state/server"), async (original) => {
   const actual = await original();
   const { Atom } = await import("effect/reactivity");
-  const provider: ServerProvider = {
-    instanceId: ProviderInstanceId.make("codex"),
-    driver: ProviderDriverKind.make("codex"),
+  const harness: ServerHarness = {
+    instanceId: HarnessInstanceId.make("codex"),
+    driver: HarnessDriverKind.make("codex"),
     enabled: true,
     installed: true,
     version: null,
     status: "ready",
     auth: { status: "authenticated" },
     checkedAt: "2026-01-01T00:00:00.000Z",
-    models: [{ slug: "fixture-model", name: "Fixture model", isCustom: false, capabilities: {} }],
+    models: [
+      {
+        slug: "fixture-model",
+        name: "Fixture model",
+        provider: "test",
+        isCustom: false,
+        capabilities: {},
+      },
+    ],
     slashCommands: [],
     skills: [],
   };
-  const providers = Atom.make<ReadonlyArray<ServerProvider>>([provider]).pipe(Atom.keepAlive);
+  const harnesses = Atom.make<ReadonlyArray<ServerHarness>>([harness]).pipe(Atom.keepAlive);
   return {
     ...actual,
     serverEnvironment: {
       ...actual.serverEnvironment,
-      providersValueAtom: (() => providers) as never,
+      harnessesValueAtom: (() => harnesses) as never,
     } as never,
   };
 });

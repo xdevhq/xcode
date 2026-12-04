@@ -7,26 +7,26 @@ import {
 } from "./composerModelMentions.ts";
 
 const models = [
-  { id: "traex:gpt", name: "GPT-6.1", driverKind: "codex", providerDisplayName: "Traex" },
+  { id: "traex:gpt", name: "GPT-6.1", driverKind: "codex", harnessDisplayName: "Traex" },
   {
     id: "opencode:traex-gpt",
     name: "GPT-6.1",
-    subProvider: "Traex",
+    provider: "Traex",
     driverKind: "opencode",
-    providerDisplayName: "OpenCode",
+    harnessDisplayName: "OpenCode",
   },
   {
     id: "opencode:opus",
     name: "Claude Opus 5.5",
-    subProvider: "Anthropic",
+    provider: "Anthropic",
     driverKind: "opencode",
-    providerDisplayName: "OpenCode",
+    harnessDisplayName: "OpenCode",
   },
   {
     id: "claude:opus",
     name: "Claude Opus 5.5",
     driverKind: "claudeAgent",
-    providerDisplayName: "Claude",
+    harnessDisplayName: "Claude",
   },
 ];
 

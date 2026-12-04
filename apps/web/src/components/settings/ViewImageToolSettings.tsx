@@ -20,7 +20,7 @@ const VIEW_IMAGE_TOOL_CONFIG: DelegatedModelToolConfig = {
   modelLabel: "Vision model",
   modelDescription:
     "The model that looks at the image. Codex and OpenCode models only. Agents don't get the tool until you choose one.",
-  noProviderMessage: "Add a Codex or OpenCode provider to choose a vision model.",
+  noHarnessMessage: "Add a Codex or OpenCode provider to choose a vision model.",
   noEnvironmentMessage: "Connect an environment to choose its vision model.",
   patchEnabled: (enabled) => ({ viewImageToolEnabled: enabled }),
   patchModel: (selection) => ({ visionModelSelection: selection }),

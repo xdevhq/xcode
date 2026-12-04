@@ -11,8 +11,8 @@ import {
   AgentSessionImportSource,
   type OrchestrationProjectShell,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   type ServerSettings as ContractServerSettings,
   ThreadId,
 } from "@xcode/contracts";
@@ -33,7 +33,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
-import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.ts";
+import * as HarnessSessionRuntime from "../persistence/HarnessSessionRuntime.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as AgentSessionScanner from "./AgentSessionScanner.ts";
 
@@ -76,7 +76,7 @@ interface ScannerTestInput {
   readonly piAgentDir?: string;
   readonly importedWorkspaceRoots?: ReadonlyArray<string>;
   readonly configBaseDir?: string;
-  readonly providerInstances?: ContractServerSettings["providerInstances"];
+  readonly harnessInstances?: ContractServerSettings["harnessInstances"];
   readonly importedTranscripts?: {
     readonly cwd: string;
     readonly sources: ReadonlyArray<AgentSessionImportSource>;
@@ -85,16 +85,14 @@ interface ScannerTestInput {
 }
 
 const layerRuntimeRepository = (imported: ScannerTestInput["importedTranscripts"]) =>
-  Layer.mock(ProviderSessionRuntime.ProviderSessionRuntimeRepository)({
+  Layer.mock(HarnessSessionRuntime.HarnessSessionRuntimeRepository)({
     list: () =>
       Effect.sync(() =>
-        (imported?.sources ?? []).map((source): ProviderSessionRuntime.ProviderSessionRuntime => ({
-          threadId: ThreadId.make(
-            `import:${source.providerInstanceId}:${source.providerSessionId}`,
-          ),
-          providerName: source.provider,
-          providerInstanceId: source.providerInstanceId,
-          adapterKey: source.provider,
+        (imported?.sources ?? []).map((source): HarnessSessionRuntime.HarnessSessionRuntime => ({
+          threadId: ThreadId.make(`import:${source.harnessInstanceId}:${source.harnessSessionId}`),
+          harnessName: source.harness,
+          harnessInstanceId: source.harnessInstanceId,
+          adapterKey: source.harness,
           runtimeMode: "full-access",
           status: "stopped",
           lastSeenAt: "2026-01-01T00:00:00.000Z",
@@ -114,18 +112,18 @@ const layerScannerTest = (input: ScannerTestInput) =>
     Layer.provide(
       Layer.mergeAll(
         ServerSettings.layerTest({
-          providerInstances: {
-            [ProviderInstanceId.make("claudeAgent")]: {
-              driver: ProviderDriverKind.make("claudeAgent"),
+          harnessInstances: {
+            [HarnessInstanceId.make("claudeAgent")]: {
+              driver: HarnessDriverKind.make("claudeAgent"),
               config: { homePath: input.claudeHomePath },
             },
-            [ProviderInstanceId.make("codex")]: {
-              driver: ProviderDriverKind.make("codex"),
+            [HarnessInstanceId.make("codex")]: {
+              driver: HarnessDriverKind.make("codex"),
               config: { homePath: input.codexHomePath },
             },
             // Keeps the default Pi instance off the developer's real ~/.pi.
-            [ProviderInstanceId.make("pi")]: {
-              driver: ProviderDriverKind.make("pi"),
+            [HarnessInstanceId.make("pi")]: {
+              driver: HarnessDriverKind.make("pi"),
               enabled: true,
               environment: [
                 {
@@ -137,7 +135,7 @@ const layerScannerTest = (input: ScannerTestInput) =>
               ],
               config: {},
             },
-            ...input.providerInstances,
+            ...input.harnessInstances,
           },
         }),
         ServerConfig.layerTest(
@@ -658,13 +656,13 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         const result = yield* runScan({
           claudeHomePath,
           codexHomePath,
-          providerInstances: {
-            [ProviderInstanceId.make("claudeAgent")]: {
-              driver: ProviderDriverKind.make("claudeAgent"),
+          harnessInstances: {
+            [HarnessInstanceId.make("claudeAgent")]: {
+              driver: HarnessDriverKind.make("claudeAgent"),
               config: { homePath: claudeInstanceHome },
             },
-            [ProviderInstanceId.make("codex")]: {
-              driver: ProviderDriverKind.make("codex"),
+            [HarnessInstanceId.make("codex")]: {
+              driver: HarnessDriverKind.make("codex"),
               config: { homePath: codexInstanceHome },
             },
           },
@@ -700,13 +698,13 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         const result = yield* runScan({
           claudeHomePath,
           codexHomePath,
-          providerInstances: {
-            [ProviderInstanceId.make("codex-personal")]: {
-              driver: ProviderDriverKind.make("codex"),
+          harnessInstances: {
+            [HarnessInstanceId.make("codex-personal")]: {
+              driver: HarnessDriverKind.make("codex"),
               config: { homePath: codexHomePath },
             },
-            [ProviderInstanceId.make("codex-work")]: {
-              driver: ProviderDriverKind.make("codex"),
+            [HarnessInstanceId.make("codex-work")]: {
+              driver: HarnessDriverKind.make("codex"),
               config: { homePath: otherCodexHome },
             },
           },
@@ -749,9 +747,9 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         const emptyHomes = [];
         for (let index = 0; index < 40; index++) {
           emptyHomes.push([
-            ProviderInstanceId.make(`claude-empty-${index}`),
+            HarnessInstanceId.make(`claude-empty-${index}`),
             {
-              driver: ProviderDriverKind.make("claudeAgent"),
+              driver: HarnessDriverKind.make("claudeAgent"),
               config: { homePath: yield* makeTempDir(`xcode-claude-empty-${index}-`) },
             },
           ] as const);
@@ -760,7 +758,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         const result = yield* runScan({
           claudeHomePath,
           codexHomePath,
-          providerInstances: Object.fromEntries(emptyHomes),
+          harnessInstances: Object.fromEntries(emptyHomes),
         });
 
         expect(
@@ -814,13 +812,13 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         const result = yield* runScan({
           claudeHomePath,
           codexHomePath,
-          providerInstances: {
-            [ProviderInstanceId.make("claude-large")]: {
-              driver: ProviderDriverKind.make("claudeAgent"),
+          harnessInstances: {
+            [HarnessInstanceId.make("claude-large")]: {
+              driver: HarnessDriverKind.make("claudeAgent"),
               config: { homePath: largeHomePath },
             },
-            [ProviderInstanceId.make("claude-medium")]: {
-              driver: ProviderDriverKind.make("claudeAgent"),
+            [HarnessInstanceId.make("claude-medium")]: {
+              driver: HarnessDriverKind.make("claudeAgent"),
               config: { homePath: mediumHomePath },
             },
           },
@@ -893,21 +891,21 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         const result = yield* runScan({
           claudeHomePath,
           codexHomePath,
-          providerInstances: {
-            [ProviderInstanceId.make("claudeAgent")]: {
-              driver: ProviderDriverKind.make("claudeAgent"),
+          harnessInstances: {
+            [HarnessInstanceId.make("claudeAgent")]: {
+              driver: HarnessDriverKind.make("claudeAgent"),
               environment: [
                 { name: "CLAUDE_CONFIG_DIR", value: claudeEnvironmentHome, sensitive: false },
               ],
               config: {},
             },
-            [ProviderInstanceId.make("codex")]: {
-              driver: ProviderDriverKind.make("codex"),
+            [HarnessInstanceId.make("codex")]: {
+              driver: HarnessDriverKind.make("codex"),
               environment: [{ name: "CODEX_HOME", value: codexEnvironmentHome, sensitive: false }],
               config: {},
             },
-            [ProviderInstanceId.make("pi")]: {
-              driver: ProviderDriverKind.make("pi"),
+            [HarnessInstanceId.make("pi")]: {
+              driver: HarnessDriverKind.make("pi"),
               enabled: true,
               environment: [
                 { name: "PI_CODING_AGENT_DIR", value: piAgentDir, sensitive: false },
@@ -915,16 +913,16 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
               ],
               config: {},
             },
-            [ProviderInstanceId.make("pi-flat")]: {
-              driver: ProviderDriverKind.make("pi"),
+            [HarnessInstanceId.make("pi-flat")]: {
+              driver: HarnessDriverKind.make("pi"),
               enabled: true,
               environment: [
                 { name: "PI_CODING_AGENT_SESSION_DIR", value: piSessionDir, sensitive: false },
               ],
               config: {},
             },
-            [ProviderInstanceId.make("pi-home")]: {
-              driver: ProviderDriverKind.make("pi"),
+            [HarnessInstanceId.make("pi-home")]: {
+              driver: HarnessDriverKind.make("pi"),
               enabled: true,
               environment: [
                 { name: "HOME", value: piInstanceHome, sensitive: false },
@@ -971,14 +969,14 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         const result = yield* runScan({
           claudeHomePath,
           codexHomePath,
-          providerInstances: {
-            [ProviderInstanceId.make("codex-envelope-disabled")]: {
-              driver: ProviderDriverKind.make("codex"),
+          harnessInstances: {
+            [HarnessInstanceId.make("codex-envelope-disabled")]: {
+              driver: HarnessDriverKind.make("codex"),
               enabled: false,
               config: { homePath: envelopeDisabledHome },
             },
-            [ProviderInstanceId.make("codex-config-disabled")]: {
-              driver: ProviderDriverKind.make("codex"),
+            [HarnessInstanceId.make("codex-config-disabled")]: {
+              driver: HarnessDriverKind.make("codex"),
               config: { enabled: false, homePath: configDisabledHome },
             },
           },
@@ -1241,7 +1239,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
             { path: prod, git },
           ]);
           const threads = yield* runRecentThreads({ ...input, workspaceRoot: dev });
-          expect(threads.map((thread) => thread.providerSessionId)).toEqual(["session-1"]);
+          expect(threads.map((thread) => thread.harnessSessionId)).toEqual(["session-1"]);
           const managedThreads = yield* runRecentThreads({ ...input, workspaceRoot: managed });
           expect(managedThreads).toEqual([]);
         }),
@@ -1305,7 +1303,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         expect(
           outcomes.flatMap((outcome) =>
             outcome._tag === "Importable"
-              ? [{ sessionId: outcome.thread.providerSessionId, worktree: outcome.worktree }]
+              ? [{ sessionId: outcome.thread.harnessSessionId, worktree: outcome.worktree }]
               : [],
           ),
         ).toEqual([
@@ -1538,7 +1536,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         expect(
           result.candidates.map((candidate) => path.relative(projects, candidate.path)),
         ).toEqual(["session-workspace"]);
-        expect(threads).toMatchObject([{ providerSessionId: "pi-session" }]);
+        expect(threads).toMatchObject([{ harnessSessionId: "pi-session" }]);
       }),
     );
 
@@ -1713,7 +1711,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
 
         expect(
           threads.map((thread) => ({
-            id: thread.providerSessionId,
+            id: thread.harnessSessionId,
             messages: thread.messages.map((message) => message.text),
           })),
         ).toEqual([
@@ -1873,7 +1871,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           workspaceRoot: workspace,
         });
 
-        expect(threads.map((thread) => thread.providerSessionId)).toEqual([
+        expect(threads.map((thread) => thread.harnessSessionId)).toEqual([
           "pi-recent",
           "codex-recent",
           "claude-recent",
@@ -1942,7 +1940,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           workspaceRoot: workspace,
         });
 
-        expect(threads.map((thread) => thread.providerSessionId)).toEqual(["older"]);
+        expect(threads.map((thread) => thread.harnessSessionId)).toEqual(["older"]);
       }),
     );
 
@@ -1975,15 +1973,15 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           claudeHomePath,
           codexHomePath,
           workspaceRoot: workspace,
-          providerInstances: {
-            [ProviderInstanceId.make("codex-work")]: {
-              driver: ProviderDriverKind.make("codex"),
+          harnessInstances: {
+            [HarnessInstanceId.make("codex-work")]: {
+              driver: HarnessDriverKind.make("codex"),
               config: { homePath: customHome },
             },
           },
         });
 
-        expect(threads[0]?.providerInstanceId).toBe("codex-work");
+        expect(threads[0]?.harnessInstanceId).toBe("codex-work");
       }),
     );
 
@@ -2388,7 +2386,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
 
         expect(
           threads.map((thread) => ({
-            id: thread.providerSessionId,
+            id: thread.harnessSessionId,
             title: thread.title,
             messages: thread.messages.map((message) => message.text),
           })),
@@ -2455,9 +2453,9 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           const stats = yield* fileSystem.stat(filePath);
           legacyImports.push(
             decodeImportSource({
-              provider: "codex",
-              providerInstanceId: "codex",
-              providerSessionId: `session-${index}`,
+              harness: "codex",
+              harnessInstanceId: "codex",
+              harnessSessionId: `session-${index}`,
               filePath,
               size: Number(stats.size),
               mtimeMs: Option.getOrNull(Option.map(stats.mtime, (date) => date.getTime())),
@@ -2475,7 +2473,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           const outcomes = yield* Stream.runCollect(scanner.recentThreads(workspace));
           expect(
             outcomes.map((outcome) =>
-              outcome._tag === "Importable" ? outcome.thread.providerSessionId : outcome._tag,
+              outcome._tag === "Importable" ? outcome.thread.harnessSessionId : outcome._tag,
             ),
           ).toEqual(["session-100", "session-101", "session-102", "session-103"]);
         }).pipe(
@@ -2529,7 +2527,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         expect(outcomes.map((outcome) => outcome._tag)).toEqual(["Importable", "Duplicate"]);
         expect(outcomes[0]).toMatchObject({
           _tag: "Importable",
-          thread: { providerSessionId: "copied-session" },
+          thread: { harnessSessionId: "copied-session" },
         });
       }),
     );
@@ -2624,7 +2622,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
 
         expect(
           outcomes.map((outcome) =>
-            outcome._tag === "Importable" ? outcome.thread.providerSessionId : outcome._tag,
+            outcome._tag === "Importable" ? outcome.thread.harnessSessionId : outcome._tag,
           ),
         ).toEqual(["Skipped", "real-session"]);
       }),
@@ -2703,7 +2701,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           workspaceRoot: workspace,
         });
         expect(outcomes.map((outcome) => outcome._tag)).toEqual(["Skipped", "Importable"]);
-        expect(outcomes[1]).toMatchObject({ thread: { providerSessionId: "older" } });
+        expect(outcomes[1]).toMatchObject({ thread: { harnessSessionId: "older" } });
       }),
     );
 
@@ -2760,7 +2758,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           workspaceRoot: workspace,
         });
 
-        expect(threads.map((thread) => thread.providerSessionId)).toEqual([sessionId]);
+        expect(threads.map((thread) => thread.harnessSessionId)).toEqual([sessionId]);
       }),
     );
 
@@ -2794,7 +2792,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         });
         expect(
           outcomes.map((outcome) =>
-            outcome._tag === "Importable" ? outcome.thread.providerSessionId : outcome._tag,
+            outcome._tag === "Importable" ? outcome.thread.harnessSessionId : outcome._tag,
           ),
         ).toEqual(["session-0", "session-1", "session-2", "session-3"]);
       }),
@@ -2853,7 +2851,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           ),
         );
 
-        expect(imported.map((source) => source.providerSessionId).toSorted()).toEqual(sessionIds);
+        expect(imported.map((source) => source.harnessSessionId).toSorted()).toEqual(sessionIds);
       }),
     );
 
@@ -2895,7 +2893,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           const newest = sources[0]!;
           completed.push(...sources, {
             ...newest,
-            providerSessionId: hiddenSessionId,
+            harnessSessionId: hiddenSessionId,
             filePath: path.join(claudeHomePath, "projects", "p", `${hiddenSessionId}.jsonl`),
           });
           return { before, after: yield* scanner.scan };
@@ -3026,10 +3024,10 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         const completed = yield* scanner.recentThreads(workspace, [legacy]).pipe(Stream.runCollect);
         expect(completed[0]?._tag).toBe("AlreadyImported");
         expect(fixture.opens()).toBe(opensBeforeCompleted);
-        const wrongProvider = yield* scanner
-          .recentThreads(workspace, [{ ...imported.source, provider: "claudeAgent" }])
+        const wrongHarness = yield* scanner
+          .recentThreads(workspace, [{ ...imported.source, harness: "claudeAgent" }])
           .pipe(Stream.runCollect);
-        expect(wrongProvider[0]?._tag).toBe("Importable");
+        expect(wrongHarness[0]?._tag).toBe("Importable");
 
         yield* fixture.replace;
         const replaced = yield* scanner
@@ -3037,7 +3035,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           .pipe(Stream.runCollect);
         expect(replaced[0]).toMatchObject({
           _tag: "Importable",
-          thread: { providerSessionId: "replaced-session" },
+          thread: { harnessSessionId: "replaced-session" },
           source: { size: imported.source.size, mtimeMs: imported.source.mtimeMs },
         });
       }),
@@ -3060,10 +3058,10 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
             .pipe(Stream.runCollect);
           expect(replaced[0]).toMatchObject({
             _tag: "Importable",
-            thread: { providerSessionId: "replaced-session" },
+            thread: { harnessSessionId: "replaced-session" },
             source: {
               ...imported.source,
-              providerSessionId: "replaced-session",
+              harnessSessionId: "replaced-session",
               inode: "10000000000000000",
             },
           });
@@ -3081,7 +3079,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
               .pipe(Stream.runCollect);
             expect(backfilled[0]).toMatchObject({
               _tag: "Importable",
-              thread: { providerSessionId: "replaced-session" },
+              thread: { harnessSessionId: "replaced-session" },
               source: replaced[0].source,
             });
             expect(fixture.opens()).toBe(opensBeforeBackfill + 1);
@@ -3158,7 +3156,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
 
         expect(threads).toMatchObject([
           {
-            providerSessionId: "latest-session",
+            harnessSessionId: "latest-session",
             title: "Renamed conversation",
             model: "claude-sonnet-5-5",
             messages: [
@@ -3251,7 +3249,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         expect(thread).toEqual(
           AgentSessionScanner.parseAgentSessionTranscript({
             source: "claudeAgent",
-            providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+            harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
             fallbackSessionId: "late-prompt",
             lastActiveAtMs: nowMs - 60_000,
             contents,
@@ -3360,19 +3358,19 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           claudeHomePath,
           codexHomePath,
           workspaceRoot: workspace,
-          providerInstances: {
-            [ProviderInstanceId.make("codex-work")]: {
-              driver: ProviderDriverKind.make("codex"),
+          harnessInstances: {
+            [HarnessInstanceId.make("codex-work")]: {
+              driver: HarnessDriverKind.make("codex"),
               config: { homePath: sharedHome },
             },
-            [ProviderInstanceId.make("codex-personal")]: {
-              driver: ProviderDriverKind.make("codex"),
+            [HarnessInstanceId.make("codex-personal")]: {
+              driver: HarnessDriverKind.make("codex"),
               config: { homePath: sharedHome },
             },
           },
         });
 
-        expect(threads.map((thread) => thread.providerInstanceId)).toEqual(["codex-work"]);
+        expect(threads.map((thread) => thread.harnessInstanceId)).toEqual(["codex-work"]);
       }),
     );
   });
@@ -3652,7 +3650,7 @@ describe("parseAgentSessionTranscript", () => {
       const thread = AgentSessionScanner.parseAgentSessionTranscript({
         contents: makeRecordLimitTranscript("/project", overflow),
         source: "codex",
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        harnessInstanceId: HarnessInstanceId.make("codex"),
         fallbackSessionId: "unused",
         lastActiveAtMs: Date.parse("2026-08-24T12:00:00.000Z"),
       });
@@ -3691,7 +3689,7 @@ describe("parseAgentSessionTranscript", () => {
           "malformed",
         ].join("\n"),
         source: "claudeAgent",
-        providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+        harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
         fallbackSessionId: "fallback",
         lastActiveAtMs: Date.parse("2026-08-24T12:00:00.000Z"),
       });
@@ -3765,13 +3763,13 @@ describe("parseAgentSessionTranscript", () => {
         }),
       ].join("\n"),
       source: "claudeAgent",
-      providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+      harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
       fallbackSessionId: "fallback",
       lastActiveAtMs: Date.parse("2026-08-24T12:00:00.000Z"),
     });
 
     expect(thread).toMatchObject({
-      providerSessionId: "claude-session",
+      harnessSessionId: "claude-session",
       title: "Fix authentication",
       model: "claude-sonnet-5",
       messages: [
@@ -3793,7 +3791,7 @@ describe("parseAgentSessionTranscript", () => {
         .map((record) => encodeTranscriptRecord(record))
         .join("\n"),
       source: "claudeAgent",
-      providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+      harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
       fallbackSessionId: "62c057bb-b316-4b29-be2c-140090d71254",
       lastActiveAtMs: Date.parse("2026-08-24T12:00:00.000Z"),
     });
@@ -3867,7 +3865,7 @@ describe("parseAgentSessionTranscript", () => {
         ]),
       ].join("\n"),
       source: "claudeAgent",
-      providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+      harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
       fallbackSessionId: "fallback",
       lastActiveAtMs: Date.parse("2026-08-24T12:00:00.000Z"),
     });
@@ -3894,7 +3892,7 @@ describe("parseAgentSessionTranscript", () => {
         )
         .join("\n"),
       source: "claudeAgent",
-      providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+      harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
       fallbackSessionId: "fallback",
       lastActiveAtMs: Date.parse("2026-08-24T12:00:00.000Z"),
     });
@@ -3936,7 +3934,7 @@ describe("parseAgentSessionTranscript", () => {
         ...laterAssistantMessages,
       ].join("\n"),
       source: "codex",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       fallbackSessionId: "fallback",
       lastActiveAtMs: Date.parse("2026-08-24T12:00:00.000Z"),
     });
@@ -3999,7 +3997,7 @@ describe("parseAgentSessionTranscript", () => {
         }),
       ].join("\n"),
       source: "codex",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       fallbackSessionId: "fallback",
       lastActiveAtMs: Date.parse("2026-08-24T12:00:00.000Z"),
     });
@@ -4065,7 +4063,7 @@ describe("parseAgentSessionTranscript", () => {
         }),
       ].join("\n"),
       source: "codex",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       fallbackSessionId: "fallback",
       lastActiveAtMs: Date.parse("2026-08-24T12:00:00.000Z"),
     });
@@ -4102,7 +4100,7 @@ describe("parseAgentSessionTranscript", () => {
         }),
       ].join("\n"),
       source: "codex",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       fallbackSessionId: "fallback",
       lastActiveAtMs: Date.parse("2026-08-24T12:00:00.000Z"),
     });
@@ -4130,12 +4128,12 @@ describe("parseAgentSessionTranscript", () => {
         }),
       ].join("\n"),
       source: "codex",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       fallbackSessionId: "fallback",
       lastActiveAtMs: Date.parse("2026-08-24T12:00:00.000Z"),
     });
 
-    expect(thread?.providerSessionId).toBe("fork-session");
+    expect(thread?.harnessSessionId).toBe("fork-session");
   });
 
   it("skips Codex transcripts without a resumable session ID", () => {
@@ -4145,7 +4143,7 @@ describe("parseAgentSessionTranscript", () => {
         payload: { type: "user_message", message: "This transcript has no session metadata" },
       }),
       source: "codex",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       fallbackSessionId: "rollout-2026-08-24T12-00-00-not-a-session-id",
       lastActiveAtMs: Date.parse("2026-08-24T12:00:00.000Z"),
     });
@@ -4216,7 +4214,7 @@ describe("parseAgentSessionTranscript", () => {
         }),
       ].join("\n"),
       source: "codex",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       fallbackSessionId: "fallback",
       lastActiveAtMs: Date.parse("2026-08-25T08:00:00.000Z"),
     });
@@ -4256,7 +4254,7 @@ describe("parseAgentSessionTranscript", () => {
         }),
       ].join("\n"),
       source: "codex",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       fallbackSessionId: "fallback",
       lastActiveAtMs: Date.parse("2026-08-25T08:00:00.000Z"),
     });
@@ -4285,7 +4283,7 @@ describe("parseAgentSessionTranscript", () => {
         }),
       ].join("\n"),
       source: "codex",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       fallbackSessionId: "fallback",
       lastActiveAtMs: Date.parse("2026-08-25T08:00:00.000Z"),
     });
@@ -4307,7 +4305,7 @@ describe("parseAgentSessionTranscript", () => {
         },
       }),
       source: "claudeAgent",
-      providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+      harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
       fallbackSessionId: "fallback",
       lastActiveAtMs: Date.parse("2026-08-25T08:00:00.000Z"),
     });
@@ -4330,7 +4328,7 @@ describe("parseAgentSessionTranscript", () => {
         }),
       ].join("\n"),
       source: "codex",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       fallbackSessionId: "fallback",
       lastActiveAtMs: Date.parse("2026-08-25T08:00:00.000Z"),
     });
@@ -4351,7 +4349,7 @@ describe("parseAgentSessionTranscript", () => {
         }),
       ].join("\n"),
       source: "codex",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       fallbackSessionId: "fallback",
       lastActiveAtMs: Date.parse("2026-08-25T08:00:00.000Z"),
     });
@@ -4420,7 +4418,7 @@ describe("parseAgentSessionTranscript", () => {
     const thread = AgentSessionScanner.parseAgentSessionTranscript({
       contents: records.map((record) => JSON.stringify(record)).join("\n"),
       source: "claudeAgent",
-      providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+      harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
       fallbackSessionId: "claude-session",
       lastActiveAtMs: Date.parse("2026-08-24T12:00:00.000Z"),
     });
@@ -4529,7 +4527,7 @@ describe("parseAgentSessionTranscript", () => {
           .map((record) => encodeTranscriptRecord(record))
           .join("\n"),
         source,
-        providerInstanceId: ProviderInstanceId.make(source),
+        harnessInstanceId: HarnessInstanceId.make(source),
         fallbackSessionId: `${source}-session`,
         lastActiveAtMs: Date.parse("2026-08-24T12:00:00.000Z"),
       });
@@ -4574,7 +4572,7 @@ describe("parseAgentSessionTranscript", () => {
         }),
       ].join("\n"),
       source: "codex",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       fallbackSessionId: "fallback",
       lastActiveAtMs: Date.parse("2026-08-24T12:00:00.000Z"),
     });

@@ -3,7 +3,7 @@ import { filterComposerPullRequestMatches } from "@xcode/shared/composerPullRequ
 import { EnvironmentId, MessageId, ThreadId, type AssistantCitation } from "@xcode/contracts";
 import {
   collectAssistantCitations,
-  expandAssistantCitationsForProvider,
+  expandAssistantCitationsForHarness,
   serializeAssistantCitation,
 } from "@xcode/shared/assistantCitations";
 import {
@@ -91,7 +91,7 @@ describe("formatAssistantCitationForComposer", () => {
     const boundCitation = { ...citation, comment };
     expect(text).toBe(`${serializeAssistantCitation(boundCitation)} `);
     expect(collectAssistantCitations(text).map((entry) => entry.citation)).toEqual([boundCitation]);
-    expect(expandAssistantCitationsForProvider(text)).toMatch(/^\[assistant-quote-1\] \n\n/);
+    expect(expandAssistantCitationsForHarness(text)).toMatch(/^\[assistant-quote-1\] \n\n/);
   });
 });
 

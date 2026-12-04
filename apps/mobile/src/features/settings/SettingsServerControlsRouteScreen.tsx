@@ -539,7 +539,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                         key={target.environmentId}
                         icon="server.rack"
                         label={target.label}
-                        value={gt("Server and provider updates")}
+                        value={gt("Server and harness updates")}
                         onPress={() =>
                           navigation.navigate("SettingsEnvironmentDetail", {
                             environmentId: target.environmentId,
@@ -552,18 +552,18 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                 <SettingsSection title={gt("Updates")}>
                   <SettingsSwitchRow
                     icon="arrow.clockwise"
-                    label={gt("Check provider updates")}
+                    label={gt("Check harness updates")}
                     subtitle={managedSubtitle(
-                      "enableProviderUpdateChecks",
+                      "enableHarnessUpdateChecks",
                       projectSelected
                         ? gt("Environment-wide setting. Select All projects to change it.")
                         : gt(
-                            "Check installed provider CLIs for newer versions and fetch model catalog updates. When off, new models may not appear.",
+                            "Check installed harness CLIs for newer versions and fetch model catalog updates. When off, new models may not appear.",
                           ),
                     )}
-                    value={uniform("enableProviderUpdateChecks")}
-                    disabled={disabledFor("enableProviderUpdateChecks")}
-                    onValueChange={(value) => write({ enableProviderUpdateChecks: value })}
+                    value={uniform("enableHarnessUpdateChecks")}
+                    disabled={disabledFor("enableHarnessUpdateChecks")}
+                    onValueChange={(value) => write({ enableHarnessUpdateChecks: value })}
                   />
                   <View className="border-t border-border-subtle">
                     <SettingsSwitchRow

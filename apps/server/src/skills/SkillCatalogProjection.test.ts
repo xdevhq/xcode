@@ -4,7 +4,7 @@ import { SkillCatalogListResult } from "@xcode/contracts";
 import type {
   ManagedSkillId,
   ManagedSkillKey,
-  ProviderInstanceId,
+  HarnessInstanceId,
   SkillContentHash,
 } from "@xcode/contracts";
 
@@ -58,19 +58,19 @@ describe("SkillCatalogProjection", () => {
     assert.equal(projection.diagnostics?.[0]?.name, "Bad_Name");
   });
   it("projects bounded managed/native summaries and marks the effective winner", () => {
-    const providerInstanceId = "codex" as ProviderInstanceId;
+    const harnessInstanceId = "codex" as HarnessInstanceId;
     const resolved = resolveSkillCatalog({
       global: source("global"),
       project: source("project"),
       nativeDiscoveries: [
         {
-          providerInstanceId,
+          harnessInstanceId,
           freshness: "fresh",
           attemptedAt: "2026-09-20T12:00:00.000Z",
           observations: [
             {
               observationId: "native-deploy" as never,
-              providerInstanceId,
+              harnessInstanceId,
               nativeIdentity: "user:deploy",
               key: "deploy" as ManagedSkillKey,
               displayName: "Native deploy",
@@ -89,7 +89,7 @@ describe("SkillCatalogProjection", () => {
           "deploy" as ManagedSkillKey,
           [
             {
-              providerInstanceId,
+              harnessInstanceId,
               support: "supported",
               applicationMode: "new_session_required",
               reasons: [],
@@ -106,7 +106,7 @@ describe("SkillCatalogProjection", () => {
       [false, true],
     );
     const native = projection.entries.find((item) => item.origin === "native");
-    assert.equal(native?.scope, "provider");
+    assert.equal(native?.scope, "harness");
     assert.deepInclude(native?.conflict, { kind: "shadowed" });
     assert.isFalse(JSON.stringify(projection).includes("nativePath"));
     assert.isFalse(JSON.stringify(projection).includes("body"));
@@ -116,7 +116,7 @@ describe("SkillCatalogProjection", () => {
           "deploy" as ManagedSkillKey,
           [
             {
-              providerInstanceId,
+              harnessInstanceId,
               support: "unsupported",
               applicationMode: "unsupported",
               reasons: [],

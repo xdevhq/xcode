@@ -9,8 +9,8 @@ import {
   RunAttemptId,
   RunId,
   type ModelSelection,
-  ProviderInstanceId,
-  ProviderSessionId,
+  HarnessInstanceId,
+  HarnessSessionId,
   ThreadId,
 } from "@xcode/contracts";
 import { pendingBackgroundTurnItems } from "@xcode/shared/orchestrationV2PendingBackgroundWork";
@@ -32,43 +32,40 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as EffectAcpErrors from "effect-acp/errors";
 
-import { makeProviderFailure } from "@xcode/provider-core/server/failure";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
-import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
-import {
-  makeProviderReplayGate,
-  type ProviderReplayGate,
-} from "@xcode/provider-testing/replayGate";
-import type { ProviderContinuationRequest } from "@xcode/provider-core/server/ProviderContinuationRequests";
+import { makeHarnessFailure } from "@xcode/harness-core/server/failure";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
+import * as TestHarnessHost from "@xcode/harness-testing/TestHarnessHost";
+import { makeHarnessReplayGate, type HarnessReplayGate } from "@xcode/harness-testing/replayGate";
+import type { HarnessContinuationRequest } from "@xcode/harness-core/server/HarnessContinuationRequests";
 import * as ServerSettings from "../../serverSettings.ts";
-import type { AcpRegistryLiveConfiguration } from "@xcode/provider-acp-registry/testing";
-import * as AcpRegistrySupport from "@xcode/provider-acp-registry/server/AcpRegistrySupport";
-import * as AcpRegistryRuntimeCoordinator from "@xcode/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
-import { ACP_SESSION_MODE_OPTION_ID } from "@xcode/provider-acp/server/sessionConfig";
-import * as AcpSessionRuntime from "@xcode/provider-acp/server/AcpSessionRuntime";
-import { xcodeAcpPromptWithInstructions } from "@xcode/provider-core/server/orchestrationInstructions";
-import { buildRuntimeInstructions } from "@xcode/provider-core/server/runtimeInstructions";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import type { AcpRegistryLiveConfiguration } from "@xcode/harness-acp-registry/testing";
+import * as AcpRegistrySupport from "@xcode/harness-acp-registry/server/AcpRegistrySupport";
+import * as AcpRegistryRuntimeCoordinator from "@xcode/harness-acp-registry/server/AcpRegistryRuntimeCoordinator";
+import { ACP_SESSION_MODE_OPTION_ID } from "@xcode/harness-acp/server/sessionConfig";
+import * as AcpSessionRuntime from "@xcode/harness-acp/server/AcpSessionRuntime";
+import { xcodeAcpPromptWithInstructions } from "@xcode/harness-core/server/orchestrationInstructions";
+import { buildRuntimeInstructions } from "@xcode/harness-core/server/runtimeInstructions";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import {
   decodeAcpReplayTranscript,
   makeAcpReplayCompletenessAssertion,
   makeAcpReplayRuntime,
   makeTurnInput,
 } from "./AcpAdapterV2.testkit.ts";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import { AcpRegistryAdapterV2Driver } from "@xcode/provider-acp-registry/server";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import { AcpRegistryAdapterV2Driver } from "@xcode/harness-acp-registry/server";
 import {
-  ACP_REGISTRY_PROVIDER,
+  ACP_REGISTRY_HARNESS,
   makeAcpRegistryAdapterV2,
   acpRegistryPromptFailure,
   acpRegistryProbeResult,
-} from "@xcode/provider-acp-registry/testing";
+} from "@xcode/harness-acp-registry/testing";
 
 const decodeAcpRegistryAdapterSettings = Schema.decodeUnknownEffect(
   AcpRegistryAdapterV2Driver.configSchema,
 );
 
-const layerHost = TestProviderHost.layer().pipe(
+const layerHost = TestHarnessHost.layer().pipe(
   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
@@ -116,7 +113,7 @@ const layerTest = Layer.mergeAll(
   NodeServices.layer,
   NodeCrypto.layer,
   IdAllocator.layer,
-  McpProviderSessions.layer,
+  McpHarnessSessions.layer,
   layerHost,
   layerRegistry,
   ServerSettings.layerTest(),
@@ -208,7 +205,7 @@ const claudeFrames = {
 
 const openClaudeReplaySession = Effect.fn("openClaudeReplaySession")(function* (
   entries: ReadonlyArray<unknown>,
-  replayGate?: ProviderReplayGate,
+  replayGate?: HarnessReplayGate,
   continuationEnabled = true,
   agentId: string | Record<string, unknown> = "claude-acp",
   replacementEntries?: ReadonlyArray<unknown>,
@@ -229,13 +226,13 @@ const openClaudeReplaySession = Effect.fn("openClaudeReplaySession")(function* (
   ) {
     const transcript = yield* decodeAcpReplayTranscript(
       {
-        provider: ACP_REGISTRY_PROVIDER,
+        harness: ACP_REGISTRY_HARNESS,
         protocol: "acp.ndjson-jsonrpc",
         version: "1",
         scenario: name,
         entries: entries as never,
       },
-      ACP_REGISTRY_PROVIDER,
+      ACP_REGISTRY_HARNESS,
     );
     return makeAcpReplayRuntime({
       transcript,
@@ -246,15 +243,15 @@ const openClaudeReplaySession = Effect.fn("openClaudeReplaySession")(function* (
       ...(replayGate === undefined ? {} : { replayGate }),
     });
   });
-  const offers: Array<ProviderContinuationRequest> = [];
+  const offers: Array<HarnessContinuationRequest> = [];
   const offered = yield* Queue.unbounded<void>();
   const continuationRequests = {
-    offer: (request: ProviderContinuationRequest) =>
+    offer: (request: HarnessContinuationRequest) =>
       Effect.sync(() => {
         offers.push(request);
       }).pipe(Effect.andThen(Queue.offer(offered, undefined)), Effect.asVoid),
   };
-  const instanceId = ProviderInstanceId.make("claude-lifecycle");
+  const instanceId = HarnessInstanceId.make("claude-lifecycle");
   const outgoing = yield* Queue.unbounded<unknown>();
   let onTermination: NonNullable<
     AcpSessionRuntime.AcpSessionRuntimeOptions["onTermination"]
@@ -295,14 +292,14 @@ const openClaudeReplaySession = Effect.fn("openClaudeReplaySession")(function* (
   );
   const threadId = ThreadId.make("thread-claude-lifecycle");
   const modelSelection = { instanceId, model: "default" } as const;
-  const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+  const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
     runtimeMode,
     interactionMode: "default",
     cwd: replayDir,
   });
   const runtime = yield* adapter.openSession({
     threadId,
-    providerSessionId: ProviderSessionId.make("session-claude-lifecycle"),
+    harnessSessionId: HarnessSessionId.make("session-claude-lifecycle"),
     modelSelection,
     runtimePolicy,
   });
@@ -313,30 +310,30 @@ const openClaudeReplaySession = Effect.fn("openClaudeReplaySession")(function* (
       "Claude ACP v2 must report background work after foreground idle",
     );
   }
-  const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+  const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
   yield* runtime.events.pipe(
     Stream.runForEach((event) => Queue.offer(events, event)),
     Effect.forkScoped,
   );
-  const providerThread = yield* runtime.ensureThread({ threadId, modelSelection, runtimePolicy });
+  const harnessThread = yield* runtime.ensureThread({ threadId, modelSelection, runtimePolicy });
   const now = yield* DateTime.now;
   const turnInput = (
     ordinal: number,
     options: { readonly continuation?: boolean } = {},
-  ): ProviderAdapter.ProviderAdapterV2TurnInput => ({
+  ): HarnessAdapter.HarnessAdapterV2TurnInput => ({
     appThread: {
       createdBy: "user",
       creationSource: "web",
       id: threadId,
       projectId: ProjectId.make(`project-claude-lifecycle`),
       title: "Claude Agent",
-      providerInstanceId: instanceId,
+      harnessInstanceId: instanceId,
       modelSelection,
       runtimeMode,
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      activeProviderThreadId: providerThread.id,
+      activeHarnessThreadId: harnessThread.id,
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
       forkedFrom: null,
       createdAt: now,
@@ -350,13 +347,13 @@ const openClaudeReplaySession = Effect.fn("openClaudeReplaySession")(function* (
     threadId,
     runId: RunId.make(`run-claude-lifecycle-${ordinal}`),
     runOrdinal: ordinal,
-    providerTurnOrdinal: ordinal,
+    harnessTurnOrdinal: ordinal,
     attemptId: RunAttemptId.make(`attempt-claude-lifecycle-${ordinal}`),
     rootNodeId: NodeId.make(`node-claude-lifecycle-${ordinal}`),
-    providerThread,
+    harnessThread,
     message: {
       ...(options.continuation === true
-        ? { createdBy: "agent" as const, creationSource: "provider" as const }
+        ? { createdBy: "agent" as const, creationSource: "harness" as const }
         : { createdBy: "user" as const, creationSource: "web" as const }),
       messageId: MessageId.make(`message-claude-lifecycle-${ordinal}`),
       text: "test prompt",
@@ -365,9 +362,9 @@ const openClaudeReplaySession = Effect.fn("openClaudeReplaySession")(function* (
     modelSelection,
     runtimePolicy,
   });
-  const until = (predicate: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean) =>
+  const until = (predicate: (event: HarnessAdapter.HarnessAdapterV2Event) => boolean) =>
     Effect.gen(function* () {
-      const seen: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const seen: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
       while (true) {
         const event = yield* Queue.take(events);
         seen.push(event);
@@ -377,8 +374,8 @@ const openClaudeReplaySession = Effect.fn("openClaudeReplaySession")(function* (
   const throughMarker = (title: string) =>
     until(
       (event) =>
-        event.type === "provider_thread.updated" &&
-        event.providerThread.nativeMetadata?.title === title,
+        event.type === "harness_thread.updated" &&
+        event.harnessThread.nativeMetadata?.title === title,
     );
   const terminal = until((event) => event.type === "turn.terminal").pipe(
     Effect.map((seen) => {
@@ -389,7 +386,7 @@ const openClaudeReplaySession = Effect.fn("openClaudeReplaySession")(function* (
   );
   return {
     runtime,
-    providerThread,
+    harnessThread,
     turnInput,
     until,
     throughMarker,
@@ -460,7 +457,7 @@ describe("AcpRegistryAdapterV2", () => {
     { commandPath: "/opt/bin/other-agent", offers: 0 },
   ])("continues late output only for agy ($commandPath)", ({ commandPath, offers }) =>
     Effect.gen(function* () {
-      const gate = makeProviderReplayGate(["wake"]);
+      const gate = makeHarnessReplayGate(["wake"]);
       const update = (sessionUpdate: Record<string, unknown>) =>
         claudeFrames.update(CLAUDE_ROOT_SESSION, sessionUpdate);
       const session = yield* openClaudeReplaySession(
@@ -529,7 +526,7 @@ describe("AcpRegistryAdapterV2", () => {
     "continues an agy permission request after the prompt settles (%s)",
     (runtimeMode) =>
       Effect.gen(function* () {
-        const gate = makeProviderReplayGate(["wake", "reply"]);
+        const gate = makeHarnessReplayGate(["wake", "reply"]);
         const session = yield* openClaudeReplaySession(
           [
             {
@@ -655,7 +652,7 @@ describe("AcpRegistryAdapterV2", () => {
       code: "-31001",
       retryable: null,
     });
-    assert.equal(acpRegistryPromptFailure("other-agent", limit).class, "provider_error");
+    assert.equal(acpRegistryPromptFailure("other-agent", limit).class, "harness_error");
     assert.equal(
       acpRegistryPromptFailure("mistral-vibe", new Error("private defect")).message,
       "Provider turn failed.",
@@ -725,7 +722,7 @@ describe("AcpRegistryAdapterV2", () => {
       const statusPath = path.join(replayDir, "status.json");
       const transcript = yield* decodeAcpReplayTranscript(
         {
-          provider: ACP_REGISTRY_PROVIDER,
+          harness: ACP_REGISTRY_HARNESS,
           protocol: "acp.ndjson-jsonrpc",
           version: "1",
           scenario: "stored-picks",
@@ -741,9 +738,9 @@ describe("AcpRegistryAdapterV2", () => {
             ...input.pickFrames,
           ] as never,
         },
-        ACP_REGISTRY_PROVIDER,
+        ACP_REGISTRY_HARNESS,
       );
-      const instanceId = ProviderInstanceId.make("acp-registry-stored-picks");
+      const instanceId = HarnessInstanceId.make("acp-registry-stored-picks");
       let published: AcpRegistryLiveConfiguration | undefined;
       const adapter = yield* makeAcpRegistryAdapterV2({
         selfInvocation: yield* resolveSelfInvocation(),
@@ -781,7 +778,7 @@ describe("AcpRegistryAdapterV2", () => {
         ),
       );
       const threadId = ThreadId.make("thread-acp-registry-stored-picks");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: replayDir,
@@ -798,13 +795,13 @@ describe("AcpRegistryAdapterV2", () => {
       yield* Effect.gen(function* () {
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-stored-picks"),
+          harnessSessionId: HarnessSessionId.make("harness-session-stored-picks"),
           modelSelection: stored,
           runtimePolicy,
         });
         configurations.push(published);
         if (input.turnModels === undefined) return;
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection: stored,
           runtimePolicy,
@@ -816,13 +813,13 @@ describe("AcpRegistryAdapterV2", () => {
           const plan = yield* adapter.planSelectionTransition({
             current,
             target,
-            sessionCapabilities: runtime.providerSession.capabilities,
+            sessionCapabilities: runtime.harnessSession.capabilities,
           });
           assert.equal(plan.type, "apply_on_next_turn");
           yield* runtime.startTurn(
             makeTurnInput({
               threadId,
-              providerThread,
+              harnessThread,
               instanceId,
               runtimePolicy,
               now,
@@ -849,7 +846,7 @@ describe("AcpRegistryAdapterV2", () => {
             if (input.failsConfiguration === true) return;
             assert.isDefined(input.rejectedModel);
             assert.equal(
-              makeProviderFailure({ cause: error }).message,
+              makeHarnessFailure({ cause: error }).message,
               `The agent did not accept the model "${input.rejectedModel}". Choose another model for this provider, then retry.`,
             );
           },
@@ -1305,7 +1302,7 @@ describe("AcpRegistryAdapterV2", () => {
     it.effect("opens a model from the catalog by writing the first usable model select", () =>
       Effect.gen(function* () {
         const setup = { sessionId: "agent-session", configOptions: modelOptions };
-        const catalog = acpRegistryProbeResult(ProviderInstanceId.make("acp-registry-mode-pick"), {
+        const catalog = acpRegistryProbeResult(HarnessInstanceId.make("acp-registry-mode-pick"), {
           sessionId: setup.sessionId,
           initializeResult: { protocolVersion: 1 },
           sessionSetupResult: {
@@ -1358,7 +1355,7 @@ describe("AcpRegistryAdapterV2", () => {
         environment: NodeJS.ProcessEnv = {},
       ) {
         let launched: NodeJS.ProcessEnv | undefined;
-        const instanceId = ProviderInstanceId.make("acp-registry-launch-environment");
+        const instanceId = HarnessInstanceId.make("acp-registry-launch-environment");
         const adapter = yield* makeAcpRegistryAdapterV2({
           selfInvocation: yield* resolveSelfInvocation(),
           instanceId,
@@ -1382,9 +1379,9 @@ describe("AcpRegistryAdapterV2", () => {
         yield* adapter
           .openSession({
             threadId: ThreadId.make("thread-acp-registry-launch-environment"),
-            providerSessionId: ProviderSessionId.make("provider-session-launch-environment"),
+            harnessSessionId: HarnessSessionId.make("harness-session-launch-environment"),
             modelSelection: { instanceId, model: "default" },
-            runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+            runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
               runtimeMode: "full-access",
               interactionMode: "default",
               cwd: process.cwd(),
@@ -1449,7 +1446,7 @@ describe("AcpRegistryAdapterV2", () => {
   it.effect("never steers Copilot by cancelling its prompt", () =>
     Effect.gen(function* () {
       const steering = Effect.fn("steering")(function* (config: Record<string, unknown>) {
-        const instanceId = ProviderInstanceId.make("acp-registry-steering");
+        const instanceId = HarnessInstanceId.make("acp-registry-steering");
         const adapter = yield* makeAcpRegistryAdapterV2({
           selfInvocation: yield* resolveSelfInvocation(),
           instanceId,
@@ -1487,20 +1484,20 @@ describe("AcpRegistryAdapterV2", () => {
       const mockAgentPath = yield* (yield* Path.Path).fromFileUrl(
         new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
       );
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       const endpoint = "http://127.0.0.1:43123/mcp";
       const sessionMcpServers = Effect.fn("sessionMcpServers")(function* (
         config: Record<string, unknown>,
         agentEnvironment: Record<string, string> = {},
       ) {
         const requests: Array<AcpSessionRuntime.AcpSessionRequestLogEvent> = [];
-        const instanceId = ProviderInstanceId.make("acp-registry-mcp-transport");
+        const instanceId = HarnessInstanceId.make("acp-registry-mcp-transport");
         const threadId = ThreadId.make("thread-acp-registry-mcp-transport");
         const mcpSession = {
           environmentId: EnvironmentId.make("environment-acp-registry-mcp-transport"),
           threadId,
-          providerSessionId: "mcp-session-acp-registry-mcp-transport",
-          providerInstanceId: instanceId,
+          harnessSessionId: "mcp-session-acp-registry-mcp-transport",
+          harnessInstanceId: instanceId,
           endpoint,
           browserToolsAvailable: false,
         };
@@ -1532,28 +1529,28 @@ describe("AcpRegistryAdapterV2", () => {
           ),
         );
         const modelSelection = { instanceId, model: "default" } as const;
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
         });
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-acp-registry-mcp-transport"),
+          harnessSessionId: HarnessSessionId.make("harness-session-acp-registry-mcp-transport"),
           modelSelection,
           runtimePolicy,
         });
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
         });
         yield* mcpSessions.set({ ...mcpSession, authorizationHeader: "Bearer rotated-token" });
         yield* runtime.resumeThread({
-          providerThread: {
-            ...providerThread,
+          harnessThread: {
+            ...harnessThread,
             nativeThreadRef: {
-              driver: ACP_REGISTRY_PROVIDER,
+              driver: ACP_REGISTRY_HARNESS,
               nativeId: "mock-session-2",
               strength: "strong",
             },
@@ -1680,13 +1677,13 @@ describe("AcpRegistryAdapterV2", () => {
         new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
       );
       const endpoint = "http://127.0.0.1:43123/mcp";
-      const instanceId = ProviderInstanceId.make("acp-registry-thread-env");
+      const instanceId = HarnessInstanceId.make("acp-registry-thread-env");
       const threadId = ThreadId.make("thread-acp-registry-thread-env");
-      yield* (yield* McpProviderSessions.McpProviderSessions).set({
+      yield* (yield* McpHarnessSessions.McpHarnessSessions).set({
         environmentId: EnvironmentId.make("environment-acp-registry-thread-env"),
         threadId,
-        providerSessionId: "mcp-session-acp-registry-thread-env",
-        providerInstanceId: instanceId,
+        harnessSessionId: "mcp-session-acp-registry-thread-env",
+        harnessInstanceId: instanceId,
         endpoint,
         authorizationHeader: "Bearer thread-env-token",
         browserToolsAvailable: false,
@@ -1728,7 +1725,7 @@ describe("AcpRegistryAdapterV2", () => {
         ),
       );
       const modelSelection = { instanceId, model: "default" } as const;
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -1736,7 +1733,7 @@ describe("AcpRegistryAdapterV2", () => {
       const runtime = yield* withCapturedSpawns(
         adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-acp-registry-thread-env"),
+          harnessSessionId: HarnessSessionId.make("harness-session-acp-registry-thread-env"),
           modelSelection,
           runtimePolicy,
         }),
@@ -1851,7 +1848,7 @@ describe("AcpRegistryAdapterV2", () => {
 
   it.effect("settles Claude's accepted foreground reply while retaining child output", () =>
     Effect.gen(function* () {
-      const gate = makeProviderReplayGate(["accepted", "child-output", "wake"]);
+      const gate = makeHarnessReplayGate(["accepted", "child-output", "wake"]);
       const { update, idle, prompt } = claudeFrames;
       const session = yield* openClaudeReplaySession(
         [
@@ -1980,9 +1977,9 @@ describe("AcpRegistryAdapterV2", () => {
       if (message?.type !== "message.updated") throw new Error("Missing child output");
       assert.notEqual(message.message.threadId, session.turnInput(1).threadId);
       const childThreads = childOutput.flatMap((event) =>
-        event.type === "provider_thread.updated" &&
-        event.providerThread.appThreadId === message.message.threadId
-          ? [event.providerThread]
+        event.type === "harness_thread.updated" &&
+        event.harnessThread.appThreadId === message.message.threadId
+          ? [event.harnessThread]
           : [],
       );
       assert.deepEqual(
@@ -2244,7 +2241,7 @@ describe("AcpRegistryAdapterV2", () => {
     { launch: "a wrapper", commandPath: "node", commandArgs: ["hermes-acp.mjs"] },
   ])("does not drop Hermes' reply after a background process finishes ($launch)", (launch) =>
     Effect.gen(function* () {
-      const gate = makeProviderReplayGate(["process-exit"]);
+      const gate = makeHarnessReplayGate(["process-exit"]);
       const sessionId = "hermes-session";
       const update = (sessionUpdate: Record<string, unknown>) =>
         claudeFrames.update(sessionId, sessionUpdate);
@@ -2321,7 +2318,7 @@ describe("AcpRegistryAdapterV2", () => {
 
   it.effect("protects Hermes background work when a wrapper launches it on replacement", () =>
     Effect.gen(function* () {
-      const gate = makeProviderReplayGate(["process-exit"]);
+      const gate = makeHarnessReplayGate(["process-exit"]);
       const request = (method: string) => ({
         type: "expect_outbound",
         frame: { kind: "request", method, params: "<any>" },
@@ -2364,8 +2361,8 @@ describe("AcpRegistryAdapterV2", () => {
       };
       const pendingWork = session.runtime.hasPendingBackgroundWork ?? Effect.succeed(false);
       assert.isFalse(yield* pendingWork);
-      const providerThread = yield* session.runtime.ensureThread(replaceThread);
-      yield* session.runtime.startTurn({ ...session.turnInput(1), providerThread });
+      const harnessThread = yield* session.runtime.ensureThread(replaceThread);
+      yield* session.runtime.startTurn({ ...session.turnInput(1), harnessThread });
       assert.equal((yield* session.terminal).status, "completed");
 
       gate.release("process-exit");
@@ -2484,7 +2481,7 @@ describe("AcpRegistryAdapterV2", () => {
     { kind: "question", stopReason: "error", status: "failed" },
   ] as const)("continues Claude's background $kind and preserves $status idle", (testCase) =>
     Effect.gen(function* () {
-      const gate = makeProviderReplayGate(["wake", "stop-request", "refused-response"]);
+      const gate = makeHarnessReplayGate(["wake", "stop-request", "refused-response"]);
       const method =
         testCase.kind === "approval" ? "session/request_permission" : "elicitation/create";
       const params =
@@ -2597,15 +2594,14 @@ describe("AcpRegistryAdapterV2", () => {
       yield* offer.dispatchIfCurrent!(Effect.void);
       yield* session.runtime.startTurn(session.turnInput(2, { continuation: true }));
       const started = yield* session.until(
-        (event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.status === "running",
+        (event) => event.type === "harness_turn.updated" && event.harnessTurn.status === "running",
       );
       const running = started.at(-1)!;
-      if (running.type !== "provider_turn.updated") throw new Error("Missing active continuation");
+      if (running.type !== "harness_turn.updated") throw new Error("Missing active continuation");
       const closing = yield* session.runtime
         .interruptTurn({
-          providerThread: session.providerThread,
-          providerTurnId: running.providerTurn.id,
+          harnessThread: session.harnessThread,
+          harnessTurnId: running.harnessTurn.id,
           requestRuntimeRestart: true,
         })
         .pipe(Effect.exit, Effect.forkScoped);
@@ -2649,8 +2645,8 @@ describe("AcpRegistryAdapterV2", () => {
       gate.release("stop-request");
       yield* Queue.take(session.offered);
       yield* session.runtime.interruptTurn({
-        providerThread: session.providerThread,
-        providerTurnId: terminal.providerTurnId,
+        harnessThread: session.harnessThread,
+        harnessTurnId: terminal.harnessTurnId,
         requestRuntimeRestart: true,
       });
       const cancelled = yield* session.throughMarker("detached request cancelled");
@@ -3003,10 +2999,10 @@ describe("AcpRegistryAdapterV2", () => {
       const events = yield* session.until((event) => event.type === "turn.terminal");
       const completed = events.findLast(
         (event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.status === "completed",
+          event.type === "harness_turn.updated" && event.harnessTurn.status === "completed",
       );
       assert.deepEqual(
-        completed?.type === "provider_turn.updated" ? completed.providerTurn.turnTokenUsage : null,
+        completed?.type === "harness_turn.updated" ? completed.harnessTurn.turnTokenUsage : null,
         {
           usageScope: "main_agent",
           usageStatus: "complete",
@@ -3164,12 +3160,12 @@ describe("AcpRegistryAdapterV2", () => {
         .startTurn(session.turnInput(1))
         .pipe(Effect.forkScoped);
       const started = yield* session.throughMarker("before cancel");
-      const running = started.findLast((event) => event.type === "provider_turn.updated");
-      if (running?.type !== "provider_turn.updated") throw new Error("Missing active turn");
+      const running = started.findLast((event) => event.type === "harness_turn.updated");
+      if (running?.type !== "harness_turn.updated") throw new Error("Missing active turn");
       const closing = yield* session.runtime
         .interruptTurn({
-          providerThread: session.providerThread,
-          providerTurnId: running.providerTurn.id,
+          harnessThread: session.harnessThread,
+          harnessTurnId: running.harnessTurn.id,
         })
         .pipe(Effect.forkScoped);
       const events = yield* session.throughMarker("late output");
@@ -3235,7 +3231,7 @@ describe("AcpRegistryAdapterV2", () => {
     (stopReason) =>
       Effect.gen(function* () {
         const { update, childState, idle, prompt } = claudeFrames;
-        const gate = makeProviderReplayGate(["nested-output", "nested-idle"]);
+        const gate = makeHarnessReplayGate(["nested-output", "nested-idle"]);
         const session = yield* openClaudeReplaySession(
           [
             ...claudeFrames.open,
@@ -3694,7 +3690,7 @@ describe("AcpRegistryAdapterV2", () => {
 
   it.effect("keeps Claude activity after a refused Stop and closes it on retry", () =>
     Effect.gen(function* () {
-      const gate = makeProviderReplayGate(["close-response", "queued-close-response"]);
+      const gate = makeHarnessReplayGate(["close-response", "queued-close-response"]);
       const session = yield* openClaudeReplaySession(
         [
           ...claudeFrames.open,
@@ -3729,11 +3725,11 @@ describe("AcpRegistryAdapterV2", () => {
       );
       yield* session.runtime.startTurn(session.turnInput(1));
       const started = yield* session.throughMarker("before Stop");
-      const running = started.findLast((event) => event.type === "provider_turn.updated");
-      if (running?.type !== "provider_turn.updated") throw new Error("Missing active turn");
+      const running = started.findLast((event) => event.type === "harness_turn.updated");
+      if (running?.type !== "harness_turn.updated") throw new Error("Missing active turn");
       const stop = {
-        providerThread: session.providerThread,
-        providerTurnId: running.providerTurn.id,
+        harnessThread: session.harnessThread,
+        harnessTurnId: running.harnessTurn.id,
         requestRuntimeRestart: true,
       };
       const closing = yield* session.runtime
@@ -3757,12 +3753,12 @@ describe("AcpRegistryAdapterV2", () => {
       assert.isFalse(yield* session.runtime.hasPendingBackgroundWork!);
       yield* session.runtime.startTurn(session.turnInput(2));
       const retry = yield* session.throughMarker("before retry");
-      const retryRunning = retry.findLast((event) => event.type === "provider_turn.updated");
-      if (retryRunning?.type !== "provider_turn.updated")
+      const retryRunning = retry.findLast((event) => event.type === "harness_turn.updated");
+      if (retryRunning?.type !== "harness_turn.updated")
         throw new Error("Missing active retry turn");
       yield* session.runtime.interruptTurn({
         ...stop,
-        providerTurnId: retryRunning.providerTurn.id,
+        harnessTurnId: retryRunning.harnessTurn.id,
       });
       assert.equal((yield* session.terminal).status, "interrupted");
       assert.isFalse(yield* session.runtime.hasPendingBackgroundWork!);
@@ -3790,20 +3786,20 @@ describe("AcpRegistryAdapterV2", () => {
       );
       yield* queued.runtime.startTurn(queued.turnInput(3));
       const pending = yield* queued.throughMarker("before queued Stop");
-      const queuedRunning = pending.findLast((event) => event.type === "provider_turn.updated");
-      if (queuedRunning?.type !== "provider_turn.updated")
+      const queuedRunning = pending.findLast((event) => event.type === "harness_turn.updated");
+      if (queuedRunning?.type !== "harness_turn.updated")
         throw new Error("Missing queued provider turn");
       const queuedClosing = yield* queued.runtime
         .interruptTurn({
-          providerThread: queued.providerThread,
-          providerTurnId: queuedRunning.providerTurn.id,
+          harnessThread: queued.harnessThread,
+          harnessTurnId: queuedRunning.harnessTurn.id,
           requestRuntimeRestart: true,
         })
         .pipe(Effect.forkScoped);
       const queuedTerminal = yield* queued.terminal;
       gate.release("queued-close-response");
       yield* Fiber.join(queuedClosing);
-      assert.equal(queuedTerminal.providerTurnId, queuedRunning.providerTurn.id);
+      assert.equal(queuedTerminal.harnessTurnId, queuedRunning.harnessTurn.id);
       assert.equal(queuedTerminal.status, "interrupted");
       assert.isNull(queuedTerminal.failure);
       assert.isFalse(yield* queued.runtime.hasPendingBackgroundWork!);
@@ -3913,7 +3909,7 @@ describe("AcpRegistryAdapterV2", () => {
           ]
         : [[...failedPrompt, ...completedPrompt]];
       let spawned = 0;
-      const instanceId = ProviderInstanceId.make("copilot-lost-session");
+      const instanceId = HarnessInstanceId.make("copilot-lost-session");
       const adapter = yield* makeAcpRegistryAdapterV2({
         selfInvocation: yield* resolveSelfInvocation(),
         instanceId,
@@ -3924,13 +3920,13 @@ describe("AcpRegistryAdapterV2", () => {
             const index = spawned++;
             const transcript = yield* decodeAcpReplayTranscript(
               {
-                provider: ACP_REGISTRY_PROVIDER,
+                harness: ACP_REGISTRY_HARNESS,
                 protocol: "acp.ndjson-jsonrpc",
                 version: "1",
                 scenario: `copilot-lost-session-${index}`,
                 entries: processes[index] as never,
               },
-              ACP_REGISTRY_PROVIDER,
+              ACP_REGISTRY_HARNESS,
             ).pipe(Effect.orDie);
             return yield* makeAcpReplayRuntime({
               transcript,
@@ -3943,18 +3939,18 @@ describe("AcpRegistryAdapterV2", () => {
       }).pipe(Effect.provide(layerInjectedRuntimeCatalog));
       const threadId = ThreadId.make("thread-copilot-lost-session");
       const modelSelection = { instanceId, model: "default" } as const;
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: replayDir,
       });
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("session-copilot-lost-session"),
+        harnessSessionId: HarnessSessionId.make("session-copilot-lost-session"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -3963,7 +3959,7 @@ describe("AcpRegistryAdapterV2", () => {
       const runTurn = (ordinal: number) =>
         runtime
           .startTurn(
-            makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal }),
+            makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal }),
           )
           .pipe(
             Effect.andThen(

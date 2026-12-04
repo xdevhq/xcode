@@ -6,9 +6,9 @@
  */
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ProviderInstanceId, type ProviderReplayEntry } from "@xcode/contracts";
-import { FxSettings } from "@xcode/provider-fx/settings";
-import { FX_DRIVER_KIND, makeFxAcpRuntime, makeFxAdapterV2 } from "@xcode/provider-fx/testing";
+import { HarnessInstanceId, type HarnessReplayEntry } from "@xcode/contracts";
+import { FxSettings } from "@xcode/harness-fx/settings";
+import { FX_DRIVER_KIND, makeFxAcpRuntime, makeFxAdapterV2 } from "@xcode/harness-fx/testing";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { resolveSelfInvocation } from "@xcode/shared/nodeRuntime";
 import * as Clock from "effect/Clock";
@@ -22,25 +22,25 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import type * as EffectAcpProtocol from "effect-acp/protocol";
 
-import { ACP_PROTOCOL } from "@xcode/provider-acp/server/adapter";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import { buildRuntimeInstructions } from "@xcode/provider-core/server/runtimeInstructions";
-import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
-import { checkpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
-import * as ProviderAdapterRegistry from "../src/orchestration-v2/ProviderAdapterRegistry.ts";
+import { ACP_PROTOCOL } from "@xcode/harness-acp/server/adapter";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import { buildRuntimeInstructions } from "@xcode/harness-core/server/runtimeInstructions";
+import * as TestHarnessHost from "@xcode/harness-testing/TestHarnessHost";
+import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
+import * as HarnessAdapterRegistry from "../src/orchestration-v2/HarnessAdapterRegistry.ts";
 import { provideDeterministicTestRuntime } from "../src/orchestration-v2/testkit/DeterministicRuntime.ts";
 import { ORCHESTRATOR_REPLAY_FIXTURES } from "../src/orchestration-v2/testkit/fixtures/index.ts";
 import { materializeFixtureInput } from "../src/orchestration-v2/testkit/fixtures/shared.ts";
 import { runOrchestratorV2Scenario } from "../src/orchestration-v2/testkit/OrchestratorScenario.ts";
-import * as ProviderReplayHarness from "../src/orchestration-v2/testkit/ProviderReplayHarness.ts";
+import * as HarnessReplayHarness from "../src/orchestration-v2/testkit/HarnessReplayHarness.ts";
 import * as Result from "effect/Result";
 
 const wallClock = Clock.Clock.defaultValue();
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 const HOME_PLACEHOLDER = "/home/fx-replay";
-const FX_INSTANCE_ID = ProviderInstanceId.make("fx");
+const FX_INSTANCE_ID = HarnessInstanceId.make("fx");
 const XCODEAPP_INSTRUCTIONS_BODY = /<xcode_instructions>\n[\s\S]*?\n<\/xcode_instructions>/u;
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/giu;
 const TOKEN = /\b(?:sk-|gho_|ghp_|xai-|vercel_)[A-Za-z0-9_-]{8,}\b/gu;
@@ -128,10 +128,10 @@ function frameLabel(kind: string, method: string, params: unknown): string {
 }
 
 function wireToEntries(wire: ReadonlyArray<WireMessage>): {
-  readonly entries: Array<ProviderReplayEntry>;
+  readonly entries: Array<HarnessReplayEntry>;
   readonly droppedFrames: number;
 } {
-  const entries: Array<ProviderReplayEntry> = [];
+  const entries: Array<HarnessReplayEntry> = [];
   const xcodeRequests = new Map<string, string>();
   const agentRequests = new Map<string, string>();
   let droppedFrames = 0;
@@ -251,7 +251,7 @@ function normalizeInboundFrame(frame: Record<string, unknown>): Record<string, u
   return frame;
 }
 
-function collectSessionIds(entries: ReadonlyArray<ProviderReplayEntry>): ReadonlyArray<string> {
+function collectSessionIds(entries: ReadonlyArray<HarnessReplayEntry>): ReadonlyArray<string> {
   const ids: Array<string> = [];
   const add = (value: unknown) => {
     if (typeof value === "string" && value.length > 0 && !ids.includes(value)) ids.push(value);
@@ -270,14 +270,14 @@ function collectSessionIds(entries: ReadonlyArray<ProviderReplayEntry>): Readonl
 }
 
 function normalizeEntries(input: {
-  readonly entries: ReadonlyArray<ProviderReplayEntry>;
+  readonly entries: ReadonlyArray<HarnessReplayEntry>;
   readonly workspace: string;
   readonly home: string;
   readonly user: string;
   readonly runtimeInstructions: string;
   readonly skillNames: ReadonlyArray<string>;
   readonly gatewayApiKey?: string;
-}): Array<ProviderReplayEntry> {
+}): Array<HarnessReplayEntry> {
   const sessionIds = collectSessionIds(input.entries);
   const replacements: Array<readonly [string, string]> = [
     ...sessionIds.map(
@@ -342,7 +342,7 @@ const RecorderEnv = Config.all({
 const recordScenario = Effect.fn("recordFxScenario")(function* (fixtureName: string) {
   const recorderEnv = yield* RecorderEnv;
   const fixture = ORCHESTRATOR_REPLAY_FIXTURES.find((candidate) => candidate.name === fixtureName);
-  const variant = fixture?.providers.find((provider) => provider.driver === FX_DRIVER_KIND);
+  const variant = fixture?.harnesses.find((harness) => harness.driver === FX_DRIVER_KIND);
   if (fixture === undefined || variant === undefined) {
     return yield* Effect.die(new Error(`No fx replay fixture named '${fixtureName}'.`));
   }
@@ -378,7 +378,7 @@ const recordScenario = Effect.fn("recordFxScenario")(function* (fixtureName: str
 
   const tee = makeWireTee();
   const settings = { ...DEFAULT_FX_SETTINGS, binaryPath: recorderEnv.XCODEAPP_FX_BIN ?? "fx" };
-  const layerRegistry = ProviderAdapterRegistry.layerFromAdaptersEffect(
+  const layerRegistry = HarnessAdapterRegistry.layerFromAdaptersEffect(
     Effect.gen(function* () {
       const environment = yield* HostProcess.Environment;
       const adapter = yield* makeFxAdapterV2({
@@ -401,7 +401,7 @@ const recordScenario = Effect.fn("recordFxScenario")(function* (fixtureName: str
           ...adapter,
           openSession: (input) =>
             adapter.openSession(input).pipe(
-              Effect.map((session): ProviderAdapter.ProviderAdapterV2SessionRuntime => ({
+              Effect.map((session): HarnessAdapter.HarnessAdapterV2SessionRuntime => ({
                 ...session,
                 startTurn: (turnInput) => onWallClock(session.startTurn(turnInput)),
                 steerTurn: (turnInput) => onWallClock(session.steerTurn(turnInput)),
@@ -417,7 +417,7 @@ const recordScenario = Effect.fn("recordFxScenario")(function* (fixtureName: str
   ).pipe(
     Layer.provide(
       Layer.mergeAll(
-        TestProviderHost.layer().pipe(
+        TestHarnessHost.layer().pipe(
           Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
         ),
         NodeServices.layer,
@@ -445,7 +445,7 @@ const recordScenario = Effect.fn("recordFxScenario")(function* (fixtureName: str
   );
   const result = yield* runOrchestratorV2Scenario(scenario, { afterSteps: waitForFxIdle }).pipe(
     Effect.provide(
-      ProviderReplayHarness.layerWithRegistry(
+      HarnessReplayHarness.layerWithRegistry(
         scenario,
         layerRegistry,
         variant.runContinuationWorker === true ? { runContinuationWorker: true } : {},
@@ -475,7 +475,7 @@ const recordScenario = Effect.fn("recordFxScenario")(function* (fixtureName: str
       : {};
   const home = recorderEnv.HOME ?? "";
   const transcript = {
-    provider: FX_DRIVER_KIND,
+    harness: FX_DRIVER_KIND,
     protocol: ACP_PROTOCOL,
     version: "1",
     scenario: fixtureName,

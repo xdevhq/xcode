@@ -4,7 +4,7 @@ import {
   type CommandId,
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   ThreadId,
   threadMoveMessageId,
@@ -26,7 +26,7 @@ import * as ThreadManagement from "./ThreadManagementService.ts";
 // imported history, which the orchestrator hands to the first run here. The run itself is
 // the orchestrator's; this covers what the import writes and that a retry writes nothing.
 
-const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+const modelSelection = { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" };
 const source = {
   environmentId: EnvironmentId.make("environment:laptop"),
   threadId: ThreadId.make("thread:on-the-laptop"),

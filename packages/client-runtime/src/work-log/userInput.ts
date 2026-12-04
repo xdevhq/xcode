@@ -1,5 +1,5 @@
 import { type UserInputAttachmentAnswerPayload } from "@xcode/contracts";
-import { composerContextProviderTextForDisplay } from "@xcode/shared/composerContextReferences";
+import { composerContextHarnessTextForDisplay } from "@xcode/shared/composerContextReferences";
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -9,7 +9,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
 
 export function getQuestionAnswerText(value: unknown): string {
   // Answers holding context chips are stored in provider form.
-  if (typeof value === "string") return composerContextProviderTextForDisplay(value);
+  if (typeof value === "string") return composerContextHarnessTextForDisplay(value);
   if (Array.isArray(value)) return value.map(getQuestionAnswerText).filter(Boolean).join(", ");
   const nested = record(value);
   return nested ? getQuestionAnswerText(nested.answers) : "";

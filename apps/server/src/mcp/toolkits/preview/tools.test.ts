@@ -17,7 +17,7 @@ const schemaHasMultipleAllOfDescriptions = (schema: unknown): boolean => {
   return descriptionCount > 1 || Object.values(record).some(schemaHasMultipleAllOfDescriptions);
 };
 
-it("exports provider-compatible object schemas", () => {
+it("exports harness-compatible object schemas", () => {
   for (const tool of Object.values(PreviewToolkit.tools)) {
     const schema = Tool.getJsonSchema(tool) as {
       readonly type?: unknown;

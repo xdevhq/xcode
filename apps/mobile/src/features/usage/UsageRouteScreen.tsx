@@ -1,10 +1,10 @@
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { ChatGptUsageSummary } from "./ChatGptUsageSummary";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { EnvironmentId, USAGE_CONTRACT_VERSION, type UsageProviderKind } from "@xcode/contracts";
+import { EnvironmentId, USAGE_CONTRACT_VERSION, type UsageHarnessKind } from "@xcode/contracts";
 import { type RouteProp, useIsFocused, useRoute } from "@react-navigation/native";
 import {
-  updatingProvidersLabel,
+  updatingHarnessesLabel,
   usageEnvironmentProgress,
   usageProgress,
 } from "@xcode/client-runtime/state/usage-progress";
@@ -48,7 +48,7 @@ import { toggleUsageEnvironment } from "./usageEnvironmentSelection";
 import { useRefreshLimits } from "./UsageLimitsSection";
 import { UsageLimitsSection } from "./UsageLimitsPooled";
 import type { UsageChartMetric } from "./usageChartData";
-import { PROVIDER_LABEL, useProviderColors, useUsageMixColors } from "./usageProviders";
+import { HARNESS_LABEL, useHarnessColors, useUsageMixColors } from "./usageHarnesses";
 
 type UsageView = UsageChartMetric | "limits";
 const VIEW_OPTIONS = [
@@ -85,7 +85,7 @@ const WIDE_CHART_HEIGHT = 260;
 // Below this the page keeps the phone's single column.
 const WIDE_WIDTH = 600;
 const MAX_CONTENT_WIDTH = 1080;
-const providerLabel = (provider: UsageProviderKind) => PROVIDER_LABEL[provider];
+const harnessLabel = (harness: UsageHarnessKind) => HARNESS_LABEL[harness];
 
 export function UsageRouteScreen(props: { readonly workspace?: boolean }) {
   const route = useRoute<RouteProp<{ Usage: { tab?: string } | undefined }, "Usage">>();
@@ -165,7 +165,7 @@ function UsageScreen(props: {
         day: hour.hourStart,
         costUsd: hour.costUsd,
         totalTokens: hour.totalTokens,
-        byProvider: hour.byProvider,
+        byHarness: hour.byHarness,
       }))
     : merged.daily;
 
@@ -177,7 +177,7 @@ function UsageScreen(props: {
     selectedEnvironments,
     {
       refreshing: refreshingUsage,
-      providerLabel,
+      harnessLabel,
     },
     m,
   );
@@ -216,7 +216,7 @@ function UsageScreen(props: {
     isPast24Hours,
     timeZone: window.timeZone,
   };
-  const providers = <ProviderSection merged={merged} metric={metric} compact={wide} />;
+  const harnesses = <HarnessSection merged={merged} metric={metric} compact={wide} />;
 
   const showEnvironmentFilter = environments.length > 0 || selectedEnvironmentIds !== null;
   const selectEnvironment = (value: string) => {
@@ -340,7 +340,7 @@ function UsageScreen(props: {
                   ) : null}
                   {isPending ? (
                     <Text className="py-16 text-center text-base text-foreground-muted">
-                      <T>Scanning provider transcripts…</T>
+                      <T>Scanning harness transcripts…</T>
                     </Text>
                   ) : selectedEnvironments.length === 0 ? (
                     <Text className="py-16 text-center text-base text-foreground-muted">
@@ -374,7 +374,7 @@ function UsageScreen(props: {
                               <View className="rounded-[24px] border-continuous bg-grouped-card p-4">
                                 <UsageSummary merged={merged} metric={metric} />
                               </View>
-                              {providers}
+                              {harnesses}
                             </View>
                             <View className="min-w-0 flex-1">
                               <ChartCard
@@ -396,7 +396,7 @@ function UsageScreen(props: {
                         ) : (
                           <>
                             <ChartCard {...chart} height={CHART_HEIGHT} />
-                            {providers}
+                            {harnesses}
                           </>
                         )}
                         <TotalsSection
@@ -475,7 +475,7 @@ function ChartCard(props: {
   readonly fill?: boolean;
 }) {
   const { merged, metric } = props;
-  const colors = useProviderColors();
+  const colors = useHarnessColors();
   const locale = useLocale();
   const hasActivity = props.daily.some((period) => period.totalTokens > 0);
   const [fillHeight, setFillHeight] = useState(0);
@@ -527,14 +527,14 @@ function ChartCard(props: {
           </Text>
         </View>
         <View className="flex-row flex-wrap items-center gap-x-4 gap-y-1">
-          {merged.providers.map((provider) => (
-            <View key={provider.provider} className="flex-row items-center gap-1.5">
+          {merged.harnesses.map((harness) => (
+            <View key={harness.harness} className="flex-row items-center gap-1.5">
               <View
                 className="size-2 rounded-full"
-                style={{ backgroundColor: colors[provider.provider] }}
+                style={{ backgroundColor: colors[harness.harness] }}
               />
               <Text className="text-xs text-foreground-muted">
-                {PROVIDER_LABEL[provider.provider]}
+                {HARNESS_LABEL[harness.harness]}
               </Text>
             </View>
           ))}
@@ -570,29 +570,29 @@ function UsageSummary(props: { readonly merged: MergedUsage; readonly metric: Us
   );
 }
 
-function ProviderSection(props: {
+function HarnessSection(props: {
   readonly merged: MergedUsage;
   readonly metric: UsageChartMetric;
   /** Drops the share bar so the list fits beside the chart. */
   readonly compact: boolean;
 }) {
   const { merged, metric } = props;
-  const colors = useProviderColors();
+  const colors = useHarnessColors();
   const gt = useGT();
-  if (merged.providers.length === 0) return null;
+  if (merged.harnesses.length === 0) return null;
 
   // Hermes lacks toSorted.
-  const ordered = [...merged.providers].sort((a, b) =>
+  const ordered = [...merged.harnesses].sort((a, b) =>
     metric === "cost" ? b.costUsd - a.costUsd : b.totalTokens - a.totalTokens,
   );
 
   return (
-    <SettingsSection title={gt("Providers")}>
-      {ordered.map((provider, index) => {
-        const share = metric === "cost" ? provider.costShare : provider.tokenShare;
+    <SettingsSection title={gt("Harnesses")}>
+      {ordered.map((harness, index) => {
+        const share = metric === "cost" ? harness.costShare : harness.tokenShare;
         return (
           <View
-            key={provider.provider}
+            key={harness.harness}
             className={cn(
               props.compact ? "gap-0.5 px-4 py-3" : "gap-2 p-4",
               index > 0 && "border-t border-border-subtle",
@@ -602,14 +602,14 @@ function ProviderSection(props: {
               <View className="flex-row items-center gap-2">
                 <View
                   className="size-2.5 rounded-full"
-                  style={{ backgroundColor: colors[provider.provider] }}
+                  style={{ backgroundColor: colors[harness.harness] }}
                 />
                 <Text
                   className={
                     props.compact ? "text-base text-foreground" : "text-lg text-foreground"
                   }
                 >
-                  {PROVIDER_LABEL[provider.provider]}
+                  {HARNESS_LABEL[harness.harness]}
                 </Text>
               </View>
               <Text
@@ -619,16 +619,14 @@ function ProviderSection(props: {
                     : "text-lg tabular-nums text-foreground"
                 }
               >
-                {metric === "cost"
-                  ? formatUsd(provider.costUsd)
-                  : formatTokens(provider.totalTokens)}
+                {metric === "cost" ? formatUsd(harness.costUsd) : formatTokens(harness.totalTokens)}
               </Text>
             </View>
             {props.compact ? null : (
               <View className="h-1 flex-row overflow-hidden rounded-full bg-subtle">
                 <View
                   className="h-full rounded-full"
-                  style={{ flex: share, backgroundColor: colors[provider.provider] }}
+                  style={{ flex: share, backgroundColor: colors[harness.harness] }}
                 />
                 <View style={{ flex: 1 - share }} />
               </View>
@@ -636,13 +634,13 @@ function ProviderSection(props: {
             <Text className="text-sm text-foreground-muted">
               {metric === "cost"
                 ? gt("{share} of cost · {tokens} {n, plural, one {token} other {tokens}}", {
-                    n: Math.round(provider.totalTokens),
+                    n: Math.round(harness.totalTokens),
                     share: formatPercent(share),
-                    tokens: formatTokens(provider.totalTokens),
+                    tokens: formatTokens(harness.totalTokens),
                   })
                 : gt("{share} of tokens · {cost}", {
                     share: formatPercent(share),
-                    cost: formatUsd(provider.costUsd),
+                    cost: formatUsd(harness.costUsd),
                   })}
             </Text>
           </View>
@@ -854,7 +852,7 @@ function ModelsSection(props: {
   readonly columns: 1 | 2;
 }) {
   const { merged, metric } = props;
-  const colors = useProviderColors();
+  const colors = useHarnessColors();
   const gt = useGT();
   if (merged.models.length === 0) return null;
 
@@ -870,7 +868,7 @@ function ModelsSection(props: {
       <View className="flex-row flex-wrap">
         {ordered.map((model, index) => (
           <View
-            key={`${model.provider}:${model.model}`}
+            key={`${model.harness}:${model.model}`}
             className={cn(
               "flex-row items-center gap-3 p-4",
               index >= props.columns && "border-t border-border-subtle",
@@ -880,7 +878,7 @@ function ModelsSection(props: {
           >
             <View
               className="size-2.5 shrink-0 rounded-full"
-              style={{ backgroundColor: colors[model.provider] }}
+              style={{ backgroundColor: colors[model.harness] }}
             />
             <View className="min-w-0 flex-1 gap-0.5">
               <Text className="text-base text-foreground" numberOfLines={1}>
@@ -954,6 +952,6 @@ function usageEnvironmentStatus(
   if (progress.phase === "loading") return resolve(msg("Loading usage…"));
   if (progress.phase === "stale") return resolve(msg("Updating usage…"));
   if (progress.phase === "partway")
-    return updatingProvidersLabel(progress.providers, providerLabel, resolve);
+    return updatingHarnessesLabel(progress.harnesses, harnessLabel, resolve);
   return resolve(msg("Usage up to date"));
 }

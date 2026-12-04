@@ -10,7 +10,7 @@ import * as Recovery from "./ThreadHistoryRecoveryService.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import { setup, testLayer, threadId } from "./ThreadHistoryArchiveService.test-utils.ts";
-import { layerNoTaskFolders } from "./ProviderTurnStartService.testkit.ts";
+import { layerNoTaskFolders } from "./HarnessTurnStartService.testkit.ts";
 
 const layer = Recovery.layer.pipe(
   Layer.provide(Layer.mock(ThreadManagement.ThreadManagementService)({})),

@@ -27,11 +27,11 @@ describe("orchestrator MCP contracts", () => {
     expect(Schema.decodeSync(schema)(request)).toEqual(request);
   });
 
-  it("decodes cross-provider delegated task requests and durable results", () => {
+  it("decodes cross-harness delegated task requests and durable results", () => {
     const request = decodeDelegateTaskInput({
       task: "Inspect the workspace and report the result.",
       target: {
-        providerInstanceId: "claudeAgent",
+        harnessInstanceId: "claudeAgent",
         model: "claude-sonnet-4-6",
       },
       mode: "wait",
@@ -48,7 +48,7 @@ describe("orchestrator MCP contracts", () => {
       status: "completed",
       workState: "result_available",
       hasPendingChildRuns: false,
-      providerInstanceId: "claudeAgent",
+      harnessInstanceId: "claudeAgent",
       model: "claude-sonnet-4-6",
       summary: "Workspace inspected.",
       resultContextTransferId: "context-transfer-result-1",
@@ -61,7 +61,7 @@ describe("orchestrator MCP contracts", () => {
       waitTimedOut: false,
     });
 
-    expect(request.target?.providerInstanceId).toBe("claudeAgent");
+    expect(request.target?.harnessInstanceId).toBe("claudeAgent");
     expect(result.status).toBe("completed");
     expect(result.summary).toBe("Workspace inspected.");
     expect(result.pendingApproval).toBeNull();

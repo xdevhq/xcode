@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { HarnessInstanceId } from "./harnessInstance.ts";
 
 export const DEFAULT_TERMINAL_ID = "term-1";
 export const DEFAULT_MAX_TERMINAL_BUFFER_BYTES = 512 * 1024;
@@ -247,7 +247,7 @@ export const TerminalOpenInput = Schema.Struct({
   cols: Schema.optional(TerminalColsSchema),
   rows: Schema.optional(TerminalRowsSchema),
   env: Schema.optional(TerminalEnvSchema),
-  providerInstanceId: Schema.optional(ProviderInstanceId),
+  harnessInstanceId: Schema.optional(HarnessInstanceId),
   stopOnSettle: Schema.optional(Schema.Boolean),
 });
 export type TerminalOpenInput = typeof TerminalOpenInput.Type;
@@ -266,7 +266,7 @@ export const TerminalAttachInput = Schema.Struct({
   cols: Schema.optional(TerminalColsSchema),
   rows: Schema.optional(TerminalRowsSchema),
   env: Schema.optional(TerminalEnvSchema),
-  providerInstanceId: Schema.optional(ProviderInstanceId),
+  harnessInstanceId: Schema.optional(HarnessInstanceId),
   stopOnSettle: Schema.optional(Schema.Boolean),
   restartIfNotRunning: Schema.optional(Schema.Boolean),
   // Resubscriptions preserve stopped terminals; unknown IDs recover after a server restart.
@@ -560,26 +560,26 @@ export class TerminalSessionLookupError extends Schema.TaggedError<TerminalSessi
   }
 }
 
-export class TerminalProviderInstanceNotFoundError extends Schema.TaggedError<TerminalProviderInstanceNotFoundError>()(
-  "TerminalProviderInstanceNotFoundError",
+export class TerminalHarnessInstanceNotFoundError extends Schema.TaggedError<TerminalHarnessInstanceNotFoundError>()(
+  "TerminalHarnessInstanceNotFoundError",
   {
-    providerInstanceId: ProviderInstanceId,
+    harnessInstanceId: HarnessInstanceId,
   },
 ) {
   override get message() {
-    return `Provider instance is not available: ${this.providerInstanceId}`;
+    return `Provider instance is not available: ${this.harnessInstanceId}`;
   }
 }
 
-export class TerminalProviderEnvironmentError extends Schema.TaggedError<TerminalProviderEnvironmentError>()(
-  "TerminalProviderEnvironmentError",
+export class TerminalHarnessEnvironmentError extends Schema.TaggedError<TerminalHarnessEnvironmentError>()(
+  "TerminalHarnessEnvironmentError",
   {
-    providerInstanceId: ProviderInstanceId,
+    harnessInstanceId: HarnessInstanceId,
     cause: Schema.Defect(),
   },
 ) {
   override get message() {
-    return `Could not prepare the terminal environment for provider instance: ${this.providerInstanceId}`;
+    return `Could not prepare the terminal environment for provider instance: ${this.harnessInstanceId}`;
   }
 }
 
@@ -634,8 +634,8 @@ export const TerminalError = Schema.Union([
   TerminalCwdError,
   TerminalHistoryError,
   TerminalSessionLookupError,
-  TerminalProviderInstanceNotFoundError,
-  TerminalProviderEnvironmentError,
+  TerminalHarnessInstanceNotFoundError,
+  TerminalHarnessEnvironmentError,
   TerminalNotRunningError,
   TerminalProcessChangedError,
   TerminalWriteError,

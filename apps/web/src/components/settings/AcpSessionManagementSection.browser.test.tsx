@@ -1,10 +1,10 @@
 import {
   EnvironmentId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   ThreadId,
-  type ServerProvider,
+  type ServerHarness,
   type AcpRegistryConfigurableProvider,
 } from "@xcode/contracts";
 import type { ComponentProps } from "react";
@@ -54,7 +54,7 @@ vi.mock(import("../../localApi"), async (original) => ({
 import { AcpSessionManagementSection } from "./AcpSessionManagementSection";
 
 const environmentId = EnvironmentId.make("remote-device");
-const instanceId = ProviderInstanceId.make("acpRegistry_antigravity");
+const instanceId = HarnessInstanceId.make("acpRegistry_antigravity");
 const projectId = ProjectId.make("project-antigravity");
 const session = {
   sessionId: "native-session-1",
@@ -64,9 +64,9 @@ const session = {
   updatedAt: "2026-08-23T00:00:00Z",
   importedThreadId: null,
 } as const;
-const provider = {
+const harness = {
   instanceId,
-  driver: ProviderDriverKind.make("acpRegistry"),
+  driver: HarnessDriverKind.make("acpRegistry"),
   enabled: true,
   installed: true,
   version: "1.0.0",
@@ -78,7 +78,7 @@ const provider = {
   models: [],
   slashCommands: [],
   skills: [],
-} satisfies ServerProvider;
+} satisfies ServerHarness;
 
 const project = { id: projectId, title: "Antigravity", workspaceRoot: session.cwd };
 const replacement = {
@@ -93,9 +93,9 @@ async function renderSection(options: { canList?: boolean; projects?: Projects }
     <AcpSessionManagementSection
       environmentId={environmentId}
       instanceId={instanceId}
-      provider={{
-        ...provider,
-        nativeSessions: { ...provider.nativeSessions, canList: options.canList ?? true },
+      harness={{
+        ...harness,
+        nativeSessions: { ...harness.nativeSessions, canList: options.canList ?? true },
       }}
       projects={projects}
       readOnly={false}
@@ -117,7 +117,7 @@ async function renderSection(options: { canList?: boolean; projects?: Projects }
 }
 
 function setup() {
-  grants.scopes = new Set(["orchestration:read", "orchestration:operate", "providers:manage"]);
+  grants.scopes = new Set(["orchestration:read", "orchestration:operate", "harnesses:manage"]);
   commands.list.mockReset().mockResolvedValue({
     _tag: "Success",
     value: {

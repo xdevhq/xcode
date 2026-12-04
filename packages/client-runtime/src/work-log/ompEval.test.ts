@@ -2,7 +2,7 @@ import { ompEvalArtifacts } from "./ompEval.ts";
 import { turnItemDetailRevision } from "./itemDetail.ts";
 import { describe, expect, it } from "vite-plus/test";
 import {
-  ProviderDriverKind,
+  HarnessDriverKind,
   ThreadId,
   TurnItemId,
   type OrchestrationV2TurnItem,
@@ -24,10 +24,10 @@ function item(
     threadId: ThreadId.make("thread"),
     runId: null,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     parentItemId: null,
-    nativeItemRef: { driver: ProviderDriverKind.make("omp"), nativeId: "call", strength: "strong" },
+    nativeItemRef: { driver: HarnessDriverKind.make("omp"), nativeId: "call", strength: "strong" },
     ordinal: 0,
     status,
     title: null,
@@ -53,7 +53,7 @@ describe("OMP eval presentation", () => {
     ];
     const artifacts = ompEvalArtifacts(native, refs);
     expect(artifacts[0]?.resource).toEqual({
-      _tag: "provider-output-artifact",
+      _tag: "harness-output-artifact",
       threadId: native.threadId,
       turnItemId: native.id,
       artifactId: "42",
@@ -239,7 +239,7 @@ describe("OMP eval presentation", () => {
       mergeOmpEvalDetail(wire, {
         ...fetched,
         nativeItemRef: {
-          driver: ProviderDriverKind.make("omp"),
+          driver: HarnessDriverKind.make("omp"),
           nativeId: "other",
           strength: "strong",
         },
@@ -249,7 +249,7 @@ describe("OMP eval presentation", () => {
       decodeOmpEvalItem({
         ...wire,
         nativeItemRef: {
-          driver: ProviderDriverKind.make("pi"),
+          driver: HarnessDriverKind.make("pi"),
           nativeId: "call",
           strength: "strong",
         },

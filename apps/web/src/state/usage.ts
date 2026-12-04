@@ -1,13 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   AuthDiagnosticsReadScope,
   USAGE_CONTRACT_VERSION,
   type EnvironmentId,
   type UsageBucket,
   type UsageAccessRequest,
   type UsageSummary,
-  type UsageProviderKind,
+  type UsageHarnessKind,
   type UsageSummaryInput,
 } from "@xcode/contracts";
 import { refreshUsage, usageSummaryInput } from "@xcode/client-runtime/state/usage";
@@ -82,7 +82,7 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
         isPending: result.waiting,
         canReadDiagnostics: true,
         accessRequests: unansweredUsageAccessRequests({
-          canAnswer: sessionHasScope(sessionResult, AuthProvidersManageScope),
+          canAnswer: sessionHasScope(sessionResult, AuthHarnessesManageScope),
           summary,
           config: get(serverEnvironment.configValueAtom(environmentId)),
         }),
@@ -131,13 +131,13 @@ export function mergeAnsweredUsage(
   return mergeUsage(answered, USAGE_CONTRACT_VERSION);
 }
 
-const NO_HIDDEN_PROVIDERS: ReadonlySet<UsageProviderKind> = new Set();
+const NO_HIDDEN_HARNESSES: ReadonlySet<UsageHarnessKind> = new Set();
 
-function withoutProviders(
+function withoutHarnesses(
   environments: readonly EnvironmentUsageStatus[],
-  hiddenProviders: ReadonlySet<UsageProviderKind>,
+  hiddenHarnesses: ReadonlySet<UsageHarnessKind>,
 ): readonly EnvironmentUsageStatus[] {
-  if (hiddenProviders.size === 0) return environments;
+  if (hiddenHarnesses.size === 0) return environments;
   return environments.map((environment) =>
     environment.summary === null
       ? environment
@@ -146,10 +146,10 @@ function withoutProviders(
           summary: {
             ...environment.summary,
             buckets: environment.summary.buckets.filter(
-              (bucket) => !hiddenProviders.has(bucket.provider),
+              (bucket) => !hiddenHarnesses.has(bucket.harness),
             ),
             sources: environment.summary.sources.filter(
-              (source) => !hiddenProviders.has(source.fingerprint.provider),
+              (source) => !hiddenHarnesses.has(source.fingerprint.harness),
             ),
           },
         },
@@ -159,7 +159,7 @@ function withoutProviders(
 function deriveSelection(
   environments: readonly EnvironmentUsageStatus[],
   selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null,
-  hiddenProviders: ReadonlySet<UsageProviderKind>,
+  hiddenHarnesses: ReadonlySet<UsageHarnessKind>,
 ) {
   const selectedEnvironments =
     selectedEnvironmentIds === null
@@ -168,16 +168,16 @@ function deriveSelection(
   return {
     environments,
     selectedEnvironmentIds,
-    hiddenProviders,
+    hiddenHarnesses,
     selectedEnvironments,
-    merged: mergeAnsweredUsage(withoutProviders(selectedEnvironments, hiddenProviders)),
+    merged: mergeAnsweredUsage(withoutHarnesses(selectedEnvironments, hiddenHarnesses)),
   };
 }
 
 export function useUsage(
   input: UsageSummaryInput,
   selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null = null,
-  hiddenProviders: ReadonlySet<UsageProviderKind> = NO_HIDDEN_PROVIDERS,
+  hiddenHarnesses: ReadonlySet<UsageHarnessKind> = NO_HIDDEN_HARNESSES,
 ): UsageView {
   const windowKey = JSON.stringify({
     sinceDay: input.sinceDay,
@@ -191,15 +191,15 @@ export function useUsage(
   const environments = useAtomValue(atom);
   // Identity-based render sync needs a derivation retained by inputs across renders.
   const [derived, setDerived] = useState(() =>
-    deriveSelection(environments, selectedEnvironmentIds, hiddenProviders),
+    deriveSelection(environments, selectedEnvironmentIds, hiddenHarnesses),
   );
   let current = derived;
   if (
     derived.environments !== environments ||
     derived.selectedEnvironmentIds !== selectedEnvironmentIds ||
-    derived.hiddenProviders !== hiddenProviders
+    derived.hiddenHarnesses !== hiddenHarnesses
   ) {
-    current = deriveSelection(environments, selectedEnvironmentIds, hiddenProviders);
+    current = deriveSelection(environments, selectedEnvironmentIds, hiddenHarnesses);
     setDerived(current);
   }
   const { selectedEnvironments, merged } = current;
@@ -230,7 +230,7 @@ export function useUsage(
   const [lastAnswered, setLastAnswered] = useState<
     | (NonNullable<UsageView["shown"]> & {
         readonly selection: typeof selectedEnvironmentIds;
-        readonly hidden: typeof hiddenProviders;
+        readonly hidden: typeof hiddenHarnesses;
       })
     | null
   >(null);
@@ -239,18 +239,18 @@ export function useUsage(
     (lastAnswered?.merged !== merged ||
       lastAnswered.window !== input ||
       lastAnswered.selection !== selectedEnvironmentIds ||
-      lastAnswered.hidden !== hiddenProviders)
+      lastAnswered.hidden !== hiddenHarnesses)
   ) {
     setLastAnswered({
       window: input,
       merged,
       environments: selectedEnvironments,
       selection: selectedEnvironmentIds,
-      hidden: hiddenProviders,
+      hidden: hiddenHarnesses,
     });
   }
   const kept =
-    lastAnswered?.selection === selectedEnvironmentIds && lastAnswered.hidden === hiddenProviders
+    lastAnswered?.selection === selectedEnvironmentIds && lastAnswered.hidden === hiddenHarnesses
       ? lastAnswered
       : null;
   const fresh = { window: input, merged, environments: selectedEnvironments };

@@ -182,7 +182,7 @@ export const make = Effect.fn("ProjectTerminalService.make")(function* () {
         terminalId: NodeCrypto.randomUUID(),
         creatingThreadId: access.thread.id,
         cwd: input.cwd ?? access.project.workspaceRoot,
-        providerInstanceId: access.invocation.thread.providerInstanceId,
+        harnessInstanceId: access.invocation.thread.harnessInstanceId,
         ...input,
       },
       mutationGuard(access, "spawn", "new", captured),
@@ -210,7 +210,7 @@ export const make = Effect.fn("ProjectTerminalService.make")(function* () {
       projectId: access.project.projectId,
       readerId: NodeCrypto.createHash("sha256")
         .update(
-          `${access.thread.id.length}:${access.thread.id}${access.invocation.thread.providerInstanceId.length}:${access.invocation.thread.providerInstanceId}${access.invocation.thread.providerSessionId}:${access.thread.activeRunId ?? ""}`,
+          `${access.thread.id.length}:${access.thread.id}${access.invocation.thread.harnessInstanceId.length}:${access.invocation.thread.harnessInstanceId}${access.invocation.thread.harnessSessionId}:${access.thread.activeRunId ?? ""}`,
         )
         .digest("hex"),
     });

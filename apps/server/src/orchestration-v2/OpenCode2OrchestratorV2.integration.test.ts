@@ -7,9 +7,9 @@ import {
   type OrchestrationV2Command,
   type OrchestrationV2Run,
   ProjectId,
-  type ProviderInteractionMode,
-  ProviderInstanceId,
-  type ProviderReplayEntry,
+  type HarnessInteractionMode,
+  HarnessInstanceId,
+  type HarnessReplayEntry,
   type RuntimeMode,
   ThreadId,
 } from "@xcode/contracts";
@@ -20,13 +20,13 @@ import {
   OPENCODE2_HTTP_PROTOCOL,
   OpenCode2OrchestratorReplayHarness,
 } from "./Adapters/OpenCode2AdapterV2.testkit.ts";
-import { OPENCODE_PROVIDER } from "@xcode/provider-opencode/testing";
+import { OPENCODE_HARNESS } from "@xcode/harness-opencode/testing";
 import { provideDeterministicTestRuntime } from "./testkit/DeterministicRuntime.ts";
 import type { OrchestratorV2ScenarioStep } from "./testkit/OrchestratorScenario.ts";
-import { runOrchestratorV2ProviderReplayScenario } from "./testkit/ProviderReplayHarness.ts";
-import { checkpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
-import { readProviderReplayTranscript } from "@xcode/provider-testing/replayTranscript";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import { runOrchestratorV2HarnessReplayScenario } from "./testkit/HarnessReplayHarness.ts";
+import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
+import { readHarnessReplayTranscript } from "@xcode/harness-testing/replayTranscript";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 
 const SESSION = "ses_f148ca2deffeJcwCnRQtb0YFNX";
 
@@ -39,26 +39,26 @@ const BACKGROUND_PARENT = "ses_f1485cda4ffeXuc6GjAU9vDiRb";
 const BACKGROUND_CHILD = "ses_f1485c529ffea4URrYruwEg0Ja";
 const BACKGROUND_PROMPT =
   "Use the subagent tool with background enabled to delegate to the general subagent with the prompt: 'Run the shell command `sleep 20` with the bash tool and then reply exactly CHILD_OK.' As soon as it is launched, reply exactly PARENT_OK and end your turn without waiting for it.";
-const instanceId = ProviderInstanceId.make("opencode");
+const instanceId = HarnessInstanceId.make("opencode");
 const bigPickle: ModelSelection = { instanceId, model: "opencode/big-pickle" };
 const mimo: ModelSelection = { instanceId, model: "opencode/mimo-v2.6-flash-free" };
 
-const out = (type: string, input?: unknown): ProviderReplayEntry => ({
+const out = (type: string, input?: unknown): HarnessReplayEntry => ({
   type: "expect_outbound",
   frame: input === undefined ? { type } : { type, input },
 });
-const reply = (operation: string, data: unknown): ProviderReplayEntry => ({
+const reply = (operation: string, data: unknown): HarnessReplayEntry => ({
   type: "emit_inbound",
   frame: { type: "sdk.response", operation, data },
 });
-const event = (type: string, data: Record<string, unknown>): ProviderReplayEntry => ({
+const event = (type: string, data: Record<string, unknown>): HarnessReplayEntry => ({
   type: "emit_inbound",
   frame: {
     type: "sdk.event",
     event: { id: `evt_${type.replaceAll(".", "")}`, created: 1, type, data },
   },
 });
-const labelled = (entry: ProviderReplayEntry, label: string): ProviderReplayEntry =>
+const labelled = (entry: HarnessReplayEntry, label: string): HarnessReplayEntry =>
   entry.type === "runtime_exit" ? entry : { ...entry, label };
 /**
  * MCP rules are last-match-wins; allow this thread after denying all X Code servers.
@@ -142,12 +142,12 @@ const sessionInfo = (directory: string, permissions: ReadonlyArray<unknown>, tit
   },
 });
 
-const instructionsWritten: ReadonlyArray<ProviderReplayEntry> = [
+const instructionsWritten: ReadonlyArray<HarnessReplayEntry> = [
   out("session.instructions.entry.put", { sessionID: SESSION, key: "xcode", value: "<any>" }),
   reply("session.instructions.entry.put", null),
 ];
 
-const answeredPrompt = (text: string): ReadonlyArray<ProviderReplayEntry> => [
+const answeredPrompt = (text: string): ReadonlyArray<HarnessReplayEntry> => [
   out("session.prompt", { sessionID: SESSION, text: "<any>" }),
   reply("session.prompt", {
     data: {
@@ -192,7 +192,7 @@ const createdSession = (
   permissions: ReadonlyArray<unknown> = xcodeRules(name),
 
   narrows = false,
-): ReadonlyArray<ProviderReplayEntry> => [
+): ReadonlyArray<HarnessReplayEntry> => [
   out("event.subscribe"),
   out("model.list", "<any>"),
   reply("model.list", {
@@ -224,7 +224,7 @@ const threadCommands = (input: {
   readonly name: string;
   readonly worktreePath: string;
   readonly runtimeMode?: RuntimeMode;
-  readonly interactionMode?: ProviderInteractionMode;
+  readonly interactionMode?: HarnessInteractionMode;
 }) => {
   const threadId = ThreadId.make(`thread:${input.name}`);
   const command = (key: string) => CommandId.make(`command:${input.name}:${key}`);
@@ -271,12 +271,12 @@ const threadCommands = (input: {
 const runScenario = (input: {
   readonly name: string;
   readonly threadId: ThreadId;
-  readonly entries: ReadonlyArray<ProviderReplayEntry>;
+  readonly entries: ReadonlyArray<HarnessReplayEntry>;
   readonly commands: ReadonlyArray<OrchestrationV2Command>;
 }) =>
   Effect.gen(function* () {
     const transcript = yield* OpenCode2OrchestratorReplayHarness.decodeTranscript({
-      provider: OPENCODE_PROVIDER,
+      harness: OPENCODE_HARNESS,
       protocol: OPENCODE2_HTTP_PROTOCOL,
       version: "2.0.18",
       scenario: input.name,
@@ -289,7 +289,7 @@ const runScenario = (input: {
         ? [{ type: "await_thread_idle" as const, threadId: input.threadId }]
         : []),
     ]);
-    const result = yield* runOrchestratorV2ProviderReplayScenario(
+    const result = yield* runOrchestratorV2HarnessReplayScenario(
       { name: input.name, transcript, commands: input.commands, steps },
       OpenCode2OrchestratorReplayHarness,
     ).pipe(provideDeterministicTestRuntime);
@@ -312,7 +312,7 @@ describe("OpenCode 2 through the orchestrator", () => {
         threadId: thread.threadId,
       };
       const transcript = yield* OpenCode2OrchestratorReplayHarness.decodeTranscript({
-        provider: OPENCODE_PROVIDER,
+        harness: OPENCODE_HARNESS,
         protocol: OPENCODE2_HTTP_PROTOCOL,
         version: "2.0.18",
         scenario: name,
@@ -341,7 +341,7 @@ describe("OpenCode 2 through the orchestrator", () => {
             : []),
         ],
       });
-      const result = yield* runOrchestratorV2ProviderReplayScenario(
+      const result = yield* runOrchestratorV2HarnessReplayScenario(
         {
           name,
           transcript,
@@ -367,7 +367,7 @@ describe("OpenCode 2 through the orchestrator", () => {
         [explicitStop ? "interrupted" : "running"],
       );
       assert.equal(
-        projection.providerTurns.some((turn) => turn.status === "running"),
+        projection.harnessTurns.some((turn) => turn.status === "running"),
         !explicitStop,
       );
     }).pipe(Effect.scoped, Effect.provide(Layer.merge(NodeServices.layer, IdAllocator.layer))),
@@ -423,7 +423,7 @@ describe("OpenCode 2 through the orchestrator", () => {
           ],
         );
 
-        assert.lengthOf(projection.providerThreads, 1);
+        assert.lengthOf(projection.harnessThreads, 1);
       }),
   );
 
@@ -474,7 +474,7 @@ describe("OpenCode 2 through the orchestrator", () => {
         projection.runs.map((run) => run.status),
         ["completed", "completed", "completed"],
       );
-      assert.lengthOf(projection.providerThreads, 1);
+      assert.lengthOf(projection.harnessThreads, 1);
     }),
   );
 
@@ -524,12 +524,12 @@ describe("OpenCode 2 through the orchestrator", () => {
     Effect.gen(function* () {
       const name = "opencode2-fork";
       const cwd = yield* checkpointWorkspace(name);
-      const recorded = yield* readProviderReplayTranscript(
+      const recorded = yield* readHarnessReplayTranscript(
         new URL("./testkit/fixtures/opencode2_fork/opencode_transcript.ndjson", import.meta.url),
       );
 
       const sessionID = String(recorded.metadata?.["nativeSessionId"]);
-      const entries = recorded.entries.flatMap((entry): ReadonlyArray<ProviderReplayEntry> => {
+      const entries = recorded.entries.flatMap((entry): ReadonlyArray<HarnessReplayEntry> => {
         if (nextTurn === "prompt" || entry.type === "runtime_exit") return [entry];
         if (entry.label === "session.prompt.2") {
           return [
@@ -606,7 +606,7 @@ describe("OpenCode 2 through the orchestrator", () => {
           ? [{ type: "await_thread_idle" as const, threadId: command.threadId }]
           : []),
       ]);
-      const result = yield* runOrchestratorV2ProviderReplayScenario(
+      const result = yield* runOrchestratorV2HarnessReplayScenario(
         { name, transcript, commands, steps, projectionThreadIds: [source.threadId, target] },
         OpenCode2OrchestratorReplayHarness,
       ).pipe(provideDeterministicTestRuntime);
@@ -614,7 +614,7 @@ describe("OpenCode 2 through the orchestrator", () => {
       assert.isDefined(forked);
       assert.equal(forked.contextTransfers[0]?.resolution?.strategy, "native_fork");
       assert.equal(
-        forked.providerThreads[0]?.nativeThreadRef?.nativeId,
+        forked.harnessThreads[0]?.nativeThreadRef?.nativeId,
         recorded.metadata?.["forkedNativeSessionId"],
       );
 
@@ -649,7 +649,7 @@ describe("OpenCode 2 through the orchestrator", () => {
         runId: run(2),
       };
       const transcript = yield* OpenCode2OrchestratorReplayHarness.decodeTranscript({
-        provider: OPENCODE_PROVIDER,
+        harness: OPENCODE_HARNESS,
         protocol: OPENCODE2_HTTP_PROTOCOL,
         version: "2.0.18",
         scenario: name,
@@ -684,7 +684,7 @@ describe("OpenCode 2 through the orchestrator", () => {
         { type: "await", key: "first" },
         { type: "await_thread_idle", threadId: thread.threadId },
       ];
-      const result = yield* runOrchestratorV2ProviderReplayScenario(
+      const result = yield* runOrchestratorV2HarnessReplayScenario(
         {
           name,
           transcript: {
@@ -716,7 +716,7 @@ describe("OpenCode 2 through the orchestrator", () => {
     readonly name: string;
     readonly cut: string;
     readonly hold?: string;
-    readonly reconnect: (parent: string) => ReadonlyArray<ProviderReplayEntry>;
+    readonly reconnect: (parent: string) => ReadonlyArray<HarnessReplayEntry>;
     readonly steps: (
       thread: ReturnType<typeof threadCommands>,
       run: (ordinal: number) => OrchestrationV2Run["id"],
@@ -726,7 +726,7 @@ describe("OpenCode 2 through the orchestrator", () => {
     ) => ReadonlyArray<OrchestrationV2Command>;
   }) {
     const cwd = yield* checkpointWorkspace(input.name);
-    const recorded = yield* readProviderReplayTranscript(
+    const recorded = yield* readHarnessReplayTranscript(
       new URL(
         "./testkit/fixtures/opencode2_background/opencode_transcript.ndjson",
         import.meta.url,
@@ -755,7 +755,7 @@ describe("OpenCode 2 through the orchestrator", () => {
     const thread = threadCommands({ name: input.name, worktreePath: cwd });
     const ids = yield* IdAllocator.IdAllocatorV2;
     const run = (ordinal: number) => ids.derive.run({ threadId: thread.threadId, ordinal });
-    const result = yield* runOrchestratorV2ProviderReplayScenario(
+    const result = yield* runOrchestratorV2HarnessReplayScenario(
       {
         name: input.name,
         transcript,
@@ -974,7 +974,7 @@ describe("OpenCode 2 through the orchestrator", () => {
         // OpenCode 2.0.18 can deliver a child report into the parent's still-running execution, which then answers it.
 
         const cwd = yield* checkpointWorkspace("opencode2-background-in-turn");
-        const recorded = yield* readProviderReplayTranscript(
+        const recorded = yield* readHarnessReplayTranscript(
           new URL(
             "./testkit/fixtures/opencode2_background/opencode_transcript.ndjson",
             import.meta.url,
@@ -1013,7 +1013,7 @@ describe("OpenCode 2 through the orchestrator", () => {
         });
         const thread = threadCommands({ name: "opencode2-background-in-turn", worktreePath: cwd });
         const ids = yield* IdAllocator.IdAllocatorV2;
-        const result = yield* runOrchestratorV2ProviderReplayScenario(
+        const result = yield* runOrchestratorV2HarnessReplayScenario(
           {
             name: "opencode2-background-in-turn",
             transcript,

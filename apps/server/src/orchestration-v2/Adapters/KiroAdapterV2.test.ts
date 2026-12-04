@@ -5,11 +5,11 @@ import {
   MessageId,
   type ModelSelection,
   NodeId,
-  type ProviderApprovalDecision,
+  type HarnessApprovalDecision,
   ProjectId,
-  ProviderInstanceId,
-  ProviderSessionId,
-  type ProviderTurnId,
+  HarnessInstanceId,
+  HarnessSessionId,
+  type HarnessTurnId,
   RunAttemptId,
   RunId,
   type RuntimeMode,
@@ -34,45 +34,40 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
-import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
-import type * as AcpSessionRuntime from "@xcode/provider-acp/server/AcpSessionRuntime";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
+import * as TestHarnessHost from "@xcode/harness-testing/TestHarnessHost";
+import type * as AcpSessionRuntime from "@xcode/harness-acp/server/AcpSessionRuntime";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import {
-  ProviderAdapterTurnStartError,
-  type ProviderAdapterV2Error,
-  type ProviderAdapterV2Event,
-  type ProviderAdapterV2TurnInput,
-  ProviderCompactionUnsupportedError,
-  ProviderAdapterV2RuntimePolicy,
-} from "@xcode/provider-core/server/ProviderAdapter";
+  HarnessAdapterTurnStartError,
+  type HarnessAdapterV2Error,
+  type HarnessAdapterV2Event,
+  type HarnessAdapterV2TurnInput,
+  HarnessCompactionUnsupportedError,
+  HarnessAdapterV2RuntimePolicy,
+} from "@xcode/harness-core/server/HarnessAdapter";
 import {
   decodeAcpReplayTranscript,
   makeAcpReplayCompletenessAssertion,
   makeAcpReplayRuntime,
 } from "./AcpAdapterV2.testkit.ts";
+import { makeHarnessReplayGate, type HarnessReplayGate } from "@xcode/harness-testing/replayGate";
+import { readHarnessReplayTranscript } from "@xcode/harness-testing/replayTranscript";
+import { KiroSettings } from "@xcode/harness-kiro/settings";
 import {
-  makeProviderReplayGate,
-  type ProviderReplayGate,
-} from "@xcode/provider-testing/replayGate";
-import { readProviderReplayTranscript } from "@xcode/provider-testing/replayTranscript";
-import { KiroSettings } from "@xcode/provider-kiro/settings";
-import {
-  KIRO_PROVIDER,
+  KIRO_HARNESS,
   kiroApprovalOptions,
   kiroAutopilotValue,
   kiroPermissionDisposition,
   makeKiroAdapterV2,
-} from "@xcode/provider-kiro/testing";
+} from "@xcode/harness-kiro/testing";
 
 const testLayer = Layer.mergeAll(
   NodeServices.layer,
   NodeCrypto.layer,
   IdAllocator.layer,
-  McpProviderSessions.layer,
-  TestProviderHost.layer().pipe(
-    Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-  ),
+  McpHarnessSessions.layer,
+  TestHarnessHost.layer().pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
 const SESSION_ID = "sess_abb5e0cf-d4a2-4360-9f03-2f8f0889a707";
@@ -305,31 +300,31 @@ const runKiroScript = Effect.fn("runKiroScript")(function* (input: {
   readonly options?: ModelSelection["options"];
   readonly runtimeMode?: RuntimeMode;
   /** Holds the script's inbound frames at labels the test releases. */
-  readonly replayGate?: ProviderReplayGate;
+  readonly replayGate?: HarnessReplayGate;
   readonly testHooks?: Parameters<typeof makeKiroAdapterV2>[0]["testHooks"];
   /** Wraps the runtime's `session/cancel` send. */
   readonly wrapCancel?: (
     send: AcpSessionRuntime.AcpSessionRuntime["Service"]["cancel"],
   ) => AcpSessionRuntime.AcpSessionRuntime["Service"]["cancel"];
   readonly drive: (session: {
-    readonly events: Stream.Stream<ProviderAdapterV2Event, ProviderAdapterV2Error>;
-    readonly startTurn: Effect.Effect<void, ProviderAdapterV2Error>;
+    readonly events: Stream.Stream<HarnessAdapterV2Event, HarnessAdapterV2Error>;
+    readonly startTurn: Effect.Effect<void, HarnessAdapterV2Error>;
     /** Starts turn `ordinal` (from 1) on `model`, with `options` if given. */
     readonly startTurnOn: (
       ordinal: number,
       model: string,
       options?: ModelSelection["options"],
-    ) => Effect.Effect<void, ProviderAdapterV2Error>;
+    ) => Effect.Effect<void, HarnessAdapterV2Error>;
     /** Runs X Code's compact action as turn `ordinal`. */
-    readonly compact: (ordinal: number) => Effect.Effect<void, ProviderAdapterV2Error>;
+    readonly compact: (ordinal: number) => Effect.Effect<void, HarnessAdapterV2Error>;
     readonly interrupt: (
-      providerTurnId: ProviderTurnId,
-    ) => Effect.Effect<void, ProviderAdapterV2Error>;
+      harnessTurnId: HarnessTurnId,
+    ) => Effect.Effect<void, HarnessAdapterV2Error>;
     readonly respond: (
       requestId: RuntimeRequestId,
-      decision: ProviderApprovalDecision,
-    ) => Effect.Effect<void, ProviderAdapterV2Error>;
-  }) => Effect.Effect<void, ProviderAdapterV2Error>;
+      decision: HarnessApprovalDecision,
+    ) => Effect.Effect<void, HarnessAdapterV2Error>;
+  }) => Effect.Effect<void, HarnessAdapterV2Error>;
 }) {
   const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -340,15 +335,15 @@ const runKiroScript = Effect.fn("runKiroScript")(function* (input: {
   const statusPath = path.join(replayDir, "status.json");
   const transcript = yield* decodeAcpReplayTranscript(
     {
-      provider: KIRO_PROVIDER,
+      harness: KIRO_HARNESS,
       protocol: "acp.ndjson-jsonrpc",
       version: "1",
       scenario: input.scenario,
       entries: input.frames as never,
     },
-    KIRO_PROVIDER,
+    KIRO_HARNESS,
   );
-  const instanceId = ProviderInstanceId.make(`kiro-${input.scenario}`);
+  const instanceId = HarnessInstanceId.make(`kiro-${input.scenario}`);
   const scriptPath = yield* path.fromFileUrl(
     new URL("../../../scripts/acp-replay-agent.ts", import.meta.url),
   );
@@ -382,7 +377,7 @@ const runKiroScript = Effect.fn("runKiroScript")(function* (input: {
     model: input.model ?? "default",
     ...(input.options === undefined ? {} : { options: input.options }),
   };
-  const runtimePolicy = ProviderAdapterV2RuntimePolicy.make({
+  const runtimePolicy = HarnessAdapterV2RuntimePolicy.make({
     runtimeMode: input.runtimeMode ?? "approval-required",
     interactionMode: "default",
     cwd: replayDir,
@@ -390,18 +385,18 @@ const runKiroScript = Effect.fn("runKiroScript")(function* (input: {
   yield* Effect.gen(function* () {
     const session = yield* adapter.openSession({
       threadId,
-      providerSessionId: ProviderSessionId.make(`provider-session-kiro-${input.scenario}`),
+      harnessSessionId: HarnessSessionId.make(`harness-session-kiro-${input.scenario}`),
       modelSelection,
       runtimePolicy,
     });
-    const providerThread = yield* session.ensureThread({ threadId, modelSelection, runtimePolicy });
+    const harnessThread = yield* session.ensureThread({ threadId, modelSelection, runtimePolicy });
     const now = yield* DateTime.now;
     const turnInput = (
       ordinal: number,
       model: string,
       options?: ModelSelection["options"],
       text = "Say hello",
-    ): ProviderAdapterV2TurnInput => {
+    ): HarnessAdapterV2TurnInput => {
       const suffix = `${threadId}:${ordinal}`;
       const turnSelection = { instanceId, model, ...(options === undefined ? {} : { options }) };
       return {
@@ -411,13 +406,13 @@ const runKiroScript = Effect.fn("runKiroScript")(function* (input: {
           id: threadId,
           projectId: ProjectId.make(`project:${threadId}`),
           title: "Kiro adapter test",
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           modelSelection: turnSelection,
           runtimeMode: runtimePolicy.runtimeMode,
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: providerThread.id,
+          activeHarnessThreadId: harnessThread.id,
           lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
           forkedFrom: null,
           createdAt: now,
@@ -431,10 +426,10 @@ const runKiroScript = Effect.fn("runKiroScript")(function* (input: {
         threadId,
         runId: RunId.make(`run:${suffix}`),
         runOrdinal: ordinal,
-        providerTurnOrdinal: ordinal,
+        harnessTurnOrdinal: ordinal,
         attemptId: RunAttemptId.make(`attempt:${suffix}`),
         rootNodeId: NodeId.make(`node:${suffix}`),
-        providerThread,
+        harnessThread,
         message: {
           createdBy: "user",
           creationSource: "web",
@@ -459,7 +454,7 @@ const runKiroScript = Effect.fn("runKiroScript")(function* (input: {
       startTurn: startTurnOn(1, modelSelection.model, input.options),
       startTurnOn,
       compact,
-      interrupt: (providerTurnId) => session.interruptTurn({ providerThread, providerTurnId }),
+      interrupt: (harnessTurnId) => session.interruptTurn({ harnessThread, harnessTurnId }),
       respond: (requestId, decision) => session.respondToRuntimeRequest({ requestId, decision }),
     });
   }).pipe(Effect.scoped);
@@ -467,14 +462,14 @@ const runKiroScript = Effect.fn("runKiroScript")(function* (input: {
   yield* makeAcpReplayCompletenessAssertion(fileSystem, statusPath, transcript);
 });
 
-const collectTurn = (events: Stream.Stream<ProviderAdapterV2Event, ProviderAdapterV2Error>) =>
+const collectTurn = (events: Stream.Stream<HarnessAdapterV2Event, HarnessAdapterV2Error>) =>
   events.pipe(
     Stream.takeUntil((event) => event.type === "turn.terminal"),
     Stream.runCollect,
     Effect.map((collected) => Array.from(collected)),
   );
 
-const terminalStatus = (events: ReadonlyArray<ProviderAdapterV2Event>) => {
+const terminalStatus = (events: ReadonlyArray<HarnessAdapterV2Event>) => {
   const terminal = events.find((event) => event.type === "turn.terminal");
   return terminal?.type === "turn.terminal" ? terminal.status : undefined;
 };
@@ -503,10 +498,10 @@ describe("KiroAdapterV2", () => {
           // `_kiro/session/compact` is not advertised, so X Code must not send it.
           const compacted = yield* Effect.exit(compact(2));
           const error = Exit.isFailure(compacted) ? Cause.squash(compacted.cause) : undefined;
-          assert.instanceOf(error, ProviderAdapterTurnStartError);
+          assert.instanceOf(error, HarnessAdapterTurnStartError);
           assert.instanceOf(
-            (error as ProviderAdapterTurnStartError).cause,
-            ProviderCompactionUnsupportedError,
+            (error as HarnessAdapterTurnStartError).cause,
+            HarnessCompactionUnsupportedError,
           );
         }),
     }).pipe(Effect.provide(testLayer)),
@@ -1013,9 +1008,9 @@ describe("KiroAdapterV2 early Stop", () => {
     frame: { kind: "notification", method: "session/cancel", params: { sessionId: SESSION_ID } },
   };
   const cancelled = answer("session/prompt", { stopReason: "cancelled" });
-  const runningProviderTurnId = (event: ProviderAdapterV2Event) =>
-    event.type === "provider_turn.updated" && event.providerTurn.status === "running"
-      ? event.providerTurn.id
+  const runningHarnessTurnId = (event: HarnessAdapterV2Event) =>
+    event.type === "harness_turn.updated" && event.harnessTurn.status === "running"
+      ? event.harnessTurn.id
       : undefined;
 
   /**
@@ -1027,15 +1022,15 @@ describe("KiroAdapterV2 early Stop", () => {
     readonly frames: ReadonlyArray<Frame>;
     readonly gates: ReadonlyArray<string>;
     readonly drive: (stop: {
-      readonly replayGate: ProviderReplayGate;
+      readonly replayGate: HarnessReplayGate;
       readonly cancelSent: Deferred.Deferred<void>;
       /** Completed once the cancel was written, right before Stop's acknowledgement wait. */
       readonly cancelWritten: Deferred.Deferred<void>;
-      readonly stopFiber: Fiber.Fiber<Exit.Exit<void, ProviderAdapterV2Error>>;
+      readonly stopFiber: Fiber.Fiber<Exit.Exit<void, HarnessAdapterV2Error>>;
     }) => Effect.Effect<void>;
   }) =>
     Effect.gen(function* () {
-      const replayGate = makeProviderReplayGate(input.gates);
+      const replayGate = makeHarnessReplayGate(input.gates);
       const cancelHeld = yield* Deferred.make<void>();
       const cancelSent = yield* Deferred.make<void>();
       const cancelWritten = yield* Deferred.make<void>();
@@ -1063,14 +1058,14 @@ describe("KiroAdapterV2 early Stop", () => {
         ],
         drive: ({ events, startTurn, interrupt }) =>
           Effect.gen(function* () {
-            const running = yield* Deferred.make<ProviderTurnId>();
+            const running = yield* Deferred.make<HarnessTurnId>();
             const turn = yield* collectTurn(
               events.pipe(
                 Stream.tap((event) => {
-                  const providerTurnId = runningProviderTurnId(event);
-                  return providerTurnId === undefined
+                  const harnessTurnId = runningHarnessTurnId(event);
+                  return harnessTurnId === undefined
                     ? Effect.void
-                    : Deferred.succeed(running, providerTurnId);
+                    : Deferred.succeed(running, harnessTurnId);
                 }),
               ),
             ).pipe(Effect.forkChild);
@@ -1255,7 +1250,7 @@ describe("KiroAdapterV2 early Stop", () => {
           assert.isUndefined(stopFiber.pollUnsafe(), "Stop must still wait for Kiro's answer");
           yield* TestClock.adjust("1 millis");
           const error = Exit.findErrorOption(yield* Fiber.join(stopFiber));
-          assert.equal(Option.getOrUndefined(error)?._tag, "ProviderAdapterInterruptTimeoutError");
+          assert.equal(Option.getOrUndefined(error)?._tag, "HarnessAdapterInterruptTimeoutError");
         }),
     }),
   );
@@ -1275,7 +1270,7 @@ describe("KiroAdapterV2 MCP tools", () => {
   // it in `tool_id`, and keeps only the result's text.
   it.effect("shows X Code's html_render as X Code's tool with the page X Code published", () =>
     Effect.gen(function* () {
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       const toolCallId = "tooluse_4N3LnlI9PRlphUtzdBQGDD";
       const args = { html: "<p>hi</p>", title: "Probe", height: 120 };
       const rawInput = { tool_id: "xcode::html_render", arguments: args };
@@ -1358,7 +1353,7 @@ describe("KiroAdapterV2 unknown model", () => {
   // accepts it and fails the prompt with its own explanation.
   it.effect("fails the turn with Kiro's own unavailable-model message", () =>
     Effect.gen(function* () {
-      const recorded = yield* readProviderReplayTranscript(
+      const recorded = yield* readHarnessReplayTranscript(
         new URL("../testkit/fixtures/kiro_unknown_model/kiro_transcript.ndjson", import.meta.url),
       );
       const firstPromptAnswer = recorded.entries.findIndex(
@@ -1413,7 +1408,7 @@ describe("Kiro permission policy", () => {
     readonly approvalPolicy?: unknown;
     readonly sandboxPolicy?: unknown;
   }) =>
-    ProviderAdapterV2RuntimePolicy.make({
+    HarnessAdapterV2RuntimePolicy.make({
       interactionMode: "default",
       cwd: "/workspace",
       ...input,

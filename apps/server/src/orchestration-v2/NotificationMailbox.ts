@@ -1,11 +1,11 @@
 import {
-  latestProviderTurnForAttempt,
+  latestHarnessTurnForAttempt,
   type MessageId,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ThreadProjection,
 } from "@xcode/contracts";
 
-export function isBufferedProviderNotification(
+export function isBufferedHarnessNotification(
   message: Pick<
     OrchestrationV2ConversationMessage,
     "createdBy" | "creationSource" | "notification" | "delegatedCompletion"
@@ -13,7 +13,7 @@ export function isBufferedProviderNotification(
 ): boolean {
   return (
     message.createdBy === "agent" &&
-    message.creationSource === "provider" &&
+    message.creationSource === "harness" &&
     message.notification !== undefined &&
     message.delegatedCompletion === undefined
   );
@@ -21,7 +21,7 @@ export function isBufferedProviderNotification(
 
 /** Acceptance and receipts cannot commit atomically; reuse message ids for at-least-once delivery. */
 export function isUndeliveredMailboxSteer(
-  projection: Pick<OrchestrationV2ThreadProjection, "messages" | "runs" | "providerTurns">,
+  projection: Pick<OrchestrationV2ThreadProjection, "messages" | "runs" | "harnessTurns">,
   messageId: MessageId,
 ): boolean {
   const message = projection.messages.find((candidate) => candidate.id === messageId);
@@ -31,7 +31,7 @@ export function isUndeliveredMailboxSteer(
     run !== undefined &&
     run.userMessageId !== message.id &&
     (["completed", "failed", "interrupted", "cancelled", "rolled_back"].includes(run.status) ||
-      latestProviderTurnForAttempt(projection.providerTurns, run.activeAttemptId)?.status ===
+      latestHarnessTurnForAttempt(projection.harnessTurns, run.activeAttemptId)?.status ===
         "completed")
   );
 }

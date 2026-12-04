@@ -14,8 +14,8 @@ import {
   type OrchestrationV2RemoteTaskChild,
   type OrchestrationV2Subagent,
   type ProjectId,
-  type ProviderInstanceId,
-  ProviderDriverKind,
+  type HarnessInstanceId,
+  HarnessDriverKind,
   type RunId,
   type ThreadId,
 } from "@xcode/contracts";
@@ -31,12 +31,12 @@ import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Tool from "effect/ai/Tool";
-import { withExecutedModelNote } from "@xcode/provider-core/server/subagentProjection";
+import { withExecutedModelNote } from "@xcode/harness-core/server/subagentProjection";
 
 import type * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import { ProjectToolkit } from "../mcp/toolkits/project/tools.ts";
 import {
-  providerOptionDescriptors,
+  harnessOptionDescriptors,
   resolveInteractionMode,
   resolveRuntimeMode,
   taskPrompt,
@@ -47,7 +47,7 @@ import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ProjectService from "../project/ProjectService.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
@@ -159,7 +159,7 @@ const make = Effect.gen(function* () {
   const followRetry = yield* FollowRetrySchedule;
   const forwarding = yield* PeerForwarding.PeerForwarding;
   const links = yield* PeerLinks.PeerLinks;
-  const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
+  const harnessRegistry = yield* HarnessRegistry.HarnessRegistry;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const projects = yield* ProjectService.ProjectService;
@@ -232,38 +232,37 @@ const make = Effect.gen(function* () {
     scope: ThreadScope,
     environmentId: EnvironmentId,
     requested: {
-      readonly driverKind: ProviderDriverKind;
-      readonly providerInstanceId: ProviderInstanceId | undefined;
-      readonly inheritedInstanceId: ProviderInstanceId;
+      readonly driverKind: HarnessDriverKind;
+      readonly harnessInstanceId: HarnessInstanceId | undefined;
+      readonly inheritedInstanceId: HarnessInstanceId;
     },
   ) {
-    const { providers } = yield* forwarding.call(scope, RemoteCapabilitiesTool, environmentId, {});
-    if (requested.providerInstanceId !== undefined) {
-      const named = providers.find(
-        (provider) => provider.providerInstanceId === requested.providerInstanceId,
+    const { harnesses } = yield* forwarding.call(scope, RemoteCapabilitiesTool, environmentId, {});
+    if (requested.harnessInstanceId !== undefined) {
+      const named = harnesses.find(
+        (harness) => harness.harnessInstanceId === requested.harnessInstanceId,
       );
       if (named !== undefined && named.driverKind !== requested.driverKind) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
-          message: `Provider instance ${named.providerInstanceId} there uses driver ${named.driverKind}, not ${requested.driverKind}.`,
+          message: `Provider instance ${named.harnessInstanceId} there uses driver ${named.driverKind}, not ${requested.driverKind}.`,
         });
       }
-      return requested.providerInstanceId;
+      return requested.harnessInstanceId;
     }
-    const candidates = providers.filter(
-      (provider) => provider.driverKind === requested.driverKind && provider.canRunChildTask,
+    const candidates = harnesses.filter(
+      (harness) => harness.driverKind === requested.driverKind && harness.canRunChildTask,
     );
     const chosen =
-      candidates.find(
-        (provider) => provider.providerInstanceId === requested.inheritedInstanceId,
-      ) ?? candidates[0];
+      candidates.find((harness) => harness.harnessInstanceId === requested.inheritedInstanceId) ??
+      candidates[0];
     if (chosen === undefined) {
       return yield* new OrchestratorMcpFailure({
-        code: "provider_unavailable",
+        code: "harness_unavailable",
         message: `No instance of driver ${requested.driverKind} there can run a child task. orchestrator_capabilities with this environmentId lists its providers.`,
       });
     }
-    return chosen.providerInstanceId;
+    return chosen.harnessInstanceId;
   });
 
   const delegate: RemoteDelegation["Service"]["delegate"] = Effect.fn("RemoteDelegation.delegate")(
@@ -283,11 +282,11 @@ const make = Effect.gen(function* () {
       if (
         parentRun === undefined ||
         parentRun.rootNodeId === null ||
-        parentRun.providerInstanceId !== scope.thread.providerInstanceId
+        parentRun.harnessInstanceId !== scope.thread.harnessInstanceId
       ) {
         return yield* new OrchestratorMcpFailure({
           code: "parent_not_active",
-          message: "Delegated tasks require an active run owned by this MCP provider session.",
+          message: "Delegated tasks require an active run owned by this MCP harness session.",
         });
       }
       const parentNodeId = parentRun.rootNodeId;
@@ -306,10 +305,10 @@ const make = Effect.gen(function* () {
       const inherited = parent.thread.modelSelection;
       const instanceId =
         target.driverKind === undefined
-          ? (target.providerInstanceId ?? inherited.instanceId)
+          ? (target.harnessInstanceId ?? inherited.instanceId)
           : yield* resolveRemoteInstance(scope, target.environmentId, {
               driverKind: target.driverKind,
-              providerInstanceId: target.providerInstanceId,
+              harnessInstanceId: target.harnessInstanceId,
               inheritedInstanceId: inherited.instanceId,
             });
       const model =
@@ -337,9 +336,9 @@ const make = Effect.gen(function* () {
           ? inheritedOptions
           : withoutAgentModePicks(
               inheritedOptions,
-              providerOptionDescriptors(
-                (yield* providerRegistry.getProviders).find(
-                  (provider) => provider.instanceId === instanceId,
+              harnessOptionDescriptors(
+                (yield* harnessRegistry.getHarnesses).find(
+                  (harness) => harness.instanceId === instanceId,
                 ),
               ),
             ));
@@ -410,7 +409,7 @@ const make = Effect.gen(function* () {
           task,
           ...(input.title === undefined ? {} : { title: input.title }),
           // The driver runs there; this side only labels the task with it.
-          driver: ProviderDriverKind.make("remote"),
+          driver: HarnessDriverKind.make("remote"),
           modelSelection: launched.modelSelection,
           remoteChild,
           completionWake: input.mode === "wait" ? "settled_only" : "always",
@@ -500,7 +499,7 @@ const make = Effect.gen(function* () {
           task: request.message,
           ...(finished.title === null ? {} : { title: finished.title }),
           driver: finished.driver,
-          modelSelection: { instanceId: finished.providerInstanceId, model: finished.model },
+          modelSelection: { instanceId: finished.harnessInstanceId, model: finished.model },
           remoteChild: {
             environmentId,
             threadId: sent.threadId,
@@ -591,15 +590,15 @@ const make = Effect.gen(function* () {
    * restart or a dropped route is recorded there once.
    */
   const followScope = (
-    parent: { readonly threadId: ThreadId; readonly providerInstanceId: ProviderInstanceId },
+    parent: { readonly threadId: ThreadId; readonly harnessInstanceId: HarnessInstanceId },
     remote: OrchestrationV2RemoteTaskChild,
   ): ThreadScope => ({
     environmentId: hereId,
     requestNamespace: `remote-task:${parent.threadId}`,
     thread: {
       threadId: parent.threadId,
-      providerSessionId: `remote-task:${remote.threadId}`,
-      providerInstanceId: parent.providerInstanceId,
+      harnessSessionId: `remote-task:${remote.threadId}`,
+      harnessInstanceId: parent.harnessInstanceId,
     },
     client: undefined,
     capabilities: new Set(["orchestration"]),
@@ -842,7 +841,7 @@ const make = Effect.gen(function* () {
     if (task?.remoteChild === undefined) return true;
     const remote = task.remoteChild;
     const scope = followScope(
-      { threadId: parentThreadId, providerInstanceId: thread.providerInstanceId },
+      { threadId: parentThreadId, harnessInstanceId: thread.harnessInstanceId },
       remote,
     );
     // Ended here, maybe while this follower backed off from an unreachable

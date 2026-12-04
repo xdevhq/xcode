@@ -2,22 +2,22 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as CheckpointService from "../orchestration-v2/CheckpointService.ts";
 import * as CommandPolicy from "../orchestration-v2/CommandPolicy.ts";
 import * as ContextHandoffService from "../orchestration-v2/ContextHandoffService.ts";
-import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
-import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
-import * as ProviderSwitchService from "../orchestration-v2/ProviderSwitchService.ts";
+import * as HarnessAdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
+import * as HarnessSessionManager from "../orchestration-v2/HarnessSessionManager.ts";
+import * as HarnessSwitchService from "../orchestration-v2/HarnessSwitchService.ts";
 import * as RunExecutionService from "../orchestration-v2/RunExecutionService.ts";
 import * as ThreadForkService from "../orchestration-v2/ThreadForkService.ts";
 import * as RuntimePolicy from "../orchestration-v2/RuntimePolicy.ts";
-import * as ProviderTurnStartService from "../orchestration-v2/ProviderTurnStartService.ts";
-import * as ProviderTurnControlService from "../orchestration-v2/ProviderTurnControlService.ts";
+import * as HarnessTurnStartService from "../orchestration-v2/HarnessTurnStartService.ts";
+import * as HarnessTurnControlService from "../orchestration-v2/HarnessTurnControlService.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
-import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
+import * as HarnessAuthService from "../harness/HarnessAuthService.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
@@ -30,9 +30,9 @@ import {
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as Option from "effect/Option";
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
-import * as ProviderRuntimeRecoveryService from "../orchestration-v2/ProviderRuntimeRecoveryService.ts";
+import * as HarnessRuntimeRecoveryService from "../orchestration-v2/HarnessRuntimeRecoveryService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import * as ProviderContinuationService from "../orchestration-v2/ProviderContinuationService.ts";
+import * as HarnessContinuationService from "../orchestration-v2/HarnessContinuationService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
@@ -61,54 +61,54 @@ export const layerFixtureServicesForMode = (mode: "preservation" | "controlled-f
           return Effect.die(new FixtureNativeDenied({ operation }));
         });
       const sessions = Layer.succeed(
-        ProviderSessionManager.ProviderSessionManagerV2,
-        ProviderSessionManager.ProviderSessionManagerV2.of({
+        HarnessSessionManager.HarnessSessionManagerV2,
+        HarnessSessionManager.HarnessSessionManagerV2.of({
           shutdown: Effect.void,
           checkCompatible: Effect.fn(
-            "ProviderSessionManager.ProviderSessionManagerV2.checkCompatible",
+            "HarnessSessionManager.HarnessSessionManagerV2.checkCompatible",
           )(() => refuse("provider.checkCompatible")),
-          open: Effect.fn("ProviderSessionManager.ProviderSessionManagerV2.open")(() =>
+          open: Effect.fn("HarnessSessionManager.HarnessSessionManagerV2.open")(() =>
             refuse("provider.open"),
           ),
-          get: Effect.fn("ProviderSessionManager.ProviderSessionManagerV2.get")(
+          get: Effect.fn("HarnessSessionManager.HarnessSessionManagerV2.get")(
             () => Effect.succeedNone,
           ),
-          isLive: Effect.fn("ProviderSessionManager.ProviderSessionManagerV2.isLive")(() =>
+          isLive: Effect.fn("HarnessSessionManager.HarnessSessionManagerV2.isLive")(() =>
             Effect.succeed(false),
           ),
-          close: Effect.fn("ProviderSessionManager.ProviderSessionManagerV2.close")(() =>
+          close: Effect.fn("HarnessSessionManager.HarnessSessionManagerV2.close")(() =>
             refuse("provider.close"),
           ),
-          closeInstance: Effect.fn("ProviderSessionManager.ProviderSessionManagerV2.closeInstance")(
+          closeInstance: Effect.fn("HarnessSessionManager.HarnessSessionManagerV2.closeInstance")(
             () => refuse("provider.closeInstance"),
           ),
-          release: Effect.fn("ProviderSessionManager.ProviderSessionManagerV2.release")(() =>
+          release: Effect.fn("HarnessSessionManager.HarnessSessionManagerV2.release")(() =>
             refuse("provider.release"),
           ),
-          detach: Effect.fn("ProviderSessionManager.ProviderSessionManagerV2.detach")(() =>
+          detach: Effect.fn("HarnessSessionManager.HarnessSessionManagerV2.detach")(() =>
             refuse("provider.detach"),
           ),
           releaseUnlessBusy: Effect.fn(
-            "ProviderSessionManager.ProviderSessionManagerV2.releaseUnlessBusy",
+            "HarnessSessionManager.HarnessSessionManagerV2.releaseUnlessBusy",
           )(() => refuse("provider.releaseUnlessBusy")),
           otherWorkingThreads: Effect.fn(
-            "ProviderSessionManager.ProviderSessionManagerV2.otherWorkingThreads",
+            "HarnessSessionManager.HarnessSessionManagerV2.otherWorkingThreads",
           )(() => Effect.succeed([])),
-          forgetLoadedProviderThread: Effect.fn(
-            "ProviderSessionManager.ProviderSessionManagerV2.forgetLoadedProviderThread",
+          forgetLoadedHarnessThread: Effect.fn(
+            "HarnessSessionManager.HarnessSessionManagerV2.forgetLoadedHarnessThread",
           )(() => Effect.void),
           subscribePromptSuggestion: () => Stream.empty,
         }),
       );
       const registry = Layer.succeed(
-        ProviderAdapterRegistry.ProviderAdapterRegistryV2,
-        ProviderAdapterRegistry.ProviderAdapterRegistryV2.of({
-          list: Effect.fn("ProviderAdapterRegistry.ProviderAdapterRegistryV2.list")(() =>
+        HarnessAdapterRegistry.HarnessAdapterRegistryV2,
+        HarnessAdapterRegistry.HarnessAdapterRegistryV2.of({
+          list: Effect.fn("HarnessAdapterRegistry.HarnessAdapterRegistryV2.list")(() =>
             Effect.succeed([]),
           ),
-          get: Effect.fn("ProviderAdapterRegistry.ProviderAdapterRegistryV2.get")((instanceId) =>
+          get: Effect.fn("HarnessAdapterRegistry.HarnessAdapterRegistryV2.get")((instanceId) =>
             Effect.fail(
-              new ProviderAdapterRegistry.ProviderAdapterRegistryLookupError({ instanceId }),
+              new HarnessAdapterRegistry.HarnessAdapterRegistryLookupError({ instanceId }),
             ),
           ),
         }),
@@ -129,9 +129,9 @@ export const layerFixtureServicesForMode = (mode: "preservation" | "controlled-f
           ),
         }),
         ThreadForkService.layer,
-        ProviderContinuationRequests.layer,
+        HarnessContinuationRequests.layer,
         Layer.mock(CheckpointService.CheckpointServiceV2)({}),
-        Layer.mock(ProviderSwitchService.ProviderSwitchServiceV2)({}),
+        Layer.mock(HarnessSwitchService.HarnessSwitchServiceV2)({}),
         Layer.mock(RunExecutionService.RunExecutionServiceV2)({
           forkBaseline: Effect.fn("RunExecutionService.RunExecutionServiceV2.forkBaseline")(() =>
             Effect.succeed(refuse("checkpoint.baseline")),
@@ -176,7 +176,7 @@ export const layerFixtureServicesForMode = (mode: "preservation" | "controlled-f
             });
           }),
         ),
-        Layer.mock(ProviderAuthService.ProviderAuthService)({
+        Layer.mock(HarnessAuthService.HarnessAuthService)({
           tryHandlePromptCommand: () => Effect.succeed(false),
         }),
       );
@@ -241,17 +241,17 @@ export const layerFixtureServicesForMode = (mode: "preservation" | "controlled-f
                 ),
               ),
             );
-      const start = ProviderTurnStartService.layer.pipe(Layer.provide(fakes));
-      const control = ProviderTurnControlService.layer.pipe(
+      const start = HarnessTurnStartService.layer.pipe(Layer.provide(fakes));
+      const control = HarnessTurnControlService.layer.pipe(
         Layer.provide(Layer.merge(sessions, McpAppModelContext.layerEmpty)),
       );
       const recovery =
         mode === "controlled-fixture"
           ? Layer.succeed(
-              ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService,
-              ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService.of({
+              HarnessRuntimeRecoveryService.HarnessRuntimeRecoveryService,
+              HarnessRuntimeRecoveryService.HarnessRuntimeRecoveryService.of({
                 reconcile: Effect.fn(
-                  "ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService.reconcile",
+                  "HarnessRuntimeRecoveryService.HarnessRuntimeRecoveryService.reconcile",
                 )(() =>
                   Effect.succeed({
                     terminalizedRuns: 0,
@@ -271,13 +271,13 @@ export const layerFixtureServicesForMode = (mode: "preservation" | "controlled-f
                 }),
               }),
             )
-          : ProviderRuntimeRecoveryService.layer.pipe(Layer.provide(IdAllocator.layer));
+          : HarnessRuntimeRecoveryService.layer.pipe(Layer.provide(IdAllocator.layer));
       const continuation =
         mode === "controlled-fixture"
           ? Layer.empty
-          : ProviderContinuationService.layer.pipe(
+          : HarnessContinuationService.layer.pipe(
               Layer.provide(threads),
-              Layer.provide(Layer.mergeAll(IdAllocator.layer, ProviderContinuationRequests.layer)),
+              Layer.provide(Layer.mergeAll(IdAllocator.layer, HarnessContinuationRequests.layer)),
             );
       return Layer.mergeAll(
         threads,

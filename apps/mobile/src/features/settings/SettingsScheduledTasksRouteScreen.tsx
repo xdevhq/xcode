@@ -5,7 +5,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   AuthOrchestrationOperateScope,
   clampManagedRuntimeMode,
-  resolveProjectProviderInstanceEnabled,
+  resolveProjectHarnessInstanceEnabled,
 } from "@xcode/contracts";
 import { readEnvironmentScope } from "../../state/session";
 import type {
@@ -64,7 +64,7 @@ import { webhookAddress, webhookRelayAddress } from "@xcode/client-runtime/webho
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { usePreparedConnection } from "../../state/session";
 import { buildModelOptions } from "../../lib/modelOptions";
-import { withImplicitFastModeSelection } from "../../lib/providerOptions";
+import { withImplicitFastModeSelection } from "../../lib/harnessOptions";
 import { useProjects, useEnvironmentServerConfig } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { usePaginatedBranches } from "../../state/queries";
@@ -818,7 +818,7 @@ function TaskForm({
       title: draft.title.trim(),
       prompt: draft.prompt.trim(),
       projectId: draft.projectId,
-      modelSelection: withImplicitFastModeSelection(draft.modelSelection, config?.providers ?? []),
+      modelSelection: withImplicitFastModeSelection(draft.modelSelection, config?.harnesses ?? []),
       schedule,
       enabled: draft.enabled,
       threadId: draft.threadId,
@@ -932,7 +932,7 @@ function TaskForm({
                   current.modelSelectionIsExplicit &&
                   (current.modelSelection === null ||
                     !config?.settings ||
-                    resolveProjectProviderInstanceEnabled(
+                    resolveProjectHarnessInstanceEnabled(
                       config.settings,
                       project.id,
                       current.modelSelection.instanceId,

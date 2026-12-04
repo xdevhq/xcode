@@ -26,7 +26,7 @@ export const secretRequestPrivacyNote = (
   resolve: MFunctionType = mFallback,
 ) =>
   item.nativeItemRef != null
-    ? resolve(msg("Sent directly to the provider; kept out of chat history"))
+    ? resolve(msg("Sent directly to the harness; kept out of chat history"))
     : item.delivery !== "file"
       ? resolve(msg("Stored securely, never shown to the agent"))
       : item.fields === undefined
@@ -156,7 +156,7 @@ export function secretRequestDisplay(
         outcome: "saved",
         label:
           item.nativeItemRef != null
-            ? resolve(msg("Sent privately to the provider"))
+            ? resolve(msg("Sent privately to the harness"))
             : resolve(msg("Saved securely and kept private")),
       };
     case "declined":

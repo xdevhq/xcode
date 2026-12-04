@@ -19,7 +19,7 @@ const stepLabel = (type: string) => {
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-/** Read-only view of what a provider-native subagent's children did. Mount only while open. */
+/** Read-only view of what a harness-native subagent's children did. Mount only while open. */
 export function NativeChildWorkSheet(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
@@ -58,7 +58,7 @@ export function NativeChildWorkSheet(props: {
           </Text>
         ) : children.length === 0 ? (
           <Text className="font-sans text-sm text-foreground-secondary">
-            <T>The provider has no record of which subagents this call started.</T>
+            <T>The harness has no record of which subagents this call started.</T>
           </Text>
         ) : (
           children.map((child) => <NativeChild key={child.conversationId} child={child} />)

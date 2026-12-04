@@ -10,7 +10,7 @@ import * as ResourceAuthority from "./ResourceMutationAuthority.ts";
 import * as IssueSearch from "./sourceControl/IssueSearchService.ts";
 import * as ProjectTerminals from "./terminal/ProjectTerminalService.ts";
 import * as ProjectWorkRuntime from "./projectWork/ProjectWorkRuntime.ts";
-import * as ProviderEventLoggers from "@xcode/provider-core/server/ProviderEventLoggers";
+import * as HarnessEventLoggers from "@xcode/harness-core/server/HarnessEventLoggers";
 import * as DatabaseMigrationProgress from "./persistence/DatabaseMigrationProgress.ts";
 import { SELF_HOSTED_RELAY_HOOK_INGRESS_PATH } from "@xcode/contracts/selfHostedRelayHooks";
 import * as AssetSigner from "./assets/AssetSigner.ts";
@@ -90,19 +90,19 @@ import * as PullRequestReviewGuideService from "./pullRequest/PullRequestReviewG
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
 import * as AnalyticsService from "./telemetry/AnalyticsService.ts";
 import * as DelegatedTaskAnalytics from "./telemetry/DelegatedTaskAnalytics.ts";
-import * as ProviderUsageAnalytics from "./telemetry/ProviderUsageAnalytics.ts";
-import * as ModelManifest from "./provider/ModelManifest.ts";
-import * as ResetCreditCoordinator from "./provider/resetCreditCoordinator.ts";
-import * as EventNdjsonLogger from "./provider/EventNdjsonLogger.ts";
-import * as ProviderLatestVersions from "@xcode/provider-core/server/ProviderLatestVersions";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
-import * as ProviderSecretInputs from "@xcode/provider-core/server/ProviderSecretInputs";
-import * as OpenCodeRuntime from "@xcode/provider-opencode/server/OpenCodeRuntime";
-import * as OpenCodeServerLedger from "@xcode/provider-opencode/server/OpenCodeServerLedger";
-import * as ProviderHostLive from "./provider/ProviderHostLive.ts";
-import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
-import * as DocumentText from "./provider/DocumentText.ts";
-import * as AcpRegistrySupport from "@xcode/provider-acp-registry/server/AcpRegistrySupport";
+import * as HarnessUsageAnalytics from "./telemetry/HarnessUsageAnalytics.ts";
+import * as ModelManifest from "./harness/ModelManifest.ts";
+import * as ResetCreditCoordinator from "./harness/resetCreditCoordinator.ts";
+import * as EventNdjsonLogger from "./harness/EventNdjsonLogger.ts";
+import * as HarnessLatestVersions from "@xcode/harness-core/server/HarnessLatestVersions";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
+import * as HarnessSecretInputs from "@xcode/harness-core/server/HarnessSecretInputs";
+import * as OpenCodeRuntime from "@xcode/harness-opencode/server/OpenCodeRuntime";
+import * as OpenCodeServerLedger from "@xcode/harness-opencode/server/OpenCodeServerLedger";
+import * as HarnessHostLive from "./harness/HarnessHostLive.ts";
+import * as HarnessMaintenanceRunner from "./harness/harnessMaintenanceRunner.ts";
+import * as DocumentText from "./harness/DocumentText.ts";
+import * as AcpRegistrySupport from "@xcode/harness-acp-registry/server/AcpRegistrySupport";
 import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
 import * as CheckpointStore from "./checkpointing/CheckpointStore.ts";
@@ -112,9 +112,9 @@ import { BUILT_IN_SOURCE_CONTROL_DRIVER_LIST } from "./sourceControl/sourceContr
 import * as TextGeneration from "./textGeneration/TextGeneration.ts";
 import * as SecretCheck from "./secrets/SecretCheck.ts";
 import * as SecretResolver from "./secrets/SecretResolver.ts";
-import * as ProviderInstanceRegistryHydration from "./provider/ProviderInstanceRegistryHydration.ts";
-import * as ProviderHostPathWatcher from "./provider/ProviderHostPathWatcher.ts";
-import * as ProjectSettingsOverrideSweep from "./provider/ProjectSettingsOverrideSweep.ts";
+import * as HarnessInstanceRegistryHydration from "./harness/HarnessInstanceRegistryHydration.ts";
+import * as HarnessHostPathWatcher from "./harness/HarnessHostPathWatcher.ts";
+import * as ProjectSettingsOverrideSweep from "./harness/ProjectSettingsOverrideSweep.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import * as McpHttpServer from "./mcp/McpHttpServer.ts";
 import * as McpCatalogService from "./mcp/McpCatalogService.ts";
@@ -162,14 +162,14 @@ import * as ManagedLimits from "./policy/managedLimits.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
 import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
 import * as NativeAppIconResolver from "./assets/NativeAppIconResolver.ts";
-import * as AntigravityInstallation from "./provider/AntigravityInstallation.ts";
-import * as ProviderInstallation from "./provider/providerInstallation.ts";
-import * as CodexInstallation from "./provider/CodexInstallation.ts";
-import * as ProviderInstallationGate from "./provider/ProviderInstallationGate.ts";
-import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.ts";
-import * as ProviderAdapterRegistry from "./orchestration-v2/ProviderAdapterRegistry.ts";
-import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
-import * as ProviderUsageLimitsIngestion from "./provider/ProviderUsageLimitsIngestion.ts";
+import * as AntigravityInstallation from "./harness/AntigravityInstallation.ts";
+import * as HarnessInstallation from "./harness/harnessInstallation.ts";
+import * as CodexInstallation from "./harness/CodexInstallation.ts";
+import * as HarnessInstallationGate from "./harness/HarnessInstallationGate.ts";
+import * as HarnessInstanceRegistry from "./harness/HarnessInstanceRegistry.ts";
+import * as HarnessAdapterRegistry from "./orchestration-v2/HarnessAdapterRegistry.ts";
+import * as HarnessRegistry from "./harness/HarnessRegistry.ts";
+import * as HarnessUsageLimitsIngestion from "./harness/HarnessUsageLimitsIngestion.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
 import * as ProjectFaviconResolver from "./project/ProjectFaviconResolver.ts";
 import * as XcodeProjectFileLoader from "./project/XcodeProjectFileLoader.ts";
@@ -213,7 +213,7 @@ import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as PluginPackageStore from "./plugins/PluginPackageStore.ts";
 import * as PluginService from "./plugins/PluginService.ts";
 import * as PluginWorkerSupervisor from "./plugins/PluginWorkerSupervisor.ts";
-import * as CodexManagedTokenBroker from "./provider/CodexManagedTokenBroker.ts";
+import * as CodexManagedTokenBroker from "./harness/CodexManagedTokenBroker.ts";
 import * as WebhookRoute from "./scheduledTasks/webhookRoute.ts";
 import * as RelayDeliveryProof from "./scheduledTasks/RelayDeliveryProof.ts";
 import * as McpOAuth from "./auth/McpOAuth.ts";
@@ -238,10 +238,10 @@ import * as ResourceAttribution from "./resourceTelemetry/ResourceAttribution.ts
 import * as ResourceMonitorBinary from "./resourceTelemetry/ResourceMonitorBinary.ts";
 import * as ProcessGroupMetrics from "./resourceTelemetry/ProcessGroupMetrics.ts";
 import * as ResourceTelemetry from "./resourceTelemetry/ResourceTelemetry.ts";
-import * as AntigravityUsage from "./provider/Drivers/AntigravityUsage.ts";
-import { MuseUsageHome } from "@xcode/provider-muse/server";
-import * as CursorAccountReader from "@xcode/provider-cursor/server/CursorAccountReader";
-import * as CursorUsageAccounts from "@xcode/provider-cursor/server/CursorUsageAccounts";
+import * as AntigravityUsage from "./harness/Drivers/AntigravityUsage.ts";
+import { MuseUsageHome } from "@xcode/harness-muse/server";
+import * as CursorAccountReader from "@xcode/harness-cursor/server/CursorAccountReader";
+import * as CursorUsageAccounts from "@xcode/harness-cursor/server/CursorUsageAccounts";
 import * as UsageService from "./usage/UsageService.ts";
 import * as CodexUsageHistory from "./usage/CodexUsageHistory.ts";
 import * as RuntimeLayer from "./orchestration-v2/runtimeLayer.ts";
@@ -285,22 +285,22 @@ const layerApplicationObservability = EventLoopMonitor.layer.pipe(
 );
 
 // Share rotation state so driver loggers cannot race.
-const layerProviderEventLoggers = Layer.effect(
-  ProviderEventLoggers.ProviderEventLoggers,
+const layerHarnessEventLoggers = Layer.effect(
+  HarnessEventLoggers.HarnessEventLoggers,
   Effect.gen(function* () {
-    const { providerEventLogPath } = yield* ServerConfig.ServerConfig;
+    const { harnessEventLogPath } = yield* ServerConfig.ServerConfig;
     const attribution = yield* ResourceAttribution.ResourceAttribution;
-    const store = yield* EventNdjsonLogger.makeEventNdjsonLogStore(providerEventLogPath, {
+    const store = yield* EventNdjsonLogger.makeEventNdjsonLogStore(harnessEventLogPath, {
       attribution,
     }).pipe(
       Effect.catch((error) =>
         Effect.logWarning(error.message, { error }).pipe(
-          Effect.annotateLogs({ scope: "provider-observability" }),
+          Effect.annotateLogs({ scope: "harness-observability" }),
           Effect.as(undefined),
         ),
       ),
     );
-    if (!store) return ProviderEventLoggers.NoOpProviderEventLoggers;
+    if (!store) return HarnessEventLoggers.NoOpHarnessEventLoggers;
     yield* Effect.addFinalizer(() => store.close());
     return { native: store.logger("native"), canonical: store.logger("canonical") };
   }),
@@ -347,7 +347,7 @@ const layerUsage = UsageService.layer.pipe(
       MuseUsageHome.layer,
       CodexUsageHistory.layer,
       CursorUsageAccounts.layer.pipe(Layer.provide(CursorAccountReader.layer)),
-    ).pipe(Layer.provideMerge(ProviderHostLive.layer.pipe(Layer.provide(ServerSecretStore.layer)))),
+    ).pipe(Layer.provideMerge(HarnessHostLive.layer.pipe(Layer.provide(ServerSecretStore.layer)))),
   ),
   Layer.provide(layerServerSettings),
 );
@@ -608,7 +608,7 @@ const layerPortScanner = PortScanner.layer.pipe(
 );
 
 const layerTerminal = TerminalManager.layer(
-  ProviderInstanceRegistryHydration.deriveProviderInstanceConfigMap,
+  HarnessInstanceRegistryHydration.deriveHarnessInstanceConfigMap,
 ).pipe(
   Layer.provide(layerPtyAdapter),
   Layer.provide(layerPortScanner),
@@ -725,7 +725,7 @@ const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
   Layer.provide(UsageLimitSources.layerResetFallback),
   Layer.provide(layerTaskFolders),
   Layer.provide(layerScheduledTaskWebhookOrigin),
-  Layer.provide(ProviderUsageAnalytics.layer),
+  Layer.provide(HarnessUsageAnalytics.layer),
   Layer.provide(layerCheckpointStore),
   Layer.provide(layerGitWorkflow),
   Layer.provide(
@@ -754,12 +754,12 @@ const layerThreadPullRequestWorker = Layer.effectDiscard(
   ThreadPullRequestService.make.pipe(Effect.flatMap((service) => service.start())),
 ).pipe(Layer.provide(layerPullRequestService));
 
-const layerProviderInstallationRefresh = Layer.effectDiscard(
+const layerHarnessInstallationRefresh = Layer.effectDiscard(
   Effect.gen(function* () {
     const antigravity = yield* AntigravityInstallation.AntigravityInstallation;
     const codex = yield* CodexInstallation.CodexInstallation;
-    const instances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
-    const providers = yield* ProviderRegistry.ProviderRegistry;
+    const instances = yield* HarnessInstanceRegistry.HarnessInstanceRegistry;
+    const harnesses = yield* HarnessRegistry.HarnessRegistry;
     yield* Stream.merge(
       antigravity.changes.pipe(
         Stream.changesWith((a, b) => a.installedVersion === b.installedVersion),
@@ -775,7 +775,7 @@ const layerProviderInstallationRefresh = Layer.effectDiscard(
           Effect.flatMap((entries) =>
             Effect.forEach(
               entries.filter((instance) => instance.driverKind === state.driver),
-              (instance) => providers.refreshInstance(instance.instanceId),
+              (instance) => harnesses.refreshInstance(instance.instanceId),
               { discard: true },
             ),
           ),
@@ -802,7 +802,7 @@ const layerServerRestart = Layer.effect(
 
 const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   AgentAwarenessRelay.layer,
-  ProviderHostPathWatcher.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
+  HarnessHostPathWatcher.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
   layerThreadSettlementWorker,
   layerIdleCompactionWorker,
   StorageCleanup.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
@@ -844,9 +844,9 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       yield* (yield* OrchestrationMilestones.OrchestrationMilestones).start();
     }),
   ).pipe(Layer.provide(OrchestrationMilestones.layer), Layer.provide(ProjectionStoreV2.layer)),
-  ProviderUsageLimitsIngestion.layer,
-  layerProviderInstallationRefresh,
-  ProviderInstallation.layer,
+  HarnessUsageLimitsIngestion.layer,
+  layerHarnessInstallationRefresh,
+  HarnessInstallation.layer,
   ReplayMarkers.layer,
   Layer.effectDiscard(ProjectSettingsOverrideSweep.sweep),
 )
@@ -880,16 +880,16 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     Layer.provideMerge(Layer.mergeAll(layerTerminal, layerPreview, layerDevice)),
     Layer.provideMerge(layerPersistence),
     Layer.provideMerge(Layer.mergeAll(Keybindings.layer, UsageLimitSources.layer)),
-    Layer.provideMerge(ProviderRegistry.layer),
+    Layer.provideMerge(HarnessRegistry.layer),
     Layer.provideMerge(
-      ProviderInstanceRegistryHydration.layer.pipe(
+      HarnessInstanceRegistryHydration.layer.pipe(
         Layer.provide(SqlitePersistence.layerConfig),
         Layer.provide(layerNativeTelemetry),
       ),
     ),
     // One gate for the server, below hydration so the Claude adapter sees it: layers memoize by
     // reference, so the runtime layer shares it.
-    Layer.provideMerge(ProviderInstallationGate.layer),
+    Layer.provideMerge(HarnessInstallationGate.layer),
     // Provider hydration builds the Claude runner, which reports agents to the same scanner the
     // terminal and preview layers share.
     Layer.provideMerge(layerPortScanner),
@@ -905,15 +905,15 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
 
 const layerRuntimeCoreDependencies = layerRuntimeCoreDependenciesBase.pipe(
   Layer.provideMerge(layerPtyAdapter),
-  Layer.provideMerge(AcpRegistrySupport.layerFromHost.pipe(Layer.provide(ProviderHostLive.layer))),
+  Layer.provideMerge(AcpRegistrySupport.layerFromHost.pipe(Layer.provide(HarnessHostLive.layer))),
   Layer.provideMerge(
     Layer.mergeAll(
-      layerProviderEventLoggers,
+      layerHarnessEventLoggers,
       ModelManifest.layerModelCatalog.pipe(Layer.provideMerge(ModelManifest.layer)),
       ResetCreditCoordinator.layer,
-      ProviderLatestVersions.layer,
-      McpProviderSessions.layer,
-      ProviderSecretInputs.layer,
+      HarnessLatestVersions.layer,
+      McpHarnessSessions.layer,
+      HarnessSecretInputs.layer,
     ),
   ),
   Layer.provideMerge(
@@ -1016,7 +1016,7 @@ const layerMakeRoutes = Layer.mergeAll(
     speechStreamRouteLayer,
   ),
   McpHttpServer.layer.pipe(
-    Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),
+    Layer.provide(HarnessAdapterRegistry.layerFromHarnessInstanceRegistry),
     Layer.provide(McpOAuth.layerMcpClientAuthenticator),
     Layer.provide(ProjectionStoreV2.layer),
   ),
@@ -1081,7 +1081,7 @@ const layerMakeRoutes = Layer.mergeAll(
     Layer.provide(layerServerSettings),
     Layer.provide(PreviewAutomationBroker.layer),
     Layer.provide(ServerSelfUpdate.layer.pipe(Layer.provide(layerDesktopAppUpdate))),
-    Layer.provide(ProviderMaintenanceRunner.layer),
+    Layer.provide(HarnessMaintenanceRunner.layer),
     Layer.provide(layerCommandReadiness),
     Layer.provide(ServerHttp.layerBrowserApiCors),
     Layer.provide(ServerHttp.layerHttpCompression),

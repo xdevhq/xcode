@@ -15,7 +15,7 @@ const encodeSettings = Schema.encodeSync(ServerSettings);
 const decodeSettings = Schema.decodeSync(ServerSettings);
 
 describe("reuseUnchanged", () => {
-  const provider = (checkedAt: string, skills: ReadonlyArray<string>) => ({
+  const harness = (checkedAt: string, skills: ReadonlyArray<string>) => ({
     instanceId: "claude",
     checkedAt,
     models: [{ slug: "opus", name: "Opus" }],
@@ -23,8 +23,8 @@ describe("reuseUnchanged", () => {
   });
 
   it("takes the new value when keys or lengths change", () => {
-    const previous = [provider("a", ["x"])];
-    const next = reuseUnchanged(previous, [provider("a", ["x", "z"])]);
+    const previous = [harness("a", ["x"])];
+    const next = reuseUnchanged(previous, [harness("a", ["x", "z"])]);
     expect(next[0]!.skills).toHaveLength(2);
     expect(next[0]!.models).toBe(previous[0]!.models);
     const dropped = reuseUnchanged({ a: 1, b: 2 }, { a: 1 });
@@ -35,8 +35,8 @@ describe("reuseUnchanged", () => {
 describe("applyServerConfigProjection settingsUpdated", () => {
   it("keeps unchanged settings sections when one field changes", () => {
     const settings = {
-      favorites: [{ provider: "claude", model: "opus" }],
-      providerInstances: {
+      favorites: [{ harness: "claude", model: "opus" }],
+      harnessInstances: {
         claude: { driver: "claudeAgent", config: { launchArgs: "" } },
         codex: { driver: "codex" },
       },
@@ -50,8 +50,8 @@ describe("applyServerConfigProjection settingsUpdated", () => {
       type: "settingsUpdated",
       payload: {
         settings: {
-          favorites: [{ provider: "claude", model: "opus" }],
-          providerInstances: {
+          favorites: [{ harness: "claude", model: "opus" }],
+          harnessInstances: {
             claude: { driver: "claudeAgent", config: { launchArgs: "--verbose" } },
             codex: { driver: "codex" },
           },
@@ -60,8 +60,8 @@ describe("applyServerConfigProjection settingsUpdated", () => {
     } as unknown as ServerConfigStreamEvent);
     const nextSettings = Option.getOrThrow(next).config.settings as unknown as typeof settings;
     expect(nextSettings.favorites).toBe(settings.favorites);
-    expect(nextSettings.providerInstances.codex).toBe(settings.providerInstances.codex);
-    expect(nextSettings.providerInstances.claude.config.launchArgs).toBe("--verbose");
+    expect(nextSettings.harnessInstances.codex).toBe(settings.harnessInstances.codex);
+    expect(nextSettings.harnessInstances.claude.config.launchArgs).toBe("--verbose");
   });
 
   it("keeps the settings object when an update repeats the current settings", () => {
@@ -82,38 +82,38 @@ describe("applyServerConfigProjection settingsUpdated", () => {
 });
 
 describe("applyServerConfigProjection provider catalogs", () => {
-  const provider = (fields: Record<string, unknown>) =>
+  const harness = (fields: Record<string, unknown>) =>
     ({
       instanceId: "claude",
       checkedAt: "a",
       models: [],
       ...fields,
-    }) as unknown as ServerConfig["providers"][number];
-  const projection = (providers: ServerConfig["providers"]) =>
+    }) as unknown as ServerConfig["harnesses"][number];
+  const projection = (harnesses: ServerConfig["harnesses"]) =>
     Option.some({
-      config: { providers } as unknown as ServerConfig,
+      config: { harnesses } as unknown as ServerConfig,
       latestEvent: {} as ServerConfigStreamEvent,
       source: "cache" as const,
     });
   const apply = (current: ReturnType<typeof projection>, event: unknown) =>
     Option.getOrThrow(applyServerConfigProjection(current, event as ServerConfigStreamEvent)).config
-      .providers[0]!;
+      .harnesses[0]!;
 
   it("keeps held slash commands and skills when the server sends a digest in their place", () => {
     const slashCommands = [{ name: "compact" }];
     const skills = [{ name: "review", path: "/skills/review", enabled: true }];
-    const held = provider({
+    const held = harness({
       slashCommands,
       skills,
       catalogDigest: "d1",
       loadedCatalogDigest: "d1",
     });
     const sent = (fields: Record<string, unknown>) =>
-      provider({ slashCommands: [], skills: [], catalogDigest: "d1", ...fields });
+      harness({ slashCommands: [], skills: [], catalogDigest: "d1", ...fields });
 
     const reconnected = apply(projection([held]), {
       type: "snapshot",
-      config: { providers: [sent({ checkedAt: "b" })] },
+      config: { harnesses: [sent({ checkedAt: "b" })] },
     });
     expect(reconnected).toMatchObject({ checkedAt: "b", loadedCatalogDigest: "d1" });
     expect(reconnected.slashCommands).toBe(slashCommands);
@@ -122,16 +122,16 @@ describe("applyServerConfigProjection provider catalogs", () => {
     // A changed catalog keeps the stale lists; the old marker says they need a reload.
     const { slashCommands: _c, skills: _s, ...delta } = sent({ catalogDigest: "d2" });
     const changed = apply(projection([held]), {
-      type: "providerStatusDeltas",
-      payload: { providers: [delta] },
+      type: "harnessStatusDeltas",
+      payload: { harnesses: [delta] },
     });
     expect(changed).toMatchObject({ catalogDigest: "d2", loadedCatalogDigest: "d1" });
     expect(changed.skills).toBe(skills);
 
     // Lists cached before digests existed carry over without a marker.
-    const legacy = apply(projection([provider({ slashCommands, skills })]), {
-      type: "providerStatuses",
-      payload: { providers: [sent({})] },
+    const legacy = apply(projection([harness({ slashCommands, skills })]), {
+      type: "harnessStatuses",
+      payload: { harnesses: [sent({})] },
     });
     expect(legacy.slashCommands).toBe(slashCommands);
     expect(legacy.loadedCatalogDigest).toBeUndefined();

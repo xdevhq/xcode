@@ -5,7 +5,7 @@ import type { TurnItemSource } from "./timelineRowContext";
 import { makeOmpEvalEnvelope } from "@xcode/shared/ompEval";
 import {
   EnvironmentId,
-  ProviderDriverKind,
+  HarnessDriverKind,
   type OrchestrationV2ProjectedTurnItem,
   RunId,
   ThreadId,
@@ -71,8 +71,8 @@ const edit = {
   threadId,
   runId: RunId.make("run"),
   nodeId: null,
-  providerThreadId: null,
-  providerTurnId: null,
+  harnessThreadId: null,
+  harnessTurnId: null,
   nativeItemRef: null,
   parentItemId: null,
   ordinal: 0,
@@ -122,7 +122,7 @@ describe("V2ItemInspector", () => {
       toolName: "eval",
       status: "running" as const,
       nativeItemRef: {
-        driver: ProviderDriverKind.make("omp"),
+        driver: HarnessDriverKind.make("omp"),
         nativeId: "images-call",
         strength: "strong" as const,
       },
@@ -208,7 +208,7 @@ describe("V2ItemInspector", () => {
       type: "dynamic_tool" as const,
       toolName: "eval",
       nativeItemRef: {
-        driver: ProviderDriverKind.make("omp"),
+        driver: HarnessDriverKind.make("omp"),
         nativeId: "artifact-call",
         strength: "strong" as const,
       },
@@ -243,7 +243,7 @@ describe("V2ItemInspector", () => {
     await screen.getByRole("button", { name: "Open Full output" }).click();
     await expect.element(page.getByText("Complete native spilled output")).toBeVisible();
     expect(artifactAsset.requests).toContainEqual({
-      _tag: "provider-output-artifact",
+      _tag: "harness-output-artifact",
       threadId,
       turnItemId: edit.id,
       artifactId: "42",
@@ -259,7 +259,7 @@ describe("V2ItemInspector", () => {
       ...edit,
       type: "dynamic_tool" as const,
       nativeItemRef: {
-        driver: ProviderDriverKind.make("omp"),
+        driver: HarnessDriverKind.make("omp"),
         nativeId: "eval-call",
         strength: "strong" as const,
       },

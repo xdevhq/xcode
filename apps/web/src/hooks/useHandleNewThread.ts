@@ -57,7 +57,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { defaultProjectFallbackReadyAtom } from "../state/projects";
 import { useThreadRouteTarget } from "./useThreadRouteTarget";
 import { readUnloadedThreadCount } from "../state/olderSettledShelf";
-import { resolveProjectDefaultProviderModelSelection } from "../providerInstances";
+import { resolveProjectDefaultHarnessModelSelection } from "../harnessInstances";
 import { resolveNewThreadModelSelection } from "@xcode/shared/usageLimits";
 
 export const LAST_USED_PROJECT_STORAGE_KEY = "xcode:last-used-project:v1";
@@ -150,14 +150,14 @@ export function createNewThreadHandler(router: AnyRouter) {
             : currentRouteTarget.draftId,
         )
       : null;
-    const composerActiveProvider = draftModelSelectionApplies(
+    const composerActiveHarness = draftModelSelectionApplies(
       carrySourceComposer,
       threadHasStarted(carrySourceShell),
     )
-      ? (carrySourceComposer?.activeProvider ?? null)
+      ? (carrySourceComposer?.activeHarness ?? null)
       : null;
-    const composerModelSelection = composerActiveProvider
-      ? (carrySourceComposer?.modelSelectionByProvider[composerActiveProvider] ?? null)
+    const composerModelSelection = composerActiveHarness
+      ? (carrySourceComposer?.modelSelectionByHarness[composerActiveHarness] ?? null)
       : null;
     const carryModelSelection = composerModelSelection ?? carrySourceShell?.modelSelection ?? null;
     const carryInteractionMode =
@@ -179,15 +179,15 @@ export function createNewThreadHandler(router: AnyRouter) {
     const fallbackResolution = resolveNewThreadModelSelection({
       defaultSelection:
         configuredDefaultModelSelection ??
-        (carryModelSelection || useComposerDraftStore.getState().stickyActiveProvider !== null
+        (carryModelSelection || useComposerDraftStore.getState().stickyActiveHarness !== null
           ? null
-          : resolveProjectDefaultProviderModelSelection(
-              environmentServerConfigs.get(projectRef.environmentId)?.providers ?? [],
+          : resolveProjectDefaultHarnessModelSelection(
+              environmentServerConfigs.get(projectRef.environmentId)?.harnesses ?? [],
               targetServerSettings,
               projectRef.projectId,
             )),
       fallbackSelection: targetServerSettings.fallbackModelSelection ?? null,
-      providers: environmentServerConfigs.get(projectRef.environmentId)?.providers ?? [],
+      harnesses: environmentServerConfigs.get(projectRef.environmentId)?.harnesses ?? [],
       settings: targetServerSettings,
       projectId: projectRef.projectId,
       now: Date.now(),

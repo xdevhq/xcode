@@ -1,9 +1,9 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-  type OrchestrationV2ProviderThread,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
+  type OrchestrationV2HarnessThread,
 } from "@xcode/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@xcode/contracts/settings";
 import type * as Context from "effect/Context";
@@ -18,8 +18,8 @@ import "~/components/ChatView";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
 import {
-  CLAUDE_PROVIDER,
-  CODEX_PROVIDER,
+  CLAUDE_HARNESS,
+  CODEX_HARNESS,
   ENVIRONMENT_ID,
   dispatchedCommands,
   emitThreadEvent,
@@ -44,8 +44,8 @@ vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
   trackRpcRequestSent: () => {},
 }));
 
-const CLAUDE = ProviderInstanceId.make("claudeAgent");
-const CLAUDE_DRIVER = ProviderDriverKind.make("claudeAgent");
+const CLAUDE = HarnessInstanceId.make("claudeAgent");
+const CLAUDE_DRIVER = HarnessDriverKind.make("claudeAgent");
 
 /** A Claude thread whose 250k-token context went cold long ago, with its native thread kept for handoff. */
 function coldClaudeThread(threadId = "thread-claude") {
@@ -54,11 +54,11 @@ function coldClaudeThread(threadId = "thread-claude") {
     model: "claude-opus-4-6",
   });
   const at = DateTime.makeUnsafe("2026-03-17T19:12:28.000Z");
-  const providerThread: OrchestrationV2ProviderThread = {
-    id: ProviderThreadId.make("provider-thread-claude"),
+  const harnessThread: OrchestrationV2HarnessThread = {
+    id: HarnessThreadId.make("harness-thread-claude"),
     driver: CLAUDE_DRIVER,
-    providerInstanceId: CLAUDE,
-    providerSessionId: null,
+    harnessInstanceId: CLAUDE,
+    harnessSessionId: null,
     appThreadId: thread.id,
     ownerNodeId: null,
     nativeThreadRef: { driver: CLAUDE_DRIVER, nativeId: "native-claude", strength: "strong" },
@@ -75,14 +75,14 @@ function coldClaudeThread(threadId = "thread-claude") {
     createdAt: at,
     updatedAt: at,
   };
-  return { ...thread, providerThreads: [providerThread] };
+  return { ...thread, harnessThreads: [harnessThread] };
 }
 
 it("sends a Codex follow-up on a cold Claude thread without compacting first", async () => {
   const thread = coldClaudeThread();
   using _environment = installFakeEnvironment([thread], {
     acceptCommands: true,
-    providers: [CLAUDE_PROVIDER, CODEX_PROVIDER],
+    harnesses: [CLAUDE_HARNESS, CODEX_HARNESS],
   });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
@@ -120,7 +120,7 @@ it("sends a Codex follow-up on a cold Claude thread without compacting first", a
         ? [{ text: command.text, instanceId: command.modelSelection?.instanceId }]
         : [],
     );
-  const sent = { text: "keep going", instanceId: CODEX_PROVIDER.instanceId };
+  const sent = { text: "keep going", instanceId: CODEX_HARNESS.instanceId };
   await vi.waitFor(() => expect(messages()).toContainEqual(sent));
   expect(messages()).toEqual([sent]);
 });
@@ -134,7 +134,7 @@ it("drops the compact offer on a cold Claude thread while /clear is armed", asyn
   };
   // The first test's model pick stays on thread-claude's draft, so this one uses its own thread.
   const thread = coldClaudeThread("thread-claude-cleared");
-  using _environment = installFakeEnvironment([thread], { providers: [CLAUDE_PROVIDER] });
+  using _environment = installFakeEnvironment([thread], { harnesses: [CLAUDE_HARNESS] });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
@@ -172,7 +172,7 @@ it("/compact stays in the slash menu while a turn runs, since a typed command qu
     instanceId: CLAUDE,
     model: "claude-opus-4-6",
   });
-  using _environment = installFakeEnvironment([history], { providers: [CLAUDE_PROVIDER] });
+  using _environment = installFakeEnvironment([history], { harnesses: [CLAUDE_HARNESS] });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",

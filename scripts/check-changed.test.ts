@@ -219,7 +219,7 @@ describe("check:changed", () => {
 
   it.each([
     "packages/shared/src/testing/longTempDir.ts",
-    "packages/shared/src/testing/providerEnv.ts",
+    "packages/shared/src/testing/harnessEnv.ts",
     "packages/shared/src/testing/gitEnv.ts",
     "packages/shared/src/testing/gitRepositoryEnv.ts",
   ])("tests every package when the shared test setup file %s changes", (file) => {
@@ -514,11 +514,11 @@ it.each(["install", "lint"])("reports a failing %s step with its output", (step)
 it("requires native OMP policy proof for boundary inputs and fails open on unknown changes", () => {
   const packages = readWorkspace();
   for (const file of [
-    "packages/provider-omp/src/server/policy.ts",
-    "packages/provider-omp/src/testing/nativePolicyProof.ts",
-    "packages/provider-core/src/server/runtimeInstructions.ts",
+    "packages/harness-omp/src/server/policy.ts",
+    "packages/harness-omp/src/testing/nativePolicyProof.ts",
+    "packages/harness-core/src/server/runtimeInstructions.ts",
     "packages/shared/src/cliArgs.ts",
-    "packages/contracts/src/provider.ts",
+    "packages/contracts/src/harness.ts",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     ".github/actions/setup-ci-deps/action.yml",

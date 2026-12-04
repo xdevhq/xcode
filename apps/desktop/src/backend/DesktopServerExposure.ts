@@ -48,14 +48,14 @@ interface DesktopAdvertisedEndpointInput {
   readonly customHttpsEndpointUrls?: readonly string[];
 }
 
-const DESKTOP_CORE_ENDPOINT_PROVIDER: AdvertisedEndpointProvider = {
+const DESKTOP_CORE_ENDPOINT_HARNESS: AdvertisedEndpointProvider = {
   id: "desktop-core",
   label: "Desktop",
   kind: "core",
   isAddon: false,
 };
 
-const DESKTOP_MANUAL_ENDPOINT_PROVIDER: AdvertisedEndpointProvider = {
+const DESKTOP_MANUAL_ENDPOINT_HARNESS: AdvertisedEndpointProvider = {
   id: "manual",
   label: "Manual",
   kind: "manual",
@@ -146,7 +146,7 @@ const createDesktopEndpoint = (
 ): AdvertisedEndpoint =>
   createAdvertisedEndpoint({
     ...input,
-    provider: DESKTOP_CORE_ENDPOINT_PROVIDER,
+    provider: DESKTOP_CORE_ENDPOINT_HARNESS,
     source: "desktop-core",
   });
 
@@ -155,7 +155,7 @@ const createManualEndpoint = (
 ): AdvertisedEndpoint =>
   createAdvertisedEndpoint({
     ...input,
-    provider: DESKTOP_MANUAL_ENDPOINT_PROVIDER,
+    provider: DESKTOP_MANUAL_ENDPOINT_HARNESS,
     source: "user",
   });
 

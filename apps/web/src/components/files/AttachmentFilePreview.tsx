@@ -129,7 +129,7 @@ export function AttachmentFilePreview(props: {
               | "workspace-file"
               | "media-file"
               | "draft-workspace-file"
-              | "provider-output-artifact";
+              | "harness-output-artifact";
           }
         >;
       };
@@ -174,7 +174,7 @@ export function AttachmentFilePreview(props: {
     : null;
   const resource = assetResource ?? attachmentResource;
   const downloadResource = resource
-    ? resource._tag === "draft-workspace-file" || resource._tag === "provider-output-artifact"
+    ? resource._tag === "draft-workspace-file" || resource._tag === "harness-output-artifact"
       ? resource
       : { ...resource, disposition: "attachment" as const }
     : null;

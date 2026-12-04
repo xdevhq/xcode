@@ -43,14 +43,14 @@
         "prepare-server-compile-cache.cjs",
         "smoke-desktop-app.ts",
         "verify-windows-desktop-artifact.ts",
-        "verify-omp-installed-provider.ts",
+        "verify-omp-installed-harness.ts",
       ],
       "ignoreDependencies": ["esbuild"],
       // knip-schemas.test.ts writes a throwaway project to .knip-test-*, which a
       // knip run beside it in check:changed must not report.
       "ignore": [".knip-test-*/**"],
     },
-    "packages/provider-omp": {
+    "packages/harness-omp": {
       // Bun loads the guarded assets and native child by path.
       "entry": [
         "src/testing/nativePolicyProof.ts",
@@ -79,7 +79,7 @@
         "scripts/probe-claude-fork-local-rollback-replay.ts",
         "scripts/update-test-shard-weights.ts",
         "scripts/verify-background-live.ts",
-        "src/provider/testFixtures/*.mjs",
+        "src/harness/testFixtures/*.mjs",
         // graphqlgen reads its config.
         "graphql.config.ts",
       ],

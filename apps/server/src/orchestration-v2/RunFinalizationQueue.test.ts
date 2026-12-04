@@ -20,9 +20,9 @@ import * as OwnerDeadlineControl from "./OwnerDeadlineControl.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as ProjectionMaintenance from "./ProjectionMaintenance.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import * as ProviderSessions from "./ProviderSessionManager.ts";
-import * as ProviderTurnControl from "./ProviderTurnControlService.ts";
-import * as ProviderTurnStart from "./ProviderTurnStartService.ts";
+import * as HarnessSessions from "./HarnessSessionManager.ts";
+import * as HarnessTurnControl from "./HarnessTurnControlService.ts";
+import * as HarnessTurnStart from "./HarnessTurnStartService.ts";
 import * as RunFinalization from "./RunFinalizationService.ts";
 import * as RuntimeRequests from "./RuntimeRequestService.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
@@ -41,7 +41,7 @@ const startEffect = {
   id: "effect:finalization-queue:start",
   commandId: CommandId.make("command:finalization-queue:start"),
   threadId,
-  request: { type: "provider-turn.start" as const, runId: RunId.make("run:next") },
+  request: { type: "harness-turn.start" as const, runId: RunId.make("run:next") },
 };
 
 const makeWorker = (
@@ -98,8 +98,8 @@ const makeWorker = (
         Layer.mock(OwnerDeadlineControl.OwnerDeadlineControl)({
           handle: () => Effect.die("No owner controls in finalization queue fixture."),
         }),
-        Layer.mock(ProviderSessions.ProviderSessionManagerV2)({}),
-        Layer.mock(ProviderTurnControl.ProviderTurnControlServiceV2)({}),
+        Layer.mock(HarnessSessions.HarnessSessionManagerV2)({}),
+        Layer.mock(HarnessTurnControl.HarnessTurnControlServiceV2)({}),
         Layer.mock(CheckpointRollback.CheckpointRollbackServiceV2)({}),
         Layer.mock(RuntimeRequests.RuntimeRequestServiceV2)({}),
         Layer.mock(ThreadTitles.ThreadTitleRegenerationService)({}),
@@ -109,7 +109,7 @@ const makeWorker = (
         Layer.mock(ProjectionStore.ProjectionStoreV2)({}),
         Layer.mock(ProjectionMaintenance.ProjectionMaintenanceV2)({}),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderTurnStart.ProviderTurnStartServiceV2)({
+        Layer.mock(HarnessTurnStart.HarnessTurnStartServiceV2)({
           start: () => Effect.sync(() => calls.push("start")).pipe(Effect.asVoid),
         }),
       ),

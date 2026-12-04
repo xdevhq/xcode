@@ -2,7 +2,7 @@ import { RegistryContext } from "@effect/atom-react";
 import {
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ScheduledTaskId,
   type ScheduledTask,
 } from "@xcode/contracts";
@@ -177,7 +177,7 @@ beforeEach(() => {
     threadId: null,
     workspaceStrategy: { type: "root" },
     modelSelection: {
-      instanceId: ProviderInstanceId.make("codex"),
+      instanceId: HarnessInstanceId.make("codex"),
       model: "model",
     },
     runtimeMode: "full-access",

@@ -1,4 +1,4 @@
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import { assertPiSettledTokenUsage } from "../simple/pi_output.ts";
@@ -6,7 +6,7 @@ import { assertMultiTurnOutput } from "./codex_output.ts";
 
 export function assertPiMultiTurnOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertMultiTurnOutput(result, transcript);
   assertPiSettledTokenUsage(result, transcript);

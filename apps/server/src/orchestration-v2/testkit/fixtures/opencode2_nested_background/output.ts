@@ -1,10 +1,10 @@
 import { assert } from "@effect/vitest";
-import type { OrchestrationV2ThreadProjection, ProviderReplayTranscript } from "@xcode/contracts";
+import type { OrchestrationV2ThreadProjection, HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
   assertBaseProjection,
-  assertProviderNativeSubagentRootTurns,
+  assertHarnessNativeSubagentRootTurns,
   assertSemanticProjectionIntegrity,
   assertUserMessagesInclude,
   OPENCODE2_NESTED_BACKGROUND_PROMPT,
@@ -18,12 +18,12 @@ const texts = (projection: OrchestrationV2ThreadProjection | undefined) =>
 
 export function assertOpenCode2NestedBackgroundOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["completed"] });
   const projection = projectionFor(result, transcript.scenario);
   assertSemanticProjectionIntegrity(projection);
-  assertProviderNativeSubagentRootTurns(result);
+  assertHarnessNativeSubagentRootTurns(result);
   assertUserMessagesInclude(projection, [OPENCODE2_NESTED_BACKGROUND_PROMPT]);
   assert.deepEqual(texts(projection), ["ROOT_OK"]);
 

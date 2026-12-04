@@ -9,7 +9,7 @@ import {
   PROJECT_TEAM_PRESETS,
   type ProjectTeamRecordRead,
   type ProjectWorkTaskId,
-  type ProviderOptionDescriptor,
+  type HarnessOptionDescriptor,
 } from "@xcode/contracts";
 import { useState } from "react";
 import { View } from "react-native";
@@ -50,14 +50,14 @@ import {
   syncModelPolicies,
   teamEffortControl,
   teamEffortValue,
-  teamProviderOf,
+  teamHarnessOf,
   workRouteLabel,
   type TeamConfigurationValues,
   type TeamProfile,
   withTeamEffort,
 } from "@xcode/client-runtime/project-work-logic";
 import { WorkAvatarEditor } from "./WorkAvatarEditor";
-import { useWorkProviderCatalog } from "./useWorkProviderCatalog";
+import { useWorkHarnessCatalog } from "./useWorkHarnessCatalog";
 import { workStateLabel } from "./workModel";
 
 const VALIDATION_COMMAND_ID = CommandId.make("validation");
@@ -123,10 +123,10 @@ export function WorkTeamSection({
     draft !== null &&
     (!projectWorkSelectionIsCurrent(draft.selected, current) ||
       draft.generation !== recorded?.generation);
-  const providers = (serverConfig?.providers ?? []).filter((provider) => provider.enabled);
-  const catalog = useWorkProviderCatalog(scope.environmentId);
+  const harnesses = (serverConfig?.harnesses ?? []).filter((harness) => harness.enabled);
+  const catalog = useWorkHarnessCatalog(scope.environmentId);
   const availableModels = new Map(
-    providers.map((entry) => [
+    harnesses.map((entry) => [
       entry.instanceId as string,
       new Set(entry.models.map((model) => model.slug)),
     ]),
@@ -151,7 +151,7 @@ export function WorkTeamSection({
     if (recorded === null || revision === null) return;
     const empty = emptyTeamConfiguration();
     // A new team starts every member on the first enabled provider; each can change it.
-    const first = providers[0];
+    const first = harnesses[0];
     const values =
       recorded.kind === "configured"
         ? recorded.values
@@ -161,7 +161,7 @@ export function WorkTeamSection({
               ...empty,
               profiles: empty.profiles.map((profile) => ({
                 ...profile,
-                providerInstanceId: first.instanceId,
+                harnessInstanceId: first.instanceId,
               })),
             };
     setDraft({
@@ -187,13 +187,13 @@ export function WorkTeamSection({
   const memberRoute = (profile: NonNullable<WorkRosterMember["profile"]>) =>
     workRouteLabel(catalog, {
       // Roles from before members chose a provider ran on their model's team policy.
-      providerInstanceId:
-        profile.providerInstanceId ??
+      harnessInstanceId:
+        profile.harnessInstanceId ??
         records
           .flatMap((record) => (record.kind === "limits" && "model" in record ? [record] : []))
           .filter((record) => record.model === profile.model)
           // A disabled team keeps its policies disabled; the newest still names its provider.
-          .sort((a, b) => b.generation - a.generation)[0]?.providerInstanceId,
+          .sort((a, b) => b.generation - a.generation)[0]?.harnessInstanceId,
       model: profile.model,
       options: profile.options,
     });
@@ -320,7 +320,7 @@ export function WorkTeamSection({
               view={draft.view}
               values={draft.values}
               recorded={draft.recorded}
-              providers={providers.map((entry) => ({
+              harnesses={harnesses.map((entry) => ({
                 id: entry.instanceId,
                 label: entry.displayName ?? entry.instanceId,
                 models: entry.models.map((model) => ({
@@ -458,13 +458,13 @@ function MemberCard(props: {
   );
 }
 
-interface ProviderChoice {
+interface HarnessChoice {
   readonly id: string;
   readonly label: string;
   readonly models: ReadonlyArray<{
     readonly slug: string;
     readonly name: string;
-    readonly descriptors: ReadonlyArray<ProviderOptionDescriptor> | undefined;
+    readonly descriptors: ReadonlyArray<HarnessOptionDescriptor> | undefined;
   }>;
 }
 
@@ -475,7 +475,7 @@ function TeamForm(props: {
   view: Exclude<DraftView, { kind: "toggle" }>;
   values: TeamConfigurationValues;
   recorded: TeamConfigurationValues | null;
-  providers: ReadonlyArray<ProviderChoice>;
+  harnesses: ReadonlyArray<HarnessChoice>;
   onChange: (values: TeamConfigurationValues) => void;
 }) {
   const { values, recorded, onChange } = props;
@@ -497,7 +497,7 @@ function TeamForm(props: {
           />
         </ListSection>
       )}
-      {props.providers.length === 0 && view.kind !== "settings" ? (
+      {props.harnesses.length === 0 && view.kind !== "settings" ? (
         <ListSection title="Providers">
           <WorkBlock>
             <WorkText muted>No providers are enabled on this environment.</WorkText>
@@ -519,9 +519,9 @@ function TeamForm(props: {
             ...values,
             profiles: values.profiles.map((entry, at) => (at === index ? next(entry) : entry)),
           });
-        const providerId = teamProviderOf(values, profile);
-        const provider = props.providers.find((entry) => entry.id === providerId);
-        const model = provider?.models.find((entry) => entry.slug === profile.model);
+        const harnessId = teamHarnessOf(values, profile);
+        const harness = props.harnesses.find((entry) => entry.id === harnessId);
+        const model = harness?.models.find((entry) => entry.slug === profile.model);
         const effort = teamEffortControl(model?.descriptors);
         const effortValue = effort ? teamEffortValue(profile.options, effort.descriptor.id) : null;
         const isOpen = (field: "provider" | "model" | "effort") =>
@@ -529,22 +529,22 @@ function TeamForm(props: {
         return (
           <ListSection key={profile.role} title={workStateLabel(profile.role)}>
             <ListActionRow
-              label={`Provider: ${provider?.label ?? (providerId || "choose")}`}
+              label={`Provider: ${harness?.label ?? (harnessId || "choose")}`}
               onPress={() => toggle(profile.role, "provider")}
             />
             {isOpen("provider")
-              ? props.providers.map((entry) => (
+              ? props.harnesses.map((entry) => (
                   <ListChoiceRow
                     key={entry.id}
                     label={entry.label}
-                    selected={entry.id === providerId}
+                    selected={entry.id === harnessId}
                     onPress={() => {
-                      if (entry.id !== providerId)
+                      if (entry.id !== harnessId)
                         // Models belong to one provider; switching asks for this member's model again.
                         update((current) => ({
                           ...withoutOptions(current),
-                          providerInstanceId: entry.id as NonNullable<
-                            TeamProfile["providerInstanceId"]
+                          harnessInstanceId: entry.id as NonNullable<
+                            TeamProfile["harnessInstanceId"]
                           >,
                           model: "",
                         }));
@@ -555,11 +555,11 @@ function TeamForm(props: {
               : null}
             <ListActionRow
               label={`Model: ${model?.name ?? (profile.model || "choose")}`}
-              disabled={provider === undefined}
+              disabled={harness === undefined}
               onPress={() => toggle(profile.role, "model")}
             />
             {isOpen("model")
-              ? (provider?.models ?? []).map((entry) => (
+              ? (harness?.models ?? []).map((entry) => (
                   <ListChoiceRow
                     key={entry.slug}
                     label={entry.name}
@@ -660,13 +660,13 @@ function TeamForm(props: {
                 ),
               });
             return (
-              <WorkBlock key={`${teamProviderOf(values, policy)}:${policy.model}`}>
+              <WorkBlock key={`${teamHarnessOf(values, policy)}:${policy.model}`}>
                 <WorkText>
-                  {props.providers.find((entry) => entry.id === teamProviderOf(values, policy))
-                    ?.label ?? teamProviderOf(values, policy)}{" "}
+                  {props.harnesses.find((entry) => entry.id === teamHarnessOf(values, policy))
+                    ?.label ?? teamHarnessOf(values, policy)}{" "}
                   ·{" "}
-                  {props.providers
-                    .find((entry) => entry.id === teamProviderOf(values, policy))
+                  {props.harnesses
+                    .find((entry) => entry.id === teamHarnessOf(values, policy))
                     ?.models.find((entry) => entry.slug === policy.model)?.name ?? policy.model}
                 </WorkText>
                 <View className="flex-row gap-2">

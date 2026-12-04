@@ -7,7 +7,7 @@ import type { ComposerDispatchMode } from "@xcode/client-runtime/state/composer-
 import type { ThreadStructure } from "@xcode/client-runtime/state/shell";
 import { deriveThreadQueueWorkflowState } from "@xcode/client-runtime/state/thread-workflows";
 import {
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
   type ChatAttachment,
   type ComposerContextRecord,
   type EnvironmentContextRecord,
@@ -492,13 +492,13 @@ export function useQueuedRunEdit(input: {
     const newAttachments = [...content.images, ...content.files];
     if (
       editing.existingAttachments.length + newAttachments.length >
-      PROVIDER_SEND_TURN_MAX_ATTACHMENTS
+      HARNESS_SEND_TURN_MAX_ATTACHMENTS
     ) {
       setThreadError(
         editing.threadId,
         m(
           msg("A message can have at most {max} attachments.", {
-            max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+            max: HARNESS_SEND_TURN_MAX_ATTACHMENTS,
           }),
         ),
       );
@@ -521,8 +521,8 @@ export function useQueuedRunEdit(input: {
     const draftBeforeSave = useComposerDraftStore.getState().getComposerDraft(draftTarget);
     const draftChanged = () =>
       appAtomRegistry.get(queuedRunEdits.atom)[editKey] !== editing ||
-      draftBeforeSave?.modelSelectionByProvider !==
-        useComposerDraftStore.getState().getComposerDraft(draftTarget)?.modelSelectionByProvider ||
+      draftBeforeSave?.modelSelectionByHarness !==
+        useComposerDraftStore.getState().getComposerDraft(draftTarget)?.modelSelectionByHarness ||
       composerDraftContentChanged(
         draftBeforeSave,
         useComposerDraftStore.getState().getComposerDraft(draftTarget),

@@ -557,14 +557,14 @@ export function createThreadEnvironmentAtoms<R, E>(
     }),
     uploadFeedback: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:commands:thread:upload-feedback",
-      tag: WS_METHODS.providerUploadFeedback,
+      tag: WS_METHODS.harnessUploadFeedback,
       scheduler,
       concurrency,
     }),
     // Outside the thread's queue: finishing can wait on the agent, and messages must not.
     mcpSignInStart: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:commands:thread:mcp-sign-in-start",
-      tag: WS_METHODS.providerMcpSignInStart,
+      tag: WS_METHODS.harnessMcpSignInStart,
       onSuccess: ({ environmentId, input }, registry, result) =>
         Effect.sync(() => {
           if (result.signedInAt !== null) {
@@ -574,7 +574,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     }),
     mcpSignInComplete: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:commands:thread:mcp-sign-in-complete",
-      tag: WS_METHODS.providerMcpSignInComplete,
+      tag: WS_METHODS.harnessMcpSignInComplete,
       onSuccess: ({ environmentId, input }, registry, result) =>
         Effect.sync(() => markMcpSignedIn(registry, environmentId, input, result.signedInAt)),
     }),

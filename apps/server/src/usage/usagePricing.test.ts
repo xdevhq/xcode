@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { cursorRateModel } from "@xcode/provider-cursor/server/accountUsage";
-import type { UsageSpeed } from "@xcode/provider-core/server/usage";
+import { cursorRateModel } from "@xcode/harness-cursor/server/accountUsage";
+import type { UsageSpeed } from "@xcode/harness-core/server/usage";
 import {
   cacheSavingsUsd,
   createOverrideRateTable,
@@ -35,7 +35,7 @@ describe("usage pricing", () => {
     speed,
   });
 
-  it("uses custom token rates ahead of public and provider-reported costs", () => {
+  it("uses custom token rates ahead of public and harness-reported costs", () => {
     const table = parseRateTable({ "example-model": rate(1) });
     const overrides = createOverrideRateTable({
       "example-model": {
@@ -71,7 +71,7 @@ describe("usage pricing", () => {
     expect(cacheSavingsUsd(table, cursorRecord("default"))).toBe(0);
     expect(priceUsage(table, cursorRecord("grok-4.7-xhigh-fast"))).toMatchObject({
       costUsd: 0.25,
-      costSource: "providerReported",
+      costSource: "harnessReported",
     });
   });
 
@@ -117,7 +117,7 @@ describe("usage pricing", () => {
       expect(priceUsage(table, record(model), overrides).costSource).toBe("unpriced");
       expect(priceUsage(table, record(model, 99), overrides)).toEqual({
         costUsd: 99,
-        costSource: "providerReported",
+        costSource: "harnessReported",
         categoryCostUsd: null,
         speedPremiumUsd: 0,
       });
@@ -168,7 +168,7 @@ describe("usage pricing", () => {
     });
     expect(priceUsage(table, record("claude-opus-5-5", 29.4, "fast"))).toEqual({
       costUsd: 29.4,
-      costSource: "providerReported",
+      costSource: "harnessReported",
       categoryCostUsd: split(4, 0.4, 5, 20),
       speedPremiumUsd: expect.closeTo(14.7),
     });
@@ -340,18 +340,18 @@ describe("usage pricing", () => {
 
   it("adds a bare alias when every qualified entry has the same rate", () => {
     const table = parseRateTable({
-      "provider-a/example-model": rate(1),
-      "provider-b/example-model": rate(1),
+      "harness-a/example-model": rate(1),
+      "harness-b/example-model": rate(1),
     });
 
     expect(lookupRate(table, "example-model")).toEqual(
-      lookupRate(table, "provider-a/example-model"),
+      lookupRate(table, "harness-a/example-model"),
     );
   });
 
   it("keeps a bare alias when a reseller entry omits the fast tier", () => {
     const table = parseRateTable({
-      "provider-a/example-model": {
+      "harness-a/example-model": {
         ...rate(1),
         input_cost_per_token_priority: 2,
         output_cost_per_token_priority: 10,
@@ -359,23 +359,23 @@ describe("usage pricing", () => {
         input_cost_per_token_above_272k_tokens_priority: 4,
         output_cost_per_token_above_272k_tokens_priority: 20,
       },
-      "provider-b/example-model": { ...rate(1), input_cost_per_token_above_272k_tokens: 2 },
-      "provider-c/example-model": rate(1),
+      "harness-b/example-model": { ...rate(1), input_cost_per_token_above_272k_tokens: 2 },
+      "harness-c/example-model": rate(1),
     });
 
     expect(lookupRate(table, "example-model")).toEqual(
-      lookupRate(table, "provider-a/example-model"),
+      lookupRate(table, "harness-a/example-model"),
     );
   });
 
   it("leaves an ambiguous bare name unpriced", () => {
     const table = parseRateTable({
-      "provider-a/example-model": rate(1),
-      "provider-b/example-model": rate(3),
+      "harness-a/example-model": rate(1),
+      "harness-b/example-model": rate(3),
     });
 
-    expect(lookupRate(table, "provider-a/example-model")?.inputCostPerToken).toBe(1);
-    expect(lookupRate(table, "provider-b/example-model")?.inputCostPerToken).toBe(3);
+    expect(lookupRate(table, "harness-a/example-model")?.inputCostPerToken).toBe(1);
+    expect(lookupRate(table, "harness-b/example-model")?.inputCostPerToken).toBe(3);
     expect(lookupRate(table, "example-model")).toBeNull();
   });
 

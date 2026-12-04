@@ -17,7 +17,7 @@ import {
   type ProjectId,
   type ThreadId,
 } from "@xcode/contracts";
-import { resolveProviderSlashCommandsForCwd } from "@xcode/client-runtime/providerSkills";
+import { resolveHarnessSlashCommandsForCwd } from "@xcode/client-runtime/harnessSkills";
 import { markFailedAgentsSeen } from "@xcode/client-runtime/state/thread-details";
 import { AsyncResult } from "effect/reactivity";
 import { useMemo, useState } from "react";
@@ -126,19 +126,19 @@ export function useThreadModelDisplay(target: LiveDetailsTarget) {
         option.selection.instanceId === selection.instanceId &&
         option.selection.model === selection.model,
     ) ?? null;
-  const provider = serverConfig?.providers.find(
+  const harness = serverConfig?.harnesses.find(
     (entry) => entry.instanceId === selection.instanceId,
   );
   return {
     ...composerModelDisplay({
       modelOption,
       selection,
-      provider: provider?.driver,
+      harness: harness?.driver,
       reportedSelection,
       prompt: "",
     }),
-    providerDriver: modelOption?.providerDriver ?? provider?.driver,
-    providerIconUrl: modelOption?.providerIconUrl,
+    harnessDriver: modelOption?.harnessDriver ?? harness?.driver,
+    harnessIconUrl: modelOption?.harnessIconUrl,
   };
 }
 
@@ -183,16 +183,16 @@ export function useCompactThread(target: LiveDetailsTarget) {
   const [sending, setSending] = useState(false);
   const { selectedThreadCwd } = useSelectedThreadWorktree();
   const instanceId = shell?.modelSelection.instanceId;
-  const provider = serverConfig?.providers.find((entry) => entry.instanceId === instanceId);
+  const harness = serverConfig?.harnesses.find((entry) => entry.instanceId === instanceId);
   // Catalog digests leave a per-workspace provider's base slash commands empty; read the cwd's.
-  const providerSupportsCompact =
-    provider !== undefined &&
-    resolveProviderSlashCommandsForCwd(provider, selectedThreadCwd).some(
+  const harnessSupportsCompact =
+    harness !== undefined &&
+    resolveHarnessSlashCommandsForCwd(harness, selectedThreadCwd).some(
       (command) => command.name === "compact",
     );
   const unavailableReason = compactUnavailableReason({
     canOperate,
-    providerSupportsCompact,
+    harnessSupportsCompact,
     busy:
       threadRuntimeIsActive(shell?.runtime ?? null) ||
       shell?.hasPendingApprovals === true ||

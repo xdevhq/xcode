@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -16,7 +16,7 @@ import { KIRO_MESSAGE_STEERING_PROMPT } from "./input.ts";
 
 export function assertKiroMessageSteeringOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   const methods = transcript.entries.flatMap((entry) =>
     entry.type === "expect_outbound" ? [String(field(entry.frame, "method"))] : [],
@@ -46,7 +46,7 @@ export function assertKiroMessageSteeringOutput(
     "[STEERING",
   );
   assert.equal(
-    projection.providerTurns.length,
+    projection.harnessTurns.length,
     1,
     "active steering must not create a new provider turn",
   );

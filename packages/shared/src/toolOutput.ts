@@ -1,8 +1,8 @@
 import { readOmpEvalEnvelope, normalizeOmpEvalImages, type OmpEvalEnvelope } from "./ompEval.ts";
 import {
   isOrchestrationV2WorkActive,
-  isProviderSendTurnSupportedImageMimeType,
-  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+  isHarnessSendTurnSupportedImageMimeType,
+  HARNESS_SEND_TURN_MAX_IMAGE_BYTES,
   type OrchestrationV2TurnItem,
 } from "@xcode/contracts";
 import * as Predicate from "effect/Predicate";
@@ -564,7 +564,7 @@ export function readToolOutputImage(block: unknown): ToolOutputImage | null {
   if (source !== undefined && source.type !== "base64") return null;
   const mimeType = source === undefined ? block.mimeType : source.media_type;
   const data = source === undefined ? block.data : source.data;
-  if (typeof mimeType !== "string" || !isProviderSendTurnSupportedImageMimeType(mimeType)) {
+  if (typeof mimeType !== "string" || !isHarnessSendTurnSupportedImageMimeType(mimeType)) {
     return null;
   }
   const image = { mimeType: mimeType.toLowerCase() };
@@ -580,7 +580,7 @@ function outputBlocks(value: unknown): ReadonlyArray<unknown> {
 export const MAX_TOOL_OUTPUT_IMAGES = 8;
 
 export const MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH =
-  Math.ceil(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES / 3) * 4;
+  Math.ceil(HARNESS_SEND_TURN_MAX_IMAGE_BYTES / 3) * 4;
 
 export function toolOutputImageBlocks(value: unknown): ReadonlyArray<unknown> {
   const blocks: unknown[] = [];

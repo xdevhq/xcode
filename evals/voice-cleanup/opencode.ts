@@ -1,11 +1,11 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as OpenCodeRuntime from "../../packages/provider-opencode/src/server/OpenCodeRuntime.ts";
-import * as OpenCodeServerLedger from "../../packages/provider-opencode/src/server/OpenCodeServerLedger.ts";
-import * as OpenCode2Client from "../../packages/provider-opencode/src/server/v2/OpenCode2Client.ts";
-import * as OpenCode2Server from "../../packages/provider-opencode/src/server/v2/OpenCode2Server.ts";
-import * as OpenCodeTextGeneration from "../../packages/provider-opencode/src/server/v2/textGeneration.ts";
-import * as TestProviderHost from "../../packages/provider-testing/src/TestProviderHost.ts";
+import * as OpenCodeRuntime from "../../packages/harness-opencode/src/server/OpenCodeRuntime.ts";
+import * as OpenCodeServerLedger from "../../packages/harness-opencode/src/server/OpenCodeServerLedger.ts";
+import * as OpenCode2Client from "../../packages/harness-opencode/src/server/v2/OpenCode2Client.ts";
+import * as OpenCode2Server from "../../packages/harness-opencode/src/server/v2/OpenCode2Server.ts";
+import * as OpenCodeTextGeneration from "../../packages/harness-opencode/src/server/v2/textGeneration.ts";
+import * as TestHarnessHost from "../../packages/harness-testing/src/TestHarnessHost.ts";
 
 export const makeOpenCodeTextGeneration = Effect.fn("voiceCleanup.makeOpenCodeTextGeneration")(
   function* (cwd: string) {
@@ -25,7 +25,7 @@ export const makeOpenCodeTextGeneration = Effect.fn("voiceCleanup.makeOpenCodeTe
     );
     return yield* OpenCodeTextGeneration.make().pipe(
       Effect.provideService(OpenCode2Server.OpenCode2Server, server),
-      Effect.provide(TestProviderHost.layer({ cwd, runBackgroundWork: false })),
+      Effect.provide(TestHarnessHost.layer({ cwd, runBackgroundWork: false })),
     );
   },
 );

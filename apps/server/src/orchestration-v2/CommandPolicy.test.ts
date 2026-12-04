@@ -2,20 +2,20 @@ import { assert, it } from "@effect/vitest";
 import {
   CommandId,
   MessageId,
-  type OrchestrationV2ProviderCapabilities,
+  type OrchestrationV2HarnessCapabilities,
   type OrchestrationV2ThreadProjection,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
   RunAttemptId,
   RunId,
   ThreadId,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 
-import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
-import { CursorProviderCapabilitiesV2 } from "@xcode/provider-cursor/testing";
+import { ClaudeHarnessCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CursorHarnessCapabilitiesV2 } from "@xcode/harness-cursor/testing";
 import * as CommandPolicy from "./CommandPolicy.ts";
 
 const commandId = CommandId.make("command-policy-test");
@@ -24,19 +24,19 @@ const activeRunId = RunId.make("command-policy-active-run");
 const activeAttemptId = RunAttemptId.make("command-policy-active-attempt");
 const userMessageId = MessageId.make("command-policy-user-message");
 
-const baseCapabilities: OrchestrationV2ProviderCapabilities = CodexProviderCapabilitiesV2;
+const baseCapabilities: OrchestrationV2HarnessCapabilities = CodexHarnessCapabilitiesV2;
 
 function capabilities(
-  override: (current: OrchestrationV2ProviderCapabilities) => OrchestrationV2ProviderCapabilities,
-): OrchestrationV2ProviderCapabilities {
+  override: (current: OrchestrationV2HarnessCapabilities) => OrchestrationV2HarnessCapabilities,
+): OrchestrationV2HarnessCapabilities {
   return override(baseCapabilities);
 }
 
 function dispatchProjection(
-  sessionCapabilities?: OrchestrationV2ProviderCapabilities,
+  sessionCapabilities?: OrchestrationV2HarnessCapabilities,
 ): OrchestrationV2ThreadProjection {
-  const providerThreadId = ProviderThreadId.make("command-policy-provider-thread");
-  const providerSessionId = ProviderSessionId.make("command-policy-provider-session");
+  const harnessThreadId = HarnessThreadId.make("command-policy-harness-thread");
+  const harnessSessionId = HarnessSessionId.make("command-policy-harness-session");
   return {
     runs:
       sessionCapabilities === undefined
@@ -45,19 +45,19 @@ function dispatchProjection(
             {
               id: activeRunId,
               status: "running",
-              providerThreadId,
+              harnessThreadId,
               activeAttemptId,
               userMessageId,
             },
           ],
     messages: [{ id: userMessageId, text: "first", attachments: [] }],
-    providerThreads:
-      sessionCapabilities === undefined ? [] : [{ id: providerThreadId, providerSessionId }],
-    providerSessions:
+    harnessThreads:
+      sessionCapabilities === undefined ? [] : [{ id: harnessThreadId, harnessSessionId }],
+    harnessSessions:
       sessionCapabilities === undefined
         ? []
-        : [{ id: providerSessionId, capabilities: sessionCapabilities }],
-    providerTurns:
+        : [{ id: harnessSessionId, capabilities: sessionCapabilities }],
+    harnessTurns:
       sessionCapabilities === undefined
         ? []
         : [{ runAttemptId: activeAttemptId, status: "running" }],
@@ -142,10 +142,10 @@ it.each([
     "belongs to a previous attempt",
     [{ runAttemptId: RunAttemptId.make("previous-attempt"), status: "running" }],
   ],
-])("queues only automatic delivery when the active run's provider turn %s", (_, providerTurns) => {
+])("queues only automatic delivery when the active run's provider turn %s", (_, harnessTurns) => {
   const projection = {
     ...dispatchProjection(baseCapabilities),
-    providerTurns,
+    harnessTurns,
   } as unknown as OrchestrationV2ThreadProjection;
   assert.deepEqual(
     CommandPolicy.resolveMessageDispatchIntent(projection, { type: "start_immediately" }, "auto"),
@@ -278,8 +278,8 @@ layer("CommandPolicyV2", (it) => {
       const result = yield* policy.decideSteeringExecution({
         commandId,
         threadId,
-        providerInstanceId: ProviderInstanceId.make("cursor"),
-        capabilities: CursorProviderCapabilitiesV2,
+        harnessInstanceId: HarnessInstanceId.make("cursor"),
+        capabilities: CursorHarnessCapabilitiesV2,
       });
       assert.equal(result, "active_steering");
     }),
@@ -292,9 +292,9 @@ layer("CommandPolicyV2", (it) => {
       const result = yield* policy.decideForkExecution({
         commandId,
         threadId,
-        providerInstanceId: ProviderInstanceId.make("cursor"),
-        capabilities: CursorProviderCapabilitiesV2,
-        sameProvider: true,
+        harnessInstanceId: HarnessInstanceId.make("cursor"),
+        capabilities: CursorHarnessCapabilitiesV2,
+        sameHarness: true,
         hasStrongNativeSource: true,
         hasNativeTurnBoundary: false,
         sourceRunStatus: "completed",
@@ -308,39 +308,39 @@ layer("CommandPolicyV2", (it) => {
 
   it.effect.each([
     {
-      provider: "codex",
-      capabilities: CodexProviderCapabilitiesV2,
+      harness: "codex",
+      capabilities: CodexHarnessCapabilitiesV2,
       hasNativeTurnBoundary: true,
       busyStrategy: "native_fork",
     },
     {
-      provider: "codex without busy forks",
+      harness: "codex without busy forks",
       capabilities: {
-        ...CodexProviderCapabilitiesV2,
-        threads: { ...CodexProviderCapabilitiesV2.threads, canForkWhileSourceRunning: undefined },
+        ...CodexHarnessCapabilitiesV2,
+        threads: { ...CodexHarnessCapabilitiesV2.threads, canForkWhileSourceRunning: undefined },
       },
       hasNativeTurnBoundary: true,
       busyStrategy: "portable_context",
     },
     {
-      provider: "codex",
-      capabilities: CodexProviderCapabilitiesV2,
+      harness: "codex",
+      capabilities: CodexHarnessCapabilitiesV2,
       hasNativeTurnBoundary: false,
       busyStrategy: "portable_context",
     },
     {
-      provider: "claudeAgent",
-      capabilities: ClaudeProviderCapabilitiesV2,
+      harness: "claudeAgent",
+      capabilities: ClaudeHarnessCapabilitiesV2,
       hasNativeTurnBoundary: false,
       busyStrategy: "native_fork",
     },
   ] satisfies ReadonlyArray<{
-    provider: string;
-    capabilities: OrchestrationV2ProviderCapabilities;
+    harness: string;
+    capabilities: OrchestrationV2HarnessCapabilities;
     hasNativeTurnBoundary: boolean;
     busyStrategy: CommandPolicy.ForkExecutionPolicyV2;
   }>)(
-    "forks a busy $provider source with hasNativeTurnBoundary=$hasNativeTurnBoundary as $busyStrategy",
+    "forks a busy $harness source with hasNativeTurnBoundary=$hasNativeTurnBoundary as $busyStrategy",
     ({ capabilities, hasNativeTurnBoundary, busyStrategy }) =>
       Effect.gen(function* () {
         const policy = yield* CommandPolicy.CommandPolicyV2;
@@ -348,9 +348,9 @@ layer("CommandPolicyV2", (it) => {
           policy.decideForkExecution({
             commandId,
             threadId,
-            providerInstanceId: ProviderInstanceId.make("custom-instance"),
+            harnessInstanceId: HarnessInstanceId.make("custom-instance"),
             capabilities,
-            sameProvider: true,
+            sameHarness: true,
             hasStrongNativeSource: true,
             hasNativeTurnBoundary,
             sourceRunStatus: "completed",

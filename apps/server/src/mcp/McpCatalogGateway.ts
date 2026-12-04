@@ -7,7 +7,7 @@ import {
   PluginRequestError,
   type McpCatalogSessionId,
   type PluginId,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type ResolvedMcpCatalogEntry,
   type ThreadId,
 } from "@xcode/contracts";
@@ -55,8 +55,8 @@ import {
 export interface RegisterCatalogSessionInput {
   readonly catalogSessionId: McpCatalogSessionId;
   readonly threadId: ThreadId;
-  readonly providerInstanceId: ProviderInstanceId;
-  readonly providerSessionId: string;
+  readonly harnessInstanceId: HarnessInstanceId;
+  readonly harnessSessionId: string;
   readonly runtimeId: string;
   readonly revision: number;
   readonly entries: ReadonlyArray<ResolvedMcpCatalogEntry>;
@@ -80,7 +80,7 @@ export interface McpCatalogGatewayShape {
   readonly resolveCatalogSession: (
     id: McpCatalogSessionId,
   ) => Effect.Effect<McpCatalogGatewaySession | undefined>;
-  readonly resolveProviderSession: (
+  readonly resolveHarnessSession: (
     identity: string,
     id: McpCatalogSessionId,
   ) => Effect.Effect<McpCatalogGatewaySession | undefined>;
@@ -470,13 +470,13 @@ const make = Effect.gen(function* () {
   const lock = yield* Semaphore.make(1);
   const valid = (input: RegisterCatalogSessionInput) =>
     registry
-      .resolveNativeRuntime(input.providerSessionId)
+      .resolveNativeRuntime(input.harnessSessionId)
       .pipe(
         Effect.map(
           (binding) =>
             binding?.runtimeId === input.runtimeId &&
             binding.threadId === input.threadId &&
-            binding.providerInstanceId === input.providerInstanceId,
+            binding.harnessInstanceId === input.harnessInstanceId,
         ),
       );
   const retire = Effect.fn("McpCatalogGateway.retire")(function* (generation: Generation) {
@@ -511,18 +511,18 @@ const make = Effect.gen(function* () {
         if (
           ids.size !== input.entries.length ||
           input.entries.length > 50 ||
-          input.entries.some((entry) => entry.providerInstanceId !== input.providerInstanceId)
+          input.entries.some((entry) => entry.harnessInstanceId !== input.harnessInstanceId)
         )
           return yield* new McpCatalogGatewayError();
         const installed = sessions.get(input.catalogSessionId);
         if (
           (installed &&
             (installed.session.threadId !== input.threadId ||
-              installed.session.providerInstanceId !== input.providerInstanceId ||
+              installed.session.harnessInstanceId !== input.harnessInstanceId ||
               installed.session.revision > input.revision)) ||
           [...sessions.values()].some(
             (candidate) =>
-              candidate.session.providerSessionId === input.providerSessionId &&
+              candidate.session.harnessSessionId === input.harnessSessionId &&
               candidate.session.catalogSessionId !== input.catalogSessionId,
           )
         )
@@ -571,9 +571,9 @@ const make = Effect.gen(function* () {
   const revokeRuntime = (identity: string) =>
     Effect.suspend(() => {
       for (const stage of stages)
-        if (stage.input.providerSessionId === identity) stage.revoked = true;
+        if (stage.input.harnessSessionId === identity) stage.revoked = true;
       inflight.delete(identity);
-      return remove((generation) => generation.session.providerSessionId === identity);
+      return remove((generation) => generation.session.harnessSessionId === identity);
     });
   const disposeCatalogSession = (id: McpCatalogSessionId) =>
     Effect.suspend(() => {
@@ -593,10 +593,10 @@ const make = Effect.gen(function* () {
     resolveCatalogSession: Effect.fn("McpCatalogGateway.resolveCatalogSession")((id) =>
       Effect.sync(() => sessions.get(id)?.session),
     ),
-    resolveProviderSession: Effect.fn("McpCatalogGateway.resolveProviderSession")((identity, id) =>
+    resolveHarnessSession: Effect.fn("McpCatalogGateway.resolveHarnessSession")((identity, id) =>
       Effect.sync(() => {
         const session = sessions.get(id)?.session;
-        return session?.providerSessionId === identity ? session : undefined;
+        return session?.harnessSessionId === identity ? session : undefined;
       }),
     ),
     revokeRuntime,
@@ -607,7 +607,7 @@ const make = Effect.gen(function* () {
       const binding = yield* registry.resolveNativeRuntime(identity);
       if (!binding) return unauthorized();
       const generation = [...sessions.values()].find(
-        (candidate) => candidate.session.providerSessionId === identity,
+        (candidate) => candidate.session.harnessSessionId === identity,
       );
       if (generation && (!(yield* valid(generation.session)) || generation.retired))
         return unauthorized();
@@ -617,8 +617,8 @@ const make = Effect.gen(function* () {
         session: {
           catalogSessionId: pathIdentity as McpCatalogSessionId,
           threadId: binding.threadId,
-          providerInstanceId: binding.providerInstanceId,
-          providerSessionId: identity,
+          harnessInstanceId: binding.harnessInstanceId,
+          harnessSessionId: identity,
           runtimeId: binding.runtimeId,
           revision: 0,
           entries: [],
@@ -637,7 +637,7 @@ const make = Effect.gen(function* () {
         active,
         () =>
           runPromise(
-            resourcePolicy.tools(active.session.threadId, active.session.providerSessionId),
+            resourcePolicy.tools(active.session.threadId, active.session.harnessSessionId),
           ),
         {
           catalog: () => runPromise(plugins.agentCatalog),

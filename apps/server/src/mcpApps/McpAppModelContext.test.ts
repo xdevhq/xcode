@@ -21,7 +21,7 @@ const insertAppItem = (itemId: string, runId: string, runStatus: string) =>
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
       INSERT INTO orchestration_v2_projection_runs
-        (run_id, thread_id, ordinal, provider, status, requested_at, payload_json)
+        (run_id, thread_id, ordinal, harness, status, requested_at, payload_json)
       VALUES (${runId}, ${threadId}, ${runId.length}, 'codex', ${runStatus}, '2026-01-01', '{}')
     `;
     yield* sql`
@@ -72,7 +72,7 @@ layer("McpAppModelContext", (it) => {
 
       yield* sql`
         INSERT INTO orchestration_v2_projection_runs
-          (run_id, thread_id, ordinal, provider, status, requested_at, payload_json)
+          (run_id, thread_id, ordinal, harness, status, requested_at, payload_json)
         VALUES
           ('run-before-clear', ${clearedThread}, 1, 'codex', 'completed', '2026-01-01', '{"startedAt":"2026-01-01"}'),
           ('run-clear', ${clearedThread}, 2, 'codex', 'completed', '2026-01-02', '{"freshContext":true,"startedAt":"2026-01-02","userMessageId":"msg-clear"}'),

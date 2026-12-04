@@ -17,7 +17,7 @@ import {
   type EnvironmentId,
   ProjectId,
   ThreadId,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type McpCatalogReadInput,
   type McpCatalogWriteInput,
   type McpCatalogMutationError,
@@ -54,7 +54,7 @@ export type PersistedMcpCatalogWriteInput = Omit<McpCatalogWriteInput, "operatio
         readonly logicalServerId?: McpServerId;
         readonly definition: Pick<
           McpCatalogDefinition,
-          "name" | "enabled" | "providerInstanceIds" | "allProviders" | "transport"
+          "name" | "enabled" | "harnessInstanceIds" | "allHarnesses" | "transport"
         >;
         readonly definitionId?: McpDefinitionId;
       }
@@ -63,7 +63,7 @@ export type PersistedMcpCatalogWriteInput = Omit<McpCatalogWriteInput, "operatio
         readonly logicalServerId: McpServerId;
         readonly definition: Pick<
           McpCatalogDefinition,
-          "name" | "enabled" | "providerInstanceIds" | "allProviders" | "transport"
+          "name" | "enabled" | "harnessInstanceIds" | "allHarnesses" | "transport"
         >;
         readonly definitionId?: McpDefinitionId;
       }
@@ -75,7 +75,7 @@ export type PersistedMcpCatalogWriteInput = Omit<McpCatalogWriteInput, "operatio
 export interface MaterializeSessionInput {
   readonly threadId: ThreadId;
   readonly projectId: ProjectId;
-  readonly providerInstanceId: ProviderInstanceId;
+  readonly harnessInstanceId: HarnessInstanceId;
   readonly mcpCatalogSessionId?: McpCatalogSessionId;
 }
 export interface CatalogSessionRequest {
@@ -511,13 +511,13 @@ const make = Effect.gen(function* () {
           if (snapshot.disposedAt) continue;
           if (input.mcpCatalogSessionId && snapshot.catalogSessionId !== input.mcpCatalogSessionId)
             return yield* fail("MCP catalog session identity mismatch.");
-          if (snapshot.providerInstanceId !== input.providerInstanceId) {
+          if (snapshot.harnessInstanceId !== input.harnessInstanceId) {
             const revision = snapshot.desiredRevision + 1;
             // The native lifecycle owner revokes the old gateway first; provider filtering belongs to resolution.
             return yield* saveSession(
               {
                 ...snapshot,
-                providerInstanceId: input.providerInstanceId,
+                harnessInstanceId: input.harnessInstanceId,
                 desiredRevision: revision,
                 application: {
                   status: "restart-required",
@@ -537,7 +537,7 @@ const make = Effect.gen(function* () {
           catalogSessionId:
             input.mcpCatalogSessionId ?? McpCatalogSessionId.make(yield* random.uuidV4()),
           threadId: input.threadId,
-          providerInstanceId: input.providerInstanceId,
+          harnessInstanceId: input.harnessInstanceId,
           baseline: definitions,
           desired: definitions,
           applied: [],
@@ -656,7 +656,7 @@ const make = Effect.gen(function* () {
                 name: override.name ?? "Override",
                 transport: override.transport,
                 enabled: override.enabled ?? true,
-                providerInstanceIds: override.providerInstanceIds ?? [],
+                harnessInstanceIds: override.harnessInstanceIds ?? [],
                 revision: 0,
               });
         }
@@ -682,7 +682,7 @@ const make = Effect.gen(function* () {
                 name: override.name ?? "Override",
                 transport: override.transport,
                 enabled: override.enabled ?? true,
-                providerInstanceIds: override.providerInstanceIds ?? [],
+                harnessInstanceIds: override.harnessInstanceIds ?? [],
                 revision: 0,
               });
         }

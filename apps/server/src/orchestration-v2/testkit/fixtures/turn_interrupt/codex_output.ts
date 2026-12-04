@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -14,7 +14,7 @@ import {
 
 export function assertTurnInterruptOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["interrupted"] });
 
@@ -44,6 +44,6 @@ export function assertTurnInterruptOutput(
     projection.nodes.map((node) => node.status),
     ["interrupted"],
   );
-  assert.equal(projection.providerThreads[0]?.status, "idle");
-  assert.include(["interrupted", "cancelled"], projection.providerTurns[0]?.status);
+  assert.equal(projection.harnessThreads[0]?.status, "idle");
+  assert.include(["interrupted", "cancelled"], projection.harnessTurns[0]?.status);
 }

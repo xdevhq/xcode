@@ -251,7 +251,7 @@ function installedTeam(generation: number, status: "configured" | "disabled" = "
     model: "model-a",
     tokenLimit: 1000,
     durationLimitMs: 60_000,
-    providerInstanceId: "codex",
+    harnessInstanceId: "codex",
     projectPriority: 0,
     taskPriorities: [],
     profileRecordIds: roles.map((role) => role.recordId),
@@ -268,13 +268,13 @@ describe("recordedTeamConfiguration", () => {
     expect(recorded.values.enabled).toBe(false);
     expect(recorded.values.profiles.map((profile) => profile.role)).toEqual([...TEAM_ROLES]);
     // Roles recorded before members chose a provider read back on the team's provider.
-    expect(new Set(recorded.values.profiles.map((profile) => profile.providerInstanceId))).toEqual(
+    expect(new Set(recorded.values.profiles.map((profile) => profile.harnessInstanceId))).toEqual(
       new Set(["codex"]),
     );
     expect(recorded.values.modelPolicies).toEqual([
       {
         model: "model-a",
-        providerInstanceId: "codex",
+        harnessInstanceId: "codex",
         tokenLimit: 1000,
         durationLimitMs: 60_000,
         modelCalls: 3,
@@ -395,21 +395,21 @@ describe("workRouteLabel", () => {
   it("names the provider, the model and the effort as the catalog shows them", () => {
     expect(
       workRouteLabel(catalog, {
-        providerInstanceId: "claudeAgent",
+        harnessInstanceId: "claudeAgent",
         model: "claude-opus-5-5",
         options: [{ id: "effort", value: "high" }],
       }),
     ).toBe("Claude · Claude Opus 5.5 · High");
     expect(
-      workRouteLabel(catalog, { providerInstanceId: "claudeAgent", model: "claude-opus-5-5" }),
+      workRouteLabel(catalog, { harnessInstanceId: "claudeAgent", model: "claude-opus-5-5" }),
     ).toBe("Claude · Claude Opus 5.5");
   });
 
   it("falls back to ids and slugs the catalog doesn't know", () => {
-    expect(workRouteLabel(catalog, { providerInstanceId: "codex", model: "gpt-6.1-sol" })).toBe(
+    expect(workRouteLabel(catalog, { harnessInstanceId: "codex", model: "gpt-6.1-sol" })).toBe(
       "codex · gpt-6.1-sol",
     );
-    expect(workRouteLabel([], { providerInstanceId: undefined, model: "gpt-6.1-sol" })).toBe(
+    expect(workRouteLabel([], { harnessInstanceId: undefined, model: "gpt-6.1-sol" })).toBe(
       "gpt-6.1-sol",
     );
   });
@@ -418,7 +418,7 @@ describe("workRouteLabel", () => {
 describe("buildTeamConfigurationIntent", () => {
   const values = syncModelPolicies({
     ...emptyTeamConfiguration(),
-    providerInstanceId: "codex" as never,
+    harnessInstanceId: "codex" as never,
     profiles: emptyTeamConfiguration().profiles.map((profile) => ({ ...profile, model: "m1" })),
   });
   const base = {
@@ -467,7 +467,7 @@ describe("buildTeamConfigurationIntent", () => {
     expect(filled.profiles[1]?.name).toBe("Iris");
     expect(filled.profiles[1]?.model).toBe("m1");
     expect(filled.modelPolicies).toEqual(values.modelPolicies);
-    expect(filled.providerInstanceId).toBe(values.providerInstanceId);
+    expect(filled.harnessInstanceId).toBe(values.harnessInstanceId);
     expect(filled.profiles.map(({ name: _name, ...p }) => p)).toEqual(
       values.profiles.map(({ name: _name, ...p }) => p),
     );
@@ -494,13 +494,13 @@ describe("buildTeamConfigurationIntent", () => {
         profile.role === "planner" || profile.role === "reviewer"
           ? {
               ...profile,
-              providerInstanceId: "claude" as never,
+              harnessInstanceId: "claude" as never,
               options: [{ id: "effort", value: "high" }],
             }
           : profile,
       ),
     });
-    expect(mixed.modelPolicies.map((policy) => [policy.providerInstanceId, policy.model])).toEqual([
+    expect(mixed.modelPolicies.map((policy) => [policy.harnessInstanceId, policy.model])).toEqual([
       ["codex", "m1"],
       ["claude", "m1"],
     ]);
@@ -515,7 +515,7 @@ describe("buildTeamConfigurationIntent", () => {
       availableModels: catalogs,
     });
     expect("intent" in built && built.intent.profiles[2]).toMatchObject({
-      providerInstanceId: "claude",
+      harnessInstanceId: "claude",
       options: [{ id: "effort", value: "high" }],
     });
     expect(
@@ -535,17 +535,17 @@ describe("buildTeamConfigurationIntent", () => {
     const recorded = {
       ...values,
       profiles: values.profiles.map((profile) =>
-        profile.role === "coordinator" ? { ...profile, providerInstanceId: claude } : profile,
+        profile.role === "coordinator" ? { ...profile, harnessInstanceId: claude } : profile,
       ),
       // Recorded order: Codex first, though the first member runs on Claude.
       modelPolicies: [
-        { ...DEFAULT_MODEL_POLICY, model: "m1", providerInstanceId: "codex" as never },
-        { ...DEFAULT_MODEL_POLICY, model: "m1", providerInstanceId: claude, modelCalls: 5 },
+        { ...DEFAULT_MODEL_POLICY, model: "m1", harnessInstanceId: "codex" as never },
+        { ...DEFAULT_MODEL_POLICY, model: "m1", harnessInstanceId: claude, modelCalls: 5 },
       ],
     };
     expect(
       syncModelPolicies(recorded).modelPolicies.map((policy) => [
-        policy.providerInstanceId,
+        policy.harnessInstanceId,
         policy.modelCalls,
       ]),
     ).toEqual([

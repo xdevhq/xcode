@@ -1,5 +1,5 @@
 import { ModelSelection } from "@xcode/contracts";
-import type { UsageSpeed } from "@xcode/provider-core/server/usage";
+import type { UsageSpeed } from "@xcode/harness-core/server/usage";
 import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -73,11 +73,11 @@ const make = Effect.gen(function* () {
           ORDER BY event.sequence
           LIMIT 1
         ) AS selection_json
-      FROM orchestration_v2_projection_provider_turns AS turn
+      FROM orchestration_v2_projection_harness_turns AS turn
       LEFT JOIN orchestration_v2_projection_run_attempts AS attempt
         ON attempt.attempt_id = turn.run_attempt_id
         AND attempt.thread_id = turn.thread_id
-        AND attempt.provider_thread_id = turn.provider_thread_id
+        AND attempt.harness_thread_id = turn.harness_thread_id
       WHERE json_extract(turn.payload_json, '$.nativeTurnRef.driver') = 'codex'
         AND json_extract(turn.payload_json, '$.nativeTurnRef.nativeId') IN (
           SELECT value FROM json_each(${turnIdsJson})

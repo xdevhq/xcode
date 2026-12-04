@@ -1,11 +1,11 @@
-import type { ModelSelection, ProviderOptionSelections } from "@xcode/contracts";
+import type { ModelSelection, HarnessOptionSelections } from "@xcode/contracts";
 import type {
   NodeId,
   OrchestrationV2DomainEvent,
   OrchestrationV2InstructionSnapshot,
-  ProviderThreadId,
-  ProviderSessionId,
-  ProviderTurnId,
+  HarnessThreadId,
+  HarnessSessionId,
+  HarnessTurnId,
   ProjectId,
   RunAttemptId,
   RunId,
@@ -39,9 +39,9 @@ export interface AdmittedOwner {
   readonly runAttemptId?: RunAttemptId;
   readonly expiresAt: string | null;
   readonly configuration: {
-    readonly providerInstanceId: string;
+    readonly harnessInstanceId: string;
     readonly model: string;
-    readonly options?: ProviderOptionSelections;
+    readonly options?: HarnessOptionSelections;
     readonly instructionsHash: string;
     readonly instructionSnapshot?: OrchestrationV2InstructionSnapshot;
     readonly toolIds: ReadonlyArray<string>;
@@ -109,9 +109,9 @@ export interface CommitInput {
 }
 export interface NativeTarget {
   readonly runAttemptId: RunAttemptId;
-  readonly providerThreadId: ProviderThreadId;
-  readonly providerSessionId: ProviderSessionId;
-  readonly providerTurnId?: ProviderTurnId;
+  readonly harnessThreadId: HarnessThreadId;
+  readonly harnessSessionId: HarnessSessionId;
+  readonly harnessTurnId?: HarnessTurnId;
   readonly nodeId?: NodeId;
 }
 export interface CheckInput {

@@ -4,7 +4,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 
 export class SecretCheck extends Context.Service<
   SecretCheck,
@@ -19,7 +19,7 @@ export class SecretCheck extends Context.Service<
 
 const make = Effect.gen(function* () {
   const resolver = yield* SecretResolver.SecretResolver;
-  const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
+  const harnessRegistry = yield* HarnessRegistry.HarnessRegistry;
 
   const check = Effect.fn("SecretCheck.check")(function* (reference: SecretReference) {
     const [value] = yield* resolver.read([reference], { fresh: true });
@@ -29,7 +29,7 @@ const make = Effect.gen(function* () {
         detail: `Could not read this secret from "${yield* resolver.label(reference.provider)}". Check the provider's settings and that its store is unlocked.`,
       } as const;
     }
-    yield* providerRegistry.applySecretAndRefresh(reference, value);
+    yield* harnessRegistry.applySecretAndRefresh(reference, value);
     return { _tag: "Resolved" } as const;
   });
 

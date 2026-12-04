@@ -8,7 +8,7 @@ import * as NodePath from "node:path";
 import * as NodeZlib from "node:zlib";
 
 import { afterEach, assert, beforeEach, describe, it } from "@effect/vitest";
-import { totalTokens, type TranscriptUsageFormat } from "@xcode/provider-core/server/usage";
+import { totalTokens, type TranscriptUsageFormat } from "@xcode/harness-core/server/usage";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Schema from "effect/Schema";
 

@@ -1,4 +1,4 @@
-import { makeProviderSettingsSchema, SourceControlProviderKind } from "@xcode/contracts";
+import { makeHarnessSettingsSchema, SourceControlProviderKind } from "@xcode/contracts";
 import {
   buildCommitUrl,
   changeRequestUrlBelow,
@@ -91,7 +91,7 @@ function tanStackSourceMediaUrl(url: URL): SourceControlMediaUrl | null {
   return { fetchUrl, fileName: fileName.length > 0 ? fileName : "source-asset" };
 }
 
-export const settings = makeProviderSettingsSchema(hostCredentialSettingsFields);
+export const settings = makeHarnessSettingsSchema(hostCredentialSettingsFields);
 export type TanStackSourceSettings = typeof settings.Type;
 
 export const definition = defineSourceControl({

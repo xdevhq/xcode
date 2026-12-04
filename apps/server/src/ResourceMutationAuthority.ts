@@ -4,7 +4,7 @@ import {
   type AuthSessionId,
   type AuthEnvironmentScope,
   type ProjectId,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type ThreadId,
 } from "@xcode/contracts";
 import * as Context from "effect/Context";
@@ -23,7 +23,7 @@ export interface ResourceMutationScope {
   readonly sessionId: AuthSessionId;
   readonly requiredScope?: AuthEnvironmentScope;
   readonly projectId?: ProjectId;
-  readonly providerInstanceId?: ProviderInstanceId;
+  readonly harnessInstanceId?: HarnessInstanceId;
   readonly threadId?: ThreadId;
   readonly workspaceRoot?: string;
 }
@@ -60,8 +60,8 @@ export const make = Effect.gen(function* () {
           thread === null ||
           thread.deletedAt !== null ||
           (projectId !== undefined && thread.projectId !== projectId) ||
-          (scope.providerInstanceId !== undefined &&
-            thread.providerInstanceId !== scope.providerInstanceId)
+          (scope.harnessInstanceId !== undefined &&
+            thread.harnessInstanceId !== scope.harnessInstanceId)
         )
           return yield* new ResourceMutationAuthorityError({
             message: "The resource thread scope changed.",

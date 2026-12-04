@@ -1,15 +1,15 @@
 import { environmentIdsKey, resetCreditFailureText } from "@xcode/client-runtime/state/usage";
 import * as Dialog from "../../components/ui/Dialog";
 import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react";
-import { normalizeProviderAccentColor } from "@xcode/client-runtime/state/provider-instance-display";
+import { normalizeHarnessAccentColor } from "@xcode/client-runtime/state/harness-instance-display";
 import {
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   type EnvironmentId,
-  type ProviderConsumeResetCreditOutcome,
-  type ProviderConsumeResetCreditInput,
-  type ServerProvider,
-  type ServerProviderResetCredits,
-  type ServerProviderUsageWindow,
+  type HarnessConsumeResetCreditOutcome,
+  type HarnessConsumeResetCreditInput,
+  type ServerHarness,
+  type ServerHarnessResetCredits,
+  type ServerHarnessUsageWindow,
 } from "@xcode/contracts";
 import {
   type ResetCreditChoice,
@@ -26,7 +26,7 @@ import { Pressable, View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { ProviderIcon } from "../../components/ProviderIcon";
+import { HarnessIcon } from "../../components/HarnessIcon";
 import { m as resolveNow, type MessageResolver } from "../../i18n/messages";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
@@ -40,7 +40,7 @@ import {
   limitsRefreshFailuresAtom,
   refreshEnvironmentLimits,
 } from "./usageLimitsRefresh";
-import { usageProviderKind, useProviderColors } from "./usageProviders";
+import { usageHarnessKind, useHarnessColors } from "./usageHarnesses";
 
 const PACE_LABEL = {
   ahead: msg("ahead of pace"),
@@ -48,16 +48,16 @@ const PACE_LABEL = {
   under: msg("under pace"),
 } as const;
 
-type Driver = ServerProvider["driver"];
+type Driver = ServerHarness["driver"];
 
 export function useBarColor(driver: Driver): string | null {
-  const colors = useProviderColors();
-  const kind = usageProviderKind(driver);
+  const colors = useHarnessColors();
+  const kind = usageHarnessKind(driver);
   return kind ? colors[kind] : null;
 }
 
 function WindowRow(props: {
-  readonly window: ServerProviderUsageWindow;
+  readonly window: ServerHarnessUsageWindow;
   readonly color: string | null;
   readonly now: number;
 }) {
@@ -177,7 +177,7 @@ export function AccountLimits(props: {
   readonly label: string;
   readonly instanceLabel: string;
   readonly detail: string | undefined;
-  readonly limits: ServerProvider["usageLimits"];
+  readonly limits: ServerHarness["usageLimits"];
   readonly now: number;
   readonly first: boolean;
   readonly dense?: boolean;
@@ -185,8 +185,8 @@ export function AccountLimits(props: {
   readonly footer?: ReactNode;
 }) {
   const { limits, now, dense = false } = props;
-  const providerColor = useBarColor(props.driver);
-  const color = normalizeProviderAccentColor(props.accentColor) ?? providerColor;
+  const harnessColor = useBarColor(props.driver);
+  const color = normalizeHarnessAccentColor(props.accentColor) ?? harnessColor;
   const m = useMessages();
   if (!limits) return null;
   const notice = limitsNotice(limits, m);
@@ -199,7 +199,7 @@ export function AccountLimits(props: {
       }
     >
       <View className="flex-row items-center gap-2">
-        <ProviderIcon provider={props.driver} size={16} />
+        <HarnessIcon harness={props.driver} size={16} />
         <View className="min-w-0 flex-1 flex-row items-baseline gap-2">
           <Text className="text-base font-xcode-medium text-foreground">{props.label}</Text>
           {props.instanceLabel !== props.label ? (
@@ -238,7 +238,7 @@ export function AccountLimits(props: {
   );
 }
 
-const OUTCOME_TEXT: Record<ProviderConsumeResetCreditOutcome, string> = {
+const OUTCOME_TEXT: Record<HarnessConsumeResetCreditOutcome, string> = {
   reset: msg("Reset applied. Your windows have cleared."),
   nothingToReset: msg("Nothing to reset right now."),
   noCredit: msg("No reset credit left."),
@@ -247,13 +247,13 @@ const OUTCOME_TEXT: Record<ProviderConsumeResetCreditOutcome, string> = {
 
 export function ResetCredits(props: {
   readonly environmentId: EnvironmentId;
-  readonly input: ProviderConsumeResetCreditInput;
-  readonly credits: ServerProviderResetCredits;
+  readonly input: HarnessConsumeResetCreditInput;
+  readonly credits: ServerHarnessResetCredits;
   readonly now: number;
   readonly dense?: boolean;
 }) {
   const { environmentId, input, credits, now, dense = false } = props;
-  const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const canManageHarnesses = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
   const consume = useAtomCommand(serverEnvironment.consumeResetCredit, {
     reportFailure: false,
   });
@@ -264,7 +264,7 @@ export function ResetCredits(props: {
   if (dense && credits.availableCount === 0 && status === null) return null;
 
   const redeem = async (choice: ResetCreditChoice) => {
-    if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
+    if (!readEnvironmentScope(environmentId, AuthHarnessesManageScope)) return;
     setBusy(true);
     setStatus(null);
     const result = await consume({ environmentId, input: choice.input });
@@ -277,7 +277,7 @@ export function ResetCredits(props: {
   };
 
   const confirm = (choice: ResetCreditChoice) => {
-    if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
+    if (!readEnvironmentScope(environmentId, AuthHarnessesManageScope)) return;
     Dialog.alert(resolveNow(msg("Use a reset credit?")), choice.confirmDescription, [
       { text: resolveNow(msg("Cancel")), style: "cancel" },
       { text: resolveNow(msg("Use credit")), onPress: () => void redeem(choice) },
@@ -292,8 +292,8 @@ export function ResetCredits(props: {
           {choice.availableCount > 0 ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityState={{ disabled: busy || !canManageProviders }}
-              disabled={busy || !canManageProviders}
+              accessibilityState={{ disabled: busy || !canManageHarnesses }}
+              disabled={busy || !canManageHarnesses}
               onPress={() => confirm(choice)}
               className={
                 dense
@@ -316,9 +316,9 @@ export function ResetCredits(props: {
           ) : null}
         </View>
       ))}
-      {!canManageProviders ? (
+      {!canManageHarnesses ? (
         <Text className="text-xs text-foreground-tertiary">
-          <T>This connection cannot manage provider accounts.</T>
+          <T>This connection cannot manage harness accounts.</T>
         </Text>
       ) : null}
       {status ? <Text className="text-sm text-foreground">{status}</Text> : null}
@@ -383,7 +383,7 @@ export function useRefreshLimits(
 }
 
 export function resetLabels(
-  window: ServerProviderUsageWindow,
+  window: ServerHarnessUsageWindow,
   now: number,
   resolve: MessageResolver,
 ): { readonly full: string; readonly compact: string } | null {
@@ -402,7 +402,7 @@ export function resetLabels(
 }
 
 export function refillLabel(
-  window: ServerProviderUsageWindow,
+  window: ServerHarnessUsageWindow,
   now: number,
   percent: number,
   resolve: MessageResolver,

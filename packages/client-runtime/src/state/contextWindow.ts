@@ -1,10 +1,10 @@
 import {
   resolveIdleCompaction,
   type ModelSelection,
-  type OrchestrationV2ProviderTurn,
-  type OrchestrationV2ProviderTurnTokenUsage,
-  type OrchestrationV2ProviderThread,
-  type ServerProvider,
+  type OrchestrationV2HarnessTurn,
+  type OrchestrationV2HarnessTurnTokenUsage,
+  type OrchestrationV2HarnessThread,
+  type ServerHarness,
   type ServerSettings,
   type ThreadTokenUsageSnapshot,
 } from "@xcode/contracts";
@@ -46,21 +46,21 @@ export type ContextWindowSnapshot = NullableContextWindowUsage & {
  * Newest report by timestamp among the active provider thread's turns, since a provider switch leaves
  * the previous provider's report behind. Without an active provider thread, every turn is a candidate.
  */
-export function latestProviderTurnTokenUsage(
-  turns: ReadonlyArray<Pick<OrchestrationV2ProviderTurn, "providerThreadId" | "tokenUsage">>,
+export function latestHarnessTurnTokenUsage(
+  turns: ReadonlyArray<Pick<OrchestrationV2HarnessTurn, "harnessThreadId" | "tokenUsage">>,
   projection?: Pick<ThreadStructure, "thread" | "contextTransfers"> | null,
-  providerThread?: Pick<OrchestrationV2ProviderThread, "id" | "contextUsage"> | null,
-): OrchestrationV2ProviderTurnTokenUsage | null {
-  let latest: OrchestrationV2ProviderTurnTokenUsage | null = null;
-  for (const { providerThreadId, tokenUsage } of turns) {
+  harnessThread?: Pick<OrchestrationV2HarnessThread, "id" | "contextUsage"> | null,
+): OrchestrationV2HarnessTurnTokenUsage | null {
+  let latest: OrchestrationV2HarnessTurnTokenUsage | null = null;
+  for (const { harnessThreadId, tokenUsage } of turns) {
     if (tokenUsage === undefined) continue;
-    if (providerThread != null && providerThreadId !== providerThread.id) continue;
+    if (harnessThread != null && harnessThreadId !== harnessThread.id) continue;
     // Ties go to the later entry, since live upserts append.
     if (latest === null || Date.parse(tokenUsage.updatedAt) >= Date.parse(latest.updatedAt)) {
       latest = tokenUsage;
     }
   }
-  if (latest !== null || projection == null || providerThread?.contextUsage != null) return latest;
+  if (latest !== null || projection == null || harnessThread?.contextUsage != null) return latest;
   const forkedFrom = projection.thread.forkedFrom;
   if (forkedFrom?.type !== "run") return null;
   return (
@@ -70,7 +70,7 @@ export function latestProviderTurnTokenUsage(
         transfer.targetThreadId === projection.thread.id &&
         transfer.sourceThreadId === forkedFrom.threadId &&
         transfer.sourcePoint.runId === forkedFrom.runId &&
-        transfer.sourceProviderInstanceId === projection.thread.modelSelection.instanceId &&
+        transfer.sourceHarnessInstanceId === projection.thread.modelSelection.instanceId &&
         (transfer.status === "pending" || transfer.resolution?.strategy === "native_fork"),
     )?.sourceTokenUsage ?? null
   );
@@ -79,14 +79,14 @@ export function latestProviderTurnTokenUsage(
 type CompactionItem = Extract<ThreadStructureTurnItem, { readonly type: "compaction" }>;
 
 // A retired provider thread's items say nothing about the active conversation.
-function isRetiredProviderThreadItem(
+function isRetiredHarnessThreadItem(
   item: CompactionItem,
-  providerThread: Pick<OrchestrationV2ProviderThread, "id"> | null | undefined,
+  harnessThread: Pick<OrchestrationV2HarnessThread, "id"> | null | undefined,
 ): boolean {
   return (
-    providerThread != null &&
-    item.providerThreadId != null &&
-    item.providerThreadId !== providerThread.id
+    harnessThread != null &&
+    item.harnessThreadId != null &&
+    item.harnessThreadId !== harnessThread.id
   );
 }
 
@@ -128,18 +128,18 @@ export function deriveLatestContextWindowSnapshot(
   entries: ReadonlyArray<{
     readonly item: ThreadStructureTurnItem;
   }>,
-  liveUsage?: OrchestrationV2ProviderTurnTokenUsage | null,
-  providerThread?: Pick<OrchestrationV2ProviderThread, "id" | "contextUsage" | "updatedAt"> | null,
+  liveUsage?: OrchestrationV2HarnessTurnTokenUsage | null,
+  harnessThread?: Pick<OrchestrationV2HarnessThread, "id" | "contextUsage" | "updatedAt"> | null,
 ): ContextWindowSnapshot | null {
   const latestCompletedCompaction = entries.findLast(
     (entry): entry is { readonly item: CompactionItem } =>
       entry.item.type === "compaction" &&
       entry.item.status === "completed" &&
-      !isRetiredProviderThreadItem(entry.item, providerThread),
+      !isRetiredHarnessThreadItem(entry.item, harnessThread),
   )?.item;
   const usageUpdatedAt =
     liveUsage?.updatedAt ??
-    (providerThread?.contextUsage != null ? DateTime.formatIso(providerThread.updatedAt) : null);
+    (harnessThread?.contextUsage != null ? DateTime.formatIso(harnessThread.updatedAt) : null);
   if (latestCompletedCompaction !== undefined) {
     const compactedAt = DateTime.formatIso(
       latestCompletedCompaction.completedAt ?? latestCompletedCompaction.updatedAt,
@@ -149,7 +149,7 @@ export function deriveLatestContextWindowSnapshot(
     if (usageUpdatedAt === null || Date.parse(compactedAt) > Date.parse(usageUpdatedAt)) {
       return compactionSnapshot(
         latestCompletedCompaction,
-        liveUsage?.maxTokens ?? asFiniteNumber(providerThread?.contextUsage?.maxTokens),
+        liveUsage?.maxTokens ?? asFiniteNumber(harnessThread?.contextUsage?.maxTokens),
         compactedAt,
       );
     }
@@ -187,44 +187,40 @@ export function deriveLatestContextWindowSnapshot(
       updatedAt: liveUsage.updatedAt,
     };
   }
-  const providerUsage = providerThread?.contextUsage;
-  const providerUsageUpdatedAt = providerThread?.updatedAt;
-  if (
-    providerUsage !== null &&
-    providerUsage !== undefined &&
-    providerUsageUpdatedAt !== undefined
-  ) {
-    const maxTokens = asFiniteNumber(providerUsage.maxTokens);
-    const usedTokens = providerUsage.usedTokens;
+  const harnessUsage = harnessThread?.contextUsage;
+  const harnessUsageUpdatedAt = harnessThread?.updatedAt;
+  if (harnessUsage !== null && harnessUsage !== undefined && harnessUsageUpdatedAt !== undefined) {
+    const maxTokens = asFiniteNumber(harnessUsage.maxTokens);
+    const usedTokens = harnessUsage.usedTokens;
     const usedPercentage =
       maxTokens !== null && maxTokens > 0 ? Math.min(100, (usedTokens / maxTokens) * 100) : null;
     return {
       usedTokens,
-      totalProcessedTokens: asFiniteNumber(providerUsage.totalProcessedTokens),
+      totalProcessedTokens: asFiniteNumber(harnessUsage.totalProcessedTokens),
       maxTokens,
       remainingTokens: maxTokens === null ? null : Math.max(0, Math.round(maxTokens - usedTokens)),
       usedPercentage,
       remainingPercentage: usedPercentage === null ? null : Math.max(0, 100 - usedPercentage),
-      inputTokens: asFiniteNumber(providerUsage.inputTokens),
-      cachedInputTokens: asFiniteNumber(providerUsage.cachedInputTokens),
-      outputTokens: asFiniteNumber(providerUsage.outputTokens),
-      reasoningOutputTokens: asFiniteNumber(providerUsage.reasoningOutputTokens),
-      lastUsedTokens: asFiniteNumber(providerUsage.lastUsedTokens),
-      lastInputTokens: asFiniteNumber(providerUsage.lastInputTokens),
-      lastCachedInputTokens: asFiniteNumber(providerUsage.lastCachedInputTokens),
-      lastOutputTokens: asFiniteNumber(providerUsage.lastOutputTokens),
-      lastReasoningOutputTokens: asFiniteNumber(providerUsage.lastReasoningOutputTokens),
-      toolUses: asFiniteNumber(providerUsage.toolUses),
-      durationMs: asFiniteNumber(providerUsage.durationMs),
-      compactsAutomatically: providerUsage.compactsAutomatically ?? null,
-      cost: providerUsage.cost ?? null,
-      autoCompactThreshold: providerUsage.autoCompactThreshold ?? null,
-      updatedAt: DateTime.formatIso(providerUsageUpdatedAt),
+      inputTokens: asFiniteNumber(harnessUsage.inputTokens),
+      cachedInputTokens: asFiniteNumber(harnessUsage.cachedInputTokens),
+      outputTokens: asFiniteNumber(harnessUsage.outputTokens),
+      reasoningOutputTokens: asFiniteNumber(harnessUsage.reasoningOutputTokens),
+      lastUsedTokens: asFiniteNumber(harnessUsage.lastUsedTokens),
+      lastInputTokens: asFiniteNumber(harnessUsage.lastInputTokens),
+      lastCachedInputTokens: asFiniteNumber(harnessUsage.lastCachedInputTokens),
+      lastOutputTokens: asFiniteNumber(harnessUsage.lastOutputTokens),
+      lastReasoningOutputTokens: asFiniteNumber(harnessUsage.lastReasoningOutputTokens),
+      toolUses: asFiniteNumber(harnessUsage.toolUses),
+      durationMs: asFiniteNumber(harnessUsage.durationMs),
+      compactsAutomatically: harnessUsage.compactsAutomatically ?? null,
+      cost: harnessUsage.cost ?? null,
+      autoCompactThreshold: harnessUsage.autoCompactThreshold ?? null,
+      updatedAt: DateTime.formatIso(harnessUsageUpdatedAt),
     };
   }
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const item = entries[index]?.item;
-    if (item?.type !== "compaction" || isRetiredProviderThreadItem(item, providerThread)) {
+    if (item?.type !== "compaction" || isRetiredHarnessThreadItem(item, harnessThread)) {
       continue;
     }
     const snapshot = compactionSnapshot(
@@ -257,14 +253,14 @@ export function hasDismissedResumeCompaction(
 }
 
 export function shouldOfferResumeCompaction(input: {
-  readonly provider: string | null | undefined;
+  readonly harness: string | null | undefined;
   readonly usedTokens: number | null | undefined;
   readonly updatedAt: string | null | undefined;
   readonly promptCacheTtlMs?: number | undefined;
   readonly now: string;
 }): boolean {
   if (
-    input.provider !== "claudeAgent" ||
+    input.harness !== "claudeAgent" ||
     (input.usedTokens ?? 0) < COMPACTION_SUGGESTION_MIN_TOKENS
   ) {
     return false;
@@ -290,32 +286,32 @@ export function compactBeforeSendTokens(input: {
     ThreadStructure,
     | "thread"
     | "contextTransfers"
-    | "providerThreads"
-    | "providerTurns"
+    | "harnessThreads"
+    | "harnessTurns"
     | "runtimeRequests"
     | "runs"
     | "visibleTurnItems"
   >;
   readonly visibleTurnItems: ReadonlyArray<{ readonly item: ThreadStructureTurnItem }>;
   readonly selection: ModelSelection;
-  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly harnesses: ReadonlyArray<ServerHarness>;
   readonly settings: Pick<
     ServerSettings,
-    "providerInstances" | "compactIdleThreads" | "idleCompaction"
+    "harnessInstances" | "compactIdleThreads" | "idleCompaction"
   >;
   readonly text: string;
   readonly threadIdle: boolean;
   readonly now: string;
 }): number | null {
   const { projection } = input;
-  const provider = input.providers.find((entry) => entry.instanceId === input.selection.instanceId);
+  const harness = input.harnesses.find((entry) => entry.instanceId === input.selection.instanceId);
   if (
-    provider === undefined ||
+    harness === undefined ||
     !input.threadIdle ||
     COMPACT_COMMAND_PATTERN.test(input.text) ||
-    resolveIdleCompaction(input.settings, provider.instanceId) === "off" ||
-    !provider.slashCommands.some((command) => command.name === "compact") ||
-    resolvePendingHandoff(projection, input.selection, input.providers) !== null ||
+    resolveIdleCompaction(input.settings, harness.instanceId) === "off" ||
+    !harness.slashCommands.some((command) => command.name === "compact") ||
+    resolvePendingHandoff(projection, input.selection, input.harnesses) !== null ||
     projection.runtimeRequests.some((request) => request.status === "pending") ||
     projection.runs.some((run) => run.status === "queued" && run.queueHeld === true) ||
     (!input.visibleTurnItems.some(
@@ -339,23 +335,23 @@ export function compactBeforeSendTokens(input: {
   ) {
     return null;
   }
-  const activeProviderThreadId = projection.thread.activeProviderThreadId;
-  const providerThread = projection.providerThreads.find(
-    (thread) => thread.id === activeProviderThreadId,
+  const activeHarnessThreadId = projection.thread.activeHarnessThreadId;
+  const harnessThread = projection.harnessThreads.find(
+    (thread) => thread.id === activeHarnessThreadId,
   );
-  const liveUsage = latestProviderTurnTokenUsage(
-    projection.providerTurns.filter((turn) => turn.providerThreadId === activeProviderThreadId),
+  const liveUsage = latestHarnessTurnTokenUsage(
+    projection.harnessTurns.filter((turn) => turn.harnessThreadId === activeHarnessThreadId),
     input.selection.instanceId === projection.thread.modelSelection.instanceId ? projection : null,
-    providerThread,
+    harnessThread,
   );
   const contextWindow = deriveLatestContextWindowSnapshot(
     input.visibleTurnItems,
     liveUsage,
-    providerThread,
+    harnessThread,
   );
   return contextWindow !== null &&
     shouldOfferResumeCompaction({
-      provider: provider.driver,
+      harness: harness.driver,
       usedTokens: contextWindow.usedTokens,
       updatedAt: contextWindow.updatedAt,
       promptCacheTtlMs: liveUsage?.promptCacheTtlMs,

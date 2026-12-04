@@ -1,7 +1,7 @@
 import {
   DEFAULT_MODEL,
-  DEFAULT_MODEL_BY_PROVIDER,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
+  DEFAULT_MODEL_BY_HARNESS,
+  DEFAULT_HARNESS_INTERACTION_MODE,
   DEFAULT_RUNTIME_MODE,
   isRuntimeModeAbove,
   AgentSessionImportProjectChangedError,
@@ -10,14 +10,14 @@ import {
   AgentSessionSource,
   EventId,
   ProjectId,
-  ProviderDriverKind,
+  HarnessDriverKind,
   ThreadId,
   TurnItemId,
   type AgentSessionImportInput,
   type AgentSessionImportResult,
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
-  type OrchestrationV2ProviderThread,
+  type OrchestrationV2HarnessThread,
 } from "@xcode/contracts";
 import { normalizeProjectPathForComparison } from "@xcode/shared/path";
 import { resolveProjectSettings } from "@xcode/shared/projectSettings";
@@ -31,13 +31,13 @@ import * as Stream from "effect/Stream";
 
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ImportedHistory from "../orchestration-v2/importedHistory.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionMaintenance from "../orchestration-v2/ProjectionMaintenance.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
-import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as HarnessAdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
-import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.ts";
+import * as HarnessSessionRuntime from "../persistence/HarnessSessionRuntime.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as AgentSessionScanner from "./AgentSessionScanner.ts";
 import * as ProjectService from "./ProjectService.ts";
@@ -54,11 +54,11 @@ class AgentSessionUnresumableSessionError extends Schema.TaggedError<AgentSessio
   "AgentSessionUnresumableSessionError",
   {
     source: AgentSessionSource,
-    providerSessionId: Schema.String,
+    harnessSessionId: Schema.String,
   },
 ) {
   override get message(): string {
-    return `Session '${this.providerSessionId}' from '${this.source}' cannot be resumed.`;
+    return `Session '${this.harnessSessionId}' from '${this.source}' cannot be resumed.`;
   }
 }
 
@@ -126,8 +126,8 @@ function historyTruncatedEvent(input: {
       threadId,
       runId: null,
       nodeId: null,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 0,
@@ -148,8 +148,8 @@ const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const eventSink = yield* EventSink.EventSinkV2;
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
-  const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
-  const registry = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
+  const runtimes = yield* HarnessSessionRuntime.HarnessSessionRuntimeRepository;
+  const registry = yield* HarnessAdapterRegistry.HarnessAdapterRegistryV2;
   const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
   const maintenance = yield* ProjectionMaintenance.ProjectionMaintenanceV2;
   const settingsService = yield* ServerSettings.ServerSettingsService;
@@ -227,7 +227,7 @@ const make = Effect.gen(function* () {
         }
         const source = outcome.source;
         const threadId = ThreadId.make(
-          `import:${source.providerInstanceId}:${source.providerSessionId}`,
+          `import:${source.harnessInstanceId}:${source.harnessSessionId}`,
         );
         if (outcome._tag === "AlreadyImported") {
           importedThreadIds.add(threadId);
@@ -244,29 +244,28 @@ const make = Effect.gen(function* () {
           const thread = outcome.thread;
           if (
             thread.source === "claudeAgent" &&
-            !CLAUDE_SESSION_ID_PATTERN.test(thread.providerSessionId)
+            !CLAUDE_SESSION_ID_PATTERN.test(thread.harnessSessionId)
           ) {
             return yield* new AgentSessionUnresumableSessionError({
               source: thread.source,
-              providerSessionId: thread.providerSessionId,
+              harnessSessionId: thread.harnessSessionId,
             });
           }
-          const driver = ProviderDriverKind.make(thread.source);
+          const driver = HarnessDriverKind.make(thread.source);
           // Pi resumes by session file path; its session UUID only names the thread.
-          const nativeThreadId =
-            thread.source === "pi" ? source.filePath : thread.providerSessionId;
+          const nativeThreadId = thread.source === "pi" ? source.filePath : thread.harnessSessionId;
           const persistRuntime = runtimes.upsert(
             {
               threadId,
-              providerName: driver,
-              providerInstanceId: thread.providerInstanceId,
+              harnessName: driver,
+              harnessInstanceId: thread.harnessInstanceId,
               adapterKey: driver,
               runtimeMode,
               status: "stopped",
               lastSeenAt: thread.updatedAt,
               resumeCursor:
                 thread.source === "claudeAgent"
-                  ? { threadId, resume: thread.providerSessionId }
+                  ? { threadId, resume: thread.harnessSessionId }
                   : { threadId: nativeThreadId },
               runtimePayload: { cwd: outcome.worktree?.path ?? project.workspaceRoot },
             },
@@ -334,10 +333,10 @@ const make = Effect.gen(function* () {
             return null;
           }
 
-          const model = thread.model ?? DEFAULT_MODEL_BY_PROVIDER[driver] ?? DEFAULT_MODEL;
-          const providerThreadId = idAllocator.derive.providerThread({
+          const model = thread.model ?? DEFAULT_MODEL_BY_HARNESS[driver] ?? DEFAULT_MODEL;
+          const harnessThreadId = idAllocator.derive.harnessThread({
             driver,
-            providerInstanceId: thread.providerInstanceId,
+            harnessInstanceId: thread.harnessInstanceId,
             nativeThreadId,
           });
           const createdAt = dateTime(thread.createdAt);
@@ -348,15 +347,15 @@ const make = Effect.gen(function* () {
             id: threadId,
             projectId: input.projectId,
             title: thread.title.trim() === "" ? "Untitled thread" : thread.title,
-            providerInstanceId: thread.providerInstanceId,
-            modelSelection: { instanceId: thread.providerInstanceId, model },
+            harnessInstanceId: thread.harnessInstanceId,
+            modelSelection: { instanceId: thread.harnessInstanceId, model },
             runtimeMode,
-            interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+            interactionMode: DEFAULT_HARNESS_INTERACTION_MODE,
             branch: outcome.worktree?.branch ?? null,
             worktreePath: outcome.worktree?.path ?? null,
             linkedPullRequest: null,
             branchPullRequest: null,
-            activeProviderThreadId: providerThreadId,
+            activeHarnessThreadId: harnessThreadId,
             historyOrigin: "v1_import",
             lineage: {
               parentThreadId: null,
@@ -378,11 +377,11 @@ const make = Effect.gen(function* () {
             lastVisitedAt: null,
             deletedAt: null,
           };
-          const providerThread: OrchestrationV2ProviderThread = {
-            id: providerThreadId,
+          const harnessThread: OrchestrationV2HarnessThread = {
+            id: harnessThreadId,
             driver,
-            providerInstanceId: thread.providerInstanceId,
-            providerSessionId: null,
+            harnessInstanceId: thread.harnessInstanceId,
+            harnessSessionId: null,
             appThreadId: threadId,
             ownerNodeId: null,
             nativeThreadRef: {
@@ -406,7 +405,7 @@ const make = Effect.gen(function* () {
               id: EventId.make(`${IMPORT_EVENT_PREFIX}:thread:${threadId}:created`),
               type: "thread.created",
               threadId,
-              providerInstanceId: thread.providerInstanceId,
+              harnessInstanceId: thread.harnessInstanceId,
               occurredAt: createdAt,
               payload: appThread,
             },
@@ -423,19 +422,19 @@ const make = Effect.gen(function* () {
               messageEvents({ threadId, index, message }),
             ),
             {
-              id: EventId.make(`${IMPORT_EVENT_PREFIX}:provider-thread:${providerThreadId}`),
-              type: "provider-thread.updated",
+              id: EventId.make(`${IMPORT_EVENT_PREFIX}:harness-thread:${harnessThreadId}`),
+              type: "harness-thread.updated",
               threadId,
               driver,
-              providerInstanceId: thread.providerInstanceId,
+              harnessInstanceId: thread.harnessInstanceId,
               occurredAt: updatedAt,
-              payload: providerThread,
+              payload: harnessThread,
             },
           ];
           // A deleted thread comes back as its transcript alone. Finish its purge, then create
           // it again in the tombstone: clients reload a thread whose replay holds a creation.
           const committed = Option.isNone(existing)
-            ? yield* eventSink.write({ unlessNativeThreadOwned: providerThread, events })
+            ? yield* eventSink.write({ unlessNativeThreadOwned: harnessThread, events })
             : yield* threadCommands.withLock(
                 threadId,
                 Effect.gen(function* () {
@@ -452,7 +451,7 @@ const make = Effect.gen(function* () {
                   }
                   // The tombstone keeps the first import's creation event, and its id with it.
                   return yield* eventSink.write({
-                    unlessNativeThreadOwned: providerThread,
+                    unlessNativeThreadOwned: harnessThread,
                     events: yield* Effect.forEach(events, (event) =>
                       Effect.map(idAllocator.allocate.event({ threadId }), (id) => ({
                         ...event,
@@ -470,8 +469,8 @@ const make = Effect.gen(function* () {
         }).pipe(
           Effect.catch((cause) =>
             Effect.logWarning("Could not import an agent session", {
-              provider: outcome.thread.source,
-              sessionId: outcome.thread.providerSessionId,
+              harness: outcome.thread.source,
+              sessionId: outcome.thread.harnessSessionId,
               cause,
             }).pipe(Effect.as(false)),
           ),
@@ -499,7 +498,7 @@ const make = Effect.gen(function* () {
     readonly workspaceRoot: string;
   }) {
     const pendingThread = Effect.map(
-      orchestrator.getThreadRecords(input.threadId, ["providerThreads", "runs"]),
+      orchestrator.getThreadRecords(input.threadId, ["harnessThreads", "runs"]),
       (records) =>
         isNativeHistoryPending({
           historyOrigin: records.thread.historyOrigin,
@@ -525,7 +524,7 @@ const make = Effect.gen(function* () {
                 id: EventId.make(`${IMPORT_EVENT_PREFIX}:thread:${input.threadId}:native-history`),
                 type: "thread.metadata-updated",
                 threadId: input.threadId,
-                providerInstanceId: current.thread.providerInstanceId,
+                harnessInstanceId: current.thread.harnessInstanceId,
                 occurredAt: yield* DateTime.now,
                 payload: { ...current.thread, historyOrigin: "v1_import" },
               },
@@ -536,14 +535,14 @@ const make = Effect.gen(function* () {
       );
     const records = yield* pendingThread;
     if (records === null) return 0;
-    const { thread, providerThreads } = records;
-    const providerThread = providerThreads.find(
+    const { thread, harnessThreads } = records;
+    const harnessThread = harnessThreads.find(
       (candidate) => candidate.appThreadId === input.threadId && candidate.nativeThreadRef !== null,
     );
-    const nativeThreadId = providerThread?.nativeThreadRef?.nativeId;
-    if (providerThread === undefined || nativeThreadId == null) return 0;
-    const providerSessionId = yield* idAllocator.allocate.providerSession({
-      providerInstanceId: providerThread.providerInstanceId,
+    const nativeThreadId = harnessThread?.nativeThreadRef?.nativeId;
+    if (harnessThread === undefined || nativeThreadId == null) return 0;
+    const harnessSessionId = yield* idAllocator.allocate.harnessSession({
+      harnessInstanceId: harnessThread.harnessInstanceId,
       threadId: input.threadId,
     });
     // The registry admits this open against sign-in changes, like any other open.
@@ -551,7 +550,7 @@ const make = Effect.gen(function* () {
     const snapshot = yield* adapter
       .openSession({
         threadId: input.threadId,
-        providerSessionId,
+        harnessSessionId,
         modelSelection: thread.modelSelection,
         runtimePolicy: {
           runtimeMode: thread.runtimeMode,
@@ -559,14 +558,14 @@ const make = Effect.gen(function* () {
           cwd: thread.worktreePath ?? input.workspaceRoot,
         },
         initialNativeThreadId: nativeThreadId,
-        ...(providerThread.nativeMetadata?.itemIdentityVersion === undefined
+        ...(harnessThread.nativeMetadata?.itemIdentityVersion === undefined
           ? {}
           : {
-              initialProviderItemIdentityVersion: providerThread.nativeMetadata.itemIdentityVersion,
+              initialHarnessItemIdentityVersion: harnessThread.nativeMetadata.itemIdentityVersion,
             }),
       })
       .pipe(
-        Effect.flatMap((session) => session.readThreadSnapshot({ providerThread })),
+        Effect.flatMap((session) => session.readThreadSnapshot({ harnessThread })),
         Effect.timeout(NATIVE_HISTORY_READ_TIMEOUT),
         Effect.scoped,
       );

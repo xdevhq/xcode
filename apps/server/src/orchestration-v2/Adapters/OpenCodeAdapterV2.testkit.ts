@@ -1,34 +1,34 @@
 import type { OpencodeClient } from "@opencode-ai/sdk/v2";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ProviderReplayEntry, type ProviderReplayTranscript } from "@xcode/contracts";
+import { HarnessReplayEntry, type HarnessReplayTranscript } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Duration from "effect/Duration";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { OpenCodeAdapterV2Driver } from "@xcode/provider-opencode/server";
-import * as OpenCodeRuntime from "@xcode/provider-opencode/server/OpenCodeRuntime";
-import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
-import * as ProviderEventLoggers from "@xcode/provider-core/server/ProviderEventLoggers";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import { ProviderAdapterDriverCreateError } from "@xcode/provider-core/server/adapterDriver";
-import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
-import { type OrchestratorV2ProviderReplayHarness } from "../testkit/ProviderReplayHarness.ts";
+import { OpenCodeAdapterV2Driver } from "@xcode/harness-opencode/server";
+import * as OpenCodeRuntime from "@xcode/harness-opencode/server/OpenCodeRuntime";
+import * as TestHarnessHost from "@xcode/harness-testing/TestHarnessHost";
+import * as HarnessEventLoggers from "@xcode/harness-core/server/HarnessEventLoggers";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import { HarnessAdapterDriverCreateError } from "@xcode/harness-core/server/adapterDriver";
+import * as HarnessAdapterRegistry from "../HarnessAdapterRegistry.ts";
+import { type OrchestratorV2HarnessReplayHarness } from "../testkit/HarnessReplayHarness.ts";
 import {
   OPENCODE_DEFAULT_INSTANCE_ID,
-  OPENCODE_PROVIDER,
+  OPENCODE_HARNESS,
   OPENCODE_SDK_PROTOCOL,
-} from "@xcode/provider-opencode/testing";
+} from "@xcode/harness-opencode/testing";
 
 const OPENCODE_SDK_REPLAY_PROTOCOL = OPENCODE_SDK_PROTOCOL;
 
 const OpenCodeSdkReplayTranscript = Schema.Struct({
-  provider: Schema.Literal(OPENCODE_PROVIDER),
+  harness: Schema.Literal(OPENCODE_HARNESS),
   protocol: Schema.Literal(OPENCODE_SDK_REPLAY_PROTOCOL),
   version: Schema.String,
   scenario: Schema.String,
   metadata: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
-  entries: Schema.Array(ProviderReplayEntry),
+  entries: Schema.Array(HarnessReplayEntry),
 });
 export type OpenCodeSdkReplayTranscript = typeof OpenCodeSdkReplayTranscript.Type;
 const decodeOpenCodeSdkReplayTranscript = Schema.decodeUnknownEffect(OpenCodeSdkReplayTranscript);
@@ -82,7 +82,7 @@ export const OpenCodeReplayError = Schema.Union([
 export type OpenCodeReplayError = typeof OpenCodeReplayError.Type;
 export const OpenCodeOrchestratorReplayHarnessError = Schema.Union([
   OpenCodeReplayError,
-  ProviderAdapterDriverCreateError,
+  HarnessAdapterDriverCreateError,
 ]);
 export type OpenCodeOrchestratorReplayHarnessError =
   typeof OpenCodeOrchestratorReplayHarnessError.Type;
@@ -138,10 +138,10 @@ export class OpenCodeReplayController {
   }
   private readonly waiters = new Set<() => void>();
   private failure: unknown = null;
-  private readonly transcript: ProviderReplayTranscript;
+  private readonly transcript: HarnessReplayTranscript;
   private messageIds = new Map<string, string>();
 
-  constructor(transcript: ProviderReplayTranscript) {
+  constructor(transcript: HarnessReplayTranscript) {
     this.transcript = transcript;
   }
 
@@ -421,8 +421,8 @@ function layerOpenCodeReplayRuntime(transcript: OpenCodeSdkReplayTranscript) {
   );
 }
 
-function layerOpenCodeProviderAdapterRegistryReplay(transcript: OpenCodeSdkReplayTranscript) {
-  return ProviderAdapterRegistry.layerFromAdaptersEffect(
+function layerOpenCodeHarnessAdapterRegistryReplay(transcript: OpenCodeSdkReplayTranscript) {
+  return HarnessAdapterRegistry.layerFromAdaptersEffect(
     OpenCodeAdapterV2Driver.create({
       instanceId: OPENCODE_DEFAULT_INSTANCE_ID,
       environment: [],
@@ -434,31 +434,31 @@ function layerOpenCodeProviderAdapterRegistryReplay(transcript: OpenCodeSdkRepla
     Layer.provide(
       Layer.mergeAll(
         layerOpenCodeReplayRuntime(transcript),
-        TestProviderHost.layer().pipe(Layer.provide(NodeServices.layer)),
+        TestHarnessHost.layer().pipe(Layer.provide(NodeServices.layer)),
         NodeServices.layer,
         IdAllocator.layer,
         Layer.succeed(
-          ProviderEventLoggers.ProviderEventLoggers,
-          ProviderEventLoggers.NoOpProviderEventLoggers,
+          HarnessEventLoggers.HarnessEventLoggers,
+          HarnessEventLoggers.NoOpHarnessEventLoggers,
         ),
       ),
     ),
   );
 }
 
-function transcriptMetadata(transcript: ProviderReplayTranscript) {
+function transcriptMetadata(transcript: HarnessReplayTranscript) {
   return {
-    provider: transcript.provider,
+    harness: transcript.harness,
     protocol: transcript.protocol,
     scenario: transcript.scenario,
   };
 }
 
-export const OpenCodeOrchestratorReplayHarness: OrchestratorV2ProviderReplayHarness<
+export const OpenCodeOrchestratorReplayHarness: OrchestratorV2HarnessReplayHarness<
   OpenCodeSdkReplayTranscript,
   OpenCodeOrchestratorReplayHarnessError
 > = {
-  driver: OPENCODE_PROVIDER,
+  driver: OPENCODE_HARNESS,
   decodeTranscript: (transcript) =>
     decodeOpenCodeSdkReplayTranscript(transcript).pipe(
       Effect.mapError(
@@ -469,5 +469,5 @@ export const OpenCodeOrchestratorReplayHarness: OrchestratorV2ProviderReplayHarn
           }),
       ),
     ),
-  makeProviderAdapterRegistryLayer: layerOpenCodeProviderAdapterRegistryReplay,
+  makeHarnessAdapterRegistryLayer: layerOpenCodeHarnessAdapterRegistryReplay,
 };

@@ -2,7 +2,7 @@ import { assert, it } from "@effect/vitest";
 import {
   MessageId,
   NodeId,
-  ProviderThreadId,
+  HarnessThreadId,
   RunAttemptId,
   RunId,
   type OrchestrationV2Run,
@@ -22,19 +22,19 @@ import {
   mergeRestartCancelledBackgroundWork,
 } from "./RestartBackgroundNote.ts";
 
-const claudeThread = ProviderThreadId.make("provider-thread:claude");
-const codexThread = ProviderThreadId.make("provider-thread:codex");
+const claudeThread = HarnessThreadId.make("harness-thread:claude");
+const codexThread = HarnessThreadId.make("harness-thread:codex");
 const lost = [{ kind: "subagent" as const, label: "Background subagent test" }];
 
 function run(
   ordinal: number,
-  providerThreadId: ProviderThreadId,
+  harnessThreadId: HarnessThreadId,
   extra: Partial<OrchestrationV2Run> = {},
 ): OrchestrationV2Run {
   return {
     id: RunId.make(`run:${ordinal}`),
     ordinal,
-    providerThreadId,
+    harnessThreadId,
     userMessageId: MessageId.make(`message:${ordinal}`),
     activeAttemptId: RunAttemptId.make(`attempt:${ordinal}`),
     status: "completed",
@@ -44,7 +44,7 @@ function run(
 
 const turnFor = (source: OrchestrationV2Run) => ({
   runAttemptId: source.activeAttemptId,
-  providerThreadId: source.providerThreadId!,
+  harnessThreadId: source.harnessThreadId!,
   status: "completed" as const,
 });
 
@@ -55,7 +55,7 @@ it("keeps the note for the provider thread that lost the work across a provider 
   const pending = (target: OrchestrationV2Run, runs: ReadonlyArray<OrchestrationV2Run>) =>
     pendingRestartCancelledBackgroundWork({
       runs,
-      providerTurns: runs.filter((source) => source.id !== target.id).map(turnFor),
+      harnessTurns: runs.filter((source) => source.id !== target.id).map(turnFor),
       compactionMessageIds: () => new Set(),
       run: target,
       attempts: [{ id: target.activeAttemptId!, runId: target.id }],
@@ -80,7 +80,7 @@ it("delivers a resumed queued run's note even after a higher-ordinal run", () =>
   assert.deepEqual(
     pendingRestartCancelledBackgroundWork({
       runs,
-      providerTurns: [resumed, ranFirst].map(turnFor),
+      harnessTurns: [resumed, ranFirst].map(turnFor),
       compactionMessageIds: () => new Set(),
       run: next,
       attempts: [{ id: next.activeAttemptId!, runId: next.id }],
@@ -141,7 +141,7 @@ it("names a lost subagent by the id the agent resumes it with", () => {
     cancelledTurnItemWork({
       id: "item-1",
       type: "subagent",
-      origin: "provider_native",
+      origin: "harness_native",
       title: "Review",
       nativeItemRef: { driver: "claudeAgent", nativeId: "agent-1", strength: "strong" },
     } as never)?.label,
@@ -152,7 +152,7 @@ it("names a lost subagent by the id the agent resumes it with", () => {
       {
         id: "item-2",
         type: "subagent",
-        origin: "provider_native",
+        origin: "harness_native",
         title: "Audit",
         nativeItemRef: { driver: "codex", nativeId: "call_1:agent", strength: "strong" },
       } as never,
@@ -164,7 +164,7 @@ it("names a lost subagent by the id the agent resumes it with", () => {
     cancelledTurnItemWork({
       id: "item-3",
       type: "subagent",
-      origin: "provider_native",
+      origin: "harness_native",
       title: "Lost",
       nativeItemRef: { driver: "claudeAgent", nativeId: null, strength: "strong" },
     } as never)?.label,
@@ -190,13 +190,13 @@ it("does not repeat the note when a steer restarts the run on a new attempt", ()
   const pending = (runAttemptIds: ReadonlyArray<RunAttemptId>, delivered: boolean) =>
     pendingRestartCancelledBackgroundWork({
       runs: [root, steered],
-      providerTurns: [
+      harnessTurns: [
         turnFor(root),
         ...(delivered
           ? [
               {
                 runAttemptId: firstAttempt,
-                providerThreadId: claudeThread,
+                harnessThreadId: claudeThread,
                 status: "completed" as const,
               },
             ]
@@ -228,7 +228,7 @@ it("counts a prompted mid-turn or chained continuation as delivering the note", 
   const pending = (delivered: boolean) =>
     pendingRestartCancelledBackgroundWork({
       runs: [cut, continuation, later],
-      providerTurns: [cutTurn, ...(delivered ? [turnFor(continuation)] : [])],
+      harnessTurns: [cutTurn, ...(delivered ? [turnFor(continuation)] : [])],
       compactionMessageIds: () => new Set(),
       run: later,
       attempts: [{ id: later.activeAttemptId!, runId: later.id }],
@@ -252,7 +252,7 @@ it("counts a prompted mid-turn or chained continuation as delivering the note", 
     assert.deepEqual(
       pendingRestartCancelledBackgroundWork({
         runs: [cut, unstarted, later],
-        providerTurns: turns,
+        harnessTurns: turns,
         compactionMessageIds: () => new Set(),
         run: later,
         attempts: [{ id: later.activeAttemptId!, runId: later.id }],
@@ -273,7 +273,7 @@ it("counts a prompted mid-turn or chained continuation as delivering the note", 
   assert.deepEqual(
     pendingRestartCancelledBackgroundWork({
       runs: [cut, steered, later],
-      providerTurns: turns,
+      harnessTurns: turns,
       compactionMessageIds: () => new Set(),
       run: later,
       attempts,
@@ -308,11 +308,11 @@ it("tells the next completed turn about delegated tasks its Stop interrupted, on
     task("finished", { status: "completed" }),
     task("delivered", { completionDelivery: { state: "delivered", observedByRunId: null } }),
   ];
-  const pending = (runs: ReadonlyArray<OrchestrationV2Run>, providerThreadId = claudeThread) =>
+  const pending = (runs: ReadonlyArray<OrchestrationV2Run>, harnessThreadId = claudeThread) =>
     pendingStoppedDelegatedTasks({
-      providerThreadId,
+      harnessThreadId,
       runs,
-      providerTurns: runs.map(turnFor),
+      harnessTurns: runs.map(turnFor),
       attempts: runs.map((source) => ({ id: source.activeAttemptId!, runId: source.id })),
       subagents,
       compactionMessageIds: new Set(),
@@ -349,9 +349,9 @@ it("reads each attempt once when looking for stopped delegated tasks", () => {
     },
   }));
   pendingStoppedDelegatedTasks({
-    providerThreadId: claudeThread,
+    harnessThreadId: claudeThread,
     runs,
-    providerTurns: runs.map(turnFor),
+    harnessTurns: runs.map(turnFor),
     attempts,
     subagents: [
       {

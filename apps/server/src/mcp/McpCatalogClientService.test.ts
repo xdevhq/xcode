@@ -51,7 +51,7 @@ const input: McpCatalogWriteInput = {
     definition: {
       name: "Docs",
       enabled: true,
-      providerInstanceIds: [],
+      harnessInstanceIds: [],
       transport: {
         type: "streamable-http",
         url: "https://example.test/mcp",
@@ -75,7 +75,7 @@ const storedDefinition: McpCatalogDefinition = {
   revision: 0,
   name: "Stored",
   enabled: true,
-  providerInstanceIds: [],
+  harnessInstanceIds: [],
   transport: {
     type: "stdio",
     command: "stored-command",
@@ -123,7 +123,7 @@ function fixture(
               revision: 0,
               name: "OAuth",
               enabled: true,
-              providerInstanceIds: [],
+              harnessInstanceIds: [],
               transport: {
                 type: "streamable-http" as const,
                 url: "https://example.test/mcp",

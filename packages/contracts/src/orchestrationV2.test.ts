@@ -12,13 +12,13 @@ import {
   TrimmedNonEmptyString,
 } from "./index.ts";
 import {
-  latestProviderTurnForAttempt,
+  latestHarnessTurnForAttempt,
   OrchestrationV2CheckpointFileSummary,
   OrchestrationV2FileSearchResult,
   repositoryRewindCheckpoint,
-  OrchestrationV2ProviderCapabilities,
-  OrchestrationV2ProviderThread,
-  OrchestrationV2ProviderThreadJson,
+  OrchestrationV2HarnessCapabilities,
+  OrchestrationV2HarnessThread,
+  OrchestrationV2HarnessThreadJson,
   OrchestrationV2RpcSchemas,
   OrchestrationV2Subagent,
   OrchestrationV2ThreadShellJson,
@@ -36,15 +36,13 @@ const encodeOrchestrationV2TurnItemJson = Schema.encodeSync(OrchestrationV2TurnI
 const decodeOrchestrationV2Subagent = Schema.decodeUnknownSync(OrchestrationV2Subagent);
 const decodeCheckpointFileSummary = Schema.decodeSync(OrchestrationV2CheckpointFileSummary);
 const encodeOrchestrationV2SubagentJson = Schema.encodeSync(OrchestrationV2SubagentJson);
-const decodeOrchestrationV2ProviderThreadJson = Schema.decodeUnknownSync(
-  OrchestrationV2ProviderThreadJson,
+const decodeOrchestrationV2HarnessThreadJson = Schema.decodeUnknownSync(
+  OrchestrationV2HarnessThreadJson,
 );
-const encodeOrchestrationV2ProviderThreadJson = Schema.encodeSync(
-  OrchestrationV2ProviderThreadJson,
-);
-const decodeOrchestrationV2ProviderThread = Schema.decodeUnknownSync(OrchestrationV2ProviderThread);
-const decodeOrchestrationV2ProviderCapabilities = Schema.decodeUnknownSync(
-  OrchestrationV2ProviderCapabilities,
+const encodeOrchestrationV2HarnessThreadJson = Schema.encodeSync(OrchestrationV2HarnessThreadJson);
+const decodeOrchestrationV2HarnessThread = Schema.decodeUnknownSync(OrchestrationV2HarnessThread);
+const decodeOrchestrationV2HarnessCapabilities = Schema.decodeUnknownSync(
+  OrchestrationV2HarnessCapabilities,
 );
 
 describe("orchestration V2 contracts", () => {
@@ -65,10 +63,10 @@ describe("orchestration V2 contracts", () => {
       sequence,
       event: {
         id,
-        type: "provider-session.detached",
+        type: "harness-session.detached",
         threadId: "thread-1",
         occurredAt: DateTime.formatIso(now),
-        payload: { providerSessionId: "provider-session-1", detachedAt: DateTime.formatIso(now) },
+        payload: { harnessSessionId: "harness-session-1", detachedAt: DateTime.formatIso(now) },
       },
     });
 
@@ -114,8 +112,8 @@ describe("orchestration V2 contracts", () => {
       threadId: "thread-1",
       runId: null,
       nodeId: null,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 1,
@@ -142,13 +140,13 @@ describe("orchestration V2 contracts", () => {
         id: "thread-1",
         projectId: "project-1",
         title: "Thread",
-        providerInstanceId: "codex",
+        harnessInstanceId: "codex",
         modelSelection: { instanceId: "codex", model: "gpt-5-codex" },
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: "thread-1" },
         forkedFrom: null,
         createdAt: DateTime.formatIso(now),
@@ -160,9 +158,9 @@ describe("orchestration V2 contracts", () => {
       attempts: [],
       nodes: [],
       subagents: [],
-      providerSessions: [],
-      providerThreads: [],
-      providerTurns: [],
+      harnessSessions: [],
+      harnessThreads: [],
+      harnessTurns: [],
       runtimeRequests: [],
       messages: [],
       plans: [],
@@ -248,9 +246,9 @@ describe("orchestration V2 contracts", () => {
   it("decodes persisted capability snapshots that predate runtimePolicy", () => {
     const legacyCapabilities = {
       sessions: {
-        supportsMultipleProviderThreadsPerSession: false,
+        supportsMultipleHarnessThreadsPerSession: false,
         supportsModelSwitchInSession: false,
-        supportsProviderSwitchingViaHandoff: true,
+        supportsHarnessSwitchingViaHandoff: true,
         supportsRuntimeModeSwitchInSession: false,
         pendingRequestsSurviveRestart: false,
       },
@@ -325,9 +323,9 @@ describe("orchestration V2 contracts", () => {
       checkpointing: {
         appCanCheckpointFilesystem: true,
         supportsNestedCheckpointScopes: true,
-        providerCanRollbackConversation: true,
-        providerRollbackReturnsSnapshot: true,
-        providerCanReadConversationSnapshot: false,
+        harnessCanRollbackConversation: true,
+        harnessRollbackReturnsSnapshot: true,
+        harnessCanReadConversationSnapshot: false,
       },
       identity: {
         nativeThreadIds: "strong",
@@ -337,10 +335,10 @@ describe("orchestration V2 contracts", () => {
       },
     };
 
-    const decoded = decodeOrchestrationV2ProviderCapabilities(legacyCapabilities);
+    const decoded = decodeOrchestrationV2HarnessCapabilities(legacyCapabilities);
     expect(decoded.runtimePolicy).toEqual({ enforcement: "client-boundary" });
 
-    const explicit = decodeOrchestrationV2ProviderCapabilities({
+    const explicit = decodeOrchestrationV2HarnessCapabilities({
       ...legacyCapabilities,
       runtimePolicy: { enforcement: "native" },
     });
@@ -356,11 +354,11 @@ describe("orchestration V2 contracts", () => {
           threadId: "thread-1",
           runId: "run-1",
           parentNodeId: "node-root-1",
-          origin: "provider_native",
+          origin: "harness_native",
           createdBy: "agent",
           driver: "claudeAgent",
-          providerInstanceId: "claudeAgent",
-          providerThreadId: null,
+          harnessInstanceId: "claudeAgent",
+          harnessThreadId: null,
           childThreadId: null,
           nativeTaskRef: null,
           prompt: "Run workflow",
@@ -427,12 +425,12 @@ describe("orchestration V2 contracts", () => {
     },
   );
 
-  it("decodes historical provider-thread JSON without pendingBackgroundTasks as empty roster", () => {
-    const providerThread = decodeOrchestrationV2ProviderThreadJson({
-      id: "provider-thread-1",
+  it("decodes historical harness-thread JSON without pendingBackgroundTasks as empty roster", () => {
+    const harnessThread = decodeOrchestrationV2HarnessThreadJson({
+      id: "harness-thread-1",
       driver: "claude",
-      providerInstanceId: "claudeAgent",
-      providerSessionId: "provider-session-1",
+      harnessInstanceId: "claudeAgent",
+      harnessSessionId: "harness-session-1",
       appThreadId: "thread-1",
       ownerNodeId: null,
       nativeThreadRef: {
@@ -450,15 +448,15 @@ describe("orchestration V2 contracts", () => {
       updatedAt: "2026-04-20T00:00:00.000Z",
     });
 
-    expect(providerThread.pendingBackgroundTasks).toEqual([]);
-    expect(providerThread.contextUsage).toBeNull();
-    expect(providerThread.nativeMetadata).toBeNull();
+    expect(harnessThread.pendingBackgroundTasks).toEqual([]);
+    expect(harnessThread.contextUsage).toBeNull();
+    expect(harnessThread.nativeMetadata).toBeNull();
 
-    const runtimeThread = decodeOrchestrationV2ProviderThread({
-      id: "provider-thread-2",
+    const runtimeThread = decodeOrchestrationV2HarnessThread({
+      id: "harness-thread-2",
       driver: "claude",
-      providerInstanceId: "claudeAgent",
-      providerSessionId: null,
+      harnessInstanceId: "claudeAgent",
+      harnessSessionId: null,
       appThreadId: "thread-2",
       ownerNodeId: null,
       nativeThreadRef: null,
@@ -483,13 +481,13 @@ describe("thread open stats", () => {
       id: "thread-test",
       projectId: "project-test",
       title: "Thread",
-      providerInstanceId: "codex",
+      harnessInstanceId: "codex",
       modelSelection: { instanceId: "codex", model: "gpt-5.4" },
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       lineage: { rootThreadId: "thread-test", parentThreadId: null, relationshipToParent: null },
       forkedFrom: null,
       createdBy: "user",
@@ -523,8 +521,8 @@ describe("background work kinds from older or newer servers", () => {
     threadId: "parent",
     runId: null,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: 1,
@@ -596,11 +594,11 @@ describe("background work kinds from older or newer servers", () => {
   });
 
   it("decodes rosters stored before kinds existed, and kinds from a newer server, as generic tasks", () => {
-    const providerThread = decodeOrchestrationV2ProviderThreadJson({
-      id: "provider-thread-1",
+    const harnessThread = decodeOrchestrationV2HarnessThreadJson({
+      id: "harness-thread-1",
       driver: "claude",
-      providerInstanceId: "claudeAgent",
-      providerSessionId: null,
+      harnessInstanceId: "claudeAgent",
+      harnessSessionId: null,
       appThreadId: "thread-1",
       ownerNodeId: null,
       nativeThreadRef: null,
@@ -618,19 +616,19 @@ describe("background work kinds from older or newer servers", () => {
         { taskId: "bg-3", description: "Nightly", kind: "workflow", schedule: "0 3 * * *" },
         { taskId: "bg-4", description: "npm test", kind: "command" },
         { taskId: "bg-5", kind: "subagent", childThreadId: "thread-child" },
-        { taskId: "bg-6", kind: "subagent", providerInstanceId: "claudeAgent" },
+        { taskId: "bg-6", kind: "subagent", harnessInstanceId: "claudeAgent" },
       ],
     });
-    expect(providerThread.pendingBackgroundTasks).toEqual([
+    expect(harnessThread.pendingBackgroundTasks).toEqual([
       { taskId: "bg-1", description: "Background sleep", kind: "background_task" },
       { taskId: "bg-2", kind: "background_task" },
       { taskId: "bg-3", description: "Nightly", kind: "background_task" },
       { taskId: "bg-4", description: "npm test", kind: "command" },
       { taskId: "bg-5", kind: "subagent", childThreadId: "thread-child" },
-      { taskId: "bg-6", kind: "subagent", providerInstanceId: "claudeAgent" },
+      { taskId: "bg-6", kind: "subagent", harnessInstanceId: "claudeAgent" },
     ]);
-    const encoded = encodeOrchestrationV2ProviderThreadJson(providerThread).pendingBackgroundTasks;
-    expect(encoded).toEqual(providerThread.pendingBackgroundTasks);
+    const encoded = encodeOrchestrationV2HarnessThreadJson(harnessThread).pendingBackgroundTasks;
+    expect(encoded).toEqual(harnessThread.pendingBackgroundTasks);
     const decodePreKindsRoster = Schema.decodeUnknownSync(
       Schema.Array(
         Schema.Struct({
@@ -649,15 +647,15 @@ describe("background work kinds from older or newer servers", () => {
       "bg-6",
     ]);
     expect(() =>
-      decodeOrchestrationV2ProviderThreadJson({
-        ...encodeOrchestrationV2ProviderThreadJson(providerThread),
+      decodeOrchestrationV2HarnessThreadJson({
+        ...encodeOrchestrationV2HarnessThreadJson(harnessThread),
         pendingBackgroundTasks: [{ taskId: "", kind: "command" }],
       }),
     ).toThrow();
   });
 });
 
-describe("latestProviderTurnForAttempt", () => {
+describe("latestHarnessTurnForAttempt", () => {
   it("returns the attempt's highest-ordinal turn, as a Codex goal run spans several", () => {
     const turns = [
       { id: "first", runAttemptId: RunAttemptId.make("goal-attempt"), ordinal: 3 },
@@ -665,8 +663,8 @@ describe("latestProviderTurnForAttempt", () => {
       { id: "last", runAttemptId: RunAttemptId.make("goal-attempt"), ordinal: 5 },
       { id: "subagent", runAttemptId: null, ordinal: 7 },
     ];
-    expect(latestProviderTurnForAttempt(turns, RunAttemptId.make("goal-attempt"))?.id).toBe("last");
-    expect(latestProviderTurnForAttempt(turns, null)).toBeUndefined();
+    expect(latestHarnessTurnForAttempt(turns, RunAttemptId.make("goal-attempt"))?.id).toBe("last");
+    expect(latestHarnessTurnForAttempt(turns, null)).toBeUndefined();
   });
 });
 

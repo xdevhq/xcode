@@ -1,19 +1,19 @@
-import { EnvironmentId, ProviderInstanceId } from "@xcode/contracts";
+import { EnvironmentId, HarnessInstanceId } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { oauthCallbackUrl } from "./oauthCallback.ts";
-import { providerAuthReturnUrl } from "./providerAuthReturnUrl.ts";
+import { harnessAuthReturnUrl } from "./harnessAuthReturnUrl.ts";
 
 export const CodexAuthHandoff = Schema.Struct({
   authorizationUrl: Schema.String.check(Schema.isMaxLength(16_384)),
   returnUrl: Schema.String.check(Schema.isMaxLength(4_096)),
   environmentId: EnvironmentId,
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
   flowId: Schema.NonEmptyString.check(Schema.isMaxLength(128)),
 });
 export type CodexAuthHandoff = typeof CodexAuthHandoff.Type;
 const Delivery = Schema.Struct({
   environmentId: EnvironmentId,
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
   flowId: Schema.NonEmptyString.check(Schema.isMaxLength(128)),
   callbackUrl: Schema.String.check(Schema.isMaxLength(16_384)),
   returnHash: Schema.String.check(Schema.isMaxLength(128)),
@@ -86,7 +86,7 @@ export function readCodexAuthHandoff(value: string, development: boolean) {
       return undefined;
     const input = decodeHandoff(url.searchParams.get("request"));
     codexAuthorizationRequest(input.authorizationUrl);
-    if (!providerAuthReturnUrl(input.returnUrl)) return undefined;
+    if (!harnessAuthReturnUrl(input.returnUrl)) return undefined;
     return input;
   } catch {
     return undefined;
@@ -97,7 +97,7 @@ export function readCodexAuthHandoff(value: string, development: boolean) {
 export function codexAuthDeliveryUrl(input: CodexAuthHandoff, callbackUrl: string) {
   const request = codexAuthorizationRequest(input.authorizationUrl);
   codexCallbackUrl(callbackUrl, request.redirectUri, request.state);
-  const destination = providerAuthReturnUrl(input.returnUrl);
+  const destination = harnessAuthReturnUrl(input.returnUrl);
   if (!destination) throw new Error("Invalid X Code return address.");
   const url = new URL(destination);
   const delivery = {
@@ -116,11 +116,11 @@ export function readCodexAuthDelivery(value: string) {
     const url = new URL(value);
     if (!url.hash.startsWith("#codex-auth=") || url.hash.length > 32_768) return undefined;
     const input = decodeDelivery(decodeURIComponent(url.hash.slice("#codex-auth=".length)));
-    const destination = providerAuthReturnUrl(value);
+    const destination = harnessAuthReturnUrl(value);
     if (!destination) return undefined;
     const returnUrl = new URL(destination);
     returnUrl.hash = input.returnHash;
-    const sanitized = providerAuthReturnUrl(returnUrl.toString());
+    const sanitized = harnessAuthReturnUrl(returnUrl.toString());
     if (!sanitized) return undefined;
     return { ...input, returnUrl: sanitized };
   } catch {

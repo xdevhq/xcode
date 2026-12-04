@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeURL from "node:url";
-import { ChatAttachmentId, ChatImageAttachment, ProviderInstanceId } from "@xcode/contracts";
+import { ChatAttachmentId, ChatImageAttachment, HarnessInstanceId } from "@xcode/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -9,21 +9,21 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import { TestClock } from "effect/testing";
 
-import * as ProviderHost from "@xcode/provider-core/server/ProviderHost";
-import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
+import * as HarnessHost from "@xcode/harness-core/server/HarnessHost";
+import * as TestHarnessHost from "@xcode/harness-testing/TestHarnessHost";
 import * as OpenCode2AdapterV2Testkit from "../orchestration-v2/Adapters/OpenCode2AdapterV2.testkit.ts";
-import * as OpenCode2Server from "@xcode/provider-opencode/server/v2/OpenCode2Server";
-import * as OpenCode2TextGeneration from "@xcode/provider-opencode/server/v2/textGeneration";
+import * as OpenCode2Server from "@xcode/harness-opencode/server/v2/OpenCode2Server";
+import * as OpenCode2TextGeneration from "@xcode/harness-opencode/server/v2/textGeneration";
 import { OPENCODE2_TITLE_GENERATION } from "./OpenCode2TextGeneration.fixture.ts";
 
-const layer = TestProviderHost.layer().pipe(Layer.provideMerge(NodeServices.layer));
+const layer = TestHarnessHost.layer().pipe(Layer.provideMerge(NodeServices.layer));
 
 it.layer(layer)("OpenCode2TextGeneration", (it) => {
   it.effect.each([false, true] as const)(
     "generates a title in a temporary session on the free tier and removes it (external: %s)",
     (external) =>
       Effect.gen(function* () {
-        const host = yield* ProviderHost.ProviderHost;
+        const host = yield* HarnessHost.HarnessHost;
         const fileSystem = yield* FileSystem.FileSystem;
         const image = (id: string, name: string, mimeType: string) =>
           ChatImageAttachment.make({
@@ -42,7 +42,7 @@ it.layer(layer)("OpenCode2TextGeneration", (it) => {
         const prompts: Array<unknown> = [];
         const server = yield* OpenCode2AdapterV2Testkit.replayServer(
           {
-            provider: "opencode",
+            harness: "opencode",
             protocol: OpenCode2AdapterV2Testkit.OPENCODE2_HTTP_PROTOCOL,
             version: "2.0.18",
             scenario: "opencode2_title_generation",
@@ -58,7 +58,7 @@ it.layer(layer)("OpenCode2TextGeneration", (it) => {
           message: "fix the login redirect loop after oauth",
           attachments: [screenshot, missing, unsupported],
           modelSelection: {
-            instanceId: ProviderInstanceId.make("opencode"),
+            instanceId: HarnessInstanceId.make("opencode"),
             model: "opencode/big-pickle",
           },
         });
@@ -84,7 +84,7 @@ it.layer(layer)("OpenCode2TextGeneration", (it) => {
         status: 403,
       };
       const server = yield* OpenCode2AdapterV2Testkit.replayServer({
-        provider: "opencode",
+        harness: "opencode",
         protocol: OpenCode2AdapterV2Testkit.OPENCODE2_HTTP_PROTOCOL,
         version: "2.0.18",
         scenario: "opencode2_title_generation_refused",
@@ -146,7 +146,7 @@ it.layer(layer)("OpenCode2TextGeneration", (it) => {
           cwd: process.cwd(),
           message: "fix the login redirect loop after oauth",
           modelSelection: {
-            instanceId: ProviderInstanceId.make("opencode"),
+            instanceId: HarnessInstanceId.make("opencode"),
             model: "opencode/big-pickle",
           },
         })
@@ -163,7 +163,7 @@ it.layer(layer)("OpenCode2TextGeneration", (it) => {
       const prompted = yield* Deferred.make<void>();
       const server = yield* OpenCode2AdapterV2Testkit.replayServer(
         {
-          provider: "opencode",
+          harness: "opencode",
           protocol: OpenCode2AdapterV2Testkit.OPENCODE2_HTTP_PROTOCOL,
           version: "2.0.18",
           scenario: "opencode2_title_generation_stalled",
@@ -209,7 +209,7 @@ it.layer(layer)("OpenCode2TextGeneration", (it) => {
           cwd: process.cwd(),
           message: "fix the login redirect loop after oauth",
           modelSelection: {
-            instanceId: ProviderInstanceId.make("opencode"),
+            instanceId: HarnessInstanceId.make("opencode"),
             model: "opencode/big-pickle",
           },
         })

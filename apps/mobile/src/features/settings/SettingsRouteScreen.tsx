@@ -254,7 +254,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
     {
       title: gt("Agents"),
       rows: [
-        serverPage("SettingsProviderAccounts", "person.crop.circle", gt("Providers")),
+        serverPage("SettingsHarnessAccounts", "person.crop.circle", gt("Harnesses")),
         serverPage("SettingsThreads", "text.bubble", gt("Threads")),
         page("SettingsAgents", "person.crop.circle", gt("Agents")),
         page("SettingsResources", "wrench.and.screwdriver", gt("Skills and commands")),
