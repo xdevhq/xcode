@@ -89,7 +89,7 @@ describe("applyUsageLimitsUpdate", () => {
     ).toEqual({ checkedAt, windows: [weekly], unavailable: { reason: "probeFailed" } });
   });
 
-  it("preserves reset credits and meters when a streamed window update changes usage", () => {
+  it("preserves reset credits, meters and the $0-cap flag when a streamed window update changes usage", () => {
     const resetCredits = { availableCount: 2, nextExpiresAt: "2026-10-01T00:00:00.000Z" };
     const meters = [
       {
@@ -103,7 +103,7 @@ describe("applyUsageLimitsUpdate", () => {
       },
     ];
     const next = applyUsageLimitsUpdate({
-      previous: { ...published, resetCredits, meters },
+      previous: { ...published, resetCredits, meters, zeroSpendCap: true },
       checkedAt: "2026-09-03T12:00:05.000Z",
       update: { windows: [{ ...session, usedPercent: 55 }] },
     });
@@ -113,6 +113,7 @@ describe("applyUsageLimitsUpdate", () => {
       windows: [{ ...session, usedPercent: 55 }, weekly],
       resetCredits,
       meters,
+      zeroSpendCap: true,
     });
   });
 });

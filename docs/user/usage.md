@@ -125,7 +125,7 @@ Return `"version": 2` to also report prepaid balances and spend against a cap. V
 
 When a service has no usage endpoint, write a small program that prints the same JSON (version 1 or 2) to standard output, then open **Settings → Harnesses → Usage sources → Add command source**.
 
-- X Code runs the program directly, without a shell, on the environment's server, with one argument per line from the form. It refreshes on the same schedule as other sources. The program gets the server's environment without X Code's own `XCODEAPP_` variables.
+- X Code runs the program directly, without a shell, on the environment's server, with one argument per line from the form. It refreshes on the same schedule as other sources. The program gets the server's environment without X Code's own variables, such as `XCODEAPP_*`.
 - The program has 10 seconds to finish and may print up to 1 MiB. A non-zero exit, a timeout, larger output, or invalid JSON shows an error on that source only. The error includes the end of the program's error output, which anyone who can see usage on the environment can read, so never print the token there.
 - Put an API key in the **Token** field, not the arguments: the program reads it from `XCODE_USAGE_SOURCE_TOKEN`, and the token stays in the server's secret storage. Changing the program or its arguments clears a saved token, so enter it again. Arguments are visible to anyone who can read the environment's settings.
 
@@ -137,5 +137,5 @@ Agents in X Code threads can read how much usage is left before they start expen
 
 - Agents see every harness and usage source on the environment, not only their own: plan windows as percent left, balances, and spend caps. Agents on a linked environment can read the other environment's usage too.
 - Readings are the ones X Code already shows in **Usage → Limits**; asking does not refresh them.
-- Agents do not see account emails, account IDs, source URLs or hosts, or tokens. A source without a label you chose appears as "HTTP source 2" and so on, and a hub's accounts as "Codex account 1". A failing command source shows agents only its exit code, not its error output.
+- Agents do not see account emails, account IDs, source URLs or hosts, or tokens. A source without a label you chose appears as "HTTP source 2" and so on, and a hub's accounts as "Codex account 1". A failing command source shows agents only its exit code, not its error output. Account and meter labels that a source reports reach agents as written, so keep emails out of them.
 - MCP clients outside X Code, such as a Claude Code session you connect yourself, cannot read usage.

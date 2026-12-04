@@ -4,7 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   parseCommandArgs,
-  sameArgs,
+  sameSourceAddress,
   sourceIdFromCommand,
   sourceIdFromUrl,
   usageSourceTarget,
@@ -92,9 +92,27 @@ describe("command usage sources", () => {
     expect(parseCommandArgs("")).toEqual([]);
   });
 
-  it("treats blank lines and line endings as the same arguments", () => {
-    expect(sameArgs(parseCommandArgs("--json\r\n\n"), ["--json"])).toBe(true);
-    expect(sameArgs(parseCommandArgs("--json\n--all"), ["--json"])).toBe(false);
+  it("keeps a saved token when only blank lines or line endings change", () => {
+    const saved = {
+      kind: "command",
+      command: "/opt/usage",
+      args: ["--json"],
+      managementKey: "",
+      enabled: true,
+    } as const;
+    const form = { url: "", command: " /opt/usage ", args: "--json\r\n\n" };
+    expect(sameSourceAddress(saved, form)).toBe(true);
+    expect(sameSourceAddress(saved, { ...form, args: "--json\n--all" })).toBe(false);
+    expect(sameSourceAddress(saved, { ...form, command: "/opt/other" })).toBe(false);
+    expect(
+      sameSourceAddress(
+        { kind: "http", url: "https://a.example/u", managementKey: "", enabled: true },
+        {
+          ...form,
+          url: " https://a.example/u ",
+        },
+      ),
+    ).toBe(true);
   });
 
   it("shows a command source by its command line", () => {

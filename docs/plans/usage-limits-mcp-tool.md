@@ -74,6 +74,8 @@ PR review (2026-12-04, fresh reviewer on PR #4, 3 important and 5 nits, all fixe
 
 - Claude monthly spend sends its window copy and `zeroSpendCap` again for clients without meters; new code drops a window that shares a spend meter's id.
 - The digest no longer exposes hub hosts. Sources without a user label are "<Kind> source N" with `source-N` ids, a command's stderr is cut to its exit code, empty readings report `none`, and hub accounts are numbered per harness.
-- Periodic spend on HTTP and command accounts counts as a window (bar, exhaustion, reset time) on web and mobile, as the docs promised.
+- Periodic spend on HTTP and command accounts shows as a window (bar, amount, reset time) on the Usage page and in thread details on web and mobile, as the docs promised.
 - Command sources run without the server's `XCODEAPP_*`, `VITE_*` and `ELECTRON_RUN_AS_NODE` variables; a live-process test fails when they leak.
 - The edit dialog compares parsed arguments, so a trailing newline no longer clears a saved token.
+
+Second review of the fixes (fresh reviewer, no important findings, all minor ones fixed): thread details show the spend amount on periodic-spend rows; only periodic spend meters hide a same-id window; new clients read `zeroSpendCap` from servers that predate meters; tests now cover the `zeroSpendCap` carry and the dialog's same-address rule; docs name the stripped variables and say source-reported labels reach agents as written.

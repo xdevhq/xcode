@@ -3,7 +3,6 @@ import {
   type EnvironmentId,
   type HarnessInstanceId,
   type ServerHarness,
-  type ServerHarnessUsageWindow,
   type UsageLimitSourceSnapshots,
 } from "@xcode/contracts";
 import {
@@ -17,12 +16,13 @@ import {
   resolveThreadQuotas,
   resolveUsageLimitDriver,
   usageWindows,
+  type UsageWindow,
 } from "@xcode/shared/usageLimits";
-import { formatDuration, limitsNotice } from "@xcode/shared/usageLimitsCopy";
+import { formatDuration, formatSpendMeter, limitsNotice } from "@xcode/shared/usageLimitsCopy";
 
 import { shortPlanLabel, usageSummaryWindows } from "@xcode/client-runtime/state/thread-details";
 import { Link } from "@tanstack/react-router";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { useId, useState } from "react";
 
 import { useNowMinute } from "~/hooks/useNowMinute";
@@ -173,13 +173,14 @@ function UsageBarRow(props: {
 }
 
 function LimitWindowRow(props: {
-  readonly window: ServerHarnessUsageWindow;
+  readonly window: UsageWindow;
   readonly color: string;
   readonly now: number;
   readonly accountLabel?: string;
 }) {
   const gt = useGT();
   const m = useMessages();
+  const locale = useLocale();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const { window } = props;
   const left = remainingPercent(window);
@@ -190,6 +191,7 @@ function LimitWindowRow(props: {
     window.resetsAt && resetsAt > props.now ? formatDuration(resetsAt - props.now, m) : null;
   const details = [
     props.accountLabel || null,
+    window.spend ? formatSpendMeter(window.spend, m, locale) : null,
     pace && timeLeft !== null
       ? `${m(PACE_LABEL[pace])} · ${gt("{timeLeft}% of the window left", { timeLeft })}`
       : null,

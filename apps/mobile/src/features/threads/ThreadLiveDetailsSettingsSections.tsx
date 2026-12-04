@@ -18,7 +18,7 @@ import {
   type LimitAccount,
   usageWindows,
 } from "@xcode/shared/usageLimits";
-import { formatDuration } from "@xcode/shared/usageLimitsCopy";
+import { formatDuration, formatSpendMeter } from "@xcode/shared/usageLimitsCopy";
 import type { Atom } from "effect/reactivity";
 import { useMemo, useState } from "react";
 import { Pressable, View, type LayoutChangeEvent } from "react-native";
@@ -84,6 +84,8 @@ export function ThreadUsageSection(props: {
   const serverConfig = useEnvironmentServerConfig(environmentId);
   const now = useNowMinuteMs();
   const gt = useGT();
+  const m = useMessages();
+  const locale = useLocale();
   const [showAll, setShowAll] = useState(false);
   const accounts = useMemo(
     () =>
@@ -119,7 +121,12 @@ export function ThreadUsageSection(props: {
               {gt("{window} · {account}", { window: window.label, account: accountLabel })}
             </Text>
             <Text textRole="footnote" className="tabular-nums text-foreground-muted">
-              {gt("{remaining}% left", { remaining: remainingPercent(window) })}
+              {window.spend
+                ? formatSpendMeter(window.spend, m, locale)
+                : gt("{remaining}% left", { remaining: remainingPercent(window) })}
+              {window.resetsAt && Date.parse(window.resetsAt) > now
+                ? ` · ${formatDuration(Date.parse(window.resetsAt) - now, m)}`
+                : ""}
             </Text>
           </View>
         ))}

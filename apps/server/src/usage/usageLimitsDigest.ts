@@ -94,7 +94,7 @@ export type UsageLimitsDigest = typeof UsageLimitsDigest.Type;
 const capped = (text: string) =>
   text.length > MAX_ERROR_LENGTH ? `${text.slice(0, MAX_ERROR_LENGTH - 1)}…` : text;
 
-// A command's stderr is the program's own text; agents get only the exit code.
+// stderr can echo tokens or debug noise, and agents can act on neither; they get the exit code.
 const sourceError = (error: string) =>
   capped(error.replace(/^(Command exited with code -?\d+):[\s\S]*$/, "$1."));
 

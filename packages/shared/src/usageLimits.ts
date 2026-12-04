@@ -63,10 +63,12 @@ export function usageWindows(limits: UsageReadings | undefined): readonly UsageW
   return windows;
 }
 
-/** Reported windows, minus the copies of spend meters kept for clients that predate meters. */
+/** Reported windows, minus the copies of periodic spend meters kept for clients that predate meters. */
 export function reportedWindows(limits: UsageReadings) {
   const spendIds = new Set(
-    (limits.meters ?? []).flatMap((meter) => (meter.type === "spend" ? [meter.id] : [])),
+    (limits.meters ?? []).flatMap((meter) =>
+      meter.type === "spend" && meter.period !== undefined ? [meter.id] : [],
+    ),
   );
   return spendIds.size === 0
     ? limits.windows
@@ -98,9 +100,23 @@ export function hasUsageReadings(limits: Pick<ServerHarnessUsageLimits, "windows
   return limits.windows.length > 0 || (limits.meters?.length ?? 0) > 0;
 }
 
+const LEGACY_ZERO_CAP: UsageSpendMeter = {
+  type: "spend",
+  id: "monthly_spend",
+  label: "Monthly spend",
+  used: 0,
+  cap: 0,
+  currency: "USD",
+  period: "monthly",
+};
+
 /** A $0 cap allows no spend, so it has no percentage and never becomes a window. */
 export function zeroCapSpend(limits: ServerHarnessUsageLimits, id: string) {
-  return limits.meters?.find(
+  // Servers that predate meters flag Claude's $0 monthly cap instead.
+  if (!limits.meters?.length) {
+    return limits.zeroSpendCap && id === LEGACY_ZERO_CAP.id ? LEGACY_ZERO_CAP : undefined;
+  }
+  return limits.meters.find(
     (meter): meter is UsageSpendMeter =>
       meter.type === "spend" && meter.id === id && meter.cap === 0,
   );

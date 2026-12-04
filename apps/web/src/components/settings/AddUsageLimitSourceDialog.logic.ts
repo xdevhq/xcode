@@ -54,8 +54,19 @@ export function parseCommandArgs(text: string): readonly string[] {
   return text.split(/\r?\n/).filter((line) => line.length > 0);
 }
 
-export function sameArgs(a: readonly string[], b: readonly string[]) {
+function sameArgs(a: readonly string[], b: readonly string[]) {
   return a.length === b.length && a.every((arg, index) => arg === b[index]);
+}
+
+/** Whether the form still points where the saved source does, so its saved token stays. */
+export function sameSourceAddress(
+  saved: UsageLimitSourceConfig,
+  form: { readonly url: string; readonly command: string; readonly args: string },
+) {
+  return saved.kind === "command"
+    ? form.command.trim() === (saved.command ?? "") &&
+        sameArgs(parseCommandArgs(form.args), saved.args ?? [])
+    : form.url.trim() === (saved.url ?? "");
 }
 
 /** The settings row's address: a URL, or the command line as typed. */

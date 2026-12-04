@@ -2202,6 +2202,21 @@ describe("spend and balance meters", () => {
       expect.objectContaining({ id: "monthly_spend", spend: spend(25, 100) }),
     ]);
     expect(usageWindows({ checkedAt, windows: [copy], meters: [spend(0, 0)] })).toEqual([]);
+    const unrelated = { ...copy, id: "month" };
+    expect(
+      usageWindows({
+        checkedAt,
+        windows: [unrelated],
+        meters: [{ ...spend(1, 10), id: "month", period: undefined }],
+      }),
+    ).toEqual([unrelated]);
+  });
+
+  it("reads the $0-cap flag from servers that predate meters", () => {
+    expect(zeroCapSpend({ checkedAt, windows: [], zeroSpendCap: true }, "monthly_spend")).toEqual(
+      expect.objectContaining({ id: "monthly_spend", cap: 0, currency: "USD" }),
+    );
+    expect(zeroCapSpend({ checkedAt, windows: [], zeroSpendCap: true }, "weekly")).toBeUndefined();
   });
 
   it("counts a quota account's periodic spend as a window and keeps its other meters", () => {
