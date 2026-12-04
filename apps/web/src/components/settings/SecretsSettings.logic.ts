@@ -95,7 +95,7 @@ export function secretProviderUses(
       uses(
         { settingsSchema: UsageLimitSourceConfig },
         `usage-limit:${id}`,
-        source.label ?? source.url,
+        source.label ?? source.url ?? source.command ?? id,
         source,
       ),
     ),

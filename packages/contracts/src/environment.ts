@@ -24,6 +24,8 @@ export const SETTINGS_SECRET_REFERENCES_CAPABILITY = "settingsSecretReferences";
 export const GENERIC_WEBHOOK_DESTINATIONS_CAPABILITY = "genericWebhookDestinations";
 /** Usage limit sources may be of kind "http", not only "cliproxy". */
 export const HTTP_USAGE_LIMIT_SOURCES_CAPABILITY = "httpUsageLimitSources";
+/** Usage limit sources may also be of kind "command". */
+export const COMMAND_USAGE_LIMIT_SOURCES_CAPABILITY = "commandUsageLimitSources";
 
 export const ExecutionEnvironmentPlatformOs = Schema.Literals([
   "darwin",

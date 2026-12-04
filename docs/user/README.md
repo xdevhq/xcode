@@ -105,7 +105,7 @@ X Code is an open-source control plane for coding agents. It gives the coding ag
 
 - [Running X Code in the background](./background-service.md) — Background user service, `service.env`, Linux OOM protection, and `xcode-cli doctor`.
 - [Updating X Code](./updating.md) — Updating desktop, servers, harnesses, and restart continuation.
-- [Usage and limits](./usage.md) — Token/cost tracking, custom model pricing, pooled subscription quotas, CLIProxyAPI hubs, and HTTP quota sources.
+- [Usage and limits](./usage.md) — Token/cost tracking, custom model pricing, pooled subscription quotas, CLIProxyAPI hubs, HTTP quota sources, and command usage sources.
 - [Maintenance, power, and diagnostics](./diagnostics.md) — Background activity profiles, keep awake, Diagnostics UI, and `xcode-cli trace`.
 - [CLI reference (`xcode-cli`)](./cli.md) — Complete overview of `xcode-cli` subcommands.
 - [Product usage data and diagnostics](./telemetry.md) — Telemetry opt-outs, agent feedback, mobile diagnostics, and OTLP export.

@@ -1,5 +1,6 @@
 import {
   DEFAULT_HARNESS_HEALTH_REFRESH_INTERVAL,
+  type HttpQuotaAccount,
   HttpQuotaResponse,
   UsageLimitSourceError,
   type UsageLimitSourceConsumeResetCreditInput,
@@ -12,7 +13,7 @@ import {
   type UsageLimitSourceSnapshot,
 } from "@xcode/contracts";
 import { resolveServerBackgroundActivitySettings } from "@xcode/shared/backgroundActivitySettings";
-import { hubRoutes } from "@xcode/shared/usageLimits";
+import { hubRoutes, usageWindows } from "@xcode/shared/usageLimits";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -28,12 +29,17 @@ import * as HttpClientError from "effect/http/HttpClientError";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import * as SecretResolver from "@xcode/secret-provider-core/server/SecretResolver";
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import { resolveSettingsSecrets } from "../secrets/settingsSecretValue.ts";
 import * as Settings from "../serverSettings.ts";
 import { windowLimitsModel } from "../harness/claudeUsageLimits.ts";
 import { makeCliproxyApi } from "./cliproxyApi.ts";
+
+const MAX_SOURCE_OUTPUT_BYTES = 1024 * 1024;
+const COMMAND_TIMEOUT = "10 seconds";
+const STDERR_TAIL_CHARS = 300;
 
 const decodeHttpQuotaJson = Schema.decodeUnknownEffect(Schema.fromJsonString(HttpQuotaResponse));
 const decodeHttpQuotaResponse = Effect.fn("UsageLimitSources.decodeHttpQuotaResponse")(function* (
@@ -43,7 +49,7 @@ const decodeHttpQuotaResponse = Effect.fn("UsageLimitSources.decodeHttpQuotaResp
   const text = yield* response.stream.pipe(
     Stream.mapEffect((chunk) => {
       bytes += chunk.byteLength;
-      return bytes > 1024 * 1024
+      return bytes > MAX_SOURCE_OUTPUT_BYTES
         ? Effect.fail(
             new HttpClientError.DecodeError({
               request: response.request,
@@ -62,6 +68,48 @@ const decodeHttpQuotaResponse = Effect.fn("UsageLimitSources.decodeHttpQuotaResp
   return yield* decodeHttpQuotaJson(text);
 });
 
+/** Version 1 accounts already match the snapshot; version 2 adds service and meters. */
+function quotaAccounts(response: HttpQuotaResponse): ReadonlyArray<HttpQuotaAccount> {
+  if (response.version === 1) return response.accounts;
+  return response.accounts.map(({ meters, ...account }) =>
+    meters.length > 0 ? { ...account, meters } : account,
+  );
+}
+
+function commandFailure(error: ProcessRunner.ProcessRunError): string {
+  switch (error._tag) {
+    case "ProcessTimeoutError":
+      return `Command timed out after ${COMMAND_TIMEOUT}.`;
+    case "ProcessOutputLimitError":
+      return "Command output is larger than 1 MiB.";
+    case "ProcessSpawnError":
+      return "Could not start the command.";
+    default:
+      return "Could not read the command output.";
+  }
+}
+
+/** The server's own credentials (`XCODEAPP_*`) stay out of a usage program's environment. */
+function commandEnv(token: string | undefined): NodeJS.ProcessEnv {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => {
+      const upper = key.toUpperCase();
+      return (
+        !upper.startsWith("XCODEAPP_") &&
+        !upper.startsWith("VITE_") &&
+        upper !== "ELECTRON_RUN_AS_NODE"
+      );
+    }),
+  );
+  return token ? { ...env, XCODE_USAGE_SOURCE_TOKEN: token } : env;
+}
+
+function commandExitError(code: number | null, stderr: string): string {
+  if (code === null) return "Command was stopped before it exited.";
+  const tail = stderr.trim().slice(-STDERR_TAIL_CHARS).trim();
+  return tail ? `Command exited with code ${code}: ${tail}` : `Command exited with code ${code}.`;
+}
+
 export class UsageLimitSources extends Context.Service<
   UsageLimitSources,
   {
@@ -77,8 +125,11 @@ export class UsageLimitSources extends Context.Service<
 function sourceLabel(id: string, config: UsageLimitSourceConfig): string {
   if (config.label) return config.label;
   const fallback = id.trim() || "Usage limit source";
+  if (config.kind === "command") {
+    return config.command?.split(/[\\/]/).at(-1) || fallback;
+  }
   try {
-    return new URL(config.url).host || fallback;
+    return new URL(config.url ?? "").host || fallback;
   } catch {
     return fallback;
   }
@@ -131,6 +182,7 @@ function missingManagementKey(config: UsageLimitSourceConfig): string {
 export const make = Effect.gen(function* () {
   const api = yield* makeCliproxyApi;
   const http = yield* HttpClient.HttpClient;
+  const processes = yield* ProcessRunner.ProcessRunner;
   const settingsService = yield* Settings.ServerSettingsService;
   const secrets = yield* SecretResolver.SecretResolver;
   const backgroundPolicy = yield* BackgroundPolicy.BackgroundPolicy;
@@ -151,7 +203,7 @@ export const make = Effect.gen(function* () {
     config: UsageLimitSourceConfig,
   ) {
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
-    const url = URL.parse(config.url);
+    const url = config.url === undefined ? null : URL.parse(config.url);
     const base = {
       id,
       kind: config.kind,
@@ -165,6 +217,40 @@ export const make = Effect.gen(function* () {
       checkedAt,
     } as const;
     const managementKey = yield* readManagementKey(config);
+    if (config.kind === "command") {
+      if (config.command === undefined) {
+        return { ...base, accounts: [], error: "No command configured." };
+      }
+      if (typeof config.managementKey !== "string" && !managementKey) {
+        return { ...base, accounts: [], error: "Could not resolve the quota source token." };
+      }
+      const run = yield* processes
+        .run({
+          command: config.command,
+          args: config.args ?? [],
+          timeout: COMMAND_TIMEOUT,
+          maxOutputBytes: MAX_SOURCE_OUTPUT_BYTES,
+          outputMode: "error",
+          env: commandEnv(managementKey ?? undefined),
+          extendEnv: false,
+        })
+        .pipe(Effect.result);
+      if (run._tag === "Failure") {
+        yield* Effect.logDebug("usage limit command failed", { id, cause: run.failure });
+        return { ...base, accounts: [], error: commandFailure(run.failure) };
+      }
+      if (run.success.code !== 0) {
+        return {
+          ...base,
+          accounts: [],
+          error: commandExitError(run.success.code, run.success.stderr),
+        };
+      }
+      const decoded = yield* decodeHttpQuotaJson(run.success.stdout).pipe(Effect.result);
+      return decoded._tag === "Success"
+        ? { ...base, accounts: [], quotaAccounts: quotaAccounts(decoded.success) }
+        : { ...base, accounts: [], error: "Command output is not a valid usage response." };
+    }
     if (config.kind === "http") {
       if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password) {
         return { ...base, accounts: [], error: "Invalid HTTP quota source URL." };
@@ -189,8 +275,11 @@ export const make = Effect.gen(function* () {
           Effect.result,
         );
       return result._tag === "Success"
-        ? { ...base, accounts: [], quotaAccounts: result.success.accounts }
+        ? { ...base, accounts: [], quotaAccounts: quotaAccounts(result.success) }
         : { ...base, accounts: [], error: "Could not read the HTTP quota source." };
+    }
+    if (config.url === undefined) {
+      return { ...base, accounts: [], error: "No hub URL configured." };
     }
     if (managementKey.length === 0) {
       return { ...base, accounts: [], error: missingManagementKey(config) };
@@ -244,7 +333,7 @@ export const make = Effect.gen(function* () {
       Effect.mapError(() => new UsageLimitSourceError({ detail: "Could not read hub settings." })),
     );
     const config = settings.usageLimitSources[input.sourceId];
-    if (!config?.enabled || config.kind !== "cliproxy") {
+    if (!config?.enabled || config.kind !== "cliproxy" || config.url === undefined) {
       return yield* new UsageLimitSourceError({
         detail: "The usage limit source is missing or disabled.",
       });
@@ -314,6 +403,7 @@ export const make = Effect.gen(function* () {
 
 export const layer = Layer.effect(UsageLimitSources, make).pipe(
   Layer.provide(SecretResolverLayer.layer),
+  Layer.provide(ProcessRunner.layer),
 );
 
 /** A hub returns a usage limit only when every account it routes the model to is spent. */
@@ -328,7 +418,7 @@ export function hubPoolResetAt(
   for (const account of sources.flatMap((source) => source.accounts).filter(routes)) {
     // An unread account may be the one still blocked, so its refill is unknown.
     if (account.usageLimits.unavailable) return null;
-    const spent = account.usageLimits.windows.filter(
+    const spent = usageWindows(account.usageLimits).filter(
       (window) => window.usedPercent >= 100 && windowLimitsModel(window, model),
     );
     if (spent.length === 0) return null;

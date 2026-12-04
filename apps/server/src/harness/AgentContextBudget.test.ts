@@ -66,6 +66,7 @@ import { buildCodexAdditionalContext } from "./CodexDeveloperInstructions.ts";
 import { DocumentText } from "./DocumentText.ts";
 import { EnvironmentThemeService } from "../environmentTheme.ts";
 import { HarnessRegistry } from "./HarnessRegistry.ts";
+import { UsageLimitSources } from "../usage/UsageLimitSources.ts";
 import budget from "./agentContextBudget.json" with { type: "json" };
 
 // Registration only stores tool definitions, so the handlers' services are never called.
@@ -101,6 +102,7 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(ProjectSetupScriptRunner)({}),
   Layer.mock(HarnessAdapterRegistryV2)({}),
   Layer.mock(HarnessRegistry)({}),
+  Layer.mock(UsageLimitSources)({}),
   Layer.mock(PullRequestReviewGuideService)({}),
   Layer.mock(PullRequestService)({}),
   Layer.mock(GitManager)({}),

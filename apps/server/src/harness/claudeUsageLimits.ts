@@ -3,6 +3,7 @@ import type {
   HarnessUsageLimitsUpdate,
   ServerHarnessUsageLimits,
   ServerHarnessUsageWindow,
+  UsageSpendMeter,
 } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -37,6 +38,16 @@ const SpendMoney = Schema.Struct({
 });
 const decodeSpendBudget = Schema.decodeUnknownOption(
   Schema.Struct({ enabled: Schema.Boolean, used: SpendMoney, limit: SpendMoney }),
+);
+// Credits are minor units of the account currency; the SDK does not type currency or scale.
+const decodeExtraUsageAmounts = Schema.decodeUnknownOption(
+  Schema.Struct({
+    is_enabled: Schema.Literal(true),
+    used_credits: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
+    monthly_limit: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
+    currency: Schema.optional(Schema.NonEmptyString),
+    decimal_places: Schema.optional(Schema.Natural),
+  }),
 );
 
 export interface ClaudeScopedLimitNames {
@@ -78,42 +89,68 @@ function scopedWindow(
   };
 }
 
-function percentFromAmounts(used: number | null | undefined, limit: number | null | undefined) {
-  if (
-    typeof used !== "number" ||
-    typeof limit !== "number" ||
-    !Number.isFinite(used) ||
-    !Number.isFinite(limit) ||
-    used < 0 ||
-    limit <= 0
-  ) {
-    return undefined;
-  }
-  const percent = (used / limit) * 100;
-  return Number.isFinite(percent) ? clampPercent(percent) : undefined;
+const MONTHLY_SPEND = { id: "monthly_spend", label: "Monthly spend" } as const;
+
+// Meters carry the amounts; the matching window keeps clients that predate meters working.
+type ClaudeSpend =
+  | { readonly meter?: UsageSpendMeter; readonly window: ServerHarnessUsageWindow | undefined }
+  | undefined;
+
+function spendMeter(
+  used: number,
+  cap: number,
+  currency: string,
+  utilization?: number | null,
+): ClaudeSpend {
+  return {
+    meter: { type: "spend", ...MONTHLY_SPEND, used, cap, currency, period: "monthly" },
+    window: compatWindow(cap > 0 ? (used / cap) * 100 : utilization),
+  };
 }
 
-function readSpendPercent(rateLimits: NonNullable<SDKControlGetUsageResponse["rate_limits"]>) {
+function compatWindow(percent: number | null | undefined) {
+  return typeof percent === "number" && Number.isFinite(percent) && percent >= 0
+    ? { ...MONTHLY_SPEND, kind: "monthly" as const, usedPercent: clampPercent(percent) }
+    : undefined;
+}
+
+/** Amounts become a spend meter; a bare utilization stays a percent window. */
+function readSpend(
+  rateLimits: NonNullable<SDKControlGetUsageResponse["rate_limits"]>,
+): ClaudeSpend {
   const spend = Option.getOrUndefined(
     decodeSpendBudget((rateLimits as { readonly spend?: unknown }).spend),
   );
-  // Minor-unit ratios require matching currency and scale; spend.percent is rounded.
+  // Minor-unit amounts require matching currency and scale; spend.percent is rounded.
   if (
     spend?.enabled &&
     spend.used.currency.trim().length > 0 &&
     spend.used.currency.trim() === spend.limit.currency.trim() &&
-    spend.used.exponent === spend.limit.exponent
+    spend.used.exponent === spend.limit.exponent &&
+    spend.limit.amount_minor > 0
   ) {
-    const percent = percentFromAmounts(spend.used.amount_minor, spend.limit.amount_minor);
-    if (percent !== undefined) return percent;
+    const scale = 10 ** spend.used.exponent;
+    return spendMeter(
+      spend.used.amount_minor / scale,
+      spend.limit.amount_minor / scale,
+      spend.used.currency.trim(),
+    );
   }
 
   const extra = rateLimits.extra_usage;
   if (extra?.is_enabled !== true) return undefined;
-  const percent = percentFromAmounts(extra.used_credits, extra.monthly_limit) ?? extra.utilization;
-  return typeof percent === "number" && Number.isFinite(percent) && percent >= 0
-    ? clampPercent(percent)
-    : undefined;
+  const amounts = Option.getOrUndefined(decodeExtraUsageAmounts(extra));
+  if (amounts) {
+    const scale = 10 ** (amounts.decimal_places ?? 2);
+    return spendMeter(
+      amounts.used_credits / scale,
+      amounts.monthly_limit / scale,
+      amounts.currency?.trim() || "USD",
+      extra.utilization,
+    );
+  }
+  const window = compatWindow(extra.utilization);
+  return window ? { window } : undefined;
 }
 
 /**
@@ -213,19 +250,13 @@ export function claudeUsageResponseToLimits(input: {
     );
     overageIncluded ??= entry.display_name;
   }
-  const spendPercent = readSpendPercent(response.rate_limits);
+  const spend = readSpend(response.rate_limits);
+  if (spend?.window) windows.push(spend.window);
   const extra = response.rate_limits.extra_usage;
-  if (spendPercent !== undefined) {
-    windows.push({
-      id: "monthly_spend",
-      kind: "monthly",
-      label: "Monthly spend",
-      usedPercent: spendPercent,
-    });
-  }
   return {
     limits: {
       ...makeUsageLimits({ checkedAt, windows }),
+      ...(spend?.meter ? { meters: [spend.meter] } : {}),
       ...(extra?.is_enabled && extra.monthly_limit === 0 ? { zeroSpendCap: true } : {}),
     },
     names: { overageIncluded },

@@ -3,6 +3,7 @@ import { expectTypeOf } from "@effect/vitest";
 import * as Schema from "effect/Schema";
 
 import { type CommandId, ProjectId } from "./baseSchemas.ts";
+import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
 import {
   HarnessDriverKind,
   HarnessInstanceEnvironment,
@@ -28,6 +29,7 @@ import {
 } from "./settings.ts";
 
 const decodeClientSettings = Schema.decodeUnknownSync(ClientSettingsSchema);
+const decodeSettingsPatch = Schema.decodeSync(ServerSettingsPatch);
 const decodeClientSettingsPatch = Schema.decodeUnknownSync(ClientSettingsPatch);
 const encodeClientSettings = Schema.encodeSync(ClientSettingsSchema);
 const decodeServerSettings = Schema.decodeUnknownSync(ServerSettings);
@@ -623,6 +625,19 @@ describe("requiredScopesForProjectMutation", () => {
 });
 
 describe("requiredScopesForServerSettingsPatch", () => {
+  it("needs harnesses:manage to add or remove a command usage source", () => {
+    const local = UsageLimitSourceId.make("local");
+    const command = decodeSettingsPatch({
+      usageLimitSources: {
+        [local]: { kind: "command", command: "usage-report", args: ["--json"] },
+      },
+    });
+    expect(requiredScopesForServerSettingsPatch(command)).toEqual(["harnesses:manage"]);
+    expect(requiredScopesForServerSettingsPatch({ usageLimitSources: { [local]: null } })).toEqual([
+      "harnesses:manage",
+    ]);
+  });
+
   it("needs only access:write to toggle the preview tunnel", () => {
     expect(requiredScopesForServerSettingsPatch({ enablePreviewTunnel: true })).toEqual([
       "access:write",
@@ -630,6 +645,23 @@ describe("requiredScopesForServerSettingsPatch", () => {
     expect(
       requiredScopesForServerSettingsPatch({ enablePreviewTunnel: false, disabledSkills: [] }),
     ).toEqual(["settings:write", "access:write"]);
+  });
+});
+
+describe("usage limit sources", () => {
+  it("requires a URL for hubs and HTTP sources and a command for command sources", () => {
+    const decode = Schema.decodeUnknownSync(ServerSettings);
+    expect(
+      Object.values(
+        decode({ usageLimitSources: { local: { kind: "command", command: "report" } } })
+          .usageLimitSources,
+      )[0],
+    ).toMatchObject({ kind: "command", command: "report", enabled: true });
+    expect(() => decode({ usageLimitSources: { local: { kind: "command" } } })).toThrow();
+    expect(() => decode({ usageLimitSources: { local: { kind: "http" } } })).toThrow();
+    expect(() =>
+      decode({ usageLimitSources: { local: { kind: "cliproxy", command: "report" } } }),
+    ).toThrow();
   });
 });
 

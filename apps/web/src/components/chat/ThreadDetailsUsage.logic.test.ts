@@ -13,7 +13,6 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   poolSources,
   resolveThreadDetailsLimits,
-  resolveThreadHttpQuotas,
   resolveThreadUsage,
   type ThreadDetailsLimits,
 } from "./ThreadDetailsUsage.logic";
@@ -154,30 +153,27 @@ describe("resolveThreadDetailsLimits", () => {
   });
 });
 
-describe("resolveThreadHttpQuotas", () => {
-  it("shows only the quota accounts bound to the thread's provider instance", () => {
-    const window = { id: "monthly", kind: "monthly", label: "Monthly", usedPercent: 35 } as const;
-    const source: UsageLimitSourceSnapshot = {
-      id: UsageLimitSourceId.make("quota"),
-      kind: "http",
-      label: "Quota server",
-      checkedAt,
-      accounts: [],
-      quotaAccounts: [
-        { id: "bound", label: "Work plan", harnessInstanceId: instanceId, windows: [window] },
-        { id: "unbound", label: "Unbound", windows: [window] },
-        {
-          id: "other",
-          label: "Other plan",
-          harnessInstanceId: HarnessInstanceId.make("other"),
-          windows: [window],
-        },
-      ],
-    };
-    expect(
-      resolveThreadHttpQuotas(instanceId, [source]).map((quota) => quota.accountLabel),
-    ).toEqual(["Work plan"]);
-    expect(resolveThreadHttpQuotas(null, [source])).toEqual([]);
+describe("resolveThreadUsage with bound meters", () => {
+  it("shows an instance whose bound account reports only a balance", () => {
+    const environmentId = EnvironmentId.make("environment");
+    const usage = resolveThreadUsage([], {
+      environmentId,
+      instanceId,
+      driver: claude,
+      ownLimits: { kind: "instance", limits: { checkedAt, windows: [] } },
+      quotas: {
+        windows: [],
+        meters: [
+          {
+            key: "credits",
+            accountLabel: "OpenRouter",
+            meter: { type: "balance", id: "credits", label: "Credits", amount: 3, currency: "USD" },
+          },
+        ],
+      },
+      now,
+    });
+    expect(usage).toMatchObject({ shown: true, notice: null, account: null, windows: [] });
   });
 });
 
@@ -229,7 +225,7 @@ describe("resolveThreadUsage", () => {
       instanceId,
       driver: claude,
       ownLimits,
-      quotas: hasQuotas ? [quota] : [],
+      quotas: { windows: hasQuotas ? [quota] : [], meters: [] },
       now,
     });
     return {

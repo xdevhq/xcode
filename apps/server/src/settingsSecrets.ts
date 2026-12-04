@@ -369,15 +369,24 @@ export function withoutRedirectedSecrets(
       }),
     ) as ServerSettings["harnessInstances"],
     usageLimitSources: Object.fromEntries(
-      Object.entries(next.usageLimitSources).map(([id, source]) => [
-        id,
-        rebound(
-          source,
-          current.usageLimitSources[id as UsageLimitSourceId],
-          "managementKey",
-          "url",
-        ),
-      ]),
+      Object.entries(next.usageLimitSources).map(([id, source]) => {
+        const previous = current.usageLimitSources[id as UsageLimitSourceId];
+        if (source.kind !== "command") {
+          return [id, rebound(source, previous, "managementKey", "url")];
+        }
+        // A command source's token goes to the program it runs, so a new program or argument list is a new address.
+        const moved =
+          previous !== undefined &&
+          (previous.kind !== "command" ||
+            previous.command !== source.command ||
+            JSON.stringify(previous.args ?? []) !== JSON.stringify(source.args ?? []));
+        return [
+          id,
+          moved && kept(source.managementKey, previous.managementKey)
+            ? { ...source, managementKey: "" }
+            : source,
+        ];
+      }),
     ) as ServerSettings["usageLimitSources"],
     textGenerators: Object.fromEntries(
       Object.entries(next.textGenerators).map(([id, generator]) => [

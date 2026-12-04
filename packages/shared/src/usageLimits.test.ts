@@ -5,6 +5,8 @@ import {
   HarnessInstanceId,
   type ServerHarness,
   type UsageLimitSourceAccount,
+  type UsageLimitSourceSnapshot,
+  type UsageSpendMeter,
   UsageLimitSourceId,
 } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
@@ -15,6 +17,7 @@ import {
   cursorUsageWindowDetails,
   collectHarnessUsageLimits,
   hasHarnessUsageLimits,
+  hubAccountHarnesses,
   sameUsageLimitCommandCoverage,
   withUsageLimitsCommands,
   collectLimitAccounts,
@@ -28,8 +31,13 @@ import {
   findThreadLimitAccount,
   resolveUsageLimitDriver,
   resolveNewThreadModelSelection,
+  resolveThreadQuotas,
+  usageWindows,
+  quotaAccountReadings,
+  zeroCapSpend,
+  balanceIsLow,
 } from "./usageLimits.ts";
-import { collectLimitNotices } from "./usageLimitsCopy.ts";
+import { collectLimitNotices, formatSpendMeter, limitsNotice } from "./usageLimitsCopy.ts";
 
 const now = Date.parse("2026-09-03T12:00:00.000Z");
 
@@ -2136,5 +2144,240 @@ describe("findThreadLimitAccount", () => {
         driver: HarnessDriverKind.make("codex"),
       })?.key,
     ).toBe("env:codex");
+  });
+});
+
+describe("spend and balance meters", () => {
+  const checkedAt = "2026-09-03T11:00:00.000Z";
+  const spend = (used: number, cap: number): UsageSpendMeter => ({
+    type: "spend",
+    id: "monthly_spend",
+    label: "Monthly spend",
+    used,
+    cap,
+    currency: "USD",
+    period: "monthly",
+  });
+  const claudeAccount = (key: string, meters: readonly UsageSpendMeter[]): LimitAccount => ({
+    key,
+    driver: HarnessDriverKind.make("claudeAgent"),
+    displayName: key,
+    email: undefined,
+    plan: undefined,
+    accentColor: undefined,
+    environments: [],
+    sourceLabel: null,
+    redeem: null,
+    limits: { checkedAt, windows: [window], meters },
+  });
+
+  it("counts spend with a period and a cap as a window of that period", () => {
+    const limits = { checkedAt, windows: [window], meters: [spend(25, 100)] };
+    expect(usageWindows(limits)).toEqual([
+      window,
+      {
+        id: "monthly_spend",
+        kind: "monthly",
+        label: "Monthly spend",
+        usedPercent: 25,
+        spend: spend(25, 100),
+      },
+    ]);
+    expect(usageWindows(limits)).toBe(usageWindows(limits));
+    expect(usageWindows({ checkedAt, windows: [window], meters: [spend(0, 0)] })).toEqual([window]);
+    expect(
+      usageWindows({ checkedAt, windows: [], meters: [{ ...spend(1, 10), period: undefined }] }),
+    ).toEqual([]);
+  });
+
+  it("drops the window copy of a spend meter kept for older clients", () => {
+    const copy = {
+      id: "monthly_spend",
+      kind: "monthly",
+      label: "Monthly spend",
+      usedPercent: 25,
+    } as const;
+    expect(usageWindows({ checkedAt, windows: [window, copy], meters: [spend(25, 100)] })).toEqual([
+      window,
+      expect.objectContaining({ id: "monthly_spend", spend: spend(25, 100) }),
+    ]);
+    expect(usageWindows({ checkedAt, windows: [copy], meters: [spend(0, 0)] })).toEqual([]);
+    const unrelated = { ...copy, id: "month" };
+    expect(
+      usageWindows({
+        checkedAt,
+        windows: [unrelated],
+        meters: [{ ...spend(1, 10), id: "month", period: undefined }],
+      }),
+    ).toEqual([unrelated]);
+  });
+
+  it("reads the $0-cap flag from servers that predate meters", () => {
+    expect(zeroCapSpend({ checkedAt, windows: [], zeroSpendCap: true }, "monthly_spend")).toEqual(
+      expect.objectContaining({ id: "monthly_spend", cap: 0, currency: "USD" }),
+    );
+    expect(zeroCapSpend({ checkedAt, windows: [], zeroSpendCap: true }, "weekly")).toBeUndefined();
+  });
+
+  it("counts a quota account's periodic spend as a window and keeps its other meters", () => {
+    const balance = {
+      type: "balance",
+      id: "credits",
+      label: "Credits",
+      amount: 3,
+      currency: "USD",
+    } as const;
+    const once = { ...spend(5, 10), id: "once", period: undefined };
+    const readings = quotaAccountReadings({
+      id: "acct",
+      label: "Key",
+      windows: [],
+      meters: [spend(50, 50), balance, once],
+    });
+    expect(readings.windows).toEqual([
+      expect.objectContaining({ id: "monthly_spend", usedPercent: 100, spend: spend(50, 50) }),
+    ]);
+    expect(readings.meters).toEqual([balance, once]);
+  });
+
+  it("pools Claude monthly spend and keeps a $0 cap out of the bars", () => {
+    const [pool] = collectLimitPools(
+      [claudeAccount("a", [spend(50, 100)]), claudeAccount("b", [spend(0, 0)])],
+      now,
+    );
+    const monthly = pool?.windows.find((row) => row.kind === "monthly");
+    expect(monthly).toMatchObject({ id: "monthly_spend", usedPercent: 50 });
+    expect(monthly?.columns.map((column) => column.window?.spend?.used ?? null)).toEqual([
+      50,
+      null,
+    ]);
+    const zeroCap = monthly?.columns.find((column) => column.window === null)?.account;
+    expect(zeroCap && zeroCapSpend(zeroCap.limits, "monthly_spend")).toEqual(spend(0, 0));
+  });
+
+  it("treats fully used spend as exhausted, as the percent window was", () => {
+    const usageLimits = { checkedAt, windows: [], meters: [spend(100, 100)] };
+    expect(
+      exhaustedUsageWindow(
+        harness({ driver: HarnessDriverKind.make("claudeAgent"), usageLimits }),
+        now,
+        "claude-fable-5-2",
+      ),
+    ).toMatchObject({ id: "monthly_spend", usedPercent: 100 });
+  });
+
+  it("does not call an account with only a balance limitless", () => {
+    const limits = {
+      checkedAt,
+      windows: [],
+      meters: [{ type: "balance" as const, id: "c", label: "Credits", amount: 1, currency: "USD" }],
+    };
+    expect(limitsNotice(limits)).toBeNull();
+    expect(limitsNotice({ checkedAt, windows: [] })).toBe("No limits reported.");
+  });
+
+  it("marks a balance low at or below its warning level", () => {
+    const balance = { type: "balance", id: "c", label: "Credits", currency: "USD" } as const;
+    expect(balanceIsLow({ ...balance, amount: 5, warnBelow: 5 })).toBe(true);
+    expect(balanceIsLow({ ...balance, amount: 5.01, warnBelow: 5 })).toBe(false);
+    expect(balanceIsLow({ ...balance, amount: -1 })).toBe(false);
+  });
+
+  it("formats spend against its cap", () => {
+    expect(formatSpendMeter(spend(12.4, 50))).toBe("$12.40 of $50.00");
+    expect(formatSpendMeter(spend(0, 0))).toBe("$0.00 cap");
+    expect(formatSpendMeter({ ...spend(3, 10), currency: "credits" })).toBe(
+      "3 credits of 10 credits",
+    );
+  });
+
+  it("lists the quota meters and windows bound to a harness instance", () => {
+    const instanceId = HarnessInstanceId.make("pi-router");
+    const quotaWindow = {
+      id: "monthly",
+      kind: "monthly",
+      label: "Monthly",
+      usedPercent: 35,
+    } as const;
+    const balance = {
+      type: "balance",
+      id: "credits",
+      label: "Credits",
+      amount: 4,
+      currency: "USD",
+    } as const;
+    const source: UsageLimitSourceSnapshot = {
+      id: UsageLimitSourceId.make("router"),
+      kind: "command",
+      label: "Router",
+      checkedAt,
+      accounts: [],
+      quotaAccounts: [
+        {
+          id: "bound",
+          label: "OpenRouter",
+          service: "openrouter",
+          harnessInstanceId: instanceId,
+          windows: [quotaWindow],
+          meters: [balance],
+        },
+        { id: "unbound", label: "Unbound", windows: [quotaWindow], meters: [balance] },
+        {
+          id: "other",
+          label: "Other",
+          harnessInstanceId: HarnessInstanceId.make("other"),
+          windows: [quotaWindow],
+        },
+      ],
+    };
+    const quotas = resolveThreadQuotas(instanceId, [source]);
+    expect(quotas.windows.map((row) => [row.accountLabel, row.window.id])).toEqual([
+      ["OpenRouter", "monthly"],
+    ]);
+    expect(quotas.meters.map((row) => [row.accountLabel, row.meter])).toEqual([
+      ["OpenRouter", balance],
+    ]);
+    expect(resolveThreadQuotas(null, [source])).toEqual({ windows: [], meters: [] });
+  });
+});
+describe("hubAccountHarnesses", () => {
+  const limits = { checkedAt: "2026-09-03T11:00:00.000Z", windows: [window] };
+  const hubAccount = (id: string, email: string): UsageLimitSourceAccount => ({
+    id,
+    driver: HarnessDriverKind.make("codex"),
+    email,
+    usageLimits: limits,
+  });
+  const source = (accounts: readonly UsageLimitSourceAccount[]): UsageLimitSourceSnapshot => ({
+    id: UsageLimitSourceId.make("cliproxy-hub"),
+    kind: "cliproxy",
+    label: "hub",
+    checkedAt: limits.checkedAt,
+    accounts,
+  });
+
+  it("matches a hub account to the harness signed in to the same login", () => {
+    const same = hubAccount("same.json", "Riley@Example.com");
+    const other = hubAccount("other.json", "morgan@example.com");
+    const matches = hubAccountHarnesses(
+      [
+        harness({
+          auth: { status: "authenticated", email: "riley@example.com" },
+          usageLimits: limits,
+        }),
+      ],
+      [source([same, other])],
+    );
+    expect(matches.get(same)).toBe("codex");
+    expect(matches.has(other)).toBe(false);
+  });
+
+  it("ignores disabled harnesses", () => {
+    const same = hubAccount("same.json", "riley@example.com");
+    const matches = hubAccountHarnesses(
+      [harness({ enabled: false, auth: { status: "authenticated", email: "riley@example.com" } })],
+      [source([same])],
+    );
+    expect(matches.size).toBe(0);
   });
 });

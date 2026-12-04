@@ -166,6 +166,16 @@ export interface SettingsClient {
   readonly secretReferences: boolean;
   readonly genericWebhookDestinations?: boolean;
   readonly httpUsageLimitSources?: boolean;
+  readonly commandUsageLimitSources?: boolean;
+}
+
+// Older clients reject the whole settings payload on a source kind they cannot decode.
+function usageLimitSourceKindsFor(client: SettingsClient): ReadonlySet<string> {
+  return new Set([
+    "cliproxy",
+    ...(client.httpUsageLimitSources ? ["http"] : []),
+    ...(client.httpUsageLimitSources && client.commandUsageLimitSources ? ["command"] : []),
+  ]);
 }
 
 // Key the revision so it changes with credential rotation without exposing a guessable hash.
@@ -215,14 +225,11 @@ export function redactServerSettingsForClient(
   return redactMcpServerSecrets({
     ...shaped,
     secretProviders: withoutUnknownSecretProviderConfigs(shaped),
-    // Older clients decode only "cliproxy" sources and reject the whole settings payload otherwise.
-    usageLimitSources: client.httpUsageLimitSources
-      ? shaped.usageLimitSources
-      : Object.fromEntries(
-          Object.entries(shaped.usageLimitSources).filter(
-            ([, source]) => source.kind === "cliproxy",
-          ),
-        ),
+    usageLimitSources: Object.fromEntries(
+      Object.entries(shaped.usageLimitSources).filter(([, source]) =>
+        usageLimitSourceKindsFor(client).has(source.kind),
+      ),
+    ),
     externalNotifications:
       client.genericWebhookDestinations === false
         ? {

@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import {
@@ -23,6 +24,41 @@ export const ServerHarnessUsageWindow = Schema.Struct({
 });
 export type ServerHarnessUsageWindow = typeof ServerHarnessUsageWindow.Type;
 
+/** A currency code such as "USD", or a unit such as "credits"; amounts never mix units. */
+const UsageMeterCurrency = TrimmedNonEmptyString.check(Schema.isMaxLength(16));
+const NonNegativeAmount = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0));
+
+/** A prepaid balance has no percent and no reset. */
+export const UsageBalanceMeter = Schema.Struct({
+  type: Schema.Literal("balance"),
+  id: TrimmedNonEmptyString,
+  label: TrimmedNonEmptyString,
+  amount: Schema.Number,
+  currency: UsageMeterCurrency,
+  warnBelow: Schema.optional(Schema.Number),
+});
+export type UsageBalanceMeter = typeof UsageBalanceMeter.Type;
+
+/** Spend against a cap; a cap of 0 allows no spend and has no percentage. */
+export const UsageSpendMeter = Schema.Struct({
+  type: Schema.Literal("spend"),
+  id: TrimmedNonEmptyString,
+  label: TrimmedNonEmptyString,
+  used: NonNegativeAmount,
+  cap: NonNegativeAmount,
+  currency: UsageMeterCurrency,
+  /** Spend with a period also counts as a usage window of that kind. */
+  period: Schema.optional(ServerHarnessUsageWindow.fields.kind),
+  resetsAt: Schema.optional(IsoDateTime),
+});
+export type UsageSpendMeter = typeof UsageSpendMeter.Type;
+
+export const UsageMeter = Schema.Union([UsageBalanceMeter, UsageSpendMeter]);
+export type UsageMeter = typeof UsageMeter.Type;
+
+/** Drops unknown or invalid meters one by one. */
+export const UsageMeters = ForwardCompatibleArray(UsageMeter);
+
 /** One kind of banked reset, such as Claude's weekly reset or its Fable-only reset. */
 export const ServerHarnessResetCreditOption = Schema.Struct({
   creditId: TrimmedNonEmptyString,
@@ -47,7 +83,8 @@ export type ServerHarnessResetCredits = typeof ServerHarnessResetCredits.Type;
 export const ServerHarnessUsageLimits = Schema.Struct({
   checkedAt: IsoDateTime,
   windows: ForwardCompatibleArray(ServerHarnessUsageWindow),
-  /** A $0 monthly spend cap has no percentage, so it cannot be a window. */
+  meters: Schema.optional(UsageMeters),
+  /** Clients without `meters` read a $0 monthly cap from this flag. */
   zeroSpendCap: Schema.optional(Schema.Boolean),
   credentialFingerprint: Schema.optional(TrimmedNonEmptyString),
   resetCredits: Schema.optional(ServerHarnessResetCredits),
@@ -86,29 +123,65 @@ export const UsageLimitSourceAccount = Schema.Struct({
 });
 export type UsageLimitSourceAccount = typeof UsageLimitSourceAccount.Type;
 
-export const HttpQuotaAccount = Schema.Struct({
-  id: TrimmedNonEmptyString,
-  label: TrimmedNonEmptyString,
-  harnessInstanceId: Schema.optional(HarnessInstanceId),
-  windows: Schema.Array(
+const HttpQuotaWindowV1 = Schema.Struct({
+  id: ServerHarnessUsageWindow.fields.id,
+  kind: ServerHarnessUsageWindow.fields.kind,
+  label: ServerHarnessUsageWindow.fields.label,
+  usedPercent: ServerHarnessUsageWindow.fields.usedPercent,
+  resetsAt: ServerHarnessUsageWindow.fields.resetsAt,
+});
+
+const HttpQuotaResponseV1 = Schema.Struct({
+  version: Schema.Literal(1),
+  accounts: Schema.Array(
     Schema.Struct({
-      id: ServerHarnessUsageWindow.fields.id,
-      kind: ServerHarnessUsageWindow.fields.kind,
-      label: ServerHarnessUsageWindow.fields.label,
-      usedPercent: ServerHarnessUsageWindow.fields.usedPercent,
-      resetsAt: ServerHarnessUsageWindow.fields.resetsAt,
+      id: TrimmedNonEmptyString,
+      label: TrimmedNonEmptyString,
+      harnessInstanceId: Schema.optional(HarnessInstanceId),
+      windows: Schema.Array(HttpQuotaWindowV1),
     }),
   ),
 });
 
-export const HttpQuotaResponse = Schema.Struct({
-  version: Schema.Literal(1),
-  accounts: Schema.Array(HttpQuotaAccount),
+const emptyList = Effect.succeed([]);
+
+const HttpQuotaResponseV2 = Schema.Struct({
+  version: Schema.Literal(2),
+  accounts: ForwardCompatibleArray(
+    Schema.Struct({
+      id: TrimmedNonEmptyString,
+      label: TrimmedNonEmptyString,
+      /** The service that bills this account, in the vocabulary of `model.provider`. */
+      service: Schema.optional(TrimmedNonEmptyString),
+      harnessInstanceId: Schema.optional(HarnessInstanceId),
+      windows: ForwardCompatibleArray(ServerHarnessUsageWindow).pipe(
+        Schema.withDecodingDefault(emptyList),
+      ),
+      meters: UsageMeters.pipe(Schema.withDecodingDefault(emptyList)),
+    }),
+  ),
 });
+
+/** What an HTTP or command usage source returns. */
+export const HttpQuotaResponse = Schema.Union([HttpQuotaResponseV1, HttpQuotaResponseV2]);
+export type HttpQuotaResponse = typeof HttpQuotaResponse.Type;
+
+export const HttpQuotaAccount = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  label: TrimmedNonEmptyString,
+  service: Schema.optional(TrimmedNonEmptyString),
+  harnessInstanceId: Schema.optional(HarnessInstanceId),
+  windows: Schema.Array(ServerHarnessUsageWindow),
+  meters: Schema.optional(UsageMeters),
+});
+export type HttpQuotaAccount = typeof HttpQuotaAccount.Type;
+
+export const UsageLimitSourceKind = Schema.Literals(["cliproxy", "http", "command"]);
+export type UsageLimitSourceKind = typeof UsageLimitSourceKind.Type;
 
 export const UsageLimitSourceSnapshot = Schema.Struct({
   id: UsageLimitSourceId,
-  kind: Schema.Literals(["cliproxy", "http"]),
+  kind: UsageLimitSourceKind,
   label: TrimmedNonEmptyString,
   /** Origin of the hub, which also serves the agents sent through it. */
   origin: Schema.optional(TrimmedNonEmptyString),

@@ -17,6 +17,8 @@ import {
   instanceHubs,
   type LimitAccount,
   type LimitPoolWindow,
+  type ThreadQuotas,
+  usageWindows,
 } from "@xcode/shared/usageLimits";
 import { limitsNotice } from "@xcode/shared/usageLimitsCopy";
 
@@ -49,26 +51,6 @@ export function resolveThreadDetailsLimits(
   return hubPool(harness.driver, model, harnesses, hubs, now) ?? { kind: "instance", limits: own };
 }
 
-export function resolveThreadHttpQuotas(
-  harnessInstanceId: HarnessInstanceId | null,
-  sources: UsageLimitSourceSnapshots,
-) {
-  if (harnessInstanceId === null) return [];
-  return sources.flatMap((source) =>
-    source.kind === "http"
-      ? (source.quotaAccounts ?? []).flatMap((account) =>
-          account.harnessInstanceId === harnessInstanceId
-            ? account.windows.map((window) => ({
-                key: JSON.stringify([source.id, account.id, window.id]),
-                accountLabel: account.label,
-                window,
-              }))
-            : [],
-        )
-      : [],
-  );
-}
-
 /**
  * What the thread's usage shows, for the collapsed summary and the section alike. Another
  * same-driver account stands in only while the instance has no HTTP quota rows of its own; with
@@ -81,25 +63,25 @@ export function resolveThreadUsage(
     readonly instanceId: HarnessInstanceId | null;
     readonly driver: HarnessDriverKind | null;
     readonly ownLimits: ThreadDetailsLimits | null;
-    readonly quotas: ReturnType<typeof resolveThreadHttpQuotas>;
+    readonly quotas: ThreadQuotas;
     readonly now: number;
   },
 ) {
   const { ownLimits, quotas } = input;
+  const hasQuotas = quotas.windows.length > 0 || quotas.meters.length > 0;
   const ownKey = `${input.environmentId}:${input.instanceId}`;
-  const account =
-    quotas.length === 0
-      ? findThreadLimitAccount(accounts, input)
-      : (accounts.find((entry) => entry.key === ownKey && entry.driver === input.driver) ?? null);
+  const account = !hasQuotas
+    ? findThreadLimitAccount(accounts, input)
+    : (accounts.find((entry) => entry.key === ownKey && entry.driver === input.driver) ?? null);
   // A hub's pool wins: the instance it routes reads no limits of its own.
   const pool = ownLimits?.kind === "pool" ? ownLimits.windows : null;
   // Without an account, the instance's own snapshot can still show windows or explain why it has none.
   const snapshot =
     pool === null && account === null && ownLimits?.kind === "instance" ? ownLimits.limits : null;
   const readable = snapshot !== null && limitsNotice(snapshot) === null;
-  const windows = account?.limits.windows ?? (readable ? snapshot.windows : []);
+  const windows = account ? usageWindows(account.limits) : readable ? usageWindows(snapshot) : [];
   // HTTP quota rows answer for the instance, so its "no limits" notice steps aside.
-  const notice = snapshot !== null && !readable && quotas.length === 0 ? snapshot : null;
+  const notice = snapshot !== null && !readable && !hasQuotas ? snapshot : null;
   const summaryWindows: readonly ServerHarnessUsageWindow[] =
     pool !== null
       ? pool.map((window) => {
@@ -114,19 +96,14 @@ export function resolveThreadUsage(
         })
       : windows.length > 0
         ? windows
-        : quotas.map((quota) => quota.window);
+        : quotas.windows.map((quota) => quota.window);
   return {
     account,
     pool,
     notice,
     windows,
     summaryWindows,
-    shown:
-      account !== null ||
-      pool !== null ||
-      notice !== null ||
-      windows.length > 0 ||
-      quotas.length > 0,
+    shown: account !== null || pool !== null || notice !== null || windows.length > 0 || hasQuotas,
   };
 }
 

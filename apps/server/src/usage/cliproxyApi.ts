@@ -4,7 +4,6 @@ import {
   type HarnessConsumeResetCreditResult,
   type ServerHarnessUsageWindow,
   type UsageLimitSourceAccount,
-  type UsageLimitSourceConfig,
 } from "@xcode/contracts";
 import * as Cause from "effect/Cause";
 import * as Digest from "effect/crypto/Digest";
@@ -26,7 +25,7 @@ import {
 
 /** A hub with its management key already read from wherever the setting keeps it. */
 export interface CliproxyHub {
-  readonly url: UsageLimitSourceConfig["url"];
+  readonly url: string;
   readonly managementKey: string;
 }
 

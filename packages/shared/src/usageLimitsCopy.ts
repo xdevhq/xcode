@@ -3,16 +3,19 @@ import type {
   ServerHarnessResetCredits,
   ServerHarnessUsageLimits,
   ServerHarnessUsageWindow,
+  UsageSpendMeter,
 } from "@xcode/contracts";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
+import { formatUsageAmount } from "./usageFormat.ts";
 import {
   collectExternalUsageLinks as collectExternalUsageLinksWith,
   cursorUsageWindowDetails as cursorUsageWindowDetailsBase,
   type LimitPool,
   type LimitPresentations,
   harnessesWithLimits,
+  hasUsageReadings,
   type ResetCreditChoice,
   resetCountdown,
   unshownFailedHubAccounts,
@@ -79,7 +82,7 @@ export function limitsNotice(
   if (limits.unavailable?.reason === "probeFailed") {
     return limits.unavailable.message ?? resolve(msg("Could not read limits."));
   }
-  return limits.windows.length === 0 ? resolve(msg("No limits reported.")) : null;
+  return hasUsageReadings(limits) ? null : resolve(msg("No limits reported."));
 }
 
 /** @public */
@@ -120,8 +123,9 @@ export function collectLimitNotices(
           ),
         );
       } else if (
-        (source.kind === "http" ? (source.quotaAccounts?.length ?? 0) : source.accounts.length) ===
-        0
+        (source.kind === "cliproxy"
+          ? source.accounts.length
+          : (source.quotaAccounts?.length ?? 0)) === 0
       ) {
         notices.add(
           resolve(
@@ -140,6 +144,20 @@ export function collectLimitNotices(
     }
   }
   return [...notices];
+}
+
+/** "$12.40 of $50.00"; a $0 cap reads "$0.00 cap". */
+export function formatSpendMeter(
+  meter: UsageSpendMeter,
+  resolve: MFunctionType = mFallback,
+  locale?: string,
+): string {
+  const cap = formatUsageAmount(meter.cap, meter.currency, locale);
+  if (meter.cap === 0) {
+    return resolve(msg("{cap} cap", { cap, $context: "a spending limit of this amount" }));
+  }
+  const used = formatUsageAmount(meter.used, meter.currency, locale);
+  return resolve(msg("{used} of {cap}", { used, cap, $context: "amount spent of a spending cap" }));
 }
 
 /** @public */

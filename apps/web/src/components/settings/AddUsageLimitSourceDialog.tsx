@@ -1,4 +1,10 @@
-import type { EnvironmentId, SecretReference, UnifiedSettings } from "@xcode/contracts";
+import type {
+  EnvironmentId,
+  SecretReference,
+  UnifiedSettings,
+  UsageLimitSourceConfig,
+  UsageLimitSourceId,
+} from "@xcode/contracts";
 import { T, useGT, Var } from "gt-react";
 import { useId, useState } from "react";
 
@@ -14,65 +20,99 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Input } from "../ui/input";
-import { sourceIdFromUrl } from "./AddUsageLimitSourceDialog.logic";
+import { Textarea } from "../ui/textarea";
+import {
+  parseCommandArgs,
+  sameSourceAddress,
+  sourceIdFromCommand,
+  sourceIdFromUrl,
+} from "./AddUsageLimitSourceDialog.logic";
 import { SecretSourceInput, useSecretSources } from "./SecretSourceInput";
 import { Label } from "../ui/label";
 
-/** Send the management key once to server secret storage; settings retain only a redaction marker. */
+/**
+ * Send the management key once to server secret storage; settings retain only a redaction marker.
+ * Editing keeps a saved key only while the address stays the same: the server drops a saved key
+ * sent to a new URL or program, so a changed address needs the key entered again.
+ */
 export function AddUsageLimitSourceDialog({
   open,
   onOpenChange,
   environmentId,
   environmentLabel,
   sources,
-  kind = "cliproxy",
+  kind: addKind = "cliproxy",
+  existing,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
-  readonly kind?: "cliproxy" | "http";
+  readonly kind?: UsageLimitSourceConfig["kind"];
+  readonly existing?: { readonly id: UsageLimitSourceId; readonly config: UsageLimitSourceConfig };
   readonly sources: UnifiedSettings["usageLimitSources"];
 }) {
   const gt = useGT();
   const formId = useId();
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
-  const [label, setLabel] = useState("");
-  const [url, setUrl] = useState("");
+  const kind = existing?.config.kind ?? addKind;
+  const savedKey = existing?.config.managementKey;
+  const hasSavedKey = savedKey !== undefined && savedKey !== "";
+  const [label, setLabel] = useState(existing?.config.label ?? "");
+  const [url, setUrl] = useState(existing?.config.url ?? "");
+  const [command, setCommand] = useState(existing?.config.command ?? "");
+  const [args, setArgs] = useState((existing?.config.args ?? []).join("\n"));
   const secretSources = useSecretSources(environmentId);
   const [keyDraft, setKeyDraft] = useState<string | SecretReference>("");
   const [keyValid, setKeyValid] = useState(true);
-  const managementKey = typeof keyDraft === "string" ? keyDraft.trim() : keyDraft;
+  const typedKey = typeof keyDraft === "string" ? keyDraft.trim() : keyDraft;
   const trimmedUrl = url.trim();
+  const trimmedCommand = command.trim();
+  const sameAddress =
+    existing !== undefined && sameSourceAddress(existing.config, { url, command, args });
+  const keepsSavedKey = hasSavedKey && sameAddress;
+  const managementKey = typedKey === "" && keepsSavedKey ? savedKey : typedKey;
   const http = kind === "http";
+  const commandSource = kind === "command";
   const endpoint = URL.parse(trimmedUrl);
   const canSave =
     keyValid &&
-    (http
-      ? endpoint !== null &&
-        /^https?:$/.test(endpoint.protocol) &&
-        !endpoint.username &&
-        !endpoint.password
-      : trimmedUrl.length > 0 && managementKey !== "");
+    (commandSource
+      ? trimmedCommand.length > 0
+      : http
+        ? endpoint !== null &&
+          /^https?:$/.test(endpoint.protocol) &&
+          !endpoint.username &&
+          !endpoint.password
+        : trimmedUrl.length > 0 && managementKey !== "");
 
   const reset = () => {
-    setLabel("");
-    setUrl("");
+    setLabel(existing?.config.label ?? "");
+    setUrl(existing?.config.url ?? "");
+    setCommand(existing?.config.command ?? "");
+    setArgs((existing?.config.args ?? []).join("\n"));
     setKeyDraft("");
     setKeyValid(true);
   };
 
   const save = () => {
     if (!canSave) return;
-    const id = sourceIdFromUrl(trimmedUrl, sources, kind);
+    const id =
+      existing?.id ??
+      (commandSource
+        ? sourceIdFromCommand(trimmedCommand, sources)
+        : sourceIdFromUrl(trimmedUrl, sources, http ? "http" : "cliproxy"));
+    const parsedArgs = parseCommandArgs(args);
     updateSettings({
       usageLimitSources: {
         [id]: {
           kind,
           ...(label.trim() ? { label: label.trim() } : {}),
-          url: trimmedUrl,
+          ...(commandSource
+            ? { command: trimmedCommand, ...(parsedArgs.length > 0 ? { args: parsedArgs } : {}) }
+            : { url: trimmedUrl }),
           managementKey,
-          enabled: true,
+          enabled: existing?.config.enabled ?? true,
         },
       },
     });
@@ -91,10 +131,23 @@ export function AddUsageLimitSourceDialog({
       <DialogPopup className="max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {http ? <T>Add an HTTP quota source</T> : <T>Add a CLIProxyAPI hub</T>}
+            {existing ? (
+              <T>Edit usage source</T>
+            ) : commandSource ? (
+              <T>Add a command source</T>
+            ) : http ? (
+              <T>Add an HTTP quota source</T>
+            ) : (
+              <T>Add a CLIProxyAPI hub</T>
+            )}
           </DialogTitle>
           <DialogDescription>
-            {http ? (
+            {commandSource ? (
+              <T>
+                Run a program on <Var>{environmentLabel}</Var> that prints usage as JSON. It runs
+                without a shell and has 10 seconds to finish.
+              </T>
+            ) : http ? (
               <T>
                 Read quotas from an endpoint on <Var>{environmentLabel}</Var>.
               </T>
@@ -115,25 +168,65 @@ export function AddUsageLimitSourceDialog({
               save();
             }}
           >
-            <div className="grid gap-1.5">
-              <Label htmlFor="usage-source-url">
-                {http ? <T>Endpoint URL</T> : <T>Hub URL</T>}
-              </Label>
-              <Input
-                id="usage-source-url"
-                placeholder="https://hub.example.ts.net:8318"
-                value={url}
-                onChange={(event) => setUrl(event.target.value)}
-                autoFocus
-              />
-            </div>
+            {commandSource ? (
+              <>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="usage-source-command">
+                    <T>Program</T>
+                  </Label>
+                  <Input
+                    id="usage-source-command"
+                    placeholder="/usr/local/bin/openrouter-usage"
+                    value={command}
+                    onChange={(event) => setCommand(event.target.value)}
+                    autoFocus
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="usage-source-args">
+                    <T>Arguments, one per line (optional)</T>
+                  </Label>
+                  <Textarea
+                    id="usage-source-args"
+                    value={args}
+                    onChange={(event) => setArgs(event.target.value)}
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="grid gap-1.5">
+                <Label htmlFor="usage-source-url">
+                  {http ? <T>Endpoint URL</T> : <T>Hub URL</T>}
+                </Label>
+                <Input
+                  id="usage-source-url"
+                  placeholder="https://hub.example.ts.net:8318"
+                  value={url}
+                  onChange={(event) => setUrl(event.target.value)}
+                  autoFocus
+                />
+              </div>
+            )}
             <div className="grid gap-1.5">
               <Label htmlFor="usage-source-key">
-                {http ? <T>Bearer token (optional)</T> : <T>Management key</T>}
+                {commandSource ? (
+                  <T>Token (optional)</T>
+                ) : http ? (
+                  <T>Bearer token (optional)</T>
+                ) : (
+                  <T>Management key</T>
+                )}
               </Label>
               <SecretSourceInput
                 id="usage-source-key"
-                aria-label={http ? gt("Bearer token (optional)") : gt("Management key")}
+                aria-label={
+                  commandSource
+                    ? gt("Token (optional)")
+                    : http
+                      ? gt("Bearer token (optional)")
+                      : gt("Management key")
+                }
+                configured={keepsSavedKey && typeof savedKey === "string"}
                 value={keyDraft}
                 sources={secretSources}
                 environmentId={environmentId}
@@ -141,6 +234,11 @@ export function AddUsageLimitSourceDialog({
                 onSecretChange={(secret) => setKeyDraft(secret ?? "")}
                 onValidityChange={setKeyValid}
               />
+              {commandSource ? (
+                <p className="text-xs text-muted-foreground">
+                  <T>The program reads it from XCODE_USAGE_SOURCE_TOKEN.</T>
+                </p>
+              ) : null}
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="usage-source-label">
@@ -148,7 +246,11 @@ export function AddUsageLimitSourceDialog({
               </Label>
               <Input
                 id="usage-source-label"
-                placeholder={gt("Defaults to the hub's host name")}
+                placeholder={
+                  commandSource
+                    ? gt("Defaults to the program name")
+                    : gt("Defaults to the hub's host name")
+                }
                 value={label}
                 onChange={(event) => setLabel(event.target.value)}
               />
@@ -166,7 +268,7 @@ export function AddUsageLimitSourceDialog({
             <T>Cancel</T>
           </Button>
           <Button type="submit" form={formId} disabled={!canSave}>
-            {http ? <T>Add source</T> : <T>Add hub</T>}
+            {existing ? <T>Save</T> : http || commandSource ? <T>Add source</T> : <T>Add hub</T>}
           </Button>
         </DialogFooter>
       </DialogPopup>

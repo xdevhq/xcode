@@ -2,7 +2,13 @@ import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@xcode/contracts";
 import { applyServerSettingsPatch } from "@xcode/shared/serverSettings";
 import { describe, expect, it } from "vite-plus/test";
 
-import { sourceIdFromUrl } from "./AddUsageLimitSourceDialog.logic";
+import {
+  parseCommandArgs,
+  sameSourceAddress,
+  sourceIdFromCommand,
+  sourceIdFromUrl,
+  usageSourceTarget,
+} from "./AddUsageLimitSourceDialog.logic";
 
 describe("adding usage limit sources", () => {
   it.each([
@@ -57,5 +63,67 @@ describe("adding usage limit sources", () => {
         enabled: true,
       },
     ]);
+  });
+});
+
+describe("command usage sources", () => {
+  it("names a new command source after its program without replacing another", () => {
+    const sources = {
+      ["command-openrouter-usage" as never]: {
+        kind: "command" as const,
+        command: "/opt/bin/openrouter-usage",
+        managementKey: "",
+        enabled: true,
+      },
+    };
+    expect(sourceIdFromCommand("/usr/local/bin/openrouter-usage", {})).toBe(
+      "command-openrouter-usage",
+    );
+    expect(sourceIdFromCommand("C:\\tools\\venice.exe", sources)).toBe("command-venice.exe");
+    expect(sourceIdFromCommand("openrouter-usage", sources)).toBe("command-openrouter-usage-2");
+  });
+
+  it("keeps each line as one argument, spaces included", () => {
+    expect(parseCommandArgs("--format\njson with spaces\r\n\n--x")).toEqual([
+      "--format",
+      "json with spaces",
+      "--x",
+    ]);
+    expect(parseCommandArgs("")).toEqual([]);
+  });
+
+  it("keeps a saved token when only blank lines or line endings change", () => {
+    const saved = {
+      kind: "command",
+      command: "/opt/usage",
+      args: ["--json"],
+      managementKey: "",
+      enabled: true,
+    } as const;
+    const form = { url: "", command: " /opt/usage ", args: "--json\r\n\n" };
+    expect(sameSourceAddress(saved, form)).toBe(true);
+    expect(sameSourceAddress(saved, { ...form, args: "--json\n--all" })).toBe(false);
+    expect(sameSourceAddress(saved, { ...form, command: "/opt/other" })).toBe(false);
+    expect(
+      sameSourceAddress(
+        { kind: "http", url: "https://a.example/u", managementKey: "", enabled: true },
+        {
+          ...form,
+          url: " https://a.example/u ",
+        },
+      ),
+    ).toBe(true);
+  });
+
+  it("shows a command source by its command line", () => {
+    expect(
+      usageSourceTarget({
+        kind: "command",
+        command: "usage",
+        args: ["--json"],
+        managementKey: "",
+        enabled: true,
+      }),
+    ).toBe("usage --json");
   });
 });

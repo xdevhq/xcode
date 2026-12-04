@@ -99,6 +99,7 @@ import {
 } from "../../apps/server/src/mcp/toolkits/pullRequests/tools.ts";
 import { ThemeToolkit } from "../../apps/server/src/mcp/toolkits/theme/tools.ts";
 import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.ts";
+import { UsageLimitsToolkit } from "../../apps/server/src/mcp/toolkits/usage/tools.ts";
 import { ViewImageToolkit } from "../../apps/server/src/mcp/toolkits/viewImage/tools.ts";
 import { WebSearchToolkit } from "../../apps/server/src/mcp/toolkits/webSearch/tools.ts";
 import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/tools.ts";
@@ -640,6 +641,7 @@ const xcodeSourceTools: ReadonlyArray<Tool.Any> = [
   ProjectToolkit,
   EnvironmentToolkit,
   ThemeToolkit,
+  UsageLimitsToolkit,
   FeedbackToolkit,
   PreviewControlsToolkit,
   WorktreeToolkit,

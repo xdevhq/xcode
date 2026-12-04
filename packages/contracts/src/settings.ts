@@ -1018,15 +1018,26 @@ export const AntigravitySettings = makeHarnessSettingsSchema(
 export type AntigravitySettings = typeof AntigravitySettings.Type;
 
 export const UsageLimitSourceConfig = Schema.Struct({
-  kind: Schema.Literals(["cliproxy", "http"]),
+  kind: Schema.Literals(["cliproxy", "http", "command"]),
   label: Schema.optional(TrimmedNonEmptyString),
-  url: TrimmedNonEmptyString,
+  /** Required for `cliproxy` and `http` sources. */
+  url: Schema.optional(TrimmedNonEmptyString),
+  /** The program a `command` source runs, without a shell. */
+  command: Schema.optional(TrimmedNonEmptyString),
+  args: Schema.optional(Schema.Array(Schema.String)),
+  /** A hub management key or bearer token; a `command` source gets it as XCODE_USAGE_SOURCE_TOKEN. */
   managementKey: SettingsSecretValue.pipe(
     Schema.withDecodingDefault(Effect.succeed("")),
     secretSetting,
   ),
   enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-});
+}).check(
+  Schema.makeFilter((source) =>
+    source.kind === "command"
+      ? source.command !== undefined || "A command source needs a command."
+      : source.url !== undefined || "This usage source needs a URL.",
+  ),
+);
 export type UsageLimitSourceConfig = typeof UsageLimitSourceConfig.Type;
 
 export const TextGeneratorKind = Schema.Literals(["openaiCompatible", "anthropic"]);

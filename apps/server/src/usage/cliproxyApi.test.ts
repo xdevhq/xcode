@@ -422,7 +422,7 @@ describe("CLIProxyAPI built-in management API", () => {
         },
       },
     },
-  ])("keeps Claude monthly spend from $name beside rolling windows", ({ budget }) =>
+  ])("reports Claude monthly spend from $name as a meter beside rolling windows", ({ budget }) =>
     Effect.gen(function* () {
       const test = fixture({
         accounts: [{ ...accounts[0]!, provider: "claude" }],
@@ -432,11 +432,18 @@ describe("CLIProxyAPI built-in management API", () => {
         }),
       });
       const { accounts: result } = yield* (yield* test.api).readAccounts(config);
-      expect(
-        result[0]?.usageLimits.windows.map((window) => [window.id, window.usedPercent]),
-      ).toEqual([
-        ["five_hour", 10],
-        ["monthly_spend", expect.closeTo(9.262, 10)],
+      const limits = result[0]?.usageLimits;
+      // The monthly_spend window copy is for clients that predate meters.
+      expect(limits?.windows.map((window) => window.id)).toEqual(["five_hour", "monthly_spend"]);
+      expect(limits?.meters).toEqual([
+        expect.objectContaining({
+          type: "spend",
+          id: "monthly_spend",
+          used: expect.closeTo(46.31, 10),
+          cap: 500,
+          currency: "USD",
+          period: "monthly",
+        }),
       ]);
     }),
   );

@@ -37,7 +37,7 @@ explicit decision to own that integration. Existing exceptions establish no prec
 Decline workarounds for agents that violate the ACP spec and ask the author to file an issue with
 the agent's maintainer, including a minimal protocol transcript and the relevant spec section.
 Missing portable capabilities belong upstream in ACP. Vendor-neutral primitives, including shared
-ACP text generation and user-hosted HTTP quota sources, are welcome.
+ACP text generation and user-hosted HTTP and command quota sources, are welcome.
 
 A misleading permission guarantee in X Code is an X Code bug. Correct the shared behavior so the capability
 and permission claims match what the protocol can enforce.

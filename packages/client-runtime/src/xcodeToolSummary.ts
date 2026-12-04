@@ -1187,6 +1187,23 @@ export function summarizeXcodeToolCalls(
           );
       break;
     }
+    case "usage-read": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg(
+              "{count, plural, one {Checked remaining usage {count} time} other {Checked remaining usage {count} times}}",
+              { count },
+            ),
+          )
+        : resolve(
+            msg(
+              "{count, plural, one {Tried to check remaining usage {count} time} other {Tried to check remaining usage {count} times}}",
+              { count },
+            ),
+          );
+      break;
+    }
     case "theme-set": {
       const count = selected.length;
       label = done

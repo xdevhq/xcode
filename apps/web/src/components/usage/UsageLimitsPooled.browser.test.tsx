@@ -3,6 +3,7 @@ import {
   HarnessDriverKind,
   HarnessInstanceId,
   type ServerHarness,
+  UsageLimitSourceId,
 } from "@xcode/contracts";
 import { CHATGPT_USAGE_URL } from "@xcode/shared/usageLimits";
 import { describe, expect, it } from "vite-plus/test";
@@ -101,5 +102,84 @@ describe("UsageLimitsPooled next refill", () => {
       <UsageLimitsPooled presentations={presentations} now={Date.parse("2026-10-25T18:00:00Z")} />,
     );
     await expect.element(screen.getByText(/^↻ \+\d+%$/)).not.toBeInTheDocument();
+  });
+});
+
+describe("UsageLimitsPooled meters", () => {
+  it("shows balances and spend as amounts, flags a low balance, and keeps a $0 cap", async () => {
+    const claude = (instanceId: string, used: number, cap: number): ServerHarness => ({
+      ...managedChatGpt(instanceId, instanceId),
+      driver: HarnessDriverKind.make("claudeAgent"),
+      usageLimits: {
+        checkedAt,
+        windows: [{ id: "five_hour", label: "Session", kind: "session", usedPercent: 10 }],
+        meters: [
+          {
+            type: "spend",
+            id: "monthly_spend",
+            label: "Monthly spend",
+            used,
+            cap,
+            currency: "USD",
+            period: "monthly",
+          },
+        ],
+      },
+    });
+    const presentations = new Map([
+      [
+        EnvironmentId.make("desk"),
+        {
+          entry: { target: { label: "Desk" } },
+          serverConfig: {
+            harnesses: [claude("claude_work", 40, 100), claude("claude_personal", 0, 0)],
+            usageLimitSources: [
+              {
+                id: UsageLimitSourceId.make("router"),
+                kind: "command" as const,
+                label: "Router",
+                checkedAt,
+                accounts: [],
+                quotaAccounts: [
+                  {
+                    id: "openrouter",
+                    label: "OpenRouter",
+                    service: "openrouter",
+                    windows: [],
+                    meters: [
+                      {
+                        type: "balance" as const,
+                        id: "credits",
+                        label: "Credits",
+                        amount: 4.5,
+                        currency: "USD",
+                        warnBelow: 5,
+                      },
+                      {
+                        type: "spend" as const,
+                        id: "key",
+                        label: "Key spend",
+                        used: 12.4,
+                        cap: 50,
+                        currency: "credits",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    ]);
+    await using screen = await render(
+      <UsageLimitsPooled presentations={presentations} now={Date.parse(checkedAt)} />,
+    );
+
+    await expect.element(screen.getByText("Credits")).toBeVisible();
+    await expect.element(screen.getByText(/^\$4\.50 · Low balance$/)).toBeVisible();
+    await expect.element(screen.getByText("12.4 credits of 50 credits")).toBeVisible();
+    await expect.element(screen.getByText("Monthly spend")).toBeVisible();
+    await expect.element(screen.getByText(/\$0\.00 cap$/)).toBeInTheDocument();
   });
 });

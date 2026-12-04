@@ -1,5 +1,6 @@
 import type { EnvironmentId, UsageLimitsReport } from "@xcode/contracts";
 import type { TimestampFormat } from "@xcode/contracts/settings";
+import { usageWindows } from "@xcode/shared/usageLimits";
 import { limitsNotice } from "@xcode/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { GaugeIcon } from "lucide-react";
@@ -158,7 +159,7 @@ function UsageLimitsBannerBody({
                   compact
                   driver={account.driver}
                   accentColor={account.accentColor}
-                  windows={account.limits.windows}
+                  windows={usageWindows(account.limits)}
                   now={now}
                 />
               )}
