@@ -260,6 +260,7 @@ const ComposerCitationCommentContext = createContext<{
 });
 
 const RichComposerSkillsContext = createContext<ReadonlyArray<ServerHarnessSkill>>([]);
+const ComposerModelEditingContext = createContext(false);
 
 const SURROUND_CLOSE: Record<string, string> = {
   "(": ")",
@@ -378,14 +379,23 @@ const ComposerSkillExtension = Node.create({
 
 function ComposerModelNodeView({ node, updateAttributes, editor }: NodeViewProps) {
   const actions = use(ComposerContextActionsContext);
+  const canEdit = use(ComposerModelEditingContext);
+  const source = String(node.attrs.source);
   return (
     <NodeViewWrapper as="span" className={CHIP_NODE_SELECTION_CLASS_NAME}>
       <ModelMentionChip
         environmentId={actions.environmentId}
         instanceId={String(node.attrs.instanceId)}
         model={String(node.attrs.model)}
-        source={String(node.attrs.source)}
-        onSourceChange={editor.isEditable ? (source) => updateAttributes({ source }) : undefined}
+        source={source}
+        onSourceChange={
+          canEdit
+            ? (nextSource) => {
+                if (editor.isEditable && nextSource !== source)
+                  updateAttributes({ source: nextSource });
+              }
+            : undefined
+        }
       />
     </NodeViewWrapper>
   );
@@ -2123,50 +2133,52 @@ function ComposerPromptEditorTiptapInner(
               containerClassName,
             )}
           >
-            <EditorContent
-              editor={editor}
-              className="col-start-1 row-start-1"
-              onKeyDown={(event) => {
-                if (
-                  event.key === "Control" ||
-                  event.key === "Meta" ||
-                  event.key === "Alt" ||
-                  event.key === "Shift"
-                ) {
-                  onPageScrollRelease?.();
-                }
-                if (event.key !== "PageUp" && event.key !== "PageDown") return;
-                const target = event.currentTarget.querySelector(
-                  '[data-testid="composer-editor"]',
-                ) as HTMLElement | null;
-                if (!target) return;
-                const pageScrollKey = getTimelinePageScrollKey({
-                  altKey: event.altKey,
-                  clientHeight: target.clientHeight,
-                  ctrlKey: event.ctrlKey,
-                  defaultPrevented: event.defaultPrevented,
-                  isComposing: event.nativeEvent.isComposing,
-                  key: event.key,
-                  keyCode: event.keyCode,
-                  metaKey: event.metaKey,
-                  scrollHeight: target.scrollHeight,
-                  scrollTop: target.scrollTop,
-                  shiftKey: event.shiftKey,
-                });
-                if (!pageScrollKey) {
-                  onPageScrollRelease?.();
-                  return;
-                }
-                if (!onPageScrollKeyDown) return;
-                event.preventDefault();
-                onPageScrollKeyDown(pageScrollKey);
-              }}
-              onKeyUp={(event) => onPageScrollKeyUp?.(event.key)}
-              onBlur={onPageScrollRelease}
-              onPasteCapture={onClipboardPasteCaptureStable}
-              onCopyCapture={(event) => handleCopyCut(event, false)}
-              onCutCapture={(event) => handleCopyCut(event, true)}
-            />
+            <ComposerModelEditingContext value={!disabled}>
+              <EditorContent
+                editor={editor}
+                className="col-start-1 row-start-1"
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Control" ||
+                    event.key === "Meta" ||
+                    event.key === "Alt" ||
+                    event.key === "Shift"
+                  ) {
+                    onPageScrollRelease?.();
+                  }
+                  if (event.key !== "PageUp" && event.key !== "PageDown") return;
+                  const target = event.currentTarget.querySelector(
+                    '[data-testid="composer-editor"]',
+                  ) as HTMLElement | null;
+                  if (!target) return;
+                  const pageScrollKey = getTimelinePageScrollKey({
+                    altKey: event.altKey,
+                    clientHeight: target.clientHeight,
+                    ctrlKey: event.ctrlKey,
+                    defaultPrevented: event.defaultPrevented,
+                    isComposing: event.nativeEvent.isComposing,
+                    key: event.key,
+                    keyCode: event.keyCode,
+                    metaKey: event.metaKey,
+                    scrollHeight: target.scrollHeight,
+                    scrollTop: target.scrollTop,
+                    shiftKey: event.shiftKey,
+                  });
+                  if (!pageScrollKey) {
+                    onPageScrollRelease?.();
+                    return;
+                  }
+                  if (!onPageScrollKeyDown) return;
+                  event.preventDefault();
+                  onPageScrollKeyDown(pageScrollKey);
+                }}
+                onKeyUp={(event) => onPageScrollKeyUp?.(event.key)}
+                onBlur={onPageScrollRelease}
+                onPasteCapture={onClipboardPasteCaptureStable}
+                onCopyCapture={(event) => handleCopyCut(event, false)}
+                onCutCapture={(event) => handleCopyCut(event, true)}
+              />
+            </ComposerModelEditingContext>
             {isEmpty && contextRecords.size === 0 && placeholder ? (
               <div
                 className={cn(

@@ -213,19 +213,29 @@ export function composerSkillLabels(
 
 /**
  * Like `$skill`, a typed reference waits for whitespace so `gpt-6` cannot chip on the way to
- * `gpt-6.1`. A chip already shown stays one when backspace removes the space after it.
+ * `gpt-6.1`. A complete effort suffix or an existing chip can end without a space.
  */
 export function collectComposerModelTokens(
   text: string,
   knownModels: { has(source: string): boolean },
-  preserveTrailingFrom: ReadonlyArray<ComposerModelMentionOccurrence> = [],
+  previous?: {
+    readonly value: string;
+    readonly tokens: ReadonlyArray<ComposerModelMentionOccurrence>;
+  },
 ): ReadonlyArray<ComposerModelMentionOccurrence> {
+  const shift = previous ? text.length - previous.value.length : 0;
   return collectComposerModelMentions(text).filter(
     (mention) =>
       knownModels.has(mention.source) &&
       (/\s/u.test(text[mention.end] ?? "") ||
-        preserveTrailingFrom.some(
-          (token) => token.start === mention.start && token.source === mention.source,
+        mention.effort !== undefined ||
+        previous?.tokens.some(
+          (token) =>
+            token.instanceId === mention.instanceId &&
+            token.model === mention.model &&
+            (token.start === mention.start ||
+              (token.start + shift === mention.start &&
+                previous.value.slice(token.start) === text.slice(mention.start))),
         )),
   );
 }

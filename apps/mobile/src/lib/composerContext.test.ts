@@ -198,16 +198,35 @@ describe("mobile composer context", () => {
   });
 
   it("keeps a confirmed model chip when backspace removes the space after it", () => {
-    const known = new Set(["model:codex/gpt-6.1"]);
-    const chip = collectComposerModelTokens("Use model:codex/gpt-6.1 ", known);
+    const source = "model:codex/gpt-6.1";
+    const withEffort = `${source} (effort: reasoningEffort=high)`;
+    const known = new Set([source, withEffort]);
+    const value = `Use ${source}`;
+    const chip = collectComposerModelTokens(`${value} `, known);
     expect(chip.map((token) => token.source)).toEqual(["model:codex/gpt-6.1"]);
 
-    const kept = collectComposerModelTokens("Use model:codex/gpt-6.1", known, chip);
+    const kept = collectComposerModelTokens(value, known, { value: `${value} `, tokens: chip });
     expect(kept.map((token) => [token.start, token.end])).toEqual([[4, 23]]);
     // Still kept on the next render, until the chip itself is edited.
-    expect(collectComposerModelTokens("Use model:codex/gpt-6.1", known, kept)).toHaveLength(1);
-    expect(collectComposerModelTokens("Use model:codex/gpt-6.1x", known, kept)).toEqual([]);
-    expect(collectComposerModelTokens("model:codex/gpt-6.1", known, kept)).toEqual([]);
+    const previous = { value, tokens: kept };
+    expect(collectComposerModelTokens(value, known, previous)).toHaveLength(1);
+    expect(collectComposerModelTokens(`${value}x`, known, previous)).toEqual([]);
+    expect(collectComposerModelTokens(source, known)).toEqual([]);
+    const edited = collectComposerModelTokens(`Use ${withEffort}`, known, previous);
+    expect(edited.map((token) => token.source)).toEqual([withEffort]);
+    expect(
+      collectComposerModelTokens(value, known, { value: `Use ${withEffort}`, tokens: edited }),
+    ).toEqual(kept);
+    const earlier = `${source} then ${source}`;
+    const before = collectComposerModelTokens(earlier, known, {
+      value: `${earlier} `,
+      tokens: collectComposerModelTokens(`${earlier} `, known),
+    });
+    const shifted = collectComposerModelTokens(`${withEffort} then ${source}`, known, {
+      value: earlier,
+      tokens: before,
+    });
+    expect(shifted.map((token) => token.source)).toEqual([withEffort, source]);
   });
 
   it("rejects citation drafts exceeding either encoded or expanded input limits", () => {

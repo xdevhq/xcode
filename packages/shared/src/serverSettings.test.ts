@@ -99,6 +99,11 @@ describe("serverSettings helpers", () => {
         settings.harnessModelPreferences?.[harness]?.mentions,
       );
     expect(mentions(DEFAULT_SERVER_SETTINGS)).toEqual(new Set());
+    expect(
+      applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+        setModelMentions: [{ ...manual, enabled: null }],
+      }).harnessModelPreferences,
+    ).toBeNull();
     const enabled = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
       setModelFavorites: [{ ...favorite, favorite: true }],
       setModelMentions: [{ ...manual, enabled: true }],

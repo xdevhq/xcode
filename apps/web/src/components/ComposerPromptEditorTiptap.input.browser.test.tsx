@@ -23,7 +23,7 @@ import { redoDepth, undoDepth } from "@tiptap/pm/history";
 import { NodeSelection } from "@tiptap/pm/state";
 import { createElement, createRef, useEffect, useState } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { cdp, userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { act, fakeTimers, render } from "../../test/render";
@@ -36,13 +36,51 @@ import {
   type ComposerPromptEditorHandle,
   type ComposerPromptEditorProps,
 } from "./ComposerPromptEditorTiptap";
+import { ComposerContextActionsContext } from "./composerContextActions";
 
 vi.mock(import("../state/server"), async (original) => {
+  const actual = await original();
   const { Atom } = await import("effect/reactivity");
   const { compileResolvedKeybindingsConfig, DEFAULT_KEYBINDINGS } =
     await import("@xcode/shared/keybindings");
+  const mentionConfig = Atom.make({
+    settings: { harnessInstances: {} },
+    harnesses: [
+      {
+        instanceId: "codex",
+        driver: "codex",
+        displayName: "Codex",
+        models: [
+          {
+            slug: "gpt-6.1",
+            name: "GPT-6.1",
+            isCustom: false,
+            capabilities: {
+              optionDescriptors: [
+                {
+                  id: "reasoningEffort",
+                  label: "Reasoning effort",
+                  type: "select",
+                  options: [{ id: "high", label: "High" }],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  });
   return {
-    ...(await original()),
+    ...actual,
+    serverEnvironment: {
+      ...actual.serverEnvironment,
+      configValueAtom: ((environmentId: EnvironmentId) =>
+        environmentId === "model-mention-test"
+          ? mentionConfig
+          : actual.serverEnvironment.configValueAtom(
+              environmentId,
+            )) as typeof actual.serverEnvironment.configValueAtom,
+    },
     primaryServerKeybindingsAtom: Atom.make(
       compileResolvedKeybindingsConfig([
         ...DEFAULT_KEYBINDINGS,
@@ -131,6 +169,38 @@ function editorIn(container: HTMLElement) {
   if (!element) throw new Error("Composer did not mount");
   return element.editor;
 }
+
+it("skips unchanged model effort edits and locks them when the composer becomes read-only", async () => {
+  const source = "model:codex/gpt-6.1";
+  const renderComposer = (disabled: boolean) => (
+    <ComposerContextActionsContext
+      value={{
+        environmentId: EnvironmentId.make("model-mention-test"),
+        expandImage: () => {},
+        expandVideo: () => {},
+        openFile: () => {},
+        openMention: () => {},
+        openPullRequest: () => {},
+      }}
+    >
+      <Composer value={`Ask ${source} `} richTextEnabled skills={[]} disabled={disabled} />
+    </ComposerContextActionsContext>
+  );
+  await using screen = await render(renderComposer(false));
+  const editor = editorIn(screen.container);
+  const chip = screen.getByRole("button", { name: "Model GPT-6.1. Show details" });
+  const defaultEffort = page.getByRole("button", { name: "Use default effort" });
+  await chip.click();
+  const depth = undoDepth(editor.state);
+  await defaultEffort.click();
+  expect(undoDepth(editor.state)).toBe(depth);
+
+  await chip.click();
+  const high = page.getByRole("button", { name: "High", exact: true });
+  await expect.element(high).toBeVisible();
+  await screen.rerender(renderComposer(true));
+  await expect.element(high).not.toBeInTheDocument();
+});
 
 async function mountEditor(...props: Parameters<typeof composer>) {
   await using stack = new AsyncDisposableStack();

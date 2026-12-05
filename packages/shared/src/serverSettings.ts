@@ -519,6 +519,7 @@ export function applyServerSettingsPatch(
   ];
   if (mentionChanges.length > 0) {
     const updated = { ...nextModelPreferences };
+    let changed = false;
     for (const change of mentionChanges) {
       const preferences = Object.hasOwn(updated, change.harness)
         ? updated[change.harness]
@@ -531,8 +532,9 @@ export function applyServerSettingsPatch(
       const mentions = preferences?.mentions?.filter((entry) => entry.model !== change.model) ?? [];
       if (change.enabled !== null) mentions.push({ model: change.model, enabled: change.enabled });
       updated[change.harness] = { hiddenModels: [], modelOrder: [], ...preferences, mentions };
+      changed = true;
     }
-    nextModelPreferences = updated;
+    if (changed) nextModelPreferences = updated;
   }
   const next = deepMerge(current, patchForMerge);
   const nextWithReplacementsBase = {

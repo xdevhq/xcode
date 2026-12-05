@@ -399,6 +399,10 @@ export function ComposerEditor({
                         ? undefined
                         : { id: selectedModelEffort.id, value: choice.id },
                     );
+                    if (replacement === source) {
+                      setSelected(null);
+                      return;
+                    }
                     const next = text.slice(0, start) + replacement + text.slice(end);
                     const caret = start + replacement.length;
                     changeText(next);
