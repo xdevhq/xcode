@@ -32,6 +32,8 @@ export interface SideChatParentPanel {
   readonly hostRef: ScopedThreadRef;
   readonly openToolDiff: (target: ToolCallDiffTarget) => void;
   readonly runShellCommand: (command: string) => void;
+  /** The thread is shown as itself rather than as a side chat, so its composer keeps the checkout strip. */
+  readonly composerContextStrip?: boolean;
 }
 
 /**

@@ -1,4 +1,5 @@
 import { useNavigate, useRouter, type AnyRouter } from "@tanstack/react-router";
+import type { ScopedThreadRef } from "@xcode/contracts";
 
 import { GUEST_PAGE_PATH } from "../../guestPage";
 import { withoutAssistantCitationHash } from "../../lib/assistantCitationNavigation";
@@ -20,7 +21,8 @@ export function isSidebarUtilityPage(pathname: string) {
     pathname.startsWith("/work/") ||
     pathname === "/agents" ||
     pathname.startsWith("/agents/") ||
-    pathname.startsWith("/terminals/")
+    pathname.startsWith("/terminals/") ||
+    pathname === "/files"
   );
 }
 
@@ -33,6 +35,7 @@ let mainAppHref: string | null = null;
 let appModalReturnHref: string | null = null;
 let appModalReturnHistoryIndex: number | null = null;
 let appModalReturnThreadTarget: ThreadRouteTarget | null = null;
+let lastServerThreadRef: ScopedThreadRef | null = null;
 let initialHistoryIndex = 0;
 
 /** Remembers where Settings, Usage, and the utility pages lead back to. */
@@ -49,10 +52,18 @@ export function startMainAppLocationTracking(router: AnyRouter): () => void {
     appModalReturnThreadTarget = resolveThreadRouteTarget(
       router.state.matches.at(-1)?.params ?? {},
     );
+    if (appModalReturnThreadTarget?.kind === "server") {
+      lastServerThreadRef = appModalReturnThreadTarget.threadRef;
+    }
     if (!isSidebarUtilityPage(pathname)) mainAppHref = href;
   };
   record();
   return router.subscribe("onResolved", record);
+}
+
+/** The last thread shown as a full view, which pages like Files keep beside them. */
+export function getLastServerThreadRef(): ScopedThreadRef | null {
+  return lastServerThreadRef;
 }
 
 /** The thread Settings or Usage opened over, for views mounted while the modal is open. */

@@ -26,6 +26,14 @@ export const projectContentSearch = createEnvironmentRpcQueryAtomFamily(connecti
   idleTtlMs: 60_000,
 });
 
+/** Files each of a workspace's threads changed, for the Files page. */
+export const projectAgentChanges = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
+  label: "environment-data:projects:agent-changes",
+  tag: WS_METHODS.projectsAgentChanges,
+  staleTimeMs: 5_000,
+  idleTtlMs: 60_000,
+});
+
 export const defaultProjectFallbackReadyAtom = Atom.family((projectKey: string | null) =>
   Atom.make((get) => {
     const remembered = projectKey === null ? null : parseScopedProjectKey(projectKey);

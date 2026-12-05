@@ -15,6 +15,8 @@ import {
   ProjectCreatePayload,
   ProjectUpdatePayload,
   ProjectMutation,
+  ProjectMutateEntryError,
+  ProjectMutateEntryInput,
   ProjectSearchContentsError,
   ProjectSearchEntriesError,
   ProjectWriteFileError,
@@ -27,6 +29,44 @@ const decodeProjectUpdatePayload = Schema.decodeUnknownSync(ProjectUpdatePayload
 const decodeProjectMutation = Schema.decodeUnknownSync(ProjectMutation);
 const decodeProjectReadFileInput = Schema.decodeUnknownSync(ProjectReadFileInput);
 const decodeProjectWriteFileInput = Schema.decodeUnknownSync(ProjectWriteFileInput);
+
+describe("project entry mutations", () => {
+  const decodeInput = Schema.decodeUnknownSync(ProjectMutateEntryInput);
+
+  it("decodes each operation and rejects empty paths and unknown operations", () => {
+    const cwd = "/workspace";
+    for (const operation of [
+      { type: "create", relativePath: " notes.md", kind: "file" },
+      { type: "move", fromPath: "a", toPath: "b/a" },
+      { type: "copy", fromPath: "a", toPath: "a copy" },
+      { type: "trash", relativePath: "a" },
+      { type: "restore", trashId: "0b7f2bd2-3c1d-4b3e-9a51-0e8c2f6d1a99" },
+    ]) {
+      expect(decodeInput({ cwd, operation })).toEqual({ cwd, operation });
+    }
+    for (const operation of [
+      { type: "create", relativePath: "", kind: "file" },
+      { type: "create", relativePath: "a", kind: "symlink" },
+      { type: "move", fromPath: "a", toPath: "" },
+      { type: "delete", relativePath: "a" },
+    ]) {
+      expect(() => decodeInput({ cwd, operation })).toThrow();
+    }
+  });
+
+  it("round-trips a failure with its category", () => {
+    const codec = Schema.toCodecJson(ProjectMutateEntryError);
+    const error = new ProjectMutateEntryError({
+      cwd: "/workspace",
+      failure: "already-exists",
+      relativePath: "notes.md",
+      message: "'notes.md' already exists.",
+    });
+    const decoded = Schema.decodeSync(codec)(Schema.encodeSync(codec)(error));
+    expect(decoded).toBeInstanceOf(ProjectMutateEntryError);
+    expect(decoded).toMatchObject({ failure: "already-exists", relativePath: "notes.md" });
+  });
+});
 
 describe("project RPC errors", () => {
   it("accepts deeply nested file paths longer than 512 characters", () => {

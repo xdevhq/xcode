@@ -48,6 +48,8 @@ export interface ServerDerivedPaths {
   readonly worktreeCheckoutCacheDir: string;
   readonly attachmentsDir: string;
   readonly browserArtifactsDir: string;
+  /** Entries the file tree trashed, kept for a while so they can be restored. */
+  readonly trashDir: string;
   readonly logsDir: string;
   readonly serverTracePath: string;
   readonly harnessLogsDir: string;
@@ -176,6 +178,7 @@ export const deriveServerPaths = Effect.fn(function* (
     worktreeCheckoutCacheDir: join(harnessStatusCacheDir, "worktree-checkouts"),
     attachmentsDir,
     browserArtifactsDir: join(stateDir, "browser-artifacts"),
+    trashDir: join(stateDir, "trash"),
     logsDir,
     serverTracePath: join(logsDir, "server.trace.ndjson"),
     harnessLogsDir,

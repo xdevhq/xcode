@@ -512,6 +512,12 @@ import {
   ProjectWriteFileError,
   ProjectWriteFileInput,
   ProjectWriteFileResult,
+  ProjectMutateEntryError,
+  ProjectMutateEntryInput,
+  ProjectMutateEntryResult,
+  ProjectAgentChangesError,
+  ProjectAgentChangesInput,
+  ProjectAgentChangesResult,
 } from "./project.ts";
 import {
   TerminalAttachInput,
@@ -746,6 +752,8 @@ export const WS_METHODS = {
   projectsSearchContents: "projects.searchContents",
   projectsSearchEntries: "projects.searchEntries",
   projectsWriteFile: "projects.writeFile",
+  projectsMutateEntry: "projects.mutateEntry",
+  projectsAgentChanges: "projects.agentChanges",
   projectsMutate: "projects.mutate",
   projectsEnsureScratch: "projects.ensureScratch",
   projectsCreateNew: "projects.createNew",
@@ -2042,6 +2050,18 @@ const WsProjectsWriteFileRpc = Rpc.make(WS_METHODS.projectsWriteFile, {
   payload: ProjectWriteFileInput,
   success: ProjectWriteFileResult,
   error: Schema.Union([ProjectWriteFileError, EnvironmentAuthorizationError]),
+});
+
+const WsProjectsMutateEntryRpc = Rpc.make(WS_METHODS.projectsMutateEntry, {
+  payload: ProjectMutateEntryInput,
+  success: ProjectMutateEntryResult,
+  error: Schema.Union([ProjectMutateEntryError, EnvironmentAuthorizationError]),
+});
+
+const WsProjectsAgentChangesRpc = Rpc.make(WS_METHODS.projectsAgentChanges, {
+  payload: ProjectAgentChangesInput,
+  success: ProjectAgentChangesResult,
+  error: Schema.Union([ProjectAgentChangesError, EnvironmentAuthorizationError]),
 });
 
 const WsProjectsMutateRpc = Rpc.make(WS_METHODS.projectsMutate, {
@@ -3696,6 +3716,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateNewRpc,
   WsProjectsCreateFromThreadRpc,
   WsProjectsWriteFileRpc,
+  WsProjectsMutateEntryRpc,
+  WsProjectsAgentChangesRpc,
   WsProjectsMutateRpc,
   WsShellOpenInEditorRpc,
   WsFilesystemBrowseRpc,

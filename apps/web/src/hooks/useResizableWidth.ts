@@ -12,6 +12,8 @@ export const RESIZABLE_WIDTH_PROPERTY = "--resizable-width";
 
 export interface UseResizableWidthOptions {
   readonly storageKey: string;
+  /** Read when `storageKey` holds nothing yet, and written on every resize. */
+  readonly fallbackStorageKey?: string | undefined;
   readonly defaultWidth: number;
   readonly minWidth: number;
   readonly maxWidth: number;
@@ -33,7 +35,7 @@ export function useResizableWidth(options: UseResizableWidthOptions): {
   readonly setWidth: (width: number) => void;
   readonly handlers: ResizableWidthHandlers;
 } {
-  const { storageKey, defaultWidth, minWidth, maxWidth, edge } = options;
+  const { storageKey, fallbackStorageKey, defaultWidth, minWidth, maxWidth, edge } = options;
 
   const clamp = (value: number): number => {
     if (!Number.isFinite(value)) return defaultWidth;
@@ -43,7 +45,12 @@ export function useResizableWidth(options: UseResizableWidthOptions): {
   const readWidth = (): number | null => {
     if (typeof window === "undefined") return null;
     try {
-      return getLocalStorageItem(storageKey, WidthSchema);
+      return (
+        getLocalStorageItem(storageKey, WidthSchema) ??
+        (fallbackStorageKey === undefined
+          ? null
+          : getLocalStorageItem(fallbackStorageKey, WidthSchema))
+      );
     } catch (error) {
       console.error("Could not read persisted panel width.", error);
       return null;
@@ -64,6 +71,9 @@ export function useResizableWidth(options: UseResizableWidthOptions): {
     setWidthState({ storageKey: nextStorageKey, width: nextWidth });
     try {
       setLocalStorageItem(nextStorageKey, nextWidth, WidthSchema);
+      if (fallbackStorageKey !== undefined && fallbackStorageKey !== nextStorageKey) {
+        setLocalStorageItem(fallbackStorageKey, nextWidth, WidthSchema);
+      }
     } catch (error) {
       console.error("Could not persist panel width.", error);
     }

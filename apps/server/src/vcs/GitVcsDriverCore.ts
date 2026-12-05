@@ -31,6 +31,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
   GitCommandError,
   type GitCommandFailureReason,
+  type GitWorkingTreeFileStatus,
   XCODEAPP_PROJECT_FILE_NAME,
   type ReviewBranchCommitsInput,
   type ReviewDiffChangeType,
@@ -312,6 +313,22 @@ function parsePorcelainPath(record: string): string | null {
   if (fieldsBeforePath === undefined) return null;
   const filePath = record.split(" ").slice(fieldsBeforePath).join(" ");
   return filePath.length > 0 ? filePath : null;
+}
+
+// The worktree side (Y) says what the file looks like on disk now; the index side (X) covers staged-only changes.
+function porcelainRecordStatus(record: string): GitWorkingTreeFileStatus {
+  const type = record[0];
+  if (type === "?") return "untracked";
+  if (type === "u") return "conflicted";
+  if (type === "2") return "renamed";
+  const index = record[2];
+  const worktree = record[3];
+  // `AM` is a new file edited after staging: still new to the branch.
+  if (index === "A" && worktree === "M") return "added";
+  const code = worktree !== undefined && worktree !== "." ? worktree : index;
+  if (code === "A") return "added";
+  if (code === "D") return "deleted";
+  return "modified";
 }
 
 function filterBranchesForListQuery(
@@ -3649,6 +3666,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     let aheadOfDefaultCount = 0;
     let hasWorkingTreeChanges = false;
     const changedFilesWithoutNumstat = new Set<string>();
+    const fileStatuses = new Map<string, GitWorkingTreeFileStatus>();
     const untrackedRoots: string[] = [];
 
     const statusRecords = statusStdout.split("\0");
@@ -3687,13 +3705,17 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         const pathValue = parsePorcelainPath(line);
         if (pathValue) {
           changedFilesWithoutNumstat.add(pathValue);
+          fileStatuses.set(pathValue, porcelainRecordStatus(line));
           if (line.startsWith("? ")) untrackedRoots.push(pathValue);
         }
         // A rename record is followed by its original path as a separate record. Listing it
         // keeps the deletion selectable when committing only some files.
         if (line.startsWith("2 ")) {
           const originalPath = statusRecords[++index];
-          if (originalPath) changedFilesWithoutNumstat.add(originalPath);
+          if (originalPath) {
+            changedFilesWithoutNumstat.add(originalPath);
+            if (!fileStatuses.has(originalPath)) fileStatuses.set(originalPath, "deleted");
+          }
         }
       }
     }
@@ -3761,15 +3783,24 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
 
     let insertions = 0;
     let deletions = 0;
+    const withStatus = (filePath: string) => {
+      const status = fileStatuses.get(filePath);
+      return status === undefined ? {} : { status };
+    };
     const files = Array.from(fileStatMap.entries()).map(([filePath, stat]) => {
       insertions += stat.insertions;
       deletions += stat.deletions;
-      return { path: filePath, insertions: stat.insertions, deletions: stat.deletions };
+      return {
+        path: filePath,
+        insertions: stat.insertions,
+        deletions: stat.deletions,
+        ...withStatus(filePath),
+      };
     });
 
     for (const filePath of changedFilesWithoutNumstat) {
       if (fileStatMap.has(filePath)) continue;
-      files.push({ path: filePath, insertions: 0, deletions: 0 });
+      files.push({ path: filePath, insertions: 0, deletions: 0, ...withStatus(filePath) });
     }
     files.sort((a, b) => a.path.localeCompare(b.path));
 

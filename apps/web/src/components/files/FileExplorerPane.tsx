@@ -22,6 +22,7 @@ export function FileExplorerPane({
   defaultWidthFraction,
   minWidth = MIN_WIDTH,
   resizeLabel,
+  side = "right",
 }: {
   resizable: boolean;
   children: ReactNode;
@@ -30,6 +31,8 @@ export function FileExplorerPane({
   defaultWidthFraction?: number;
   minWidth?: number;
   resizeLabel?: string;
+  /** Which side of the file content the tree sits on; the resize handle faces the content. */
+  side?: "left" | "right";
 }) {
   const gt = useGT();
   const [maxWidth, setMaxWidth] = useState(MAX_WIDTH);
@@ -39,7 +42,7 @@ export function FileExplorerPane({
     defaultWidth: responsiveDefaultWidth,
     minWidth,
     maxWidth,
-    edge: "left",
+    edge: side === "right" ? "left" : "right",
   });
 
   return (
@@ -66,7 +69,11 @@ export function FileExplorerPane({
       aria-label={gt("File explorer")}
       className={cn(
         "relative flex min-h-0 min-w-0 shrink-0 bg-background",
-        resizable ? "border-l border-border/60" : "flex-1",
+        resizable
+          ? side === "right"
+            ? "border-l border-border/60"
+            : "border-r border-border/60"
+          : "flex-1",
       )}
       style={
         resizable
@@ -81,6 +88,7 @@ export function FileExplorerPane({
         <RightPanelResizeHandle
           handlers={handlers}
           label={resizeLabel ?? gt("Resize file explorer")}
+          {...(side === "left" ? { className: "right-0 left-auto" } : {})}
           tabIndex={0}
           aria-valuenow={width}
           aria-valuemin={minWidth}
@@ -88,10 +96,12 @@ export function FileExplorerPane({
           onKeyDown={(event) => {
             if (event.altKey || event.ctrlKey || event.metaKey) return;
             let nextWidth: number;
+            const growKey = side === "right" ? "ArrowLeft" : "ArrowRight";
             switch (event.key) {
-              case "ArrowLeft":
+              case growKey:
                 nextWidth = width + 16;
                 break;
+              case "ArrowLeft":
               case "ArrowRight":
                 nextWidth = width - 16;
                 break;

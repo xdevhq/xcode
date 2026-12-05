@@ -31,6 +31,7 @@ import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ThreadViewers from "../orchestration-v2/ThreadViewers.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
+import * as WorkspaceAgentChanges from "../workspace/WorkspaceAgentChanges.ts";
 import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as HarnessInstanceRegistry from "../harness/HarnessInstanceRegistry.ts";
 import {
@@ -282,7 +283,13 @@ function makeUpgradeValidationRuntime(
     Layer.provideMerge(sink),
     Layer.provideMerge(environment),
   );
-  const workspace = layerFixtureWorkspace(snapshot, mode).pipe(Layer.provide(environment));
+  const workspace = Layer.merge(
+    layerFixtureWorkspace(snapshot, mode).pipe(Layer.provide(environment)),
+    // Fixtures validate stored state, not the file tree's view of agent changes.
+    Layer.mock(WorkspaceAgentChanges.WorkspaceAgentChanges)({
+      list: () => Effect.succeed({ threads: [], truncated: false }),
+    }),
+  );
   const common = Layer.mergeAll(workspace, registries, layerFixtureNative(snapshot, mode));
   return {
     base: Layer.mergeAll(sink.pipe(Layer.provideMerge(environment)), common),

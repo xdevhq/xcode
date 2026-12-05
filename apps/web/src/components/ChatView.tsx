@@ -2067,7 +2067,7 @@ export default function ChatView(props: ChatViewProps) {
   // Started threads keep the strip with plain machine and workspace labels; the setting keeps the pickers.
   const composerContextStripReadOnly = !isDraftHeroState && !settings.persistComposerContextStrip;
   const showComposerContextStrip =
-    !embedded &&
+    (!embedded || parentPanel?.composerContextStrip === true) &&
     shouldShowComposerContextStrip({
       isDraftHeroState,
       persistInActiveThreads: true,

@@ -159,6 +159,7 @@ export function makeReplayServerConfig(
       workflowsDir: path.join(baseDir, "workflows"),
       attachmentsDir,
       browserArtifactsDir: path.join(stateDir, "browser-artifacts"),
+      trashDir: path.join(stateDir, "trash"),
       environmentThemesDir,
       logsDir,
       serverLogPath: path.join(logsDir, "server.log"),

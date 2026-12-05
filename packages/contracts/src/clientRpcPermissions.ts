@@ -5,6 +5,7 @@ import { GitPreparePullRequestThreadInput, GitRunStackedActionInput } from "./gi
 import {
   AuthAccessWriteScope,
   AuthEnvironmentMaintainScope,
+  AuthFilesystemWriteScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
@@ -52,6 +53,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.managedTextResourcesProjectDeleteState]: AuthSettingsWriteScope,
   [WS_METHODS.managedTextResourcesThreadSetEnabled]: AuthSettingsWriteScope,
   [WS_METHODS.managedTextResourcesThreadReset]: AuthSettingsWriteScope,
+  [WS_METHODS.projectsMutateEntry]: AuthFilesystemWriteScope,
   [WS_METHODS.projectTerminalWrite]: AuthTerminalOperateScope,
   [WS_METHODS.projectTerminalResize]: AuthTerminalOperateScope,
   [WS_METHODS.projectTerminalKill]: AuthTerminalOperateScope,

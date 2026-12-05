@@ -255,6 +255,9 @@ export function layerFixtureWorkspace(
             }),
           ),
         ),
+        mutateEntry: Effect.fn("WorkspaceFileSystem.WorkspaceFileSystem.mutateEntry")((input) =>
+          Effect.suspend(() => files.mutateEntry({ ...input, cwd: mapPath(input.cwd) })),
+        ),
       });
     }),
   ).pipe(Layer.provide(implementation));

@@ -45,10 +45,12 @@ export function WorkflowThreadTabLabel({ threadRef }: { readonly threadRef: Scop
 export default function WorkflowThreadPane({
   viaEnvironmentId,
   threadRef,
+  composerContextStrip = false,
 }: {
   /** The environment running the workflow. */
   readonly viaEnvironmentId: EnvironmentId;
   readonly threadRef: ScopedThreadRef;
+  readonly composerContextStrip?: boolean;
 }) {
   const threadOpen = useWorkflowThreadOpen(viaEnvironmentId, threadRef.environmentId);
   if (threadOpen.open === "linked" && threadOpen.label !== null) {
@@ -60,10 +62,21 @@ export default function WorkflowThreadPane({
     });
     return <LinkedThread key={surface.id} panelRef={null} surface={surface} visible />;
   }
-  return <ConnectedWorkflowThreadPane threadRef={threadRef} />;
+  return (
+    <ConnectedWorkflowThreadPane
+      threadRef={threadRef}
+      composerContextStrip={composerContextStrip}
+    />
+  );
 }
 
-function ConnectedWorkflowThreadPane({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
+function ConnectedWorkflowThreadPane({
+  threadRef,
+  composerContextStrip,
+}: {
+  readonly threadRef: ScopedThreadRef;
+  readonly composerContextStrip: boolean;
+}) {
   const gt = useGT();
   const openThreadPage = useOpenThreadPage();
   const shell = useQuietThreadShell(threadRef);
@@ -74,6 +87,7 @@ function ConnectedWorkflowThreadPane({ threadRef }: { readonly threadRef: Scoped
     hostRef: threadRef,
     openToolDiff: openFull,
     runShellCommand: openFull,
+    composerContextStrip,
   };
   return shell === null ? (
     <p className="p-3 text-xs text-muted-foreground" role="status">

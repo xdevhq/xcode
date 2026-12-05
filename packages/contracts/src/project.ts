@@ -11,6 +11,7 @@ import {
   NonNegativeInt,
   PositiveInt,
   ProjectId,
+  RunId,
   ThreadId,
   TrimmedNonEmptyString,
   TrimmedString,
@@ -564,6 +565,110 @@ export const ProjectWriteFileResult = Schema.Struct({
   relativePath: Schema.NonEmptyString,
 });
 export type ProjectWriteFileResult = typeof ProjectWriteFileResult.Type;
+
+const ProjectEntryPath = Schema.NonEmptyString.check(
+  Schema.isMaxLength(PROJECT_FILE_PATH_MAX_LENGTH),
+);
+
+/** User-driven file-tree operations. Paths are workspace-relative. */
+export const ProjectEntryOperation = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("create"),
+    relativePath: ProjectEntryPath,
+    kind: Schema.Literals(["file", "directory"]),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("move"),
+    fromPath: ProjectEntryPath,
+    toPath: ProjectEntryPath,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("copy"),
+    fromPath: ProjectEntryPath,
+    toPath: ProjectEntryPath,
+  }),
+  /** Moves the entry into the server's trash; `restore` puts it back while it has not expired. */
+  Schema.Struct({ type: Schema.Literal("trash"), relativePath: ProjectEntryPath }),
+  Schema.Struct({ type: Schema.Literal("restore"), trashId: TrimmedNonEmptyString }),
+]);
+export type ProjectEntryOperation = typeof ProjectEntryOperation.Type;
+
+export const ProjectMutateEntryInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+  operation: ProjectEntryOperation,
+});
+export type ProjectMutateEntryInput = typeof ProjectMutateEntryInput.Type;
+
+export const ProjectMutateEntryResult = Schema.Struct({
+  /** The entry's path after the operation: the new path, or the restored one. */
+  relativePath: ProjectEntryPath,
+  trashId: Schema.optionalKey(TrimmedNonEmptyString),
+});
+export type ProjectMutateEntryResult = typeof ProjectMutateEntryResult.Type;
+
+export const ProjectEntryMutationFailure = Schema.Literals([
+  "already-exists",
+  "not-found",
+  "outside-workspace",
+  "protected-path",
+  "trash-expired",
+  "failed",
+]);
+export type ProjectEntryMutationFailure = typeof ProjectEntryMutationFailure.Type;
+
+export class ProjectMutateEntryError extends Schema.TaggedError<ProjectMutateEntryError>()(
+  "ProjectMutateEntryError",
+  {
+    cwd: TrimmedNonEmptyString,
+    failure: ProjectEntryMutationFailure,
+    relativePath: Schema.optional(Schema.NonEmptyString),
+    message: TrimmedNonEmptyString,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {}
+
+export const ProjectAgentChangesInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+});
+export type ProjectAgentChangesInput = typeof ProjectAgentChangesInput.Type;
+
+export const ProjectAgentChangedFile = Schema.Struct({
+  /** Relative to the requested cwd. */
+  path: Schema.NonEmptyString,
+  kind: TrimmedNonEmptyString,
+  additions: NonNegativeInt,
+  deletions: NonNegativeInt,
+  /** Runs that changed the file, newest first, capped. */
+  runs: Schema.Array(Schema.Struct({ runId: RunId, ordinal: Schema.NullOr(PositiveInt) })),
+});
+export type ProjectAgentChangedFile = typeof ProjectAgentChangedFile.Type;
+
+export const ProjectAgentChangesThread = Schema.Struct({
+  threadId: ThreadId,
+  title: Schema.String,
+  running: Schema.Boolean,
+  updatedAt: IsoDateTime,
+  files: Schema.Array(ProjectAgentChangedFile),
+  /** Files the running turn is changing now, when the harness reports them as it goes. */
+  editingPaths: Schema.Array(Schema.NonEmptyString),
+  filesTruncated: Schema.Boolean,
+});
+export type ProjectAgentChangesThread = typeof ProjectAgentChangesThread.Type;
+
+export const ProjectAgentChangesResult = Schema.Struct({
+  threads: Schema.Array(ProjectAgentChangesThread),
+  truncated: Schema.Boolean,
+});
+export type ProjectAgentChangesResult = typeof ProjectAgentChangesResult.Type;
+
+export class ProjectAgentChangesError extends Schema.TaggedError<ProjectAgentChangesError>()(
+  "ProjectAgentChangesError",
+  {
+    cwd: TrimmedNonEmptyString,
+    message: TrimmedNonEmptyString,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {}
 
 export const ProjectEnsureScratchResult = Schema.Struct({
   projectId: ProjectId,

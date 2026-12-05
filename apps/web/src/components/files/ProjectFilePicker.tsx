@@ -119,7 +119,8 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
     ),
     icon: <PierreEntryIcon pathValue={match.path} kind="file" theme={resolvedTheme} />,
     run: async () => {
-      useRightPanelStore.getState().openFile(target.threadRef, match.path);
+      if (target.openFile) target.openFile(match.path);
+      else useRightPanelStore.getState().openFile(target.threadRef, match.path);
     },
   }));
 
