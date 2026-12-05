@@ -1,4 +1,12 @@
-import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, StarIcon, XIcon } from "lucide-react";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  AtSignIcon,
+  PencilIcon,
+  PlusIcon,
+  StarIcon,
+  XIcon,
+} from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { memo, useEffect, useRef, useState } from "react";
 import {
@@ -9,6 +17,7 @@ import {
 } from "@xcode/contracts";
 import { isReasoningControl } from "@xcode/client-runtime/model-traits";
 import { type CustomModelDefinition, normalizeCustomModelSlug } from "@xcode/shared/model";
+import { enabledModelMentions } from "@xcode/shared/serverSettings";
 
 import { useStableCallback } from "../../hooks/useStableCallback";
 import type { MessageResolver } from "../../i18n/messages";
@@ -103,7 +112,7 @@ function nextHiddenModelsForBulkToggle(
   return [...new Set([...hiddenModels, ...builtInSlugs])];
 }
 
-interface HarnessModelsSectionProps {
+export interface HarnessModelsSectionProps {
   readonly instanceId: HarnessInstanceId;
   readonly driverKind: HarnessDriverKind | null;
   readonly models: ReadonlyArray<ServerHarnessModel>;
@@ -112,6 +121,7 @@ interface HarnessModelsSectionProps {
   readonly canWritePreferences?: boolean;
   readonly hiddenModels: ReadonlyArray<string>;
   readonly favoriteModels: ReadonlyArray<string>;
+  readonly modelMentionOverrides?: Parameters<typeof enabledModelMentions>[1];
   readonly modelOrder: ReadonlyArray<string>;
   /** Resolves true once the custom models are saved. */
   readonly onChange: (next: ReadonlyArray<CustomModelDefinition>) => Promise<boolean>;
@@ -121,6 +131,7 @@ interface HarnessModelsSectionProps {
   ) => void;
   readonly onFavoriteModelsChange: (next: ReadonlyArray<string>) => void;
   readonly onToggleFavorite: (model: string) => void;
+  readonly onSetModelMention: (model: string, enabled: boolean | null) => void;
   readonly onModelOrderChange: (next: ReadonlyArray<string>) => void;
 }
 
@@ -133,11 +144,13 @@ export function HarnessModelsSection({
   canWritePreferences = true,
   hiddenModels,
   favoriteModels,
+  modelMentionOverrides,
   modelOrder,
   onChange,
   onHiddenModelsChange,
   onFavoriteModelsChange,
   onToggleFavorite,
+  onSetModelMention,
   onModelOrderChange,
 }: HarnessModelsSectionProps) {
   const gt = useGT();
@@ -157,6 +170,7 @@ export function HarnessModelsSection({
   );
   const hiddenModelSet = new Set(hiddenModels);
   const favoriteModelSet = new Set(favoriteModels);
+  const mentionModels = enabledModelMentions(favoriteModels, modelMentionOverrides);
   const reportedSlugs = new Set(models.map((model) => model.slug));
   // A favorite the provider no longer reports (disabled, signed out, model removed)
   // still needs a row, or its star could never be cleared.
@@ -273,6 +287,7 @@ export function HarnessModelsSection({
     void onChange(customModels.filter((entry) => entry.slug !== slug));
     onModelOrderChange(modelOrder.filter((model) => model !== slug));
     onFavoriteModelsChange(favoriteModels.filter((model) => model !== slug));
+    if (modelMentionOverrides?.some((entry) => entry.model === slug)) onSetModelMention(slug, null);
     setError(null);
   };
 
@@ -327,6 +342,7 @@ export function HarnessModelsSection({
     onToggleFavorite: useStableCallback(handleToggleFavorite),
     onMove: useStableCallback(handleMove),
     onSetHidden: useStableCallback(setHidden),
+    onSetModelMention: useStableCallback(onSetModelMention),
     onToggleEdit: handleToggleEdit,
     onRemove: useStableCallback(handleRemove),
   };
@@ -342,6 +358,7 @@ export function HarnessModelsSection({
         model={model}
         isHidden={!model.isCustom && hiddenModelSet.has(model.slug)}
         isFavorite={group === "favorite"}
+        isMentionEnabled={mentionModels.has(model.slug)}
         canMoveUp={!isFiltering && previousModel !== undefined && groupOf(previousModel) === group}
         canMoveDown={!isFiltering && nextModel !== undefined && groupOf(nextModel) === group}
         isFiltering={isFiltering}
@@ -525,6 +542,7 @@ const HarnessModelRow = memo(function HarnessModelRow({
   model,
   isHidden,
   isFavorite,
+  isMentionEnabled,
   canMoveUp,
   canMoveDown,
   isFiltering,
@@ -532,6 +550,7 @@ const HarnessModelRow = memo(function HarnessModelRow({
   canWritePreferences,
   canManageCustomModels,
   onToggleFavorite,
+  onSetModelMention,
   onMove,
   onSetHidden,
   onToggleEdit,
@@ -540,6 +559,7 @@ const HarnessModelRow = memo(function HarnessModelRow({
   readonly model: ServerHarnessModel;
   readonly isHidden: boolean;
   readonly isFavorite: boolean;
+  readonly isMentionEnabled: boolean;
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
   readonly isFiltering: boolean;
@@ -547,6 +567,7 @@ const HarnessModelRow = memo(function HarnessModelRow({
   readonly canWritePreferences: boolean;
   readonly canManageCustomModels: boolean;
   readonly onToggleFavorite: (slug: string) => void;
+  readonly onSetModelMention: HarnessModelsSectionProps["onSetModelMention"];
   readonly onMove: (slug: string, direction: -1 | 1) => void;
   readonly onSetHidden: (slug: string, hidden: boolean) => void;
   readonly onToggleEdit: (slug: string) => void;
@@ -566,28 +587,45 @@ const HarnessModelRow = memo(function HarnessModelRow({
     <div
       data-model-slug={model.slug}
       className={cn(
-        "grid h-7 grid-cols-[1.5rem_minmax(0,1fr)_auto_minmax(5.5rem,auto)_auto] items-center gap-2 rounded-md px-2 transition-colors hover:bg-muted/30",
+        "grid h-7 grid-cols-[auto_minmax(0,1fr)_auto_minmax(5.5rem,auto)_auto] items-center gap-2 rounded-md px-2 transition-colors hover:bg-muted/30",
         isHidden && "opacity-50",
       )}
     >
-      <SharedTooltipTrigger
-        render={
-          <Button
-            size="icon-micro"
-            variant="ghost-muted"
-            disabled={!canWritePreferences}
-            onClick={() => onToggleFavorite(model.slug)}
-            aria-label={
-              isFavorite
-                ? gt("Remove {name} from favorites", { name: model.name })
-                : gt("Add {name} to favorites", { name: model.name })
-            }
-          />
-        }
-        label={isFavorite ? gt("Remove from favorites") : gt("Add to favorites")}
-      >
-        <StarIcon className={cn("size-3", isFavorite && "fill-current text-warning")} />
-      </SharedTooltipTrigger>
+      <span className="flex items-center gap-0.5">
+        <SharedTooltipTrigger
+          render={
+            <Button
+              size="icon-micro"
+              variant="ghost-muted"
+              disabled={!canWritePreferences}
+              onClick={() => onToggleFavorite(model.slug)}
+              aria-label={
+                isFavorite
+                  ? gt("Remove {name} from favorites", { name: model.name })
+                  : gt("Add {name} to favorites", { name: model.name })
+              }
+            />
+          }
+          label={isFavorite ? gt("Remove from favorites") : gt("Add to favorites")}
+        >
+          <StarIcon className={cn("size-3", isFavorite && "fill-current text-warning")} />
+        </SharedTooltipTrigger>
+        <SharedTooltipTrigger
+          render={
+            <Button
+              size="icon-micro"
+              variant="ghost-muted"
+              disabled={!canWritePreferences}
+              aria-pressed={isMentionEnabled}
+              aria-label={gt("Show {name} in @ mentions", { name: model.name })}
+              onClick={() => onSetModelMention(model.slug, !isMentionEnabled)}
+            />
+          }
+          label={gt("Show in @ mentions")}
+        >
+          <AtSignIcon className={cn("size-3", isMentionEnabled && "text-primary")} />
+        </SharedTooltipTrigger>
+      </span>
       <span className="flex min-w-0 items-baseline gap-2">
         <SharedTooltipTrigger
           render={

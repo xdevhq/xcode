@@ -63,7 +63,7 @@ import {
   reconcileRowsDraft,
   seedRowsDraft,
 } from "./HarnessSettingsForm";
-import { HarnessModelsSection } from "./HarnessModelsSection";
+import { HarnessModelsSection, type HarnessModelsSectionProps } from "./HarnessModelsSection";
 import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
 import { HarnessAccentColorPicker } from "./HarnessAccentColorPicker";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
@@ -772,6 +772,7 @@ interface HarnessInstanceCardProps {
   readonly runtime?: ReactNode;
   readonly hiddenModels: ReadonlyArray<string>;
   readonly favoriteModels: ReadonlyArray<string>;
+  readonly modelMentionOverrides?: HarnessModelsSectionProps["modelMentionOverrides"];
   readonly modelOrder: ReadonlyArray<string>;
   readonly onHiddenModelsChange: (
     next: ReadonlyArray<string>,
@@ -779,6 +780,7 @@ interface HarnessInstanceCardProps {
   ) => void;
   readonly onFavoriteModelsChange: (next: ReadonlyArray<string>) => void;
   readonly onToggleFavorite: (model: string) => void;
+  readonly onSetModelMention: HarnessModelsSectionProps["onSetModelMention"];
   readonly onModelOrderChange: (next: ReadonlyArray<string>) => void;
   readonly onRunUpdate?: (() => void) | undefined;
   readonly onInstallRecommended?: (() => void) | undefined;
@@ -846,10 +848,12 @@ export function HarnessInstanceCard({
   runtime,
   hiddenModels,
   favoriteModels,
+  modelMentionOverrides,
   modelOrder,
   onHiddenModelsChange,
   onFavoriteModelsChange,
   onToggleFavorite,
+  onSetModelMention,
   onModelOrderChange,
   onRunUpdate,
   onInstallRecommended,
@@ -1588,11 +1592,13 @@ export function HarnessInstanceCard({
               customModels={customModels}
               hiddenModels={hiddenModels}
               favoriteModels={favoriteModels}
+              modelMentionOverrides={modelMentionOverrides}
               modelOrder={modelOrder}
               onChange={updateCustomModels}
               onHiddenModelsChange={onHiddenModelsChange}
               onFavoriteModelsChange={onFavoriteModelsChange}
               onToggleFavorite={onToggleFavorite}
+              onSetModelMention={onSetModelMention}
               onModelOrderChange={onModelOrderChange}
             />
           </div>

@@ -394,6 +394,7 @@ export function applyServerSettingsPatch(
     migrateModelPreferences,
     setModelFavorites,
     setModelsHidden,
+    setModelMentions,
     setHarnessModelOrder,
     harnessModelPreferences,
     automaticGitFetchInterval,
@@ -501,6 +502,37 @@ export function applyServerSettingsPatch(
         modelOrder: [...setHarnessModelOrder.modelOrder],
       },
     };
+  }
+  const mentionChanges = [
+    ...(setModelFavorites ?? []).flatMap((change) =>
+      change.favorite &&
+      nextModelPreferences?.[change.harness]?.mentions?.some(
+        (entry) => entry.model === change.model && !entry.enabled,
+      ) &&
+      !initialFavorites?.some(
+        (favorite) => favorite.harness === change.harness && favorite.model === change.model,
+      )
+        ? [{ ...change, enabled: null }]
+        : [],
+    ),
+    ...(setModelMentions ?? []),
+  ];
+  if (mentionChanges.length > 0) {
+    const updated = { ...nextModelPreferences };
+    for (const change of mentionChanges) {
+      const preferences = Object.hasOwn(updated, change.harness)
+        ? updated[change.harness]
+        : undefined;
+      if (
+        change.enabled === null &&
+        !preferences?.mentions?.some((entry) => entry.model === change.model)
+      )
+        continue;
+      const mentions = preferences?.mentions?.filter((entry) => entry.model !== change.model) ?? [];
+      if (change.enabled !== null) mentions.push({ model: change.model, enabled: change.enabled });
+      updated[change.harness] = { hiddenModels: [], modelOrder: [], ...preferences, mentions };
+    }
+    nextModelPreferences = updated;
   }
   const next = deepMerge(current, patchForMerge);
   const nextWithReplacementsBase = {
@@ -712,6 +744,20 @@ export function resolveModelPreferences(
     harnessModelPreferences:
       settings.harnessModelPreferences ?? legacy.harnessModelPreferences ?? {},
   };
+}
+
+export function enabledModelMentions(
+  favorites: Iterable<string>,
+  overrides: NonNullable<
+    ModelPreferences["harnessModelPreferences"][HarnessInstanceId]
+  >["mentions"],
+): ReadonlySet<string> {
+  const enabled = new Set(favorites);
+  for (const override of overrides ?? []) {
+    if (override.enabled) enabled.add(override.model);
+    else enabled.delete(override.model);
+  }
+  return enabled;
 }
 
 /** Empty legacy values do not claim ownership before another client can migrate its saved list. */

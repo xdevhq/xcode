@@ -150,23 +150,47 @@ describe("mobile model mentions", () => {
     };
   };
 
-  it("offers current, visible models labelled with their provider", () => {
-    const items = buildComposerModelItems(
-      [
-        option("traex:gpt-6.1"),
-        option("opencode:traex/gpt-6.1", {
-          subtitle: "Traex",
-          harnessLabel: "OpenCode",
-          harnessDriver: "opencode",
-        }),
-        option("hidden:gpt-6.1", { isHidden: true }),
-        option("gone:gpt-6.1", { isUnavailable: true }),
-        option("old:gpt-5", { label: "GPT-5", isLegacy: true }),
-      ],
-      "gpt",
-      ["traex", "opencode", "hidden", "gone", "old"].map((id) => harness(id)),
+  it("offers visible models, including legacy models, labelled with their provider", () => {
+    const options = [
+      option("traex:gpt-6.1"),
+      option("opencode:traex/gpt-6.1", {
+        subtitle: "Traex",
+        harnessLabel: "OpenCode",
+        harnessDriver: "opencode",
+      }),
+      option("hidden:gpt-6.1", { isHidden: true }),
+      option("gone:gpt-6.1", { isUnavailable: true }),
+      option("old:gpt-5", { label: "GPT-5", isLegacy: true }),
+      option("off:gpt-6.1"),
+    ];
+    const harnesses = ["traex", "opencode", "hidden", "gone", "old", "off"].map((id) =>
+      harness(id),
     );
+    expect(
+      buildComposerModelItems(options, "gpt", harnesses, {
+        favorites: [],
+        harnessModelPreferences: {},
+      }),
+    ).toEqual([]);
+    const items = buildComposerModelItems(options, "gpt", harnesses, {
+      favorites: options
+        .filter((option) => option.harnessKey !== "old")
+        .map(({ selection }) => ({ harness: selection.instanceId, model: selection.model })),
+      harnessModelPreferences: {
+        [HarnessInstanceId.make("old")]: {
+          hiddenModels: [],
+          modelOrder: [],
+          mentions: [{ model: "gpt-5", enabled: true }],
+        },
+        [HarnessInstanceId.make("off")]: {
+          hiddenModels: [],
+          modelOrder: [],
+          mentions: [{ model: "gpt-6.1", enabled: false }],
+        },
+      },
+    });
     expect(items.map((item) => [item.id, item.description]).toSorted()).toEqual([
+      ["model:old:gpt-5", "Traex"],
       ["model:opencode:traex/gpt-6.1", "OpenCode · Traex"],
       ["model:traex:gpt-6.1", "Traex"],
     ]);
@@ -179,7 +203,12 @@ describe("mobile model mentions", () => {
     ["not ready", [harness("traex", { status: "error" })]],
     ["unavailable", [harness("traex", { availability: "unavailable" })]],
   ] as const)("does not suggest a preserved selection whose provider is %s", (_, harnesses) => {
-    expect(buildComposerModelItems([option("traex:gpt-6.1")], "gpt", harnesses)).toEqual([]);
+    expect(
+      buildComposerModelItems([option("traex:gpt-6.1")], "gpt", harnesses, {
+        favorites: [{ harness: HarnessInstanceId.make("traex"), model: "gpt-6.1" }],
+        harnessModelPreferences: {},
+      }),
+    ).toEqual([]);
   });
 });
 

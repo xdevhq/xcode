@@ -53,7 +53,38 @@ describe("rankComposerModelMentions", () => {
   });
 
   it("keeps a hyphenated model name whole when it matches", () => {
-    expect(rank("gpt-6.1").toSorted()).toEqual(["opencode:traex-gpt", "traex:gpt"]);
+    const spaced = {
+      id: "codex:spaced",
+      name: "GPT 6.1",
+      driverKind: "codex",
+      harnessDisplayName: "Codex",
+    };
+    expect(
+      rankComposerModelMentions([...models, spaced], "gpt-6.1", (model) => model).map(
+        (model) => model.id,
+      ),
+    ).toEqual(["traex:gpt", "opencode:traex-gpt", spaced.id]);
+  });
+
+  it("keeps all matching models in the results", () => {
+    const candidates = Array.from({ length: 12 }, (_, index) => ({
+      name: `GPT ${index}`,
+      driverKind: "codex",
+      harnessDisplayName: "Codex",
+    }));
+    expect(rankComposerModelMentions(candidates, "gpt", (model) => model)).toEqual(candidates);
+  });
+
+  it("finds models by a slug that differs from the display name", () => {
+    const model = {
+      name: "Opus 5.5",
+      slug: "anthropic/claude-opus-5-5",
+      driverKind: "opencode",
+      harnessDisplayName: "OpenCode",
+    };
+    expect(rankComposerModelMentions([model], "anthropic/claude", (model) => model)).toEqual([
+      model,
+    ]);
   });
 
   it.each(["src", "g", "agent", "pus"])(
@@ -65,6 +96,28 @@ describe("rankComposerModelMentions", () => {
 });
 
 describe("collectComposerModelMentions", () => {
+  it("keeps the exact model and effort option together through round trips", () => {
+    const effort = { id: "reasoningEffort", value: "High (max)" };
+    const source = formatComposerModelMention("opencode", "anthropic/opus", effort);
+    expect(collectComposerModelMentions(`${source}, then model:codex/gpt.`)).toEqual([
+      {
+        instanceId: "opencode",
+        model: "anthropic/opus",
+        effort,
+        source,
+        start: 0,
+        end: source.length,
+      },
+      {
+        instanceId: "codex",
+        model: "gpt",
+        source: "model:codex/gpt",
+        start: source.length + 7,
+        end: source.length + 22,
+      },
+    ]);
+  });
+
   it("reads back what formatComposerModelMention writes, inside prose", () => {
     const text = `use ${formatComposerModelMention("opencode", "anthropic/opus")}, then model:codex/gpt-5.4.`;
     expect(collectComposerModelMentions(text)).toEqual([

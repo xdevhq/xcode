@@ -1,6 +1,6 @@
 import { rankModelPickerSearch, type ModelPickerSearchableModel } from "./modelSearch.ts";
-
-const COMPOSER_MODEL_MENTION_LIMIT = 8;
+import type { HarnessOptionDescriptor } from "@xcode/contracts";
+import { isReasoningSelect, selectableHarnessOptionChoices } from "./modelTraits.ts";
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
@@ -19,16 +19,21 @@ export function rankComposerModelMentions<T>(
   query: string,
   toSearchable: (candidate: T) => ModelPickerSearchableModel,
 ): T[] {
-  for (const words of mentionSearchQueries(query)) {
+  const queries = mentionSearchQueries(query);
+  if (queries.length === 0) return [];
+
+  const searchable = candidates.map((item) => ({ item, model: toSearchable(item) }));
+  const matches = new Set<(typeof searchable)[number]>();
+  for (const words of queries) {
     // Every word must start a word of the model's names. Fuzzy hits would push files out of the `@` menu.
     const tokens = words
       .toLowerCase()
       .split(/\s+/u)
       .map((token) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRegExp(token)}`, "u"));
-    const literal = candidates.filter((candidate) => {
-      const model = toSearchable(candidate);
+    const literal = searchable.filter(({ model }) => {
       const haystack = [
         model.name,
+        model.slug,
         model.shortName,
         model.provider,
         model.driverKind,
@@ -38,15 +43,32 @@ export function rankComposerModelMentions<T>(
         .toLowerCase();
       return tokens.every((token) => token.test(haystack));
     });
-    const ranked = rankModelPickerSearch(literal, words, toSearchable);
-    if (ranked.length > 0) return ranked.slice(0, COMPOSER_MODEL_MENTION_LIMIT);
+    for (const match of rankModelPickerSearch(literal, words, ({ model }) => model)) {
+      matches.add(match);
+    }
   }
-  return [];
+  return Array.from(matches, ({ item }) => item);
 }
 
 /** Prompt text naming a provider instance and model for the agent. No `@`, which the editor would turn into a file chip. */
-export function formatComposerModelMention(instanceId: string, model: string): string {
-  return `model:${instanceId}/${model}`;
+export function formatComposerModelMention(
+  instanceId: string,
+  model: string,
+  effort?: ComposerModelMentionEffort,
+): string {
+  const reference = `model:${instanceId}/${model}`;
+  if (!effort) return reference;
+  const encode = (value: string) => encodeURIComponent(value).replaceAll(")", "%29");
+  return `${reference} (effort: ${encode(effort.id)}=${encode(effort.value)})`;
+}
+
+export type ComposerModelMentionEffort = { readonly id: string; readonly value: string };
+
+export function modelMentionEffortOptions(descriptors?: ReadonlyArray<HarnessOptionDescriptor>) {
+  const descriptor = descriptors?.find(isReasoningSelect);
+  if (!descriptor) return null;
+  const choices = selectableHarnessOptionChoices(descriptor);
+  return choices.length ? { id: descriptor.id, choices } : null;
 }
 
 export interface ComposerModelMentionOccurrence {
@@ -55,10 +77,12 @@ export interface ComposerModelMentionOccurrence {
   readonly source: string;
   readonly start: number;
   readonly end: number;
+  readonly effort?: ComposerModelMentionEffort;
 }
 
 // Instance ids match HarnessInstanceId; model slugs may contain `/`, as in `opencode/anthropic/opus`.
 const MODEL_MENTION_PATTERN = /(?<![^\s,(["'])model:([a-zA-Z][a-zA-Z0-9_-]*)\/([^\s,"']+)/gu;
+const MODEL_EFFORT_PATTERN = / \(effort: ([^\s=)]+)=([^\s)]+)\)/uy;
 const SENTENCE_PUNCTUATION = ".;:!?";
 const CLOSING_BRACKETS: Readonly<Record<string, string>> = { ")": "(", "]": "[" };
 
@@ -97,8 +121,29 @@ export function collectComposerModelMentions(
     const model = trimModelSlug(match[2]!);
     if (model.length === 0) continue;
     const start = match.index;
-    const end = start + "model:".length + instanceId.length + 1 + model.length;
-    occurrences.push({ instanceId, model, source: text.slice(start, end), start, end });
+    let end = start + "model:".length + instanceId.length + 1 + model.length;
+    MODEL_EFFORT_PATTERN.lastIndex = end;
+    const effortMatch = MODEL_EFFORT_PATTERN.exec(text);
+    let effort: ComposerModelMentionEffort | undefined;
+    if (effortMatch) {
+      try {
+        effort = {
+          id: decodeURIComponent(effortMatch[1]!),
+          value: decodeURIComponent(effortMatch[2]!),
+        };
+        end = MODEL_EFFORT_PATTERN.lastIndex;
+      } catch {
+        // A malformed suffix stays as ordinary draft text.
+      }
+    }
+    occurrences.push({
+      instanceId,
+      model,
+      source: text.slice(start, end),
+      start,
+      end,
+      ...(effort ? { effort } : {}),
+    });
   }
   return occurrences;
 }

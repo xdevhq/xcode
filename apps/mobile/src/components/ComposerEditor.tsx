@@ -1,12 +1,19 @@
 import { errorDisplayMessage } from "@xcode/client-runtime/errors";
 import * as Dialog from "./ui/Dialog";
-import { ComposerContextId } from "@xcode/contracts";
+import { ComposerContextId, type EnvironmentId, type ServerHarness } from "@xcode/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { AsyncResult } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { settlePromise, squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
 import { T, useGT } from "gt-react-native";
 import { useEffect, useState } from "react";
-import type { EnvironmentId } from "@xcode/contracts";
+import {
+  collectComposerModelMentions,
+  formatComposerModelMention,
+  modelMentionEffortOptions,
+} from "@xcode/client-runtime/composer-model-mentions";
+import { Pressable, ScrollView } from "react-native";
+import { Sheet } from "./ui/Sheet";
+import { serverEnvironment } from "../state/server";
 import { encodeComposerContextFragment } from "@xcode/shared/composerContextClipboard";
 import { collectComposerContextReferences } from "@xcode/shared/composerContextReferences";
 import {
@@ -63,6 +70,8 @@ export type ComposerEditorProps = NativeComposerEditorProps & {
   readonly onInertChipPress?: () => void;
 };
 
+const noMentionHarnesses = Atom.make<ReadonlyArray<ServerHarness> | null>(null);
+
 export function ComposerEditor({
   draftKey,
   hidden,
@@ -98,7 +107,13 @@ export function ComposerEditor({
     null,
   );
   const linkedEnvironments = useLinkedEnvironments(environmentId ?? null);
-  const models = useModelMentions(environmentId ?? draft.project?.environmentId, props.value);
+  const mentionEnvironmentId = environmentId ?? draft.project?.environmentId;
+  const models = useModelMentions(mentionEnvironmentId, props.value);
+  const harnesses = useAtomValue(
+    mentionEnvironmentId
+      ? serverEnvironment.harnessesValueAtom(mentionEnvironmentId)
+      : noMentionHarnesses,
+  );
   const contextImports = useAtomValue(composerContextImportsAtom);
   const importing = draftKey ? contextImports[draftKey] === true : false;
   const pasteContext = async (
@@ -210,6 +225,17 @@ export function ComposerEditor({
   const selectedSkill = selectedSkillName
     ? props.skills?.find((skill) => skill.name === selectedSkillName)
     : undefined;
+  const selectedModel = selected && enrichedModelReference(selected.source, models);
+  const selectedModelReference =
+    selectedModel && collectComposerModelMentions(selectedModel.source)[0];
+  const effortForModel = (mention: NonNullable<typeof selectedModelReference>) =>
+    modelMentionEffortOptions(
+      harnesses
+        ?.find((harness) => harness.instanceId === mention.instanceId)
+        ?.models.find((model) => model.slug === mention.model)?.capabilities?.optionDescriptors,
+    );
+  const selectedModelEffort = selectedModelReference && effortForModel(selectedModelReference);
+  const canEdit = !props.readOnly && props.editable !== false;
   const record = draft.context?.records.find(
     (entry) => entry.contextId === selectedReference?.contextId,
   );
@@ -288,7 +314,9 @@ export function ComposerEditor({
           }
           const model = enrichedModelReference(selection.source, models);
           if (model) {
-            Dialog.alert(model.label, enrichedModelDetails(model));
+            const mention = collectComposerModelMentions(model.source)[0];
+            if (canEdit && mention && effortForModel(mention)) setSelected(selection);
+            else Dialog.alert(model.label, enrichedModelDetails(model));
             return;
           }
           const document = composerDocumentAttachment(selection.source, draft.context);
@@ -332,6 +360,60 @@ export function ComposerEditor({
               : undefined
           }
         />
+      ) : null}
+      {selected && selectedModel && selectedModelReference && selectedModelEffort && canEdit ? (
+        <Sheet title={selectedModel.label} onClose={() => setSelected(null)}>
+          <ScrollView
+            contentInsetAdjustmentBehavior="automatic"
+            contentContainerClassName="gap-2 px-5 py-4"
+          >
+            <Text className="text-xs text-foreground-muted">
+              <T>Reasoning effort</T>
+            </Text>
+            {[
+              { id: undefined, label: gt("Use default effort") },
+              ...selectedModelEffort.choices,
+            ].map((choice) => {
+              const current =
+                selectedModelReference.effort?.id === selectedModelEffort.id
+                  ? selectedModelReference.effort?.value
+                  : undefined;
+              const checked = current === choice.id;
+              return (
+                <Pressable
+                  key={choice.id ?? "inherit"}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked }}
+                  className={checked ? "rounded-lg bg-secondary px-3 py-3" : "rounded-lg px-3 py-3"}
+                  onPress={() => {
+                    const { start, end, source } = selected;
+                    const text = draftKey ? getComposerDraftSnapshot(draftKey).text : props.value;
+                    if (text.slice(start, end) !== source) {
+                      setSelected(null);
+                      return;
+                    }
+                    const replacement = formatComposerModelMention(
+                      selectedModelReference.instanceId,
+                      selectedModelReference.model,
+                      choice.id === undefined
+                        ? undefined
+                        : { id: selectedModelEffort.id, value: choice.id },
+                    );
+                    const next = text.slice(0, start) + replacement + text.slice(end);
+                    const caret = start + replacement.length;
+                    changeText(next);
+                    if (draftKey)
+                      rememberComposerDraftSelection(draftKey, next, { start: caret, end: caret });
+                    props.onSelectionChange?.({ start: caret, end: caret });
+                    setSelected(null);
+                  }}
+                >
+                  <Text className="text-sm text-foreground">{choice.label}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </Sheet>
       ) : null}
       {selected && (selectedReference || selectedSkill) ? (
         <ComposerContextSheet

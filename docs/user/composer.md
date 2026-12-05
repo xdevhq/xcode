@@ -181,9 +181,11 @@ saved text context at the time of the drop; later messages and the contents of a
 are not copied. The agent can read the saved transcript after the source disconnects. Normal
 file attachment limits apply.
 
-Type `@` and part of a model or harness name, such as `@opus`, to name that model for the
-agent, for example when delegating. It does not change the thread's model. Join words with
-`:`, `/` or `-`, as in `@opus:opencode`.
+In **Settings → Harnesses**, favorite a model or turn on its `@` control to include it in mention
+search. You can turn off the `@` control for a favorited model. In the composer, type `@` and
+part of the model or harness name, such as `@opus` or `@opus:opencode`. The mention names a model
+for the agent to use when delegating and leaves the thread's model in place. If the mentioned
+model offers reasoning effort levels, open the mention chip to choose one for that task.
 
 Images keep their thumbnail shelf above the text and also get a chip at your cursor, so you can
 say exactly which image you mean. Deleting an image chip leaves the image on the shelf; removing

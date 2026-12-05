@@ -1329,7 +1329,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     showSkillsInSlashMenu: settings.showSkillsInSlashMenu,
     workspaceSkillsScanning,
     questionAttachmentTarget,
-    modelMentions: { instanceEntries: harnessInstanceEntries, modelOptionsByInstance },
+    modelMentions: {
+      instanceEntries: harnessInstanceEntries,
+      modelOptionsByInstance,
+      preferences: settings,
+    },
   });
 
   const composerMenuOpen = Boolean(composerTrigger);

@@ -120,6 +120,7 @@ export function useComposerMenuItems({
   readonly modelMentions: {
     readonly instanceEntries: ReadonlyArray<HarnessInstanceEntry>;
     readonly modelOptionsByInstance: ReadonlyMap<HarnessInstanceId, ReadonlyArray<ModelEsque>>;
+    readonly preferences: Parameters<typeof matchComposerModelItems>[0]["preferences"];
   };
 }) {
   const gt = useGT();
@@ -299,6 +300,7 @@ export function useComposerMenuItems({
         ...matchComposerModelItems({
           instanceEntries: modelMentions.instanceEntries,
           modelOptionsByInstance: modelMentions.modelOptionsByInstance,
+          preferences: modelMentions.preferences,
           query: composerTrigger.query,
         }),
         ...workspaceEntries.entries.map((entry) => ({

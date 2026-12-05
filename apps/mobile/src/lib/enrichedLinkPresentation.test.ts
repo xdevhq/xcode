@@ -66,7 +66,7 @@ describe("Enriched link presentation", () => {
   });
 
   it("recognizes only complete known models in prose and resolves their display names", () => {
-    const models = buildEnrichedModelReferences([
+    const harnesses = [
       {
         instanceId: "codex",
         driver: "codex",
@@ -75,7 +75,8 @@ describe("Enriched link presentation", () => {
           { slug: "gpt-6.1-sol[1m]", name: "GPT-6.1 Sol" },
         ],
       },
-    ]);
+    ];
+    const models = buildEnrichedModelReferences(harnesses);
     const regex = enrichedModelLinkRegex(models);
     for (const text of [
       "Try model:codex/gpt-6.1 next",
@@ -107,6 +108,13 @@ describe("Enriched link presentation", () => {
     expect(
       "Use $review with (model:codex/gpt-6.1).".match(new RegExp(combined!.source, "gu")),
     ).toEqual(["$review", "model:codex/gpt-6.1"]);
+    const withEffort = "model:codex/gpt-6.1 (effort: reasoningEffort=high)";
+    const variants = buildEnrichedModelReferences(
+      harnesses,
+      new Set(["model:codex/gpt-6.1", withEffort]),
+    );
+    expect(enrichedModelLinkRegex(variants)?.exec(`Use ${withEffort}.`)?.[0]).toBe(withEffort);
+    expect(enrichedModelReference(withEffort, variants)?.label).toBe("GPT-6.1 · high");
   });
 
   it("matches only the complete URL, including literal regex metacharacters", () => {

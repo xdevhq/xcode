@@ -403,11 +403,16 @@ export const ModelFavorite = Schema.Struct({
   model: TrimmedNonEmptyString,
 });
 export const ModelFavorites = Schema.Array(ModelFavorite);
+const ModelMentionPreference = Schema.Struct({
+  model: TrimmedNonEmptyString,
+  enabled: Schema.Boolean,
+});
 export const HarnessModelPreferences = Schema.Record(
   HarnessInstanceId,
   Schema.Struct({
     hiddenModels: Schema.Array(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
     modelOrder: Schema.Array(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+    mentions: Schema.optionalKey(Schema.Array(ModelMentionPreference)),
   }),
 );
 export type ModelPreferences = {
@@ -1975,6 +1980,11 @@ export const ServerSettingsPatch = Schema.Struct({
   ),
   setModelsHidden: Schema.optionalKey(
     Schema.Array(Schema.Struct({ ...ModelFavorite.fields, hidden: Schema.Boolean })),
+  ),
+  setModelMentions: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ ...ModelFavorite.fields, enabled: Schema.NullOr(Schema.Boolean) }),
+    ),
   ),
   setHarnessModelOrder: Schema.optionalKey(
     Schema.Struct({ harness: HarnessInstanceId, modelOrder: Schema.Array(TrimmedString) }),

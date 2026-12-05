@@ -13,6 +13,7 @@ import { clampFileAttachmentUploadBytes } from "@xcode/client-runtime/state/atta
 import { pastedTextDisposition, replaceTextSelection } from "@xcode/client-runtime/text-paste";
 import {
   AuthOrchestrationOperateScope,
+  DEFAULT_SERVER_SETTINGS,
   HARNESS_SEND_TURN_MAX_ATTACHMENTS,
   HARNESS_SEND_TURN_MAX_INPUT_CHARS,
   type EnvironmentId,
@@ -21,6 +22,8 @@ import {
   type ServerConfig as XcodeServerConfig,
   type UsageLimitsReport,
 } from "@xcode/contracts";
+import { resolveModelPreferences } from "@xcode/shared/serverSettings";
+import { mobilePreferencesAtom } from "../../state/preferences";
 import {
   collectHarnessUsageLimits,
   hasHarnessUsageLimits,
@@ -484,6 +487,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     undefined,
     props.selectedThread.projectId,
   );
+  const mobilePreferences = useAtomValue(mobilePreferencesAtom);
   const composerMenu = useComposerCommandMenu({
     draftMessage: draftMessage,
     ownerKey: composerDraftKey,
@@ -509,6 +513,14 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     onOpenModelPicker: settingsSheetPresentation.open,
     modelOptions: mentionModelOptions,
     modelHarnesses: props.serverConfig?.harnesses,
+    modelPreferences: resolveModelPreferences(
+      props.serverConfig?.settings ?? DEFAULT_SERVER_SETTINGS,
+      {
+        favorites: AsyncResult.isSuccess(mobilePreferences)
+          ? (mobilePreferences.value.modelFavorites ?? [])
+          : [],
+      },
+    ),
     ...(props.onFreshSession === undefined ? {} : { onFreshSession: props.onFreshSession }),
     offersSideChat: props.offersSideChat === true,
   });

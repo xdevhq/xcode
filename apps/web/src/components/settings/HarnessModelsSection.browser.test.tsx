@@ -20,6 +20,7 @@ function section(props: Partial<ComponentProps<typeof HarnessModelsSection>>) {
       canManageCustomModels
       hiddenModels={[]}
       favoriteModels={[]}
+      onSetModelMention={() => {}}
       modelOrder={[]}
       onChange={async () => true}
       onHiddenModelsChange={() => {}}

@@ -18,6 +18,7 @@ import { createModelSelection } from "./model.ts";
 import { resolveProjectScripts } from "./projectScripts.ts";
 import {
   applyServerSettingsPatch,
+  enabledModelMentions,
   fallbackTextGenerationModelSelection,
   modelPreferencesMigrationPatch,
   resolveModelPreferences,
@@ -88,6 +89,41 @@ describe("fallbackTextGenerationModelSelection", () => {
 });
 
 describe("serverSettings helpers", () => {
+  it("derives mentions from favorites and preserves independent mention choices", () => {
+    const harness = HarnessInstanceId.make("codex");
+    const favorite = { harness, model: "sol" };
+    const manual = { harness, model: "luna" };
+    const mentions = (settings: ServerSettings) =>
+      enabledModelMentions(
+        (settings.favorites ?? []).map((entry) => entry.model),
+        settings.harnessModelPreferences?.[harness]?.mentions,
+      );
+    expect(mentions(DEFAULT_SERVER_SETTINGS)).toEqual(new Set());
+    const enabled = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      setModelFavorites: [{ ...favorite, favorite: true }],
+      setModelMentions: [{ ...manual, enabled: true }],
+    });
+    expect(mentions(enabled)).toEqual(new Set(["sol", "luna"]));
+    const disabled = applyServerSettingsPatch(enabled, {
+      setModelMentions: [{ ...favorite, enabled: false }],
+    });
+    const retried = applyServerSettingsPatch(disabled, {
+      setModelFavorites: [{ ...favorite, favorite: true }],
+    });
+    expect(mentions(retried)).toEqual(new Set(["luna"]));
+    const unfavorited = applyServerSettingsPatch(retried, {
+      setModelFavorites: [{ ...favorite, favorite: false }],
+    });
+    expect(mentions(unfavorited)).toEqual(new Set(["luna"]));
+    expect(
+      mentions(
+        applyServerSettingsPatch(unfavorited, {
+          setModelFavorites: [{ ...favorite, favorite: true }],
+        }),
+      ),
+    ).toEqual(new Set(["sol", "luna"]));
+  });
+
   it("translates a shipped client's idle compaction switch into a mode", () => {
     const off = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, { idleCompaction: "off" });
     expect([off.idleCompaction, off.compactIdleThreads]).toEqual(["off", false]);

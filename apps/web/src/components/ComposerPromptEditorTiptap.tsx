@@ -376,7 +376,7 @@ const ComposerSkillExtension = Node.create({
   },
 });
 
-function ComposerModelNodeView({ node }: NodeViewProps) {
+function ComposerModelNodeView({ node, updateAttributes, editor }: NodeViewProps) {
   const actions = use(ComposerContextActionsContext);
   return (
     <NodeViewWrapper as="span" className={CHIP_NODE_SELECTION_CLASS_NAME}>
@@ -385,6 +385,7 @@ function ComposerModelNodeView({ node }: NodeViewProps) {
         instanceId={String(node.attrs.instanceId)}
         model={String(node.attrs.model)}
         source={String(node.attrs.source)}
+        onSourceChange={editor.isEditable ? (source) => updateAttributes({ source }) : undefined}
       />
     </NodeViewWrapper>
   );

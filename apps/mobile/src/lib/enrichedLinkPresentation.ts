@@ -1,4 +1,9 @@
-import type { ComposerContextRecord, EnvironmentId, ThreadId } from "@xcode/contracts";
+import type {
+  ComposerContextRecord,
+  EnvironmentId,
+  ModelCapabilities,
+  ThreadId,
+} from "@xcode/contracts";
 import {
   composerChipSizeSuffix,
   contextChipIcon,
@@ -8,7 +13,12 @@ import {
   UNAVAILABLE_CONTEXT_CHIP_PRESENTATION,
 } from "./composerChipPresentation";
 import type { MessageResolver } from "../i18n/messages";
-import { formatComposerModelMention } from "@xcode/client-runtime/composer-model-mentions";
+import {
+  collectComposerModelMentions,
+  formatComposerModelMention,
+  modelMentionEffortOptions,
+  type ComposerModelMentionOccurrence,
+} from "@xcode/client-runtime/composer-model-mentions";
 import type {
   SelectableMarkdownModel,
   SelectableMarkdownSkill,
@@ -141,37 +151,59 @@ export function buildEnrichedModelReferences(
       readonly slug: string;
       readonly name: string;
       readonly provider?: string | undefined;
+      readonly capabilities?: ModelCapabilities | null | undefined;
     }>;
   }>,
   sources?: ReadonlySet<string>,
 ): ReadonlyArray<SelectableMarkdownModel> {
+  const variants = new Map<string, ComposerModelMentionOccurrence[]>();
+  for (const source of sources ?? []) {
+    const occurrence = collectComposerModelMentions(source)[0];
+    if (!occurrence || occurrence.source !== source) continue;
+    const key = formatComposerModelMention(occurrence.instanceId, occurrence.model);
+    const previous = variants.get(key);
+    if (previous) previous.push(occurrence);
+    else variants.set(key, [occurrence]);
+  }
   return harnesses.flatMap((harness) =>
-    harness.models
-      .filter(
-        (model) =>
-          !sources || sources.has(formatComposerModelMention(harness.instanceId, model.slug)),
-      )
-      .map((model) => {
-        const qualifier = model.provider?.trim();
-        const label = qualifier
-          ? model.name
-              .replace(
-                new RegExp(
-                  `^${qualifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s*[.:/-]\\s*|\\s+)`,
-                  "iu",
-                ),
-                "",
-              )
-              .trim() || model.name
-          : model.name;
+    harness.models.flatMap((model) => {
+      const source = formatComposerModelMention(harness.instanceId, model.slug);
+      const mentions = variants.get(source);
+      if (sources && !mentions) return [];
+      const qualifier = model.provider?.trim();
+      const label = qualifier
+        ? model.name
+            .replace(
+              new RegExp(
+                `^${qualifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s*[.:/-]\\s*|\\s+)`,
+                "iu",
+              ),
+              "",
+            )
+            .trim() || model.name
+        : model.name;
+      const presentation = {
+        source,
+        label,
+        harnessLabel: qualifier || harness.displayName || harness.instanceId,
+        driver: harness.driver,
+        iconUrl: harness.iconUrl,
+      };
+      if (!mentions) return [presentation];
+      const effort = modelMentionEffortOptions(model.capabilities?.optionDescriptors);
+      return mentions.map((mention) => {
+        const value = mention.effort?.value;
+        const effortLabel =
+          value && effort?.id === mention.effort?.id
+            ? (effort?.choices.find((choice) => choice.id === value)?.label ?? value)
+            : value;
         return {
-          source: formatComposerModelMention(harness.instanceId, model.slug),
-          label,
-          harnessLabel: qualifier || harness.displayName || harness.instanceId,
-          driver: harness.driver,
-          iconUrl: harness.iconUrl,
+          ...presentation,
+          source: mention.source,
+          label: effortLabel ? `${label} · ${effortLabel}` : label,
         };
-      }),
+      });
+    }),
   );
 }
 

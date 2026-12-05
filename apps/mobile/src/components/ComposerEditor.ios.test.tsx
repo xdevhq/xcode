@@ -120,10 +120,16 @@ vi.mock("../state/composer-attachment-uploads", async () => {
 });
 vi.mock("./ui/AppText", () => ({ AppText: ({ children }: { children?: ReactNode }) => children }));
 vi.mock("./ComposerContextSheet", () => ({ ComposerContextSheet: () => null }));
+vi.mock("./ui/Sheet", () => ({ Sheet: () => null }));
 vi.mock("./AssistantCitationSheet", () => ({ AssistantCitationSheet: () => null }));
 vi.mock("../features/threads/useOpenThreadLink", () => ({ useOpenThreadLink: () => vi.fn() }));
 vi.mock("../state/peerLinks", () => ({ useLinkedEnvironments: () => [] }));
 vi.mock("../state/model-mentions", () => ({ useModelMentions: () => [] }));
+vi.mock("../state/server", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const harnesses = Atom.make(null);
+  return { serverEnvironment: { harnessesValueAtom: () => harnesses } };
+});
 vi.mock("../state/preferences", async () => {
   const { Atom } = await import("effect/reactivity");
   return { mobilePreferencesAtom: Atom.make({ _tag: "Initial" }) };

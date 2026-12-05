@@ -1,5 +1,10 @@
 import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
+import {
+  collectComposerModelMentions,
+  formatComposerModelMention,
+  modelMentionEffortOptions,
+} from "@xcode/client-runtime/composer-model-mentions";
 import type { EnvironmentId, HarnessDriverKind } from "@xcode/contracts";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
@@ -10,6 +15,8 @@ import { contextChipAccentWithHueOf } from "~/themePalette";
 import { ContextChipPopover } from "../contextChipParts";
 import { HarnessInstanceIcon, harnessLogoColor } from "./HarnessInstanceIcon";
 import { getDisplayModelName } from "./harnessIconUtils";
+import { Button } from "../ui/button";
+import { PopoverClose } from "../ui/popover";
 
 interface ModelMentionPresentation {
   readonly label: string;
@@ -18,6 +25,7 @@ interface ModelMentionPresentation {
   readonly harnessDisplayName: string;
   readonly acpRegistryAgentId: string | undefined;
   readonly acpRegistryIconUrl: string | undefined;
+  readonly effort: ReturnType<typeof modelMentionEffortOptions>;
 }
 
 function presentationsEqual(left: ModelMentionPresentation, right: ModelMentionPresentation) {
@@ -27,7 +35,14 @@ function presentationsEqual(left: ModelMentionPresentation, right: ModelMentionP
     left.driverKind === right.driverKind &&
     left.harnessDisplayName === right.harnessDisplayName &&
     left.acpRegistryAgentId === right.acpRegistryAgentId &&
-    left.acpRegistryIconUrl === right.acpRegistryIconUrl
+    left.acpRegistryIconUrl === right.acpRegistryIconUrl &&
+    left.effort?.id === right.effort?.id &&
+    left.effort?.choices.length === right.effort?.choices.length &&
+    (left.effort?.choices.every((choice, index) => {
+      const other = right.effort?.choices[index];
+      return other?.id === choice.id && other.label === choice.label;
+    }) ??
+      true)
   );
 }
 
@@ -52,6 +67,7 @@ const modelMentionPresentationAtom = Atom.family((key: string) =>
       harnessDisplayName: entry.displayName,
       acpRegistryAgentId: entry.acpRegistryAgentId,
       acpRegistryIconUrl: entry.acpRegistryIconUrl,
+      effort: modelMentionEffortOptions(option.capabilities?.optionDescriptors),
     };
     const previous = Option.getOrNull(get.self<ModelMentionPresentation | null>());
     return previous && presentationsEqual(previous, next) ? previous : next;
@@ -90,6 +106,7 @@ export function ModelMentionChip(props: {
   instanceId: string;
   model: string;
   source: string;
+  onSourceChange?: ((source: string) => void) | undefined;
 }) {
   const gt = useGT();
   const presentation = useAtomValue(
@@ -99,6 +116,14 @@ export function ModelMentionChip(props: {
   );
   if (!presentation) return props.source;
   const accent = logoAccent(presentation.driverKind);
+  const selectedEffort = collectComposerModelMentions(props.source)[0]?.effort;
+  const selectedValue =
+    selectedEffort?.id === presentation.effort?.id ? selectedEffort?.value : undefined;
+  const effortLabel =
+    presentation.effort?.choices.find((choice) => choice.id === selectedValue)?.label ??
+    selectedEffort?.value;
+  const label = effortLabel ? `${presentation.label} · ${effortLabel}` : presentation.label;
+  const effort = props.onSourceChange ? presentation.effort : null;
   return (
     <ContextChipPopover
       kind="neutral"
@@ -113,14 +138,46 @@ export function ModelMentionChip(props: {
           iconClassName="size-[1em]"
         />
       }
-      label={presentation.label}
-      accessibleLabel={gt("Model {label}", { label: presentation.label })}
+      label={label}
+      accessibleLabel={gt("Model {label}", { label })}
       copyMarkdown={props.source}
     >
       <div className="space-y-1 p-2 text-sm">
         <p className="font-medium">{presentation.label}</p>
         <p className="text-muted-foreground">{presentation.harnessLabel}</p>
-        <p className="font-mono text-xs text-muted-foreground">{props.source}</p>
+        {effort ? (
+          <fieldset className="mt-2 grid gap-0.5">
+            <legend className="mb-1 text-xs text-muted-foreground">{gt("Reasoning effort")}</legend>
+            {[{ id: undefined, label: gt("Use default effort") }, ...effort.choices].map(
+              (choice) => (
+                <PopoverClose
+                  key={choice.id ?? "inherit"}
+                  render={
+                    <Button
+                      size="sm"
+                      variant={selectedValue === choice.id ? "secondary" : "ghost"}
+                      className="justify-start"
+                    />
+                  }
+                  aria-pressed={selectedValue === choice.id}
+                  onClick={() =>
+                    props.onSourceChange?.(
+                      formatComposerModelMention(
+                        props.instanceId,
+                        props.model,
+                        choice.id === undefined ? undefined : { id: effort.id, value: choice.id },
+                      ),
+                    )
+                  }
+                >
+                  {choice.label}
+                </PopoverClose>
+              ),
+            )}
+          </fieldset>
+        ) : (
+          <p className="font-mono text-xs text-muted-foreground break-all">{props.source}</p>
+        )}
       </div>
     </ContextChipPopover>
   );

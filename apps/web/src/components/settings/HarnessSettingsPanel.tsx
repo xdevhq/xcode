@@ -1320,7 +1320,7 @@ function HarnessInstanceRow({
   readonly projectOverrideValue: boolean | undefined;
   readonly projectOverrideEffectiveEnabled: boolean;
   readonly modelPreferences:
-    | { readonly hiddenModels: ReadonlyArray<string>; readonly modelOrder: ReadonlyArray<string> }
+    | UnifiedSettings["harnessModelPreferences"][HarnessInstanceId]
     | undefined;
   readonly favorites: UnifiedSettings["favorites"];
   readonly actions: HarnessInstanceRowActions;
@@ -1470,6 +1470,7 @@ function HarnessInstanceRow({
       }
       hiddenModels={hiddenModels}
       favoriteModels={favoriteModels}
+      modelMentionOverrides={modelPreferences?.mentions}
       modelOrder={modelOrder}
       onHiddenModelsChange={(next, affectedModels) => {
         const hidden = new Set(next);
@@ -1483,6 +1484,11 @@ function HarnessInstanceRow({
       }}
       onToggleFavorite={(model) => {
         void actions.toggleModelFavorite(instanceId, model);
+      }}
+      onSetModelMention={(model, enabled) => {
+        void actions.updateModelPreferences({
+          setModelMentions: [{ harness: instanceId, model, enabled }],
+        });
       }}
       onFavoriteModelsChange={(next) => {
         void actions.updateModelPreferences({

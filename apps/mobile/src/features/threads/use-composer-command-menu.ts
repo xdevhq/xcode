@@ -30,6 +30,8 @@ import {
   useComposerDraftSelection,
 } from "../../state/use-composer-drafts";
 import { USAGE_LIMITS_COMMAND } from "@xcode/shared/usageLimits";
+import type { ModelPreferences } from "@xcode/contracts/settings";
+import { enabledModelMentions } from "@xcode/shared/serverSettings";
 import {
   detectComposerTrigger,
   replaceTextRange,
@@ -226,9 +228,10 @@ export function buildComposerModelItems(
   modelOptions: ReadonlyArray<ModelOption>,
   query: string,
   harnesses: ReadonlyArray<ServerHarness>,
+  preferences: ModelPreferences,
 ): ComposerCommandItem[] {
   // The picker retains saved selections even when their provider is no longer usable.
-  const readyHarnessIds = new Set(
+  const enabledByHarness = new Map(
     harnesses
       .filter(
         (harness) =>
@@ -237,19 +240,31 @@ export function buildComposerModelItems(
           harness.auth.status !== "unauthenticated" &&
           harness.availability !== "unavailable",
       )
-      .map((harness) => harness.instanceId),
+      .map(
+        ({ instanceId }) =>
+          [
+            instanceId,
+            enabledModelMentions(
+              preferences.favorites
+                .filter((favorite) => favorite.harness === instanceId)
+                .map((favorite) => favorite.model),
+              preferences.harnessModelPreferences[instanceId]?.mentions,
+            ),
+          ] as const,
+      ),
   );
   return rankComposerModelMentions(
     modelOptions.filter(
       (option) =>
-        readyHarnessIds.has(option.selection.instanceId) &&
+        enabledByHarness.get(option.selection.instanceId)?.has(option.selection.model) &&
         !option.isUnavailable &&
-        !option.isHidden &&
-        !option.isLegacy,
+        !option.isHidden,
     ),
     query,
     (option) => ({
       name: option.label,
+      slug: option.selection.model,
+      ...(option.shortName ? { shortName: option.shortName } : {}),
       ...(option.subtitle ? { provider: option.subtitle } : {}),
       driverKind: option.harnessDriver,
       harnessDisplayName: option.harnessLabel,
@@ -309,6 +324,7 @@ export function useComposerCommandMenu({
   onOpenModelPicker,
   modelOptions,
   modelHarnesses,
+  modelPreferences,
   onFreshSession,
   offersSideChat = false,
 }: {
@@ -337,6 +353,7 @@ export function useComposerCommandMenu({
   readonly onOpenModelPicker: () => void;
   readonly modelOptions?: ReadonlyArray<ModelOption>;
   readonly modelHarnesses?: ReadonlyArray<ServerHarness>;
+  readonly modelPreferences?: ModelPreferences;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   readonly onFreshSession?: () => void;
   readonly offersSideChat?: boolean;
@@ -740,8 +757,8 @@ export function useComposerCommandMenu({
           )
         : [];
       const modelItems =
-        modelOptions && modelHarnesses
-          ? buildComposerModelItems(modelOptions, trigger.query, modelHarnesses)
+        modelOptions && modelHarnesses && modelPreferences
+          ? buildComposerModelItems(modelOptions, trigger.query, modelHarnesses, modelPreferences)
           : [];
       return [
         ...threadItems,
