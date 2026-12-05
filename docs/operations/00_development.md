@@ -9,6 +9,8 @@ curl -fsSL https://vite.plus | bash
 # Windows PowerShell: irm https://vite.plus/ps1 | iex
 ```
 
+Install Rust stable from [rustup.rs](https://rustup.rs). The server runs terminals and process telemetry through `native/xcode-host`, so dev servers do not start without it.
+
 On Windows, clone with long paths enabled so `.repos/` checks out cleanly:
 
 ```powershell
@@ -29,7 +31,7 @@ Open the pairing URL printed by the dev runner (the bare origin does not authent
 - `vp run dev` (server + web), `vp run dev:desktop` (Electron), `vp run dev:server`, `vp run dev:web`. See [apps/mobile/README.md](../../apps/mobile/README.md) for mobile.
 - Pass flags directly after the task name (e.g. `vp run dev --home-dir /tmp/xcode-dev`, `--browser`).
 - **State and ports:** Linked worktrees default to `<worktree>/.xcode/userdata` (outranking `XCODEAPP_HOME`) and seed on first start from a read-only snapshot of `~/.xcode/userdata/statev2.sqlite` when it is at most 500 MiB (`--no-seed` or `XCODEAPP_DEV_SEED=0` skips; `vp run migrate-dev-db` refreshes manually). Plain clones and the main checkout default to `~/.xcode/dev`. Never point a dev server at `~/.xcode/userdata`. Read actual ports from `[dev-runner]` output (`XCODEAPP_PORT_OFFSET` / `XCODEAPP_DEV_INSTANCE` override).
-- **Resource monitor:** First start builds `native/resource-monitor` via Cargo when missing; without Rust, dev starts without process telemetry.
+- **xcode-host:** Every start except `dev:web` runs `cargo build --release` for `native/xcode-host` (a no-op when it is fresh) and points the server at that binary through `XCODEAPP_HOST_PATH`. If the build fails, install Rust and run `vp run build:xcode-host`. A dev server that inherits `XCODEAPP_HELPER_URL`, for example from an agent shell of an X Code server using an external helper, connects to that helper instead of starting its own; unset it for an isolated dev server.
 - **Sharing:** `vp run dev --share` exposes the web port over Tailscale and prints a pairing URL. Add `--built` to serve `apps/web/dist` via `vp build --watch` (no HMR, faster over slow links). Never set `VITE_HTTP_URL` or `VITE_WS_URL` in dev—Vite proxies `/api` and `/ws` single-origin.
 - **Startup profiling:** `vp run profile:startup` captures the first 20 s of Node processes under `.xcode/startup-profiles/<timestamp>`.
 

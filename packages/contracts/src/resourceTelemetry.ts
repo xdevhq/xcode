@@ -4,8 +4,6 @@ import { NonNegativeInt, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./
 import { HostPowerSnapshot } from "./background.ts";
 import { DesktopUpdateStateSchema } from "./ipc.ts";
 
-export const RESOURCE_MONITOR_PROTOCOL_VERSION = 3 as const;
-
 export const HostPressureLevel = Schema.Literals(["none", "elevated", "severe"]);
 export type HostPressureLevel = typeof HostPressureLevel.Type;
 
@@ -178,7 +176,6 @@ export const ResourceMonitorProcessSample = Schema.Struct({
 export type ResourceMonitorProcessSample = typeof ResourceMonitorProcessSample.Type;
 
 export const ResourceMonitorConfigureCommand = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("configure"),
   rootPid: PositiveInt,
   sampleIntervalMs: NonNegativeInt,
@@ -187,7 +184,6 @@ export const ResourceMonitorConfigureCommand = Schema.Struct({
 export type ResourceMonitorConfigureCommand = typeof ResourceMonitorConfigureCommand.Type;
 
 export const ResourceMonitorSetExternalProcessesCommand = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("setExternalProcesses"),
   processes: Schema.Array(ResourceMonitorExternalProcess),
 });
@@ -195,14 +191,12 @@ export type ResourceMonitorSetExternalProcessesCommand =
   typeof ResourceMonitorSetExternalProcessesCommand.Type;
 
 export const ResourceMonitorSampleNowCommand = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("sampleNow"),
   requestId: TrimmedNonEmptyString,
 });
 export type ResourceMonitorSampleNowCommand = typeof ResourceMonitorSampleNowCommand.Type;
 
 export const ResourceMonitorProcessTableCommand = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("processTable"),
   identities: Schema.optionalKey(Schema.Boolean),
   requestId: TrimmedNonEmptyString,
@@ -210,7 +204,6 @@ export const ResourceMonitorProcessTableCommand = Schema.Struct({
 export type ResourceMonitorProcessTableCommand = typeof ResourceMonitorProcessTableCommand.Type;
 
 export const ResourceMonitorSetSampleIntervalCommand = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("setSampleInterval"),
   sampleIntervalMs: NonNegativeInt,
 });
@@ -218,14 +211,12 @@ export type ResourceMonitorSetSampleIntervalCommand =
   typeof ResourceMonitorSetSampleIntervalCommand.Type;
 
 export const ResourceMonitorSetStreamingCommand = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("setStreaming"),
   enabled: Schema.Boolean,
 });
 export type ResourceMonitorSetStreamingCommand = typeof ResourceMonitorSetStreamingCommand.Type;
 
 export const ResourceMonitorReadHistoryCommand = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("readHistory"),
   requestId: TrimmedNonEmptyString,
   windowMs: NonNegativeInt,
@@ -233,14 +224,12 @@ export const ResourceMonitorReadHistoryCommand = Schema.Struct({
 export type ResourceMonitorReadHistoryCommand = typeof ResourceMonitorReadHistoryCommand.Type;
 
 export const ResourceMonitorMemoryPressureCommand = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("memoryPressure"),
   requestId: TrimmedNonEmptyString,
 });
 export type ResourceMonitorMemoryPressureCommand = typeof ResourceMonitorMemoryPressureCommand.Type;
 
 export const ResourceMonitorShutdownCommand = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("shutdown"),
 });
 export type ResourceMonitorShutdownCommand = typeof ResourceMonitorShutdownCommand.Type;
@@ -259,7 +248,6 @@ export const ResourceMonitorCommand = Schema.Union([
 export type ResourceMonitorCommand = typeof ResourceMonitorCommand.Type;
 
 export const ResourceMonitorHelloEvent = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("hello"),
   sidecarVersion: TrimmedNonEmptyString,
   sidecarPid: PositiveInt,
@@ -270,7 +258,6 @@ export const ResourceMonitorHelloEvent = Schema.Struct({
 export type ResourceMonitorHelloEvent = typeof ResourceMonitorHelloEvent.Type;
 
 export const ResourceMonitorSnapshotEvent = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("snapshot"),
   sequence: NonNegativeInt,
   sampledAtUnixMs: NonNegativeInt,
@@ -294,7 +281,6 @@ export const ResourceMonitorProcessTableEntry = Schema.Struct({
 export type ResourceMonitorProcessTableEntry = typeof ResourceMonitorProcessTableEntry.Type;
 
 export const ResourceMonitorProcessTableEvent = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("processTable"),
   requestId: TrimmedNonEmptyString,
   processes: Schema.Array(ResourceMonitorProcessTableEntry),
@@ -302,7 +288,6 @@ export const ResourceMonitorProcessTableEvent = Schema.Struct({
 export type ResourceMonitorProcessTableEvent = typeof ResourceMonitorProcessTableEvent.Type;
 
 export const ResourceMonitorHistoryChunkEvent = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("historyChunk"),
   requestId: TrimmedNonEmptyString,
   done: Schema.Boolean,
@@ -311,7 +296,6 @@ export const ResourceMonitorHistoryChunkEvent = Schema.Struct({
 export type ResourceMonitorHistoryChunkEvent = typeof ResourceMonitorHistoryChunkEvent.Type;
 
 export const ResourceMonitorMemoryPressureEvent = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("memoryPressure"),
   requestId: TrimmedNonEmptyString,
   /** macOS `kern.memorystatus_vm_pressure_level`: 1 normal, 2 warning, 4 critical. */
@@ -320,7 +304,6 @@ export const ResourceMonitorMemoryPressureEvent = Schema.Struct({
 export type ResourceMonitorMemoryPressureEvent = typeof ResourceMonitorMemoryPressureEvent.Type;
 
 export const ResourceMonitorErrorEvent = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("error"),
   code: TrimmedNonEmptyString,
   message: TrimmedNonEmptyString,

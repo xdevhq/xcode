@@ -93,6 +93,8 @@ import { expandHomeVariable } from "@xcode/harness-core/server/pathExpansion";
 import * as ProcessRunner from "../processRunner.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as NativeTelemetryClient from "../resourceTelemetry/NativeTelemetryClient.ts";
+import { HOST_RESTARTED_NOTICE, RECONNECTING_MESSAGE } from "./HostPtyAdapter.ts";
+import * as HostConnection from "../host/HostConnection.ts";
 import { terminalOutputStream } from "./OutputProtocol.ts";
 import * as PtyAdapter from "@xcode/shared/PtyAdapter";
 
@@ -372,6 +374,25 @@ interface TerminalStartInput {
   readonly rows: number;
 }
 
+/** What reattaches a drawer terminal kept by an external `xcode-host` after a restart. */
+const HostRecord = Schema.Struct({
+  threadId: Schema.String,
+  terminalId: Schema.String,
+  cwd: Schema.String,
+  worktreePath: Schema.NullOr(Schema.String),
+  runtimeEnv: Schema.NullOr(Schema.Record(Schema.String, Schema.String)),
+  shell: Schema.NullOr(Schema.String),
+  cols: Schema.Int,
+  rows: Schema.Int,
+  stopOnSettle: Schema.Boolean,
+  hostSessionId: Schema.Int,
+  hostInstanceId: Schema.String,
+  historyOffset: Schema.Int,
+});
+const HostRecordJson = Schema.fromJsonString(HostRecord);
+const encodeHostRecord = Schema.encodeSync(HostRecordJson);
+const decodeHostRecord = Schema.decodeUnknownOption(HostRecordJson);
+
 interface TerminalSessionState {
   threadId: string;
   terminalId: string;
@@ -400,6 +421,8 @@ interface TerminalSessionState {
   runtimeEnv: Record<string, string> | null;
   stopOnSettle: boolean;
   startupError: string | null;
+  /** End of the host output already in `history`, for reattaching after a restart. */
+  hostOffset: number | null;
 }
 
 interface TerminalGrid {
@@ -420,7 +443,7 @@ interface PersistHistoryRequest {
 }
 
 type PendingProcessEvent =
-  | { type: "output"; data: string }
+  | { type: "output"; data: string; offset?: number | undefined }
   | { type: "exit"; event: PtyAdapter.PtyExitEvent };
 
 type DrainProcessEventAction =
@@ -2423,7 +2446,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         });
       });
       // Interactive shells ignore SIGTERM but pass SIGHUP to their background jobs, skipping nohup'd and disowned ones.
-      // Windows ignores the signal and node-pty kills the whole tree there.
+      // Windows ignores the signal and the terminal host ends the whole tree there.
       if (platform !== "win32") {
         // The SIGTERM below reports a shell that can no longer be signalled.
         yield* signalProcess("SIGHUP").pipe(Effect.ignore);
@@ -2524,9 +2547,12 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         return;
       }
 
+      const session = (yield* readManagerState).sessions.get(sessionKey);
       const update = request.history.persistenceUpdate(
         request.immediate ? undefined : persistedHistory.get(request.history),
       );
+      // Taken with the history snapshot, so a reattach neither repeats nor skips output.
+      const hostOffset = session?.hostOffset ?? null;
       if (update.append && update.data.length === 0) return;
       // An append may partially succeed before failing. Retry from a full snapshot,
       // never from an uncertain file offset.
@@ -2537,6 +2563,11 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         })
         .pipe(
           Effect.tap(() => Effect.sync(() => persistedHistory.set(request.history, update.cursor))),
+          Effect.tap(() =>
+            session?.history === request.history && session.process?.resume
+              ? syncHostRecord(session, hostOffset)
+              : Effect.void,
+          ),
           Effect.catch((error) =>
             Effect.logWarning("failed to persist terminal history", {
               threadId,
@@ -2621,6 +2652,46 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       truncated: offset > 0n,
     };
   });
+
+  const hostRecordsDir = path.join(logsDir, "host");
+  const hostRecordPath = (threadId: string, terminalId: string) =>
+    path.join(
+      hostRecordsDir,
+      `${NodeCrypto.createHash("sha256").update(toSessionKey(threadId, terminalId)).digest("hex")}.json`,
+    );
+
+  const removeHostRecord = (threadId: string, terminalId: string) =>
+    fileSystem.remove(hostRecordPath(threadId, terminalId), { force: true }).pipe(Effect.ignore);
+
+  /** Writes or drops the session's host record; call after its history is on disk. */
+  const syncHostRecord = Effect.fn("terminal.syncHostRecord")(
+    function* (session: TerminalSessionState, historyOffset: number | null = session.hostOffset) {
+      const resume = session.status === "running" ? session.process?.resume?.() : undefined;
+      if (resume === undefined) {
+        return yield* removeHostRecord(session.threadId, session.terminalId);
+      }
+      const record = encodeHostRecord({
+        threadId: session.threadId,
+        terminalId: session.terminalId,
+        cwd: session.cwd,
+        worktreePath: session.worktreePath,
+        runtimeEnv: session.runtimeEnv,
+        shell: session.shell,
+        cols: session.cols,
+        rows: session.rows,
+        stopOnSettle: session.stopOnSettle,
+        hostSessionId: resume.sessionId,
+        hostInstanceId: resume.instanceId,
+        historyOffset: historyOffset ?? resume.offset,
+      });
+      const target = hostRecordPath(session.threadId, session.terminalId);
+      const temporary = `${target}.tmp`;
+      yield* fileSystem.makeDirectory(hostRecordsDir, { recursive: true });
+      yield* fileSystem.writeFileString(temporary, record);
+      yield* fileSystem.rename(temporary, target);
+    },
+    Effect.catch((error) => Effect.logWarning("failed to save terminal host record", { error })),
+  );
 
   const readHistory = Effect.fn("terminal.readHistory")(function* (
     threadId: string,
@@ -2825,6 +2896,32 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     },
   );
 
+  // Clients show the terminal as failed while an external helper reconnects, then restarted.
+  const watchHostConnection = (session: TerminalSessionState, process: PtyAdapter.PtyProcess) =>
+    process.onConnection?.((state) => {
+      if (session.process !== process) return;
+      const stamp = advanceEventSequence(session);
+      runFork(
+        publishEvent(
+          state === "reconnecting"
+            ? {
+                type: "error",
+                threadId: session.threadId,
+                terminalId: session.terminalId,
+                sequence: stamp.sequence,
+                message: RECONNECTING_MESSAGE,
+              }
+            : {
+                type: "started",
+                threadId: session.threadId,
+                terminalId: session.terminalId,
+                sequence: stamp.sequence,
+                snapshot: snapshot(session),
+              },
+        ),
+      );
+    }) ?? (() => {});
+
   const drainProcessEvents = Effect.fn("terminal.drainProcessEvents")(function* (
     session: TerminalSessionState,
     expectedPid: number,
@@ -2843,6 +2940,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
           session.pendingProcessEvents = [];
           session.pendingProcessEventIndex = 0;
           session.processEventDrainRunning = false;
+          session.process.consumed?.();
           return { type: "idle" } as const;
         }
 
@@ -2856,6 +2954,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         }
 
         if (nextEvent.type === "output") {
+          if (nextEvent.offset !== undefined) session.hostOffset = nextEvent.offset;
           const sanitized = sanitizeTerminalHistoryChunk(
             session.pendingHistoryControlSequence,
             nextEvent.data,
@@ -2931,6 +3030,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         threadId: action.threadId,
         terminalId: action.terminalId,
       });
+      yield* removeHostRecord(action.threadId, action.terminalId);
       yield* publishEvent({
         type: "exited",
         threadId: action.threadId,
@@ -2950,6 +3050,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
   ) {
     const process = session.process;
     if (!process) return;
+    yield* removeHostRecord(session.threadId, session.terminalId);
 
     const updatedAt = yield* nowIso;
     yield* modifyManagerState((state) => {
@@ -3002,7 +3103,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       .split(":")
       // An empty entry means the working directory, which resolve("") yields.
       .map((entry) => path.resolve(session.cwd, entry.replace(/^"+|"+$/g, "")));
-    // POSIX node-pty can return a PTY before exec fails, so validate before accepting a candidate.
+    // A POSIX spawn can succeed before exec fails, so validate before accepting a candidate.
     const shellCommand = candidate.shell.includes("/")
       ? path.resolve(session.cwd, candidate.shell)
       : candidate.shell;
@@ -3060,6 +3161,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         cols: session.cols,
         rows: session.rows,
         env: spawnEnv,
+        pacedOutput: true,
       }),
     );
 
@@ -3083,6 +3185,59 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       index + 1,
       Cause.isTimeoutError(lastError) ? lastError : spawnError,
     );
+  });
+
+  const activateProcess = Effect.fn("terminal.activateProcess")(function* (
+    session: TerminalSessionState,
+    process: PtyAdapter.PtyProcess,
+    shell: string | null,
+    eventType: "started" | "restarted",
+  ) {
+    const processPid = process.pid;
+    let eventsActivated = false;
+
+    let eventStamp: ReturnType<typeof advanceEventSequence> = {
+      updatedAt: session.updatedAt,
+      sequence: session.eventSequence,
+    };
+    yield* modifyManagerState((state) => {
+      session.process = process;
+      sessionProcesses.set(session, process);
+      session.shell = shell;
+      session.pid = processPid;
+      session.status = "running";
+      // onExit may replay an exit immediately; accept it before subscribing.
+      const unsubscribeOutput = process.onData((data, offset) => {
+        if (!enqueueProcessEvent(session, processPid, { type: "output", data, offset })) {
+          return;
+        }
+        if (eventsActivated) runFork(drainProcessEvents(session, processPid));
+      });
+      const unsubscribeConnection = watchHostConnection(session, process);
+      session.unsubscribeData = () => {
+        unsubscribeOutput();
+        unsubscribeConnection();
+      };
+      session.unsubscribeExit = process.onExit((event) => {
+        if (!enqueueProcessEvent(session, processPid, { type: "exit", event })) {
+          return;
+        }
+        if (eventsActivated) runFork(drainProcessEvents(session, processPid));
+      });
+      eventStamp = advanceEventSequence(session);
+      return [undefined, state] as const;
+    });
+
+    yield* publishEvent({
+      type: eventType,
+      threadId: session.threadId,
+      terminalId: session.terminalId,
+      sequence: eventStamp.sequence,
+      snapshot: snapshot(session),
+    });
+    // Publish startup before draining any events replayed during subscription.
+    eventsActivated = true;
+    if (session.processEventDrainRunning) runFork(drainProcessEvents(session, processPid));
   });
 
   const startSession = Effect.fn("terminal.startSession")(function* (
@@ -3179,46 +3334,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
             ptyProcess = spawnResult.process;
             startedShell = spawnResult.shellLabel;
 
-            const processPid = ptyProcess.pid;
-            let eventsActivated = false;
-
-            let eventStamp: ReturnType<typeof advanceEventSequence> = {
-              updatedAt: session.updatedAt,
-              sequence: session.eventSequence,
-            };
-            yield* modifyManagerState((state) => {
-              session.process = ptyProcess;
-              sessionProcesses.set(session, spawnResult.process);
-              session.shell = spawnResult.shell;
-              session.pid = processPid;
-              session.status = "running";
-              // onExit may replay an exit immediately; accept it before subscribing.
-              session.unsubscribeData = spawnResult.process.onData((data) => {
-                if (!enqueueProcessEvent(session, processPid, { type: "output", data })) {
-                  return;
-                }
-                if (eventsActivated) runFork(drainProcessEvents(session, processPid));
-              });
-              session.unsubscribeExit = spawnResult.process.onExit((event) => {
-                if (!enqueueProcessEvent(session, processPid, { type: "exit", event })) {
-                  return;
-                }
-                if (eventsActivated) runFork(drainProcessEvents(session, processPid));
-              });
-              eventStamp = advanceEventSequence(session);
-              return [undefined, state] as const;
-            });
-
-            yield* publishEvent({
-              type: eventType,
-              threadId: session.threadId,
-              terminalId: session.terminalId,
-              sequence: eventStamp.sequence,
-              snapshot: snapshot(session),
-            });
-            // Publish startup before draining any events replayed during subscription.
-            eventsActivated = true;
-            if (session.processEventDrainRunning) runFork(drainProcessEvents(session, processPid));
+            yield* activateProcess(session, spawnResult.process, spawnResult.shell, eventType);
+            yield* syncHostRecord(session);
           }),
         ),
       ),
@@ -3527,6 +3644,12 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       ) {
         cleanupProcessHandles(session);
         if (!session.process) return;
+        // An external helper keeps the shell for the next server; its record says where to resume.
+        if (session.status === "running" && session.process.resume) {
+          yield* flushPersist(session.threadId, session.terminalId);
+          yield* syncHostRecord(session);
+          return;
+        }
         yield* clearKillFiber(session.process);
         yield* runKillEscalation(session.process, session.threadId, session.terminalId);
       });
@@ -3541,6 +3664,99 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       );
     }).pipe(Effect.ignoreCause({ log: true })),
   );
+
+  const isHostUnavailable = Schema.is(HostConnection.HostUnavailable);
+
+  // Picks up drawer terminals an external helper kept while this server was down.
+  const reattachHostRecord = Effect.fn("terminal.reattachHostRecord")(function* (
+    file: string,
+    attach: NonNullable<PtyAdapter.PtyAdapter["Service"]["attach"]>,
+  ) {
+    const record = decodeHostRecord(
+      yield* fileSystem.readFileString(file).pipe(Effect.orElseSucceed(() => "")),
+    );
+    if (Option.isNone(record)) {
+      return yield* fileSystem.remove(file, { force: true }).pipe(Effect.ignore);
+    }
+    const { threadId, terminalId } = record.value;
+    const attached = yield* attach(
+      {
+        sessionId: record.value.hostSessionId,
+        instanceId: record.value.hostInstanceId,
+        offset: record.value.historyOffset,
+      },
+      { pacedOutput: true },
+    ).pipe(Effect.result);
+    if (Result.isFailure(attached)) {
+      // A helper that is not running yet may still hold the shell; the next start retries.
+      if (isHostUnavailable(attached.failure.cause)) {
+        return yield* Effect.logWarning("terminal host unavailable; terminal not reattached", {
+          threadId,
+          terminalId,
+          error: attached.failure.message,
+        });
+      }
+      yield* fileSystem
+        .writeFileString(historyPath(threadId, terminalId), `\r\n${HOST_RESTARTED_NOTICE}\r\n`, {
+          flag: "a",
+        })
+        .pipe(Effect.ignore);
+      return yield* fileSystem.remove(file, { force: true }).pipe(Effect.ignore);
+    }
+    const history = yield* readHistory(threadId, terminalId).pipe(
+      Effect.orElseSucceed(
+        () => new BoundedTerminalHistory(historyLineLimit, "", historyByteLimit),
+      ),
+    );
+    const session: TerminalSessionState = {
+      threadId,
+      terminalId,
+      cwd: record.value.cwd,
+      worktreePath: record.value.worktreePath,
+      status: "starting",
+      pid: null,
+      history,
+      pendingHistoryControlSequence: "",
+      pendingProcessEvents: [],
+      pendingProcessEventIndex: 0,
+      processEventDrainRunning: false,
+      exitCode: null,
+      exitSignal: null,
+      updatedAt: yield* nowIso,
+      eventSequence: 0,
+      inputCount: 0,
+      cols: record.value.cols,
+      rows: record.value.rows,
+      process: null,
+      shell: null,
+      unsubscribeData: null,
+      unsubscribeExit: null,
+      hasRunningSubprocess: false,
+      childCommandLabel: null,
+      runtimeEnv: record.value.runtimeEnv,
+      stopOnSettle: record.value.stopOnSettle,
+      startupError: null,
+      hostOffset: record.value.historyOffset,
+    };
+    yield* modifyManagerState((state) => {
+      const sessions = new Map(state.sessions);
+      sessions.set(toSessionKey(threadId, terminalId), session);
+      return [undefined, { ...state, sessions }] as const;
+    });
+    yield* activateProcess(session, attached.success, record.value.shell, "started");
+  });
+
+  if (options.ptyAdapter.attach) {
+    const attach = options.ptyAdapter.attach;
+    const records = yield* fileSystem
+      .readDirectory(hostRecordsDir)
+      .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+    yield* Effect.forEach(
+      records.filter((name) => name.endsWith(".json")),
+      (name) => reattachHostRecord(path.join(hostRecordsDir, name), attach),
+      { discard: true },
+    );
+  }
 
   const openWithWorkspaceLease = Effect.fn("terminal.openLocked")(function* (
     requestedInput: TerminalOpenInput,
@@ -3606,6 +3822,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         runtimeEnv: normalizedRuntimeEnv(input.env),
         stopOnSettle: input.stopOnSettle ?? false,
         startupError: null,
+        hostOffset: null,
       };
 
       const createdSession = session;
@@ -4241,6 +4458,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
             break;
           }
           if (event?.type === "output") {
+            if (event.offset !== undefined) session.hostOffset = event.offset;
             session.pendingHistoryControlSequence = sanitizeTerminalHistoryChunk(
               session.pendingHistoryControlSequence,
               event.data,
@@ -4257,6 +4475,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         session.history.clear();
         session.pendingProcessEvents = queuedExit ? [queuedExit] : [];
         session.pendingProcessEventIndex = 0;
+        session.process?.consumed?.();
         const eventStamp = advanceEventSequence(session);
         const pendingControlSequence = unfinishedSequenceReplay(
           session.pendingHistoryControlSequence,

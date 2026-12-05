@@ -205,6 +205,9 @@ export default defineConfig({
       "**/*.graphql.ts",
       "packages/source-control-github/schema/**",
       "apps/server/schema/**",
+      // Written by `vp run generate:xcode-host`, which checks them byte for byte.
+      "native/xcode-host/schema/**",
+      "native/xcode-host/tests/fixtures/**",
       "apps/mobile/android/**",
       "apps/mobile/ios/**",
       "apps/mobile/uniwind-types.d.ts",

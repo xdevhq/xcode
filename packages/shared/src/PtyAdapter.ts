@@ -43,6 +43,16 @@ export function ptyInput(data: string, binary: boolean | undefined): string | Bu
   return binary ? Buffer.from(data, "latin1") : data;
 }
 
+/** Where a terminal kept by an external `xcode-host` can be picked up again. */
+export interface PtyResume {
+  readonly sessionId: number;
+  readonly instanceId: string;
+  /** End of the output already handled. */
+  readonly offset: number;
+}
+
+export type PtyConnectionState = "reconnecting" | "resumed";
+
 export interface PtyProcess {
   readonly pid: number;
   write(data: string | Buffer): void;
@@ -53,8 +63,14 @@ export interface PtyProcess {
     signal: "SIGHUP" | "SIGTERM" | "SIGKILL",
   ) => Effect.Effect<void, PtyDrainError>;
   readonly awaitOwnedExit?: Effect.Effect<void, PtyDrainError>;
-  onData(callback: (data: string) => void): () => void;
+  /** `offset` (host terminals only) is where this chunk ends in the session's output. */
+  onData(callback: (data: string, offset?: number) => void): () => void;
   onExit(callback: (event: PtyExitEvent) => void): () => void;
+  /** With `pacedOutput`: all output delivered so far is handled, so more may come. */
+  consumed?(): void;
+  /** Present when the terminal can outlive this server. */
+  resume?(): PtyResume;
+  onConnection?(callback: (state: PtyConnectionState) => void): () => void;
 }
 
 export interface PtySpawnInput {
@@ -64,11 +80,18 @@ export interface PtySpawnInput {
   cols: number;
   rows: number;
   env: NodeJS.ProcessEnv;
+  /** The caller acknowledges output with `consumed`; otherwise delivery acknowledges it. */
+  pacedOutput?: boolean;
 }
 
 export class PtyAdapter extends Context.Service<
   PtyAdapter,
   {
     readonly spawn: (input: PtySpawnInput) => Effect.Effect<PtyProcess, PtySpawnError>;
+    /** Picks up a terminal an earlier server started; fails when it is gone. */
+    readonly attach?: (
+      resume: PtyResume,
+      options?: { readonly pacedOutput?: boolean },
+    ) => Effect.Effect<PtyProcess, PtySpawnError>;
   }
 >()("@xcode/shared/PtyAdapter") {}

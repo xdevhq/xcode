@@ -32,6 +32,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as KeyedLock from "@xcode/shared/KeyedLock";
 import { AgentScope } from "@xcode/shared/AgentScope";
 import * as PtyAdapter from "@xcode/shared/PtyAdapter";
+import * as HostConnection from "../host/HostConnection.ts";
+import { HOST_RESTARTED_NOTICE } from "./HostPtyAdapter.ts";
 import type {
   ProjectTerminalPersistence,
   ProjectTerminalRecord,
@@ -55,6 +57,7 @@ interface Session {
   viewers: Map<string, { streams: number; answersQueries: boolean }>;
   listeners: Set<(event: ProjectTerminalAttachStreamEvent) => Effect.Effect<void>>;
 }
+const isHostUnavailable = Schema.is(HostConnection.HostUnavailable);
 const exitKey = (terminal: ProjectTerminalSummary) =>
   JSON.stringify([terminal.projectId, terminal.terminalId, terminal.generation]);
 const key = (handle: ProjectTerminalHandle) =>
@@ -158,6 +161,7 @@ export const makeProjectTerminalManager = Effect.fn("ProjectTerminalManager.make
         },
       };
     };
+    const hostSessions: Array<Session> = [];
     if (options.persistence) {
       const records = yield* options.persistence.load.pipe(Effect.orDie);
       for (const record of records) {
@@ -175,6 +179,7 @@ export const makeProjectTerminalManager = Effect.fn("ProjectTerminalManager.make
           viewers: new Map(),
         };
         sessions.set(key(record.terminal), session);
+        if (active && record.host && options.ptyAdapter.attach) hostSessions.push(session);
         if (active) yield* persist(session).pipe(Effect.orDie);
       }
     }
@@ -226,6 +231,179 @@ export const makeProjectTerminalManager = Effect.fn("ProjectTerminalManager.make
           nextCursor: records.length > page.length ? page.at(-1)!.record.terminal.terminalId : null,
         };
       });
+    // Output of a live process into history and to readers, with a bounded queue.
+    const wire = (
+      session: Session,
+      process: PtyAdapter.PtyProcess,
+      input: ProjectTerminalHandle,
+    ) => {
+      session.process = process;
+      const resume = process.resume?.();
+      session.record = {
+        ...session.record,
+        terminal: { ...session.record.terminal, status: "running", pid: process.pid },
+        ...(resume ? { host: { ...resume, offset: session.record.host?.offset ?? 0 } } : {}),
+      };
+      type Pending =
+        | { type: "output"; data: string; offset?: number | undefined; droppedBytes?: number }
+        | { type: "exit"; event: PtyAdapter.PtyExitEvent };
+      const pending: Pending[] = [];
+      let queuedBytes = 0;
+      let draining = false;
+      let exitQueued = false;
+      const drain = Effect.fn("ProjectTerminalManager.drain")(function* () {
+        while (pending.length > 0) {
+          const item = pending.shift()!;
+          if (session.process !== process) continue;
+          if (item.type === "output") {
+            queuedBytes -= Buffer.byteLength(item.data);
+            if (item.droppedBytes !== undefined) {
+              session.record = {
+                ...session.record,
+                history: "",
+                offset:
+                  session.record.offset +
+                  Buffer.byteLength(session.record.history) +
+                  item.droppedBytes,
+              };
+            }
+            if (item.offset !== undefined && session.record.host)
+              session.record = {
+                ...session.record,
+                host: { ...session.record.host, offset: item.offset },
+              };
+            const combined = session.record.history + item.data;
+            const history = boundedText(combined, DEFAULT_MAX_TERMINAL_BUFFER_BYTES);
+            session.record = {
+              ...session.record,
+              history,
+              offset:
+                session.record.offset + Buffer.byteLength(combined) - Buffer.byteLength(history),
+            };
+            for (let rest = item.data; rest.length > 0;) {
+              const data = prefix(rest, 65_536);
+              rest = rest.slice(data.length);
+              stamp(session, yield* Clock.currentTimeMillis);
+              yield* publish(session, {
+                type: "output",
+                handle: input,
+                data,
+                sequence: session.record.sequence,
+              });
+            }
+          } else {
+            stamp(session, yield* Clock.currentTimeMillis);
+            session.process = null;
+            session.unsubscribe.splice(0).forEach((unsubscribe) => unsubscribe());
+            const { host: _host, ...withoutHost } = session.record;
+            session.record = {
+              ...withoutHost,
+              terminal: {
+                ...session.record.terminal,
+                status: "exited",
+                pid: null,
+                exitCode: item.event.exitCode,
+                exitSignal: item.event.signal,
+              },
+            };
+            exits.set(exitKey(session.record.terminal), session.record.terminal);
+            if (options.persistence?.saveExit)
+              yield* options.persistence
+                .saveExit(session.record.terminal)
+                .pipe(Effect.mapError(() => fail("close", "cleanup-failed", input)));
+            yield* persist(session);
+            yield* publish(session, {
+              type: "exited",
+              handle: input,
+              sequence: session.record.sequence,
+              status: "exited",
+              exitCode: item.event.exitCode,
+              exitSignal: item.event.signal,
+            });
+            yield* publishMetadata(session);
+            yield* Effect.forEach(
+              events,
+              (listener) => listener({ type: "exited", terminal: session.record.terminal }),
+              { discard: true },
+            );
+          }
+          const previous = session.changed;
+          session.changed = yield* Deferred.make<void>();
+          yield* Deferred.succeed(previous, undefined);
+          if (session.cleanupRequested && session.record.terminal.status === "exited")
+            yield* removeStoppedSession(session);
+        }
+        if (sessions.get(key(input)) === session) yield* persist(session);
+      });
+      const enqueue = (item: Pending) => {
+        if (session.process !== process || exitQueued) return;
+        if (item.type === "output") {
+          queuedBytes += Buffer.byteLength(item.data);
+          if (queuedBytes > 8 * 1024 * 1024 || pending.length >= 1024) {
+            // Retain a bounded snapshot and tell attached readers to resynchronize.
+            const data = boundedText(item.data, DEFAULT_MAX_TERMINAL_BUFFER_BYTES);
+            const droppedBytes =
+              queuedBytes -
+              Buffer.byteLength(data) +
+              pending.reduce(
+                (bytes, item) => bytes + (item.type === "output" ? (item.droppedBytes ?? 0) : 0),
+                0,
+              );
+            pending.push({ type: "output", data, droppedBytes });
+            queuedBytes = Buffer.byteLength(data);
+            pending.splice(0, pending.length - 1);
+            runFork(
+              publish(session, {
+                type: "reconnect",
+                handle: input,
+                sequence: session.record.sequence,
+              }),
+            );
+          } else {
+            pending.push(item);
+          }
+        } else {
+          exitQueued = true;
+          pending.push(item);
+        }
+        if (draining) return;
+        draining = true;
+        session.worker = runFork(
+          locks.withLock(input.projectId, drain()).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                draining = false;
+              }),
+            ),
+            Effect.catchCause(Effect.logError),
+          ),
+        );
+      };
+      session.unsubscribe.push(
+        process.onData((data, offset) => enqueue({ type: "output", data, offset })),
+        process.onExit((event) => enqueue({ type: "exit", event })),
+      );
+    };
+    // An external helper may still run these; reattach where it does.
+    const attach = options.ptyAdapter.attach;
+    for (const session of attach ? hostSessions : []) {
+      const host = session.record.host!;
+      const attached = yield* attach!(host).pipe(Effect.result);
+      if (attached._tag === "Success") {
+        wire(session, attached.success, terminalHandle(session));
+      } else if (!isHostUnavailable(attached.failure.cause)) {
+        const { host: _host, ...withoutHost } = session.record;
+        session.record = {
+          ...withoutHost,
+          history: boundedText(
+            `${session.record.history}\r\n\u001b[2m${HOST_RESTARTED_NOTICE}\u001b[22m\r\n`,
+            DEFAULT_MAX_TERMINAL_BUFFER_BYTES,
+          ),
+        };
+      }
+      yield* persist(session).pipe(Effect.orDie);
+    }
+
     const createProject = (
       input: ProjectTerminalCreateInput,
       guard: Effect.Effect<void, TerminalToolError> = Effect.void,
@@ -321,147 +499,7 @@ export const makeProjectTerminalManager = Effect.fn("ProjectTerminalManager.make
                 }),
                 Effect.mapError(() => fail("spawn", "launch-failed", input)),
               );
-            session.process = process;
-            session.record = {
-              ...session.record,
-              terminal: { ...session.record.terminal, status: "running", pid: process.pid },
-            };
-            type Pending =
-              | { type: "output"; data: string; droppedBytes?: number }
-              | { type: "exit"; event: PtyAdapter.PtyExitEvent };
-            const pending: Pending[] = [];
-            let queuedBytes = 0;
-            let draining = false;
-            let exitQueued = false;
-            const drain = Effect.fn("ProjectTerminalManager.drain")(function* () {
-              while (pending.length > 0) {
-                const item = pending.shift()!;
-                if (session.process !== process) continue;
-                if (item.type === "output") {
-                  queuedBytes -= Buffer.byteLength(item.data);
-                  if (item.droppedBytes !== undefined) {
-                    session.record = {
-                      ...session.record,
-                      history: "",
-                      offset:
-                        session.record.offset +
-                        Buffer.byteLength(session.record.history) +
-                        item.droppedBytes,
-                    };
-                  }
-                  const combined = session.record.history + item.data;
-                  const history = boundedText(combined, DEFAULT_MAX_TERMINAL_BUFFER_BYTES);
-                  session.record = {
-                    ...session.record,
-                    history,
-                    offset:
-                      session.record.offset +
-                      Buffer.byteLength(combined) -
-                      Buffer.byteLength(history),
-                  };
-                  for (let rest = item.data; rest.length > 0;) {
-                    const data = prefix(rest, 65_536);
-                    rest = rest.slice(data.length);
-                    stamp(session, yield* Clock.currentTimeMillis);
-                    yield* publish(session, {
-                      type: "output",
-                      handle: input,
-                      data,
-                      sequence: session.record.sequence,
-                    });
-                  }
-                } else {
-                  stamp(session, yield* Clock.currentTimeMillis);
-                  session.process = null;
-                  session.unsubscribe.splice(0).forEach((unsubscribe) => unsubscribe());
-                  session.record = {
-                    ...session.record,
-                    terminal: {
-                      ...session.record.terminal,
-                      status: "exited",
-                      pid: null,
-                      exitCode: item.event.exitCode,
-                      exitSignal: item.event.signal,
-                    },
-                  };
-                  exits.set(exitKey(session.record.terminal), session.record.terminal);
-                  if (options.persistence?.saveExit)
-                    yield* options.persistence
-                      .saveExit(session.record.terminal)
-                      .pipe(Effect.mapError(() => fail("close", "cleanup-failed", input)));
-                  yield* persist(session);
-                  yield* publish(session, {
-                    type: "exited",
-                    handle: input,
-                    sequence: session.record.sequence,
-                    status: "exited",
-                    exitCode: item.event.exitCode,
-                    exitSignal: item.event.signal,
-                  });
-                  yield* publishMetadata(session);
-                  yield* Effect.forEach(
-                    events,
-                    (listener) => listener({ type: "exited", terminal: session.record.terminal }),
-                    { discard: true },
-                  );
-                }
-                const previous = session.changed;
-                session.changed = yield* Deferred.make<void>();
-                yield* Deferred.succeed(previous, undefined);
-                if (session.cleanupRequested && session.record.terminal.status === "exited")
-                  yield* removeStoppedSession(session);
-              }
-              if (sessions.get(key(input)) === session) yield* persist(session);
-            });
-            const enqueue = (item: Pending) => {
-              if (session.process !== process || exitQueued) return;
-              if (item.type === "output") {
-                queuedBytes += Buffer.byteLength(item.data);
-                if (queuedBytes > 8 * 1024 * 1024 || pending.length >= 1024) {
-                  // Retain a bounded snapshot and tell attached readers to resynchronize.
-                  const data = boundedText(item.data, DEFAULT_MAX_TERMINAL_BUFFER_BYTES);
-                  const droppedBytes =
-                    queuedBytes -
-                    Buffer.byteLength(data) +
-                    pending.reduce(
-                      (bytes, item) =>
-                        bytes + (item.type === "output" ? (item.droppedBytes ?? 0) : 0),
-                      0,
-                    );
-                  pending.push({ type: "output", data, droppedBytes });
-                  queuedBytes = Buffer.byteLength(data);
-                  pending.splice(0, pending.length - 1);
-                  runFork(
-                    publish(session, {
-                      type: "reconnect",
-                      handle: input,
-                      sequence: session.record.sequence,
-                    }),
-                  );
-                } else {
-                  pending.push(item);
-                }
-              } else {
-                exitQueued = true;
-                pending.push(item);
-              }
-              if (draining) return;
-              draining = true;
-              session.worker = runFork(
-                locks.withLock(input.projectId, drain()).pipe(
-                  Effect.ensuring(
-                    Effect.sync(() => {
-                      draining = false;
-                    }),
-                  ),
-                  Effect.catchCause(Effect.logError),
-                ),
-              );
-            };
-            session.unsubscribe.push(
-              process.onData((data) => enqueue({ type: "output", data })),
-              process.onExit((event) => enqueue({ type: "exit", event })),
-            );
+            wire(session, process, input);
             yield* persist(session);
             yield* publishMetadata(session);
             return session.record.terminal;
@@ -850,6 +888,11 @@ export const makeProjectTerminalManager = Effect.fn("ProjectTerminalManager.make
           Effect.gen(function* () {
             if (session.worker) yield* Fiber.await(session.worker);
             if (!session.process) return;
+            // An external helper keeps the shell for the next server.
+            if (session.process.resume) {
+              session.unsubscribe.splice(0).forEach((unsubscribe) => unsubscribe());
+              return yield* persist(session).pipe(Effect.ignore);
+            }
             const result = yield* stopSession(session).pipe(Effect.result);
             if (session.worker) yield* Fiber.await(session.worker);
             // A missing exit callback remains uncertain even when kill() returned normally.

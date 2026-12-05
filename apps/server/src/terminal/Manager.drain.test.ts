@@ -8,9 +8,9 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import { expect } from "vite-plus/test";
+import { hostPtyLayerTemp } from "../host/hostTestLayers.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as TerminalManager from "./Manager.ts";
-import * as NodePtyAdapter from "./NodePtyAdapter.ts";
 
 class FakeProcess implements PtyAdapter.PtyProcess {
   readonly exited = Deferred.makeUnsafe<void>();
@@ -310,7 +310,7 @@ if (HostProcess.Platform.defaultValue() === "linux") {
         }
       }).pipe(
         Effect.provide(
-          NodePtyAdapter.layer.pipe(
+          hostPtyLayerTemp.pipe(
             Layer.provideMerge(
               Layer.merge(
                 NodeServices.layer,

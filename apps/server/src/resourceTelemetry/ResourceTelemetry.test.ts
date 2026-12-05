@@ -82,13 +82,12 @@ function nativeSnapshot(input: {
       pid: MONITOR_PID,
       ppid: SERVER_PID,
       startTimeMs: 400,
-      name: "xcode-resource-monitor",
-      command: "xcode-resource-monitor",
+      name: "xcode-host",
+      command: "xcode-host",
       cpuTimeMs: input.sequence * 5,
     }),
   ];
   return {
-    version: 3,
     type: "snapshot",
     sequence: input.sequence,
     sampledAtUnixMs: input.sampledAtUnixMs,

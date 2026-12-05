@@ -446,6 +446,55 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
     }),
   );
 
+  it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+    "connects to an external terminal host only at a private socket",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-cli-helper-url-" });
+        yield* fs.chmod(baseDir, 0o700);
+        const flags = {
+          mode: Option.some("web" as const),
+          port: Option.some(8788),
+          host: Option.none<string>(),
+          baseDir: Option.some(baseDir),
+          cwd: Option.none<string>(),
+          devUrl: Option.none<URL>(),
+          noBrowser: Option.none<boolean>(),
+          bootstrapFd: Option.none<number>(),
+          autoBootstrapProjectFromCwd: Option.none<boolean>(),
+          logWebSocketEvents: Option.none<boolean>(),
+          tailscaleServeEnabled: Option.none<boolean>(),
+          tailscaleServePort: Option.none<number>(),
+          lan: Option.none<boolean>(),
+        };
+        const resolve = (url: string) =>
+          resolveServerConfig(flags, Option.none()).pipe(
+            Effect.provide(
+              Layer.mergeAll(
+                ConfigProvider.layer(ConfigProvider.fromEnv({ env: { XCODEAPP_HELPER_URL: url } })),
+                NetService.layer,
+              ),
+            ),
+          );
+
+        const config = yield* resolve(`ws+unix://${baseDir}/host.sock`);
+        expect(config.helperAddress).toEqual({
+          url: `ws+unix://${baseDir}/host.sock`,
+          path: `${baseDir}/host.sock`,
+          kind: "unix",
+        });
+
+        const relative = yield* Effect.flip(resolve("ws+unix://host.sock"));
+        expect(String(relative)).toContain("must be absolute");
+        const missing = yield* Effect.flip(resolve(`ws+unix://${baseDir}/gone/host.sock`));
+        expect(String(missing)).toContain("does not exist");
+        yield* fs.chmod(baseDir, 0o777);
+        const shared = yield* Effect.flip(resolve(`ws+unix://${baseDir}/host.sock`));
+        expect(String(shared)).toContain("writable by other users");
+      }),
+  );
+
   it.effect("preserves explicit false CLI boolean flags over env and bootstrap values", () =>
     Effect.gen(function* () {
       const { join } = yield* Path.Path;

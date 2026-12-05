@@ -134,7 +134,7 @@ interface PlatformConfig {
   readonly archChoices: ReadonlyArray<typeof BuildArch.Type>;
 }
 
-export function resolveResourceMonitorRustTargets(
+export function resolveXcodeHostRustTargets(
   platform: typeof BuildPlatform.Type,
   arch: typeof BuildArch.Type,
 ): ReadonlyArray<string> {
@@ -150,8 +150,8 @@ export function resolveResourceMonitorRustTargets(
   return [arch === "arm64" ? "aarch64-pc-windows-msvc" : "x86_64-pc-windows-msvc"];
 }
 
-export function resourceMonitorExecutableName(platform: typeof BuildPlatform.Type): string {
-  return platform === "win" ? "xcode-resource-monitor.exe" : "xcode-resource-monitor";
+export function xcodeHostExecutableName(platform: typeof BuildPlatform.Type): string {
+  return platform === "win" ? "xcode-host.exe" : "xcode-host";
 }
 
 const PLATFORM_CONFIG: Record<typeof BuildPlatform.Type, PlatformConfig> = {
@@ -442,8 +442,8 @@ export class WindowsDesktopBuildPrerequisitesMissingError extends Schema.TaggedE
   }
 }
 
-export class ResourceMonitorBuildOutputMissingError extends Schema.TaggedError<ResourceMonitorBuildOutputMissingError>()(
-  "ResourceMonitorBuildOutputMissingError",
+export class RustBuildOutputMissingError extends Schema.TaggedError<RustBuildOutputMissingError>()(
+  "RustBuildOutputMissingError",
   {
     binaryPath: Schema.String,
     rustTarget: Schema.String,
@@ -452,7 +452,7 @@ export class ResourceMonitorBuildOutputMissingError extends Schema.TaggedError<R
   },
 ) {
   override get message(): string {
-    return `Resource monitor build for ${this.rustTarget} did not produce ${this.binaryPath}.`;
+    return `Rust build for ${this.rustTarget} did not produce ${this.binaryPath}.`;
   }
 }
 
@@ -728,7 +728,7 @@ const WindowsPackagedPayloadValidationReason = Schema.Literals([
   "sidecar-missing",
   "sidecar-invalid",
   "unpacked-native-missing",
-  "resource-monitor-missing",
+  "xcode-host-missing",
   "wsl-runtime-missing",
   "wsl-runtime-invalid",
   "file-limit-exceeded",
@@ -752,8 +752,8 @@ export class WindowsPackagedPayloadValidationError extends Schema.TaggedError<Wi
     if (this.reason === "unpacked-native-missing") {
       return `Windows server sidecar is missing ${String(this.missingFiles?.length ?? 0)} unpacked native files.`;
     }
-    if (this.reason === "resource-monitor-missing") {
-      return "Windows packaged payload is missing the resource monitor executable.";
+    if (this.reason === "xcode-host-missing") {
+      return "Windows packaged payload is missing the xcode-host executable.";
     }
     if (this.reason === "wsl-runtime-missing") {
       return "Windows packaged payload is missing the WSL runtime archive or SHA-256 sidecar.";
@@ -985,26 +985,15 @@ export const DESKTOP_FILE_EXCLUSIONS = [
   "!apps/desktop/gnome-extension",
   "!apps/desktop/gnome-extension/**/*",
 ] as const;
-// Windows terminal helpers cannot run on macOS and slow signing and notarization.
-export const MAC_FILE_EXCLUSIONS = [
-  "!**/node_modules/node-pty/prebuilds/win32-*/**/*",
-  "!**/node_modules/node-pty/third_party/conpty/**/*",
-] as const;
-// Linux builds node-pty from source; its prebuilds target other platforms.
-export const LINUX_FILE_EXCLUSIONS = [
-  ...MAC_FILE_EXCLUSIONS,
-  "!**/node_modules/node-pty/prebuilds/darwin-*/**/*",
-] as const;
-
-// Native packages (node-pty, objc-js) ship prebuilds for both Darwin architectures; only universal
+// Native packages (objc-js) ship prebuilds for both Darwin architectures; only universal
 // apps need both. macOS 27 warns that an arm64 app holding x64-only code won't open on macOS 28.
-export function resolveMacFileExclusions(arch?: typeof BuildArch.Type) {
+export function resolveMacFileExclusions(arch?: typeof BuildArch.Type): ReadonlyArray<string> {
   if (arch === undefined || arch === "universal") {
-    return [...MAC_FILE_EXCLUSIONS];
+    return [];
   }
 
   const unusedArch = arch === "arm64" ? "x64" : "arm64";
-  return [...MAC_FILE_EXCLUSIONS, `!**/node_modules/**/prebuilds/darwin-${unusedArch}/**/*`];
+  return [`!**/node_modules/**/prebuilds/darwin-${unusedArch}/**/*`];
 }
 // Large ASAR sidecars avoid NSIS extracting thousands of loose files during installs and updates.
 export const WINDOWS_SERVER_ASAR_RESOURCE = "server.asar";
@@ -1030,20 +1019,6 @@ export const WINDOWS_SERVER_ASAR_IGNORE_GLOBS = [
   "**/node_modules/.bin/**",
   "**/*.map",
 ] as const;
-
-export function resolveWindowsServerAsarIgnoreGlobs(arch: typeof BuildArch.Type) {
-  const unusedArch = arch === "arm64" ? "x64" : "arm64";
-  const unusedPrebuild = `**/node_modules/node-pty/prebuilds/win32-${unusedArch}`;
-  const unusedConpty = `**/node_modules/node-pty/third_party/conpty/*/win10-${unusedArch}`;
-
-  return [
-    ...WINDOWS_SERVER_ASAR_IGNORE_GLOBS,
-    unusedPrebuild,
-    `${unusedPrebuild}/**`,
-    unusedConpty,
-    `${unusedConpty}/**`,
-  ];
-}
 
 export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 80;
 export const WINDOWS_SERVER_RESOURCE_SOURCE_DIR = "apps/desktop/prod-resources/windows-server";
@@ -1080,8 +1055,8 @@ export const DESKTOP_EXTRA_RESOURCES = [
     to: "node_modules/@cursor",
   },
   {
-    from: "apps/desktop/prod-resources/resource-monitor",
-    to: "resource-monitor",
+    from: "apps/desktop/prod-resources/xcode-host",
+    to: "xcode-host",
   },
 ] as const;
 export const LINUX_CAPTURE_EXTRA_RESOURCES = [
@@ -1728,14 +1703,14 @@ const rustTargetIsInstalled = Effect.fn("rustTargetIsInstalled")(function* (targ
 export const preflightLinuxDesktopBuild = Effect.fn("preflightLinuxDesktopBuild")(function* (
   arch: typeof BuildArch.Type = "x64",
 ) {
-  const reuseResourceMonitor = yield* Config.Boolean(
-    "XCODEAPP_DESKTOP_REUSE_RESOURCE_MONITOR",
-  ).pipe(Config.withDefault(false));
+  const reuseXcodeHost = yield* Config.Boolean("XCODEAPP_DESKTOP_REUSE_XCODE_HOST").pipe(
+    Config.withDefault(false),
+  );
   const reuseCaptureHelpers = yield* Config.Boolean(
     "XCODEAPP_DESKTOP_REUSE_LINUX_CAPTURE_HELPERS",
   ).pipe(Config.withDefault(false));
-  const needsRust = !reuseResourceMonitor || !reuseCaptureHelpers;
-  const rustTarget = resolveResourceMonitorRustTargets("linux", arch)[0]!;
+  const needsRust = !reuseXcodeHost || !reuseCaptureHelpers;
+  const rustTarget = resolveXcodeHostRustTargets("linux", arch)[0]!;
 
   const checks = yield* Effect.all(
     {
@@ -1768,13 +1743,13 @@ export const preflightLinuxDesktopBuild = Effect.fn("preflightLinuxDesktopBuild"
 export const preflightMacDesktopBuild = Effect.fn("preflightMacDesktopBuild")(function* (
   arch: typeof BuildArch.Type,
 ) {
-  const rustTargets = resolveResourceMonitorRustTargets("mac", arch);
-  const reuseResourceMonitor = yield* Config.Boolean(
-    "XCODEAPP_DESKTOP_REUSE_RESOURCE_MONITOR",
-  ).pipe(Config.withDefault(false));
+  const rustTargets = resolveXcodeHostRustTargets("mac", arch);
+  const reuseXcodeHost = yield* Config.Boolean("XCODEAPP_DESKTOP_REUSE_XCODE_HOST").pipe(
+    Config.withDefault(false),
+  );
   const checks = yield* Effect.all(
     {
-      rust: reuseResourceMonitor
+      rust: reuseXcodeHost
         ? Effect.succeed(true)
         : Effect.all([
             desktopBuildProbeSucceeds(ChildProcess.make("cargo", ["--version"]), "cargo"),
@@ -1825,21 +1800,21 @@ function windowsVswherePrerequisiteScript(arch: typeof BuildArch.Type): string {
 
 export const preflightWindowsDesktopBuild = Effect.fn("preflightWindowsDesktopBuild")(
   function* (input: { readonly arch: typeof BuildArch.Type; readonly bundlesWslRuntime: boolean }) {
-    const rustTarget = resolveResourceMonitorRustTargets("win", input.arch)[0]!;
-    const reuseResourceMonitor = yield* Config.Boolean(
-      "XCODEAPP_DESKTOP_REUSE_RESOURCE_MONITOR",
-    ).pipe(Config.withDefault(false));
+    const rustTarget = resolveXcodeHostRustTargets("win", input.arch)[0]!;
+    const reuseXcodeHost = yield* Config.Boolean("XCODEAPP_DESKTOP_REUSE_XCODE_HOST").pipe(
+      Config.withDefault(false),
+    );
     const python = yield* resolvePythonForNodeGyp();
     const checks = yield* Effect.all(
       {
-        rust: reuseResourceMonitor
+        rust: reuseXcodeHost
           ? Effect.succeed(true)
           : Effect.all([
               desktopBuildProbeSucceeds(ChildProcess.make("cargo", ["--version"]), "cargo"),
               rustTargetIsInstalled(rustTarget),
             ]).pipe(Effect.map(([cargo, target]) => cargo && target)),
         python: Effect.succeed(python !== undefined),
-        msvc: reuseResourceMonitor
+        msvc: reuseXcodeHost
           ? Effect.succeed(true)
           : desktopBuildProbeSucceeds(
               ChildProcess.make("powershell.exe", [
@@ -2099,7 +2074,7 @@ export const stageLinuxCaptureHelper = Effect.fn("stageLinuxCaptureHelper")(func
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const [rustTarget] = resolveResourceMonitorRustTargets("linux", input.arch);
+  const [rustTarget] = resolveXcodeHostRustTargets("linux", input.arch);
   // CI skips Rust on helper-cache hits; allow reuse without rebuilding.
   const reuseHelpers = yield* Config.Boolean("XCODEAPP_DESKTOP_REUSE_LINUX_CAPTURE_HELPERS").pipe(
     Config.withDefault(false),
@@ -2131,7 +2106,7 @@ export const stageLinuxCaptureHelper = Effect.fn("stageLinuxCaptureHelper")(func
       },
     );
   } else if (!(yield* fs.exists(binaryPath))) {
-    return yield* new ResourceMonitorBuildOutputMissingError({
+    return yield* new RustBuildOutputMissingError({
       binaryPath,
       rustTarget: rustTarget!,
       platform: "linux",
@@ -2152,7 +2127,7 @@ export const stageLinuxCaptureHelper = Effect.fn("stageLinuxCaptureHelper")(func
   }
 });
 
-export const stageResourceMonitor = Effect.fn("stageResourceMonitor")(function* (input: {
+export const stageXcodeHost = Effect.fn("stageXcodeHost")(function* (input: {
   readonly repoRoot: string;
   readonly stageResourcesDir: string;
   readonly platform: typeof BuildPlatform.Type;
@@ -2161,16 +2136,16 @@ export const stageResourceMonitor = Effect.fn("stageResourceMonitor")(function* 
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const manifestPath = path.join(input.repoRoot, "native/resource-monitor/Cargo.toml");
-  const executableName = resourceMonitorExecutableName(input.platform);
-  const rustTargets = resolveResourceMonitorRustTargets(input.platform, input.arch);
-  const reuseResourceMonitor = yield* Config.Boolean(
-    "XCODEAPP_DESKTOP_REUSE_RESOURCE_MONITOR",
-  ).pipe(Config.withDefault(false));
+  const manifestPath = path.join(input.repoRoot, "native/xcode-host/Cargo.toml");
+  const executableName = xcodeHostExecutableName(input.platform);
+  const rustTargets = resolveXcodeHostRustTargets(input.platform, input.arch);
+  const reuseXcodeHost = yield* Config.Boolean("XCODEAPP_DESKTOP_REUSE_XCODE_HOST").pipe(
+    Config.withDefault(false),
+  );
   const builtBinaries: string[] = [];
 
   for (const rustTarget of rustTargets) {
-    if (!reuseResourceMonitor) {
+    if (!reuseXcodeHost) {
       const spawnCommand = yield* resolveSpawnCommand("cargo", [
         "build",
         "--locked",
@@ -2186,7 +2161,7 @@ export const stageResourceMonitor = Effect.fn("stageResourceMonitor")(function* 
           shell: spawnCommand.shell,
         }),
         {
-          label: `cargo build resource monitor (${rustTarget})`,
+          label: `cargo build xcode-host (${rustTarget})`,
           verbose: input.verbose,
         },
       );
@@ -2194,26 +2169,26 @@ export const stageResourceMonitor = Effect.fn("stageResourceMonitor")(function* 
 
     const binaryPath = path.join(
       input.repoRoot,
-      "native/resource-monitor/target",
+      "native/xcode-host/target",
       rustTarget,
       "release",
       executableName,
     );
     if (!(yield* fs.exists(binaryPath))) {
-      return yield* new ResourceMonitorBuildOutputMissingError({
+      return yield* new RustBuildOutputMissingError({
         binaryPath,
         rustTarget,
         platform: input.platform,
         arch: input.arch,
       });
     }
-    if (reuseResourceMonitor) {
-      yield* Effect.log(`[desktop-artifact] Reusing cached resource monitor (${rustTarget}).`);
+    if (reuseXcodeHost) {
+      yield* Effect.log(`[desktop-artifact] Reusing cached xcode-host (${rustTarget}).`);
     }
     builtBinaries.push(binaryPath);
   }
 
-  const destinationDirectory = path.join(input.stageResourcesDir, "resource-monitor");
+  const destinationDirectory = path.join(input.stageResourcesDir, "xcode-host");
   const destinationPath = path.join(destinationDirectory, executableName);
   yield* fs.remove(destinationDirectory, { recursive: true, force: true }).pipe(Effect.ignore);
   yield* fs.makeDirectory(destinationDirectory, { recursive: true });
@@ -2224,7 +2199,7 @@ export const stageResourceMonitor = Effect.fn("stageResourceMonitor")(function* 
     yield* runCommand(
       ChildProcess.make("lipo", ["-create", ...builtBinaries, "-output", destinationPath]),
       {
-        label: "lipo resource monitor universal binary",
+        label: "lipo xcode-host universal binary",
         verbose: input.verbose,
       },
     );
@@ -2596,11 +2571,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     },
     files: [
       ...DESKTOP_FILE_EXCLUSIONS,
-      ...(platform === "mac"
-        ? resolveMacFileExclusions(arch)
-        : platform === "linux"
-          ? LINUX_FILE_EXCLUSIONS
-          : []),
+      ...(platform === "mac" ? resolveMacFileExclusions(arch) : []),
     ],
     directories: {
       buildResources: "apps/desktop/resources",
@@ -2860,7 +2831,6 @@ export const parseWslRuntimeArchiveMembers = (listing: string): ReadonlyArray<st
 export const packWindowsServerAsar = Effect.fn("packWindowsServerAsar")(function* (input: {
   readonly sourceDir: string;
   readonly asarPath: string;
-  readonly arch: typeof BuildArch.Type;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -2890,7 +2860,7 @@ export const packWindowsServerAsar = Effect.fn("packWindowsServerAsar")(function
         // glob 13 (@electron/asar 4) resolves ignores against cwd; anchor them at the source.
         globOptions: {
           cwd: input.sourceDir,
-          ignore: resolveWindowsServerAsarIgnoreGlobs(input.arch),
+          ignore: [...WINDOWS_SERVER_ASAR_IGNORE_GLOBS],
         },
       }),
     catch: (cause) => new WindowsServerSidecarPackError({ asarPath: input.asarPath, cause }),
@@ -2977,11 +2947,7 @@ export const stageWindowsServerSidecar = Effect.fn("stageWindowsServerSidecar")(
 
   yield* Effect.log("[desktop-artifact] Packing server.asar...");
   yield* fs.makeDirectory(path.dirname(input.asarPath), { recursive: true });
-  yield* packWindowsServerAsar({
-    sourceDir: serverStageDir,
-    asarPath: input.asarPath,
-    arch: input.arch,
-  });
+  yield* packWindowsServerAsar({ sourceDir: serverStageDir, asarPath: input.asarPath });
   const packedStat = yield* fs.stat(input.asarPath);
   yield* Effect.log(
     `[desktop-artifact] Packed server.asar (${String(packedStat.size)} bytes) + unpacked natives.`,
@@ -3224,16 +3190,12 @@ export const validateWindowsPackagedPayload = Effect.fn(
     });
   }
 
-  const resourceMonitorPath = path.join(
-    resourcesDir,
-    "resource-monitor",
-    resourceMonitorExecutableName("win"),
-  );
-  if (!(yield* isFile(resourceMonitorPath))) {
+  const hostPath = path.join(resourcesDir, "xcode-host", xcodeHostExecutableName("win"));
+  if (!(yield* isFile(hostPath))) {
     return yield* new WindowsPackagedPayloadValidationError({
-      reason: "resource-monitor-missing",
+      reason: "xcode-host-missing",
       packagedAppDir,
-      missingFiles: ["resource-monitor/xcode-resource-monitor.exe"],
+      missingFiles: ["xcode-host/xcode-host.exe"],
     });
   }
 
@@ -3310,15 +3272,13 @@ export const validateWindowsPackagedPayload = Effect.fn(
         ),
       );
     }
-    const requiredMembers = [`${stem}/xcode-cli`, `${stem}/client`, `${stem}/node_modules`];
-    const missingMembers = requiredMembers.filter((member) => !members.includes(member));
-    const ptyCandidates = [
-      `${stem}/node_modules/node-pty/build/Release/pty.node`,
-      `${stem}/node_modules/node-pty/prebuilds/linux-${input.targetArch}/pty.node`,
+    const requiredMembers = [
+      `${stem}/xcode-cli`,
+      `${stem}/client`,
+      `${stem}/node_modules`,
+      `${stem}/xcode-host/xcode-host`,
     ];
-    if (!ptyCandidates.some((member) => members.includes(member))) {
-      missingMembers.push(...ptyCandidates);
-    }
+    const missingMembers = requiredMembers.filter((member) => !members.includes(member));
     if (missingMembers.length > 0) {
       return yield* new WindowsPackagedPayloadValidationError({
         reason: "wsl-runtime-invalid",
@@ -3615,7 +3575,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   if (options.platform !== "win") {
     yield* fs.copy(distDirs.serverDist, path.join(stageAppDir, "apps/server/dist"));
   }
-  yield* stageResourceMonitor({
+  yield* stageXcodeHost({
     repoRoot,
     stageResourcesDir,
     platform: options.platform,

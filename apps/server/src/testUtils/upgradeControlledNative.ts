@@ -7,7 +7,7 @@ import * as Layer from "effect/Layer";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as PtyAdapter from "@xcode/shared/PtyAdapter";
-import * as NodePtyAdapter from "../terminal/NodePtyAdapter.ts";
+import { hostPtyLayer } from "../host/hostTestLayers.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { FixtureNativeDenied } from "./upgradeFixtureNative.ts";
@@ -496,5 +496,5 @@ export function layerControlledPty(snapshot: UpgradeSnapshot) {
         }),
       });
     }),
-  ).pipe(Layer.provide(NodePtyAdapter.layer));
+  ).pipe(Layer.provide(hostPtyLayer(NodePath.join(snapshot.fixtureRoot, "xcode-host"))));
 }

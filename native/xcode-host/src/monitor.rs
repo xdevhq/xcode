@@ -1,20 +1,17 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::io::{self, BufRead, BufWriter, Write};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sysinfo::{
     MINIMUM_CPU_UPDATE_INTERVAL, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind,
 };
 
-const PROTOCOL_VERSION: u32 = 3;
 const MIN_SAMPLE_INTERVAL_MS: u64 = 250;
 const MAX_SAMPLE_INTERVAL_MS: u64 = 60_000;
 const PROCESS_START_TIME_PRECISION_MS: u64 = 1_000;
 const HISTORY_RETENTION_MS: u64 = 60 * 60_000;
 const MAX_HISTORY_SNAPSHOTS: usize = 3_600;
-const INPUT_QUEUE_CAPACITY: usize = 64;
 const MAX_HISTORY_RETAINED_ENTRIES: usize = 20_000;
 const MAX_HISTORY_RETAINED_BYTES: usize = 64 * 1024 * 1024;
 const MAX_PROCESS_NAME_BYTES: usize = 1_024;
@@ -29,7 +26,7 @@ const TWO_STAGE_PROCESS_REFRESH: bool = cfg!(any(
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ExternalProcess {
+pub struct ExternalProcess {
     pid: u32,
     #[serde(default)]
     start_time_ms: Option<u64>,
@@ -47,70 +44,39 @@ impl ExternalProcess {
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-enum Command {
+pub enum Command {
     Configure {
-        version: u32,
         root_pid: u32,
         sample_interval_ms: u64,
         #[serde(default)]
         external_processes: Vec<ExternalProcess>,
     },
     SetExternalProcesses {
-        version: u32,
         processes: Vec<ExternalProcess>,
     },
     SetSampleInterval {
-        version: u32,
         sample_interval_ms: u64,
     },
     SetStreaming {
-        version: u32,
         enabled: bool,
     },
     SampleNow {
-        version: u32,
         request_id: String,
     },
     ProcessTable {
         #[cfg(target_os = "macos")]
         #[serde(default)]
         identities: bool,
-        version: u32,
         request_id: String,
     },
     ReadHistory {
-        version: u32,
         request_id: String,
         window_ms: u64,
     },
     MemoryPressure {
-        version: u32,
         request_id: String,
     },
-    Shutdown {
-        version: u32,
-    },
-}
-
-impl Command {
-    fn version(&self) -> u32 {
-        match self {
-            Self::Configure { version, .. }
-            | Self::SetExternalProcesses { version, .. }
-            | Self::SetSampleInterval { version, .. }
-            | Self::SetStreaming { version, .. }
-            | Self::SampleNow { version, .. }
-            | Self::ProcessTable { version, .. }
-            | Self::ReadHistory { version, .. }
-            | Self::MemoryPressure { version, .. }
-            | Self::Shutdown { version } => *version,
-        }
-    }
-}
-
-enum Input {
-    Command(Command),
-    Invalid(String),
+    Shutdown,
 }
 
 #[derive(Debug, Serialize)]
@@ -129,7 +95,6 @@ struct Capabilities {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MemoryPressureEvent<'a> {
-    version: u32,
     #[serde(rename = "type")]
     event_type: &'static str,
     request_id: &'a str,
@@ -140,7 +105,6 @@ struct MemoryPressureEvent<'a> {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct HelloEvent {
-    version: u32,
     #[serde(rename = "type")]
     event_type: &'static str,
     sidecar_version: &'static str,
@@ -187,7 +151,6 @@ struct ProcessTableEntry {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ProcessTableEvent<'a, T> {
-    version: u32,
     #[serde(rename = "type")]
     event_type: &'static str,
     request_id: &'a str,
@@ -290,7 +253,6 @@ impl ProcessSample {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SnapshotEvent {
-    version: u32,
     #[serde(rename = "type")]
     event_type: &'static str,
     sequence: u64,
@@ -332,7 +294,6 @@ impl SnapshotEvent {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct HistoryChunkEvent<'a> {
-    version: u32,
     #[serde(rename = "type")]
     event_type: &'static str,
     request_id: &'a str,
@@ -343,7 +304,6 @@ struct HistoryChunkEvent<'a> {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ErrorEvent {
-    version: u32,
     #[serde(rename = "type")]
     event_type: &'static str,
     code: &'static str,
@@ -356,6 +316,7 @@ struct CollectorConfig {
     root_pid: u32,
     sample_interval: Option<Duration>,
     external_processes: HashMap<u32, Option<u64>>,
+    extra_roots: Vec<u32>,
 }
 
 #[derive(Default)]
@@ -508,6 +469,7 @@ impl Collector {
             .map(|process| process.pid)
             .collect::<HashSet<_>>();
         roots.insert(config.root_pid);
+        roots.extend(config.extra_roots.iter().copied());
         let tracked = select_tracked_pids(&rows, &roots);
         #[cfg(target_os = "windows")]
         self.refresh_tracked_cpu(&tracked);
@@ -555,6 +517,7 @@ impl Collector {
             .copied()
             .collect::<HashSet<_>>();
         candidate_roots.insert(config.root_pid);
+        candidate_roots.extend(config.extra_roots.iter().copied());
         // With equal start times every descendant is a candidate.
         let candidates = select_tracked_pids(&parent_rows, &candidate_roots);
         let rows = parent_rows
@@ -784,7 +747,6 @@ impl Collector {
         self.sequence = self.sequence.saturating_add(1);
 
         SnapshotEvent {
-            version: PROTOCOL_VERSION,
             event_type: "snapshot",
             sequence: self.sequence,
             sampled_at_unix_ms: unix_time_ms(),
@@ -1000,43 +962,6 @@ fn clamp_sample_interval(sample_interval_ms: u64) -> Option<Duration> {
     })
 }
 
-fn spawn_input_reader() -> Receiver<Input> {
-    let (sender, receiver) = mpsc::sync_channel(INPUT_QUEUE_CAPACITY);
-    thread::spawn(move || {
-        let stdin = io::stdin();
-        for line in stdin.lock().lines() {
-            let line = match line {
-                Ok(line) => line,
-                Err(error) => {
-                    let _ = sender.send(Input::Invalid(format!(
-                        "failed reading command stream: {error}"
-                    )));
-                    return;
-                }
-            };
-            if line.trim().is_empty() {
-                continue;
-            }
-            match serde_json::from_str::<Command>(&line) {
-                Ok(command) => {
-                    if sender.send(Input::Command(command)).is_err() {
-                        return;
-                    }
-                }
-                Err(error) => {
-                    if sender
-                        .send(Input::Invalid(format!("invalid command: {error}")))
-                        .is_err()
-                    {
-                        return;
-                    }
-                }
-            }
-        }
-    });
-    receiver
-}
-
 fn sample_now_deadline(
     current: Option<Instant>,
     interval: Option<Duration>,
@@ -1078,22 +1003,25 @@ fn memory_pressure_level() -> Option<u32> {
     None
 }
 
-fn write_event<T: Serialize>(writer: &mut impl Write, event: &T) -> io::Result<()> {
-    serde_json::to_writer(&mut *writer, event)?;
-    writer.write_all(b"\n")?;
-    writer.flush()
+/// Hands one serialized event to the connection; false once it has closed.
+pub type Emit<'a> = &'a dyn Fn(String) -> bool;
+
+struct Closed;
+
+fn write_event<T: Serialize>(emit: Emit, event: &T) -> Result<(), Closed> {
+    let json = serde_json::to_string(event).map_err(|_| Closed)?;
+    if emit(json) { Ok(()) } else { Err(Closed) }
 }
 
 fn write_error(
-    writer: &mut impl Write,
+    emit: Emit,
     code: &'static str,
     message: impl Into<String>,
     recoverable: bool,
-) -> io::Result<()> {
+) -> Result<(), Closed> {
     write_event(
-        writer,
+        emit,
         &ErrorEvent {
-            version: PROTOCOL_VERSION,
             event_type: "error",
             code,
             message: message.into(),
@@ -1102,16 +1030,11 @@ fn write_error(
     )
 }
 
-fn write_history(
-    writer: &mut impl Write,
-    request_id: &str,
-    snapshots: &[SnapshotEvent],
-) -> io::Result<()> {
+fn write_history(emit: Emit, request_id: &str, snapshots: &[SnapshotEvent]) -> Result<(), Closed> {
     if snapshots.is_empty() {
         return write_event(
-            writer,
+            emit,
             &HistoryChunkEvent {
-                version: PROTOCOL_VERSION,
                 event_type: "historyChunk",
                 request_id,
                 done: true,
@@ -1123,9 +1046,8 @@ fn write_history(
     let chunk_count = snapshots.len().div_ceil(HISTORY_CHUNK_SNAPSHOTS);
     for (index, chunk) in snapshots.chunks(HISTORY_CHUNK_SNAPSHOTS).enumerate() {
         write_event(
-            writer,
+            emit,
             &HistoryChunkEvent {
-                version: PROTOCOL_VERSION,
                 event_type: "historyChunk",
                 request_id,
                 done: index + 1 == chunk_count,
@@ -1136,12 +1058,24 @@ fn write_history(
     Ok(())
 }
 
-fn main() -> io::Result<()> {
-    let mut writer = BufWriter::new(io::stdout().lock());
+pub fn decode_command(json: &str) -> Result<Command, String> {
+    serde_json::from_str::<Command>(json).map_err(|error| format!("invalid command: {error}"))
+}
+
+/// One connection's monitor: its own configuration, samples and history. `extra_roots` adds
+/// processes the helper started for that connection, which are not descendants of its server.
+pub fn run(receiver: Receiver<Command>, emit: Emit, extra_roots: &dyn Fn() -> Vec<u32>) {
+    let _ = run_inner(receiver, emit, extra_roots);
+}
+
+fn run_inner(
+    receiver: Receiver<Command>,
+    emit: Emit,
+    extra_roots: &dyn Fn() -> Vec<u32>,
+) -> Result<(), Closed> {
     write_event(
-        &mut writer,
+        emit,
         &HelloEvent {
-            version: PROTOCOL_VERSION,
             event_type: "hello",
             sidecar_version: env!("CARGO_PKG_VERSION"),
             sidecar_pid: std::process::id(),
@@ -1160,7 +1094,6 @@ fn main() -> io::Result<()> {
         },
     )?;
 
-    let receiver = spawn_input_reader();
     let mut collector = Collector::new();
     let mut history = HistoryRecorder::default();
     let mut config: Option<CollectorConfig> = None;
@@ -1169,12 +1102,13 @@ fn main() -> io::Result<()> {
 
     loop {
         if next_sample_at.is_some_and(|deadline| deadline <= Instant::now()) {
-            if let Some(current) = config.as_ref() {
+            if let Some(current) = config.as_mut() {
                 if let Some(interval) = current.sample_interval {
+                    current.extra_roots = extra_roots();
                     let event = collector.sample(current, None);
                     history.record(&event);
                     if streaming_enabled {
-                        write_event(&mut writer, &event)?;
+                        write_event(emit, &event)?;
                     }
                     next_sample_at = Some(Instant::now() + interval);
                 } else {
@@ -1190,157 +1124,136 @@ fn main() -> io::Result<()> {
             .map(|deadline| deadline.saturating_duration_since(Instant::now()))
             .unwrap_or(Duration::from_secs(60));
 
-        match receiver.recv_timeout(timeout) {
-            Ok(Input::Invalid(message)) => {
-                write_error(&mut writer, "invalid-command", message, true)?;
-            }
-            Ok(Input::Command(command)) => {
-                if command.version() != PROTOCOL_VERSION {
-                    write_error(
-                        &mut writer,
-                        "protocol-mismatch",
-                        format!(
-                            "unsupported protocol version {}; expected {PROTOCOL_VERSION}",
-                            command.version()
-                        ),
-                        false,
-                    )?;
-                    continue;
-                }
-
-                match command {
-                    Command::Configure {
-                        root_pid,
-                        sample_interval_ms,
-                        external_processes,
-                        ..
-                    } => {
-                        let sample_interval = clamp_sample_interval(sample_interval_ms);
-                        config = Some(CollectorConfig {
-                            root_pid,
-                            sample_interval,
-                            external_processes: external_processes
-                                .into_iter()
-                                .map(|process| (process.pid, process.start_time_ms))
-                                .collect(),
-                        });
-                        if let Some(current) = config.as_ref() {
-                            collector.prime_cpu_usage(current);
-                        }
-                        next_sample_at = sample_interval.map(|_| Instant::now());
-                    }
-                    Command::SetExternalProcesses { processes, .. } => {
-                        if let Some(current) = config.as_mut() {
-                            current.external_processes = processes
-                                .into_iter()
-                                .map(|process| (process.pid, process.start_time_ms))
-                                .collect();
-                        } else {
-                            write_error(
-                                &mut writer,
-                                "not-configured",
-                                "configure must be sent before external processes",
-                                true,
-                            )?;
-                        }
-                    }
-                    Command::SetSampleInterval {
-                        sample_interval_ms, ..
-                    } => {
-                        if let Some(current) = config.as_mut() {
-                            current.sample_interval = clamp_sample_interval(sample_interval_ms);
-                            next_sample_at = current
-                                .sample_interval
-                                .map(|interval| Instant::now() + interval);
-                        } else {
-                            write_error(
-                                &mut writer,
-                                "not-configured",
-                                "configure must be sent before changing the sample interval",
-                                true,
-                            )?;
-                        }
-                    }
-                    Command::SetStreaming { enabled, .. } => {
-                        streaming_enabled = enabled;
-                    }
-                    Command::SampleNow { request_id, .. } => {
-                        if let Some(current) = config.as_ref() {
-                            let event = collector.sample(current, Some(request_id));
-                            history.record(&event);
-                            write_event(&mut writer, &event)?;
-                            next_sample_at = sample_now_deadline(
-                                next_sample_at,
-                                current.sample_interval,
-                                Instant::now(),
-                            );
-                        } else {
-                            write_error(
-                                &mut writer,
-                                "not-configured",
-                                "configure must be sent before sampling",
-                                true,
-                            )?;
-                        }
-                    }
-                    #[cfg(target_os = "macos")]
-                    Command::ProcessTable {
-                        identities: true,
-                        request_id,
-                        ..
-                    } => {
-                        write_event(
-                            &mut writer,
-                            &ProcessTableEvent {
-                                version: PROTOCOL_VERSION,
-                                event_type: "processTable",
-                                request_id: &request_id,
-                                processes: mac_process_identities::read(),
-                            },
-                        )?;
-                    }
-                    Command::ProcessTable { request_id, .. } => {
-                        let event = ProcessTableEvent {
-                            version: PROTOCOL_VERSION,
-                            event_type: "processTable",
-                            request_id: &request_id,
-                            processes: collector.process_table(),
-                        };
-                        write_event(&mut writer, &event)?;
-                    }
-                    Command::ReadHistory {
-                        request_id,
-                        window_ms,
-                        ..
-                    } => {
-                        if config.is_some() {
-                            let snapshots = history.read(window_ms, unix_time_ms());
-                            write_history(&mut writer, &request_id, &snapshots)?;
-                        } else {
-                            write_error(
-                                &mut writer,
-                                "not-configured",
-                                "configure must be sent before reading history",
-                                true,
-                            )?;
-                        }
-                    }
-                    Command::MemoryPressure { request_id, .. } => {
-                        write_event(
-                            &mut writer,
-                            &MemoryPressureEvent {
-                                version: PROTOCOL_VERSION,
-                                event_type: "memoryPressure",
-                                request_id: &request_id,
-                                level: memory_pressure_level(),
-                            },
-                        )?;
-                    }
-                    Command::Shutdown { .. } => return Ok(()),
-                }
-            }
-            Err(RecvTimeoutError::Timeout) => {}
+        let command = match receiver.recv_timeout(timeout) {
+            Ok(command) => command,
+            Err(RecvTimeoutError::Timeout) => continue,
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
+        };
+        match command {
+            Command::Configure {
+                root_pid,
+                sample_interval_ms,
+                external_processes,
+            } => {
+                let sample_interval = clamp_sample_interval(sample_interval_ms);
+                config = Some(CollectorConfig {
+                    root_pid,
+                    sample_interval,
+                    external_processes: external_processes
+                        .into_iter()
+                        .map(|process| (process.pid, process.start_time_ms))
+                        .collect(),
+                    extra_roots: extra_roots(),
+                });
+                if let Some(current) = config.as_ref() {
+                    collector.prime_cpu_usage(current);
+                }
+                next_sample_at = sample_interval.map(|_| Instant::now());
+            }
+            Command::SetExternalProcesses { processes } => {
+                if let Some(current) = config.as_mut() {
+                    current.external_processes = processes
+                        .into_iter()
+                        .map(|process| (process.pid, process.start_time_ms))
+                        .collect();
+                } else {
+                    write_error(
+                        emit,
+                        "not-configured",
+                        "configure must be sent before external processes",
+                        true,
+                    )?;
+                }
+            }
+            Command::SetSampleInterval { sample_interval_ms } => {
+                if let Some(current) = config.as_mut() {
+                    current.sample_interval = clamp_sample_interval(sample_interval_ms);
+                    next_sample_at = current
+                        .sample_interval
+                        .map(|interval| Instant::now() + interval);
+                } else {
+                    write_error(
+                        emit,
+                        "not-configured",
+                        "configure must be sent before changing the sample interval",
+                        true,
+                    )?;
+                }
+            }
+            Command::SetStreaming { enabled } => {
+                streaming_enabled = enabled;
+            }
+            Command::SampleNow { request_id } => {
+                if let Some(current) = config.as_mut() {
+                    current.extra_roots = extra_roots();
+                    let event = collector.sample(current, Some(request_id));
+                    history.record(&event);
+                    write_event(emit, &event)?;
+                    next_sample_at = sample_now_deadline(
+                        next_sample_at,
+                        current.sample_interval,
+                        Instant::now(),
+                    );
+                } else {
+                    write_error(
+                        emit,
+                        "not-configured",
+                        "configure must be sent before sampling",
+                        true,
+                    )?;
+                }
+            }
+            #[cfg(target_os = "macos")]
+            Command::ProcessTable {
+                identities: true,
+                request_id,
+            } => {
+                write_event(
+                    emit,
+                    &ProcessTableEvent {
+                        event_type: "processTable",
+                        request_id: &request_id,
+                        processes: mac_process_identities::read(),
+                    },
+                )?;
+            }
+            Command::ProcessTable { request_id, .. } => {
+                write_event(
+                    emit,
+                    &ProcessTableEvent {
+                        event_type: "processTable",
+                        request_id: &request_id,
+                        processes: collector.process_table(),
+                    },
+                )?;
+            }
+            Command::ReadHistory {
+                request_id,
+                window_ms,
+            } => {
+                if config.is_some() {
+                    let snapshots = history.read(window_ms, unix_time_ms());
+                    write_history(emit, &request_id, &snapshots)?;
+                } else {
+                    write_error(
+                        emit,
+                        "not-configured",
+                        "configure must be sent before reading history",
+                        true,
+                    )?;
+                }
+            }
+            Command::MemoryPressure { request_id } => {
+                write_event(
+                    emit,
+                    &MemoryPressureEvent {
+                        event_type: "memoryPressure",
+                        request_id: &request_id,
+                        level: memory_pressure_level(),
+                    },
+                )?;
+            }
+            Command::Shutdown => return Ok(()),
         }
     }
 }
@@ -1430,6 +1343,7 @@ mod tests {
             root_pid: u32::MAX,
             sample_interval: None,
             external_processes: HashMap::new(),
+            extra_roots: Vec::new(),
         };
         assert!(collector.sample(&config, None).processes.is_empty());
 
@@ -1454,6 +1368,7 @@ mod tests {
             root_pid: u32::MAX,
             sample_interval: None,
             external_processes: HashMap::new(),
+            extra_roots: Vec::new(),
         };
         let snapshot = collector.sample(&config, None);
         let own_pid = std::process::id();
@@ -1484,6 +1399,7 @@ mod tests {
             root_pid: u32::MAX,
             sample_interval: None,
             external_processes: HashMap::new(),
+            extra_roots: Vec::new(),
         };
         assert!(collector.sample(&config, None).processes.is_empty());
 
@@ -1631,7 +1547,6 @@ mod tests {
         let mut history = HistoryRecorder::default();
         for sequence in 0..=MAX_HISTORY_SNAPSHOTS {
             history.record(&SnapshotEvent {
-                version: PROTOCOL_VERSION,
                 event_type: "snapshot",
                 sequence: sequence as u64,
                 sampled_at_unix_ms: sequence as u64 * 1_000,
@@ -1672,7 +1587,6 @@ mod tests {
     fn excludes_and_trims_future_history_after_the_clock_moves_backward() {
         let mut history = HistoryRecorder::default();
         let snapshot = SnapshotEvent {
-            version: PROTOCOL_VERSION,
             event_type: "snapshot",
             sequence: 1,
             sampled_at_unix_ms: 2_000,
@@ -1725,7 +1639,6 @@ mod tests {
         for sequence in 0..3 {
             history.record_with_limits(
                 &SnapshotEvent {
-                    version: PROTOCOL_VERSION,
                     event_type: "snapshot",
                     sequence,
                     sampled_at_unix_ms: sequence * 1_000,
@@ -1765,7 +1678,6 @@ mod tests {
             })
             .collect::<Vec<_>>();
         let snapshot = SnapshotEvent {
-            version: PROTOCOL_VERSION,
             event_type: "snapshot",
             sequence: 0,
             sampled_at_unix_ms: 0,
@@ -1872,5 +1784,100 @@ mod tests {
             ),
             Some(deadline)
         );
+    }
+
+    /// Monitor events as Rust writes them; the TypeScript contract test decodes this file.
+    /// Refresh with `XCODE_HOST_UPDATE_FIXTURES=1 cargo test`.
+    #[test]
+    fn monitor_events_match_the_fixture_typescript_decodes() {
+        let sample = ProcessSample {
+            pid: 42,
+            ppid: 1,
+            start_time_ms: 1_700_000_000_000,
+            run_time_ms: 5_000,
+            name: "zsh".into(),
+            command: "zsh -o nopromptsp".into(),
+            status: "Sleep".into(),
+            cpu_percent: 1.5,
+            cpu_time_ms: 120,
+            resident_bytes: 4_096_000,
+            virtual_bytes: 8_192_000,
+            io_read_bytes: 10,
+            io_write_bytes: 20,
+            io_semantics: IoSemantics::Storage,
+        };
+        let snapshot = SnapshotEvent {
+            event_type: "snapshot",
+            sequence: 1,
+            sampled_at_unix_ms: 1_700_000_005_000,
+            collection_duration_micros: 900,
+            scanned_process_count: 300,
+            retained_process_count: 1,
+            inaccessible_process_count: 0,
+            request_id: Some("sample-1".into()),
+            external_processes: vec![ExternalProcess {
+                pid: 7,
+                start_time_ms: Some(1_700_000_000_000),
+            }],
+            processes: vec![sample],
+        };
+        let events = [
+            serde_json::to_value(HelloEvent {
+                event_type: "hello",
+                sidecar_version: "0.1.0",
+                sidecar_pid: 4321,
+                platform: "linux",
+                arch: "x86_64",
+                capabilities: Capabilities {
+                    cumulative_cpu_time: true,
+                    current_cpu_percent: true,
+                    resident_memory: true,
+                    virtual_memory: true,
+                    io_bytes: true,
+                    process_start_time: true,
+                    process_tree: true,
+                    process_identities: false,
+                },
+            }),
+            serde_json::to_value(&snapshot),
+            serde_json::to_value(ProcessTableEvent {
+                event_type: "processTable",
+                request_id: "table-1",
+                processes: vec![ProcessTableEntry {
+                    pid: 42,
+                    ppid: 1,
+                    name: "zsh".into(),
+                }],
+            }),
+            serde_json::to_value(HistoryChunkEvent {
+                event_type: "historyChunk",
+                request_id: "history-1",
+                done: true,
+                snapshots: std::slice::from_ref(&snapshot),
+            }),
+            serde_json::to_value(MemoryPressureEvent {
+                event_type: "memoryPressure",
+                request_id: "pressure-1",
+                level: None,
+            }),
+            serde_json::to_value(ErrorEvent {
+                event_type: "error",
+                code: "not-configured",
+                message: "configure must be sent before sampling".into(),
+                recoverable: true,
+            }),
+        ]
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+        let written = format!("{}\n", serde_json::to_string_pretty(&events).unwrap());
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/monitor-events.json"
+        );
+        if std::env::var_os("XCODE_HOST_UPDATE_FIXTURES").is_some() {
+            std::fs::write(path, &written).unwrap();
+        }
+        assert_eq!(std::fs::read_to_string(path).unwrap_or_default(), written);
     }
 }

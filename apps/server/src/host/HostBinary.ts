@@ -9,20 +9,20 @@ import * as Schema from "effect/Schema";
 
 import * as ServerConfig from "../config.ts";
 
-export class ResourceMonitorBinaryUnsupported extends Schema.TaggedError<ResourceMonitorBinaryUnsupported>()(
-  "ResourceMonitorBinaryUnsupported",
+export class HostBinaryUnsupported extends Schema.TaggedError<HostBinaryUnsupported>()(
+  "HostBinaryUnsupported",
   {
     platform: Schema.String,
     architecture: Schema.String,
   },
 ) {
   override get message(): string {
-    return `Resource monitoring is unsupported on ${this.platform}/${this.architecture}.`;
+    return `The terminal host is unsupported on ${this.platform}/${this.architecture}.`;
   }
 }
 
-export class ResourceMonitorBinaryNotFound extends Schema.TaggedError<ResourceMonitorBinaryNotFound>()(
-  "ResourceMonitorBinaryNotFound",
+export class HostBinaryNotFound extends Schema.TaggedError<HostBinaryNotFound>()(
+  "HostBinaryNotFound",
   {
     platform: Schema.String,
     architecture: Schema.String,
@@ -30,52 +30,36 @@ export class ResourceMonitorBinaryNotFound extends Schema.TaggedError<ResourceMo
   },
 ) {
   override get message(): string {
-    return `Resource monitor binary was not found for ${this.platform}/${this.architecture}.`;
+    return `The terminal host binary (xcode-host) was not found for ${this.platform}/${this.architecture}; build it with "vp run build:xcode-host".`;
   }
 }
 
-export class ResourceMonitorBinaryNotExecutable extends Schema.TaggedError<ResourceMonitorBinaryNotExecutable>()(
-  "ResourceMonitorBinaryNotExecutable",
+export class HostBinaryNotExecutable extends Schema.TaggedError<HostBinaryNotExecutable>()(
+  "HostBinaryNotExecutable",
   {
     path: Schema.String,
     mode: Schema.Number,
   },
 ) {
   override get message(): string {
-    return `Resource monitor binary at '${this.path}' is not executable.`;
+    return `The terminal host binary at '${this.path}' is not executable.`;
   }
 }
 
-export type ResourceMonitorBinaryError =
-  | ResourceMonitorBinaryUnsupported
-  | ResourceMonitorBinaryNotFound
-  | ResourceMonitorBinaryNotExecutable;
+export type HostBinaryError = HostBinaryUnsupported | HostBinaryNotFound | HostBinaryNotExecutable;
 
-export class ResourceMonitorBinary extends Context.Service<
-  ResourceMonitorBinary,
+export class HostBinary extends Context.Service<
+  HostBinary,
   {
-    readonly resolve: Effect.Effect<string, ResourceMonitorBinaryError>;
+    readonly resolve: Effect.Effect<string, HostBinaryError>;
   }
->()("xcode/resourceTelemetry/ResourceMonitorBinary") {}
+>()("xcode/host/HostBinary") {}
 
 function binaryName(platform: NodeJS.Platform): string {
-  return platform === "win32" ? "xcode-resource-monitor.exe" : "xcode-resource-monitor";
+  return platform === "win32" ? "xcode-host.exe" : "xcode-host";
 }
 
-function resourceMonitorPlatformKey(
-  platform: NodeJS.Platform,
-  architecture: NodeJS.Architecture,
-): string | undefined {
-  if (
-    (platform !== "darwin" && platform !== "linux" && platform !== "win32") ||
-    (architecture !== "arm64" && architecture !== "x64")
-  ) {
-    return undefined;
-  }
-  return `${platform}-${architecture}`;
-}
-
-function resourceMonitorRustTarget(
+function hostRustTarget(
   platform: NodeJS.Platform,
   architecture: NodeJS.Architecture,
   linuxLibc?: typeof HostProcess.LinuxLibc.Service,
@@ -107,7 +91,7 @@ function resourceMonitorRustTarget(
   return undefined;
 }
 
-export const make = Effect.fn("resourceTelemetry.resourceMonitorBinary.make")(function* () {
+export const make = Effect.fn("host.hostBinary.make")(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -116,12 +100,10 @@ export const make = Effect.fn("resourceTelemetry.resourceMonitorBinary.make")(fu
   const environment = yield* HostProcess.Environment;
   const linuxLibc = platform === "linux" ? yield* HostProcess.LinuxLibc : undefined;
   const executableName = binaryName(platform);
-  const platformKey = resourceMonitorPlatformKey(platform, architecture);
-  const rustTarget = resourceMonitorRustTarget(platform, architecture, linuxLibc);
-  const overrideCandidates = [
-    environment.XCODEAPP_RESOURCE_MONITOR_PATH,
-    config.resourceMonitorPath,
-  ].filter((candidate): candidate is string => Boolean(candidate));
+  const rustTarget = hostRustTarget(platform, architecture, linuxLibc);
+  const overrideCandidates = [environment.XCODEAPP_HOST_PATH, config.hostPath].filter(
+    (candidate): candidate is string => Boolean(candidate),
+  );
   const cargoOutputDirectories =
     rustTarget === undefined
       ? []
@@ -131,24 +113,23 @@ export const make = Effect.fn("resourceTelemetry.resourceMonitorBinary.make")(fu
           path.join("target", "debug"),
         ];
   const sourceCandidates = [
-    path.resolve(import.meta.dirname, "../../../../native/resource-monitor"),
-    path.resolve(import.meta.dirname, "../../../native/resource-monitor"),
+    path.resolve(import.meta.dirname, "../../../../native/xcode-host"),
+    path.resolve(import.meta.dirname, "../../../native/xcode-host"),
   ].flatMap((crateDirectory) =>
     cargoOutputDirectories.map((directory) => path.join(crateDirectory, directory, executableName)),
   );
   const bundledCandidates =
-    platformKey === undefined || rustTarget === undefined
+    rustTarget === undefined
       ? []
       : [
-          path.resolve(import.meta.dirname, "resource-monitor", platformKey, executableName),
-          path.resolve(import.meta.dirname, "resource-monitor", executableName),
-          path.resolve(import.meta.dirname, "../resource-monitor", executableName),
+          path.resolve(import.meta.dirname, "xcode-host", executableName),
+          path.resolve(import.meta.dirname, "../xcode-host", executableName),
           ...sourceCandidates,
         ];
   if (overrideCandidates.length === 0 && bundledCandidates.length === 0) {
-    return ResourceMonitorBinary.of({
+    return HostBinary.of({
       resolve: Effect.fail(
-        new ResourceMonitorBinaryUnsupported({
+        new HostBinaryUnsupported({
           platform,
           architecture,
         }),
@@ -158,7 +139,7 @@ export const make = Effect.fn("resourceTelemetry.resourceMonitorBinary.make")(fu
 
   const candidates = [...overrideCandidates, ...bundledCandidates];
 
-  const resolve: ResourceMonitorBinary["Service"]["resolve"] = Effect.gen(function* () {
+  const resolve: HostBinary["Service"]["resolve"] = Effect.gen(function* () {
     for (const candidate of candidates) {
       const exists = yield* fileSystem.exists(candidate).pipe(Effect.orElseSucceed(() => false));
       if (!exists) continue;
@@ -170,7 +151,7 @@ export const make = Effect.fn("resourceTelemetry.resourceMonitorBinary.make")(fu
           stat.value.type === "Directory" ||
           (platform !== "win32" && (stat.value.mode & 0o111) === 0);
         if (unusable) {
-          return yield* new ResourceMonitorBinaryNotExecutable({
+          return yield* new HostBinaryNotExecutable({
             path: candidate,
             mode: stat.value.mode,
           });
@@ -180,14 +161,14 @@ export const make = Effect.fn("resourceTelemetry.resourceMonitorBinary.make")(fu
       return candidate;
     }
 
-    return yield* new ResourceMonitorBinaryNotFound({
+    return yield* new HostBinaryNotFound({
       platform,
       architecture,
       candidates,
     });
   });
 
-  return ResourceMonitorBinary.of({ resolve });
+  return HostBinary.of({ resolve });
 });
 
-export const layer = Layer.effect(ResourceMonitorBinary, make());
+export const layer = Layer.effect(HostBinary, make());

@@ -91,6 +91,7 @@ const readField = (stdout: string, field: string) => {
 };
 
 const SERVER_ENTRY_SOURCE = '#!/bin/sh\necho "xcode wsl runtime test server 0.0.0"\n';
+const HOST_SOURCE = '#!/bin/sh\necho "xcode-host 0.0.0"\n';
 
 describe("WSL runtime cache", () => {
   it.each([
@@ -115,16 +116,21 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
     fixtures.length = 0;
   });
 
-  const createFixture = (serverEntry = SERVER_ENTRY_SOURCE) => {
+  const createFixture = (serverEntry = SERVER_ENTRY_SOURCE, host: string | null = HOST_SOURCE) => {
     const result = runShell(
       [
         "set -eu",
         "work=$(mktemp -d)",
         'stage="$work/stage/xcode-cli-0.0.0-linux-x64"',
-        'mkdir -p "$stage/node_modules/node-pty/build/Release" "$work/home"',
+        'mkdir -p "$stage/node_modules" "$stage/xcode-host" "$work/home"',
         `printf '%s' ${sh(serverEntry)} > "$stage/xcode-cli"`,
         'chmod +x "$stage/xcode-cli"',
-        `printf '%s' 'pty-native-payload' > "$stage/node_modules/node-pty/build/Release/pty.node"`,
+        ...(host === null
+          ? []
+          : [
+              `printf '%s' ${sh(host)} > "$stage/xcode-host/xcode-host"`,
+              'chmod +x "$stage/xcode-host/xcode-host"',
+            ]),
         `tar -czf "$work/wsl-runtime.tar.gz" -C "$work/stage" xcode-cli-0.0.0-linux-x64`,
         `printf 'work:%s\\n' "$work"`,
         `printf 'archiveSha:%s\\n' "$(sha256sum "$work/wsl-runtime.tar.gz" | cut -d ' ' -f 1)"`,
@@ -260,6 +266,18 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain("libatomic.so.1");
     expect(parseWslRuntimeRoot(result.stdout)).toBeNull();
+  });
+
+  it("rejects an archive without a working xcode-host", () => {
+    for (const host of [null, "#!/bin/sh\nexit 1\n"]) {
+      const fixture = createFixture(SERVER_ENTRY_SOURCE, host);
+
+      const result = fixture.install();
+
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain("xcode-host");
+      expect(parseWslRuntimeRoot(result.stdout)).toBeNull();
+    }
   });
 
   it("reinstalls a cache whose executable was truncated", () => {

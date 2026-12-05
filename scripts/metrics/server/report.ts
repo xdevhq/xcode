@@ -65,6 +65,8 @@ const Reconnect = Schema.Struct({
   loopDelayMaxMs: Schema.Number,
 });
 
+const Percentiles = Schema.Struct({ median: Schema.Number, p95: Schema.Number });
+
 /** One pass over the scenarios. */
 export const Measured = Schema.Struct({
   /** What else the machine was doing during the pass; never compared, only warned about. */
@@ -114,6 +116,22 @@ export const Measured = Schema.Struct({
       loopDelayP99Ms: Schema.Number,
       loopDelayMaxMs: Schema.Number,
       gcPauseMs: Schema.Number,
+    }),
+  ),
+  /** One drawer terminal on /bin/sh, driven over the WebSocket RPC like the web client. */
+  terminal: Schema.optional(
+    Schema.Struct({
+      /** Attach to the shell's first output. */
+      openMs: Schema.Number,
+      /** One typed byte to its echo reaching the client. */
+      echoMs: Percentiles,
+      /** 32 MiB through base64 (about 43 MB of output) until the client sees all of it. */
+      bulkMs: Schema.Number,
+      /** The server with the idle terminal open. */
+      idle: Window,
+      /** The native helper (resource monitor, later xcode-host) over the same window. */
+      nativeCpuPct: Schema.NullOr(Schema.Number),
+      nativeRssMB: Schema.NullOr(Schema.Number),
     }),
   ),
   /** A server on a copy of the developer's real database, its projects backed by clones. */
@@ -300,6 +318,12 @@ export const NOISE_RULES: ReadonlyArray<NoiseRule> = [
   { pattern: /^working\.active\.\d+\.rssPeakMB$/, floor: 170, gate: true },
   { pattern: /^working\.active\.\d+\.(cpuPct|loopDelayP99Ms)$/, floor: 5, gate: true },
   { pattern: /^working\.active\.\d+\.gcCount$/, floor: 8, gate: true },
+  // No A/A run yet: the floors are the xcode-host plan's tolerances.
+  { pattern: /^terminal\.echoMs\./, floor: 2, gate: true },
+  { pattern: /^terminal\.openMs$/, floor: 25, gate: true },
+  { pattern: /^terminal\.bulkMs$/, floor: 300, gate: true },
+  { pattern: /^terminal\.nativeCpuPct$/, floor: 0.5, gate: true },
+  { pattern: /^terminal\.nativeRssMB$/, floor: 15, gate: true },
   { pattern: /^startup\.readyMs$/, floor: 600, gate: true },
   { pattern: /^firstWord\./, floor: 600, gate: true },
   { pattern: /^pipeline\.(toRequestMs|turnEndMs)\.median$/, floor: 300, gate: true },

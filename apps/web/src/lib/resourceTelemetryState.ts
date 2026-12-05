@@ -50,7 +50,7 @@ export function useResourceTelemetry(
       !readEnvironmentScope(environmentId, AuthEnvironmentMaintainScope) ||
       !readEnvironmentScope(environmentId, AuthDiagnosticsReadScope)
     ) {
-      throw new Error(m(msg("This connection cannot restart the resource monitor.")));
+      throw new Error(m(msg("This connection cannot restart the terminal host.")));
     }
     const result = await retryCommand({ environmentId, input: {} });
     if (result._tag === "Failure") {

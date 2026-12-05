@@ -1,0 +1,123 @@
+[
+  {
+    "type": "hello",
+    "protocolVersions": [
+      1
+    ],
+    "homeKey": "home-a"
+  },
+  {
+    "type": "spawn",
+    "requestId": "spawn-1",
+    "shell": "/bin/zsh",
+    "args": [
+      "-o",
+      "nopromptsp"
+    ],
+    "cwd": "/home/morgan/northwind",
+    "cols": 120,
+    "rows": 40,
+    "env": {
+      "PATH": "/usr/bin:/bin",
+      "TERM_PROGRAM": "xcode"
+    }
+  },
+  {
+    "type": "cancelSpawn",
+    "requestId": "spawn-1"
+  },
+  {
+    "type": "resize",
+    "sessionId": 3,
+    "cols": 100,
+    "rows": 30
+  },
+  {
+    "type": "signal",
+    "sessionId": 3,
+    "signal": "SIGTERM"
+  },
+  {
+    "type": "signalOwned",
+    "requestId": "drain-1",
+    "sessionId": 3,
+    "signal": "SIGHUP"
+  },
+  {
+    "type": "awaitOwnedExit",
+    "requestId": "drain-2",
+    "sessionId": 3
+  },
+  {
+    "type": "attach",
+    "requestId": "attach-1",
+    "sessionId": 3,
+    "fromOffset": 4096
+  },
+  {
+    "type": "ack",
+    "sessionId": 3,
+    "offset": 8192
+  },
+  {
+    "type": "release",
+    "sessionId": 3
+  },
+  {
+    "type": "list",
+    "requestId": "list-1"
+  },
+  {
+    "type": "inspect",
+    "requestId": "inspect-1",
+    "sessionId": 3
+  },
+  {
+    "type": "configure",
+    "rootPid": 42,
+    "sampleIntervalMs": 1000,
+    "externalProcesses": [
+      {
+        "pid": 7,
+        "startTimeMs": 1700000000000
+      }
+    ]
+  },
+  {
+    "type": "setExternalProcesses",
+    "processes": [
+      {
+        "pid": 7
+      }
+    ]
+  },
+  {
+    "type": "setSampleInterval",
+    "sampleIntervalMs": 0
+  },
+  {
+    "type": "setStreaming",
+    "enabled": true
+  },
+  {
+    "type": "sampleNow",
+    "requestId": "sample-1"
+  },
+  {
+    "type": "processTable",
+    "identities": true,
+    "requestId": "table-1"
+  },
+  {
+    "type": "readHistory",
+    "requestId": "history-1",
+    "windowMs": 60000
+  },
+  {
+    "type": "memoryPressure",
+    "requestId": "pressure-1"
+  },
+  {
+    "type": "shutdown"
+  }
+]

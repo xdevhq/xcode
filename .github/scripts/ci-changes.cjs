@@ -27,8 +27,10 @@ const EXTRA_OWNERS = [
   [/^native\/browser-secret\//, ["@xcode/desktop"]],
   [/^native\/kde-snap-shot\//, ["@xcode/desktop"]],
   [/^native\/libghostty-vt\//, ["@xcode/web"]],
+  // Server tests run the xcode-host binary built from these sources.
+  [/^native\/xcode-host\//, ["xcode"]],
 ];
-const RUST = /^native\/(resource-monitor|kde-snap-shot|hyprland-snap-shot)\//;
+const RUST = /^native\/(xcode-host|kde-snap-shot|hyprland-snap-shot)\//;
 
 // These tests read other packages without declaring dependencies.
 const TEST_ONLY_DEPS = {

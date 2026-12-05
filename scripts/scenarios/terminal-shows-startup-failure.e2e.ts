@@ -31,9 +31,25 @@ const scenarioServerPid = Effect.gen(function* () {
   return pid;
 });
 
+/** The server's terminal host: its `xcode-host` child. */
+const terminalHostPid = Effect.fn("scenario.terminalHostPid")(function* (serverPid: number) {
+  const fs = yield* FileSystem.FileSystem;
+  const tasks = yield* fs.readDirectory(`/proc/${serverPid}/task`);
+  for (const task of tasks) {
+    const children = yield* fs.readFileString(`/proc/${serverPid}/task/${task}/children`);
+    for (const child of children.trim().split(/\s+/).filter(Boolean)) {
+      const name = yield* fs
+        .readFileString(`/proc/${child}/comm`)
+        .pipe(Effect.orElseSucceed(() => ""));
+      if (name.trim() === "xcode-host") return Number(child);
+    }
+  }
+  return yield* Effect.die(new Error(`server ${serverPid} has no xcode-host child`));
+});
+
 /**
- * Linux only: leaves the server no free file descriptor, so node-pty's forkpty(3) fails as it does when a
- * host runs out. Returns the restore; only this process's soft limit changes.
+ * Linux only: leaves the terminal host no free file descriptor, so opening a PTY fails as it does
+ * when a host runs out. Returns the restore; only this process's soft limit changes.
  */
 const exhaustFileDescriptors = Effect.fn("scenario.exhaustFileDescriptors")(function* (
   pid: number,
@@ -57,7 +73,7 @@ test(
     const project = await xcode.project("demo");
     const thread = await xcode.thread({ project, title: "Shell", messages: ["hello"] });
     await xcode.open(thread);
-    const pid = await runPromise(scenarioServerPid);
+    const pid = await runPromise(Effect.flatMap(scenarioServerPid, terminalHostPid));
 
     const toggle = screen.getByRole("button", "Toggle terminal drawer");
     const terminal = screen.getByLabel("Terminal input");

@@ -92,8 +92,8 @@ const makeLinuxCliArchiveFixture = Effect.fn("test.makeLinuxCliArchiveFixture")(
   const members = [
     `${input.stem}/xcode-cli`,
     `${input.stem}/client/index.html`,
-    `${input.stem}/node_modules/node-pty/package.json`,
-    `${input.stem}/node_modules/node-pty/build/Release/pty.node`,
+    `${input.stem}/node_modules/bufferutil/package.json`,
+    `${input.stem}/xcode-host/xcode-host`,
     ...(input.extraMembers ?? []),
   ].filter((member) => !(input.omitMembers ?? []).includes(member));
   for (const member of members) {
@@ -137,9 +137,8 @@ const WINDOWS_PAYLOAD_FIXTURE_VERSION = "1.2.3";
 const makeWindowsPayloadFixture = Effect.fn("test.makeWindowsPayloadFixture")(function* (input: {
   readonly copyUnpackedNatives: boolean;
   readonly serverEntrySource?: string;
-  readonly wslRuntime?: "valid" | "loose-server-tree" | "missing-pty" | "bad-digest";
+  readonly wslRuntime?: "valid" | "loose-server-tree" | "missing-host" | "bad-digest";
   readonly targetArch?: "x64" | "arm64";
-  readonly ptyPrebuildArch?: "x64" | "arm64";
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -155,12 +154,12 @@ const makeWindowsPayloadFixture = Effect.fn("test.makeWindowsPayloadFixture")(fu
   yield* fs.writeFileString(nativePath, "MZ native-binary");
 
   const generatedAsarPath = path.join(tempDir, WINDOWS_SERVER_ASAR_RESOURCE);
-  yield* packWindowsServerAsar({ sourceDir, asarPath: generatedAsarPath, arch: "x64" });
+  yield* packWindowsServerAsar({ sourceDir, asarPath: generatedAsarPath });
 
   const stageDistDir = path.join(tempDir, "dist");
   const packagedAppDir = path.join(stageDistDir, "win-unpacked");
   const resourcesDir = path.join(packagedAppDir, "resources");
-  yield* fs.makeDirectory(path.join(resourcesDir, "resource-monitor"), { recursive: true });
+  yield* fs.makeDirectory(path.join(resourcesDir, "xcode-host"), { recursive: true });
   yield* fs.copyFile(generatedAsarPath, path.join(resourcesDir, WINDOWS_SERVER_ASAR_RESOURCE));
   if (input.copyUnpackedNatives) {
     yield* fs.copy(
@@ -168,10 +167,7 @@ const makeWindowsPayloadFixture = Effect.fn("test.makeWindowsPayloadFixture")(fu
       path.join(resourcesDir, `${WINDOWS_SERVER_ASAR_RESOURCE}.unpacked`),
     );
   }
-  yield* fs.writeFileString(
-    path.join(resourcesDir, "resource-monitor/xcode-resource-monitor.exe"),
-    "monitor",
-  );
+  yield* fs.writeFileString(path.join(resourcesDir, "xcode-host/xcode-host.exe"), "host");
   const appExecutableName = "xcode.exe";
   yield* fs.writeFileString(path.join(packagedAppDir, appExecutableName), "electron");
   yield* fs.writeFileString(path.join(packagedAppDir, "chrome_crashpad_handler.exe"), "crashpad");
@@ -184,20 +180,13 @@ const makeWindowsPayloadFixture = Effect.fn("test.makeWindowsPayloadFixture")(fu
             root: path.join(tempDir, "wsl-runtime"),
             stem: "apps",
             omitMembers: ["apps/xcode", "apps/client/index.html"],
-            extraMembers: ["apps/server/dist/bin.mjs", "node_modules/node-pty/package.json"],
+            extraMembers: ["apps/server/dist/bin.mjs", "node_modules/bufferutil/package.json"],
           })
         : yield* makeLinuxCliArchiveFixture({
             root: path.join(tempDir, "wsl-runtime"),
             stem,
-            ...(input.wslRuntime === "missing-pty" || input.ptyPrebuildArch !== undefined
-              ? { omitMembers: [`${stem}/node_modules/node-pty/build/Release/pty.node`] }
-              : {}),
-            ...(input.ptyPrebuildArch !== undefined
-              ? {
-                  extraMembers: [
-                    `${stem}/node_modules/node-pty/prebuilds/linux-${input.ptyPrebuildArch}/pty.node`,
-                  ],
-                }
+            ...(input.wslRuntime === "missing-host"
+              ? { omitMembers: [`${stem}/xcode-host/xcode-host`] }
               : {}),
           });
     const archivePath = path.join(resourcesDir, WSL_RUNTIME_ARCHIVE_NAME);
@@ -734,7 +723,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
           "@ff-labs/fff-node": "0.9.4",
           "@opencode-ai/sdk": "^1.3.15",
           "@pierre/diffs": "1.3.0",
-          "node-pty": "1.1.0",
+          "ffi-rs": "1.3.2",
         },
         desktopDependencies: {
           "@napi-rs/keyring": "1.3.0",
@@ -746,7 +735,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       {
         "@cursor/sdk": "1.0.22",
         "@ff-labs/fff-node": "0.9.4",
-        "node-pty": "1.1.0",
+        "ffi-rs": "1.3.2",
         "@napi-rs/keyring": "1.3.0",
         "playwright-core": "1.60.0",
         "@ff-labs/fff-bin-darwin-arm64": "0.9.4",
@@ -756,14 +745,14 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     assert.deepStrictEqual(
       resolveMergedStageDependencies({
         platform: "linux",
-        serverDependencies: { "@ff-labs/fff-node": "0.9.4", "node-pty": "1.1.0", effect: "4.0.0" },
+        serverDependencies: { "@ff-labs/fff-node": "0.9.4", "ffi-rs": "1.3.2", effect: "4.0.0" },
         desktopDependencies: { "@crowecawcaw/xa11y": "0.13.0" },
         arch: "x64",
         fffNodeVersion: "0.9.4",
       }),
       {
         "@ff-labs/fff-node": "0.9.4",
-        "node-pty": "1.1.0",
+        "ffi-rs": "1.3.2",
         "@crowecawcaw/xa11y": "0.13.0",
         "@ff-labs/fff-bin-linux-x64-gnu": "0.9.4",
         "@ff-labs/fff-bin-linux-x64-musl": "0.9.4",
@@ -826,14 +815,8 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
   it("drops the other architecture's Darwin prebuilds from single-architecture Mac builds", () => {
     const excludes = (arch: "arm64" | "x64" | "universal", file: string) =>
       resolveMacFileExclusions(arch).some((glob) => NodePath.matchesGlob(file, glob.slice(1)));
-    const x64 = [
-      "node_modules/node-pty/prebuilds/darwin-x64/pty.node",
-      "node_modules/objc-js/prebuilds/darwin-x64/node.napi.node",
-    ];
-    const arm64 = [
-      "node_modules/node-pty/prebuilds/darwin-arm64/pty.node",
-      "node_modules/objc-js/prebuilds/darwin-arm64/node.napi.armv8.node",
-    ];
+    const x64 = ["node_modules/objc-js/prebuilds/darwin-x64/node.napi.node"];
+    const arm64 = ["node_modules/objc-js/prebuilds/darwin-arm64/node.napi.armv8.node"];
 
     for (const file of x64) {
       assert.isTrue(excludes("arm64", file), file);
@@ -847,7 +830,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     }
   });
 
-  it.effect("unpacks target Windows natives while excluding the other architecture", () =>
+  it.effect("unpacks Windows natives and keeps foreign prebuilds archived", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -857,12 +840,9 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         });
         const sourceDir = path.join(tempDir, "server");
         const nativeFiles = [
-          "node_modules/node-pty/prebuilds/win32-x64/conpty/OpenConsole.exe",
-          "node_modules/node-pty/prebuilds/win32-arm64/conpty/OpenConsole.exe",
-          "node_modules/node-pty/third_party/conpty/1.0.0/win10-x64/OpenConsole.exe",
-          "node_modules/node-pty/third_party/conpty/1.0.0/win10-arm64/OpenConsole.exe",
-          "node_modules/node-pty/prebuilds/win32-x64/pty.node",
-          "node_modules/node-pty/prebuilds/linux-x64/pty.node",
+          "node_modules/native/prebuilds/win32-x64/helper.exe",
+          "node_modules/native/prebuilds/win32-x64/addon.node",
+          "node_modules/native/prebuilds/linux-x64/addon.node",
         ];
 
         for (const nativeFile of nativeFiles) {
@@ -880,7 +860,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
           path.join(sourceDir, companionRelative),
           "print('companion fixture')",
         );
-        yield* packWindowsServerAsar({ sourceDir, asarPath, arch: "x64" });
+        yield* packWindowsServerAsar({ sourceDir, asarPath });
         const unpackedRoot = `${asarPath}.unpacked`;
         assert.equal(
           yield* fs.readFileString(path.join(unpackedRoot, companionRelative)),
@@ -889,34 +869,23 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
 
         assert.isTrue(
           yield* fs.exists(
-            path.join(
-              unpackedRoot,
-              "node_modules/node-pty/prebuilds/win32-x64/conpty/OpenConsole.exe",
-            ),
+            path.join(unpackedRoot, "node_modules/native/prebuilds/win32-x64/helper.exe"),
           ),
         );
         assert.isTrue(
           yield* fs.exists(
-            path.join(unpackedRoot, "node_modules/node-pty/prebuilds/win32-x64/pty.node"),
+            path.join(unpackedRoot, "node_modules/native/prebuilds/win32-x64/addon.node"),
           ),
         );
         assert.isFalse(
-          yield* fs.exists(path.join(unpackedRoot, "node_modules/node-pty/prebuilds/linux-x64")),
+          yield* fs.exists(path.join(unpackedRoot, "node_modules/native/prebuilds/linux-x64")),
         );
         assert.equal(
           extractFile(
             asarPath,
-            path.join("node_modules", "node-pty", "prebuilds", "linux-x64", "pty.node"),
+            path.join("node_modules", "native", "prebuilds", "linux-x64", "addon.node"),
           ).toString(),
           "\x7fELF",
-        );
-        assert.isFalse(
-          yield* fs.exists(path.join(unpackedRoot, "node_modules/node-pty/prebuilds/win32-arm64")),
-        );
-        assert.isFalse(
-          yield* fs.exists(
-            path.join(unpackedRoot, "node_modules/node-pty/third_party/conpty/1.0.0/win10-arm64"),
-          ),
         );
       }),
     ),
@@ -964,7 +933,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
-  it.effect("does not require MSVC when reusing a prebuilt Windows resource monitor", () =>
+  it.effect("does not require MSVC when reusing a prebuilt Windows xcode-host", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -993,7 +962,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
                 ConfigProvider.fromEnv({
                   env: {
                     npm_config_python: pythonPath,
-                    XCODEAPP_DESKTOP_REUSE_RESOURCE_MONITOR: "true",
+                    XCODEAPP_DESKTOP_REUSE_XCODE_HOST: "true",
                   },
                 }),
               ),
@@ -1039,7 +1008,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
               spawner,
               ConfigProvider.layer(
                 ConfigProvider.fromEnv({
-                  env: { XCODEAPP_DESKTOP_REUSE_RESOURCE_MONITOR: "true" },
+                  env: { XCODEAPP_DESKTOP_REUSE_XCODE_HOST: "true" },
                 }),
               ),
             ),
@@ -1070,11 +1039,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         });
 
         const secondAsarPath = path.join(path.dirname(fixture.generatedAsarPath), "second.asar");
-        yield* packWindowsServerAsar({
-          sourceDir: fixture.sourceDir,
-          asarPath: secondAsarPath,
-          arch: "x64",
-        });
+        yield* packWindowsServerAsar({ sourceDir: fixture.sourceDir, asarPath: secondAsarPath });
         const [firstAsar, secondAsar] = yield* Effect.all([
           fs.readFile(fixture.generatedAsarPath),
           fs.readFile(secondAsarPath),
@@ -1088,53 +1053,25 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ).pipe(Effect.provideService(HostProcess.Platform, "linux")),
   );
 
-  it.effect.each(["x64", "arm64"] as const)(
-    "accepts an embedded archive with the Linux %s node-pty prebuild",
-    (targetArch) =>
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fixture = yield* makeWindowsPayloadFixture({
-            copyUnpackedNatives: true,
-            wslRuntime: "valid",
-            targetArch,
-            ptyPrebuildArch: targetArch,
-          });
-          const result = yield* validateWindowsPackagedPayload({
-            stageDistDir: fixture.stageDistDir,
-            appExecutableName: fixture.appExecutableName,
-            targetArch,
-            appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
-            expectWslRuntime: true,
-          });
+  it.effect.each(["x64", "arm64"] as const)("accepts an embedded Linux %s archive", (targetArch) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fixture = yield* makeWindowsPayloadFixture({
+          copyUnpackedNatives: true,
+          wslRuntime: "valid",
+          targetArch,
+        });
+        const result = yield* validateWindowsPackagedPayload({
+          stageDistDir: fixture.stageDistDir,
+          appExecutableName: fixture.appExecutableName,
+          targetArch,
+          appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
+          expectWslRuntime: true,
+        });
 
-          assert.equal(result.packagedAppDir, fixture.packagedAppDir);
-        }),
-      ).pipe(Effect.provideService(HostProcess.Platform, "linux")),
-  );
-
-  it.effect.each(["x64", "arm64"] as const)(
-    "rejects a node-pty prebuild for the wrong architecture in a Linux %s archive",
-    (targetArch) =>
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fixture = yield* makeWindowsPayloadFixture({
-            copyUnpackedNatives: true,
-            wslRuntime: "valid",
-            targetArch,
-            ptyPrebuildArch: targetArch === "x64" ? "arm64" : "x64",
-          });
-          const error = yield* validateWindowsPackagedPayload({
-            stageDistDir: fixture.stageDistDir,
-            appExecutableName: fixture.appExecutableName,
-            targetArch,
-            appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
-            expectWslRuntime: true,
-          }).pipe(Effect.flip);
-
-          assert.instanceOf(error, WindowsPackagedPayloadValidationError);
-          assert.equal(error.reason, "wsl-runtime-invalid");
-        }),
-      ),
+        assert.equal(result.packagedAppDir, fixture.packagedAppDir);
+      }),
+    ).pipe(Effect.provideService(HostProcess.Platform, "linux")),
   );
 
   it.effect("rejects an embedded archive built for a different release version", () =>
@@ -1176,12 +1113,12 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
-  it.effect("rejects an embedded archive without the Linux node-pty binary", () =>
+  it.effect("rejects an embedded archive without the Linux xcode-host binary", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const fixture = yield* makeWindowsPayloadFixture({
           copyUnpackedNatives: true,
-          wslRuntime: "missing-pty",
+          wslRuntime: "missing-host",
         });
         const error = yield* validateWindowsPackagedPayload({
           stageDistDir: fixture.stageDistDir,
@@ -1194,8 +1131,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         assert.instanceOf(error, WindowsPackagedPayloadValidationError);
         assert.equal(error.reason, "wsl-runtime-invalid");
         assert.deepStrictEqual(error.missingFiles, [
-          `${wslRuntimeArchiveStem(WINDOWS_PAYLOAD_FIXTURE_VERSION, "x64")}/node_modules/node-pty/build/Release/pty.node`,
-          `${wslRuntimeArchiveStem(WINDOWS_PAYLOAD_FIXTURE_VERSION, "x64")}/node_modules/node-pty/prebuilds/linux-x64/pty.node`,
+          `${wslRuntimeArchiveStem(WINDOWS_PAYLOAD_FIXTURE_VERSION, "x64")}/xcode-host/xcode-host`,
         ]);
       }),
     ),
@@ -1444,24 +1380,19 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
 
         yield* fs.remove(nativePath, { recursive: true });
         yield* fs.writeFileString(nativePath, "native-binary");
-        const resourceMonitorPath = path.join(
-          fixture.packagedAppDir,
-          "resources/resource-monitor/xcode-resource-monitor.exe",
-        );
-        yield* fs.remove(resourceMonitorPath);
-        yield* fs.makeDirectory(resourceMonitorPath);
+        const hostPath = path.join(fixture.packagedAppDir, "resources/xcode-host/xcode-host.exe");
+        yield* fs.remove(hostPath);
+        yield* fs.makeDirectory(hostPath);
 
-        const resourceMonitorError = yield* validateWindowsPackagedPayload({
+        const hostError = yield* validateWindowsPackagedPayload({
           stageDistDir: fixture.stageDistDir,
           appExecutableName: fixture.appExecutableName,
           targetArch: "x64",
           appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
         }).pipe(Effect.flip);
-        assert.instanceOf(resourceMonitorError, WindowsPackagedPayloadValidationError);
-        assert.equal(resourceMonitorError.reason, "resource-monitor-missing");
-        assert.deepStrictEqual(resourceMonitorError.missingFiles, [
-          "resource-monitor/xcode-resource-monitor.exe",
-        ]);
+        assert.instanceOf(hostError, WindowsPackagedPayloadValidationError);
+        assert.equal(hostError.reason, "xcode-host-missing");
+        assert.deepStrictEqual(hostError.missingFiles, ["xcode-host/xcode-host.exe"]);
       }),
     ),
   );
