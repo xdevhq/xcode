@@ -89,6 +89,7 @@ export const STATIC_KEYBINDING_COMMANDS = [
   "projectSearch.toggle",
   "usage.open",
   "projectWork.open",
+  "files.open",
   "agents.open",
   "sourceControl.open",
   "theme.select",

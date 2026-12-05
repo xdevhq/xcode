@@ -48,7 +48,14 @@ import {
   squashAtomCommandFailure,
 } from "@xcode/client-runtime/state/runtime";
 import { mediaFileReference } from "@xcode/client-runtime/media-reference";
-import { FolderTree, Globe2, WrapTextIcon } from "lucide-react";
+import {
+  FolderTree,
+  Globe2,
+  LocateFixedIcon,
+  PanelLeftIcon,
+  PanelRightIcon,
+  WrapTextIcon,
+} from "lucide-react";
 import * as Schema from "effect/Schema";
 import {
   lazy,
@@ -188,7 +195,21 @@ interface FilePreviewPanelProps {
   onPendingChange: (relativePath: string, pending: boolean) => void;
   selectedFilePending: boolean;
   workspaceMutationId: string | null;
+  /** The Files page shows its own tree beside every file. */
+  explorerHidden?: boolean;
+  /** Reads assets by workspace instead of by thread, for files outside any thread's view. */
+  workspaceScoped?: boolean;
+  onCursorChange?: (position: FileCursorPosition | null) => void;
 }
+
+export interface FileCursorPosition {
+  readonly line: number;
+  readonly column: number;
+  readonly selectedLines: number;
+}
+
+const FILE_EXPLORER_SIDE_STORAGE_KEY = "xcode.fileExplorerSide";
+const FileExplorerSide = Schema.Literals(["left", "right"]);
 
 const MermaidFilePreview = lazy(() =>
   import("./MermaidFilePreview").then((module) => ({ default: module.MermaidFilePreview })),
@@ -1533,10 +1554,13 @@ function FilePreviewPanelContent({
   onPendingChange,
   selectedFilePending,
   workspaceMutationId,
+  explorerHidden = false,
+  workspaceScoped = false,
+  onCursorChange,
 }: FilePreviewPanelProps) {
   const relativePath =
     attachment === undefined ? resolveFilePreviewPath(requestedPath, cwd) : requestedPath;
-  const draft = typeof composerDraftTarget === "string";
+  const draft = workspaceScoped || typeof composerDraftTarget === "string";
   const gt = useGT();
   const sizeFormat = new Intl.NumberFormat(useFormattingLocale());
   const m = useMessages();
@@ -1614,11 +1638,21 @@ function FilePreviewPanelContent({
   // Everything preview-related keys off previewPath; a folder has no preview.
   const previewPath = isFolder ? null : relativePath;
   const [explorerOpen, setExplorerOpen] = useState(initialExplorerOpen);
-  const showExplorer = shouldShowFileExplorer({
-    relativePath: previewPath,
-    explorerOpen,
-    attachmentOpen: attachment !== undefined,
-  });
+  const showExplorer =
+    !explorerHidden &&
+    shouldShowFileExplorer({
+      relativePath: previewPath,
+      explorerOpen,
+      attachmentOpen: attachment !== undefined,
+    });
+  const [explorerSide, setExplorerSide] = useLocalStorage(
+    FILE_EXPLORER_SIDE_STORAGE_KEY,
+    "right",
+    FileExplorerSide,
+  );
+  // Bumped to reveal the open file in the tree again after the user scrolled or searched away.
+  const [treeRevealCount, setTreeRevealCount] = useState(0);
+
   const [renderMarkdownPreferred, setRenderMarkdownPreferred] = useLocalStorage(
     RENDER_MARKDOWN_STORAGE_KEY,
     false,
@@ -1737,6 +1771,26 @@ function FilePreviewPanelContent({
   const handleEditorChange = (editor: FileEditor | null) => {
     fileEditorRef.current = editor;
     focusEditorFromContent();
+    reportCursor();
+  };
+  // The editor has no selection event; caret moves follow keys and pointer releases.
+  const reportCursor = () => {
+    if (!onCursorChange) return;
+    const selection = fileEditorRef.current?.getViewState().selections?.[0];
+    if (!selection) {
+      onCursorChange(null);
+      return;
+    }
+    const head = selection.direction === -1 ? selection.start : selection.end;
+    onCursorChange({
+      line: head.line + 1,
+      column: head.character + 1,
+      selectedLines:
+        selection.start.line === selection.end.line &&
+        selection.start.character === selection.end.character
+          ? 0
+          : Math.abs(selection.end.line - selection.start.line) + 1,
+    });
   };
   const handleEditorChangeStable = useStableCallback(handleEditorChange);
   const focusEditorOnTreeRowClickOrEnter = (event: {
@@ -1843,6 +1897,10 @@ function FilePreviewPanelContent({
       }
       return next;
     });
+  };
+  const revealInTree = () => {
+    if (!explorerOpen) toggleExplorer();
+    setTreeRevealCount((count) => count + 1);
   };
 
   const handleOpenInBrowser = () => {
@@ -1990,14 +2048,35 @@ function FilePreviewPanelContent({
               <DownloadIcon className="size-3.5" />
             </FileSurfaceAction>
           ) : null}
-          {!isHostFile && previewPath !== null ? (
-            <FileSurfaceAction
-              label={explorerOpen ? gt("Hide file explorer") : gt("Show file explorer")}
-              pressed={explorerOpen}
-              onPress={toggleExplorer}
-            >
-              <FolderTree className="size-3.5" />
-            </FileSurfaceAction>
+          {!isHostFile && previewPath !== null && !explorerHidden ? (
+            <>
+              <FileSurfaceAction label={gt("Reveal in file tree")} onPress={revealInTree}>
+                <LocateFixedIcon className="size-3.5" />
+              </FileSurfaceAction>
+              {explorerOpen ? (
+                <FileSurfaceAction
+                  label={
+                    explorerSide === "right"
+                      ? gt("Move file tree to the left")
+                      : gt("Move file tree to the right")
+                  }
+                  onPress={() => setExplorerSide(explorerSide === "right" ? "left" : "right")}
+                >
+                  {explorerSide === "right" ? (
+                    <PanelLeftIcon className="size-3.5" />
+                  ) : (
+                    <PanelRightIcon className="size-3.5" />
+                  )}
+                </FileSurfaceAction>
+              ) : null}
+              <FileSurfaceAction
+                label={explorerOpen ? gt("Hide file explorer") : gt("Show file explorer")}
+                pressed={explorerOpen}
+                onPress={toggleExplorer}
+              >
+                <FolderTree className="size-3.5" />
+              </FileSurfaceAction>
+            </>
           ) : null}
         </div>
       ) : null}
@@ -2019,9 +2098,16 @@ function FilePreviewPanelContent({
           )}
         </div>
       ) : null}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div
+        className={cn(
+          "flex min-h-0 flex-1 overflow-hidden",
+          explorerSide === "left" && "flex-row-reverse",
+        )}
+      >
         <div
           className={cn("min-w-0 flex-1 flex-col overflow-hidden", previewPath ? "flex" : "hidden")}
+          onKeyUp={reportCursor}
+          onPointerUp={reportCursor}
         >
           {mayOpenEditor ? (
             // Panel focus lands here and passes to the editor once it attaches. sr-only keeps the
@@ -2225,7 +2311,7 @@ function FilePreviewPanelContent({
           ) : null}
         </div>
         {showExplorer ? (
-          <FileExplorerPane resizable={Boolean(previewPath)}>
+          <FileExplorerPane resizable={Boolean(previewPath)} side={explorerSide}>
             <div
               className="contents"
               onClick={focusEditorOnTreeRowClickOrEnter}
@@ -2244,7 +2330,8 @@ function FilePreviewPanelContent({
                     ? relativePath
                     : trailChildOf(hostFolderPath, breadcrumbTrail ?? hostFolderPath)
                 }
-                selectedPathRevealId={revealRequestId}
+                // Either a new request to open the file or the user asking to find it again.
+                selectedPathRevealId={revealRequestId * 1000 + treeRevealCount}
                 onOpenFile={onOpenFile}
                 onOpenFilePreview={(path) => {
                   setRenderMarkdownPreferred(true);

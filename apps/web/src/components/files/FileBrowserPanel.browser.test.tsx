@@ -51,6 +51,17 @@ vi.mock("~/fileContextMenu", () => ({
 const downloadFile = vi.fn();
 vi.mock("./useFileDownload", () => ({ useFileDownload: () => downloadFile }));
 vi.mock("~/hooks/useWorkspaceMutationRefresh", () => ({ useWorkspaceMutationRefresh: () => {} }));
+const createEntry = vi.fn((_path: string, _kind: "file" | "directory") => Promise.resolve(true));
+vi.mock("./fileEntryActions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./fileEntryActions")>()),
+  useFileEntryActions: () => ({
+    canMutate: true,
+    create: createEntry,
+    move: () => Promise.resolve(true),
+    duplicate: () => Promise.resolve(true),
+    trash: () => Promise.resolve(true),
+  }),
+}));
 
 function findTreeRow(path: string): HTMLElement | null {
   for (const host of document.querySelectorAll("*")) {
@@ -224,6 +235,34 @@ describe("FileBrowserPanel", () => {
     // The selection stays put, so reopening the selected file must not depend on a selection change.
     row.click();
     await vi.waitFor(() => expect(onOpenFile).toHaveBeenCalledTimes(2));
+  });
+
+  it("names a new file in place and keeps it when the next listing includes it", async () => {
+    using _listing = withDirectoryListing(entries);
+    const renderPanel = () => (
+      <FileBrowserPanel
+        environmentId={EnvironmentId.make("env-files")}
+        cwd="/repo-create"
+        projectName="repo"
+        selectedPath={null}
+        selectedPathRevealId={0}
+        onOpenFile={() => {}}
+        workspaceMutationId={null}
+      />
+    );
+    await using screen = await render(renderPanel());
+    await vi.waitFor(() => expect(findTreeRow("README.md")).not.toBeNull());
+
+    await page.getByRole("button", { name: "New file" }).click();
+    await vi.waitFor(() => expect(findTreeRow("untitled")).not.toBeNull());
+    await userEvent.keyboard("{Control>}a{/Control}notes.md{Enter}");
+    await vi.waitFor(() => expect(createEntry).toHaveBeenCalledWith("notes.md", "file"));
+
+    directory.entries = [...entries, { path: "notes.md", kind: "file" }];
+    await screen.rerender(renderPanel());
+
+    await vi.waitFor(() => expect(findTreeRow("notes.md")).not.toBeNull());
+    expect(findTreeRow("untitled")).toBeNull();
   });
 
   it("keeps an expanded folder open when a very large listing rebuilds the tree", async () => {

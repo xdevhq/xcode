@@ -483,6 +483,7 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "thread.copyReference": msg("Pull Request: Copy Link or Thread"),
   "sidebar.toggle": msg("Sidebar: Toggle"),
   "projectWork.open": msg("Open Work"),
+  "files.open": msg("Open Files"),
   "agents.open": msg("Open Agents"),
   "sourceControl.open": msg("Version Control"),
   "navigation.back": msg("Navigation: Back"),

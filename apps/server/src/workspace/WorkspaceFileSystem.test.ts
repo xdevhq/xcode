@@ -994,4 +994,328 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
       }),
     );
   });
+
+  describe("mutateEntry", () => {
+    const failureOf = <A, R>(
+      effect: Effect.Effect<A, WorkspaceFileSystem.WorkspaceEntryMutationError, R>,
+    ) =>
+      effect.pipe(
+        Effect.flip,
+        Effect.map((error) => error.failure),
+      );
+
+    it.effect("creates files and folders with their parents, and lists them", () =>
+      Effect.gen(function* () {
+        const service = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        yield* workspaceEntries.list({ cwd });
+
+        const file = yield* service.mutateEntry({
+          cwd,
+          operation: { type: "create", relativePath: "src/new/index.ts", kind: "file" },
+        });
+        yield* service.mutateEntry({
+          cwd,
+          operation: { type: "create", relativePath: "docs/empty", kind: "directory" },
+        });
+
+        expect(file).toEqual({ relativePath: "src/new/index.ts" });
+        expect(yield* fileSystem.readFileString(path.join(cwd, "src/new/index.ts"))).toBe("");
+        expect((yield* fileSystem.stat(path.join(cwd, "docs/empty"))).type).toBe("Directory");
+        expect((yield* workspaceEntries.list({ cwd })).entries).toEqual(
+          expect.arrayContaining([expect.objectContaining({ path: "src/new/index.ts" })]),
+        );
+      }),
+    );
+
+    it.effect("never overwrites, and reports missing sources", () =>
+      Effect.gen(function* () {
+        const service = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        yield* writeTextFile(cwd, "a.txt", "a");
+        yield* writeTextFile(cwd, "b.txt", "b");
+        yield* writeTextFile(cwd, "dir/c.txt", "c");
+
+        for (const operation of [
+          { type: "create", relativePath: "a.txt", kind: "file" },
+          { type: "create", relativePath: "dir", kind: "directory" },
+          { type: "move", fromPath: "a.txt", toPath: "b.txt" },
+          { type: "copy", fromPath: "a.txt", toPath: "b.txt" },
+          { type: "copy", fromPath: "a.txt", toPath: "dir" },
+        ] as const) {
+          expect(yield* failureOf(service.mutateEntry({ cwd, operation }))).toBe("already-exists");
+        }
+        for (const operation of [
+          { type: "move", fromPath: "missing.txt", toPath: "x.txt" },
+          { type: "copy", fromPath: "missing.txt", toPath: "x.txt" },
+          { type: "trash", relativePath: "missing.txt" },
+        ] as const) {
+          expect(yield* failureOf(service.mutateEntry({ cwd, operation }))).toBe("not-found");
+        }
+        expect(yield* fileSystem.readFileString(path.join(cwd, "a.txt"))).toBe("a");
+        expect(yield* fileSystem.readFileString(path.join(cwd, "b.txt"))).toBe("b");
+        expect(yield* fileSystem.exists(path.join(cwd, "x.txt"))).toBe(false);
+      }),
+    );
+
+    it.effect("moves and copies folders with everything in them", () =>
+      Effect.gen(function* () {
+        const service = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        yield* writeTextFile(cwd, "src/lib/a.ts", "a");
+        yield* writeTextFile(cwd, "src/b.ts", "b");
+
+        const copied = yield* service.mutateEntry({
+          cwd,
+          operation: { type: "copy", fromPath: "src", toPath: "backup/src" },
+        });
+        const moved = yield* service.mutateEntry({
+          cwd,
+          operation: { type: "move", fromPath: "src", toPath: "packages/core/src" },
+        });
+        const renamed = yield* service.mutateEntry({
+          cwd,
+          operation: {
+            type: "move",
+            fromPath: "packages/core/src/b.ts",
+            toPath: "packages/core/src/c.ts",
+          },
+        });
+
+        expect([copied, moved, renamed]).toEqual([
+          { relativePath: "backup/src" },
+          { relativePath: "packages/core/src" },
+          { relativePath: "packages/core/src/c.ts" },
+        ]);
+        expect(yield* fileSystem.exists(path.join(cwd, "src"))).toBe(false);
+        expect(yield* fileSystem.readFileString(path.join(cwd, "backup/src/lib/a.ts"))).toBe("a");
+        expect(yield* fileSystem.readFileString(path.join(cwd, "backup/src/b.ts"))).toBe("b");
+        expect(yield* fileSystem.readFileString(path.join(cwd, "packages/core/src/lib/a.ts"))).toBe(
+          "a",
+        );
+        expect(yield* fileSystem.readFileString(path.join(cwd, "packages/core/src/c.ts"))).toBe(
+          "b",
+        );
+
+        for (const operation of [
+          { type: "move", fromPath: "backup", toPath: "backup/inner" },
+          { type: "copy", fromPath: "backup", toPath: "backup/src/inner" },
+        ] as const) {
+          expect(yield* failureOf(service.mutateEntry({ cwd, operation }))).toBe("failed");
+        }
+        expect((yield* fileSystem.readDirectory(path.join(cwd, "backup"))).toSorted()).toEqual([
+          "src",
+        ]);
+      }),
+    );
+
+    it.effect("refuses unknown workspaces and paths outside the workspace", () =>
+      Effect.gen(function* () {
+        const service = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        const outsideDir = yield* makeTempDir;
+        const unknown = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: UNKNOWN_WORKSPACE_PREFIX,
+        });
+        yield* writeTextFile(cwd, "a.txt", "a");
+        yield* writeTextFile(outsideDir, "outside.txt", "outside");
+        const absolute = path.join(outsideDir, "outside.txt");
+
+        expect(
+          yield* failureOf(
+            service.mutateEntry({
+              cwd: unknown,
+              operation: { type: "create", relativePath: "a.txt", kind: "file" },
+            }),
+          ),
+        ).toBe("outside-workspace");
+        for (const escape of [absolute, "../escape.txt", "folder/../../escape.txt"]) {
+          for (const operation of [
+            { type: "create", relativePath: escape, kind: "file" },
+            { type: "move", fromPath: "a.txt", toPath: escape },
+            { type: "copy", fromPath: "a.txt", toPath: escape },
+            { type: "move", fromPath: escape, toPath: "b.txt" },
+            { type: "copy", fromPath: escape, toPath: "b.txt" },
+            { type: "trash", relativePath: escape },
+          ] as const) {
+            expect(yield* failureOf(service.mutateEntry({ cwd, operation }))).toBe(
+              "outside-workspace",
+            );
+          }
+        }
+        expect(yield* fileSystem.readDirectory(unknown)).toEqual([]);
+        expect(yield* fileSystem.readDirectory(outsideDir)).toEqual(["outside.txt"]);
+        expect(yield* fileSystem.exists(path.resolve(cwd, "..", "escape.txt"))).toBe(false);
+        expect(yield* fileSystem.readDirectory(cwd)).toEqual(["a.txt"]);
+      }),
+    );
+
+    it.effect.skipIf(!symlinksSupported)(
+      "does not follow links out of the workspace, and copies links as links",
+      () =>
+        Effect.gen(function* () {
+          const service = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const cwd = yield* makeTempDir;
+          const outsideDir = yield* makeTempDir;
+          yield* writeTextFile(cwd, "a.txt", "a");
+          yield* writeTextFile(outsideDir, "secret.txt", "secret");
+          yield* fileSystem.symlink(outsideDir, path.join(cwd, "linked-dir"));
+
+          for (const operation of [
+            { type: "create", relativePath: "linked-dir/new.txt", kind: "file" },
+            { type: "move", fromPath: "a.txt", toPath: "linked-dir/a.txt" },
+            { type: "copy", fromPath: "a.txt", toPath: "linked-dir/nested/a.txt" },
+            { type: "copy", fromPath: "linked-dir/secret.txt", toPath: "stolen.txt" },
+            { type: "trash", relativePath: "linked-dir/secret.txt" },
+          ] as const) {
+            expect(yield* failureOf(service.mutateEntry({ cwd, operation }))).toBe(
+              "outside-workspace",
+            );
+          }
+
+          // The link itself is a workspace entry: copying it copies the link, not the folder.
+          yield* service.mutateEntry({
+            cwd,
+            operation: { type: "copy", fromPath: "linked-dir", toPath: "linked-copy" },
+          });
+          yield* service.mutateEntry({
+            cwd,
+            operation: { type: "move", fromPath: "linked-dir", toPath: "moved-link" },
+          });
+          expect(yield* fileSystem.readLink(path.join(cwd, "linked-copy"))).toBe(outsideDir);
+          expect(yield* fileSystem.readLink(path.join(cwd, "moved-link"))).toBe(outsideDir);
+          expect(yield* fileSystem.readDirectory(outsideDir)).toEqual(["secret.txt"]);
+          expect(yield* fileSystem.exists(path.join(cwd, "stolen.txt"))).toBe(false);
+        }),
+    );
+
+    it.effect("refuses the workspace root, git metadata, and server state", () =>
+      Effect.gen(function* () {
+        const service = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const config = yield* ServerConfig.ServerConfig;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        yield* writeTextFile(cwd, ".git/config", "[core]\n");
+        yield* writeTextFile(cwd, "a.txt", "a");
+        if (symlinksSupported) yield* fileSystem.symlink("..", path.join(cwd, "up"));
+
+        for (const operation of [
+          { type: "trash", relativePath: "." },
+          { type: "move", fromPath: "sub/..", toPath: "elsewhere" },
+          { type: "copy", fromPath: ".", toPath: "copy" },
+          { type: "trash", relativePath: ".git" },
+          { type: "trash", relativePath: ".git/config" },
+          { type: "move", fromPath: ".git/config", toPath: "config" },
+          { type: "copy", fromPath: "a.txt", toPath: ".git/hooks/pre-commit" },
+          { type: "move", fromPath: "a.txt", toPath: "sub/.git" },
+          { type: "create", relativePath: ".git/hooks/post-checkout", kind: "file" },
+          ...(symlinksSupported
+            ? [{ type: "trash", relativePath: `up/${path.basename(cwd)}` } as const]
+            : []),
+        ] as const) {
+          expect(yield* failureOf(service.mutateEntry({ cwd, operation }))).toBe("protected-path");
+        }
+        // A workspace that holds the server's state folder cannot trash or move it.
+        const stateParent = path.dirname(config.stateDir);
+        expect(
+          yield* failureOf(
+            service.mutateEntry({
+              cwd: stateParent,
+              operation: { type: "trash", relativePath: path.basename(config.stateDir) },
+            }),
+          ),
+        ).toBe("protected-path");
+
+        expect(yield* fileSystem.readFileString(path.join(cwd, ".git/config"))).toBe("[core]\n");
+        expect(yield* fileSystem.readFileString(path.join(cwd, "a.txt"))).toBe("a");
+        expect(yield* fileSystem.exists(path.join(cwd, "sub"))).toBe(false);
+      }),
+    );
+
+    it.effect("trashes an entry and restores it while it is in the trash", () =>
+      Effect.gen(function* () {
+        const service = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const config = yield* ServerConfig.ServerConfig;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        yield* writeTextFile(cwd, "docs/guide/intro.md", "intro");
+
+        const trashed = yield* service.mutateEntry({
+          cwd,
+          operation: { type: "trash", relativePath: "docs/guide" },
+        });
+        const trashId = trashed.trashId!;
+        expect(trashed.relativePath).toBe("docs/guide");
+        expect(yield* fileSystem.exists(path.join(cwd, "docs/guide"))).toBe(false);
+        expect(
+          (yield* fileSystem.readDirectory(path.join(config.trashDir, trashId))).toSorted(),
+        ).toEqual(["manifest.json", "payload"]);
+
+        const restored = yield* service.mutateEntry({
+          cwd,
+          operation: { type: "restore", trashId },
+        });
+
+        expect(restored).toEqual({ relativePath: "docs/guide" });
+        expect(yield* fileSystem.readFileString(path.join(cwd, "docs/guide/intro.md"))).toBe(
+          "intro",
+        );
+        expect(yield* fileSystem.exists(path.join(config.trashDir, trashId))).toBe(false);
+        expect(
+          yield* failureOf(service.mutateEntry({ cwd, operation: { type: "restore", trashId } })),
+        ).toBe("trash-expired");
+      }),
+    );
+
+    it.effect("keeps a trashed entry when its place is taken, and only restores real ids", () =>
+      Effect.gen(function* () {
+        const service = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        const otherCwd = yield* makeTempDir;
+        yield* writeTextFile(cwd, "notes.md", "old");
+        const { trashId } = yield* service.mutateEntry({
+          cwd,
+          operation: { type: "trash", relativePath: "notes.md" },
+        });
+        yield* writeTextFile(cwd, "notes.md", "new");
+
+        expect(
+          yield* failureOf(
+            service.mutateEntry({ cwd, operation: { type: "restore", trashId: trashId! } }),
+          ),
+        ).toBe("already-exists");
+        for (const [folder, id] of [
+          [cwd, "../../etc"],
+          [cwd, "0b7f2bd2-3c1d-4b3e-9a51-0e8c2f6d1a99"],
+          [otherCwd, trashId!],
+        ] as const) {
+          expect(
+            yield* failureOf(
+              service.mutateEntry({ cwd: folder, operation: { type: "restore", trashId: id } }),
+            ),
+          ).toBe("trash-expired");
+        }
+        expect(yield* fileSystem.readFileString(path.join(cwd, "notes.md"))).toBe("new");
+
+        yield* fileSystem.remove(path.join(cwd, "notes.md"));
+        yield* service.mutateEntry({ cwd, operation: { type: "restore", trashId: trashId! } });
+        expect(yield* fileSystem.readFileString(path.join(cwd, "notes.md"))).toBe("old");
+      }),
+    );
+  });
 });

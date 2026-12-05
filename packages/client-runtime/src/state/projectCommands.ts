@@ -252,5 +252,36 @@ export function createProjectEnvironmentAtoms<R, E>(
             fileMetadata.refreshPath(environmentId, path, registry);
         }),
     }),
+    mutateEntry: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:mutate-entry",
+      tag: WS_METHODS.projectsMutateEntry,
+      scheduler: fileScheduler,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.cwd]),
+      },
+      execute: (input) =>
+        requestGuarded(WS_METHODS.projectsMutateEntry, input).pipe(
+          Effect.tap((result) =>
+            Effect.forEach(mutatedEntryPaths(input, result), fileMetadata.invalidate),
+          ),
+        ),
+      onSuccess: ({ environmentId, input }, registry, result) =>
+        Effect.sync(() => {
+          for (const path of mutatedEntryPaths(input, result))
+            fileMetadata.refreshPath(environmentId, path, registry);
+        }),
+    }),
   };
+}
+
+function mutatedEntryPaths(
+  input: EnvironmentRpcInput<typeof WS_METHODS.projectsMutateEntry>,
+  result: EnvironmentRpcSuccess<typeof WS_METHODS.projectsMutateEntry>,
+) {
+  const operation = input.operation;
+  const paths = [result.relativePath];
+  if (operation.type === "move" || operation.type === "copy") paths.push(operation.fromPath);
+  if (operation.type === "trash" || operation.type === "create") paths.push(operation.relativePath);
+  return new Set(paths.map((path) => resolveWorkspaceFilePath(path, input.cwd)));
 }

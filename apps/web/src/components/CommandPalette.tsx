@@ -95,6 +95,7 @@ import {
   UserPlusIcon,
   PuzzleIcon,
   WorkflowIcon,
+  FolderOpenIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -118,6 +119,7 @@ import { useDesktopLocalBootstraps } from "../connection/useDesktopLocalBootstra
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useProjectWorkTarget } from "../hooks/useProjectWorkTarget";
 import { ProjectWorkShortcut } from "./work/ProjectWorkShortcut";
+import { FilesShortcut } from "./filesPage/FilesShortcut";
 import { AgentAvatar } from "./assistants/AgentAvatar";
 import { AgentsShortcut } from "./assistants/AgentsShortcut";
 import { useAllAgents } from "./assistants/useAssistants";
@@ -376,6 +378,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   return (
     <ComposerHandleContext value={composerHandleRef}>
       <ProjectWorkShortcut paletteOpen={state.open} />
+      <FilesShortcut paletteOpen={state.open} />
       <AgentsShortcut paletteOpen={state.open} />
       <ThreadContextDragGhost />
       <CommandDialog
@@ -1908,6 +1911,19 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  actionItems.push({
+    kind: "action",
+    value: "action:files-page",
+    searchTerms: ["files", "explorer", "editor", "tree", "browse", "rename", "folders"],
+    title: gt("Open Files"),
+    description: gt("Browse and edit any project's files"),
+    icon: <FolderOpenIcon className={ITEM_ICON_CLASS} />,
+    shortcutCommand: "files.open",
+    run: async () => {
+      await navigate({ to: "/files" });
+    },
+  });
 
   actionItems.push({
     kind: "action",

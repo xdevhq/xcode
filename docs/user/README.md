@@ -56,6 +56,7 @@ X Code is an open-source control plane for coding agents. It gives the coding ag
 
 ### Workspace tools & media
 
+- [Files](./files.md) — Full-window file browser and editor with tabs, agent-aware changes, and file management.
 - [Built-in browser](./browser.md) — Preview tabs, profiles, viewports, element picker, annotations, recordings, and agent browser access.
 - [Import browser sessions](./browser-import.md) — Copying cookies from Chrome, Safari, Firefox, Zen, or Helium into the desktop preview browser.
 - [Use X Code as your default browser](./default-browser.md) — Opening links and HTML files in X Code on macOS.

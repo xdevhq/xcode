@@ -43,6 +43,11 @@ export interface SidebarThreadHeaderProps {
   onClearSearch: () => void;
   /** Replaces New thread while the Agents view is open. */
   agentActions?: ReactNode;
+  /** Replaces the view menu, as Files does with its project picker. */
+  viewControl?: ReactNode;
+  /** Extra buttons after Search. */
+  extraActions?: ReactNode;
+  newThreadHidden?: boolean;
 }
 
 export function SidebarThreadHeader({
@@ -65,6 +70,9 @@ export function SidebarThreadHeader({
   activeSearchResultIndex,
   onClearSearch,
   agentActions,
+  viewControl,
+  extraActions,
+  newThreadHidden = false,
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
   const messages = useMessages();
@@ -141,6 +149,8 @@ export function SidebarThreadHeader({
             <XIcon className="size-3" />
           </Button>
         </div>
+      ) : viewControl !== undefined ? (
+        <div className="flex min-w-0 flex-1">{viewControl}</div>
       ) : (
         <div className="flex min-w-0 flex-1">
           <Menu>
@@ -182,8 +192,9 @@ export function SidebarThreadHeader({
             <SearchIcon />
           </SidebarHeaderIconButton>
         )}
-        {view === "projects" && hasProjects ? projectScope : null}
-        {view === "agents" && agentActions !== undefined ? (
+        {extraActions}
+        {view === "projects" && hasProjects && viewControl === undefined ? projectScope : null}
+        {newThreadHidden ? null : view === "agents" && agentActions !== undefined ? (
           agentActions
         ) : (
           <SidebarHeaderIconButton

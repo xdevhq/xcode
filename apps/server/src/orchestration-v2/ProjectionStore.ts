@@ -733,6 +733,17 @@ export interface ProjectionStoreV2Shape {
     ProjectionStoreV2Error
   >;
   /**
+   * Checkpointed file changes of the non-archived threads that work in `cwd` (their worktree, or
+   * their project's root when they have none), most recently updated first. Files are aggregated
+   * per checkpoint scope and path, at most `fileLimit + 1` per thread so callers can tell when a
+   * thread has more; paths are as the checkpoint recorded them, relative to the scope's repository.
+   */
+  readonly getWorkspaceAgentChanges: (input: {
+    readonly cwd: string;
+    readonly threadLimit: number;
+    readonly fileLimit: number;
+  }) => Effect.Effect<WorkspaceAgentChangesRows, ProjectionStoreV2Error>;
+  /**
    * Delegated tasks in a linked environment with work left for this one: no
    * result yet, or cancelled or stopped here without that stop reaching there,
    * including a Stop after the task had its result.
@@ -1386,6 +1397,36 @@ const shellIndexLineage = (row: {
 });
 
 const encodeIdList = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
+
+export interface WorkspaceAgentChangesRows {
+  readonly threads: ReadonlyArray<{
+    readonly threadId: ThreadId;
+    readonly title: string;
+    readonly updatedAt: string;
+    /** The thread's worktree path, or its project's root. */
+    readonly cwd: string | null;
+    readonly activeRunId: RunId | null;
+  }>;
+  /** More matching threads exist beyond `threadLimit`. */
+  readonly moreThreads: boolean;
+  /** Newest first within each thread. */
+  readonly files: ReadonlyArray<{
+    readonly threadId: ThreadId;
+    readonly scopeCwd: string | null;
+    readonly path: string;
+    readonly kind: string;
+    readonly additions: number;
+    readonly deletions: number;
+    /** Newest first, at most ten. */
+    readonly runs: ReadonlyArray<{ readonly runId: RunId; readonly ordinal: number | null }>;
+  }>;
+  readonly editing: ReadonlyArray<{ readonly threadId: ThreadId; readonly fileName: string }>;
+}
+
+const WorkspaceAgentChangeRuns = Schema.fromJsonString(
+  Schema.Array(Schema.Tuple([Schema.String, Schema.NullOr(Schema.Number), Schema.String])),
+);
+const decodeWorkspaceAgentChangeRuns = Schema.decodeUnknownSync(WorkspaceAgentChangeRuns);
 
 // Empty filters still scan SQLite rows; short-circuit them, including turnItemTypes: [].
 const matchesNothing = (...filters: ReadonlyArray<ReadonlyArray<unknown> | undefined>) =>
@@ -9582,6 +9623,162 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
       );
 
+    const getWorkspaceAgentChanges: ProjectionStoreV2Shape["getWorkspaceAgentChanges"] = Effect.fn(
+      "ProjectionStore.getWorkspaceAgentChanges",
+    )(
+      function* (input) {
+        // Same normalization as orchestration_v2_projection_threads_worktree_path_key_idx.
+        const cwdKey = sql`lower(rtrim(replace(trim(${input.cwd}), '\\', '/'), '/'))`;
+        const threadRows = yield* sql<{
+          readonly thread_id: string;
+          readonly title: string;
+          readonly updated_at: string;
+          readonly cwd: string | null;
+          readonly active_run_id: string | null;
+        }>`
+          WITH matched AS (
+            SELECT thread_id FROM orchestration_v2_projection_threads
+            WHERE CASE WHEN json_valid(payload_json)
+                THEN lower(rtrim(replace(trim(json_extract(payload_json, '$.worktreePath')), '\\', '/'), '/'))
+              END = ${cwdKey}
+            UNION
+            SELECT thread_id FROM orchestration_v2_projection_threads
+            WHERE project_id IN (
+                SELECT project_id FROM projection_projects
+                WHERE deleted_at IS NULL
+                  AND lower(rtrim(replace(trim(workspace_root), '\\', '/'), '/')) = ${cwdKey}
+              )
+              AND json_valid(payload_json)
+              AND json_extract(payload_json, '$.worktreePath') IS NULL
+          )
+          SELECT t.thread_id, t.title, t.updated_at,
+            COALESCE(
+              json_extract(t.payload_json, '$.worktreePath'),
+              (SELECT workspace_root FROM projection_projects p WHERE p.project_id = t.project_id)
+            ) AS cwd,
+            (
+              SELECT r.run_id
+              FROM orchestration_v2_projection_runs r
+                INDEXED BY orchestration_v2_projection_runs_thread_status_idx
+              WHERE r.thread_id = t.thread_id
+                AND r.status IN ('preparing', 'starting', 'running', 'waiting')
+                AND NOT ${isSilentShellRun("r")}
+              ORDER BY r.ordinal DESC, r.run_id DESC
+              LIMIT 1
+            ) AS active_run_id
+          FROM orchestration_v2_projection_threads t
+          WHERE t.thread_id IN (SELECT thread_id FROM matched)
+            AND t.deleted_at IS NULL
+            AND t.archived_at IS NULL
+            AND EXISTS (
+              SELECT 1 FROM orchestration_v2_projection_checkpoints c
+              WHERE c.thread_id = t.thread_id
+                AND json_valid(c.payload_json)
+                AND json_array_length(c.payload_json, '$.files') > 0
+            )
+          ORDER BY t.updated_at DESC, t.thread_id DESC
+          LIMIT ${input.threadLimit + 1}
+        `;
+        const threads = threadRows.slice(0, input.threadLimit).map((row) => ({
+          threadId: ThreadId.make(row.thread_id),
+          title: row.title,
+          updatedAt: row.updated_at,
+          cwd: row.cwd,
+          activeRunId: row.active_run_id === null ? null : RunId.make(row.active_run_id),
+        }));
+        if (threads.length === 0) {
+          return { threads, moreThreads: false, files: [], editing: [] };
+        }
+        const threadIds = encodeIdList(threads.map((thread) => thread.threadId));
+        const fileRows = yield* sql<{
+          readonly thread_id: string;
+          readonly scope_cwd: string | null;
+          readonly path: string;
+          readonly kind: string | null;
+          readonly additions: number | null;
+          readonly deletions: number | null;
+          readonly runs: string;
+        }>`
+          WITH changed AS (
+            SELECT c.thread_id, c.scope_id, c.run_id, c.app_run_ordinal, c.captured_at,
+              json_extract(f.value, '$.path') AS path,
+              json_extract(f.value, '$.kind') AS kind,
+              json_extract(f.value, '$.additions') AS additions,
+              json_extract(f.value, '$.deletions') AS deletions
+            FROM orchestration_v2_projection_checkpoints c, json_each(c.payload_json, '$.files') f
+            WHERE c.thread_id IN (SELECT value FROM json_each(${threadIds}))
+              AND json_valid(c.payload_json)
+          ),
+          ranked AS (
+            SELECT *, ROW_NUMBER() OVER (
+              PARTITION BY thread_id, scope_id, path ORDER BY captured_at DESC
+            ) AS recency
+            FROM changed
+            WHERE path IS NOT NULL
+          ),
+          grouped AS (
+            SELECT thread_id, scope_id, path,
+              MAX(CASE WHEN recency = 1 THEN kind END) AS kind,
+              SUM(additions) AS additions,
+              SUM(deletions) AS deletions,
+              MAX(captured_at) AS latest,
+              json_group_array(json_array(run_id, app_run_ordinal, captured_at))
+                FILTER (WHERE recency <= 10 AND run_id IS NOT NULL) AS runs
+            FROM ranked
+            GROUP BY thread_id, scope_id, path
+          ),
+          limited AS (
+            SELECT *, ROW_NUMBER() OVER (
+              PARTITION BY thread_id ORDER BY latest DESC, path ASC
+            ) AS file_rank
+            FROM grouped
+          )
+          SELECT l.thread_id, json_extract(s.payload_json, '$.cwd') AS scope_cwd, l.path, l.kind,
+            l.additions, l.deletions, l.runs
+          FROM limited l
+          LEFT JOIN orchestration_v2_projection_checkpoint_scopes s ON s.scope_id = l.scope_id
+          WHERE l.file_rank <= ${input.fileLimit + 1}
+          ORDER BY l.thread_id, l.file_rank
+        `;
+        const activeRunIds = threads.flatMap((thread) =>
+          thread.activeRunId === null ? [] : [thread.activeRunId],
+        );
+        const editingRows =
+          activeRunIds.length === 0
+            ? []
+            : yield* sql<{ readonly thread_id: string; readonly file_name: string | null }>`
+                SELECT thread_id, json_extract(payload_json, '$.fileName') AS file_name
+                FROM orchestration_v2_projection_turn_items
+                WHERE run_id IN (SELECT value FROM json_each(${encodeIdList(activeRunIds)}))
+                  AND type = 'file_change'
+                  AND json_valid(payload_json)
+                ORDER BY ordinal DESC
+                LIMIT ${input.fileLimit * activeRunIds.length}
+              `;
+        return {
+          threads,
+          moreThreads: threadRows.length > input.threadLimit,
+          files: fileRows.map((row) => ({
+            threadId: ThreadId.make(row.thread_id),
+            scopeCwd: row.scope_cwd,
+            path: row.path,
+            kind: row.kind ?? "modified",
+            additions: row.additions ?? 0,
+            deletions: row.deletions ?? 0,
+            runs: decodeWorkspaceAgentChangeRuns(row.runs)
+              .toSorted((a, b) => b[2].localeCompare(a[2]))
+              .map(([runId, ordinal]) => ({ runId: RunId.make(runId), ordinal })),
+          })),
+          editing: editingRows.flatMap((row) =>
+            row.file_name === null
+              ? []
+              : [{ threadId: ThreadId.make(row.thread_id), fileName: row.file_name }],
+          ),
+        };
+      },
+      Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
+    );
+
     const shellThreadStateFromRow =
       /* Runs once per shell row; the enclosing snapshot or thread read owns the span. */
       Effect.fnUntraced(function* (input: {
@@ -10447,6 +10644,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getThreadTitles: readOnReader(getThreadTitles),
       getThreadLinkMetadata: readOnReader(getThreadLinkMetadata),
       getThreadWorktreePaths: readOnReader(getThreadWorktreePaths),
+      getWorkspaceAgentChanges: readOnReader(getWorkspaceAgentChanges),
       getOpenRemoteDelegatedTasks: getOpenRemoteDelegatedTasks.pipe(NodeSqliteClient.readOnly),
       getThreadProjection: readOnReader(getThreadProjection),
       getTurnStartContext: readOnReader(getTurnStartContext),

@@ -92,6 +92,7 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+shift+f", command: "projectSearch.toggle", when: "!terminalFocus" },
   { key: "mod+u", command: "usage.open", when: "!terminalFocus" },
   { key: "mod+shift+w", command: "projectWork.open", when: "!terminalFocus" },
+  { key: "mod+alt+f", command: "files.open", when: "!terminalFocus" },
   { key: "mod+alt+shift+g", command: "agents.open", when: "!terminalFocus" },
   { key: "mod+alt+g", command: "sourceControl.open", when: "!terminalFocus" },
   { key: "mod+alt+a", command: "theme.select", when: "!terminalFocus" },

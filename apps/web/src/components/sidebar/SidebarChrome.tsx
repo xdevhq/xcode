@@ -5,6 +5,7 @@ import {
   ListTodoIcon,
   PuzzleIcon,
   SettingsIcon,
+  FolderOpenIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
@@ -351,8 +352,9 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu(props: {
   const navigateToMainApp = useNavigateToMainApp();
   const gt = useGT();
   const { isMobile, setOpenMobile } = useSidebarMobile();
+  // Files keeps the full sidebar, so its footer stays the usual buttons rather than Back.
   const isOnUtilityPage = useLocation({
-    select: (location) => isSidebarUtilityPage(location.pathname),
+    select: (location) => location.pathname !== "/files" && isSidebarUtilityPage(location.pathname),
   });
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
@@ -371,6 +373,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu(props: {
   const handleWorkClick = () => {
     closeMobileSidebar();
     void navigate({ to: "/work" });
+  };
+  const handleFilesClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/files" });
   };
   const handleIssuesClick = () => {
     closeMobileSidebar();
@@ -425,6 +431,13 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu(props: {
             />
           ) : null}
           {showProjectTools ? <SidebarWorkItem onClick={handleWorkClick} /> : null}
+          {showProjectTools ? (
+            <SidebarUtilityItem
+              icon={<FolderOpenIcon />}
+              label={gt("Files", { $context: "sidebar entry for the Files page" })}
+              onClick={handleFilesClick}
+            />
+          ) : null}
           {showUsage ? (
             <SidebarUtilityItem
               icon={<ChartNoAxesColumnIcon />}

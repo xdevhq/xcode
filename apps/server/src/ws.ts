@@ -129,6 +129,8 @@ import {
   ProjectSearchContentsError,
   ProjectSearchEntriesError,
   ProjectWriteFileError,
+  ProjectMutateEntryError,
+  ProjectAgentChangesError,
   ProjectMutationError,
   HarnessUploadFeedbackError,
   HarnessSetupError,
@@ -272,6 +274,7 @@ import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalW
 import * as TaskFolders from "./workspace/TaskFolders.ts";
 import * as KnownWorkspaces from "./workspace/KnownWorkspaces.ts";
 import * as WorkspaceFileSystem from "./workspace/WorkspaceFileSystem.ts";
+import * as WorkspaceAgentChanges from "./workspace/WorkspaceAgentChanges.ts";
 import { readWorkflowScript } from "./orchestration-v2/workflowScriptQuery.ts";
 import * as WorkspacePaths from "./workspace/WorkspacePaths.ts";
 import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
@@ -2402,6 +2405,7 @@ const layerCoreWsRpc = (
       const layoutCommandApprovalWrites =
         yield* LayoutCommandApprovalWrites.LayoutCommandApprovalWrites;
       const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+      const workspaceAgentChanges = yield* WorkspaceAgentChanges.WorkspaceAgentChanges;
       const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
       const backgroundPolicy = yield* BackgroundPolicy.BackgroundPolicy;
       const rpcClientIds = yield* Ref.make(new Set<RpcClientId>());
@@ -3974,6 +3978,28 @@ const layerCoreWsRpc = (
                 }),
             ),
           ),
+        [WS_METHODS.projectsMutateEntry]: (input) =>
+          workspaceFileSystem.mutateEntry(input).pipe(
+            Effect.mapError(
+              (cause) =>
+                new ProjectMutateEntryError({
+                  cwd: input.cwd,
+                  failure: cause.failure,
+                  ...(cause.relativePath === undefined ? {} : { relativePath: cause.relativePath }),
+                  message: cause.message,
+                  cause,
+                }),
+            ),
+          ),
+        [WS_METHODS.projectsAgentChanges]: (input) =>
+          workspaceAgentChanges
+            .list(input)
+            .pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ProjectAgentChangesError({ cwd: input.cwd, message: cause.message, cause }),
+              ),
+            ),
         [WS_METHODS.projectsMutate]: (mutation) =>
           startup.enqueueCommand(mutateProject(mutation)).pipe(
             Effect.mapError(
