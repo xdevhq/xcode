@@ -42,6 +42,7 @@ import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
+import { useUiStateStore } from "../uiStateStore";
 import { readLocalApi } from "../localApi";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
@@ -146,6 +147,59 @@ describe("sidebar header new thread", () => {
       expect(startThread).toHaveBeenCalledExactlyOnceWith(currentProjectRef);
     }
   });
+});
+
+it("keeps the project filter open while toggling its section submenu", async () => {
+  const activeProject = project("active");
+  vi.mocked(useProjects).mockReturnValue([activeProject, project("idle")]);
+  vi.mocked(useHandleNewThread).mockReturnValue({
+    activeDraftThread: null,
+    activeThread: null,
+    defaultProjectRef: scopeProjectRef(activeProject.environmentId, activeProject.id),
+    defaultProjectFallbackReady: true,
+    handleNewThread: vi.fn().mockResolvedValue(null),
+    routeDraftId: null,
+    routeThreadRef: null,
+  });
+  const visibilityKey = "xcode:sidebar:section-visibility";
+  const previousVisibility = localStorage.getItem(visibilityKey);
+  using storage = new DisposableStack();
+  const { sidebarProjectScopeKeys, setSidebarProjectScopeKeys } = useUiStateStore.getState();
+  storage.defer(() => setSidebarProjectScopeKeys(sidebarProjectScopeKeys));
+  setSidebarProjectScopeKeys([]);
+  storage.defer(() =>
+    previousVisibility === null
+      ? localStorage.removeItem(visibilityKey)
+      : localStorage.setItem(visibilityKey, previousVisibility),
+  );
+  localStorage.removeItem(visibilityKey);
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+
+  const projectFilter = screen.getByRole("combobox", { name: "Filter projects" });
+  await userEvent.click(projectFilter);
+  await expect.element(screen.getByRole("option", { name: "Add project" })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Show sections" }));
+  const saved = screen.getByRole("menuitemcheckbox", { name: "Saved" });
+  await expect.element(saved).toHaveAttribute("aria-checked", "true");
+  await userEvent.click(saved);
+  await expect.element(saved).toHaveAttribute("aria-checked", "false");
+  await expect.element(screen.getByRole("combobox", { name: "Search projects" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(saved).not.toBeInTheDocument();
+  const search = screen.getByRole("combobox", { name: "Search projects" });
+  const active = screen.getByRole("option", { name: "active", exact: true });
+  const idle = screen.getByRole("option", { name: "idle", exact: true });
+  await userEvent.fill(search, "active");
+  await userEvent.click(active, { modifiers: ["Shift"] });
+  await userEvent.fill(search, "");
+  await userEvent.click(idle, { modifiers: ["Shift"] });
+  await expect.element(active).toHaveAttribute("aria-selected", "true");
+  await expect.element(idle).toHaveAttribute("aria-selected", "true");
+  await expect.element(screen.getByTestId("sidebar-saved-shelf-toggle")).not.toBeInTheDocument();
 });
 
 // regression: #41549 a grouped project's folder New thread went to the primary copy

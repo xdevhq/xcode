@@ -7,7 +7,6 @@ import { describe, expect, it } from "vite-plus/test";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import {
-  ADD_PROJECT_SCOPE_ITEM_VALUE,
   filterSidebarProjectScopeItems,
   filterSidebarV2VisibleThreads,
   shouldCreateNewThreadInCurrentProject,
@@ -27,6 +26,7 @@ import {
   shouldRecedeSidebarThread,
   sortInboxThreadsByReturn,
   resolveSidebarDropTarget,
+  sidebarMarkerId,
   planSidebarThreadDrop,
   resolveSidebarReorderableThreadKeys,
   sortPinnedThreadsForSidebar,
@@ -1250,6 +1250,35 @@ describe("Working shelf (beta)", () => {
       expect(resolveSidebarDropVerb("active", "working")).toBeNull();
     });
 
+    it("keeps Saved drop order separate from the main list on either side of the shelf", () => {
+      const shelves = [
+        marker("pinned-divider"),
+        row("a1", "active"),
+        marker("working-header"),
+        row("w1", "working"),
+        marker("saved-header"),
+        row("p1", "pinned"),
+        marker("settled-header"),
+        row("s1", "settled"),
+      ];
+      const savedHeader = sidebarMarkerId("saved-header");
+      expect(resolveSidebarDropTarget(shelves, "a1", savedHeader)).toEqual({
+        section: "pinned",
+        pinnedOrder: ["a1", "p1"],
+        activeOrder: [],
+      });
+      expect(resolveSidebarDropTarget(shelves, "s1", savedHeader)).toEqual({
+        section: "pinned",
+        pinnedOrder: ["s1", "p1"],
+        activeOrder: ["a1"],
+      });
+      expect(resolveSidebarDropTarget(shelves, "p1", "a1")).toEqual({
+        section: "active",
+        pinnedOrder: [],
+        activeOrder: ["p1", "a1"],
+      });
+    });
+
     it.each([
       ["pinned", "p1"],
       ["active", "a2"],
@@ -1883,9 +1912,8 @@ describe("resolveScopedNewThreadProjectRef", () => {
 });
 
 describe("filterSidebarProjectScopeItems", () => {
-  it("hides Add project and All projects while searching", () => {
+  it("hides All projects while searching", () => {
     const items = [
-      { value: ADD_PROJECT_SCOPE_ITEM_VALUE, label: "Add project" },
       { value: "all", label: "All projects" },
       { value: "p1", label: "project" },
     ];
@@ -1896,7 +1924,7 @@ describe("filterSidebarProjectScopeItems", () => {
         matches: (item, q) => item.label.includes(q),
       }).map((item) => item.value);
 
-    expect(filter("")).toEqual([ADD_PROJECT_SCOPE_ITEM_VALUE, "all", "p1"]);
+    expect(filter("")).toEqual(["all", "p1"]);
     expect(filter("project")).toEqual(["p1"]);
   });
 });

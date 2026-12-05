@@ -139,7 +139,7 @@ describe("CommandPalette open intents", () => {
     await expect.element(page.getByPlaceholder("Search...")).toHaveFocus();
   });
 
-  it("highlights the first project when New thread in... opens from the root list", async () => {
+  it("puts Add project above the project rows when New thread in... opens", async () => {
     const environmentId = EnvironmentId.make("local");
     const project = (id: string, title: string): Project => ({
       id: ProjectId.make(id),
@@ -168,8 +168,11 @@ describe("CommandPalette open intents", () => {
     await userEvent.keyboard("{Enter}");
 
     await expect.element(page.getByPlaceholder("Search...")).toHaveFocus();
-    await expect.element(page.getByRole("option").first()).toHaveAttribute("data-highlighted");
-    await expect.element(page.getByRole("option").nth(1)).not.toHaveAttribute("data-highlighted");
+    const firstRow = page.getByRole("option").first();
+    await expect.element(firstRow).toHaveTextContent("Add project");
+    await expect.element(firstRow).toHaveAttribute("data-highlighted");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await expect.element(page.getByRole("option").nth(1)).toHaveAttribute("data-highlighted");
   });
 
   it("opens a search intent with its query in the focused input", async () => {

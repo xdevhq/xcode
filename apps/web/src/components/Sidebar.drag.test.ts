@@ -7,7 +7,6 @@ import {
   restrictBelowSidebarLabel,
 } from "./Sidebar.drag";
 import {
-  resolveSidebarDropTarget,
   sidebarListItemId,
   sidebarMarkerId,
   type SidebarListItem,
@@ -116,92 +115,6 @@ describe("sidebar collision detection", () => {
       });
       expect(filtered[0]?.id).toBe(nearbyTarget);
       expect(detector(args).map((collision) => collision.id)).toEqual(["source"]);
-    },
-  );
-
-  it.each([
-    { sourceSection: "active", pins: 0 },
-    { sourceSection: "active", pins: 1 },
-    { sourceSection: "pinned", pins: 1 },
-    { sourceSection: "settled", pins: 1 },
-  ] as const)(
-    "switches on crossing the divider row from $sourceSection with $pins pins",
-    ({ sourceSection, pins }) => {
-      const items = [
-        pinnedHeader,
-        ...(pins ? [thread("p", "pinned")] : []),
-        ...(sourceSection === "pinned" ? [thread("source", "pinned")] : []),
-        divider,
-        thread("a", "active"),
-        ...(sourceSection === "active" ? [thread("source", "active")] : []),
-        settledHeader,
-        ...(sourceSection === "settled" ? [thread("source", "settled")] : []),
-      ];
-      const { rects, activeIndex } = layout(items, "source", "a");
-      const sourceRect = rects[activeIndex]!;
-      let boundaryTop = 300;
-      const boundaryNode = {
-        querySelector: () => ({
-          getBoundingClientRect: () => ({
-            top: boundaryTop,
-            bottom: boundaryTop + 16,
-            left: 0,
-            right: 260,
-          }),
-        }),
-      } as unknown as HTMLElement;
-      const detector = createSidebarCollisionDetection(() => true, {
-        items,
-        activationY: sourceSection === "pinned" ? 200 : 600,
-      });
-      const at = (center: number) => {
-        const collisionRect = {
-          ...sourceRect,
-          top: center - sourceRect.height / 2,
-          bottom: center + sourceRect.height / 2,
-        };
-        const args = {
-          ...collisionArgs(),
-          active: {
-            id: "source",
-            data: { current: {} },
-            rect: { current: { initial: sourceRect, translated: collisionRect } },
-          },
-          collisionRect,
-          pointerCoordinates: { x: 130, y: center },
-          droppableRects: new Map(
-            items.map((item, index) => [sidebarListItemId(item), rects[index]!]),
-          ),
-          droppableContainers: items.map((item, index) => ({
-            id: sidebarListItemId(item),
-            key: sidebarListItemId(item),
-            disabled: false,
-            data: { current: {} },
-            node: {
-              current:
-                item === divider
-                  ? boundaryNode
-                  : item === settledHeader
-                    ? ({ getBoundingClientRect: () => ({ top: 600 }) } as unknown as HTMLElement)
-                    : null,
-            },
-            rect: { current: rects[index]! },
-          })),
-        };
-        const over = detector(args)[0];
-        return over ? resolveSidebarDropTarget(items, "source", String(over.id))?.section : null;
-      };
-      expect(at(330)).toBe("active");
-      expect(at(317)).toBe("active");
-      expect(at(316)).toBe("pinned");
-      boundaryTop = 400;
-      expect(at(316)).toBe("pinned");
-      expect(at(399)).toBe("pinned");
-      expect(at(400)).toBe("active");
-      boundaryTop = 300;
-      expect(at(400)).toBe("active");
-      expect(at(317)).toBe("active");
-      expect(at(316)).toBe("pinned");
     },
   );
 

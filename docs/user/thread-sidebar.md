@@ -25,27 +25,28 @@ Threads don't require a project. Pick **No project** (or press `mod+alt+n` on we
 
 - **Resize or hide** (web/desktop): Drag the sidebar's right edge past its minimum width to hide it; hover the left window edge and click or drag the handle to bring it back.
 - **Drop files onto a thread** (web/desktop): Drag files from your computer onto any thread row to open it and attach them to its composer.
-- **Pin and reorder**: Pin a thread from its menu or drag threads between **Pinned**, **Active**, and **Settled** (or drag out of **Snoozed** to wake). On mobile, use **Arrange threads** or **Move up / Move down** in the thread menu. Custom order syncs across devices (requires an up-to-date server).
+- **Pin and reorder** (web/desktop). Pin a thread from its menu or drag it into **Saved**. Drag a saved thread into the main list to unpin it. You can also drag a thread into **Settled** or drag it out of **Snoozed** to wake it.
+- **Choose visible sections** (web/desktop). Open the project filter next to **New thread**, then choose **Show sections** to toggle **Working**, **Saved**, **Settled**, and **Archived**. Each section can also collapse. Turning off **Working** returns running threads to the main list.
 - **Undo** (web/desktop): Unpinning, settling, snoozing, archiving, or discarding a draft shows a 5-second **Undo** toast (`mod+z`).
 - **Titles**: Choose **Regenerate title** from a thread's menu, or customize title style in **Settings → Threads → Text generation → Thread title instructions** (global or per-project).
 
 ### Working section (beta)
 
-Enabled by default (**Settings → General → Working section**, per device). Unpinned threads that are actively running—or waiting on subagents, watched PRs, or monitors—collapse into a **Working** section below Active, and return to the top of Active when they finish, fail, or need input.
+Enabled by default on web and desktop. Unpinned threads that are running or waiting on subagents, watched PRs, or monitors move into **Working**. They return to the top of the main list when they finish, fail, or need input. You can also change this under **Settings → General → Working section**.
 
-While enabled, Active is sorted by most recent return (manual reordering is paused until you turn it off).
+While enabled, the ungrouped main list is sorted by most recent return. Turn off **Working** to reorder the list manually. On mobile, use **Arrange threads** or **Move up / Move down** in the thread menu. Custom order syncs across devices with an up-to-date server.
 
 ### Group threads by project (beta)
 
-Enable **Settings → Labs → Boring sidebar (group by project)** on web/desktop (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Settled stay below. In this mode, the Working section and sidebar drag-reordering are disabled (dragging a thread onto the composer still works).
+Enable **Settings → Labs → Boring sidebar (group by project)** on web/desktop to group the main list into collapsible project folders. Enabled sections appear beneath the folders. This mode disables sidebar drag-reordering. You can still drag a thread onto the composer.
 
 ## Settle, snooze, and archive
 
-| Action      | When to use          | Effect                                                                                                                                         |
-| ----------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Settle**  | Task is done for now | Moves to **Settled**; stays searchable; any new message reactivates it. Closes idle terminals (and stops actions with `stopOnSettle: true`).   |
-| **Snooze**  | Defer until later    | Hides until wake time (thread keeps working in the background). Wakes early on approvals, questions, errors, or new messages.                  |
-| **Archive** | Out of the way       | Leaves sidebar and search; lives in **Settings → Archive**. Refuses new messages (including from agents and scheduled tasks) until unarchived. |
+| Action      | When to use          | Effect                                                                                                                                                     |
+| ----------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Settle**  | Task is done for now | Moves to **Settled**; stays searchable; any new message reactivates it. Closes idle terminals (and stops actions with `stopOnSettle: true`).               |
+| **Snooze**  | Defer until later    | Hides until wake time (thread keeps working in the background). Wakes early on approvals, questions, errors, or new messages.                              |
+| **Archive** | Out of the way       | Moves to **Settings → Archive** and the optional **Archived** sidebar section on web and desktop. New messages are blocked until you unarchive the thread. |
 
 > Tip: If a scheduled task targets a thread, settle it instead of archiving—archiving causes scheduled runs to fail.
 

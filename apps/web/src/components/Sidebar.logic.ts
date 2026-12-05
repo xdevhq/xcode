@@ -223,6 +223,7 @@ export type SidebarListMarker =
   | "settled-placeholder"
   | "pinned-divider"
   | "working-header"
+  | "saved-header"
   | "snoozed-header"
   | "settled-header";
 
@@ -238,18 +239,14 @@ export function sidebarListItemId(item: SidebarListItem): string {
   return item.kind === "thread" ? item.key : sidebarMarkerId(item.marker);
 }
 
-function sectionAtSidebarSlot(items: readonly SidebarListItem[], index: number): SidebarSection {
-  let section: SidebarSection = "pinned";
-  for (let i = 0; i < index && i < items.length; i += 1) {
-    const item = items[i]!;
-    if (item.kind !== "marker") continue;
-    if (item.marker === "pinned-divider") section = "active";
-    else if (item.marker === "working-header") section = "working";
-    else if (item.marker === "snoozed-header") section = "snoozed";
-    else if (item.marker === "settled-header") section = "settled";
-  }
-  return section;
-}
+const SIDEBAR_SECTION_AFTER_MARKER: Partial<Record<SidebarListMarker, SidebarSection>> = {
+  "pinned-header": "pinned",
+  "pinned-divider": "active",
+  "working-header": "working",
+  "saved-header": "pinned",
+  "snoozed-header": "snoozed",
+  "settled-header": "settled",
+};
 
 type SidebarDropTarget = {
   readonly section: "pinned" | "active" | "settled";
@@ -266,24 +263,29 @@ export function resolveSidebarDropTarget(
   const overIndex = items.findIndex((item) => sidebarListItemId(item) === overId);
   if (activeIndex === -1 || overIndex === -1 || items[activeIndex]?.kind !== "thread") return null;
   const moved = items.filter((_, index) => index !== activeIndex);
-  moved.splice(overIndex, 0, items[activeIndex]!);
-  const section = sectionAtSidebarSlot(moved, overIndex);
-  if (section === "working" || section === "snoozed") return null;
+  const insertIndex =
+    overId === sidebarMarkerId("saved-header")
+      ? moved.findIndex((item) => sidebarListItemId(item) === overId) + 1
+      : overIndex;
+  moved.splice(insertIndex, 0, items[activeIndex]!);
   const pinnedOrder: string[] = [];
   const activeOrder: string[] = [];
-  let currentSection: SidebarSection = "pinned";
-  for (const item of moved) {
+  let section: SidebarSection = "active";
+  let currentSection: SidebarSection = items.some(
+    (item) => item.kind === "marker" && item.marker === "pinned-header",
+  )
+    ? "pinned"
+    : "active";
+  for (const [index, item] of moved.entries()) {
     if (item.kind === "marker") {
-      if (item.marker === "pinned-divider") currentSection = "active";
-      else if (
-        item.marker === "working-header" ||
-        item.marker === "snoozed-header" ||
-        item.marker === "settled-header"
-      )
-        break;
-    } else if (currentSection === "pinned") pinnedOrder.push(item.key);
-    else activeOrder.push(item.key);
+      currentSection = SIDEBAR_SECTION_AFTER_MARKER[item.marker] ?? currentSection;
+    } else {
+      if (index === insertIndex) section = currentSection;
+      if (currentSection === "pinned") pinnedOrder.push(item.key);
+      if (currentSection === "active") activeOrder.push(item.key);
+    }
   }
+  if (section === "working" || section === "snoozed") return null;
   return { section, pinnedOrder, activeOrder };
 }
 
@@ -1208,8 +1210,6 @@ export function pullRequestMatchesSearchQuery(
   return normalizedQuery.split(" ").every((token) => haystack.includes(token));
 }
 
-export const ADD_PROJECT_SCOPE_ITEM_VALUE = "add-project";
-
 export function filterSidebarProjectScopeItems<TItem extends { readonly value: string }>(input: {
   items: readonly TItem[];
   query: string;
@@ -1217,12 +1217,7 @@ export function filterSidebarProjectScopeItems<TItem extends { readonly value: s
 }): readonly TItem[] {
   const query = input.query.trim();
   if (query.length === 0) return input.items;
-  return input.items.filter(
-    (item) =>
-      item.value !== "all" &&
-      item.value !== ADD_PROJECT_SCOPE_ITEM_VALUE &&
-      input.matches(item, query),
-  );
+  return input.items.filter((item) => item.value !== "all" && input.matches(item, query));
 }
 
 interface SidebarProjectScopeMenuState {

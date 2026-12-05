@@ -2209,13 +2209,13 @@ function OpenCommandPaletteDialog(props: {
           ? [{ value: NEW_AGENT_CHAT_GROUP, label: gt("New chat with"), items: agentChatItems }]
           : currentView?.groups[0]?.value === NEW_THREAD_IN_GROUP
             ? [
+                { value: ADD_PROJECT_ENTRY_GROUP, label: "", items: [addProjectAction] },
                 {
                   value: NEW_THREAD_IN_GROUP,
                   label: gt("Projects"),
-                  // Every project archived and no "No project" home leaves only adding one.
-                  items: projectThreadItems.length > 0 ? projectThreadItems : [addProjectAction],
+                  items: projectThreadItems,
                 },
-              ]
+              ].filter((group) => group.items.length > 0)
             : currentView?.groups[0]?.value.startsWith(PORT_FORWARD_GROUP_PREFIX) && portForwardItem
               ? portForwardItem.groups
               : currentView?.groups[0]?.value === "themes"
@@ -2283,9 +2283,7 @@ function OpenCommandPaletteDialog(props: {
       enumerateCommandPaletteItems(
         group.items.filter(
           (item): item is CommandPaletteActionItem =>
-            item.kind === "action" &&
-            item.value !== NEW_THREAD_NO_PROJECT_VALUE &&
-            item.value !== addProjectAction.value,
+            item.kind === "action" && item.value !== NEW_THREAD_NO_PROJECT_VALUE,
         ),
       ).map((item) => [item.value, item] as const),
     );
