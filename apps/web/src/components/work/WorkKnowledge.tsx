@@ -467,7 +467,7 @@ function KnowledgeCard(props: {
         <div className="flex min-w-0 flex-col items-start gap-1">
           <p
             className={cn(
-              "m-0 text-sm leading-relaxed whitespace-pre-wrap break-words text-foreground/85",
+              "m-0 text-sm leading-relaxed whitespace-pre-wrap break-words text-foreground/80",
               long && !expanded && "line-clamp-4",
             )}
           >
@@ -504,7 +504,7 @@ function KnowledgeCard(props: {
           onOpen={props.onOpenTask}
         />
       ) : null}
-      <div className="mt-auto border-t border-border/50 pt-2.5">
+      <div className="mt-auto border-t border-border/60 pt-2.5">
         <Byline actor={entry.attribution?.actor} at={entry.updatedAt} />
       </div>
     </article>
@@ -638,7 +638,7 @@ function DecisionList({ scope, writer }: { scope: ProjectWorkScope; writer: Work
           return (
             <div
               key={decision.decisionId}
-              className="flex min-w-0 flex-col gap-2 border-border/50 px-4 py-3 not-first:border-t"
+              className="flex min-w-0 flex-col gap-2 border-border/60 px-4 py-3 not-first:border-t"
             >
               <div className="flex min-w-0 items-start gap-2.5">
                 <span className="pt-0.5">

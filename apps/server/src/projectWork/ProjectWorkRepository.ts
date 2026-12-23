@@ -160,6 +160,7 @@ const changedFieldsForEvent = (type: string): ReadonlyArray<string> => {
   if (type.includes("decision")) return ["decisions"];
   if (type.includes("comment")) return ["comments"];
   if (type.includes("attention")) return ["attention", "tasks"];
+  if (type.includes("board")) return ["board"];
   return ["tasks"];
 };
 

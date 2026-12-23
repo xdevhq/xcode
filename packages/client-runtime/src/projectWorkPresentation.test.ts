@@ -8,9 +8,10 @@ import {
   type ProjectTeamRecordRead,
   type ProjectMemorySourceRead,
 } from "@xcode/contracts";
-import { expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
+  layoutWorkGraph,
   canPrepareDelivery,
   deliveryAvailability,
   deliveryProgress,
@@ -697,4 +698,77 @@ it("proposes work and promotes facts through schema-valid intents bound to the r
     expectedObservationRevision: 2,
     expectedSourceRevision: 7,
   });
+});
+
+describe("layoutWorkGraph", () => {
+  const graph = (missions: number, tasksEach: number) => {
+    const nodes = Array.from({ length: missions }, (_, m) => ({ id: `m${m}`, kind: "mission" }));
+    const edges: Array<{ from: string; to: string; kind: string }> = [];
+    for (let m = 0; m < missions; m++)
+      for (let t = 0; t < tasksEach; t++) {
+        nodes.push({ id: `m${m}t${t}`, kind: "task" });
+        edges.push({ from: `m${m}`, to: `m${m}t${t}`, kind: "includes" });
+        edges.push({ from: `m${m}t${t}`, to: `m${(m + 1) % missions}t0`, kind: "depends-on" });
+      }
+    return { nodes, edges };
+  };
+  it.each([
+    [1, 3],
+    [5, 5],
+    [8, 19],
+  ])("keeps every label of %i missions with %i tasks on the map and apart", (missions, tasks) => {
+    const { nodes, edges } = graph(missions, tasks);
+    const layout = layoutWorkGraph(nodes, edges);
+    const points = nodes.map((node) => {
+      const point = layout.points.get(node.id)!;
+      return { x: point.x * layout.minWidth, y: point.y * layout.minHeight };
+    });
+    for (const point of points) {
+      expect(point.x).toBeGreaterThanOrEqual(0);
+      expect(point.x + 160).toBeLessThanOrEqual(layout.minWidth + 0.01);
+      expect(point.y).toBeGreaterThanOrEqual(0);
+      expect(point.y).toBeLessThanOrEqual(layout.minHeight);
+    }
+    const overlaps = points.flatMap((a, i) =>
+      points.slice(i + 1).filter((b) => Math.abs(a.x - b.x) < 150 && Math.abs(a.y - b.y) < 24),
+    );
+    expect(overlaps).toEqual([]);
+    expect(layoutWorkGraph(nodes, edges)).toEqual(layout);
+  });
+  it("is empty for no nodes", () => {
+    expect(layoutWorkGraph([], []).points.size).toBe(0);
+  });
+});
+
+it("sends a board edit even after unrelated Work moved the project revision on", () => {
+  const intent = {
+    type: "project-work.board.apply",
+    commandId: CommandId.make("board"),
+    projectId,
+    ops: [{ op: "remove-item", itemId: "note" }],
+    appliedAt: "2026-12-01T10:00:00.000Z",
+  } as const;
+  expect(prepareProjectWorkHumanMutation({ selected: current, current, intent })).toEqual(intent);
+  // A task edit bound to an older revision is still refused.
+  expect(
+    prepareProjectWorkHumanMutation({
+      selected: current,
+      current,
+      intent: {
+        type: "project-work.attention.seen",
+        commandId: CommandId.make("seen"),
+        projectId,
+        expectedRevision: current.revision - 1,
+        taskId,
+        seenAt: "2026-12-01T10:00:00.000Z",
+      },
+    }),
+  ).toBeNull();
+  expect(
+    prepareProjectWorkHumanMutation({
+      selected: current,
+      current,
+      intent: { ...intent, projectId: ProjectId.make("other") },
+    }),
+  ).toBeNull();
 });

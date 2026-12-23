@@ -1,6 +1,8 @@
 import { assertProjectTeamCommunicationReplay } from "./ProjectTeamMailboxTurns.ts";
 import * as Dispatch from "./ProjectTeamDispatch.ts";
 import * as Supervision from "./ProjectTeamSupervisionGateway.ts";
+import { projectWorkInsight } from "./ProjectWorkInsights.ts";
+import { projectWorkBoardRead } from "./ProjectWorkBoard.ts";
 import * as VerificationGateway from "./ProjectWorkVerificationGateway.ts";
 import * as Verification from "./ProjectWorkVerification.ts";
 import * as IntegrationSources from "./ProjectTeamIntegrationSources.ts";
@@ -44,6 +46,7 @@ import {
 } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -746,6 +749,36 @@ const make = Effect.gen(function* () {
         manifest: receipt.value.manifest,
         sha256: receipt.value.manifestHash,
       };
+    }
+    if (input.operation === "board") {
+      const state = yield* Repository.readCurrentState(sql, input.projectId).pipe(
+        Effect.mapError(() => failure("read", "unavailable")),
+      );
+      return projectWorkBoardRead(state);
+    }
+    if (
+      input.operation === "trace" ||
+      input.operation === "health" ||
+      input.operation === "graph" ||
+      input.operation === "roadmap"
+    ) {
+      const state = yield* Repository.readCurrentState(sql, input.projectId).pipe(
+        Effect.mapError(() => failure("read", "unavailable")),
+      );
+      const now = yield* Clock.currentTimeMillis;
+      const view =
+        input.operation === "trace"
+          ? {
+              view: input.operation,
+              offset: input.offset ?? 0,
+              limit: input.limit ?? 50,
+              gapsOnly: input.state === "gaps",
+            }
+          : { view: input.operation };
+      return yield* Effect.try({
+        try: () => projectWorkInsight(state, view, now),
+        catch: () => failure("read", "unavailable"),
+      });
     }
     if (input.operation === "integration-sources") {
       if (Option.isNone(integrationSources) || input.taskId === undefined)

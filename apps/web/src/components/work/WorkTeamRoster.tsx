@@ -4,11 +4,13 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { WorkMemberAvatar } from "./WorkMemberAvatar";
 import { WorkStatus } from "./WorkStatus";
-import { WorkSection, WorkMeta, WorkEmpty } from "./WorkLayout";
+import { WorkMeta, WorkEmpty, WorkPaneHeading } from "./WorkLayout";
+import { ActivityTaskTitle } from "./WorkOverviewSections";
 import { WorkRecordsNotice, WorkNotice } from "./WorkNotice";
 import { WorkTaskLink } from "./WorkTaskRefs";
 import { useWorkTeamRoster } from "./useWorkTeamRoster";
 import { recordedTeamConfiguration } from "@xcode/client-runtime/project-work-logic";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { PencilIcon } from "lucide-react";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -16,8 +18,11 @@ import { useWorkHarnessCatalog } from "./useWorkHarnessCatalog";
 import { workRouteLabel } from "@xcode/client-runtime/project-work-logic";
 import { workStateLabel } from "./workModel";
 
-const MEMORY_LABELS = { none: "No memory", project: "Project", shared: "Shared" } as const;
-const countLabel = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+const MEMORY_LABELS = {
+  none: msg("No memory"),
+  project: msg("Project"),
+  shared: msg("Shared"),
+} as const;
 
 export function WorkTeamMembers({
   scope,
@@ -31,6 +36,8 @@ export function WorkTeamMembers({
   /** Absent while the team can't be changed here; each card then hides its edit button. */
   onEditMember?: (role: string) => void;
 }) {
+  const gt = useGT();
+  const m = useMessages();
   const { roster, members, roles, view, records } = useWorkTeamRoster(scope);
   const catalog = useWorkHarnessCatalog(scope.environmentId);
   /** Provider, model and effort, e.g. "Claude · Claude Opus 5.5 · High". */
@@ -53,31 +60,55 @@ export function WorkTeamMembers({
       <WorkRecordsNotice set={roles} subject="role profiles" />
       {roster.length === 0 && members.complete ? (
         <WorkEmpty
-          title="No team yet"
-          detail="Set up a team to give each role a name and a model."
+          title={gt("No team yet")}
+          detail={gt("Set up a team to give each role a name and a model.")}
         />
       ) : null}
       {compact && roster.length > 0 ? (
-        <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border/60 bg-card/40">
-          {roster.map((member) => (
-            <div
-              key={member.recordId}
-              data-agent-card=""
-              className="flex min-w-0 items-center gap-2.5 border-border/50 px-3 py-2 not-first:border-t"
-            >
-              <WorkMemberAvatar member={member} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{member.name}</p>
-                <WorkMeta className="truncate">{workStateLabel(member.role)}</WorkMeta>
-              </div>
-              <WorkStatus
-                state={member.activity.state}
-                label={member.activity.label}
-                tone={member.activity.tone}
-              />
-            </div>
-          ))}
-        </div>
+        <ul className="flex min-w-0 flex-col gap-3">
+          {roster.map((member) => {
+            const taskId = member.taskId as ProjectWorkTaskId | undefined;
+            const line = (
+              <>
+                <span className="font-medium text-foreground">{member.name}</span>
+                {taskId ? (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    <ActivityTaskTitle scope={scope} taskId={taskId} />
+                  </span>
+                ) : null}
+              </>
+            );
+            return (
+              <li
+                key={member.recordId}
+                data-agent-card=""
+                className="flex min-w-0 items-start gap-2.5"
+              >
+                <WorkMemberAvatar member={member} />
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  {taskId ? (
+                    <button
+                      type="button"
+                      className="min-w-0 truncate rounded-sm text-left text-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                      onClick={() => onOpenTask(taskId)}
+                    >
+                      {line}
+                    </button>
+                  ) : (
+                    <p className="truncate text-sm">{line}</p>
+                  )}
+                  <WorkMeta className="truncate">{m(workStateLabel(member.role))}</WorkMeta>
+                </div>
+                <WorkStatus
+                  state={member.activity.state}
+                  label={m(member.activity.label)}
+                  tone={member.activity.tone}
+                />
+              </li>
+            );
+          })}
+        </ul>
       ) : null}
       {compact ? null : (
         <div className="grid min-w-0 gap-3 @xl/work:grid-cols-2 @4xl/work:grid-cols-3 @6xl/work:grid-cols-4">
@@ -98,16 +129,16 @@ export function WorkTeamMembers({
                       <h3 className="truncate text-sm font-semibold">{member.name}</h3>
                       {member.coordinator ? (
                         <Badge size="sm" variant="info">
-                          Leads
+                          <T>Leads</T>
                         </Badge>
                       ) : null}
                     </div>
-                    <WorkMeta className="truncate">{workStateLabel(member.role)}</WorkMeta>
+                    <WorkMeta className="truncate">{m(workStateLabel(member.role))}</WorkMeta>
                   </div>
                   <span className="shrink-0 pt-0.5">
                     <WorkStatus
                       state={member.activity.state}
-                      label={member.activity.label}
+                      label={m(member.activity.label)}
                       tone={member.activity.tone}
                     />
                   </span>
@@ -119,14 +150,14 @@ export function WorkTeamMembers({
                             size="icon-xs"
                             variant="ghost"
                             className="-me-1.5 -mt-0.5 shrink-0"
-                            aria-label={`Edit ${member.name}`}
+                            aria-label={gt("Edit {name}", { name: member.name })}
                             onClick={() => onEditMember(member.role)}
                           />
                         }
                       >
                         <PencilIcon />
                       </TooltipTrigger>
-                      <TooltipPopup>Edit {member.name}</TooltipPopup>
+                      <TooltipPopup>{gt("Edit {name}", { name: member.name })}</TooltipPopup>
                     </Tooltip>
                   ) : null}
                 </div>
@@ -135,33 +166,45 @@ export function WorkTeamMembers({
                     {specialty}
                   </p>
                 ) : null}
-                <dl className="mx-4 mt-3 mb-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-t border-border/50 pt-3 text-xs">
-                  <dt className="text-muted-foreground">Model</dt>
-                  <dd className="m-0 truncate text-foreground/85">
-                    {profile ? routeLabel(profile) : "Unavailable"}
+                <dl className="mx-4 mt-3 mb-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-t border-border/60 pt-3 text-xs">
+                  <dt className="text-muted-foreground">
+                    <T>Model</T>
+                  </dt>
+                  <dd className="m-0 truncate text-foreground/80">
+                    {profile ? routeLabel(profile) : gt("Unavailable")}
                   </dd>
-                  <dt className="text-muted-foreground">Memory</dt>
-                  <dd className="m-0 truncate text-foreground/85">
+                  <dt className="text-muted-foreground">
+                    <T>Memory</T>
+                  </dt>
+                  <dd className="m-0 truncate text-foreground/80">
                     {profile
-                      ? (MEMORY_LABELS[profile.memoryAccess as keyof typeof MEMORY_LABELS] ??
-                        workStateLabel(profile.memoryAccess))
-                      : "Unknown"}
+                      ? m(
+                          MEMORY_LABELS[profile.memoryAccess as keyof typeof MEMORY_LABELS] ??
+                            workStateLabel(profile.memoryAccess),
+                        )
+                      : gt("Unknown")}
                   </dd>
                   {profile ? (
                     <>
-                      <dt className="text-muted-foreground">Access</dt>
-                      <dd className="m-0 truncate text-foreground/85">
+                      <dt className="text-muted-foreground">
+                        <T>Access</T>
+                      </dt>
+                      <dd className="m-0 truncate text-foreground/80">
                         {[
-                          countLabel(profile.tools.length, "tool"),
-                          countLabel(profile.skills.length, "skill"),
-                          `depth ${profile.delegationDepth}`,
+                          gt("{count, plural, one {{count} tool} other {{count} tools}}", {
+                            count: profile.tools.length,
+                          }),
+                          gt("{count, plural, one {{count} skill} other {{count} skills}}", {
+                            count: profile.skills.length,
+                          }),
+                          gt("depth {depth}", { depth: profile.delegationDepth }),
                         ].join(" · ")}
                       </dd>
                     </>
                   ) : null}
                 </dl>
                 {/* The footer is the member's task; their status sits in the header. */}
-                <div className="mt-auto flex min-h-11 min-w-0 items-center border-t border-border/50 px-2 py-1.5">
+                <div className="mt-auto flex min-h-11 min-w-0 items-center border-t border-border/60 px-2 py-1.5">
                   {member.taskId ? (
                     <WorkTaskLink
                       scope={scope}
@@ -169,7 +212,9 @@ export function WorkTeamMembers({
                       onOpen={onOpenTask}
                     />
                   ) : (
-                    <WorkMeta className="px-2">No task</WorkMeta>
+                    <WorkMeta className="px-2">
+                      <T>No task</T>
+                    </WorkMeta>
                   )}
                 </div>
               </article>
@@ -191,27 +236,29 @@ export function WorkTeamRail({
   onManage: () => void;
   onOpenTask: (id: ProjectWorkTaskId) => void;
 }) {
-  const { records, limits, roles, members } = useWorkTeamRoster(scope);
+  const gt = useGT();
+  const { records, limits, roles, members, roster } = useWorkTeamRoster(scope);
   const recorded = [limits, roles, members].every((set) => set.complete)
     ? recordedTeamConfiguration(records)
     : null;
   return (
-    <WorkSection
-      title="Your team"
-      grouped={false}
-      actions={
-        <Button size="xs" variant="ghost" onClick={onManage}>
-          Manage team
-        </Button>
-      }
-    >
-      {recorded?.kind === "configured" ? (
-        <WorkMeta>
-          {recorded.values.enabled ? "Team enabled" : "Team disabled"}. Workers start from approved
-          tasks.
-        </WorkMeta>
-      ) : null}
+    <section aria-label={gt("Your team")} className="flex min-w-0 flex-col gap-3">
+      <WorkPaneHeading
+        title={gt("Agents")}
+        detail={
+          recorded?.kind === "configured" && !recorded.values.enabled
+            ? gt("team disabled")
+            : roster.length > 0
+              ? gt("{count} on this project", { count: roster.length })
+              : undefined
+        }
+        actions={
+          <Button size="xs" variant="ghost" onClick={onManage}>
+            <T>Manage team</T>
+          </Button>
+        }
+      />
       <WorkTeamMembers scope={scope} compact onOpenTask={onOpenTask} />
-    </WorkSection>
+    </section>
   );
 }

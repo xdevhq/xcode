@@ -14,6 +14,7 @@ import {
 } from "./ProjectWorkDecider.ts";
 import { projectTeamSupervisionSummary } from "./ProjectTeamSupervisionGateway.ts";
 const decodeSummary = Schema.decodeUnknownSync(ProjectTeamSupervisionSummary);
+const decodeRecord = Schema.decodeUnknownSync(ProjectTeamRecord);
 const at = "2026-01-01T00:00:00.000Z";
 const projectId = ProjectId.make("supervision");
 const taskId = ProjectWorkTaskId.make("task");
@@ -73,4 +74,38 @@ it("attention acknowledgement does not answer the question or resolve attention"
   );
   expect(state.attention[0]).toMatchObject({ seenAt: at });
   expect(state.attention[0]?.resolvedAt).toBeUndefined();
+});
+it("counts each mission's required tasks by state, and missing ones as unknown", () => {
+  const empty = emptyProjectWorkReducerState(projectId);
+  const state = applyProjectWorkEvents(
+    empty,
+    decideProjectWorkCommand(empty, {
+      type: "project-work.task.create",
+      commandId: CommandId.make("create"),
+      projectId,
+      taskId,
+      title: "Required",
+      createdAt: at,
+    }),
+  );
+  state.tasks = state.tasks.map((task) => ({ ...task, state: "in-review" }));
+  state.foundationRecords = [
+    decodeRecord({
+      projectId,
+      recordId: "mission",
+      revision: 0,
+      generation: 0,
+      updatedAt: at,
+      kind: "mission",
+      status: "active",
+      title: "Export",
+      objective: "Ship exports",
+      requiredTaskIds: [taskId, ProjectWorkTaskId.make("removed")],
+    }),
+  ];
+  const summary = decodeSummary(projectTeamSupervisionSummary(state));
+  if (summary.availability !== "available") throw new Error("Expected available summary");
+  expect(summary.missions.items[0]).toMatchObject({
+    progress: { total: 2, "in-review": 1, unknown: 1, completed: 0 },
+  });
 });

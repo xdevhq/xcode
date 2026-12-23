@@ -11,6 +11,7 @@ import {
   CircleSlashIcon,
   CircleXIcon,
 } from "lucide-react";
+import { useMessages } from "gt-react";
 
 import { cn } from "../../lib/utils";
 import { workStateLabel, workStateVariant } from "./workModel";
@@ -74,10 +75,11 @@ export function WorkStatus({
   label?: string;
   tone?: WorkTone;
 }) {
+  const m = useMessages();
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium">
       <WorkStatusGlyph state={state} {...(tone ? { tone } : {})} />
-      <span className="truncate">{label ?? workStateLabel(state)}</span>
+      <span className="truncate">{label ?? m(workStateLabel(state))}</span>
     </span>
   );
 }

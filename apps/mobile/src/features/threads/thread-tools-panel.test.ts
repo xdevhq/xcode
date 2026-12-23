@@ -149,7 +149,17 @@ describe("threadToolSections", () => {
         .find((section) => section.title === "Project")
         ?.rows.map((row) => row.action),
     ).toEqual(
-      ["overview", "tasks", "team", "knowledge", "intake"].map((section) => ({
+      [
+        "overview",
+        "board",
+        "tasks",
+        "roadmap",
+        "trace",
+        "health",
+        "team",
+        "knowledge",
+        "intake",
+      ].map((section) => ({
         type: "project",
         section,
       })),

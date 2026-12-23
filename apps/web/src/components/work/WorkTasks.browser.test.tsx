@@ -115,11 +115,44 @@ it("starts a status filter on its first page after paging the unfiltered list", 
   await expect.element(screen.getByText("Task 0", { exact: true })).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Next", exact: true }));
   await expect.element(screen.getByText("Task 64", { exact: true })).toBeVisible();
-  await userEvent.click(screen.getByRole("button", { name: "Filter tasks", exact: true }));
-  await userEvent.click(screen.getByRole("menuitemradio", { name: "Blocked 1", exact: true }));
+  await userEvent.click(
+    screen
+      .getByRole("group", { name: "Filter tasks" })
+      .getByRole("button", { name: "Blocked 1", exact: true }),
+  );
   await expect.element(screen.getByText("Task 68", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Task 64", { exact: true })).not.toBeInTheDocument();
   await expect
     .element(screen.getByRole("button", { name: "Next", exact: true }))
     .not.toBeInTheDocument();
+});
+
+it("shows a wide list as lifecycle columns counted across the project", async () => {
+  const { writer, scope } = setup();
+  await using screen = await render(
+    <div style={{ width: 1200 }}>
+      <WorkTasks scope={scope} writer={writer} taskId={undefined} onSelectTask={() => {}} />
+    </div>,
+  );
+  const board = screen.getByRole("list", { name: "Task board" });
+  await expect.element(board).toBeVisible();
+  // The blocked task is past the first page, so its column counts the project, not the page.
+  const running = board.getByRole("listitem", { name: "Running" });
+  await expect.element(running.getByText("1", { exact: true })).toBeVisible();
+  await expect.element(running.getByText("No tasks", { exact: true })).toBeVisible();
+  await expect
+    .element(board.getByRole("listitem", { name: "Ready" }).getByText("Task 0", { exact: true }))
+    .toBeVisible();
+  await expect.element(screen.getByRole("region", { name: "Needs you" })).not.toBeInTheDocument();
+});
+
+it("keeps a narrow list grouped by what needs you", async () => {
+  const { writer, scope } = setup();
+  await using screen = await render(
+    <div style={{ width: 420 }}>
+      <WorkTasks scope={scope} writer={writer} taskId={undefined} onSelectTask={() => {}} />
+    </div>,
+  );
+  await expect.element(screen.getByRole("region", { name: "Up next" })).toBeVisible();
+  await expect.element(screen.getByRole("list", { name: "Task board" })).not.toBeInTheDocument();
 });

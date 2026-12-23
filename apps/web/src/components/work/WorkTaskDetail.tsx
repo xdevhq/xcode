@@ -1,13 +1,5 @@
-import {
-  asProjectTeamRecord,
-  asProjectWorkTaskContext,
-  type ProjectWorkScope,
-} from "@xcode/client-runtime/project-work";
-import type {
-  ProjectTeamRecordRead,
-  ProjectWorkTaskId,
-  ProjectWorkTaskRead,
-} from "@xcode/contracts";
+import type { ProjectWorkScope } from "@xcode/client-runtime/project-work";
+import type { ProjectWorkTaskId, ProjectWorkTaskRead } from "@xcode/contracts";
 import {
   ArrowLeftIcon,
   CircleAlertIcon,
@@ -33,13 +25,11 @@ import { WorkTaskReview } from "./WorkTaskReview";
 import { WorkTaskTeam } from "./WorkTaskTeam";
 import { WorkTaskRelationships } from "./WorkTaskRelationships";
 import { WorkTaskPlan, WorkTaskScope } from "./WorkTaskScope";
-import { useWorkRead, workWriteBlockedReason } from "./useWorkRead";
-import { useWorkRecords, workRecordsBlockedReason } from "./useWorkRecords";
+import { useWorkTaskSurface } from "./useWorkTaskSurface";
 import { useWorkTeamRoster } from "./useWorkTeamRoster";
 import type { WorkWriter } from "./useWorkWriter";
 import { WorkStatus } from "./WorkStatus";
-import { deriveWorkTask, workStateLabel, workStateVariant } from "./workModel";
-import type { WorkTaskSurface } from "./workTaskSurface";
+import { workStateLabel, workStateVariant } from "./workModel";
 
 /** Focused detail for one task: approvals first, then scope, plan, links, steering and notes. */
 export function WorkTaskDetail({
@@ -55,24 +45,7 @@ export function WorkTaskDetail({
   readonly onOpenTask: (taskId: ProjectWorkTaskId) => void;
   readonly onBack: () => void;
 }) {
-  const contextView = useWorkRead(scope.environmentId, {
-    projectId: scope.projectId,
-    operation: "task-context",
-    taskId,
-  });
-  // Membership and current gates may sit anywhere in a task's history, so the
-  // whole task-filtered set must load at one revision before the kind is known.
-  const records = useWorkRecords(scope.environmentId, {
-    projectId: scope.projectId,
-    operation: "foundation-records",
-    taskId,
-  });
-  const context = asProjectWorkTaskContext(contextView.value);
-  const owned =
-    context !== null &&
-    context.projectId === scope.projectId &&
-    context.task.taskId === taskId &&
-    context.task.projectId === scope.projectId;
+  const { contextView, records, context, surface } = useWorkTaskSurface(scope, taskId, writer);
 
   const back = (
     <Button size="xs" variant="ghost" className="self-start @3xl/work:hidden" onClick={onBack}>
@@ -80,12 +53,12 @@ export function WorkTaskDetail({
     </Button>
   );
 
-  if (!owned) {
+  if (context === null) {
     return (
       <div className="flex min-w-0 flex-col gap-3">
         {back}
         <WorkNotice view={contextView} subject="this task" />
-        {contextView.status === "ready" && context === null ? (
+        {contextView.status === "ready" ? (
           <WorkMeta>This task isn't in this project, or it was removed.</WorkMeta>
         ) : null}
       </div>
@@ -109,7 +82,7 @@ export function WorkTaskDetail({
     </header>
   );
 
-  if (!records.complete) {
+  if (surface === null) {
     // Without every team record the task could be guided or simple; show nothing that guesses.
     return (
       <article aria-labelledby={`work-task-${taskId}`} className="flex min-w-0 flex-col gap-4">
@@ -129,29 +102,7 @@ export function WorkTaskDetail({
     );
   }
 
-  const teamRecords = records.records.flatMap((value): ProjectTeamRecordRead[] => {
-    const record = asProjectTeamRecord(value);
-    return record === null ? [] : [record];
-  });
-  const model = deriveWorkTask({
-    context,
-    records: teamRecords,
-    recordsRevision: records.revision,
-  });
-  const surface: WorkTaskSurface = {
-    scope,
-    current: { ...scope, taskId, revision: context.revision, taskRevision: task.revision },
-    context,
-    model,
-    records: teamRecords,
-    writer,
-    blocked:
-      workWriteBlockedReason(contextView, writer.canWrite) ??
-      workRecordsBlockedReason(records, "team records") ??
-      (records.revision === context.revision
-        ? null
-        : "Team records are catching up with this task."),
-  };
+  const { model } = surface;
 
   const kind = model.guided
     ? model.membership
@@ -306,7 +257,7 @@ function WorkTaskProperties(props: {
           </PropertyRow>
         ) : null}
       </dl>
-      <div className="mx-3 my-1.5 border-t border-border/50" />
+      <div className="mx-3 my-1.5 border-t border-border/60" />
       <dl className="m-0 flex min-w-0 flex-col">
         <PropertyRow label="Created">
           <WhenValue value={task.createdAt} />

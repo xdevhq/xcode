@@ -20,7 +20,16 @@ export type ThreadToolAction =
   | { readonly type: "git"; readonly itemId: string }
   | { readonly type: "project"; readonly section: ProjectWorkSection };
 
-export type ProjectWorkSection = "overview" | "tasks" | "team" | "knowledge" | "intake";
+export type ProjectWorkSection =
+  | "overview"
+  | "board"
+  | "tasks"
+  | "roadmap"
+  | "trace"
+  | "health"
+  | "team"
+  | "knowledge"
+  | "intake";
 
 const PROJECT_ROWS: ReadonlyArray<{
   readonly section: ProjectWorkSection;
@@ -35,11 +44,30 @@ const PROJECT_ROWS: ReadonlyArray<{
     icon: "square.grid.2x2",
   },
   {
+    section: "board",
+    title: "Board",
+    subtitle: "Notes, flows and sketches",
+    icon: "square.and.pencil",
+  },
+  {
     section: "tasks",
     title: "Tasks",
     subtitle: "Everything the team is working on",
     icon: "checkmark.circle",
   },
+  {
+    section: "roadmap",
+    title: "Roadmap",
+    subtitle: "Missions now, next and done",
+    icon: "flowchart",
+  },
+  {
+    section: "trace",
+    title: "Trace",
+    subtitle: "Coverage gaps and the audit log",
+    icon: "list.number",
+  },
+  { section: "health", title: "Health", subtitle: "Project checks and score", icon: "stethoscope" },
   { section: "team", title: "Team", subtitle: "Members and what they're doing", icon: "person.2" },
   { section: "knowledge", title: "Knowledge", subtitle: "Notes and decisions", icon: "doc.text" },
   {

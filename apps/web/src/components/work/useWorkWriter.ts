@@ -1,3 +1,4 @@
+import { msg } from "gt-react";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   isProjectWorkHumanCommand,
@@ -21,9 +22,10 @@ import { useContext, useRef, useState } from "react";
 import { projectWorkEnvironment } from "../../state/projectWork";
 import { describeWorkFailure } from "./workModel";
 
-const STALE_SELECTION_MESSAGE =
-  "This changed after you reviewed it. Check the current revision, then try again.";
-const UNSUPPORTED_CHANGE_MESSAGE = "This client can't send that change yet. Nothing was sent.";
+const STALE_SELECTION_MESSAGE = msg(
+  "This changed after you reviewed it. Check the current revision, then try again.",
+);
+const UNSUPPORTED_CHANGE_MESSAGE = msg("This client can't send that change yet. Nothing was sent.");
 
 export interface WorkWriteFailure {
   readonly key: string;

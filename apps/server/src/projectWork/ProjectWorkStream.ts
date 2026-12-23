@@ -105,6 +105,7 @@ const deltaKind = (type: ProjectWorkEvent["type"]): ProjectWorkDeltaType["kind"]
   if (type.includes("decision")) return "decision";
   if (type.includes("comment")) return "comment";
   if (type.includes("attention")) return "attention";
+  if (type.includes("board")) return "board";
   return "task";
 };
 

@@ -1,3 +1,4 @@
+import { msg } from "gt-react";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { ProjectWorkClientRead } from "@xcode/client-runtime/state/project-work";
 import { squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
@@ -36,9 +37,9 @@ export type WorkReadView = ReturnType<typeof useWorkRead>;
 
 /** Why writes are off right now, or null when the view is current and writable. */
 export function workWriteBlockedReason(view: WorkReadView, canWrite: boolean): string | null {
-  if (view.status === "disconnected") return "Reconnect to make changes.";
-  if (!canWrite) return "This connection is not allowed to change Work here.";
-  if (view.status === "loading") return "Loading the current revision.";
-  if (view.status === "stale") return "Waiting for the current revision before changes.";
+  if (view.status === "disconnected") return msg("Reconnect to make changes.");
+  if (!canWrite) return msg("This connection is not allowed to change Work here.");
+  if (view.status === "loading") return msg("Loading the current revision.");
+  if (view.status === "stale") return msg("Waiting for the current revision before changes.");
   return null;
 }

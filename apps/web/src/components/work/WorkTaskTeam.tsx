@@ -1,3 +1,4 @@
+import { useGT, useMessages } from "gt-react";
 import { scopeProjectRef } from "@xcode/client-runtime/environment";
 import { asProjectTeamRecord } from "@xcode/client-runtime/project-work";
 import type { ProjectTeamRecordRead } from "@xcode/contracts";
@@ -602,7 +603,7 @@ function WorkQuestions({
   );
 }
 
-function QuestionRow({
+export function QuestionRow({
   surface,
   question,
   sender,
@@ -611,6 +612,8 @@ function QuestionRow({
   question: WorkQuestionRecord;
   sender: ReturnType<typeof useWorkTeamRoster>["roster"][number] | undefined;
 }) {
+  const gt = useGT();
+  const m = useMessages();
   const { writer } = surface;
   const [answer, setAnswer] = useState("");
   const key = `question:${question.recordId}`;
@@ -632,7 +635,7 @@ function QuestionRow({
     <WorkRow className="gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <WorkMemberName member={sender} />
-        <WorkStatus state="waiting" label="Waiting for you" tone="warning" />
+        <WorkStatus state="waiting" label={gt("Waiting for you")} tone="warning" />
         <WorkMeta>
           <WorkTime value={question.updatedAt} />
         </WorkMeta>
@@ -656,19 +659,19 @@ function QuestionRow({
       <div className="flex gap-2">
         <Input
           size="sm"
-          aria-label="Answer"
+          aria-label={gt("Answer")}
           maxLength={4000}
           value={answer}
-          placeholder="Answer"
+          placeholder={gt("Answer")}
           onChange={(event) => setAnswer(event.target.value)}
         />
         <Button
           size="sm"
           disabled={answer.trim() === "" || blocked !== null || writer.pendingKey !== null}
-          title={blocked ?? undefined}
+          title={m(blocked) ?? undefined}
           onClick={() => void send(answer)}
         >
-          {writer.pendingKey === key ? "Sending…" : "Answer"}
+          {writer.pendingKey === key ? gt("Sending…") : gt("Answer")}
         </Button>
       </div>
       <WorkFormStatus message={writer.failureFor(key)} />

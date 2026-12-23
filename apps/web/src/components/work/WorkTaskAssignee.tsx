@@ -1,5 +1,6 @@
 import type { ProjectWorkTaskRead } from "@xcode/contracts";
 export { taskMember } from "@xcode/client-runtime/project-work-team";
+import { useGT } from "gt-react";
 import { UserRoundIcon } from "lucide-react";
 
 import { cn } from "../../lib/utils";
@@ -13,6 +14,7 @@ export function WorkTaskAssignee(props: {
   readonly task: Pick<ProjectWorkTaskRead, "assignee">;
   readonly worker: WorkRosterMember | undefined;
 }) {
+  const gt = useGT();
   const name = props.worker?.name ?? props.task.assignee?.displayName ?? null;
   return (
     <span className="flex min-w-0 items-center gap-1.5">
@@ -33,8 +35,8 @@ export function WorkTaskAssignee(props: {
           <UserRoundIcon className="size-3 text-muted-foreground/70" />
         </span>
       )}
-      <span className={cn("truncate", name === null && "text-muted-foreground/70")}>
-        {name ?? "Unassigned"}
+      <span className={cn("truncate", name === null && "text-muted-foreground")}>
+        {name ?? gt("Unassigned")}
       </span>
     </span>
   );

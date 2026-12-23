@@ -1,5 +1,6 @@
 import { agentFace, type AgentAvatarShape } from "@xcode/client-runtime/project-work";
 import type { ProjectIconColor, ProjectTeamAvatar } from "@xcode/contracts";
+import { useGT } from "gt-react";
 import { ProjectMonogram } from "../ProjectMonogram";
 import { projectIconColorClassName } from "../../projectIconColors";
 import { cn } from "../../lib/utils";
@@ -114,10 +115,11 @@ export function WorkMemberAvatar({
 }
 
 export function WorkMemberName({ member }: { member: WorkMemberView | undefined }) {
+  const gt = useGT();
   return (
     <span className="inline-flex min-w-0 items-center gap-2 text-sm font-medium">
       {member ? <WorkMemberAvatar member={member} /> : null}
-      <span className="truncate">{member?.name ?? "A team member"}</span>
+      <span className="truncate">{member?.name ?? gt("A team member")}</span>
     </span>
   );
 }

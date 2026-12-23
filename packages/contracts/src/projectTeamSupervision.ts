@@ -112,7 +112,28 @@ const Coordinator = Schema.Union([
     profile: Schema.optionalKey(Profile),
   }),
 ]);
-const Mission = Schema.Union([Malformed, Schema.Struct({ ...Metadata, title: Caption })]);
+export const ProjectWorkTaskCounts = Schema.Struct({
+  draft: Integer,
+  specified: Integer,
+  ready: Integer,
+  "in-progress": Integer,
+  blocked: Integer,
+  "in-review": Integer,
+  completed: Integer,
+  failed: Integer,
+  canceled: Integer,
+  unknown: Integer,
+  total: Integer,
+});
+const Mission = Schema.Union([
+  Malformed,
+  Schema.Struct({
+    ...Metadata,
+    title: Caption,
+    /** States of the mission's required tasks; absent from older servers. */
+    progress: Schema.optionalKey(ProjectWorkTaskCounts),
+  }),
+]);
 const Binding = Schema.Union([
   Malformed,
   Schema.Struct({
@@ -148,20 +169,6 @@ const Question = Schema.Union([
     targetRevision: Integer,
   }),
 ]);
-const TaskCounts = Schema.Struct({
-  draft: Integer,
-  specified: Integer,
-  ready: Integer,
-  "in-progress": Integer,
-  blocked: Integer,
-  "in-review": Integer,
-  completed: Integer,
-  failed: Integer,
-  canceled: Integer,
-  unknown: Integer,
-  total: Integer,
-});
-
 /** Bounded project metadata for portfolio/supervision views, without bodies or command authority. */
 export const ProjectTeamSupervisionSummary = Schema.Union([
   Schema.Struct({
@@ -173,7 +180,7 @@ export const ProjectTeamSupervisionSummary = Schema.Union([
     availability: Schema.Literal("available"),
     revision: Integer,
     lifecycleRevision: Schema.optionalKey(Integer),
-    taskCounts: TaskCounts,
+    taskCounts: ProjectWorkTaskCounts,
     coordinator: Schema.optionalKey(Coordinator),
     missions: Schema.Struct({
       items: Schema.Array(Mission).check(Schema.isMaxLength(5)),

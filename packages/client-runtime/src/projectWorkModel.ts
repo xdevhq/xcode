@@ -1,3 +1,4 @@
+import { msg } from "gt-i18n";
 import type {
   ProjectTeamRecordRead,
   ProjectWorkTaskContext,
@@ -256,11 +257,66 @@ export function gateResponses(
   return [];
 }
 
+/** The states, roles, actors and reasons Work knows, so clients can translate them; a newer one reads as English. */
+const STATE_LABELS: Partial<Record<string, string>> = {
+  draft: msg("Draft"),
+  specified: msg("Specified"),
+  ready: msg("Ready"),
+  "in-progress": msg("In progress"),
+  "in-review": msg("In review"),
+  "needs-review": msg("Needs review"),
+  blocked: msg("Blocked"),
+  failed: msg("Failed"),
+  completed: msg("Completed"),
+  canceled: msg("Canceled"),
+  active: msg("Active"),
+  paused: msg("Paused"),
+  retired: msg("Retired"),
+  deferred: msg("Deferred"),
+  pending: msg("Pending"),
+  approved: msg("Approved"),
+  accepted: msg("Accepted"),
+  rejected: msg("Rejected"),
+  proposed: msg("Proposed"),
+  superseded: msg("Superseded"),
+  stale: msg("Stale"),
+  missing: msg("Missing"),
+  running: msg("Running"),
+  reserved: msg("Reserved"),
+  stopping: msg("Stopping"),
+  settled: msg("Settled"),
+  revoked: msg("Revoked"),
+  quarantined: msg("Quarantined"),
+  coordinator: msg("Coordinator"),
+  investigator: msg("Investigator"),
+  planner: msg("Planner"),
+  implementer: msg("Implementer"),
+  reviewer: msg("Reviewer"),
+  integrator: msg("Integrator"),
+  human: msg("Human"),
+  user: msg("User"),
+  agent: msg("Agent"),
+  system: msg("System"),
+  unknown: msg("Unknown"),
+  waiting: msg("Waiting"),
+  recoverable: msg("Recoverable"),
+  "manual-triage": msg("Manual triage"),
+  "lease-expired": msg("Lease expired"),
+  "approval-required": msg("Approval required"),
+  "external-issue-closed": msg("External issue closed"),
+  // The server's own wording for what needs you.
+  "issue-closed": msg("Issue closed"),
+  "decision-to-review": msg("Decision to review"),
+};
+
 export function workStateLabel(state: string): string {
+  const known = STATE_LABELS[state];
+  if (known !== undefined) return known;
   const label = state.replaceAll("-", " ");
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
+/** One meaning per color everywhere: info is under way, warning waits on someone. */
 export function workStateVariant(
   state: string,
 ): "secondary" | "success" | "warning" | "error" | "outline" | "info" {
@@ -273,15 +329,14 @@ export function workStateVariant(
     case "blocked":
     case "rejected":
       return "error";
-    case "in-progress":
     case "in-review":
+    case "needs-review":
     case "pending":
     case "stale":
     case "paused":
     case "deferred":
       return "warning";
-    case "ready":
-    case "specified":
+    case "in-progress":
     case "proposed":
       return "info";
     case "canceled":
@@ -319,11 +374,15 @@ const WORKSPACE_FAILURE_MESSAGES: Record<string, string> = {
 };
 
 const FAILURE_MESSAGES: Record<string, string> = {
-  forbidden: "This connection is not allowed to change Work here.",
-  rejected: "The server rejected this change. Someone may have changed the task; review it again.",
-  unavailable: "Work is unavailable on this environment right now.",
-  "invalid-request": "The server could not accept this change.",
+  forbidden: msg("This connection is not allowed to change Work here."),
+  rejected: msg(
+    "The server rejected this change. Someone may have changed the task; review it again.",
+  ),
+  unavailable: msg("Work is unavailable on this environment right now."),
+  "invalid-request": msg("The server could not accept this change."),
 };
+
+const CHANGE_FAILED = msg("The change failed.");
 
 /** Error text that says what happened and what the user can do next. */
 export function describeWorkFailure(error: unknown): string {
@@ -336,16 +395,13 @@ export function describeWorkFailure(error: unknown): string {
           ? WORKSPACE_FAILURE_MESSAGES[String(error.workspaceReason)]
           : undefined;
       return (
-        issueMessage ??
-        workspaceMessage ??
-        FAILURE_MESSAGES[String(error.reason)] ??
-        "The change failed."
+        issueMessage ?? workspaceMessage ?? FAILURE_MESSAGES[String(error.reason)] ?? CHANGE_FAILED
       );
     }
     if (error._tag === "EnvironmentAuthorizationError")
-      return "This connection lacks permission to change Work on this environment.";
+      return msg("This connection lacks permission to change Work on this environment.");
   }
-  return error instanceof Error && error.message ? error.message : "The change failed.";
+  return error instanceof Error && error.message ? error.message : CHANGE_FAILED;
 }
 
 export function shortHash(hash: string | null): string | null {

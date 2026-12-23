@@ -86,6 +86,7 @@ export * from "./projectWork.ts";
 export * from "./projectVerification.ts";
 export * from "./projectIssueIntake.ts";
 export * from "./projectTeamSupervision.ts";
+export * from "./projectWorkInsights.ts";
 export * from "./projectMemory.ts";
 export * from "./projectTeams.ts";
 export * from "./projectMcp.ts";

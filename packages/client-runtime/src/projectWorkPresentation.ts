@@ -961,3 +961,132 @@ export function memoryShareRecipients(input: string, projectId: ProjectId) {
     revision: 0,
   }));
 }
+
+/** Room a node's mark and label take on the graph map, so labels never overlap. */
+const GRAPH_LABEL = { w: 160, h: 32 };
+const GRAPH_MIN = { w: 720, h: 640 };
+
+/**
+ * A map of linked work: missions spread around the middle, everything else settles near what it
+ * links to. Points are fractions of the map, which needs at least `minWidth` by `minHeight` pixels
+ * for its labels. The same graph always gets the same map.
+ */
+export function layoutWorkGraph(
+  nodes: ReadonlyArray<{ readonly id: string; readonly kind: string }>,
+  edges: ReadonlyArray<{ readonly from: string; readonly to: string; readonly kind: string }>,
+) {
+  const crowding = Math.max(
+    1,
+    Math.sqrt((nodes.length * GRAPH_LABEL.w * GRAPH_LABEL.h * 2.5) / (GRAPH_MIN.w * GRAPH_MIN.h)),
+  );
+  const minWidth = Math.round(GRAPH_MIN.w * crowding);
+  const minHeight = Math.round(GRAPH_MIN.h * crowding);
+  // Labels run to the right of their mark, so marks stop a label short of the right edge.
+  const maxX = minWidth - GRAPH_LABEL.w;
+  const left = 24;
+  const top = 24;
+  const maxY = minHeight - 24;
+  const center = { x: (left + maxX) / 2, y: (top + maxY) / 2 };
+  const index = new Map(nodes.map((node, i) => [node.id, i]));
+  const hubs = nodes.filter((node) => node.kind === "mission");
+  const hubPoint = new Map(
+    hubs.map((hub, i) => {
+      const angle = (i / hubs.length) * Math.PI * 2 - Math.PI * 0.75;
+      const reach = hubs.length === 1 ? 0 : 0.62;
+      return [
+        hub.id,
+        {
+          x: center.x + (Math.cos(angle) * reach * (maxX - left)) / 2,
+          y: center.y + (Math.sin(angle) * reach * (maxY - top)) / 2,
+        },
+      ];
+    }),
+  );
+  const links = edges.flatMap((edge) => {
+    const a = index.get(edge.from);
+    const b = index.get(edge.to);
+    return a === undefined || b === undefined || a === b
+      ? []
+      : [{ a, b, pull: edge.kind === "includes" ? 0.08 : 0.03 }];
+  });
+  const home = new Map<string, { readonly x: number; readonly y: number }>();
+  for (const edge of edges) {
+    const hub = edge.kind === "includes" ? hubPoint.get(edge.from) : undefined;
+    if (hub !== undefined && !home.has(edge.to)) home.set(edge.to, hub);
+  }
+  const points = nodes.map((node, i) => {
+    const hub = hubPoint.get(node.id);
+    if (hub !== undefined) return { ...hub };
+    const near = home.get(node.id) ?? center;
+    // The golden angle spreads neighbours evenly without randomness.
+    const angle = i * 2.399963;
+    return { x: near.x + Math.cos(angle) * 110, y: near.y + Math.sin(angle) * 80 };
+  });
+  const clamp = (point: { x: number; y: number }) => {
+    point.x = Math.min(maxX, Math.max(left, point.x));
+    point.y = Math.min(maxY, Math.max(top, point.y));
+  };
+  const steps = 160;
+  for (let step = 0; step < steps; step++) {
+    const heat = 1 - step / steps;
+    const moves = points.map(() => ({ x: 0, y: 0 }));
+    for (let i = 0; i < points.length; i++)
+      for (let j = i + 1; j < points.length; j++) {
+        const dx = points[i]!.x - points[j]!.x || (i - j) * 0.01;
+        const dy = points[i]!.y - points[j]!.y || (j - i) * 0.01;
+        const push = 5_000 / (dx * dx + dy * dy + 100);
+        const distance = Math.hypot(dx, dy);
+        moves[i]!.x += (dx / distance) * push;
+        moves[i]!.y += (dy / distance) * push;
+        moves[j]!.x -= (dx / distance) * push;
+        moves[j]!.y -= (dy / distance) * push;
+      }
+    for (const { a, b, pull } of links) {
+      const dx = points[b]!.x - points[a]!.x;
+      const dy = points[b]!.y - points[a]!.y;
+      const distance = Math.hypot(dx, dy) || 1;
+      const force = (distance - 110) * pull;
+      moves[a]!.x += (dx / distance) * force;
+      moves[a]!.y += (dy / distance) * force;
+      moves[b]!.x -= (dx / distance) * force;
+      moves[b]!.y -= (dy / distance) * force;
+    }
+    points.forEach((point, i) => {
+      const move = moves[i]!;
+      const length = Math.hypot(move.x, move.y) || 1;
+      const limit = Math.min(length, 24 * heat);
+      point.x += (move.x / length) * limit;
+      point.y += (move.y / length) * limit;
+      clamp(point);
+    });
+  }
+  for (let pass = 0; pass < 200; pass++) {
+    let moved = false;
+    for (let i = 0; i < points.length; i++)
+      for (let j = i + 1; j < points.length; j++) {
+        const a = points[i]!;
+        const b = points[j]!;
+        const overlapX = GRAPH_LABEL.w - Math.abs(a.x - b.x);
+        const overlapY = GRAPH_LABEL.h - Math.abs(a.y - b.y);
+        if (overlapX <= 0.5 || overlapY <= 0.5) continue;
+        moved = true;
+        const axis = overlapY * 2 <= overlapX ? "y" : "x";
+        const shift = ((axis === "y" ? overlapY : overlapX) / 2) * (a[axis] <= b[axis] ? -1 : 1);
+        a[axis] += shift;
+        b[axis] -= shift;
+        clamp(a);
+        clamp(b);
+      }
+    if (!moved) break;
+  }
+  return {
+    points: new Map(
+      nodes.map((node, i) => [
+        node.id,
+        { x: points[i]!.x / minWidth, y: points[i]!.y / minHeight },
+      ]),
+    ),
+    minWidth,
+    minHeight,
+  };
+}

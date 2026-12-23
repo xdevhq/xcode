@@ -5,6 +5,11 @@ import {
   ProjectWorkDeliveryRecoveryRead,
   ProjectWorkMemoryObservationsRead,
   ProjectTeamSupervisionSummary,
+  ProjectWorkTraceRead,
+  ProjectWorkHealthRead,
+  ProjectWorkGraphRead,
+  ProjectWorkRoadmapRead,
+  ProjectWorkBoardRead,
   ProjectWorkVerificationJobRead,
   ProjectTeamIntegrationSourcePage,
   ProjectTeamMemorySourcesRead,
@@ -22,6 +27,7 @@ import {
   ProjectWorkTaskRead,
   ProjectWorkKnowledgeRead,
   ProjectWorkDecisionRead,
+  ProjectWorkActivityRead,
   type EnvironmentId,
 } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
@@ -34,6 +40,7 @@ const decodeProjectTeamRecordRead = Schema.decodeUnknownOption(ProjectTeamRecord
 const decodeProjectWorkTaskRead = Schema.decodeUnknownOption(ProjectWorkTaskRead);
 const decodeProjectWorkKnowledgeRead = Schema.decodeUnknownOption(ProjectWorkKnowledgeRead);
 const decodeProjectWorkDecisionRead = Schema.decodeUnknownOption(ProjectWorkDecisionRead);
+const decodeProjectWorkActivityRead = Schema.decodeUnknownOption(ProjectWorkActivityRead);
 
 export const asProjectWorkTaskContext = (value: unknown) =>
   Option.getOrNull(decodeProjectWorkTaskContext(value));
@@ -47,6 +54,8 @@ export const asProjectWorkKnowledge = (value: unknown) =>
   Option.getOrNull(decodeProjectWorkKnowledgeRead(value));
 export const asProjectWorkDecision = (value: unknown) =>
   Option.getOrNull(decodeProjectWorkDecisionRead(value));
+export const asProjectWorkActivity = (value: unknown) =>
+  Option.getOrNull(decodeProjectWorkActivityRead(value));
 
 export interface ProjectWorkScope {
   readonly environmentId: EnvironmentId;
@@ -101,6 +110,7 @@ const humanTypes = new Set<ProjectWorkHumanCommand["type"]>([
   "project-work.decision.supersede",
   "project-work.comment.add",
   "project-work.attention.seen",
+  "project-work.board.apply",
   "project-team.configure",
   "project-team.gate.respond",
   "project-team.specification.propose",
@@ -185,7 +195,9 @@ export function prepareProjectWorkHumanMutation(input: {
     intent.projectId !== current.projectId
   )
     return null;
-  if (intent.expectedRevision !== current.revision) return null;
+  // Board edits are last-writer-wins per item, so unrelated Work activity never makes them stale.
+  if (intent.type !== "project-work.board.apply" && intent.expectedRevision !== current.revision)
+    return null;
   if ("expectedTaskRevision" in intent && intent.expectedTaskRevision !== current.taskRevision)
     return null;
   if (!matchesReviewedTask(intent, current)) return null;
@@ -212,6 +224,11 @@ const decoder = <A>(schema: Schema.ConstraintDecoder<A, never>) => {
   return (value: unknown) => Option.getOrNull(decode(value));
 };
 const asProjectTeamSupervision = decoder(ProjectTeamSupervisionSummary);
+const asProjectWorkTrace = decoder(ProjectWorkTraceRead);
+const asProjectWorkHealth = decoder(ProjectWorkHealthRead);
+const asProjectWorkGraph = decoder(ProjectWorkGraphRead);
+const asProjectWorkRoadmap = decoder(ProjectWorkRoadmapRead);
+const asProjectWorkBoard = decoder(ProjectWorkBoardRead);
 const asProjectWorkVerificationJob = decoder(ProjectWorkVerificationJobRead);
 const asProjectTeamIntegrationSources = decoder(ProjectTeamIntegrationSourcePage);
 const asProjectTeamMemorySources = decoder(ProjectTeamMemorySourcesRead);
@@ -251,6 +268,16 @@ export function decodeProjectWorkSpecialRead(
         value: decoded?.projectId === input.projectId ? decoded : null,
       } as const;
     }
+    case "trace":
+      return { operation: input.operation, value: qualified(asProjectWorkTrace(value)) } as const;
+    case "health":
+      return { operation: input.operation, value: qualified(asProjectWorkHealth(value)) } as const;
+    case "graph":
+      return { operation: input.operation, value: qualified(asProjectWorkGraph(value)) } as const;
+    case "roadmap":
+      return { operation: input.operation, value: qualified(asProjectWorkRoadmap(value)) } as const;
+    case "board":
+      return { operation: input.operation, value: qualified(asProjectWorkBoard(value)) } as const;
     case "verification-job": {
       const decoded = asProjectWorkVerificationJob(value);
       return {

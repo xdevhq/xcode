@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type { ProjectWorkReducerState } from "./ProjectWorkDecider.ts";
 import { readCurrentState } from "./ProjectWorkRepository.ts";
+import { countTaskStates } from "./ProjectWorkInsights.ts";
 import { toPersistenceSqlError, type ProjectionRepositoryError } from "../persistence/Errors.ts";
 
 const decodeSummary = Schema.decodeUnknownSync(ProjectTeamSupervisionSummary);
@@ -15,23 +16,8 @@ export const projectTeamSupervisionSummary = (
   state: ProjectWorkReducerState,
 ): ProjectTeamSupervisionSummary => {
   const records = state.foundationRecords ?? [];
-  const taskCounts = {
-    draft: 0,
-    specified: 0,
-    ready: 0,
-    "in-progress": 0,
-    blocked: 0,
-    "in-review": 0,
-    completed: 0,
-    failed: 0,
-    canceled: 0,
-    unknown: 0,
-    total: state.tasks.length,
-  };
-  for (const task of state.tasks) {
-    if (task.state in taskCounts) taskCounts[task.state]++;
-    else taskCounts.unknown++;
-  }
+  const taskCounts = countTaskStates(state.tasks.map((task) => task.state));
+  const taskStates = new Map(state.tasks.map((task) => [task.taskId as string, task.state]));
   const latest = <T extends { readonly updatedAt: string; readonly recordId: string }>(
     items: ReadonlyArray<T>,
   ) =>
@@ -67,7 +53,11 @@ export const projectTeamSupervisionSummary = (
     revision: state.revision,
     taskCounts,
     missions: {
-      items: missions.slice(0, 5).map((r) => ({ ...metadata(r), title: r.title.slice(0, 240) })),
+      items: missions.slice(0, 5).map((r) => ({
+        ...metadata(r),
+        title: r.title.slice(0, 240),
+        progress: countTaskStates(r.requiredTaskIds.map((taskId) => taskStates.get(taskId))),
+      })),
       hasMore: missions.length > 5,
     },
     bindings: {

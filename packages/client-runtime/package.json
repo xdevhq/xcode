@@ -471,6 +471,10 @@
       "types": "./src/state/workHome.ts",
       "default": "./src/state/workHome.ts"
     },
+    "./state/work-live": {
+      "types": "./src/state/workLive.ts",
+      "default": "./src/state/workLive.ts"
+    },
     "./state/thread-inbox": {
       "types": "./src/state/threadInbox.ts",
       "default": "./src/state/threadInbox.ts"

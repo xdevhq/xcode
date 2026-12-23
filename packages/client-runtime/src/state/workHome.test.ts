@@ -8,7 +8,7 @@ import {
 } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { deriveWorkHome } from "./workHome.ts";
+import { deriveWorkFlow, deriveWorkHome } from "./workHome.ts";
 
 const env = EnvironmentId.make("env-1");
 const project = (id: string, archivedAt: string | null = null) => ({
@@ -97,5 +97,57 @@ describe("deriveWorkHome", () => {
     });
     expect(home.active.map((entry) => [entry.projectId, entry.needsYou])).toEqual([["a", 1]]);
     expect(home.quiet.map((entry) => entry.projectId)).toEqual(["b"]);
+  });
+});
+
+describe("deriveWorkFlow", () => {
+  const node = (id: string, state: string) => ({ id, kind: "task", refId: id, label: id, state });
+  const needs = (from: string, to: string) => ({ from, to, kind: "depends-on" });
+
+  it("puts prerequisites left of what waits on them and counts open tasks left out", () => {
+    const flow = deriveWorkFlow(
+      {
+        nodes: [
+          node("csv", "in-progress"),
+          node("spec", "blocked"),
+          node("schema", "in-progress"),
+          node("email", "ready"),
+          node("old", "completed"),
+          node("gone", "canceled"),
+          node("retry", "failed"),
+          node("fonts", "in-progress"),
+          node("later", "draft"),
+        ],
+        edges: [
+          needs("csv", "schema"),
+          needs("spec", "schema"),
+          needs("email", "csv"),
+          needs("schema", "gone"),
+        ],
+      },
+      3,
+    );
+    const column = new Map(flow.items.map((item) => [item.id, item.column]));
+    expect(column.get("schema")).toBe(0);
+    expect([column.get("csv"), column.get("spec")]).toEqual([1, 1]);
+    // Stuck and running tasks win the space before queued ones.
+    expect(column.has("retry") && column.has("fonts")).toBe(true);
+    expect(column.has("gone")).toBe(false);
+    expect(flow.items).toHaveLength(6);
+    expect(flow.hidden).toBe(1);
+  });
+
+  it("survives a dependency cycle and a single column", () => {
+    const cycle = {
+      nodes: [node("a", "ready"), node("b", "ready")],
+      edges: [needs("a", "b"), needs("b", "a")],
+    };
+    expect(deriveWorkFlow(cycle, 3).items.length).toBeGreaterThan(0);
+    expect(deriveWorkFlow(cycle, 1).items).toHaveLength(1);
+    expect(deriveWorkFlow({ nodes: [], edges: [] }, 3)).toEqual({
+      items: [],
+      links: [],
+      hidden: 0,
+    });
   });
 });

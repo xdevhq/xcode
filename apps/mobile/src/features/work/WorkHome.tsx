@@ -30,7 +30,16 @@ import {
   WorkStatusGlyph,
 } from "./WorkStatus";
 
-export type WorkSectionName = "overview" | "tasks" | "team" | "knowledge" | "intake";
+export type WorkSectionName =
+  | "overview"
+  | "board"
+  | "tasks"
+  | "roadmap"
+  | "trace"
+  | "health"
+  | "team"
+  | "knowledge"
+  | "intake";
 
 export interface WorkHomeActions {
   readonly onOpenProject: (

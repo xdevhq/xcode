@@ -4,6 +4,7 @@ import type {
   ProjectWorkActivitySummary,
   ProjectWorkActivityTask,
   ProjectWorkAttentionItem,
+  ProjectWorkGraphRead,
 } from "@xcode/contracts";
 
 export interface WorkHomeProject {
@@ -147,5 +148,106 @@ export function deriveWorkHome(input: {
     quiet: live
       .filter((project) => !byProject.has(key(project.environmentId, project.id)))
       .map((project) => ({ environmentId: project.environmentId, projectId: project.id })),
+  };
+}
+
+const LIVE_STATES = new Set(["in-progress", "in-review", "blocked", "failed"]);
+const FLOW_ROWS = 2;
+
+/**
+ * The tasks that fit on a project's small canvas, prerequisites left of what waits on them: tasks
+ * that are moving or stuck, then what they need and unblock. `hidden` counts open tasks left out.
+ */
+export function deriveWorkFlow(
+  graph: Pick<ProjectWorkGraphRead, "nodes" | "edges">,
+  columns: number,
+) {
+  const tasks = graph.nodes.filter((node) => node.kind === "task" && node.state !== "canceled");
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const links = graph.edges.flatMap((edge) => {
+    const [from, to] =
+      edge.kind === "depends-on"
+        ? [edge.to, edge.from]
+        : edge.kind === "blocks"
+          ? [edge.from, edge.to]
+          : [];
+    return from !== undefined && to !== undefined && from !== to && byId.has(from) && byId.has(to)
+      ? [{ from, to }]
+      : [];
+  });
+  const live = tasks.filter((task) => LIVE_STATES.has(task.state ?? ""));
+  const liveIds = new Set(live.map((task) => task.id));
+  const beside = new Set(
+    links.flatMap(({ from, to }) => (liveIds.has(from) ? [to] : liveIds.has(to) ? [from] : [])),
+  );
+  const open = tasks.filter((task) => !liveIds.has(task.id) && task.state !== "completed");
+  const candidates = [
+    ...live,
+    ...open.filter((task) => beside.has(task.id)),
+    ...tasks.filter((task) => task.state === "completed" && beside.has(task.id)),
+    ...open.filter((task) => !beside.has(task.id)),
+  ];
+
+  /** Column per task, or null when the set needs more columns or rows than there are. */
+  const place = (ids: ReadonlyArray<string>) => {
+    const chosen = new Set(ids);
+    const inner = links.filter(({ from, to }) => chosen.has(from) && chosen.has(to));
+    const depths = new Map<string, number>();
+    const depth = (id: string, path: ReadonlySet<string>): number => {
+      const known = depths.get(id);
+      if (known !== undefined) return known;
+      const value = Math.max(
+        0,
+        ...inner
+          .filter(({ from, to }) => to === id && !path.has(from))
+          .map(({ from }) => depth(from, new Set([...path, id])) + 1),
+      );
+      depths.set(id, value);
+      return value;
+    };
+    const filled = Array.from({ length: columns }, () => 0);
+    const placed = new Map<string, number>();
+    const linked = new Set(inner.flatMap(({ from, to }) => [from, to]));
+    for (const id of ids) {
+      if (!linked.has(id)) continue;
+      const column = depth(id, new Set([id]));
+      if (column >= columns || filled[column]! >= FLOW_ROWS) return null;
+      filled[column]! += 1;
+      placed.set(id, column);
+    }
+    for (const id of ids) {
+      if (linked.has(id)) continue;
+      const column = filled.findIndex((count) => count < FLOW_ROWS);
+      if (column < 0) return null;
+      filled[column]! += 1;
+      placed.set(id, column);
+    }
+    return placed;
+  };
+
+  const ids: Array<string> = [];
+  let placed: ReadonlyMap<string, number> = new Map();
+  for (const task of candidates) {
+    if (ids.length === columns * FLOW_ROWS) break;
+    const next = place([...ids, task.id]);
+    if (next === null) continue;
+    ids.push(task.id);
+    placed = next;
+  }
+  const rows = Array.from({ length: columns }, (_, column) =>
+    ids.filter((id) => placed.get(id) === column),
+  );
+  return {
+    items: rows.flatMap((column, index) =>
+      column.map((id, row) => ({
+        id,
+        task: byId.get(id)!,
+        column: index,
+        /** Center of the row, as a fraction of the canvas height. */
+        middle: (row + 0.5) / column.length,
+      })),
+    ),
+    links: links.filter(({ from, to }) => placed.has(from) && placed.has(to)),
+    hidden: [...live, ...open].filter((task) => !placed.has(task.id)).length,
   };
 }

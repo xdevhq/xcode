@@ -3,12 +3,20 @@ import {
   type ProjectWorkScope,
   type ProjectWorkSelection,
 } from "@xcode/client-runtime/project-work";
+import { msg, T, useGT, useMessages } from "gt-react";
 import type { ReactNode } from "react";
 import type { ProjectTeamRecordRead, ProjectWorkTaskId } from "@xcode/contracts";
 
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { WorkFormStatus, WorkMeta, WorkRow, WorkSection, WorkTime } from "./WorkLayout";
+import {
+  WorkFormStatus,
+  WorkMeta,
+  WorkPaneHeading,
+  WorkRow,
+  WorkSection,
+  WorkTime,
+} from "./WorkLayout";
 import { WorkNotice, WorkPager } from "./WorkNotice";
 import { workWriteBlockedReason } from "./useWorkRead";
 import { useWorkPage } from "./useWorkRecords";
@@ -17,147 +25,121 @@ import {
   makeMessageAttentionIntent,
   messageActions,
   openMessages,
-  supervisionCounts,
   type WorkMessageAction,
   type WorkMessageRecord,
 } from "@xcode/client-runtime/project-work-presentation";
+import { WorkQuestionPrompt } from "./WorkQuestionPrompt";
 import { WorkTaskLink } from "./WorkTaskRefs";
-import { WorkStatus, WorkStatusGlyph } from "./WorkStatus";
+import { WorkStatus } from "./WorkStatus";
 import { WorkMemberAvatar } from "./WorkMemberAvatar";
 import { useWorkTeamRoster } from "./useWorkTeamRoster";
 import { newCommandId } from "./workTaskSurface";
 
-const COUNT_LABELS = [
-  ["open", "Open", "draft"],
-  ["active", "In progress", "in-progress"],
-  ["review", "In review", "in-review"],
-  ["blocked", "Blocked", "blocked"],
-  ["done", "Done", "completed"],
-] as const;
-
-export function WorkProgress({ scope }: { scope: ProjectWorkScope }) {
-  const { summary, view } = useWorkTeamRoster(scope);
-  if (!summary)
-    return (
-      <WorkSection title="Progress">
-        <WorkRow>
-          <WorkNotice view={view} subject="progress" />
-        </WorkRow>
-      </WorkSection>
-    );
-  const counts = supervisionCounts(summary);
-  return (
-    <section aria-label="Progress" className="grid min-w-0 grid-cols-3 gap-2 @md/work:grid-cols-5">
-      {COUNT_LABELS.map(([key, label, state]) => (
-        <div
-          key={key}
-          className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-border/60 bg-card/40 px-2.5 py-2"
-        >
-          <span className="flex items-center gap-1.5">
-            <WorkStatusGlyph state={state} />
-            <span className="text-lg leading-6 font-semibold tabular-nums">{counts[key]}</span>
-          </span>
-          <span className="truncate text-xs text-muted-foreground">{label}</span>
-        </div>
-      ))}
-      {counts.unknown > 0 ? (
-        <WorkMeta className="col-span-full">{counts.unknown} unrecognized</WorkMeta>
-      ) : null}
-    </section>
-  );
-}
-
+/** Questions, blockers and decisions waiting on the user, one card each. */
 export function WorkSupervision({
   scope,
+  writer,
+  count,
   onOpenTask,
   children,
 }: {
   readonly scope: ProjectWorkScope;
+  readonly writer: WorkWriter;
+  readonly count: number;
   readonly onOpenTask: (taskId: ProjectWorkTaskId) => void;
   readonly children?: ReactNode;
 }) {
+  const gt = useGT();
+  const m = useMessages();
   const { summary, view, roster } = useWorkTeamRoster(scope);
   const questions = summary?.questions.items ?? [];
   const blockers = summary?.blockers.items ?? [];
   const recovery = (summary?.bindings.items ?? []).filter((b) => b.status === "quarantined");
   return (
-    <WorkSection
-      title="Needs you"
-      description="Questions, blockers and decisions waiting on your input."
-    >
-      {view.status !== "ready" ? (
-        <WorkRow>
-          <WorkNotice view={view} subject="team activity" />
-        </WorkRow>
+    <section aria-label={gt("Needs you")} className="flex min-w-0 flex-col gap-2">
+      <WorkPaneHeading
+        title={gt("Needs you")}
+        detail={count > 0 ? String(count) : undefined}
+        actions={
+          <WorkMeta>
+            <T>Answer here, or open the task.</T>
+          </WorkMeta>
+        }
+      />
+      {count === 0 && summary !== null ? (
+        <WorkMeta>
+          <T>Nothing needs you right now.</T>
+        </WorkMeta>
       ) : null}
-      {summary === null && view.status === "ready" ? (
-        <WorkRow>
-          <WorkMeta>Team activity isn't available on this environment.</WorkMeta>
-        </WorkRow>
-      ) : null}
-      {questions.map((question) =>
-        "taskId" in question ? (
-          <WorkRow key={question.recordId} className="gap-2 py-3.5">
-            <div className="flex items-center gap-2">
-              <WorkStatus state="waiting" label="Answer needed" tone="warning" />
-              <span className="flex-1" />
-              <Button
-                size="xs"
-                variant="outline"
-                onClick={() => onOpenTask(question.taskId as ProjectWorkTaskId)}
-              >
-                Answer
-              </Button>
-            </div>
-            <WorkTaskLink
-              scope={scope}
-              taskId={question.taskId as ProjectWorkTaskId}
-              onOpen={onOpenTask}
-            />
+      <div className="flex min-w-0 flex-col gap-2 *:rounded-lg *:border *:border-border/60 *:bg-card/40">
+        {view.status !== "ready" ? (
+          <WorkRow>
+            <WorkNotice view={view} subject="team activity" />
+          </WorkRow>
+        ) : null}
+        {summary === null && view.status === "ready" ? (
+          <WorkRow>
             <WorkMeta>
-              {roster.find((m) => m.recordId === question.senderId)?.name ?? "A team member"} is
-              waiting for your answer.
+              <T>Team activity isn't available on this environment.</T>
             </WorkMeta>
           </WorkRow>
-        ) : null,
-      )}
-      {blockers.map((blocker) => (
-        <WorkRow key={blocker.recordId} className="gap-2 py-3.5">
-          <WorkStatus state="blocked" label={`Waiting on ${blocker.resolver}`} />
-          <WorkTaskLink
-            scope={scope}
-            taskId={blocker.taskId as ProjectWorkTaskId}
-            onOpen={onOpenTask}
-          />
-          <WorkMeta>{blocker.reason}</WorkMeta>
-        </WorkRow>
-      ))}
-      {recovery.map((binding) =>
-        "taskId" in binding ? (
-          <WorkRow key={binding.recordId}>
-            <WorkStatus state="quarantined" label="Worker needs recovery" />
+        ) : null}
+        {questions.map((question) =>
+          "taskId" in question ? (
+            <WorkQuestionPrompt
+              key={question.recordId}
+              scope={scope}
+              questionId={question.recordId}
+              taskId={question.taskId as ProjectWorkTaskId}
+              sender={roster.find((m) => m.recordId === question.senderId)}
+              writer={writer}
+              onOpenTask={onOpenTask}
+            />
+          ) : null,
+        )}
+        {blockers.map((blocker) => (
+          <WorkRow key={blocker.recordId} className="gap-2 py-3.5">
+            <WorkStatus
+              state="blocked"
+              label={gt("Waiting on {resolver}", { resolver: m(blocker.resolver) })}
+            />
             <WorkTaskLink
               scope={scope}
-              taskId={binding.taskId as ProjectWorkTaskId}
+              taskId={blocker.taskId as ProjectWorkTaskId}
               onOpen={onOpenTask}
             />
+            <WorkMeta>{blocker.reason}</WorkMeta>
           </WorkRow>
-        ) : null,
-      )}
-      {summary &&
-      (summary.questions.hasMore || summary.blockers.hasMore || summary.bindings.hasMore) ? (
-        <WorkRow>
-          <WorkMeta>This summary is bounded. Open a task to see its full activity.</WorkMeta>
-        </WorkRow>
-      ) : null}
-      {children}
-    </WorkSection>
+        ))}
+        {recovery.map((binding) =>
+          "taskId" in binding ? (
+            <WorkRow key={binding.recordId}>
+              <WorkStatus state="quarantined" label={gt("Worker needs recovery")} />
+              <WorkTaskLink
+                scope={scope}
+                taskId={binding.taskId as ProjectWorkTaskId}
+                onOpen={onOpenTask}
+              />
+            </WorkRow>
+          ) : null,
+        )}
+        {summary &&
+        (summary.questions.hasMore || summary.blockers.hasMore || summary.bindings.hasMore) ? (
+          <WorkRow>
+            <WorkMeta>
+              <T>This summary is bounded. Open a task to see its full activity.</T>
+            </WorkMeta>
+          </WorkRow>
+        ) : null}
+        {children}
+      </div>
+    </section>
   );
 }
 
 const ACTION_LABEL: Record<WorkMessageAction, string> = {
-  acknowledge: "Mark seen",
-  resolve: "Resolve",
+  acknowledge: msg("Mark seen"),
+  resolve: msg("Resolve"),
 };
 
 /** Messages from workers that still need a human, one page at a time. */
@@ -170,6 +152,7 @@ export function WorkInbox({
   readonly writer: WorkWriter;
   readonly onOpenTask: (taskId: ProjectWorkTaskId) => void;
 }) {
+  const gt = useGT();
   const { roster } = useWorkTeamRoster(scope);
   const pager = useWorkPage(
     scope.environmentId,
@@ -186,8 +169,12 @@ export function WorkInbox({
   const current: ProjectWorkSelection | null =
     page === null ? null : { ...scope, revision: page.revision, taskRevision: 0 };
 
+  if (pager.view.status === "ready" && messages.length === 0 && pager.offset === 0) return null;
   return (
-    <WorkSection title="Inbox" description="Messages from workers. Resolving one closes it.">
+    <WorkSection
+      title={gt("Inbox")}
+      description={gt("Messages from workers. Resolving one closes it.")}
+    >
       {pager.view.status !== "ready" ? (
         <WorkRow>
           <WorkNotice view={pager.view} subject="messages" />
@@ -196,7 +183,7 @@ export function WorkInbox({
       {messages.length === 0 && page !== null ? (
         <WorkRow>
           <WorkMeta>
-            {pager.offset === 0 ? "No open messages." : "No open messages on this page."}
+            {pager.offset === 0 ? gt("No open messages.") : gt("No open messages on this page.")}
           </WorkMeta>
         </WorkRow>
       ) : null}
@@ -231,6 +218,8 @@ function InboxRow({
   readonly writer: WorkWriter;
   readonly onOpenTask: (taskId: ProjectWorkTaskId) => void;
 }) {
+  const gt = useGT();
+  const m = useMessages();
   const key = `message:${message.recordId}`;
   const act = (action: WorkMessageAction) => {
     if (current === null) return;
@@ -255,14 +244,14 @@ function InboxRow({
       <div className="flex flex-wrap items-center gap-2">
         {sender ? <WorkMemberAvatar member={sender} /> : null}
         <span className="min-w-0 truncate text-sm font-medium">
-          {sender?.name ?? "A team member"}
+          {sender?.name ?? gt("A team member")}
         </span>
         <Badge variant={message.status === "uncertain" ? "error" : "info"}>
           {message.status === "uncertain"
-            ? "Delivery unknown"
+            ? gt("Delivery unknown")
             : message.status === "acknowledged"
-              ? "Seen"
-              : "New"}
+              ? gt("Seen")
+              : gt("New")}
         </Badge>
         <WorkMeta>
           <WorkTime value={message.updatedAt} />
@@ -273,7 +262,7 @@ function InboxRow({
         <span className="min-w-0 flex-1" />
         {message.taskId ? (
           <Button size="xs" variant="ghost" onClick={() => onOpenTask(message.taskId!)}>
-            Open task
+            <T>Open task</T>
           </Button>
         ) : null}
         {actions.map((action) => (
@@ -282,15 +271,17 @@ function InboxRow({
             size="xs"
             variant={action === "resolve" ? "default" : "outline"}
             disabled={blocked !== null || writer.pendingKey !== null || current === null}
-            title={blocked ?? undefined}
+            title={m(blocked) ?? undefined}
             onClick={() => act(action)}
           >
-            {writer.pendingKey === key ? "Saving…" : ACTION_LABEL[action]}
+            {writer.pendingKey === key ? gt("Saving…") : m(ACTION_LABEL[action])}
           </Button>
         ))}
       </div>
       {message.status === "uncertain" ? (
-        <WorkMeta>Work can't confirm this reached its recipient, so it stays open.</WorkMeta>
+        <WorkMeta>
+          <T>Work can't confirm this reached its recipient, so it stays open.</T>
+        </WorkMeta>
       ) : null}
       <WorkFormStatus message={writer.failureFor(key)} />
     </WorkRow>

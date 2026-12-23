@@ -22,7 +22,7 @@ const shared = {
 const read = Tool.make("xcode_project_work_read", {
   ...shared,
   description:
-    "Read human Work tasks, criteria, evidence, relationships, blockers, decisions, comments, knowledge, attention, activities, checkpoints, search, briefings and exports. Collection pages contain at most 128 records; request envelope=true for revision and pagination metadata. A thread caller can access only its own project. Team records and pending questions are readable through foundation-records; supervision returns bounded team metadata. Verification and memory are unavailable.",
+    "Read human Work tasks, criteria, evidence, relationships, blockers, decisions, comments, knowledge, attention, activities, checkpoints, search, briefings, the project whiteboard (board) and exports. Collection pages contain at most 128 records; request envelope=true for revision and pagination metadata. A thread caller can access only its own project. Team records and pending questions are readable through foundation-records; supervision returns bounded team metadata. Verification and memory are unavailable.",
   parameters: Schema.Struct({
     ...ProjectWorkReadIntent.fields,
     operation: Schema.Literals([
@@ -44,6 +44,7 @@ const read = Tool.make("xcode_project_work_read", {
       "comments",
       "search",
       "briefing",
+      "board",
       "export-json",
       "export-markdown",
     ]),
@@ -55,7 +56,7 @@ const read = Tool.make("xcode_project_work_read", {
 const write = Tool.make("xcode_project_work_write", {
   ...shared,
   description:
-    "Record human Work task planning, specification, criteria, evidence, dependencies, blockers, decisions, comments and knowledge. Reuse commandId and identical payload to retry; expectedRevision rejects stale edits. Attribution is assigned from your actual MCP session. Human approvals remain human-only. Current managed workers can send scoped messages, ask questions, propose their planning output and report their own assignment. Human approvals, dispatch, memory and publication are unavailable through this tool.",
+    "Record human Work task planning, specification, criteria, evidence, dependencies, blockers, decisions, comments and knowledge, and edit the project whiteboard with project-work.board.apply: one batch of up to 64 put/remove ops on notes, flowchart shapes and the links between them; read board first and reuse item ids to move or edit items. Reuse commandId and identical payload to retry; expectedRevision rejects stale edits. Attribution is assigned from your actual MCP session. Human approvals remain human-only. Current managed workers can send scoped messages, ask questions, propose their planning output and report their own assignment. Human approvals, dispatch, memory and publication are unavailable through this tool.",
   parameters: Schema.Struct({
     intent: Schema.Union([
       Work.ProjectWorkTaskCreateCommand,
@@ -83,6 +84,7 @@ const write = Tool.make("xcode_project_work_write", {
       Work.ProjectWorkDecisionSupersedeCommand,
       Work.ProjectWorkCommentAddCommand,
       Work.ProjectWorkAttentionSeenCommand,
+      Work.ProjectWorkBoardApplyCommand,
       Work.ProjectTeamWriteIntent.check(
         Schema.makeFilter(
           (intent) =>

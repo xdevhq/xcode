@@ -44,6 +44,8 @@ import {
 } from "./baseSchemas.ts";
 
 export * from "./projectWorkCore.ts";
+export * from "./projectWorkBoard.ts";
+import { ProjectWorkBoardOps } from "./projectWorkBoard.ts";
 import {
   ProjectWorkTaskId,
   ProjectWorkAttemptId,
@@ -419,6 +421,21 @@ export const ProjectWorkCheckpointRead = Schema.Struct({
 });
 export type ProjectWorkCheckpointRead = typeof ProjectWorkCheckpointRead.Type;
 
+/** One recorded Work event; `kind` is the event type, which clients turn into copy. */
+export const ProjectWorkActivityRead = Schema.Struct({
+  activityId: TrimmedNonEmptyString,
+  projectId: ProjectId,
+  taskId: Schema.optionalKey(ProjectWorkTaskId),
+  attemptId: Schema.optionalKey(ProjectWorkAttemptId),
+  kind: TrimmedNonEmptyString,
+  summary: Schema.String,
+  detail: Schema.optionalKey(Schema.String),
+  occurredAt: IsoDateTime,
+  revision: ProjectWorkRevision,
+  attribution: Schema.optionalKey(ProjectWorkAttributionRead),
+});
+export type ProjectWorkActivityRead = typeof ProjectWorkActivityRead.Type;
+
 export const ProjectWorkReadinessReason = Schema.Literals([
   "missing-specification",
   "missing-criterion",
@@ -540,6 +557,7 @@ export const ProjectWorkDeltaKind = Schema.Literals([
   "comment",
   "attention",
   "memory",
+  "board",
 ]);
 export type ProjectWorkDeltaKind = typeof ProjectWorkDeltaKind.Type;
 /** Read-only superset that preserves delta kinds introduced by newer servers. */
@@ -1233,6 +1251,14 @@ export const ProjectWorkCommentAddCommand = Schema.Struct({
   type: Schema.Literal("project-work.comment.add"),
   comment: ProjectWorkComment,
   addedAt: IsoDateTime,
+});
+
+/** One batch of whiteboard edits; a client sends one when a drag or edit ends, not per frame. */
+export const ProjectWorkBoardApplyCommand = Schema.Struct({
+  ...ProjectWorkCommandFields,
+  type: Schema.Literal("project-work.board.apply"),
+  ops: ProjectWorkBoardOps,
+  appliedAt: IsoDateTime,
 });
 
 export const ProjectWorkAttentionSeenCommand = Schema.Struct({
@@ -2078,6 +2104,7 @@ export const ProjectWorkCommand = Schema.Union([
   ProjectWorkDecisionSupersedeCommand,
   ProjectWorkCommentAddCommand,
   ProjectWorkAttentionSeenCommand,
+  ProjectWorkBoardApplyCommand,
 ]);
 export type ProjectWorkCommand = typeof ProjectWorkCommand.Type;
 
@@ -2159,12 +2186,18 @@ export const ProjectWorkReadRecord = Schema.Union([
   ProjectWorkDecisionRead,
   ProjectWorkCommentRead,
   ProjectWorkAttentionRead,
+  ProjectWorkActivityRead,
 ]);
 export type ProjectWorkReadRecord = typeof ProjectWorkReadRecord.Type;
 
 /** Stable read surface used by both the WebSocket RPC and MCP adapters. */
 export const ProjectWorkReadOperation = Schema.Literals([
   "supervision",
+  "trace",
+  "health",
+  "graph",
+  "roadmap",
+  "board",
   "foundation-records",
   "issue-comments",
   "snapshot",
@@ -2351,6 +2384,7 @@ export const ProjectWorkEventType = Schema.Literals([
   "project-work.decision.superseded",
   "project-work.comment.added",
   "project-work.attention.seen",
+  "project-work.board.applied",
 ]);
 export type ProjectWorkEventType = typeof ProjectWorkEventType.Type;
 

@@ -1,5 +1,6 @@
 import { asProjectWorkTask, type ProjectWorkScope } from "@xcode/client-runtime/project-work";
 import type { ProjectWorkTaskId, ProjectWorkTaskRead } from "@xcode/contracts";
+import { T, useGT } from "gt-react";
 import { CheckIcon } from "lucide-react";
 
 import { cn } from "../../lib/utils";
@@ -25,6 +26,7 @@ export function WorkTaskLink({
   readonly prefix?: string;
   readonly onOpen: (taskId: ProjectWorkTaskId) => void;
 }) {
+  const gt = useGT();
   const view = useWorkRead(scope.environmentId, {
     projectId: scope.projectId,
     operation: "task",
@@ -40,10 +42,10 @@ export function WorkTaskLink({
         {known
           ? task.title
           : view.status === "loading"
-            ? "Loading task…"
+            ? gt("Loading task…")
             : view.error
-              ? "Task unavailable"
-              : `Task ${taskId.slice(0, 8)}`}
+              ? gt("Task unavailable")
+              : gt("Task {id}", { id: taskId.slice(0, 8) })}
       </span>
       {known ? <WorkStatus state={task.state} /> : null}
     </button>
@@ -99,7 +101,9 @@ export function WorkTaskPicker({
         );
       })}
       {pager.view.page !== null && tasks.length === 0 ? (
-        <WorkMeta className="px-2 py-1.5">No tasks here.</WorkMeta>
+        <WorkMeta className="px-2 py-1.5">
+          <T>No tasks here.</T>
+        </WorkMeta>
       ) : null}
       <WorkPager pager={pager} noun="Tasks" />
     </div>

@@ -1,4 +1,7 @@
+import { useLocale, useMessages } from "gt-react";
 import { useId, type ComponentProps, type ReactNode } from "react";
+
+import { useNowMinute } from "../../hooks/useNowMinute";
 
 import { cn } from "../../lib/utils";
 import { formatDayAwareTimestamp, parseTimestampDate } from "../../timestampFormat";
@@ -100,6 +103,7 @@ export function WorkFormStatus({
   readonly message: string | null;
   readonly tone?: "error" | "muted";
 }) {
+  const m = useMessages();
   if (message === null) return null;
   return (
     <p
@@ -109,7 +113,7 @@ export function WorkFormStatus({
         tone === "error" ? "text-destructive-foreground" : "text-muted-foreground",
       )}
     >
-      {message}
+      {m(message)}
     </p>
   );
 }
@@ -117,4 +121,59 @@ export function WorkFormStatus({
 export function WorkTime({ value }: { readonly value: string }) {
   const label = parseTimestampDate(value) ? formatDayAwareTimestamp(value, "locale") : value;
   return <time dateTime={value}>{label}</time>;
+}
+
+/** A column view's heading: title, an optional muted count or note on the same line, actions right. */
+export function WorkPaneHeading({
+  title,
+  detail,
+  actions,
+  level = 2,
+}: {
+  readonly title: ReactNode;
+  readonly detail?: ReactNode;
+  readonly actions?: ReactNode;
+  readonly level?: 2 | 3;
+}) {
+  const Heading = level === 2 ? "h2" : "h3";
+  return (
+    <div className="flex min-h-7 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <Heading className="min-w-0 text-sm font-medium text-foreground">
+        {title}
+        {detail ? <span className="font-normal text-muted-foreground"> {detail}</span> : null}
+      </Heading>
+      {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}
+    </div>
+  );
+}
+
+/** Time of day for today's events, the date for older ones, so a time column stays one line. */
+export function WorkClock({
+  value,
+  className,
+}: {
+  readonly value: string;
+  readonly className?: string;
+}) {
+  const locale = useLocale();
+  const now = Date.parse(`${useNowMinute()}Z`);
+  const at = Date.parse(value);
+  const sameDay = new Date(at).toDateString() === new Date(now).toDateString();
+  const label = Number.isNaN(at)
+    ? value
+    : new Intl.DateTimeFormat(
+        locale,
+        sameDay ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" },
+      ).format(at);
+  return (
+    <time
+      dateTime={value}
+      className={cn(
+        "shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums",
+        className,
+      )}
+    >
+      {label}
+    </time>
+  );
 }

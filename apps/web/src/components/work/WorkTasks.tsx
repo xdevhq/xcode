@@ -11,25 +11,25 @@ import {
   EyeIcon,
   InboxIcon,
   ListChecksIcon,
-  ListFilterIcon,
-  ListTodoIcon,
+  OctagonPauseIcon,
   PlusIcon,
   ShieldCheckIcon,
   ShieldIcon,
 } from "lucide-react";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
+import { observeResize } from "../../lib/observeResize";
 import { cn, randomUUID } from "../../lib/utils";
 import { RelativeTime } from "../RelativeTime";
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
-import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/menu";
 import { SettingsGroup } from "../settings/SettingsGroup";
 import { Textarea } from "../ui/textarea";
-import { Toggle, ToggleGroup } from "../ui/toggle-group";
+import { Toggle as GroupToggle, ToggleGroup } from "../ui/toggle-group";
+import { Toggle } from "../ui/toggle";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { WorkEmpty, WorkField, WorkFormStatus, WorkMeta, WorkRow, WorkTime } from "./WorkLayout";
 import { WorkNotice, WorkPager } from "./WorkNotice";
@@ -43,34 +43,54 @@ import { workStateLabel } from "./workModel";
 import { WorkStatusGlyph } from "./WorkStatus";
 import { newCommandId } from "./workTaskSurface";
 import {
+  boardWorkTasks,
   groupWorkTasks,
-  WORK_TASK_FILTERS,
+  taskApprovalBadge,
   workTaskFilterOptions,
+  workTaskFlag,
+  type WorkBoardColumnId,
   type WorkTaskCounts,
   type WorkTaskFilter,
-  type WorkTaskGroupId,
+  type WorkTaskFlag,
 } from "@xcode/client-runtime/project-work-team";
 
 const DELIVERABLES = {
-  code: "Code change",
-  research: "Research",
-  plan: "Plan",
-  review: "Review",
-  "non-code": "Other deliverable",
-  reminder: "Reminder",
+  code: msg("Code change"),
+  research: msg("Research"),
+  plan: msg("Plan"),
+  review: msg("Review"),
+  "non-code": msg("Other deliverable"),
+  reminder: msg("Reminder"),
 } as const;
 type Deliverable = keyof typeof DELIVERABLES;
 
 type TaskFilter = WorkTaskFilter;
+
+const EMPTY_TITLES: Record<TaskFilter, string> = {
+  all: msg("No tasks yet"),
+  "in-progress": msg("No in progress tasks"),
+  "in-review": msg("No in review tasks"),
+  blocked: msg("No blocked tasks"),
+  failed: msg("No failed tasks"),
+  ready: msg("No ready tasks"),
+  specified: msg("No specified tasks"),
+  draft: msg("No draft tasks"),
+  completed: msg("No completed tasks"),
+  canceled: msg("No canceled tasks"),
+};
 type TaskCounts = WorkTaskCounts;
 
-const GROUP_DOT: Record<WorkTaskGroupId, string> = {
-  "needs-you": "bg-warning",
+const COLUMN_DOT: Record<WorkBoardColumnId, string> = {
+  backlog: "bg-muted-foreground/60",
+  ready: "bg-muted-foreground",
   running: "bg-info",
-  "up-next": "bg-muted-foreground/60",
+  review: "bg-warning",
   done: "bg-success",
 };
 
+/** The board needs room for its columns; the @3xl container width the page used before. */
+// Five 12rem columns plus gaps: below this the board would clip, so the grouped list shows instead.
+const BOARD_MIN_WIDTH = 5 * 192 + 4 * 12;
 const COLLAPSED_GROUPS_KEY = "xcode:work:collapsed-task-groups";
 const GroupIds = Schema.Array(Schema.String);
 const DEFAULT_COLLAPSED_GROUPS: ReadonlyArray<string> = ["done"];
@@ -121,67 +141,6 @@ export function WorkTasks({
   );
 }
 
-function TaskFilterMenu(props: {
-  readonly filter: TaskFilter;
-  readonly counts: TaskCounts | null;
-  readonly onFilterChange: (filter: TaskFilter) => void;
-}) {
-  return (
-    <Menu>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <MenuTrigger
-              render={
-                <Button
-                  size="icon-xs"
-                  variant={props.filter === "all" ? "ghost" : "secondary"}
-                  aria-label="Filter tasks"
-                />
-              }
-            />
-          }
-        >
-          <ListFilterIcon />
-        </TooltipTrigger>
-        <TooltipPopup>Filter tasks</TooltipPopup>
-      </Tooltip>
-      <MenuPopup align="end" className="min-w-52">
-        <MenuRadioGroup
-          value={props.filter}
-          onValueChange={(value) => {
-            const next = WORK_TASK_FILTERS.find((candidate) => candidate === value);
-            if (next) props.onFilterChange(next);
-          }}
-        >
-          {workTaskFilterOptions(props.counts, props.filter).map(({ state, label, count }) => {
-            return (
-              <MenuRadioItem
-                key={state}
-                value={state}
-                closeOnClick
-                aria-label={`${label}${count === undefined ? "" : ` ${count}`}`}
-              >
-                <span className="flex min-w-0 flex-1 items-center gap-2">
-                  {state === "all" ? (
-                    <ListTodoIcon aria-hidden="true" className="size-3.5" />
-                  ) : (
-                    <WorkStatusGlyph state={state} />
-                  )}
-                  <span className="min-w-0 flex-1 truncate">{label}</span>
-                  {count === undefined ? null : (
-                    <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
-                  )}
-                </span>
-              </MenuRadioItem>
-            );
-          })}
-        </MenuRadioGroup>
-      </MenuPopup>
-    </Menu>
-  );
-}
-
 function TaskList({
   scope,
   writer,
@@ -197,7 +156,10 @@ function TaskList({
   onFilterChange: (filter: TaskFilter) => void;
   onSelectTask: (id: ProjectWorkTaskId, title?: string) => void;
 }) {
+  const gt = useGT();
+  const m = useMessages();
   const [creating, setCreating] = useState(false);
+  const [wide, setWide] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useLocalStorage(
     COLLAPSED_GROUPS_KEY,
     DEFAULT_COLLAPSED_GROUPS,
@@ -221,177 +183,269 @@ function TaskList({
   });
   const unknown = (view.page?.items.length ?? 0) - tasks.length;
   const groups = groupWorkTasks(tasks, counts, filter);
+  const columns = boardWorkTasks(tasks, counts, filter);
   const hasGroups = groups.some((group) => !group.empty);
   const toggleGroup = (id: string) =>
     setCollapsedGroups((current) =>
       current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id],
     );
-  const total = filter === "all" ? counts?.total : counts?.[filter];
+  const filterOptions = workTaskFilterOptions(counts, filter);
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex min-h-7 items-center gap-2 px-1">
-        <h2 className="m-0 min-w-0 flex-1 truncate text-sm font-medium text-foreground">
-          {filter === "all" ? "Tasks" : `${workStateLabel(filter)} tasks`}
-          {total === undefined ? null : (
-            <span className="ms-1.5 text-xs font-normal tabular-nums text-muted-foreground">
-              {total}
-            </span>
-          )}
+    <div
+      className="flex min-w-0 flex-1 flex-col"
+      ref={(element) => {
+        if (!element) return;
+        const measure = () => setWide(element.clientWidth >= BOARD_MIN_WIDTH);
+        measure();
+        return observeResize(element, measure);
+      }}
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5 border-b border-border/60 px-6 py-2.5">
+        <h2 className="sr-only">
+          <T>Tasks</T>
         </h2>
-        <TaskFilterMenu filter={filter} counts={counts} onFilterChange={onFilterChange} />
+        <div
+          role="group"
+          aria-label={gt("Filter tasks")}
+          className="flex min-w-0 flex-wrap items-center gap-1.5"
+        >
+          {filterOptions.map(({ state, label, count }) => (
+            <Toggle
+              key={state}
+              variant="pill"
+              size="xs"
+              pressed={filter === state}
+              aria-label={count === undefined ? m(label) : `${m(label)} ${count}`}
+              onPressedChange={() => onFilterChange(state)}
+            >
+              <span className="text-xs">{state === "all" ? gt("All") : m(label)}</span>
+              {count === undefined ? null : (
+                <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
+              )}
+            </Toggle>
+          ))}
+        </div>
+        <span className="flex-1" />
         <Tooltip>
           <TooltipTrigger
             render={
               <Button
-                size="icon-xs"
-                aria-label="New task"
+                size="xs"
+                variant="outline"
                 disabled={creating || createBlocked !== null}
                 onClick={() => setCreating(true)}
               />
             }
           >
             <PlusIcon />
+            <T>Task</T>
           </TooltipTrigger>
-          <TooltipPopup>{createBlocked ?? "New task"}</TooltipPopup>
+          <TooltipPopup>{m(createBlocked) ?? gt("New task")}</TooltipPopup>
         </Tooltip>
       </div>
       {creating && view.page ? (
-        <SettingsGroup>
-          <NewTaskForm
-            scope={scope}
-            writer={writer}
-            selection={{ ...scope, revision: view.page.revision, taskRevision: 0 }}
-            blocked={createBlocked}
-            onCancel={() => setCreating(false)}
-            onCreated={(id) => {
-              setCreating(false);
-              onSelectTask(id);
-            }}
-          />
-        </SettingsGroup>
+        <div className="border-b border-border/60 px-6 py-4">
+          <SettingsGroup className="max-w-2xl">
+            <NewTaskForm
+              scope={scope}
+              writer={writer}
+              selection={{ ...scope, revision: view.page.revision, taskRevision: 0 }}
+              blocked={createBlocked}
+              onCancel={() => setCreating(false)}
+              onCreated={(id) => {
+                setCreating(false);
+                onSelectTask(id);
+              }}
+            />
+          </SettingsGroup>
+        </div>
       ) : null}
       {view.status !== "ready" ? (
-        <SettingsGroup>
-          <WorkRow>
-            <WorkNotice view={view} subject="tasks" />
-          </WorkRow>
-        </SettingsGroup>
+        <div className="px-6 pt-4">
+          <WorkNotice view={view} subject="tasks" />
+        </div>
       ) : null}
       {view.page !== null && view.page.items.length === 0 ? (
-        <SettingsGroup>
-          <WorkRow>
-            <WorkEmpty
-              title={
-                filter === "all"
-                  ? "No tasks yet"
-                  : `No ${workStateLabel(filter).toLowerCase()} tasks`
-              }
-              detail={
-                filter === "all"
-                  ? "Start with a title. Scope, plan and approvals come next."
-                  : "Try another status to find work."
-              }
-            />
-            {filter !== "all" ? (
-              <Button size="sm" variant="ghost" onClick={() => onFilterChange("all")}>
-                Show all tasks
-              </Button>
-            ) : null}
-          </WorkRow>
-        </SettingsGroup>
+        <div className="flex flex-col items-center gap-2 px-6 py-10">
+          <WorkEmpty
+            title={m(EMPTY_TITLES[filter])}
+            detail={
+              filter === "all"
+                ? gt("Start with a title. Scope, plan and approvals come next.")
+                : gt("Try another status to find work.")
+            }
+          />
+          {filter !== "all" ? (
+            <Button size="sm" variant="ghost" onClick={() => onFilterChange("all")}>
+              <T>Show all tasks</T>
+            </Button>
+          ) : null}
+        </div>
       ) : null}
-      {hasGroups ? (
-        // One structure: a sectioned list while narrow, a board of columns once the panel is wide.
-        <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border/70 bg-card/20 @3xl/work:grid @3xl/work:grid-cols-2 @3xl/work:items-start @3xl/work:gap-3 @3xl/work:overflow-visible @3xl/work:rounded-none @3xl/work:border-0 @3xl/work:bg-transparent @4xl/work:grid-cols-4">
+      {/* Narrow: what needs you first. Wide: the lifecycle board, with needs-you as card flags. */}
+      {hasGroups && !wide ? (
+        <div className="flex min-w-0 flex-col">
           {groups.map((group) => {
+            if (group.empty) return null;
             const collapsed = collapsedGroups.includes(group.id);
-            const empty = group.empty;
             return (
               <section
                 key={group.id}
-                aria-label={group.label}
-                // Empty groups stay out of the list but keep their board column.
-                className={cn(
-                  "-mt-px flex min-w-0 flex-col border-t border-border/70 @3xl/work:mt-0 @3xl/work:h-[min(40rem,calc(100dvh-10rem))] @3xl/work:overflow-hidden @3xl/work:rounded-xl @3xl/work:border @3xl/work:bg-card/30",
-                  empty && "hidden @3xl/work:flex",
-                )}
+                aria-label={m(group.label)}
+                className="flex min-w-0 flex-col border-b border-border/60"
               >
                 <button
                   type="button"
                   aria-expanded={!collapsed}
                   onClick={() => toggleGroup(group.id)}
                   className={cn(
-                    "flex w-full shrink-0 items-center gap-1.5 px-4 py-2 text-left text-xs font-medium outline-none hover:bg-accent/30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @3xl/work:pointer-events-none @3xl/work:gap-2 @3xl/work:border-b @3xl/work:border-border/60 @3xl/work:px-3 @3xl/work:py-2.5",
+                    "flex w-full shrink-0 items-center gap-1.5 px-6 py-2.5 text-left text-xs font-medium outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                     group.id === "needs-you" ? "text-foreground" : "text-muted-foreground",
                   )}
                 >
                   <ChevronRightIcon
                     aria-hidden="true"
-                    className={cn("size-3 shrink-0 @3xl/work:hidden", !collapsed && "rotate-90")}
+                    className={cn("size-3 shrink-0", !collapsed && "rotate-90")}
                   />
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "hidden size-2 shrink-0 rounded-full @3xl/work:block",
-                      GROUP_DOT[group.id],
-                    )}
-                  />
-                  <span className="flex-1 @3xl/work:text-foreground">{group.label}</span>
-                  <span className="tabular-nums @3xl/work:rounded-full @3xl/work:bg-muted @3xl/work:px-1.5 @3xl/work:py-px @3xl/work:text-2xs @3xl/work:text-muted-foreground">
-                    {group.count}
-                  </span>
+                  <span className="flex-1">{m(group.label)}</span>
+                  <span className="tabular-nums">{group.count}</span>
                 </button>
-                <div
-                  className={cn(
-                    "scrollbar-gutter-both flex min-w-0 flex-col @3xl/work:min-h-0 @3xl/work:flex-1 @3xl/work:gap-2 @3xl/work:overflow-y-auto @3xl/work:p-2",
-                    collapsed && "hidden @3xl/work:flex",
-                  )}
-                >
-                  {group.tasks.map((task) => (
-                    <TaskItem
-                      key={task.taskId}
-                      task={task}
-                      worker={taskMember(roster, task)}
-                      onSelectTask={onSelectTask}
-                    />
-                  ))}
-                  {empty ? (
-                    <div className="m-auto hidden flex-col items-center gap-1 px-4 text-center text-xs text-muted-foreground/70 @3xl/work:flex">
-                      <InboxIcon aria-hidden="true" className="size-4" />
-                      No tasks
-                    </div>
-                  ) : null}
-                </div>
+                {collapsed
+                  ? null
+                  : group.tasks.map((task) => (
+                      <TaskItem
+                        key={task.taskId}
+                        layout="row"
+                        task={task}
+                        worker={taskMember(roster, task)}
+                        onSelectTask={onSelectTask}
+                      />
+                    ))}
               </section>
             );
           })}
         </div>
       ) : null}
-      {unknown > 0 ? (
-        <WorkMeta>{unknown} records from a newer server can't be shown here.</WorkMeta>
+      {hasGroups && wide ? (
+        <div
+          role="list"
+          aria-label={gt("Task board")}
+          className="grid min-h-0 min-w-0 flex-1 auto-cols-[minmax(13rem,1fr)] grid-flow-col gap-4 overflow-x-auto px-6 py-4"
+        >
+          {columns.map((column) => (
+            <section
+              key={column.id}
+              role="listitem"
+              aria-label={m(column.label)}
+              className="flex min-h-0 min-w-0 flex-col gap-2.5"
+            >
+              <h3 className="m-0 flex shrink-0 items-center gap-2 px-0.5 text-sm font-medium text-foreground">
+                <span
+                  aria-hidden="true"
+                  className={cn("size-2 shrink-0 rounded-full", COLUMN_DOT[column.id])}
+                />
+                <span>{m(column.label)}</span>
+                <span className="text-xs font-normal tabular-nums text-muted-foreground">
+                  {column.count}
+                </span>
+              </h3>
+              <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-2">
+                {column.tasks.map((task) => (
+                  <TaskItem
+                    key={task.taskId}
+                    layout="card"
+                    task={task}
+                    worker={taskMember(roster, task)}
+                    onSelectTask={onSelectTask}
+                  />
+                ))}
+                {column.tasks.length === 0 ? (
+                  <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-border/60 px-4 py-5 text-center text-xs text-muted-foreground">
+                    <InboxIcon aria-hidden="true" className="size-4" />
+                    <T>No tasks</T>
+                  </div>
+                ) : column.count !== undefined && column.count > column.tasks.length ? (
+                  <div className="rounded-lg border border-dashed border-border/60 px-4 py-2 text-center text-xs text-muted-foreground">
+                    {gt("{count} more on other pages", {
+                      count: column.count - column.tasks.length,
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            </section>
+          ))}
+        </div>
       ) : null}
-      <WorkPager pager={pager} noun="Tasks" />
+      {unknown > 0 ? (
+        <WorkMeta className="px-6">
+          {gt(
+            "{count, plural, one {{count} record from a newer server can't be shown here.} other {{count} records from a newer server can't be shown here.}}",
+            { count: unknown },
+          )}
+        </WorkMeta>
+      ) : null}
+      <div className="px-6">
+        <WorkPager pager={pager} noun="Tasks" />
+      </div>
     </div>
   );
 }
 
+function TaskFlagLine({ flag }: { readonly flag: WorkTaskFlag }) {
+  const gt = useGT();
+  const m = useMessages();
+  const urgent = flag.kind === "failed" || flag.kind === "blocked";
+  const Icon =
+    flag.kind === "failed"
+      ? CircleAlertIcon
+      : flag.kind === "blocked"
+        ? OctagonPauseIcon
+        : flag.kind === "needs-review"
+          ? EyeIcon
+          : ShieldIcon;
+  const label =
+    flag.kind === "failed"
+      ? flag.failureKind
+        ? m(workStateLabel(flag.failureKind))
+        : gt("Failed")
+      : flag.kind === "blocked"
+        ? gt("Blocked")
+        : flag.kind === "needs-review"
+          ? gt("Needs your review")
+          : gt("Needs approval");
+  return (
+    <span
+      className={cn(
+        "flex min-w-0 items-center gap-1 text-xs font-medium",
+        urgent ? "text-destructive-foreground" : "text-warning-foreground",
+      )}
+    >
+      <Icon aria-hidden="true" className="size-3 shrink-0" />
+      <span className="truncate">{label}</span>
+    </span>
+  );
+}
+
 function TaskItem(props: {
+  readonly layout: "row" | "card";
   readonly task: ProjectWorkTaskRead;
   readonly worker: WorkRosterMember | undefined;
   readonly onSelectTask: (id: ProjectWorkTaskId, title?: string) => void;
 }) {
+  const gt = useGT();
+  const m = useMessages();
   const { task, worker } = props;
   const criteria = task.specification?.criterionIds.length ?? 0;
-  const approved = task.approval !== undefined && task.approval.specRevision === task.specRevision;
-  const awaitingApproval = !approved && task.state === "specified";
+  const flag = workTaskFlag(task);
+  const approved = taskApprovalBadge(task) === "approved";
   const name = worker?.name ?? task.assignee?.displayName;
-  return (
-    <button
-      type="button"
-      onClick={() => props.onSelectTask(task.taskId, task.title)}
-      className="group/task flex w-full min-w-0 shrink-0 flex-col gap-2 border-t border-border/50 px-4 py-3 text-left outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @3xl/work:rounded-lg @3xl/work:border @3xl/work:border-border/70 @3xl/work:bg-card @3xl/work:p-3 @3xl/work:shadow-xs @3xl/work:hover:border-border @3xl/work:hover:bg-card"
-    >
-      <span className="flex min-w-0 items-start gap-2.5">
+  if (props.layout === "row") {
+    return (
+      <button
+        type="button"
+        onClick={() => props.onSelectTask(task.taskId, task.title)}
+        className="flex w-full min-w-0 items-start gap-2.5 border-t border-border/60 px-6 py-3 text-left outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
         <span className="pt-0.5">
           <WorkStatusGlyph state={task.state} />
         </span>
@@ -399,9 +453,8 @@ function TaskItem(props: {
           <span className="line-clamp-2 text-sm leading-5 font-medium break-words">
             {task.title}
           </span>
-          {/* The compact list keeps one meta line; the board spreads it over the card. */}
-          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground @3xl/work:hidden">
-            <span>{workStateLabel(task.state)}</span>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+            <span>{m(workStateLabel(task.state))}</span>
             {name ? (
               <>
                 <span aria-hidden="true">·</span>
@@ -411,53 +464,63 @@ function TaskItem(props: {
             <span aria-hidden="true">·</span>
             <WorkTime value={task.updatedAt} />
           </span>
-          {task.summary ? (
-            <span className="hidden line-clamp-2 text-xs leading-4 text-muted-foreground @3xl/work:block">
-              {task.summary}
+          {flag ? <TaskFlagLine flag={flag} /> : null}
+        </span>
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => props.onSelectTask(task.taskId, task.title)}
+      className={cn(
+        "flex w-full min-w-0 shrink-0 flex-col gap-1.5 rounded-lg border bg-card px-3 py-2.5 text-left shadow-xs outline-none hover:border-border focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        task.state === "completed" || task.state === "canceled" ? "opacity-70" : "",
+        flag?.kind === "failed" || flag?.kind === "blocked"
+          ? "border-destructive/40"
+          : flag
+            ? "border-warning/40"
+            : "border-border/70",
+      )}
+    >
+      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <WorkStatusGlyph state={task.state} />
+        <span className="min-w-0 truncate">{m(workStateLabel(task.state))}</span>
+        {approved ? (
+          <span className="ms-auto inline-flex shrink-0 items-center gap-1 text-success-foreground">
+            <ShieldCheckIcon aria-hidden="true" className="size-3" />
+            <T>Approved</T>
+          </span>
+        ) : null}
+      </span>
+      <span className="line-clamp-3 text-sm leading-5 font-medium break-words">{task.title}</span>
+      {flag ? <TaskFlagLine flag={flag} /> : null}
+      {task.summary ? (
+        <span className="line-clamp-2 text-xs leading-4 text-muted-foreground">{task.summary}</span>
+      ) : null}
+      <span className="flex min-w-0 items-center justify-between gap-2 pt-0.5 text-xs text-muted-foreground">
+        <WorkTaskAssignee task={task} worker={worker} />
+        <span className="flex shrink-0 items-center gap-2 tabular-nums">
+          {criteria > 0 ? (
+            <span
+              className="inline-flex items-center gap-1"
+              aria-label={gt("{count, plural, one {{count} criterion} other {{count} criteria}}", {
+                count: criteria,
+              })}
+            >
+              <ListChecksIcon aria-hidden="true" className="size-3" />
+              {criteria}
             </span>
           ) : null}
-        </span>
-      </span>
-      {approved ||
-      awaitingApproval ||
-      criteria > 0 ||
-      task.failureKind ||
-      task.watchers.length > 0 ? (
-        <span className="hidden flex-wrap items-center gap-1 ps-6.5 @3xl/work:flex">
-          {task.failureKind ? (
-            <Badge size="sm" variant="error">
-              <CircleAlertIcon aria-hidden="true" />
-              {workStateLabel(task.failureKind)}
-            </Badge>
-          ) : null}
-          {approved ? (
-            <Badge size="sm" variant="success">
-              <ShieldCheckIcon aria-hidden="true" />
-              Approved
-            </Badge>
-          ) : awaitingApproval ? (
-            <Badge size="sm" variant="warning">
-              <ShieldIcon aria-hidden="true" />
-              Needs approval
-            </Badge>
-          ) : null}
-          {criteria > 0 ? (
-            <Badge size="sm" variant="outline">
-              <ListChecksIcon aria-hidden="true" />
-              {criteria} {criteria === 1 ? "criterion" : "criteria"}
-            </Badge>
-          ) : null}
           {task.watchers.length > 0 ? (
-            <Badge size="sm" variant="outline">
-              <EyeIcon aria-hidden="true" />
+            <span
+              className="inline-flex items-center gap-1"
+              aria-label={gt("{count} watching", { count: task.watchers.length })}
+            >
+              <EyeIcon aria-hidden="true" className="size-3" />
               {task.watchers.length}
-            </Badge>
+            </span>
           ) : null}
-        </span>
-      ) : null}
-      <span className="hidden min-w-0 items-center justify-between gap-2 border-t border-border/50 pt-2 text-xs text-muted-foreground @3xl/work:flex">
-        <WorkTaskAssignee task={task} worker={worker} />
-        <span className="shrink-0 tabular-nums">
           <RelativeTime timestamp={task.updatedAt} />
         </span>
       </span>
@@ -480,6 +543,11 @@ function NewTaskForm({
   readonly onCancel: () => void;
   readonly onCreated: (taskId: ProjectWorkTaskId) => void;
 }) {
+  const gt = useGT();
+  const m = useMessages();
+  const deliverables = Object.fromEntries(
+    Object.entries(DELIVERABLES).map(([value, label]) => [value, m(label)]),
+  );
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [mode, setMode] = useState<"guided" | "simple">("guided");
@@ -503,7 +571,7 @@ function NewTaskForm({
   };
   return (
     <WorkRow className="gap-3">
-      <WorkField label="Title">
+      <WorkField label={gt("Title")}>
         {(id) => (
           <Input
             id={id}
@@ -513,7 +581,7 @@ function NewTaskForm({
           />
         )}
       </WorkField>
-      <WorkField label="Summary (optional)">
+      <WorkField label={gt("Summary (optional)")}>
         {(id) => (
           <Textarea
             id={id}
@@ -525,24 +593,28 @@ function NewTaskForm({
         )}
       </WorkField>
       <ToggleGroup
-        aria-label="Task kind"
+        aria-label={gt("Task kind")}
         value={[mode]}
         onValueChange={(next) => {
           if (next[0] === "guided" || next[0] === "simple") setMode(next[0]);
         }}
       >
-        <Toggle value="guided">Guided</Toggle>
-        <Toggle value="simple">Simple</Toggle>
+        <GroupToggle value="guided">
+          <T>Guided</T>
+        </GroupToggle>
+        <GroupToggle value="simple">
+          <T>Simple</T>
+        </GroupToggle>
       </ToggleGroup>
       {mode === "guided" ? (
         <WorkField
-          label="Deliverable"
-          hint="Guided tasks record scope and plan approvals. Approving never starts work."
+          label={gt("Deliverable")}
+          hint={gt("Guided tasks record scope and plan approvals. Approving never starts work.")}
         >
           {(id) => (
             <Select
               value={deliverable}
-              items={DELIVERABLES}
+              items={deliverables}
               onValueChange={(value) => {
                 if (typeof value === "string" && value in DELIVERABLES)
                   setDeliverable(value as Deliverable);
@@ -552,7 +624,7 @@ function NewTaskForm({
                 <SelectValue />
               </SelectTrigger>
               <SelectPopup>
-                {Object.entries(DELIVERABLES).map(([value, label]) => (
+                {Object.entries(deliverables).map(([value, label]) => (
                   <SelectItem key={value} value={value}>
                     {label}
                   </SelectItem>
@@ -562,7 +634,9 @@ function NewTaskForm({
           )}
         </WorkField>
       ) : (
-        <WorkMeta>Simple tasks keep a scope, criteria and one approval, without a plan.</WorkMeta>
+        <WorkMeta>
+          <T>Simple tasks keep a scope, criteria and one approval, without a plan.</T>
+        </WorkMeta>
       )}
       <div className="flex flex-wrap gap-2">
         <Button
@@ -570,10 +644,10 @@ function NewTaskForm({
           disabled={title.trim() === "" || blocked !== null || writer.pendingKey !== null}
           onClick={() => void submit()}
         >
-          {writer.pendingKey === key ? "Creating…" : "Create task"}
+          {writer.pendingKey === key ? gt("Creating…") : gt("Create task")}
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
+          <T>Cancel</T>
         </Button>
       </div>
       <WorkFormStatus message={writer.failureFor(key)} />

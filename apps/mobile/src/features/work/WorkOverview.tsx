@@ -14,6 +14,7 @@ import {
   type WorkMessageAction,
   type WorkMessageRecord,
 } from "@xcode/client-runtime/project-work-presentation";
+import type { WorkMissionProgress } from "@xcode/client-runtime/project-work-team";
 import {
   ProjectWorkAttentionRead,
   type ProjectTeamRecordRead,
@@ -35,6 +36,7 @@ import { newCommandId, useWorkRead, workWriteBlockedReason, type WorkWriter } fr
 import { useWorkPage } from "./useWorkRecords";
 import { useWorkTeamRoster, type WorkRosterMember } from "./useWorkTeamRoster";
 import { isMissionRecord, workStateLabel, type WorkMissionRecord } from "./workModel";
+import { useWorkQuestionBody, WorkMissionTrack, WorkRecentActivity } from "./WorkOverviewSections";
 import { WorkPager, WorkReadNotice, WorkTaskLink } from "./WorkParts";
 import {
   WorkEmptyRow,
@@ -63,7 +65,8 @@ export function WorkOverview(props: {
       <WorkProgress team={team} />
       <WorkNeedsYou scope={scope} team={team} onOpenTask={onOpenTask} />
       <WorkInbox scope={scope} writer={writer} roster={team.roster} onOpenTask={onOpenTask} />
-      <WorkMissions scope={scope} onOpenTask={onOpenTask} />
+      <WorkMissions scope={scope} team={team} onOpenTask={onOpenTask} />
+      <WorkRecentActivity scope={scope} onOpenTask={onOpenTask} />
       <WorkBrief scope={scope} />
       <WorkTeamRail team={team} onManage={props.onOpenTeam} onOpenTask={onOpenTask} />
     </>
@@ -138,12 +141,12 @@ function WorkNeedsYou(props: {
     .filter((entry) => entry.reason !== "blocked" || !listedBlockers.has(entry.taskId));
   const rows = [
     ...questions.map((question) => (
-      <NeedsYouRow
+      <QuestionNeedsYouRow
         key={question.recordId}
-        chip={<WorkStatusChip state="waiting" label="Answer needed" tone="warning" />}
         scope={scope}
+        questionId={question.recordId}
         taskId={question.taskId as ProjectWorkTaskId}
-        detail={`${roster.find((m) => m.recordId === question.senderId)?.name ?? "A team member"} is waiting for your answer.`}
+        sender={roster.find((m) => m.recordId === question.senderId)?.name ?? "A team member"}
         onOpenTask={onOpenTask}
       />
     )),
@@ -214,6 +217,28 @@ function WorkNeedsYou(props: {
         <WorkPager pager={attention} noun="Decisions" />
       </ListSection>
     </View>
+  );
+}
+
+/** Shows what the question asks; answering happens on the task. */
+function QuestionNeedsYouRow(props: {
+  readonly scope: ProjectWorkScope;
+  readonly questionId: string;
+  readonly taskId: ProjectWorkTaskId;
+  readonly sender: string;
+  readonly onOpenTask: (taskId: ProjectWorkTaskId) => void;
+}) {
+  const body = useWorkQuestionBody(props.scope, props.taskId, props.questionId);
+  return (
+    <NeedsYouRow
+      chip={<WorkStatusChip state="waiting" label="Answer needed" tone="warning" />}
+      scope={props.scope}
+      taskId={props.taskId}
+      detail={
+        body ? `${props.sender} asks: ${body}` : `${props.sender} is waiting for your answer.`
+      }
+      onOpenTask={props.onOpenTask}
+    />
   );
 }
 
@@ -396,6 +421,7 @@ function InboxRow(props: {
 
 function WorkMissions(props: {
   readonly scope: ProjectWorkScope;
+  readonly team: Team;
   readonly onOpenTask: (taskId: ProjectWorkTaskId) => void;
 }) {
   const { scope } = props;
@@ -408,6 +434,12 @@ function WorkMissions(props: {
     const record = asProjectTeamRecord(item.value);
     return record !== null && isMissionRecord(record) ? [record] : [];
   });
+  // The summary counts required tasks for its most recently updated missions.
+  const progress = new Map(
+    (props.team.summary?.missions.items ?? []).flatMap((item) =>
+      "title" in item && item.progress ? [[item.recordId, item.progress] as const] : [],
+    ),
+  );
   return (
     <View className="gap-2">
       <WorkHeading
@@ -423,7 +455,12 @@ function WorkMissions(props: {
         {items.map((mission, index) => (
           <View key={mission.recordId}>
             {index > 0 ? <WorkSeparator /> : null}
-            <MissionRow scope={scope} mission={mission} onOpenTask={props.onOpenTask} />
+            <MissionRow
+              scope={scope}
+              mission={mission}
+              progress={progress.get(mission.recordId)}
+              onOpenTask={props.onOpenTask}
+            />
           </View>
         ))}
         <WorkPager pager={missions} noun="Missions" />
@@ -435,6 +472,7 @@ function WorkMissions(props: {
 function MissionRow(props: {
   readonly scope: ProjectWorkScope;
   readonly mission: WorkMissionRecord;
+  readonly progress: WorkMissionProgress | undefined;
   readonly onOpenTask: (taskId: ProjectWorkTaskId) => void;
 }) {
   const { mission } = props;
@@ -462,6 +500,7 @@ function MissionRow(props: {
             {mission.objective}
           </Text>
         ) : null}
+        {props.progress ? <WorkMissionTrack progress={props.progress} /> : null}
       </View>
       <ListActionRow
         icon={open ? "chevron.down" : "chevron.right"}

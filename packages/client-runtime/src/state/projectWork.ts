@@ -60,6 +60,11 @@ export type ProjectWorkClientRead = Omit<ProjectWorkReadIntent, "operation"> & {
     | "export-json"
     | "export-markdown"
     | "supervision"
+    | "trace"
+    | "health"
+    | "graph"
+    | "roadmap"
+    | "board"
     | "verification-job"
     | "integration-sources"
     | "memory-sources"
@@ -101,7 +106,8 @@ export type ProjectWorkHumanCommand =
           | "project-work.decision.reject"
           | "project-work.decision.supersede"
           | "project-work.comment.add"
-          | "project-work.attention.seen";
+          | "project-work.attention.seen"
+          | "project-work.board.apply";
       }
     >
   | Extract<

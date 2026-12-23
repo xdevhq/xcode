@@ -70,6 +70,7 @@ import {
   WorkText,
 } from "./WorkParts";
 import { WorkHome, type WorkSectionName } from "./WorkHome";
+import { WorkBoard, WorkHealth, WorkRoadmap, WorkTrace } from "./WorkInsights";
 import { WorkOverview } from "./WorkOverview";
 import { WorkTaskList } from "./WorkTasks";
 import { WorkTeamSection } from "./WorkTeam";
@@ -101,7 +102,11 @@ export type WorkSection = WorkSectionName;
 export const WORK_SECTIONS: ReadonlyArray<{ readonly value: WorkSection; readonly label: string }> =
   [
     { value: "overview", label: "Overview" },
+    { value: "board", label: "Board" },
     { value: "tasks", label: "Tasks" },
+    { value: "roadmap", label: "Roadmap" },
+    { value: "trace", label: "Trace" },
+    { value: "health", label: "Health" },
     { value: "team", label: "Team" },
     { value: "knowledge", label: "Knowledge" },
     { value: "intake", label: "Intake" },
@@ -347,6 +352,14 @@ export function WorkProjectContent(props: {
           onOpenTask={onOpenTask}
           onOpenTeam={() => props.onSectionChange("team")}
         />
+      ) : section === "board" ? (
+        <WorkBoard scope={scope} onOpenTask={onOpenTask} />
+      ) : section === "roadmap" ? (
+        <WorkRoadmap scope={scope} onOpenTasks={() => props.onSectionChange("tasks")} />
+      ) : section === "trace" ? (
+        <WorkTrace scope={scope} onOpenTask={onOpenTask} />
+      ) : section === "health" ? (
+        <WorkHealth scope={scope} writer={writer} onOpenTask={onOpenTask} />
       ) : section === "team" ? (
         <WorkTeamSection scope={scope} writer={writer} onOpenTask={onOpenTask} />
       ) : section === "knowledge" ? (

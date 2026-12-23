@@ -31,6 +31,7 @@ import {
   type ProjectWorkKnowledge,
   type ProjectWorkDecision,
   type ProjectWorkComment,
+  type ProjectWorkBoardOp,
   type ProjectWorkAttention,
 } from "@xcode/contracts";
 
@@ -52,6 +53,11 @@ import { validateProjectTeamRecord } from "./ProjectTeamFoundationRecords.ts";
 import { decideProjectTeamGuidedLifecycle } from "./ProjectTeamGuidedLifecycle.ts";
 import { decideProjectTeamGuidedTransition } from "./ProjectTeamGuidedTransitions.ts";
 import { projectTeamDerivedRecordId } from "./ProjectTeamPolicy.ts";
+import {
+  applyProjectWorkBoardOps,
+  emptyProjectWorkBoard,
+  type ProjectWorkBoardState,
+} from "./ProjectWorkBoard.ts";
 
 export type { ProjectWorkState } from "./ProjectWorkPolicy.ts";
 
@@ -98,6 +104,8 @@ export interface ProjectWorkReducerState extends ProjectWorkState {
   knowledge?: Array<ProjectWorkKnowledge>;
   decisions?: Array<ProjectWorkDecision>;
   comments?: Array<ProjectWorkComment>;
+  /** Absent in checkpoints from before the board existed. */
+  board?: ProjectWorkBoardState;
 }
 
 export const emptyProjectWorkReducerState = (projectId: string): ProjectWorkReducerState => ({
@@ -366,6 +374,12 @@ export type ProjectWorkEvent =
       readonly attribution?: ProjectWorkAttribution;
     })
   | (EventBase & {
+      readonly type: "project-work.board.applied";
+      readonly ops: ReadonlyArray<ProjectWorkBoardOp>;
+      readonly appliedAt: string;
+      readonly attribution?: ProjectWorkAttribution;
+    })
+  | (EventBase & {
       readonly type: "project-work.comment.added";
       readonly comment: ProjectWorkComment;
       readonly addedAt: string;
@@ -403,6 +417,7 @@ export const PROJECT_WORK_HUMAN_COMMAND_TYPES = [
   "project-work.decision.reject",
   "project-work.decision.supersede",
   "project-work.comment.add",
+  "project-work.board.apply",
   "project-work.attention.seen",
   "project-work.relationship.link",
   "project-work.relationship.unlink",
@@ -1756,6 +1771,26 @@ export function decideProjectWorkCommand(
         }),
       ];
     }
+    case "project-work.board.apply": {
+      for (const op of command.ops)
+        if (op.op === "put-item" && op.item.taskId !== undefined)
+          currentTask(state, op.item.taskId);
+      // Throws when the batch would leave a dangling link or overflow the board.
+      applyProjectWorkBoardOps(
+        (state as ProjectWorkReducerState).board ?? emptyProjectWorkBoard,
+        command.ops,
+        command.appliedAt,
+      );
+      return [
+        event({
+          type: "project-work.board.applied",
+          ops: command.ops,
+          appliedAt: command.appliedAt,
+          ...(command.attribution === undefined ? {} : { attribution: command.attribution }),
+          occurredAt: command.appliedAt,
+        }),
+      ];
+    }
     case "project-work.attention.seen": {
       currentTask(state, command.taskId);
       return [
@@ -1891,6 +1926,8 @@ const mutableState = (state: ProjectWorkState): ProjectWorkReducerState => ({
   comments: [...((state as ProjectWorkReducerState).comments ?? [])].map((entry) => ({
     ...entry,
   })),
+  // Board edits replace whole arrays, so sharing the previous ones is safe.
+  board: (state as ProjectWorkReducerState).board ?? emptyProjectWorkBoard,
 });
 
 const reconcileTaskAttention = (
@@ -2177,6 +2214,14 @@ export function applyProjectWorkEvents(
           kind: "decision.superseded",
           summary: event.replacement.title,
         });
+        break;
+      case "project-work.board.applied":
+        // Board edits stay out of the activity feed (see below); history still records each batch.
+        next.board = applyProjectWorkBoardOps(
+          next.board ?? emptyProjectWorkBoard,
+          event.ops,
+          event.appliedAt,
+        );
         break;
       case "project-work.comment.added":
         if (!next.comments?.some((comment) => comment.commentId === event.comment.commentId))
@@ -2535,7 +2580,10 @@ export function applyProjectWorkEvents(
           message: `Event '${event.type}' is not supported by the human Work reducer.`,
         });
     }
-    if (event.type !== "project-work.activity.recorded") {
+    if (
+      event.type !== "project-work.activity.recorded" &&
+      event.type !== "project-work.board.applied"
+    ) {
       const taskId =
         "taskId" in event
           ? event.taskId
