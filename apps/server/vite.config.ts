@@ -48,6 +48,10 @@ if (!TELEMETRY_CHANNELS.includes(telemetryChannel)) {
 const packMode = process.env.XCODEAPP_PACK_EXE;
 const packBootstrap = packMode === "1";
 const packExecutable = packBootstrap || packMode === "bundle";
+// These imports must be inside the SEA module. Runtime staging still provides
+// Cursor's dependencies and packages loaded through createRequire.
+const mustBundleSeaImport = (id: string) =>
+  packMode === "bundle" && (id === "undici" || id === "zod" || id.startsWith("zod/"));
 const cliAssetDir = process.env.XCODEAPP_CLI_ASSET_DIR ?? "";
 if (packExecutable && !cliAssetDir) throw new Error("Build the executable with build:exe.");
 const bundledOfficeEngines = new Set<string>();
@@ -171,9 +175,10 @@ export default mergeConfig(
       alias: { "jsonc-parser": "jsonc-parser/lib/esm/main.js" },
       deps: {
         // alwaysBundle=false has no opinion; neverBundle must retain transitive native acceleration.
-        alwaysBundle: shouldBundleCliDependency,
+        alwaysBundle: (id: string) => mustBundleSeaImport(id) || shouldBundleCliDependency(id),
         neverBundle: (id: string) =>
-          (packBootstrap && id === "./binMain.ts") || isExternalCliDependency(id),
+          (packBootstrap && id === "./binMain.ts") ||
+          (isExternalCliDependency(id) && !mustBundleSeaImport(id)),
         onlyBundle: false,
       },
       banner: {

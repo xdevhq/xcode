@@ -173,7 +173,10 @@ function readStoredComposerDraftState(): PersistedComposerDraftStoreState | null
   if (text === composerDraftLastWrite?.text) return composerDraftLastWrite.merged;
   try {
     const parsed = JSON.parse(text) as StorageValue<PersistedComposerDraftStoreState>;
-    return parsed.version === COMPOSER_DRAFT_STORAGE_VERSION ? parsed.state : null;
+    if (parsed.version !== COMPOSER_DRAFT_STORAGE_VERSION) return null;
+    return Object.hasOwn(parsed.state, "stickyModelSelectionByProvider")
+      ? normalizeCurrentPersistedComposerDraftStoreState(parsed.state)
+      : parsed.state;
   } catch {
     return null;
   }
@@ -443,6 +446,9 @@ type LegacyCodexFields = {
 
 type LegacyThreadModelFields = {
   harness?: unknown;
+  provider?: unknown;
+  activeProvider?: unknown;
+  modelSelectionByProvider?: unknown;
   model?: unknown;
   modelOptions?: unknown;
 };
@@ -459,6 +465,10 @@ type LegacyPersistedComposerThreadDraftState = PersistedComposerThreadDraftState
 
 type LegacyStickyModelFields = {
   stickyHarness?: unknown;
+  stickyProvider?: unknown;
+  stickyActiveProvider?: unknown;
+  stickyModelSelectionByProvider?: unknown;
+  stickyOptionsByModelByProvider?: PersistedComposerDraftStoreState["stickyOptionsByModelByHarness"];
   stickyModel?: unknown;
   stickyModelOptions?: unknown;
 };
@@ -1268,7 +1278,7 @@ function normalizeModelSelection(
 ): NormalizedModelSelection | null {
   const candidate = value && typeof value === "object" ? (value as Record<string, unknown>) : null;
   const instanceId = normalizeHarnessInstanceId(
-    candidate?.instanceId ?? candidate?.harness ?? legacy?.harness,
+    candidate?.instanceId ?? candidate?.harness ?? candidate?.provider ?? legacy?.harness,
   );
   if (instanceId === null) {
     return null;
@@ -1278,7 +1288,7 @@ function normalizeModelSelection(
     return null;
   }
   const driverKindHint =
-    normalizeHarnessDriverKind(candidate?.harness ?? legacy?.harness) ??
+    normalizeHarnessDriverKind(candidate?.harness ?? candidate?.provider ?? legacy?.harness) ??
     HarnessDriverKind.make("codex");
   // Instance-scoped picks are already resolved slugs; a custom slug can match a static alias.
   const model =
@@ -2403,14 +2413,15 @@ function normalizePersistedDraftsByThreadId(
     let activeHarness: HarnessInstanceId | null = null;
     let modelSelectionExplicit: true | undefined = undefined;
 
-    if (
-      draftCandidate.modelSelectionByHarness &&
-      typeof draftCandidate.modelSelectionByHarness === "object"
-    ) {
-      modelSelectionByHarness = normalizePersistedModelSelectionByHarness(
-        draftCandidate.modelSelectionByHarness,
+    const persistedSelections =
+      draftCandidate.modelSelectionByHarness ?? legacyDraftCandidate.modelSelectionByProvider;
+    if (persistedSelections && typeof persistedSelections === "object") {
+      modelSelectionByHarness = normalizePersistedModelSelectionByHarness(persistedSelections);
+      activeHarness = normalizeHarnessInstanceId(
+        draftCandidate.activeHarness === undefined
+          ? legacyDraftCandidate.activeProvider
+          : draftCandidate.activeHarness,
       );
-      activeHarness = normalizeHarnessInstanceId(draftCandidate.activeHarness);
       modelSelectionExplicit = draftCandidate.modelSelectionExplicit === true ? true : undefined;
     } else {
       const normalizedModelOptions =
@@ -2422,7 +2433,7 @@ function normalizePersistedDraftsByThreadId(
       const normalizedModelSelection = normalizeModelSelection(
         legacyDraftCandidate.modelSelection,
         {
-          harness: legacyDraftCandidate.harness,
+          harness: legacyDraftCandidate.harness ?? legacyDraftCandidate.provider,
           model: legacyDraftCandidate.model,
           modelOptions: normalizedModelOptions ?? (legacyDraftCandidate.modelOptions as unknown),
           legacyCodex: legacyDraftCandidate,
@@ -2746,21 +2757,27 @@ function normalizeCurrentPersistedComposerDraftStoreState(
 
   let stickyModelSelectionByHarness: Partial<Record<HarnessInstanceId, ModelSelection>> = {};
   let stickyActiveHarness: HarnessInstanceId | null = null;
-  if (
-    normalizedPersistedState.stickyModelSelectionByHarness &&
-    typeof normalizedPersistedState.stickyModelSelectionByHarness === "object"
-  ) {
-    stickyModelSelectionByHarness = normalizePersistedModelSelectionByHarness(
-      normalizedPersistedState.stickyModelSelectionByHarness,
+  const persistedStickySelections =
+    normalizedPersistedState.stickyModelSelectionByHarness ??
+    normalizedPersistedState.stickyModelSelectionByProvider;
+  if (persistedStickySelections && typeof persistedStickySelections === "object") {
+    stickyModelSelectionByHarness =
+      normalizePersistedModelSelectionByHarness(persistedStickySelections);
+    stickyActiveHarness = normalizeHarnessInstanceId(
+      normalizedPersistedState.stickyActiveHarness === undefined
+        ? normalizedPersistedState.stickyActiveProvider
+        : normalizedPersistedState.stickyActiveHarness,
     );
-    stickyActiveHarness = normalizeHarnessInstanceId(normalizedPersistedState.stickyActiveHarness);
   } else {
     const stickyModelOptions =
       normalizeHarnessModelOptions(normalizedPersistedState.stickyModelOptions) ?? {};
     const normalizedStickyModelSelection = normalizeModelSelection(
       normalizedPersistedState.stickyModelSelection,
       {
-        harness: normalizedPersistedState.stickyHarness ?? "codex",
+        harness:
+          normalizedPersistedState.stickyHarness ??
+          normalizedPersistedState.stickyProvider ??
+          "codex",
         model: normalizedPersistedState.stickyModel,
         modelOptions: stickyModelOptions,
       },
@@ -2777,9 +2794,14 @@ function normalizeCurrentPersistedComposerDraftStoreState(
       stickyModelSelection,
       nextStickyModelOptions,
     );
-    stickyActiveHarness = normalizeHarnessInstanceId(normalizedPersistedState.stickyHarness);
+    stickyActiveHarness = normalizeHarnessInstanceId(
+      normalizedPersistedState.stickyHarness ?? normalizedPersistedState.stickyProvider,
+    );
   }
 
+  const persistedStickyOptions =
+    normalizedPersistedState.stickyOptionsByModelByHarness ??
+    normalizedPersistedState.stickyOptionsByModelByProvider;
   return {
     draftsByThreadKey: normalizePersistedDraftsByThreadId(
       normalizedPersistedState.draftsByThreadKey ?? normalizedPersistedState.draftsByThreadId,
@@ -2789,9 +2811,9 @@ function normalizeCurrentPersistedComposerDraftStoreState(
     logicalProjectDraftThreadKeyByLogicalProjectKey,
     stickyModelSelectionByHarness: compactModelSelectionByHarness(stickyModelSelectionByHarness),
     stickyOptionsByModelByHarness:
-      normalizedPersistedState.stickyOptionsByModelByHarness === undefined
+      persistedStickyOptions === undefined
         ? seedStickyOptionsByModel(stickyModelSelectionByHarness)
-        : compactStickyOptionsByModel(normalizedPersistedState.stickyOptionsByModelByHarness),
+        : compactStickyOptionsByModel(persistedStickyOptions),
     stickyActiveHarness,
   };
 }

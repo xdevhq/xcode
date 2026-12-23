@@ -113,6 +113,7 @@ const executeBundle = (source, sandboxModules) => {
       document,
       process: sandboxProcess,
       require: requireSandboxModule,
+      TextEncoder,
       window,
     },
     {

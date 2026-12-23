@@ -661,7 +661,11 @@ describe("source file scroll", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["text"] });
+    await preloadHighlighter({
+      themes: Object.values(DEFAULT_THEMES),
+      langs: ["text"],
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+    });
     // Wrapped lines of differing lengths, so the viewer estimates heights until it measures them.
     const contents = Array.from(
       { length: 140 },
@@ -747,7 +751,11 @@ describe("source file scroll", () => {
       style.textContent = appCss;
       document.head.append(style);
       using _style = { [Symbol.dispose]: () => style.remove() };
-      await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["markdown"] });
+      await preloadHighlighter({
+        themes: Object.values(DEFAULT_THEMES),
+        langs: ["markdown"],
+        preferredHighlighter: PREFERRED_HIGHLIGHTER,
+      });
 
       const lines = Array.from({ length: 400 }, (_, index) => `line ${index + 1} markdown content`);
       const contents = `${lines.join("\n")}\n`;
