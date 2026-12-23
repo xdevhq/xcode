@@ -30,17 +30,19 @@ import {
   type OrchestrationV2HarnessThread,
 } from "@xcode/contracts";
 import * as Host from "@xcode/harness-testing/TestHarnessHost";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Ids from "@xcode/harness-core/server/IdAllocator";
 import * as Catalogs from "@xcode/harness-core/server/McpHarnessSessions";
 import * as SecretInputs from "@xcode/harness-core/server/HarnessSecretInputs";
-import type { HarnessAdapterV2Event } from "@xcode/harness-core/server/HarnessAdapter";
+import type { HarnessAdapterEvent } from "@xcode/harness-core/server/HarnessAdapter";
 import type { ControlEnvelope } from "./controlChannel.ts";
 import { OmpRpcError, type OmpRpcRecord } from "./rpc.ts";
 import { makeOmpAdapterV2 } from "./adapter.ts";
 import type { OmpSessionOptions } from "./session.ts";
 const services = Layer.mergeAll(
   NodeServices.layer,
-  Ids.layer,
+  NodeCrypto.layerSecureRandom,
+  Ids.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
   Catalogs.layer,
   SecretInputs.layer,
   Host.layer().pipe(Layer.provide(NodeServices.layer)),
@@ -160,8 +162,8 @@ it.effect.each(["normal", "dead transport", "stop transport", "history unavailab
         modelSelection,
         runtimePolicy,
       });
-      const delivered = yield* Queue.unbounded<HarnessAdapterV2Event>();
-      const all: HarnessAdapterV2Event[] = [];
+      const delivered = yield* Queue.unbounded<HarnessAdapterEvent>();
+      const all: HarnessAdapterEvent[] = [];
       yield* runtime.events.pipe(
         Stream.runForEach((e) =>
           Effect.sync(() => all.push(e)).pipe(Effect.andThen(Queue.offer(delivered, e))),
@@ -170,7 +172,7 @@ it.effect.each(["normal", "dead transport", "stop transport", "history unavailab
         Effect.forkScoped,
       );
       const take = Effect.fn("Fixture.take")(function* (
-        predicate: (e: HarnessAdapterV2Event) => boolean,
+        predicate: (e: HarnessAdapterEvent) => boolean,
       ) {
         for (;;) {
           const event = yield* Queue.take(delivered);

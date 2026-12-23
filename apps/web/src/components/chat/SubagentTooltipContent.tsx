@@ -9,9 +9,9 @@ import type {
 } from "@xcode/contracts";
 import {
   resolveSubagentMetadata,
-  subagentDetailPreview,
+  subagentCardPreview,
 } from "@xcode/client-runtime/state/subagent-display";
-import { readSelectedEffortValue } from "@xcode/client-runtime/state/thread-execution";
+import { formatSelectedEffort } from "@xcode/client-runtime/state/thread-execution";
 import { resolveSelectableModel } from "@xcode/shared/model";
 import { getTraitsSpeedDisplay, TraitsSpeedIcon } from "./TraitsSpeed";
 import { useGT, useMessages } from "gt-react";
@@ -60,12 +60,18 @@ export function SubagentTooltipContent(props: {
     modelLabel,
     modelSlug,
     workspace: metadata,
-  } = resolveSubagentMetadata({ ...props, modelSelection: childSelection }, messages);
+  } = resolveSubagentMetadata(
+    {
+      ...props,
+      modelSelection: props.model?.trim() ? props.modelSelection : childSelection,
+    },
+    messages,
+  );
   const hasProjectRow =
     props.parentThread !== undefined &&
     props.childProject !== undefined &&
     props.childProject.id !== props.parentThread.projectId;
-  const preview = subagentDetailPreview(props);
+  const preview = subagentCardPreview(props);
   const harnessModel = props.harness?.models.find((candidate) => candidate.slug === modelSlug);
   const childModel = props.harness
     ? (resolveSelectableModel(props.harness.driver, childSelection?.model, props.harness.models) ??
@@ -76,7 +82,7 @@ export function SubagentTooltipContent(props: {
     childModel === modelSlug && childSelection?.instanceId === props.harnessInstanceId
       ? childSelection
       : undefined;
-  const effort = readSelectedEffortValue(
+  const effort = formatSelectedEffort(
     matchingSelection,
     harnessModel?.capabilities?.optionDescriptors,
   );
@@ -175,21 +181,21 @@ export function SubagentTooltipContent(props: {
         >
           <StatusIcon aria-hidden className="size-3 shrink-0" />
           {props.status === "idle"
-            ? gt("idle", { $context: "subagent status" })
+            ? gt({ context: "subagent status" })`idle`
             : props.status === "pending"
-              ? gt("pending", { $context: "subagent status" })
+              ? gt({ context: "subagent status" })`pending`
               : props.status === "running"
-                ? gt("running", { $context: "subagent status" })
+                ? gt({ context: "subagent status" })`running`
                 : props.status === "waiting"
-                  ? gt("waiting", { $context: "subagent status" })
+                  ? gt({ context: "subagent status" })`waiting`
                   : props.status === "completed"
-                    ? gt("completed", { $context: "subagent status" })
+                    ? gt({ context: "subagent status" })`completed`
                     : props.status === "failed"
-                      ? gt("failed", { $context: "subagent status" })
+                      ? gt({ context: "subagent status" })`failed`
                       : props.status === "cancelled"
-                        ? gt("cancelled", { $context: "subagent status" })
+                        ? gt({ context: "subagent status" })`cancelled`
                         : props.status === "interrupted"
-                          ? gt("interrupted", { $context: "subagent status" })
+                          ? gt({ context: "subagent status" })`interrupted`
                           : (props.status as string).replaceAll("_", " ")}
         </span>
         {props.elapsed}

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off - The inspector backend packs to one builtin-only CommonJS file with no Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- The inspector backend packs to one builtin-only CommonJS file with no Effect runtime.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";

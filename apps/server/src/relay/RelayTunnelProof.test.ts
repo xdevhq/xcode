@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The proofs own raw HTTP and TLS sockets.
+// oxlint-disable effecttsgo/node-builtin-import -- The proofs own raw HTTP and TLS sockets.
 import * as NodeHttp from "node:http";
 import type * as NodeTls from "node:tls";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";

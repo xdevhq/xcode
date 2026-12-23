@@ -44,5 +44,5 @@ it("loads the environment's viewer only where the route needs no pinning", async
   markVerificationRequired("https://pinned.example");
   const pinned = await renderPreview("https://pinned.example/api/assets/book?token=a");
   expect(pinned.sources).toEqual([]);
-  expect(pinned.text).toContain("No preview for this file");
+  expect(pinned.text).toMatch(/no preview for this file/i);
 });

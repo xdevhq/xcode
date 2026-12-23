@@ -81,6 +81,8 @@ const PI_DEFAULT_MODEL: ServerHarnessModel = {
 
 interface PiDiscovery extends PiDiscoveredCommands {
   readonly models: ReadonlyArray<ServerHarnessModel>;
+  /** Pi default runs Pi's active model, so it offers that model's options. */
+  readonly defaultModelCapabilities: ServerHarnessModel["capabilities"];
   readonly authenticated: boolean;
   /** Pi's active model when Pi lists no model of its provider, so it cannot start a turn. */
   readonly unavailableActiveModel: { readonly provider: string; readonly id: string } | undefined;
@@ -91,9 +93,10 @@ interface PiDiscovery extends PiDiscoveredCommands {
 function piModelsFromSettings(
   customModels: ReadonlyArray<CustomModelSetting> | undefined,
   discovered: ReadonlyArray<ServerHarnessModel> = [],
+  defaultModelCapabilities: ServerHarnessModel["capabilities"] = PI_DEFAULT_MODEL.capabilities,
 ): ReadonlyArray<ServerHarnessModel> {
   return harnessModelsFromSettings(
-    [PI_DEFAULT_MODEL, ...discovered],
+    [{ ...PI_DEFAULT_MODEL, capabilities: defaultModelCapabilities }, ...discovered],
     customModels ?? [],
     EMPTY_PI_MODEL_CAPABILITIES,
     "pi",
@@ -289,6 +292,9 @@ const discoverPiViaRpc = Effect.fn("PiHarnessStatus.discoverPiViaRpc")(function*
               ? model
               : { ...model, supportsTextGeneration: false },
           ),
+    defaultModelCapabilities:
+      discoveredModels.find((model) => model.slug === `${activeProvider}/${activeModelId}`)
+        ?.capabilities ?? PI_DEFAULT_MODEL.capabilities,
     slashCommands: withPiBuiltinSlashCommands(slashCommands),
     skills,
     authenticated: discoveredModels.length > 0,
@@ -425,7 +431,7 @@ export const buildInitialPiHarnessSnapshot = Effect.fn(
     checkedAt,
     models,
     probe: {
-      installed: true,
+      installed: false,
       version: null,
       status: "warning",
       auth: { status: "unknown" },
@@ -627,7 +633,11 @@ export const checkPiHarnessStatus = Effect.fn("checkPiHarnessStatus")(function* 
   }
 
   const discovery = discoveryExit.value.value;
-  const models = piModelsFromSettings(piSettings.customModels, discovery.models);
+  const models = piModelsFromSettings(
+    piSettings.customModels,
+    discovery.models,
+    discovery.defaultModelCapabilities,
+  );
   const message = !discovery.authenticated
     ? "Pi has no usable models. Run `pi` in a terminal and use /login, or configure an API key in ~/.pi/agent."
     : discovery.unavailableActiveModel === undefined

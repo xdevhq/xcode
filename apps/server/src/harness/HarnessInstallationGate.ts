@@ -1,17 +1,47 @@
 import type { HarnessInstanceId } from "@xcode/contracts";
+import type { HarnessMaintenanceCapabilities } from "@xcode/harness-core/server/maintenanceResolver";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schedule from "effect/Schedule";
+import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
+
+import { fileInstallingMarker } from "./harnessMaintenanceCommandCoordinator.ts";
+
+interface RunningSession {
+  readonly scope: Scope.Scope;
+  readonly requestIdleRelease: Deferred.Deferred<void>;
+  readonly closed: Deferred.Deferred<void>;
+}
 
 // Executions share `room` and an update drains it. A Semaphore lets a smaller request overtake a
 // waiting larger one, so an update first holds `turnstile` and new executions queue behind it.
 interface InstanceGate {
   readonly turnstile: Semaphore.Semaphore;
   readonly room: Semaphore.Semaphore;
+  readonly sessions: Set<RunningSession>;
 }
 
 const ROOM_PERMITS = Number.MAX_SAFE_INTEGER;
+
+/** One driver's CLI at one location; a `null` location matches the driver's CLI anywhere. */
+export interface Installation {
+  readonly harness: string;
+  readonly location: string | null;
+}
+
+/** An installation an update replaces, which always has a location. */
+export type LocatedInstallation = Installation & { readonly location: string };
+
+/** Tells other X Code servers on this machine that an installation is being replaced. */
+export interface InstallingMarker {
+  readonly isInstalling: (installation: Installation) => Effect.Effect<boolean>;
+  readonly hold: (installation: LocatedInstallation) => Effect.Effect<void, never, Scope.Scope>;
+}
 
 export class HarnessInstallationGate extends Context.Service<
   HarnessInstallationGate,
@@ -20,16 +50,64 @@ export class HarnessInstallationGate extends Context.Service<
     readonly execute: <A, E, R>(
       instanceId: HarnessInstanceId,
       effect: Effect.Effect<A, E, R>,
+      session?: RunningSession,
     ) => Effect.Effect<A, E, R>;
-    /** Runs an installation update after the instances' in-flight work, excluding new work. */
+    /**
+     * Runs an installation update after the instances' in-flight work, excluding new work. Naming
+     * the `installation` also holds back new work on other X Code servers on this machine.
+     */
     readonly update: <A, E, R>(
       instanceIds: ReadonlyArray<HarnessInstanceId>,
       effect: Effect.Effect<A, E, R>,
+      installation?: LocatedInstallation | null,
+      options?: {
+        readonly drainTimeout: Duration.Input;
+        readonly onTimeout: Effect.Effect<A, E, R>;
+      },
     ) => Effect.Effect<A, E, R>;
+    /** Names the installation an instance runs, so `execute` can wait for another server's update. */
+    readonly setInstallationResolver: (
+      resolve: (instanceId: HarnessInstanceId) => Effect.Effect<Installation | null>,
+    ) => Effect.Effect<void>;
   }
 >()("xcode/harness/HarnessInstallationGate") {}
 
-export const layer = Layer.sync(HarnessInstallationGate, () => {
+type MaintenanceIdentity = Pick<
+  HarnessMaintenanceCapabilities,
+  "harness" | "update" | "commandPath"
+>;
+
+// Keyed by driver, not package: a driver whose version probe fails cannot name its package.
+const installation = <Location extends string | null>(
+  capabilities: MaintenanceIdentity,
+  location: Location,
+) => ({ harness: capabilities.harness, location });
+
+/** The installation a command update replaces, named as the resolver names its command. */
+export const installingIdentity = (capabilities: MaintenanceIdentity): LocatedInstallation | null =>
+  capabilities.update
+    ? installation(capabilities, capabilities.commandPath ?? capabilities.update.lockKey)
+    : null;
+
+/**
+ * The installation an instance launches. A CLI not found now may be one an update is replacing, so
+ * it waits on that package at any location: its launch would fail anyway.
+ */
+export const launchedInstallation = (
+  capabilities: MaintenanceIdentity &
+    Pick<HarnessMaintenanceCapabilities, "managedUpdate" | "installPath">,
+): Installation | null => {
+  if (capabilities.commandPath !== undefined) {
+    return installation(capabilities, capabilities.commandPath);
+  }
+  const found =
+    capabilities.update !== null ||
+    capabilities.managedUpdate !== undefined ||
+    capabilities.installPath !== undefined;
+  return found ? installingIdentity(capabilities) : installation(capabilities, null);
+};
+
+export const make = (marker: InstallingMarker) => {
   // Instances are few and configured, so their gates are kept for the server's lifetime.
   const gates = new Map<HarnessInstanceId, InstanceGate>();
   const gateFor = (instanceId: HarnessInstanceId) =>
@@ -39,35 +117,90 @@ export const layer = Layer.sync(HarnessInstallationGate, () => {
       const gate = {
         turnstile: Semaphore.makeUnsafe(1),
         room: Semaphore.makeUnsafe(ROOM_PERMITS),
+        sessions: new Set<RunningSession>(),
       };
       gates.set(instanceId, gate);
       return gate;
     });
+  let resolveInstallation = (_instanceId: HarnessInstanceId): Effect.Effect<Installation | null> =>
+    Effect.succeed(null);
 
   const execute = Effect.fn("HarnessInstallationGate.execute")(function* <A, E, R>(
     instanceId: HarnessInstanceId,
     effect: Effect.Effect<A, E, R>,
+    session?: RunningSession,
   ) {
+    // Waited for before taking a permit, so this server's own update can still drain its work.
+    const installation = yield* resolveInstallation(instanceId);
+    if (installation !== null) {
+      yield* marker.isInstalling(installation).pipe(
+        Effect.repeat({
+          while: (installing) => installing,
+          schedule: Schedule.spaced("1 second"),
+        }),
+      );
+    }
     const gate = yield* gateFor(instanceId);
     yield* gate.turnstile.withPermits(1)(Effect.void);
-    return yield* gate.room.withPermits(1)(effect);
+    return yield* gate.room.withPermit(
+      session === undefined
+        ? effect
+        : Effect.gen(function* () {
+            gate.sessions.add(session);
+            yield* Scope.addFinalizer(
+              session.scope,
+              Effect.sync(() => gate.sessions.delete(session)),
+            );
+            return yield* effect;
+          }),
+    );
   });
 
   const update = Effect.fn("HarnessInstallationGate.update")(function* <A, E, R>(
     instanceIds: ReadonlyArray<HarnessInstanceId>,
     effect: Effect.Effect<A, E, R>,
+    installation?: LocatedInstallation | null,
+    options?: {
+      readonly drainTimeout: Duration.Input;
+      readonly onTimeout: Effect.Effect<A, E, R>;
+    },
   ) {
     // A stable order keeps two updates that share instances from deadlocking.
     const instanceGates = yield* Effect.forEach(Array.from(new Set(instanceIds)).sort(), gateFor);
-    const drained = instanceGates.reduceRight(
-      (inner, gate) => gate.room.withPermits(ROOM_PERMITS)(inner),
-      effect,
-    );
-    return yield* instanceGates.reduceRight(
-      (inner, gate) => gate.turnstile.withPermits(1)(inner),
-      drained,
+    return yield* Effect.scoped(
+      Effect.gen(function* () {
+        for (const gate of instanceGates) yield* gate.turnstile.takeScoped(1);
+        const drain = Effect.gen(function* () {
+          for (const gate of instanceGates) yield* gate.room.takeScoped(ROOM_PERMITS);
+          // No launch can register another session while all rooms are held. Wake every idle
+          // check before waiting, so a busy session doesn't delay teardown of its siblings.
+          const sessions = instanceGates.flatMap((gate) => [...gate.sessions]);
+          for (const session of sessions)
+            yield* Deferred.succeed(session.requestIdleRelease, undefined);
+          for (const session of sessions) yield* Deferred.await(session.closed);
+        });
+        if (options !== undefined) {
+          if (Option.isNone(yield* drain.pipe(Effect.timeoutOption(options.drainTimeout))))
+            return yield* options.onTimeout;
+        } else {
+          yield* drain;
+        }
+        // Marked only once this server's own work has drained, so other servers wait for the
+        // install alone.
+        if (installation) yield* marker.hold(installation);
+        return yield* effect;
+      }),
     );
   });
 
-  return HarnessInstallationGate.of({ execute, update });
-});
+  const setInstallationResolver = (
+    resolve: (instanceId: HarnessInstanceId) => Effect.Effect<Installation | null>,
+  ) =>
+    Effect.sync(() => {
+      resolveInstallation = resolve;
+    });
+
+  return HarnessInstallationGate.of({ execute, update, setInstallationResolver });
+};
+
+export const layer = Layer.sync(HarnessInstallationGate, () => make(fileInstallingMarker()));

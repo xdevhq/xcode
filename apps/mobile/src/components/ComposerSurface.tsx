@@ -4,6 +4,7 @@ import Animated, {
   FadeIn,
   type LayoutAnimationFunction,
   ReduceMotion,
+  useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -47,12 +48,13 @@ export const EXPANDED_EDITOR_CORNER_CONTROL_SIZE = 30;
 const EXPANDED_EDITOR_CORNER_INSET = 6;
 
 /**
+ * `hasContent`: a draft, or a placeholder that wraps (`placeholderHint`), so it may need the row.
  * `growth` opts in to growing on focus: expanded while focused, from 2x to 4x the one-row
  * height, with the top-right corner kept clear for a control shown at max height.
  */
 export function useCompactComposerEditor(
   text: ScaledTextRole,
-  value: string,
+  hasContent: boolean,
   animate: boolean,
   growth?: { readonly focused: boolean },
 ) {
@@ -76,7 +78,7 @@ export function useCompactComposerEditor(
     inset,
     content: contentSize,
     compactWidth,
-    hasText: value.length > 0,
+    hasText: hasContent,
     ...(growth ? { growth } : {}),
   });
   const compactBottom = (compactRowHeight - minimum) / 2;
@@ -84,15 +86,27 @@ export function useCompactComposerEditor(
     ? EXPANDED_EDITOR_CORNER_CONTROL_SIZE + 2 * EXPANDED_EDITOR_CORNER_INSET
     : EXPANDED_EDITOR_INSET;
   const isRTL = I18nManager.isRTL;
-  const expansion = useDerivedValue(() => {
-    const target = isExpanded ? 1 : 0;
-    return animate
-      ? withTiming(target, {
-          duration: COMPOSER_TRANSITION_DURATION_MS,
-          reduceMotion: ReduceMotion.System,
-        })
-      : target;
-  });
+  const target = isExpanded ? 1 : 0;
+  const expansion = useSharedValue(target);
+  const expansionTarget = useSharedValue(target);
+  // Only a new target moves the editor. A send blurs it mid-collapse, and stopping to snap there
+  // would drop the composer, and the feed resting on it, in one frame.
+  useAnimatedReaction(
+    () => target,
+    (next) => {
+      if (next === expansionTarget.get()) return;
+      expansionTarget.set(next);
+      expansion.set(
+        animate
+          ? withTiming(next, {
+              duration: COMPOSER_TRANSITION_DURATION_MS,
+              reduceMotion: ReduceMotion.System,
+            })
+          : next,
+      );
+    },
+    [target, animate],
+  );
   const editorStyle = useAnimatedStyle(() => {
     const compactInsets = compactEditorInsets({
       slotX: editorX.value,
@@ -116,9 +130,10 @@ export function useCompactComposerEditor(
       right: isExpanded ? expandedRight : compactInsets.right,
     };
   });
-  const containerStyle = useAnimatedStyle(() => ({
-    height: compactRowHeight + (expandedRowHeight - compactRowHeight) * expansion.value,
-  }));
+  const rowHeight = useDerivedValue(
+    () => compactRowHeight + (expandedRowHeight - compactRowHeight) * expansion.value,
+  );
+  const containerStyle = useAnimatedStyle(() => ({ height: rowHeight.value }));
   return {
     isExpanded,
     isAtMaxHeight,
@@ -133,6 +148,7 @@ export function useCompactComposerEditor(
       width: EXPANDED_EDITOR_CORNER_CONTROL_SIZE,
       height: EXPANDED_EDITOR_CORNER_CONTROL_SIZE,
     } satisfies ViewStyle,
+    rowHeight,
     containerStyle,
     // The expanded toolbar takes the row the text is leaving; reveal it once the text has lifted.
     // An entering animation hides it from its first frame, which a shared-value opacity cannot.

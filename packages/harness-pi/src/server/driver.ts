@@ -10,9 +10,15 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as HarnessLatestVersions from "@xcode/harness-core/server/HarnessLatestVersions";
 import * as HarnessHost from "@xcode/harness-core/server/HarnessHost";
-import { piUsageReader } from "./usage.ts";
-import { makePiTextGeneration } from "./textGeneration.ts";
-import { PiAdapterV2Driver, type PiAdapterV2DriverEnv } from "./adapter.ts";
+import {
+  makeLazyHarnessAdapter,
+  makeLazyHarnessTextGeneration,
+} from "@xcode/harness-core/server/lazyAdapter";
+import { turnScopedSelectionTransition } from "@xcode/harness-core/server/selectionTransition";
+import { piUsageReader, type PiUsageReaderEnv } from "./usage.ts";
+import { PiMaintenanceResolver } from "./maintenance.ts";
+import type { PiAdapterDriverEnv } from "./adapter.ts";
+import { PiHarnessCapabilities } from "./capabilities.ts";
 import { HarnessDriverError } from "@xcode/harness-core/server/errors";
 import {
   buildInitialPiHarnessSnapshot,
@@ -28,9 +34,10 @@ import {
 } from "@xcode/harness-core/server/driver";
 import type { ServerHarnessDraft } from "@xcode/harness-core/server/snapshotProbe";
 import { mergeHarnessInstanceEnvironment } from "@xcode/harness-core/server/instanceEnvironment";
+import { expandHomePath } from "@xcode/harness-core/server/pathExpansion";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import {
   makeCachedHarnessMaintenanceResolution,
-  makePackageManagedHarnessMaintenanceResolver,
   resolveHarnessMaintenanceCapabilitiesEffect,
 } from "@xcode/harness-core/server/maintenanceResolver";
 import {
@@ -42,15 +49,9 @@ import {
 const decodePiSettings = Schema.decodeSync(PiSettings);
 
 const DRIVER_KIND = HarnessDriverKind.make("pi");
-const UPDATE = makePackageManagedHarnessMaintenanceResolver({
-  harness: DRIVER_KIND,
-  npmPackageName: "@earendil-works/pi-coding-agent",
-  mise: { tool: "pi" },
-  nativeUpdate: { args: ["update", "--self"] },
-});
 
 export type PiDriverEnv =
-  | PiAdapterV2DriverEnv
+  | PiAdapterDriverEnv
   | HarnessHost.HarnessHost
   | ChildProcessSpawner.ChildProcessSpawner
   | FileSystem.FileSystem
@@ -74,7 +75,7 @@ const withInstanceIdentity =
     continuation: { groupKey: input.continuationGroupKey },
   });
 
-export const PiDriver: HarnessDriver<PiSettings, PiDriverEnv, Path.Path> = {
+export const PiDriver: HarnessDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv> = {
   driverKind: DRIVER_KIND,
   metadata: {
     displayName: "Pi",
@@ -110,9 +111,13 @@ export const PiDriver: HarnessDriver<PiSettings, PiDriverEnv, Path.Path> = {
       accentColor,
       continuationGroupKey: continuationIdentity.continuationKey,
     });
-    const effectiveConfig = { ...config, enabled } satisfies PiSettings;
+    const effectiveConfig = {
+      ...config,
+      enabled,
+      binaryPath: expandHomePath(config.binaryPath, yield* HostProcess.HomeDirectory),
+    } satisfies PiSettings;
     const resolveMaintenance = yield* makeCachedHarnessMaintenanceResolution(
-      resolveHarnessMaintenanceCapabilitiesEffect(UPDATE, {
+      resolveHarnessMaintenanceCapabilitiesEffect(PiMaintenanceResolver, {
         binaryPath: effectiveConfig.binaryPath,
         env: processEnv,
         npmCacheDir: pathService.join(host.paths.harnessStatusCacheDir, "npm"),
@@ -123,29 +128,30 @@ export const PiDriver: HarnessDriver<PiSettings, PiDriverEnv, Path.Path> = {
       ),
     );
 
-    const orchestrationAdapter = yield* PiAdapterV2Driver.create({
+    const orchestrationAdapter = yield* makeLazyHarnessAdapter({
       instanceId,
-      displayName,
-      accentColor,
-      environment,
-      enabled,
-      config,
-    }).pipe(
-      Effect.mapError(
-        (cause) =>
-          new HarnessDriverError({
-            driver: DRIVER_KIND,
-            instanceId,
-            detail: "Failed to build Pi orchestration adapter.",
-            cause,
-          }),
+      driver: DRIVER_KIND,
+      getCapabilities: () => Effect.succeed(PiHarnessCapabilities),
+      planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
+      loadModule: () => import("./adapter.ts"),
+      create: ({ PiAdapterDriver }) =>
+        PiAdapterDriver.create({
+          instanceId,
+          displayName,
+          accentColor,
+          environment,
+          enabled,
+          config: effectiveConfig,
+        }),
+    });
+    const textGeneration = yield* makeLazyHarnessTextGeneration({
+      driver: DRIVER_KIND,
+      load: Effect.promise(() => import("./textGeneration.ts")).pipe(
+        Effect.flatMap(({ makePiTextGeneration }) =>
+          makePiTextGeneration(effectiveConfig, processEnv, host.compatibility),
+        ),
       ),
-    );
-    const textGeneration = yield* makePiTextGeneration(
-      effectiveConfig,
-      processEnv,
-      host.compatibility,
-    );
+    });
 
     const checkHarness = fileSystem
       .makeDirectory(probeCwd, { recursive: true })
@@ -167,6 +173,7 @@ export const PiDriver: HarnessDriver<PiSettings, PiDriverEnv, Path.Path> = {
       initialSnapshot: (settings) =>
         buildInitialPiHarnessSnapshot(settings.harness).pipe(Effect.map(stampIdentity)),
       checkHarness,
+      awaitEnrichmentOnRefresh: true,
       enrichSnapshot: ({ settings, snapshot: currentSnapshot, publishSnapshot }) =>
         resolveMaintenance().pipe(
           Effect.flatMap((maintenanceCapabilities) =>

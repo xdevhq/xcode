@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - The inspector backend packs to one builtin-only CommonJS file with no Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- The inspector backend packs to one builtin-only CommonJS file with no Effect runtime.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -42,7 +42,7 @@ const ADDRESS_IN_USE = /address already in use/i;
 
 export type MitmStartFailure = "missing-prerequisite" | "port-in-use" | "not-started";
 
-// @effect-diagnostics-next-line extendsNativeError:off - this plugin backend loads no Effect runtime.
+// oxlint-disable-next-line effecttsgo/extends-native-error -- this plugin backend loads no Effect runtime.
 export class MitmStartError extends Error {
   readonly reason: MitmStartFailure;
   constructor(reason: MitmStartFailure, message: string) {

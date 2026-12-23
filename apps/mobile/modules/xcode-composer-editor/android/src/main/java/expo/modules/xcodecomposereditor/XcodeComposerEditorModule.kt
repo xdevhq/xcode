@@ -16,20 +16,25 @@ internal object XcodeComposerClipboard {
   // Clipboard bridges can echo our text back without its HTML context metadata.
   private var copiedContext: Pair<String, String>? = null
 
-  @Synchronized
-  fun write(context: Context, text: String, fragment: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+  private val htmlOpenTagRegex = Regex("<html(?=[\\s>])", RegexOption.IGNORE_CASE)
+  private val htmlFragmentAttrRegex =
+    Regex(
+      """^(?:\s*<!DOCTYPE[^>]*>)?\s*<(?:html|div|pre)\b[^>]*""" +
+        """\bdata-xcode-context-fragment=(?:"[^"]+"|'[^']+')""",
+      RegexOption.IGNORE_CASE
+    )
+
+  private fun hasContextFragmentAttribute(html: String): Boolean =
+    htmlFragmentAttrRegex.containsMatchIn(html)
+
+  private fun filterFragment(text: String, fragment: String): Pair<String, String>? {
     val payload = try {
       JSONObject(fragment)
     } catch (_: Exception) {
       null
     }
     val records = payload?.optJSONArray("records")
-    if (payload == null || records == null) {
-      copiedContext = null
-      clipboard.setPrimaryClip(ClipData.newPlainText("X Code", text))
-      return
-    }
+    if (payload == null || records == null) return null
     val all = (0 until records.length()).map { records.getJSONObject(it) }
     val selected = all.filter { text.contains("/${it.optString("contextId")})") }.toMutableList()
     val screenshots = selected.map { it.optString("screenshotContextId") }.toSet()
@@ -39,24 +44,71 @@ internal object XcodeComposerClipboard {
           !selected.contains(it)
       }
     )
-    payload.put("records", JSONArray(selected))
-    val serialized = payload.toString()
-    val encoded = java.net.URLEncoder.encode(serialized, "UTF-8").replace("+", "%20")
-    val escaped = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    copiedContext = if (selected.isEmpty()) null else text to serialized
-    clipboard.setPrimaryClip(
-      if (selected.isEmpty()) {
-        ClipData.newPlainText(
-          "X Code",
-          text
-        )
-      } else {
-        ClipData.newHtmlText(
-          "X Code",
-          text,
-          "<pre data-xcode-context-fragment=\"$encoded\">$escaped</pre>"
-        )
+    return if (selected.isEmpty()) {
+      null
+    } else {
+      payload.put("records", JSONArray(selected))
+      val serialized = payload.toString()
+      val encoded = java.net.URLEncoder.encode(serialized, "UTF-8").replace("+", "%20")
+      serialized to encoded
+    }
+  }
+
+  private fun htmlWithFragment(existingHtml: String?, text: String, encoded: String): String =
+    when {
+      existingHtml.isNullOrEmpty() -> {
+        val escaped = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        "<pre data-xcode-context-fragment=\"$encoded\">$escaped</pre>"
       }
+      hasContextFragmentAttribute(existingHtml) -> existingHtml
+      else -> {
+        val match = htmlOpenTagRegex.find(existingHtml)
+        if (match != null) {
+          existingHtml.replaceRange(
+            match.range,
+            "${match.value} data-xcode-context-fragment=\"$encoded\""
+          )
+        } else {
+          "<div data-xcode-context-fragment=\"$encoded\">$existingHtml</div>"
+        }
+      }
+    }
+
+  @Synchronized
+  fun write(context: Context, text: String, fragment: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val filtered = filterFragment(text, fragment)
+    if (filtered == null) {
+      copiedContext = null
+      clipboard.setPrimaryClip(ClipData.newPlainText("X Code", text))
+      return
+    }
+    val (serialized, encoded) = filtered
+    copiedContext = text to serialized
+    clipboard.setPrimaryClip(
+      ClipData.newHtmlText(
+        "X Code",
+        text,
+        htmlWithFragment(null, text, encoded)
+      )
+    )
+  }
+
+  @Synchronized
+  fun attach(context: Context, text: String, fragment: String, expectedText: String? = null) {
+    val filtered = filterFragment(text, fragment) ?: return
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val clip = clipboard.primaryClip
+    val item = if (clip != null && clip.itemCount > 0) clip.getItemAt(0) else null
+    if (item?.text?.toString() != (expectedText ?: text)) return
+    val (serialized, encoded) = filtered
+    copiedContext = text to serialized
+    clipboard.setPrimaryClip(
+      ClipData.newHtmlText(
+        "X Code",
+        text,
+        htmlWithFragment(item.htmlText, text, encoded)
+      )
     )
   }
 
@@ -75,7 +127,7 @@ internal object XcodeComposerClipboard {
       "text" to text,
       "html" to html,
       "fragment" to
-        if (!html.contains("data-xcode-context-fragment=")) copied?.second.orEmpty() else ""
+        if (!hasContextFragmentAttribute(html)) copied?.second.orEmpty() else ""
     )
   }
 }
@@ -87,6 +139,19 @@ class XcodeComposerEditorModule : Module() {
 
     AsyncFunction("writeContextClipboard") { text: String, fragment: String ->
       XcodeComposerClipboard.write(requireNotNull(appContext.reactContext), text, fragment)
+    }
+
+    AsyncFunction("attachContextClipboard") {
+        text: String,
+        fragment: String,
+        expectedText: String?
+      ->
+      XcodeComposerClipboard.attach(
+        requireNotNull(appContext.reactContext),
+        text,
+        fragment,
+        expectedText
+      )
     }
 
     View(XcodeComposerEditorView::class) {
@@ -101,6 +166,9 @@ class XcodeComposerEditorModule : Module() {
       }
       Prop("placeholder") { view: XcodeComposerEditorView, placeholder: String ->
         view.setPlaceholder(placeholder)
+      }
+      Prop("placeholderHint") { view: XcodeComposerEditorView, placeholderHint: String ->
+        view.setPlaceholderHint(placeholderHint)
       }
       Prop("fontFamily") { view: XcodeComposerEditorView, fontFamily: String ->
         view.setFontFamily(fontFamily)
@@ -167,6 +235,9 @@ class XcodeComposerEditorModule : Module() {
       }
       AsyncFunction("blur") { view: XcodeComposerEditorView ->
         view.blurEditor()
+      }
+      AsyncFunction("readState") { view: XcodeComposerEditorView ->
+        view.readState()
       }
       AsyncFunction("setSelection") { view: XcodeComposerEditorView, start: Int, end: Int ->
         view.setSelection(start, end)

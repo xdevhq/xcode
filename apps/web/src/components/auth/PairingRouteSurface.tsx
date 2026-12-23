@@ -1,7 +1,8 @@
 import { Alert, AlertDescription } from "../ui/alert";
 import { Link } from "@tanstack/react-router";
 import type { AuthSessionState } from "@xcode/contracts";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { errorDisplayMessage } from "@xcode/client-runtime/errors";
+import { type M, msg, T, useGT, useMessages } from "gt-react";
 import React, { startTransition, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import {
@@ -20,15 +21,15 @@ import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { StandalonePage, StandalonePageHeader } from "../ui/standalone-page";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 export function PairingPendingSurface() {
   const gt = useGT();
   return (
     <StandalonePage>
       <StandalonePageHeader
-        title={gt("Pairing with this environment")}
-        description={gt("Validating the pairing link and preparing your session.")}
+        title={gt`Pairing with this environment`}
+        description={gt`Validating the pairing link and preparing your session.`}
       />
     </StandalonePage>
   );
@@ -57,7 +58,7 @@ export function PairingRouteSurface({
 
     const submitError = await submitServerAuthCredential(nextCredential).then(
       () => null,
-      (error) => errorMessageFromUnknown(error),
+      (error) => errorMessageFromUnknown(error, messages),
     );
 
     setIsSubmitting(false);
@@ -95,7 +96,7 @@ export function PairingRouteSurface({
   return (
     <StandalonePage>
       <StandalonePageHeader
-        title={gt("Pair with this environment")}
+        title={gt`Pair with this environment`}
         description={describeAuthGate(auth.bootstrapMethods, messages)}
       />
 
@@ -112,8 +113,9 @@ export function PairingRouteSurface({
             disabled={isSubmitting}
             nativeInput
             onChange={(event) => setCredential(event.currentTarget.value)}
-            placeholder={gt("Paste a one-time token or pairing secret")}
+            placeholder={gt`Paste a one-time token or pairing secret`}
             spellCheck={false}
+            data-broadcast-field
             value={credential}
           />
         </div>
@@ -126,7 +128,7 @@ export function PairingRouteSurface({
 
         <div className="flex flex-wrap gap-2">
           <Button disabled={isSubmitting} size="sm" type="submit">
-            {isSubmitting ? gt("Pairing...") : gt("Continue")}
+            {isSubmitting ? gt`Pairing...` : gt`Continue`}
           </Button>
           <Button
             disabled={isSubmitting}
@@ -197,23 +199,21 @@ function HostedRelayPairingForm({
   return (
     <StandalonePage>
       <StandalonePageHeader
-        title={gt("Connect through a relay")}
-        description={gt(
-          "Choose an enrolled environment and enter a one-time ticket from its relay operator.",
-        )}
+        title={gt`Connect through a relay`}
+        description={gt`Choose an enrolled environment and enter a one-time ticket from its relay operator.`}
       />
       {status === "connected" ? (
         <div className="mt-6 space-y-4">
-          <p role="status">{gt("Relay access is ready for this tab.")}</p>
+          <p role="status">{gt`Relay access is ready for this tab.`}</p>
           <Button size="sm" render={<Link to="/" replace />}>
-            {gt("Open app")}
+            {gt`Open app`}
           </Button>
         </div>
       ) : (
         <form className="mt-6 space-y-4" onSubmit={(event) => void submit(event)}>
           <div className="space-y-2">
             <label className="text-sm font-medium" htmlFor="hosted-relay-environment">
-              {gt("Enrolled environment")}
+              {gt`Enrolled environment`}
             </label>
             <Select
               disabled={submitting}
@@ -225,7 +225,7 @@ function HostedRelayPairingForm({
               }}
             >
               <SelectTrigger id="hosted-relay-environment">
-                <SelectValue placeholder={gt("Choose an environment")}>
+                <SelectValue placeholder={gt`Choose an environment`}>
                   {binding ? `${binding.environmentId} · ${binding.httpsOrigin}` : undefined}
                 </SelectValue>
               </SelectTrigger>
@@ -240,7 +240,7 @@ function HostedRelayPairingForm({
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium" htmlFor="hosted-relay-ticket">
-              {gt("Operator relay ticket")}
+              {gt`Operator relay ticket`}
             </label>
             <Input
               id="hosted-relay-ticket"
@@ -255,7 +255,7 @@ function HostedRelayPairingForm({
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium" htmlFor="hosted-destination-token">
-              {gt("Destination pairing token")}
+              {gt`Destination pairing token`}
             </label>
             <Input
               id="hosted-destination-token"
@@ -267,17 +267,15 @@ function HostedRelayPairingForm({
               value={pairingCode}
             />
             <p className="text-xs text-muted-foreground">
-              {gt("Leave this blank if the environment is already paired.")}
+              {gt`Leave this blank if the environment is already paired.`}
             </p>
           </div>
           {status === "admission-error" || status === "pairing-error" ? (
             <Alert variant="error">
               <AlertDescription>
                 {status === "admission-error"
-                  ? gt("Relay access could not be confirmed. Request a fresh operator ticket.")
-                  : gt(
-                      "The environment could not be paired. Request a new pairing token and operator ticket before trying again.",
-                    )}
+                  ? gt`Relay access could not be confirmed. Request a fresh operator ticket.`
+                  : gt`The environment could not be paired. Request a new pairing token and operator ticket before trying again.`}
               </AlertDescription>
             </Alert>
           ) : null}
@@ -286,7 +284,7 @@ function HostedRelayPairingForm({
             size="sm"
             type="submit"
           >
-            {submitting ? gt("Connecting…") : gt("Connect")}
+            {submitting ? gt`Connecting…` : gt`Connect`}
           </Button>
         </form>
       )}
@@ -294,10 +292,9 @@ function HostedRelayPairingForm({
   );
 }
 
-function errorMessageFromUnknown(error: unknown): string {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
+function errorMessageFromUnknown(error: unknown, m: M): string {
+  const detail = errorDisplayMessage(error, m);
+  if (detail !== null) return detail;
 
   if (typeof error === "string" && error.trim().length > 0) {
     return error;

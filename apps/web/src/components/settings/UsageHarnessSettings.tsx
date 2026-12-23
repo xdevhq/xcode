@@ -12,6 +12,7 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
+import { textDirection } from "../../textDirection";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -60,7 +61,7 @@ export function UsageHarnessSettings({
         {...searchableSetting("usage-sources")}
         headerAction={
           !readOnly ? (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <Button size="xs" variant="outline" onClick={() => setAdding("cliproxy")}>
                 <PlusIcon className="size-3" aria-hidden />
                 <T>Add hub</T>
@@ -88,14 +89,14 @@ export function UsageHarnessSettings({
           />
         ) : null}
         {entries.length === 0 ? (
-          <SettingsRow title={gt("No usage sources configured.")} />
+          <SettingsRow title={gt`No usage sources configured.`} />
         ) : (
           entries.map(([id, source]) => {
             const kindLabel =
               source.kind === "http"
-                ? gt("HTTP quota source")
+                ? gt`HTTP quota source`
                 : source.kind === "command"
-                  ? gt("Command source")
+                  ? gt`Command source`
                   : CLI_PROXY_NAME;
             const target = usageSourceTarget(source);
             const label =
@@ -104,10 +105,12 @@ export function UsageHarnessSettings({
             return (
               <SettingsRow
                 key={id}
-                title={label}
+                title={
+                  <span dir={label === source.url ? undefined : textDirection(label)}>{label}</span>
+                }
                 description={
                   <span className="break-all">
-                    {source.enabled ? kindLabel : gt("{name} · Disabled", { name: kindLabel })}
+                    {source.enabled ? kindLabel : gt`${{ name: kindLabel }} · Disabled`}
                     {label !== target ? ` · ${target}` : ""}
                   </span>
                 }
@@ -232,7 +235,7 @@ function UsageLimitMappingRows({
     ...new Set(harnesses.filter(reportsOwnUsageLimits).map((harness) => harness.driver)),
   ];
   const label = (value: string) =>
-    value === UNMAPPED ? gt("Don't show limits") : driverLabel(value);
+    value === UNMAPPED ? gt`Don't show limits` : driverLabel(value);
   return universalHarnesses.map((harness) => {
     const value = mappings[harness.instanceId] ?? UNMAPPED;
     const options = [
@@ -245,8 +248,8 @@ function UsageLimitMappingRows({
     return (
       <SettingsRow
         key={harness.instanceId}
-        title={gt("{name} usage limits", { name })}
-        description={gt("Whose plan limits this harness shows in thread details.")}
+        title={gt`${{ name }} usage limits`}
+        description={gt`Whose plan limits this harness shows in thread details.`}
         control={
           <Select
             value={value}
@@ -256,7 +259,7 @@ function UsageLimitMappingRows({
               onChange(harness.instanceId, next === UNMAPPED ? null : next);
             }}
           >
-            <SelectTrigger size="sm" aria-label={gt("{name} usage limits", { name })}>
+            <SelectTrigger size="sm" aria-label={gt`${{ name }} usage limits`}>
               <SelectValue>{(selected: string) => label(selected)}</SelectValue>
             </SelectTrigger>
             <SelectPopup align="end" alignItemWithTrigger={false}>

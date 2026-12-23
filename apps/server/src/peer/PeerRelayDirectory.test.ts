@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Exercise credential dispatch over a real HTTPS socket.
+// oxlint-disable effecttsgo/node-builtin-import -- Exercise credential dispatch over a real HTTPS socket.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import type * as NodeHttp from "node:http";

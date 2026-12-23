@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Lease identifiers are generated and consumed in Electron main.
+// oxlint-disable effecttsgo/node-builtin-import -- Lease identifiers are generated and consumed in Electron main.
 import * as NodeCrypto from "node:crypto";
 import type { Session, WebContents, WebFrameMain } from "electron";
 import type { DesktopRelayMediaKind } from "@xcode/contracts";

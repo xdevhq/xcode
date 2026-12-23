@@ -8,6 +8,7 @@ import type {
   ServerConfig,
   ServerHarness,
 } from "@xcode/contracts";
+import { vendorCliInstallCommand } from "@xcode/shared/vendorCliInstall";
 import { scopeProjectRef, scopeThreadRef } from "@xcode/client-runtime/environment";
 import { resolveHarnessInstanceDisplayName as agentName } from "@xcode/client-runtime/state/harness-instance-display";
 import {
@@ -27,7 +28,9 @@ import {
 } from "@xcode/contracts";
 import { managedCapabilityDenial } from "@xcode/client-runtime/contract-labels";
 import { Link, useBlocker } from "@tanstack/react-router";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { Atom } from "effect/reactivity";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -37,8 +40,8 @@ import {
   SmartphoneIcon,
   TerminalIcon,
 } from "lucide-react";
-import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { msg, T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
 import { MOBILE_APP_URL } from "../../branding";
@@ -57,19 +60,19 @@ import {
   type OnboardingProjectGroup,
   splitOnboardingProjectPath,
 } from "../../onboarding/projectImport.logic";
+import { resolveOnboardingHarnessLoginCommand } from "../../onboarding/harnessReadiness.logic";
 import {
-  resolveOnboardingHarnessInstallCommand,
-  resolveOnboardingHarnessLoginCommand,
-} from "../../onboarding/harnessReadiness.logic";
-import {
-  cliTerminalStep,
-  codexCardHarness,
-  codexNeedsSetup,
   groupWelcomeAgents,
   isBrokenVersion,
+  isFirstClassAgentDriver,
   turnedOnInstance,
   welcomeAgentState,
 } from "../../onboarding/welcomePage.logic";
+import {
+  openSetupAgent,
+  setUpInstance,
+  welcomeSetupStep,
+} from "../../onboarding/welcomeSetup.logic";
 import {
   StoredWelcomeImportSelection,
   type WelcomeImportSelection,
@@ -78,11 +81,12 @@ import {
 import { newProjectId, randomUUID } from "../../lib/utils";
 import { agentSessionImport } from "../../state/agentSessions";
 import { readProjects, useProjects, waitForProject } from "../../state/entities";
-import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
-import { useManagedPolicy } from "../../state/managedPolicy";
+import { useEnvironmentIdentities, usePrimaryEnvironmentId } from "../../state/environments";
+import { managedInstanceLocks, useManagedPolicy } from "../../state/managedPolicy";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useProjectScans } from "../../onboarding/useProjectScans";
 import { projectEnvironment } from "../../state/projects";
-import { serverEnvironment } from "../../state/server";
+import { environmentHarnessesIgnoringCheckedAtAtom, serverEnvironment } from "../../state/server";
 import {
   readEnvironmentScope,
   useEnvironmentScope,
@@ -94,12 +98,17 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { getHarnessSummary } from "../settings/harnessStatus";
 import { AddHarnessInstanceDialog } from "../settings/AddHarnessInstanceDialog";
 import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
-import { CodexSetupSection } from "../settings/CodexSetupSection";
-import { readCodexSetupMode } from "../settings/CodexSetupSection.logic";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
 import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
+import {
+  AgentRowLayout,
+  ReadyMark,
+  RowIcon,
+  SetupAgentRow,
+  useWelcomeSetup,
+} from "./WelcomeAgentSetup";
 import { ACPRegistryIcon } from "../Icons";
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { ScrollArea } from "../ui/scroll-area";
@@ -107,7 +116,7 @@ import { SidebarInset } from "../ui/sidebar";
 import { toastManager } from "../ui/toast";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { cn } from "../../lib/utils";
-import { formatRelativeTime } from "../../timestampFormat";
+import { formatCompactRelativeTime } from "@xcode/client-runtime/relative-time";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const AGENT_ONBOARDING_THREAD_ID = ThreadId.make("onboarding-agent-setup");
@@ -122,20 +131,31 @@ const SCAN_LIMIT_MESSAGE = msg(
 export function WelcomePage({
   environmentId,
   onDone,
+  onCancel,
   reviewProjects = false,
+  setupInstanceId,
 }: {
   readonly environmentId: EnvironmentId;
   readonly onDone: (projectRef?: ScopedProjectRef) => void | Promise<void>;
+  // Leaves without importing or finishing setup, such as back to Settings.
+  readonly onCancel?: (() => void) | undefined;
   readonly reviewProjects?: boolean;
+  // An agent to start setting up on arrival, such as from a chat banner's Set up button.
+  readonly setupInstanceId?: HarnessInstanceId | undefined;
 }) {
-  const { environments } = useEnvironments();
+  const environments = useEnvironmentIdentities();
   const gt = useGT();
-  const currentEnvironment = environments.find(
-    (environment) => environment.environmentId === environmentId,
+  const label =
+    environments.find((environment) => environment.environmentId === environmentId)?.label ??
+    gt`this computer`;
+  const relayPublicOrigin = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.relayPublicOrigin ?? null,
   );
-  const label = currentEnvironment?.label ?? gt("this computer");
-  const relayPublicOrigin = currentEnvironment?.serverConfig?.relayPublicOrigin ?? null;
-  const agentReady = useWelcomeAgents(environmentId).readyCount > 0;
+  const { readyCount } = useWelcomeAgents(environmentId);
+  const agentReady = readyCount > 0;
+  // Projects and the phone wait for an agent, unless Settings opened the page to import projects.
+  const projectsOpen = agentReady || reviewProjects;
   // The phone and `xcode-cli` on PATH belong to the primary computer, so only it offers them.
   const isPrimary = usePrimaryEnvironmentId() === environmentId;
   const managedPolicy = useManagedPolicy(environmentId);
@@ -166,8 +186,8 @@ export function WelcomePage({
       toastManager.add({
         id: "welcome-finishing",
         type: "info",
-        title: gt("Finishing setup"),
-        description: gt("One moment."),
+        title: gt`Finishing setup`,
+        description: gt`One moment.`,
       });
       return true;
     },
@@ -175,7 +195,8 @@ export function WelcomePage({
     enableBeforeUnload: false,
   });
   const finishingPromiseRef = useRef<Promise<boolean> | null>(null);
-  // Starting before the project list loads keeps saved picks, such as an import a quit cut short.
+  // Starting before the project list loads, or while it is hidden, keeps saved picks, such as an
+  // import a quit cut short.
   const keepChoicesRef = useRef(false);
   const completionErrorToastIdRef = useRef<ReturnType<typeof toastManager.add> | null>(null);
   const finish = (
@@ -203,17 +224,20 @@ export function WelcomePage({
         if (importWarning) {
           toastManager.add({
             type: "warning",
-            title: gt("Some history was not imported"),
+            title: gt`Some history was not imported`,
             description: importWarning,
             timeout: 0,
           });
         } else if (importedThreadCount > 0) {
           toastManager.add({
             type: "success",
-            title: gt(
-              "{count, plural, one {Imported {count} thread} other {Imported {count} threads}}",
+            title: gt`${plural(
               { count: importedThreadCount },
-            ),
+              {
+                one: part`Imported ${{ count: importedThreadCount }} thread`,
+                other: part`Imported ${{ count: importedThreadCount }} threads`,
+              },
+            )}`,
           });
         }
         return true;
@@ -222,8 +246,8 @@ export function WelcomePage({
         holdPageRef.current = false;
         const errorToast = {
           type: "error",
-          title: gt("Could not finish setup"),
-          description: gt("Your settings could not be saved. Try again."),
+          title: gt`Could not finish setup`,
+          description: gt`Your settings could not be saved. Try again.`,
         } as const;
         if (completionErrorToastIdRef.current === null) {
           completionErrorToastIdRef.current = toastManager.add(errorToast);
@@ -249,11 +273,13 @@ export function WelcomePage({
     holdPageRef,
     onDone: finish,
   });
-  // Without import permission, starting simply skips the projects.
-  const selected = projectImport.canWrite ? projectImport.selected : [];
+  // Without import permission, or while the projects are hidden, starting skips them.
+  const selected = projectImport.canWrite && projectsOpen ? projectImport.selected : [];
   const newCount = selected.filter(projectImport.isNew).length;
   const start = () => {
-    keepChoicesRef.current = scans.some((scan) => scan.data === null);
+    keepChoicesRef.current =
+      scans.some((scan) => scan.data === null) ||
+      (!projectsOpen && projectImport.selected.length > 0);
     if (selected.length === 0) {
       projectImport.finishAfterImport();
       return;
@@ -262,10 +288,23 @@ export function WelcomePage({
     projectImport.setSelectedKeys(new Set(selected.map((candidate) => candidate.key)));
     void projectImport.runImport(selected);
   };
+  const cancelable = onCancel !== undefined;
+  const cancel = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+    if (isImporting || holdPageRef.current) return;
+    onCancel?.();
+  });
+  // On window so popups and the sign-in terminal, which handle Escape on document, go first.
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- listens for Escape anywhere on the page, including with nothing focused
+  useEffect(() => {
+    if (!cancelable) return;
+    window.addEventListener("keydown", cancel);
+    return () => window.removeEventListener("keydown", cancel);
+  }, [cancelable]);
 
   return (
     <SidebarInset
-      {...workspaceAreaProps("home", 1, gt("Welcome"))}
+      {...workspaceAreaProps("home", 1, gt`Welcome`)}
       role="main"
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
@@ -274,25 +313,14 @@ export function WelcomePage({
         {isElectron ? <WorkspacePageHeader electron /> : null}
         <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
           <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-6 pt-12 pb-8 sm:pt-20">
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-              <T>Welcome to X Code</T>
-            </h1>
-            <p className="mt-1.5 text-sm text-muted-foreground">
-              <T>
-                Setting up{" "}
-                <span className="text-foreground">
-                  <Var>{label}</Var>
-                </span>
-                .
-              </T>
-            </p>
-            <div className="mt-10 border-t border-border/60">
-              <AgentsSection
-                environmentId={environmentId}
-                label={label}
-                isPrimary={isPrimary}
-                onImportSourceEnabled={() => scans[0]?.refresh()}
-              />
+            <AgentsSection
+              environmentId={environmentId}
+              label={label}
+              isPrimary={isPrimary}
+              setupInstanceId={setupInstanceId}
+              onImportSourceEnabled={() => scans[0]?.refresh()}
+            />
+            {projectsOpen ? (
               <div id={`projects:${environmentId}`}>
                 {scanRequested ? (
                   <ProjectsSection
@@ -310,35 +338,45 @@ export function WelcomePage({
                   />
                 )}
               </div>
-              {showPhone ? <PhoneSection relayPublicOrigin={relayPublicOrigin} /> : null}
-            </div>
+            ) : null}
+            {projectsOpen && showPhone ? (
+              <PhoneSection relayPublicOrigin={relayPublicOrigin} />
+            ) : null}
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-              {agentReady ? (
+              {projectsOpen ? (
                 <span />
               ) : (
-                <Button variant="ghost-muted" disabled={isImporting} onClick={start}>
-                  <T>Start without an agent</T>
-                </Button>
+                <span className="text-sm text-muted-foreground/60">
+                  {gt`Projects · after your first agent is ready`}
+                </span>
               )}
               <div className="flex items-center gap-3">
+                {onCancel === undefined ? null : (
+                  <InlineButton tone="muted" disabled={isImporting} onClick={onCancel}>
+                    <T context="verb, leaves without importing">Back</T>
+                  </InlineButton>
+                )}
                 {agentReady ? null : (
-                  <span className="text-xs text-muted-foreground">
-                    <T>Set up one agent to start.</T>
-                  </span>
+                  <InlineButton tone="muted" disabled={isImporting} onClick={start}>
+                    <T>Start without an agent</T>
+                  </InlineButton>
                 )}
                 <Button disabled={!agentReady || isImporting} onClick={start}>
                   {isImporting
                     ? selected.length > 0
-                      ? gt("Importing…")
-                      : gt("Starting…")
+                      ? gt`Importing…`
+                      : gt`Starting…`
                     : newCount > 0
-                      ? gt(
-                          "{count, plural, one {Import {count} project and start} other {Import {count} projects and start}}",
+                      ? gt`${plural(
                           { count: newCount },
-                        )
+                          {
+                            one: part`Import ${{ count: newCount }} project and start`,
+                            other: part`Import ${{ count: newCount }} projects and start`,
+                          },
+                        )}`
                       : selected.length > 0
-                        ? gt("Import threads and start")
-                        : gt("Start", { $context: "verb, finishes setup" })}
+                        ? gt`Import threads and start`
+                        : gt({ context: "verb, finishes setup" })`Start`}
                 </Button>
               </div>
             </div>
@@ -346,6 +384,47 @@ export function WelcomePage({
         </div>
       </div>
     </SidebarInset>
+  );
+}
+
+/** A bright first sentence and a muted second one, as on the phone's Welcome. */
+function WelcomeHeadline({
+  readyCount,
+  label,
+  action,
+}: {
+  readonly readyCount: number;
+  // Another computer's name; the primary computer needs none.
+  readonly label: string | null;
+  // Sits at the end of the headline, such as Set up all.
+  readonly action: ReactNode;
+}) {
+  const gt = useGT();
+  const [bright, muted] =
+    readyCount > 0
+      ? [
+          gt`You're set.`,
+          gt`${plural(
+            { count: readyCount },
+            {
+              one: part`${{ count: readyCount }} agent ready.`,
+              other: part`${{ count: readyCount }} agents ready.`,
+            },
+          )}`,
+        ]
+      : [
+          label === null
+            ? gt`Set up your agents.`
+            : gt`Set up your agents on ${{ computer: label }}.`,
+          gt`Install, sign in, paste a code.`,
+        ];
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+        {bright} <span className="text-muted-foreground">{muted}</span>
+      </h1>
+      {action}
+    </div>
   );
 }
 
@@ -359,7 +438,9 @@ function WelcomeSection({
 }) {
   return (
     <section className="grid gap-x-10 border-b border-border/60 py-4 sm:grid-cols-[6rem_minmax(0,1fr)]">
-      <h2 className="text-sm leading-10 text-muted-foreground">{title}</h2>
+      <div className="flex items-center justify-between gap-2 sm:flex-col sm:items-start sm:justify-start">
+        <h2 className="text-sm leading-10 text-muted-foreground">{title}</h2>
+      </div>
       <div className="min-w-0">{children}</div>
     </section>
   );
@@ -369,7 +450,7 @@ function PhoneSection({ relayPublicOrigin }: { readonly relayPublicOrigin: strin
   const gt = useGT();
   const [open, setOpen] = useState(false);
   return (
-    <WelcomeSection title={gt("Phone")}>
+    <WelcomeSection title={gt`Phone`}>
       <Collapsible open={open} onOpenChange={setOpen}>
         <div className="flex min-h-10 items-center gap-3 py-1">
           <RowIcon>
@@ -379,7 +460,7 @@ function PhoneSection({ relayPublicOrigin }: { readonly relayPublicOrigin: strin
             <T>Use X Code on your phone</T>
           </span>
           <CollapsibleTrigger render={<Button variant="ghost-muted" size="xs" />}>
-            {open ? gt("Hide") : gt("Set up")}
+            {open ? gt`Hide` : gt`Set up`}
             <ChevronDownIcon className={cn("size-3.5", open && "rotate-180")} />
           </CollapsibleTrigger>
         </div>
@@ -448,33 +529,57 @@ function PhoneStep({ step, children }: { readonly step: number; readonly childre
   );
 }
 
-// Rows share one icon column, so names, checkboxes, and steps line up down the page.
-function RowIcon({ children }: { readonly children: ReactNode }) {
-  return (
-    <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
-      {children}
-    </span>
-  );
-}
-
-const INSTALLABLE_DRIVERS = ["codex", "claudeAgent"] as const;
-type OnboardingAgentDriver = (typeof INSTALLABLE_DRIVERS)[number];
-const isInstallableDriver = (driver: string): driver is OnboardingAgentDriver =>
-  (INSTALLABLE_DRIVERS as ReadonlyArray<string>).includes(driver);
-
 interface AgentTerminalSession {
   readonly environmentId: EnvironmentId;
-  readonly driver: OnboardingAgentDriver;
   readonly harnessInstanceId: ServerHarness["instanceId"];
+  readonly agent: string;
   readonly cwd: string;
   readonly command: string;
   readonly keybindings: ServerConfig["keybindings"];
 }
 
+/**
+ * What the setup terminal types for an agent: the vendor's install script, or the CLI's sign-in
+ * once installed. Null when the agent has no such command.
+ */
+type WelcomeServerConfig = Pick<ServerConfig, "environment" | "managedPolicy" | "settings">;
+
+const welcomeServerConfigAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get): WelcomeServerConfig | null => {
+    const config = get(serverEnvironment.configValueAtom(environmentId));
+    if (config === null) return null;
+    const previous = Option.getOrNull(get.self<WelcomeServerConfig | null>());
+    if (
+      previous !== null &&
+      previous.environment === config.environment &&
+      previous.managedPolicy === config.managedPolicy &&
+      previous.settings === config.settings
+    ) {
+      return previous;
+    }
+    return {
+      environment: config.environment,
+      settings: config.settings,
+      ...(config.managedPolicy !== undefined ? { managedPolicy: config.managedPolicy } : {}),
+    };
+  }).pipe(Atom.withLabel(`web-welcome-server-config:${environmentId}`)),
+);
+
+function terminalCommandFor(harness: ServerHarness, serverConfig: WelcomeServerConfig | null) {
+  if (serverConfig === null) return null;
+  const os = serverConfig.environment.platform.os;
+  if (harness.installed) {
+    return resolveOnboardingHarnessLoginCommand(harness, serverConfig.settings, os);
+  }
+  return isFirstClassAgentDriver(harness.driver)
+    ? vendorCliInstallCommand(harness.driver, os)
+    : null;
+}
+
 // Shared by the page (to enable Start) and the agents section, so both agree on what is ready.
 function useWelcomeAgents(environmentId: EnvironmentId) {
-  const harnesses = useAtomValue(serverEnvironment.harnessesValueAtom(environmentId));
-  const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const harnesses = useAtomValue(environmentHarnessesIgnoringCheckedAtAtom(environmentId));
+  const serverConfig = useAtomValue(welcomeServerConfigAtom(environmentId));
   const managedPolicy = serverConfig?.managedPolicy;
   return {
     harnesses,
@@ -487,25 +592,28 @@ function useWelcomeAgents(environmentId: EnvironmentId) {
 
 const isImportSource = Schema.is(AgentSessionSource);
 
-// The setup card opens below a long list, so bring it into view once.
-const revealOnMount = (node: HTMLElement | null) => node?.scrollIntoView({ block: "nearest" });
-
 const ACP_REGISTRY_DRIVER_KIND = HarnessDriverKind.make("acpRegistry");
 
+/** The headline, with Set up all, and the agents: one first-class agent open at a time. */
 function AgentsSection({
   environmentId,
   label,
   isPrimary,
+  setupInstanceId,
   onImportSourceEnabled,
 }: {
   readonly environmentId: EnvironmentId;
   readonly label: string;
   readonly isPrimary: boolean;
+  readonly setupInstanceId: HarnessInstanceId | undefined;
   // The project scan only reads agents that are on, so turning one on can find more history.
   readonly onImportSourceEnabled: () => void;
 }) {
-  const { harnesses, serverConfig, checking, found, available } = useWelcomeAgents(environmentId);
+  const { serverConfig, checking, readyCount, firstClass, found, available } =
+    useWelcomeAgents(environmentId);
   const gt = useGT();
+  const m = useMessages();
+  const managedPolicy = useManagedPolicy(environmentId);
   const refreshHarnesses = useAtomCommand(serverEnvironment.refreshHarnesses, {
     reportFailure: false,
   });
@@ -515,8 +623,6 @@ function AgentsSection({
   const [terminalSession, setTerminalSession] = useState<AgentTerminalSession | null>(null);
   const [moreOpen, setMoreOpen] = useState<boolean | null>(null);
   const [addingHarness, setAddingHarness] = useState(false);
-  const [codexSetupId, setCodexSetupId] = useState<HarnessInstanceId | null>(null);
-  const [cliTerminalFor, setCliTerminalFor] = useState<HarnessInstanceId | null>(null);
 
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- asks the environment to refresh its provider list when the environment changes
   useEffect(() => {
@@ -525,126 +631,142 @@ function AgentsSection({
 
   // Opened once the finished checks find nothing, since adding an agent is then the task. A first
   // status can be wrong, so this waits for the checks, and a later check never closes it.
-  if (moreOpen === null && !checking && found.length === 0) setMoreOpen(true);
+  if (moreOpen === null && !checking && found.length === 0 && firstClass.length === 0) {
+    setMoreOpen(true);
+  }
   const showMore = moreOpen ?? false;
   const acpAllowed = isManagedDriverAllowed(serverConfig?.managedPolicy, ACP_REGISTRY_DRIVER_KIND);
-  const stateOf = (harness: ServerHarness) => welcomeAgentState(harness, serverConfig?.settings);
-  const needsInstallOrSignIn = (harness: ServerHarness) => {
-    const state = stateOf(harness);
-    return (
-      isInstallableDriver(harness.driver) &&
-      !isBrokenVersion(harness) &&
-      (state === "install" || state === "signIn")
-    );
+  const settings = serverConfig?.settings;
+  const stateOf = (harness: ServerHarness) => welcomeAgentState(harness, settings);
+  const setupModeLocked = (harness: ServerHarness) =>
+    managedInstanceLocks(managedPolicy, harness.driver, m)?.configKeys.has("setupMode") ?? false;
+  const stepOf = (harness: ServerHarness) => {
+    const step = welcomeSetupStep(harness, settings, setupModeLocked(harness));
+    // With no sign-in command to type, such as Antigravity on an older server, Settings signs in.
+    return step === "terminalSignIn" &&
+      serverConfig !== null &&
+      terminalCommandFor(harness, serverConfig) === null
+      ? "done"
+      : step;
   };
-  // Codex's card also offers ChatGPT sign-in, which still works when the CLI check failed.
-  // Codex setup stays mounted by instance while its status changes, so a sign-in that starts
-  // after an install is not lost when the agent moves between groups or briefly leaves the list.
-  const [lastCodex, setLastCodex] = useState<ServerHarness | null>(null);
-  const listedCodex =
-    codexSetupId === null
-      ? undefined
-      : harnesses?.find((harness) => harness.instanceId === codexSetupId);
-  if (listedCodex !== undefined && listedCodex !== lastCodex) setLastCodex(listedCodex);
-  const codexSetupHarness = codexCardHarness({
-    harnesses,
-    instanceId: codexSetupId,
-    last: lastCodex,
-    settings: serverConfig?.settings,
-  });
-  // Once the card closes, a later status change does not reopen it and move the page.
-  if (listedCodex !== undefined && codexSetupHarness === null) setCodexSetupId(null);
+  // Other rows keep their instance's mode; only a first-class row's Set up changes it.
+  const terminalStepOf = (harness: ServerHarness) => {
+    const step = welcomeSetupStep(harness, settings, true);
+    return (step === "terminalInstall" || step === "terminalSignIn") &&
+      terminalCommandFor(harness, serverConfig) !== null
+      ? step
+      : null;
+  };
+  // Set up reads the computer's latest config, since it can run long after a render.
+  const readConfig = () => appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
 
   const openTerminal = (harness: ServerHarness) => {
+    const config = readConfig();
+    const command = terminalCommandFor(harness, config);
     if (
-      !isInstallableDriver(harness.driver) ||
-      serverConfig === null ||
+      command === null ||
+      config === null ||
       !readEnvironmentScope(environmentId, AuthTerminalOperateScope)
-    )
+    ) {
       return;
+    }
     setTerminalSession({
       environmentId,
-      driver: harness.driver,
       harnessInstanceId: harness.instanceId,
-      cwd: serverConfig.cwd,
-      command: harness.installed
-        ? resolveOnboardingHarnessLoginCommand(
-            harness,
-            serverConfig.settings,
-            serverConfig.environment.platform.os,
-          )
-        : resolveOnboardingHarnessInstallCommand(
-            harness.driver,
-            serverConfig.environment.platform.os,
-          ),
-      keybindings: serverConfig.keybindings,
+      agent: agentName(harness),
+      cwd: config.cwd,
+      command,
+      keybindings: config.keybindings,
     });
   };
 
-  // "Use existing CLI" opens the CLI's terminal once Codex has checked the CLI.
-  const cliHarness =
-    cliTerminalFor === null
-      ? undefined
-      : harnesses?.find((harness) => harness.instanceId === cliTerminalFor);
-  const cliStep =
-    cliHarness === undefined ? "done" : cliTerminalStep(cliHarness, serverConfig?.settings);
-  if (cliHarness !== undefined && cliStep !== "wait") {
-    setCliTerminalFor(null);
-    if (cliStep === "open") openTerminal(cliHarness);
-  }
-
-  const turnOn = async (harness: ServerHarness) => {
-    if (serverConfig === null) return;
-    const instance = serverConfig.settings.harnessInstances[harness.instanceId] ?? {
+  // Turn on only enables the agent; Set up also moves a ChatGPT account instance to the CLI.
+  const turnOn = async (harness: ServerHarness, setUp: boolean) => {
+    const config = readConfig();
+    if (config === null) return false;
+    const instance = config.settings.harnessInstances[harness.instanceId] ?? {
       driver: harness.driver,
     };
     const result = await persistHarnessInstance({
       operation: "upsert",
       instanceId: harness.instanceId,
-      instance: turnedOnInstance(instance),
+      instance: setUp
+        ? setUpInstance(instance, setupModeLocked(harness))
+        : turnedOnInstance(instance),
     });
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
         const cause = squashAtomCommandFailure(result);
         toastManager.add({
           type: "error",
-          title: gt("Could not turn on {agent}", { agent: agentName(harness) }),
+          title: gt`Could not turn on ${{ agent: agentName(harness) }}`,
           ...(cause instanceof Error ? { description: cause.message } : {}),
         });
       }
-      return;
+      return false;
     }
     void refreshHarnesses({ environmentId, input: { instanceId: harness.instanceId } });
     if (isImportSource(harness.driver)) onImportSourceEnabled();
+    return true;
   };
+
+  // Closes the setup terminal only when it belongs to this agent.
+  const closeTerminalFor = (instanceId: HarnessInstanceId) => {
+    if (terminalSession?.harnessInstanceId !== instanceId) return;
+    setTerminalSession(null);
+    void refreshHarnesses({ environmentId, input: {} });
+  };
+
+  const setup = useWelcomeSetup({
+    environmentId,
+    setupModeLocked,
+    turnOn: (harness) => turnOn(harness, true),
+    finished: (instanceId) =>
+      firstClass.some((harness) => harness.instanceId === instanceId && stepOf(harness) === "done"),
+    onCancel: closeTerminalFor,
+  });
+  const canSetUp = canManageHarnesses && serverConfig !== null;
+  const toSetUp = firstClass.filter((harness) => stepOf(harness) !== "done");
+  const needsWork = (instanceId: HarnessInstanceId) =>
+    toSetUp.some((harness) => harness.instanceId === instanceId);
+  const openId = openSetupAgent(setup.queue, needsWork);
+
+  // A chat banner's Set up opens this page to set up its agent; that waits for the agent's status.
+  const bannerSetupStartedRef = useRef(false);
+  const bannerAgentListed = firstClass.some((harness) => harness.instanceId === setupInstanceId);
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- starts the Set up a chat banner asked for once the agent's status has loaded
+  useEffect(() => {
+    if (bannerSetupStartedRef.current || setupInstanceId === undefined) return;
+    if (!canSetUp || !bannerAgentListed) return;
+    bannerSetupStartedRef.current = true;
+    setup.start([setupInstanceId]);
+  }, [bannerAgentListed, canSetUp, setup, setupInstanceId]);
+
+  const settingsAction = (harness: ServerHarness, actionLabel: string) => (
+    <Button
+      size="xs"
+      variant="outline"
+      aria-label={gt`${{ action: actionLabel }}: ${{ agent: agentName(harness) }}`}
+      render={
+        <Link to="/settings/harnesses" search={{ environmentId, instanceId: harness.instanceId }} />
+      }
+    >
+      {actionLabel}
+    </Button>
+  );
 
   // One action per agent, the same in the list and in the grid.
   const actionFor = (harness: ServerHarness) => {
     const state = stateOf(harness);
     const name = agentName(harness);
-    const settingsAction = (actionLabel: string) => (
-      <Button
-        size="xs"
-        variant="outline"
-        aria-label={gt("{action}: {agent}", { action: actionLabel, agent: name })}
-        render={
-          <Link
-            to="/settings/harnesses"
-            search={{ environmentId, instanceId: harness.instanceId }}
-          />
-        }
-      >
-        {actionLabel}
-      </Button>
-    );
     if (state === "disabled") {
       return (
         <Button
           size="xs"
           variant="outline"
-          aria-label={gt("Turn on: {agent}", { agent: name })}
+          aria-label={gt`Turn on: ${{ agent: name }}`}
           disabled={!canManageHarnesses || serverConfig === null}
-          onClick={() => void turnOn(harness)}
+          onClick={() => void turnOn(harness, false)}
         >
           <T>Turn on</T>
         </Button>
@@ -652,26 +774,13 @@ function AgentsSection({
     }
     // Settings updates a broken CLI the way it was installed, including a custom binary path.
     if (isBrokenVersion(harness))
-      return settingsAction(gt("Update", { $context: "verb, updates an agent CLI" }));
-    if (serverConfig !== null && codexNeedsSetup(harness, serverConfig.settings)) {
-      const open = codexSetupId === harness.instanceId;
-      return (
-        <Button
-          size="xs"
-          variant="outline"
-          aria-label={gt("Set up: {agent}", { agent: name })}
-          aria-expanded={open}
-          onClick={() => setCodexSetupId(open ? null : harness.instanceId)}
-        >
-          <T>Set up</T>
-        </Button>
-      );
-    }
-    if (needsInstallOrSignIn(harness)) {
+      return settingsAction(harness, gt({ context: "verb, updates an agent CLI" })`Update`);
+    const terminalStep = terminalStepOf(harness);
+    if (terminalStep !== null) {
       return (
         <TerminalAction
           name={name}
-          signIn={state === "signIn"}
+          signIn={terminalStep === "terminalSignIn"}
           disabled={
             terminalSession?.harnessInstanceId === harness.instanceId ||
             serverConfig === null ||
@@ -682,142 +791,172 @@ function AgentsSection({
       );
     }
     return settingsAction(
-      state === "signIn" ? gt("Sign in") : state === "attention" ? gt("Details") : gt("Set up"),
+      harness,
+      state === "signIn" ? gt`Sign in` : state === "attention" ? gt`Details` : gt`Set up`,
     );
   };
 
+  const everyAgent = [...firstClass, ...found, ...available];
+  // With rows above it, the fold only adds agents; alone, it is where setup starts.
+  const listsAgents = firstClass.length > 0 || found.length > 0;
   const notes = [
-    !canOperateTerminal &&
-    [...found, ...available].some(
-      (harness) =>
-        needsInstallOrSignIn(harness) || codexNeedsSetup(harness, serverConfig?.settings),
-    )
-      ? gt("This connection cannot control terminals.")
+    !canOperateTerminal && everyAgent.some((harness) => terminalStepOf(harness) !== null)
+      ? gt`This connection cannot control terminals.`
       : null,
     !canManageHarnesses &&
     (acpAllowed ||
-      [...found, ...available].some(
-        (harness) =>
-          stateOf(harness) === "disabled" || codexNeedsSetup(harness, serverConfig?.settings),
-      ))
-      ? gt("This connection cannot manage agents.")
+      toSetUp.length > 0 ||
+      everyAgent.some((harness) => stateOf(harness) === "disabled"))
+      ? gt`This connection cannot manage agents.`
       : null,
   ].filter((note) => note !== null);
 
   return (
-    <WelcomeSection title={gt("Agents")}>
-      {found.map((harness) => (
-        <AgentRow
-          key={harness.instanceId}
-          harness={harness}
-          state={stateOf(harness)}
-          action={actionFor(harness)}
-        />
-      ))}
-      {checking && found.length === 0 ? (
-        <p className="text-sm leading-10 text-muted-foreground">
-          <T>
-            Checking <Var>{label}</Var>…
-          </T>
-        </p>
-      ) : null}
-      {notes.map((note) => (
-        <p key={note} className="pl-8 text-xs text-muted-foreground">
-          {note}
-        </p>
-      ))}
-      <Collapsible open={showMore} onOpenChange={setMoreOpen}>
-        <CollapsibleTrigger className="group flex min-h-10 w-full items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-          <RowIcon>
-            <PlusIcon className="size-4" />
-          </RowIcon>
-          <span
-            className={cn(
-              "text-sm group-hover:text-foreground",
-              found.length > 0 ? "text-muted-foreground" : "text-foreground",
-            )}
-          >
-            {found.length > 0 ? gt("Add more agents") : gt("Set up an agent")}
-          </span>
-          {showMore ? null : <AgentLogoStack harnesses={available} acp={acpAllowed} />}
-          <ChevronDownIcon className="ml-auto size-4 text-muted-foreground group-data-panel-open:rotate-180" />
-        </CollapsibleTrigger>
-        <CollapsiblePanel>
-          <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
-            {available.map((harness) => (
-              <AgentRow
-                key={harness.instanceId}
-                harness={harness}
-                state={stateOf(harness)}
-                compact
-                action={actionFor(harness)}
-              />
-            ))}
-          </div>
-          {acpAllowed ? (
-            <div className="flex min-h-9 items-center gap-3">
-              <RowIcon>
-                <ACPRegistryIcon className="size-4" />
-              </RowIcon>
-              <span className="min-w-0 flex-1 text-sm text-muted-foreground">
-                <T>More agents in the ACP Registry</T>
-              </span>
-              <Button
-                size="xs"
-                variant="outline"
-                disabled={!canManageHarnesses}
-                onClick={() => setAddingHarness(true)}
-              >
-                <T>Browse</T>
-              </Button>
-            </div>
+    <>
+      <WelcomeHeadline
+        readyCount={readyCount}
+        label={isPrimary ? null : label}
+        action={
+          toSetUp.length > 1 ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={
+                !canSetUp || toSetUp.every((harness) => setup.queue.includes(harness.instanceId))
+              }
+              onClick={() => setup.start(toSetUp.map((harness) => harness.instanceId))}
+            >
+              <T>Set up all</T>
+            </Button>
+          ) : null
+        }
+      />
+      <div className="mt-10 border-t border-border/60">
+        <WelcomeSection title={gt`Agents`}>
+          {firstClass.map((harness) => (
+            <SetupAgentRow
+              key={harness.instanceId}
+              environmentId={environmentId}
+              harness={harness}
+              settings={settings}
+              phase={stepOf(harness)}
+              open={openId === harness.instanceId}
+              waiting={
+                openId !== harness.instanceId &&
+                setup.queue.includes(harness.instanceId) &&
+                needsWork(harness.instanceId)
+              }
+              primary={toSetUp[0] === harness && openId === null}
+              canSetUp={canSetUp}
+              terminalAvailable={
+                canOperateTerminal && terminalCommandFor(harness, serverConfig) !== null
+              }
+              platform={serverConfig?.environment.platform.os ?? "unknown"}
+              setup={setup}
+              onOpenTerminal={() => openTerminal(harness)}
+              settingsLink={(actionLabel) => settingsAction(harness, actionLabel)}
+            />
+          ))}
+          {found.map((harness) => (
+            <AgentRow
+              key={harness.instanceId}
+              harness={harness}
+              state={stateOf(harness)}
+              action={actionFor(harness)}
+            />
+          ))}
+          {checking && firstClass.length === 0 && found.length === 0 ? (
+            <p className="text-sm leading-10 text-muted-foreground">
+              <T>
+                Checking <Var>{label}</Var>…
+              </T>
+            </p>
           ) : null}
-        </CollapsiblePanel>
-      </Collapsible>
-      {codexSetupHarness !== null && serverConfig !== null ? (
-        <div key={codexSetupHarness.instanceId} ref={revealOnMount} className="mt-2">
-          <OnboardingCodexSetup
-            environmentId={environmentId}
-            harness={codexSetupHarness}
-            serverConfig={serverConfig}
-            onUseCliChange={(useCli) =>
-              setCliTerminalFor(useCli ? codexSetupHarness.instanceId : null)
-            }
-          />
-        </div>
-      ) : null}
-      {isPrimary ? <CliPathSetup /> : null}
-      {terminalSession !== null ? (
-        <AgentInstallTerminal
-          key={`${terminalSession.environmentId}:${terminalSession.harnessInstanceId}:${terminalSession.driver}`}
-          session={terminalSession}
-          onCommandFinished={() =>
-            void refreshHarnesses({
-              environmentId,
-              input: { instanceId: terminalSession.harnessInstanceId },
-            })
-          }
-          onClose={() => {
-            setTerminalSession(null);
-            void refreshHarnesses({ environmentId, input: {} });
-          }}
-        />
-      ) : null}
-      {addingHarness ? (
-        <AddHarnessInstanceDialog
-          open
-          environmentId={environmentId}
-          environmentLabel={label}
-          showMoreHarnesses
-          onOpenChange={setAddingHarness}
-          onCreated={(_instanceId, driver) => {
-            void refreshHarnesses({ environmentId, input: {} });
-            // A new Claude Code, Codex, or Pi instance can bring more history to import.
-            if (isImportSource(driver)) onImportSourceEnabled();
-          }}
-        />
-      ) : null}
-    </WelcomeSection>
+          {notes.map((note) => (
+            <p key={note} className="pl-8 text-xs text-muted-foreground">
+              {note}
+            </p>
+          ))}
+          <Collapsible open={showMore} onOpenChange={setMoreOpen}>
+            <CollapsibleTrigger className="group flex min-h-10 w-full items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+              <RowIcon>
+                <PlusIcon className="size-4" />
+              </RowIcon>
+              <span
+                className={cn(
+                  "text-sm group-hover:text-foreground",
+                  listsAgents ? "text-muted-foreground" : "text-foreground",
+                )}
+              >
+                {listsAgents ? gt`Add more agents` : gt`Set up an agent`}
+              </span>
+              {showMore ? null : <AgentLogoStack harnesses={available} acp={acpAllowed} />}
+              <ChevronDownIcon className="ml-auto size-4 text-muted-foreground group-data-panel-open:rotate-180" />
+            </CollapsibleTrigger>
+            <CollapsiblePanel>
+              <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
+                {available.map((harness) => (
+                  <AgentRow
+                    key={harness.instanceId}
+                    harness={harness}
+                    state={stateOf(harness)}
+                    compact
+                    action={actionFor(harness)}
+                  />
+                ))}
+              </div>
+              {acpAllowed ? (
+                <div className="flex min-h-9 items-center gap-3">
+                  <RowIcon>
+                    <ACPRegistryIcon className="size-4" />
+                  </RowIcon>
+                  <span className="min-w-0 flex-1 text-sm text-muted-foreground">
+                    <T>More agents in the ACP Registry</T>
+                  </span>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={!canManageHarnesses}
+                    onClick={() => setAddingHarness(true)}
+                  >
+                    <T>Browse</T>
+                  </Button>
+                </div>
+              ) : null}
+            </CollapsiblePanel>
+          </Collapsible>
+          {isPrimary ? <CliPathSetup /> : null}
+          {terminalSession !== null ? (
+            <AgentInstallTerminal
+              key={`${terminalSession.environmentId}:${terminalSession.harnessInstanceId}:${terminalSession.command}`}
+              session={terminalSession}
+              onCommandFinished={() =>
+                void refreshHarnesses({
+                  environmentId,
+                  input: { instanceId: terminalSession.harnessInstanceId },
+                })
+              }
+              onClose={() => closeTerminalFor(terminalSession.harnessInstanceId)}
+            />
+          ) : null}
+          {addingHarness ? (
+            <AddHarnessInstanceDialog
+              open
+              environmentId={environmentId}
+              environmentLabel={label}
+              showMoreHarnesses
+              onOpenChange={setAddingHarness}
+              offerChatGptAccount={false}
+              onCreated={(_instanceId, driver) => {
+                void refreshHarnesses({ environmentId, input: {} });
+                // A new Claude Code, Codex, or Pi instance can bring more history to import.
+                if (isImportSource(driver)) onImportSourceEnabled();
+              }}
+            />
+          ) : null}
+        </WelcomeSection>
+      </div>
+    </>
   );
 }
 
@@ -881,12 +1020,12 @@ function FindProjectsSection({
     );
     // Discovery goes ahead either way; Usage asks again for any agent that did not save.
     if (results.some((result) => result._tag === "Failure" && !isAtomCommandInterrupted(result))) {
-      toastManager.add({ type: "error", title: gt("Could not save usage access") });
+      toastManager.add({ type: "error", title: gt`Could not save usage access` });
     }
   };
   if (importSourceCount === 0) return null;
   return (
-    <WelcomeSection title={gt("Projects")}>
+    <WelcomeSection title={gt`Projects`}>
       <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 py-1">
         <RowIcon>
           <FolderSearchIcon className="size-4" />
@@ -955,7 +1094,7 @@ function ProjectsSection({
   if (scan === undefined) return null;
   if (scan.isPending && candidates.length === 0) {
     return (
-      <WelcomeSection title={gt("Projects")}>
+      <WelcomeSection title={gt`Projects`}>
         <p className="text-sm leading-10 text-muted-foreground">
           <T>
             Looking for projects in your <Var>{importSourcesLabel}</Var> history…
@@ -971,12 +1110,12 @@ function ProjectsSection({
   );
   if (scan.error !== null && candidates.length === 0) {
     return (
-      <WelcomeSection title={gt("Projects")}>
+      <WelcomeSection title={gt`Projects`}>
         <div
           role="alert"
           className="flex min-h-10 items-center justify-between gap-3 text-sm text-muted-foreground"
         >
-          <span>{gt("Could not check projects. {error}", { error: scan.error })}</span>
+          <span>{gt`Could not check projects. ${{ error: scan.error }}`}</span>
           {retry}
         </div>
       </WelcomeSection>
@@ -984,7 +1123,7 @@ function ProjectsSection({
   }
   if (candidates.length === 0) {
     return scan.data?.truncated ? (
-      <WelcomeSection title={gt("Projects")}>
+      <WelcomeSection title={gt`Projects`}>
         <p className="text-xs leading-10 text-muted-foreground" role="status">
           {m(SCAN_LIMIT_MESSAGE)}
         </p>
@@ -1003,7 +1142,7 @@ function ProjectsSection({
     selected.length < candidates.length &&
     !(selected.length === defaultKeys.length && defaultKeys.every((key) => selectedKeys.has(key)));
   return (
-    <WelcomeSection title={gt("Projects")}>
+    <WelcomeSection title={gt`Projects`}>
       <div className="flex min-h-10 items-center gap-3 py-1">
         <label className="flex min-w-0 flex-1 items-center gap-3">
           <RowIcon>
@@ -1019,11 +1158,14 @@ function ProjectsSection({
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-medium text-foreground">
               {canWrite && selected.length > 0
-                ? gt(
-                    "{count, plural, one {Import {count} project and their threads} other {Import {count} projects and their threads}}",
+                ? gt`${plural(
                     { count: selected.length },
-                  )
-                : gt("Import projects and their threads")}
+                    {
+                      one: part`Import ${{ count: selected.length }} project and its threads`,
+                      other: part`Import ${{ count: selected.length }} projects and their threads`,
+                    },
+                  )}`
+                : gt`Import projects and their threads`}
             </span>
             <span className="block text-xs text-muted-foreground">
               <T>
@@ -1040,10 +1182,14 @@ function ProjectsSection({
             onClick={() => setReviewing((open) => !open)}
           >
             {reviewing
-              ? gt("Hide")
-              : gt("{count, plural, one {Review all {count}} other {Review all {count}}}", {
-                  count: candidates.length,
-                })}
+              ? gt`Hide`
+              : gt`${plural(
+                  { count: candidates.length },
+                  {
+                    one: part`Review all ${{ count: candidates.length }}`,
+                    other: part`Review all ${{ count: candidates.length }}`,
+                  },
+                )}`}
             <ChevronDownIcon className={cn("size-3.5", reviewing && "rotate-180")} />
           </Button>
         ) : null}
@@ -1053,13 +1199,13 @@ function ProjectsSection({
         <fieldset className="-mx-1.5 mt-1 min-w-0" disabled={isImporting}>
           <div className="flex items-center justify-between gap-3 px-2 text-xs text-muted-foreground">
             <span role="status">
-              {gt(
-                "{selected, plural, one {{selected} of {total} selected} other {{selected} of {total} selected}}",
+              {gt`${plural(
+                { selected: selected.length },
                 {
-                  selected: selected.length,
-                  total: candidates.length,
+                  one: part`${{ selected: selected.length }} of ${{ total: candidates.length }} selected`,
+                  other: part`${{ selected: selected.length }} of ${{ total: candidates.length }} selected`,
                 },
-              )}
+              )}`}
             </span>
             <div className="flex items-center gap-1">
               <Button
@@ -1074,13 +1220,13 @@ function ProjectsSection({
                 variant="ghost"
                 size="xs"
                 disabled={selected.length === 0}
-                onClick={() => setSelectedKeys(new Set())}
+                onClick={() => setSelectedKeys(new Set(), { optedOut: true })}
               >
                 <T>Select none</T>
               </Button>
             </div>
           </div>
-          <ScrollArea scrollFade className="mt-1 h-auto max-h-80">
+          <ScrollArea scrollFade chainVerticalScroll className="mt-1 h-auto max-h-80">
             <div className="space-y-0.5 pr-3">
               <ImportCandidateList
                 candidates={candidates}
@@ -1101,7 +1247,7 @@ function ProjectsSection({
           role="alert"
           className="flex items-center justify-between gap-3 pl-8 text-sm text-muted-foreground"
         >
-          <span>{gt("Could not check projects again. {error}", { error: scan.error })}</span>
+          <span>{gt`Could not check projects again. ${{ error: scan.error }}`}</span>
           {retry}
         </div>
       ) : null}
@@ -1109,71 +1255,6 @@ function ProjectsSection({
         <p className="pt-1 pl-8 text-sm text-destructive">{m(visibleImportError)}</p>
       ) : null}
     </WelcomeSection>
-  );
-}
-
-// The ChatGPT card and the CLI card stay one card, so either choice can be undone here.
-function OnboardingCodexSetup({
-  environmentId,
-  harness,
-  serverConfig,
-  onUseCliChange,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly harness: ServerHarness;
-  readonly serverConfig: ServerConfig;
-  // True asks for the CLI's install or sign-in terminal once Codex has checked the CLI.
-  readonly onUseCliChange: (useCli: boolean) => void;
-}) {
-  const gt = useGT();
-  const canManageHarnesses = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
-  const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
-  const persistHarnessInstance = usePersistEnvironmentHarnessInstanceMutation(environmentId);
-  const instanceId = harness.instanceId;
-  const instance = serverConfig.settings.harnessInstances[instanceId] ?? {
-    driver: harness.driver,
-    config: {},
-  };
-  const config =
-    instance.config !== null && typeof instance.config === "object" ? instance.config : {};
-  const mode = readCodexSetupMode(config);
-  const changeMode = (setupMode: "managed" | "existing") => {
-    // "Use existing CLI" also opens a terminal to install or sign in to the CLI.
-    onUseCliChange(setupMode === "existing");
-    const unchanged = mode === setupMode && harness.enabled;
-    if (unchanged || !readEnvironmentScope(environmentId, AuthHarnessesManageScope)) return;
-    // One-instance upsert keeps a provider another client added in the meantime.
-    void persistHarnessInstance({
-      operation: "upsert",
-      instanceId,
-      instance: { ...instance, enabled: true, config: { ...config, enabled: true, setupMode } },
-    }).then((result) => {
-      if (result._tag === "Failure") {
-        onUseCliChange(false);
-        if (!isAtomCommandInterrupted(result)) {
-          const cause = squashAtomCommandFailure(result);
-          toastManager.add({
-            type: "error",
-            title: gt("Could not save Codex setup"),
-            ...(cause instanceof Error ? { description: cause.message } : {}),
-          });
-        }
-      }
-    });
-  };
-  return (
-    <CodexSetupSection
-      presentation="onboarding"
-      environmentId={environmentId}
-      instanceId={instanceId}
-      harness={harness}
-      mode={mode}
-      enabled={harness.enabled}
-      readOnly={!canManageHarnesses}
-      existingCliDisabled={!canOperateTerminal}
-      displayName={agentName(harness)}
-      onModeChange={changeMode}
-    />
   );
 }
 
@@ -1189,12 +1270,12 @@ function TerminalAction({
   readonly onClick: () => void;
 }) {
   const gt = useGT();
-  const label = signIn ? gt("Sign in") : gt("Install");
+  const label = signIn ? gt`Sign in` : gt`Install`;
   return (
     <Button
       size="xs"
       variant="outline"
-      aria-label={gt("{action}: {agent}", { action: label, agent: name })}
+      aria-label={gt`${{ action: label }}: ${{ agent: name }}`}
       disabled={disabled}
       onClick={onClick}
     >
@@ -1216,60 +1297,36 @@ function AgentRow({
   // A row in the "Add more agents" grid: the button carries the state, so no detail line.
   readonly compact?: boolean;
 }) {
-  const name = agentName(harness);
-  const gt = useGT();
   const messages = useMessages();
-  // Claude Code and Codex tiles show Install or Set up; other agents that are on say why not.
   const brokenMessage = isBrokenVersion(harness)
     ? (harness.compatibilityAdvisory?.message ?? null)
     : null;
   const detail =
-    state === "install"
-      ? isInstallableDriver(harness.driver)
-        ? null
-        : gt("Not installed")
-      : compact || state === "ready" || state === "checking"
-        ? null
-        : state === "attention"
-          ? (harness.unavailableReason ??
-            brokenMessage ??
-            harness.message ??
-            getHarnessSummary(harness, messages).headline)
-          : (brokenMessage ?? getHarnessSummary(harness, messages).headline);
+    compact || state === "ready" || state === "checking"
+      ? null
+      : state === "attention"
+        ? (harness.unavailableReason ??
+          brokenMessage ??
+          harness.message ??
+          getHarnessSummary(harness, messages).headline)
+        : (brokenMessage ?? getHarnessSummary(harness, messages).headline);
   return (
-    <div className={cn("flex items-center gap-3", compact ? "min-h-9" : "min-h-10 py-1")}>
-      <RowIcon>
-        <HarnessInstanceIcon
-          driverKind={harness.driver}
-          displayName={name}
-          iconClassName={compact ? "size-4" : "size-[18px]"}
-        />
-      </RowIcon>
-      <div className="min-w-0 flex-1">
-        <span className={cn("block truncate text-sm text-foreground", !compact && "font-medium")}>
-          {name}
-        </span>
-        {detail ? (
-          <p className="line-clamp-2 text-xs leading-relaxed break-words text-muted-foreground">
-            {detail}
-          </p>
-        ) : null}
-      </div>
-      <div className="shrink-0">
-        {state === "ready" ? (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success-foreground">
-            <CheckIcon className="size-3.5" />
-            <T context="agent status">Ready</T>
-          </span>
+    <AgentRowLayout
+      harness={harness}
+      compact={compact}
+      detail={detail}
+      trailing={
+        state === "ready" ? (
+          <ReadyMark />
         ) : state === "checking" ? (
           <span className="text-xs text-muted-foreground">
             <T>Checking…</T>
           </span>
         ) : (
           action
-        )}
-      </div>
-    </div>
+        )
+      }
+    />
   );
 }
 
@@ -1282,7 +1339,7 @@ function AgentInstallTerminal({
   readonly onCommandFinished: () => void;
   readonly onClose: () => void;
 }) {
-  const { command, cwd, driver, environmentId, keybindings, harnessInstanceId } = session;
+  const { agent, command, cwd, environmentId, keybindings, harnessInstanceId } = session;
   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
   const gt = useGT();
   const [advancedTypography] = useLocalStorage(
@@ -1296,7 +1353,7 @@ function AgentInstallTerminal({
   const setupQueueRef = useRef(Promise.resolve());
   const setupGenerationRef = useRef(0);
   const activeSetupGenerationRef = useRef<number | null>(null);
-  const [terminalId] = useState(() => `onboarding-${driver}-${randomUUID()}`);
+  const [terminalId] = useState(() => `onboarding-${harnessInstanceId}-${randomUUID()}`);
   const threadRef = scopeThreadRef(environmentId, AGENT_ONBOARDING_THREAD_ID);
   const [setupAttempt, setSetupAttempt] = useState(0);
   const [setupState, setSetupState] = useState<
@@ -1398,7 +1455,7 @@ function AgentInstallTerminal({
       <div className="flex items-center justify-between border-b border-border/60 bg-background/60 px-3 py-1.5">
         <span className="text-2xs font-medium text-muted-foreground">
           {!canOperateTerminal ? (
-            gt("This connection cannot control terminals.")
+            gt`This connection cannot control terminals.`
           ) : setupState === "writeFailed" ? (
             <T>
               Run{" "}
@@ -1408,11 +1465,11 @@ function AgentInstallTerminal({
               in this terminal.
             </T>
           ) : setupState === "ready" ? (
-            gt("Review the command, then press Enter to run it.")
+            gt`Review the command, then press Enter to run it.`
           ) : setupState === "openFailed" ? (
-            gt("Could not open the setup terminal.")
+            gt`Could not open the setup terminal.`
           ) : (
-            gt("Preparing command...")
+            gt`Preparing command...`
           )}
         </span>
         <div className="flex items-center gap-1">
@@ -1441,7 +1498,7 @@ function AgentInstallTerminal({
             threadRef={threadRef}
             threadId={AGENT_ONBOARDING_THREAD_ID}
             terminalId={terminalId}
-            terminalLabel={gt("Install {agent}", { agent: driver })}
+            terminalLabel={gt`Set up ${{ agent }}`}
             cwd={cwd}
             harnessInstanceId={harnessInstanceId}
             advancedTypography={advancedTypography}
@@ -1695,25 +1752,37 @@ function useProjectImport({
     const importedThreadCount = importedThreadTotal();
     if (importedProjectsCount < selection.length) {
       if (importedThreadCount > 0 && skippedThreadCount > 0) {
-        importWarningRef.current = `${gt(
-          "{count, plural, one {Imported {count} thread.} other {Imported {count} threads.}}",
+        importWarningRef.current = `${gt`${plural(
           { count: importedThreadCount },
-        )} ${gt(
-          "{count, plural, one {{count} thread could not be imported.} other {{count} threads could not be imported.}}",
+          {
+            one: part`Imported ${{ count: importedThreadCount }} thread.`,
+            other: part`Imported ${{ count: importedThreadCount }} threads.`,
+          },
+        )}`} ${gt`${plural(
           { count: skippedThreadCount },
-        )}`;
+          {
+            one: part`${{ count: skippedThreadCount }} thread could not be imported.`,
+            other: part`${{ count: skippedThreadCount }} threads could not be imported.`,
+          },
+        )}`}`;
       } else if (skippedThreadCount > 0) {
-        importWarningRef.current = gt(
-          "{count, plural, one {{count} thread could not be imported.} other {{count} threads could not be imported.}}",
+        importWarningRef.current = gt`${plural(
           { count: skippedThreadCount },
-        );
+          {
+            one: part`${{ count: skippedThreadCount }} thread could not be imported.`,
+            other: part`${{ count: skippedThreadCount }} threads could not be imported.`,
+          },
+        )}`;
       } else if (importedThreadCount > 0) {
-        importWarningRef.current = gt(
-          "{count, plural, one {Imported {count} thread. Some thread history could not be imported.} other {Imported {count} threads. Some thread history could not be imported.}}",
+        importWarningRef.current = gt`${plural(
           { count: importedThreadCount },
-        );
+          {
+            one: part`Imported ${{ count: importedThreadCount }} thread. Some thread history could not be imported.`,
+            other: part`Imported ${{ count: importedThreadCount }} threads. Some thread history could not be imported.`,
+          },
+        )}`;
       } else {
-        importWarningRef.current = gt("Could not import thread history.");
+        importWarningRef.current = gt`Could not import thread history.`;
       }
     }
     finishAfterImport();
@@ -1747,6 +1816,7 @@ function ImportCandidateList({
   readonly selectedKeys: ReadonlySet<string>;
   readonly onSelectionChange: (next: ReadonlySet<string>) => void;
 }) {
+  const otherLabelId = useId();
   const { repositories, other } = groupOnboardingProjects(candidates);
   const setKeys = (keys: ReadonlyArray<string>, checked: boolean) => {
     const next = new Set(selectedKeys);
@@ -1773,6 +1843,7 @@ function ImportCandidateList({
         <Collapsible>
           <div className="flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-muted/40">
             <Checkbox
+              aria-labelledby={otherLabelId}
               checked={otherSelected === other.length}
               indeterminate={otherSelected > 0 && otherSelected < other.length}
               onCheckedChange={(checked) =>
@@ -1784,13 +1855,17 @@ function ImportCandidateList({
             />
             <CollapsibleTrigger className="group flex min-w-0 flex-1 items-center gap-1.5 text-left">
               <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-panel-open:rotate-90" />
-              <span className="truncate text-sm text-muted-foreground">
+              <span id={otherLabelId} className="truncate text-sm text-muted-foreground">
                 <T>Other folders</T>
               </span>
               <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
-                {gt("{count, plural, one {{count} folder} other {{count} folders}}", {
-                  count: other.length,
-                })}
+                {gt`${plural(
+                  { count: other.length },
+                  {
+                    one: part`${{ count: other.length }} folder`,
+                    other: part`${{ count: other.length }} folders`,
+                  },
+                )}`}
               </span>
             </CollapsibleTrigger>
           </div>
@@ -1840,6 +1915,7 @@ function ImportRepositoryGroup({
     <Collapsible defaultOpen>
       <div className="flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-muted/40">
         <Checkbox
+          aria-label={group.label}
           checked={selectedCount === keys.length}
           indeterminate={selectedCount > 0 && selectedCount < keys.length}
           onCheckedChange={(checked) => onToggle(keys, checked === true)}
@@ -1912,7 +1988,7 @@ function ImportCandidateRow({
       <SharedTooltipTrigger
         render={<span className="flex min-w-0 flex-1 items-baseline gap-2 truncate" />}
         label={candidate.path}
-        variant="code"
+        variant="path"
       >
         {label !== undefined ? <span className="truncate text-sm font-medium">{label}</span> : null}
         {path !== undefined ? (
@@ -1938,7 +2014,7 @@ const IMPORT_SOURCE_NAMES: Record<AgentSessionSource, string> = {
 };
 // The scan reads only agents that are turned on, so name only those.
 function useImportSourcesLabel(environmentId: EnvironmentId) {
-  const harnesses = useAtomValue(serverEnvironment.harnessesValueAtom(environmentId));
+  const harnesses = useAtomValue(environmentHarnessesIgnoringCheckedAtAtom(environmentId));
   const sources = AgentSessionSource.literals.filter((source) =>
     harnesses?.some((harness) => harness.enabled && harness.driver === source),
   );
@@ -1959,16 +2035,8 @@ function ImportRowMeta({
   readonly threadCount: number;
   readonly lastActiveAt: string | null;
 }) {
-  const gt = useGT();
   const messages = useMessages();
-  const relative =
-    lastActiveAt === null ? null : formatRelativeTime(lastActiveAt, undefined, messages);
-  const age =
-    relative === null
-      ? ""
-      : relative.suffix === null
-        ? gt("now", { $context: "relative time" })
-        : relative.value;
+  const age = lastActiveAt === null ? "" : formatCompactRelativeTime(lastActiveAt, messages);
   return (
     <span className="ml-auto grid shrink-0 grid-cols-[1rem_1rem_1rem_2.5rem_2.25rem] items-center gap-x-1 text-xs text-muted-foreground tabular-nums">
       {AgentSessionSource.literals.map((source) => (

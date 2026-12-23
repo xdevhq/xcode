@@ -256,7 +256,7 @@ export const buildProjectWorkBriefing = (
   const text = clipTo(lines.join("\n"), limits.maxCharacters);
   // The service boundary supplies current time; pure callers should pass a
   // timestamp explicitly when they need byte-for-byte reproducibility.
-  // @effect-diagnostics-next-line globalDate:off
+  // oxlint-disable-next-line effecttsgo/global-date -- Runs outside an Effect runtime.
   const generatedAt = input.generatedAt ?? new Date().toISOString();
   return {
     projectId: input.projectId as ProjectWorkBriefingRecord["projectId"],

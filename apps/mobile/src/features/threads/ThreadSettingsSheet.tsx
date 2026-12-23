@@ -4,13 +4,16 @@ import {
   getPromptControlledTraits,
   getTraitSelectChange,
 } from "@xcode/client-runtime/model-traits";
-import { T, useGT, useLocale, useMessages } from "gt-react-native";
+import { Menu } from "../../components/ui/Menu";
+import { T, useGT, useLocale, useMessages, plural, part } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { createV5StackNavigator as createNativeStackNavigator } from "../../native/createV5StackNavigator";
 import { useSheetStackOptions } from "../layout/nested-stacks";
 import { DEFAULT_SERVER_SETTINGS, HarnessInstanceId } from "@xcode/contracts";
 import {
+  modelFavoriteChanges,
   modelPreferencesMigrationPatch,
+  resolveModelFavoriteSlug,
   resolveModelPreferences,
 } from "@xcode/shared/serverSettings";
 import type {
@@ -27,12 +30,7 @@ import type { LegendListRenderItemProps } from "@legendapp/list/react-native";
 import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { getHarnessOptionCurrentLabel, getHarnessOptionCurrentValue } from "@xcode/shared/model";
-import {
-  useNavigation,
-  useRoute,
-  type RouteProp,
-  type StaticScreenProps,
-} from "@react-navigation/native";
+import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { type NativeStackNavigationProp } from "@react-navigation/native-stack";
 import * as Haptics from "expo-haptics";
 import { AsyncResult } from "effect/reactivity";
@@ -59,8 +57,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { AppBar } from "../../components/ui/AppBar";
-import { HarnessIcon } from "../../components/HarnessIcon";
+import { HarnessIcon, HarnessInstanceIcon } from "../../components/HarnessIcon";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
+import { themeColorWithAlpha } from "../../lib/mobileTheme";
+import { withUniwind } from "uniwind";
 import { cn } from "../../lib/cn";
 import { useReduceMotionEnabled } from "../../lib/appState";
 import {
@@ -105,9 +105,9 @@ import {
   createHarnessCatalogRefreshRunner,
   harnessCatalogRefreshError,
 } from "./harness-catalog-refresh";
-import { useSearchToolbarInset } from "../../components/ui/useBarInset";
+import { useBarOverlap, useSearchToolbarInset } from "../../components/ui/useBarInset";
 import type { AppBarSearch } from "../../components/ui/AppBar";
-import { ModelRow, ChoiceRow } from "./ThreadSettingsRows";
+import { ModelRow } from "./ThreadSettingsRows";
 import {
   compatibleRuntimeModeForChoices,
   runtimeModeChoicesForSupportedModes,
@@ -119,19 +119,15 @@ import {
 import {
   canCommitPendingModel,
   favoriteCatalogModels,
+  isCatalogModelVisible,
   modelFavoriteKey,
   pendingModelAfterPress,
+  searchCatalogModels,
   harnessSectionIsCollapsed,
-  visibleCatalogModels,
 } from "./thread-settings-sheet-state";
 import { formatHarnessUpdateRequiredNotice } from "@xcode/client-runtime/harnessUpdateRequiredModels";
 import type { MessageResolver } from "../../i18n/messages";
 
-const PRIMARY_HARNESS_DRIVERS: ReadonlySet<string> = new Set([
-  "claudeAgent",
-  "codex",
-  "antigravity",
-]);
 /** Keep measured size changes stable; let catalog mutations return underflowing filtered lists to the top. */
 const THREAD_SETTINGS_MAINTAIN_VISIBLE_CONTENT_POSITION = {
   data: false,
@@ -149,12 +145,7 @@ const FAVORITES_SECTION_KEY = "section:favorites";
 // Servers that predate `migrateModelPreferences` drop it and keep reporting null favorites.
 const attemptedMigrationGenerations = new Map<EnvironmentId, number>();
 function HarnessHeader(props: {
-  readonly icon?: ReactNode;
-  readonly driver?: string | undefined;
-  readonly iconUrl?: string | undefined;
   readonly label: string;
-  /** A backend inside a provider's section, such as one of fx's: no icon. */
-  readonly nested?: boolean;
   /** Why the section has no usable models, such as a signed-out backend. */
   readonly detail?: string | undefined;
   readonly collapsible: boolean;
@@ -165,11 +156,6 @@ function HarnessHeader(props: {
   const gt = useGT();
   const content = (
     <>
-      {props.nested ? null : props.icon !== undefined ? (
-        props.icon
-      ) : (
-        <HarnessIcon iconUrl={props.iconUrl} harness={props.driver} size={15} />
-      )}
       {props.detail ? (
         <View className="min-w-0 flex-1 py-1">
           <Text className="text-sm font-xcode-medium text-foreground-muted">{props.label}</Text>
@@ -200,13 +186,13 @@ function HarnessHeader(props: {
   if (props.collapsible) {
     return (
       <Pressable
-        accessibilityLabel={gt(
-          "{provider}, {count, plural, one {{count} model} other {{count} models}}",
+        accessibilityLabel={gt`${{ harness: props.label }}, ${plural(
+          { count: props.modelCount },
           {
-            provider: props.label,
-            count: props.modelCount,
+            one: part`${{ count: props.modelCount }} model`,
+            other: part`${{ count: props.modelCount }} models`,
           },
-        )}
+        )}`}
         accessibilityRole="button"
         accessibilityState={{ expanded: !props.collapsed }}
         className="mx-4 mt-1 flex-row items-center gap-2 rounded-xl px-1 pt-2 active:opacity-60"
@@ -221,43 +207,67 @@ function HarnessHeader(props: {
   return (
     <View
       accessibilityRole="header"
-      className={cn("mx-4 min-h-9 flex-row items-center gap-2 px-1 pt-1", props.nested && "mt-1")}
+      className="mx-4 mt-1 min-h-9 flex-row items-center gap-2 px-1 pt-1"
     >
       {content}
     </View>
   );
 }
 
-function DisclosureRow(props: {
+function OptionMenu(props: {
   readonly label: string;
   readonly value: string | undefined;
-  readonly onPress: () => void;
+  readonly choices: ReadonlyArray<{
+    id: string;
+    label: string;
+    description?: string | undefined;
+    disabled?: boolean;
+    selected: boolean;
+    onPress: () => void;
+  }>;
   readonly isLast?: boolean;
 }) {
   return (
-    <Pressable
+    <Menu
+      accessible
       accessibilityRole="button"
-      onPress={props.onPress}
-      className={cn(
-        "flex-row items-center gap-2 bg-grouped-card px-4 py-2 active:bg-subtle",
-        !props.isLast && "border-b border-border-subtle",
-      )}
-      style={{ minHeight: ROW_MIN_HEIGHT.item }}
+      accessibilityLabel={[props.label, props.value].filter(Boolean).join(", ")}
+      actions={props.choices.map((item) => ({
+        id: item.id,
+        title: item.label,
+        ...(item.description ? { subtitle: item.description } : {}),
+        state: item.selected ? "on" : "off",
+        attributes: { disabled: !!item.disabled },
+      }))}
+      onPressAction={({ nativeEvent }) => {
+        const choice = props.choices.find((item) => item.id === nativeEvent.event);
+        if (choice && !choice.disabled) {
+          void Haptics.selectionAsync();
+          choice.onPress();
+        }
+      }}
     >
-      <Text className="text-sm font-xcode-medium text-foreground">{props.label}</Text>
-      <View className="flex-1" />
-      {props.value ? (
-        <Text className="text-sm text-foreground-muted" numberOfLines={1}>
+      <View
+        className={cn(
+          "min-h-[48px] flex-row items-center gap-2 ml-[16px] pr-[14px] py-[10px]",
+          !props.isLast && "border-b border-border-subtle",
+        )}
+      >
+        <Text className="shrink text-base text-foreground" numberOfLines={1}>
+          {props.label}
+        </Text>
+        <View className="grow" />
+        <Text className="shrink text-[15px] text-foreground-muted" numberOfLines={1}>
           {props.value}
         </Text>
-      ) : null}
-      <SymbolView
-        name="chevron.right"
-        size={12}
-        tintColorClassName="accent-icon-subtle"
-        type="monochrome"
-      />
-    </Pressable>
+        <SymbolView
+          name={{ ios: "chevron.up.chevron.down", android: "keyboard_arrow_down" }}
+          size={12}
+          tintColorClassName="accent-icon-subtle"
+          type="monochrome"
+        />
+      </View>
+    </Menu>
   );
 }
 
@@ -265,16 +275,12 @@ function SwitchRow(props: {
   readonly label: string;
   readonly value: boolean;
   readonly onValueChange: (value: boolean) => void;
-  readonly isLast?: boolean;
 }) {
   return (
-    <View
-      className={cn(
-        "min-h-11 flex-row items-center justify-between bg-grouped-card px-4 py-1",
-        !props.isLast && "border-b border-border-subtle",
-      )}
-    >
-      <Text className="text-sm font-xcode-medium text-foreground">{props.label}</Text>
+    <View className="ml-4 min-h-[48px] flex-row items-center justify-between gap-2 border-b border-border-subtle pr-3.5 py-2">
+      <Text className="shrink text-base text-foreground" numberOfLines={1}>
+        {props.label}
+      </Text>
       <ThemedSwitch
         accessibilityLabel={props.label}
         onValueChange={props.onValueChange}
@@ -284,15 +290,10 @@ function SwitchRow(props: {
   );
 }
 
-type ThreadSettingsSubmenuPage =
-  | { readonly kind: "descriptor"; readonly id: string }
-  | { readonly kind: "runtime" };
-
 type ThreadSettingsSessionProps = {
   readonly environmentId: EnvironmentId | null;
   readonly projectId: ProjectId | null;
   readonly cwd: string | null;
-  readonly harnessInstanceId?: HarnessInstanceId;
   readonly lockedHarnessInstanceId?: HarnessInstanceId;
   readonly harnessGroups: ReadonlyArray<HarnessGroup>;
   readonly selectedModel: ModelSelection | null;
@@ -300,8 +301,8 @@ type ThreadSettingsSessionProps = {
   readonly onPromptChange: (prompt: string) => void;
   readonly reportedModelSelection?: ModelSelection | null;
   readonly onSelectModel: (option: ModelOption) => void;
+  readonly onClose: () => void;
   readonly restoreSelection?: (selection: ModelSelection) => ModelSelection;
-  readonly optionDescriptors: ReadonlyArray<HarnessOptionDescriptor>;
   readonly onUpdateOptionSelections: (selections: ReadonlyArray<HarnessOptionSelection>) => void;
   readonly runtimeMode: RuntimeMode;
   readonly onUpdateRuntimeMode: (mode: RuntimeMode) => void;
@@ -321,33 +322,22 @@ type ThreadSettingsSessionValue = {
   readonly favoriteKeys: ReadonlySet<string>;
   readonly favoritesLoaded: boolean;
   readonly toggleFavorite: (option: ModelOption) => void;
-  readonly toggleHidden: (option: ModelOption) => void;
-  readonly pendingHiddenKeys: ReadonlySet<string>;
-  readonly manageHidden: boolean;
-  readonly setManageHidden: (value: boolean) => void;
   readonly runtimeMode: RuntimeMode;
   readonly runtimeModeChoices: ReadonlyArray<RuntimeModeChoice>;
   readonly onUpdateRuntimeMode: (mode: RuntimeMode) => void;
   readonly displayedDescriptors: ReadonlyArray<HarnessOptionDescriptor>;
   readonly promptTraits: ReturnType<typeof getPromptControlledTraits>;
   readonly displayedModelSelection: ModelSelection | null;
+  readonly currentModelLabel: string | undefined;
   readonly reportedModelSelection: ModelSelection | null;
   readonly harnessExpansionOverrides: ReadonlySet<string>;
-  readonly hasLegacyModels: boolean;
-  readonly pendingModel: ModelOption | null;
-  readonly favoritesOnly: boolean;
-  readonly harnessFilter: string | null;
+  readonly rail: string;
+  readonly selectRail: (key: string) => void;
   readonly searchQuery: string;
-  readonly showLegacy: boolean;
   readonly applyOptionChange: (id: string, value: string | boolean) => void;
-  readonly commitPendingModel: () => boolean;
   readonly isApplied: (option: ModelOption) => boolean;
-  readonly isDisplayed: (option: ModelOption) => boolean;
   readonly pressModel: (option: ModelOption) => void;
-  readonly setFavoritesOnly: (favoritesOnly: boolean) => void;
-  readonly setHarnessFilter: (harnessKey: string | null) => void;
   readonly setSearchQuery: (query: string) => void;
-  readonly setShowLegacy: (showLegacy: boolean) => void;
   readonly toggleHarness: (harnessKey: string) => void;
   /** The provider whose catalog for this folder the picker keeps fresh. */
   readonly workspaceScan: { readonly instanceId: HarnessInstanceId; readonly cwd: string } | null;
@@ -369,14 +359,16 @@ function ThreadSettingsSessionProvider(
     props.environmentId ? environmentCatalog.stateAtom(props.environmentId) : null,
   ).data;
   const connectionGeneration = connection?.phase === "connected" ? connection.generation : null;
-  const [manageHidden, setManageHidden] = useState(false);
-  const pendingHidden = useRef(new Set<string>());
   const pendingFavorites = useRef(
     new Map<string, { favorite: boolean; settings: ServerSettings; pending: boolean }>(),
   );
-  const [pendingHiddenKeys, setPendingHiddenKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const isApplied = (option: ModelOption) =>
+    option.selection.instanceId === props.selectedModel?.instanceId &&
+    option.selection.model === props.selectedModel.model;
+  const needsHiddenSelection =
+    props.selectedModel && !props.harnessGroups.some((group) => group.models.some(isApplied));
   const harnessGroups =
-    manageHidden && config
+    needsHiddenSelection && config
       ? groupByHarness(
           buildModelOptions(
             serverConfigForCwd(config, props.cwd),
@@ -384,7 +376,7 @@ function ThreadSettingsSessionProvider(
             props.lockedHarnessInstanceId,
             props.projectId,
             true,
-          ),
+          ).filter((model) => !model.isHidden || isApplied(model)),
         )
       : props.harnessGroups;
   const legacyFavorites = AsyncResult.isSuccess(preferences)
@@ -418,45 +410,54 @@ function ThreadSettingsSessionProvider(
     saveSettings,
     settings,
   ]);
+  // A favorite saved under an alias sits on its catalog row, in the catalog the rows come from.
+  const catalogHarnesses = serverConfigForCwd(config, props.cwd)?.harnesses ?? [];
   const favoriteKeys = new Set(
-    modelFavorites.map((favorite) => modelFavoriteKey(favorite.harness, favorite.model)),
+    modelFavorites.map((favorite) =>
+      modelFavoriteKey(favorite.harness, resolveModelFavoriteSlug(catalogHarnesses, favorite)),
+    ),
   );
+  const [railChoice, setRailChoice] = useState<string>();
+  const rail =
+    railChoice === FAVORITES_SECTION_KEY ||
+    (railChoice !== undefined && harnessGroups.some((group) => group.harnessKey === railChoice))
+      ? railChoice
+      : favoriteCatalogModels(harnessGroups, favoriteKeys).length > 0
+        ? FAVORITES_SECTION_KEY
+        : (harnessGroups.find((group) => group.harnessKey === props.selectedModel?.instanceId)
+            ?.harnessKey ??
+          harnessGroups[0]?.harnessKey ??
+          FAVORITES_SECTION_KEY);
   const toggleFavorite = async (option: ModelOption) => {
     const environmentId = props.environmentId;
     if (!favoritesLoaded || !environmentId) return;
-    const currentSettings = registry.get(environmentServerConfigsAtom).get(environmentId)?.settings;
+    const currentConfig = registry.get(environmentServerConfigsAtom).get(environmentId);
+    const currentSettings = currentConfig?.settings;
     if (!currentSettings) return;
+    const harnesses = serverConfigForCwd(currentConfig, props.cwd)?.harnesses ?? [];
+    const row = { harness: option.selection.instanceId, model: option.slug };
     const favorites = resolveModelPreferences(currentSettings, {
       favorites: legacyFavorites,
     }).favorites;
-    const key = JSON.stringify([
-      environmentId,
-      option.selection.instanceId,
-      option.selection.model,
-    ]);
+    const key = JSON.stringify([environmentId, option.selection.instanceId, option.slug]);
     const previous = pendingFavorites.current.get(key);
     const previousFavorite =
       previous && (previous.pending || previous.settings.favorites === currentSettings.favorites)
         ? previous.favorite
         : favorites.some(
             (favorite) =>
-              favorite.harness === option.selection.instanceId &&
-              favorite.model === option.selection.model,
+              favorite.harness === row.harness &&
+              resolveModelFavoriteSlug(harnesses, favorite) === row.model,
           );
     const pending = { favorite: !previousFavorite, settings: currentSettings, pending: true };
     pendingFavorites.current.set(key, pending);
+    setRailChoice(rail);
     void Haptics.selectionAsync();
     const result = await saveSettings({
       environmentId: environmentId,
       input: {
         patch: {
-          setModelFavorites: [
-            {
-              harness: option.selection.instanceId,
-              model: option.selection.model,
-              favorite: pending.favorite,
-            },
-          ],
+          setModelFavorites: modelFavoriteChanges(harnesses, favorites, row, pending.favorite),
           ...(currentSettings.favorites === null ? { migrateModelPreferences: { favorites } } : {}),
         },
       },
@@ -481,106 +482,40 @@ function ThreadSettingsSessionProvider(
       }
     }
   };
-  const toggleHidden = (option: ModelOption) => {
-    if (
-      !settings ||
-      !props.environmentId ||
-      !option.canHide ||
-      pendingHidden.current.has(option.key)
-    )
-      return;
-    pendingHidden.current.add(option.key);
-    setPendingHiddenKeys(new Set(pendingHidden.current));
-    void Haptics.selectionAsync();
-    void saveSettings({
-      environmentId: props.environmentId,
-      input: {
-        patch: {
-          setModelsHidden: [
-            {
-              harness: option.selection.instanceId,
-              model: option.selection.model,
-              hidden: !option.isHidden,
-            },
-          ],
-        },
-      },
-    }).then(() => {
-      pendingHidden.current.delete(option.key);
-      setPendingHiddenKeys(new Set(pendingHidden.current));
-    });
-  };
-  const [showLegacyToggle, setShowLegacyToggle] = useState(false);
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [harnessFilter, setHarnessFilter] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [harnessExpansionOverrides, setHarnessExpansionOverrides] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const [pendingModel, setPendingModel] = useState<ModelOption | null>(null);
-  const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
-  const displayedPrompt = pendingModel ? (pendingPrompt ?? props.prompt) : props.prompt;
-
-  const isApplied = (option: ModelOption) =>
-    option.selection.instanceId === props.selectedModel?.instanceId &&
-    option.selection.model === props.selectedModel.model;
-  const isDisplayed = (option: ModelOption) =>
-    pendingModel ? option.key === pendingModel.key : isApplied(option);
-
-  const displayedDescriptors = pendingModel
-    ? resolveHarnessOptionDescriptors({
-        capabilities: pendingModel.capabilities,
-        selections: pendingModel.selection.options,
-      })
-    : props.optionDescriptors;
-  const promptTraits = getPromptControlledTraits(displayedDescriptors, displayedPrompt);
-  const displayedModel =
-    pendingModel ??
-    props.harnessGroups.flatMap((group) => group.models).find((option) => isApplied(option)) ??
-    null;
+  const appliedModel =
+    harnessGroups.flatMap((group) => group.models).find((option) => isApplied(option)) ?? null;
+  const displayedDescriptors = resolveHarnessOptionDescriptors({
+    capabilities: appliedModel?.capabilities,
+    selections: props.selectedModel?.options,
+  });
+  const promptTraits = getPromptControlledTraits(displayedDescriptors, props.prompt);
   // The sheet mounts when it opens, which asks again once the last answer is a few seconds old.
-  const runtimeModeLimits = useEnvironmentQuery(
-    props.environmentId && props.cwd && displayedModel
+  const runtimeModeLimitsFor = (model: ModelOption | null) =>
+    props.environmentId && props.cwd && model
       ? serverEnvironment.harnessRuntimeModeLimits({
           environmentId: props.environmentId,
-          input: { instanceId: displayedModel.selection.instanceId, cwd: props.cwd },
+          input: { instanceId: model.selection.instanceId, cwd: props.cwd },
         })
-      : null,
-  ).data?.limits;
+      : null;
+  const appliedRuntimeModeLimits = useEnvironmentQuery(runtimeModeLimitsFor(appliedModel)).data
+    ?.limits;
   const runtimeModeChoices = withHarnessRuntimeModeLimits(
     withManagedRuntimeModeLimits(
-      runtimeModeChoicesForSupportedModes(displayedModel?.supportedRuntimeModes),
+      runtimeModeChoicesForSupportedModes(appliedModel?.supportedRuntimeModes),
       [config?.managedPolicy],
       messages,
     ),
-    runtimeModeLimits,
+    appliedRuntimeModeLimits,
     messages,
   );
   const compatibleRuntimeMode = compatibleRuntimeModeForChoices(
     props.runtimeMode,
     runtimeModeChoices,
   );
-
-  const hasLegacyModels = props.harnessGroups.some((group) =>
-    group.models.some((model) => model.isLegacy),
-  );
-  const commitPendingModel = () => {
-    if (pendingModel) {
-      if (!canCommitPendingModel(pendingModel, props.harnessGroups)) {
-        Dialog.alert(
-          gt("Model unavailable"),
-          gt("Set up this harness on web or desktop, or select another model."),
-        );
-        return false;
-      }
-      void Haptics.selectionAsync();
-      props.onSelectModel(pendingModel);
-      if (pendingPrompt !== null && pendingPrompt !== props.prompt) {
-        props.onPromptChange(pendingPrompt);
-      }
-    }
-    return true;
-  };
 
   const applyOptionChange = (id: string, value: string | boolean) => {
     const descriptor = displayedDescriptors.find((entry) => entry.id === id);
@@ -589,35 +524,18 @@ function ThreadSettingsSessionProvider(
         ? getTraitSelectChange(
             { ...promptTraits, descriptors: displayedDescriptors },
             descriptor,
-            displayedPrompt,
+            props.prompt,
             value,
           )
         : null;
     if (descriptor?.type === "select") {
       if (!change) return;
-      if (change.prompt !== displayedPrompt) {
-        if (pendingModel) {
-          setPendingPrompt(change.prompt);
-        } else {
-          props.onPromptChange(change.prompt);
-        }
-      }
+      if (change.prompt !== props.prompt) props.onPromptChange(change.prompt);
     }
     const next = change
       ? (change.modelOptions ?? [])
       : applyHarnessOptionSelection(displayedDescriptors, { id, value });
-    if (!next) {
-      return;
-    }
-    if (pendingModel) {
-      rememberModelOptions(pendingModel.selection.instanceId, pendingModel.selection.model, next);
-      setPendingModel({
-        ...pendingModel,
-        selection: { ...pendingModel.selection, options: next },
-      });
-    } else {
-      props.onUpdateOptionSelections(next);
-    }
+    if (next) props.onUpdateOptionSelections(next);
   };
 
   const toggleHarness = (harnessKey: string) => {
@@ -631,60 +549,60 @@ function ThreadSettingsSessionProvider(
   };
 
   const pressModel = (option: ModelOption) => {
-    void Haptics.selectionAsync();
-    if (isApplied(option) || option.key !== pendingModel?.key) {
-      setPendingPrompt(null);
+    const selection = pendingModelAfterPress({
+      pressed: option,
+      pressedIsApplied: isApplied(option),
+      restoreSelection: props.restoreSelection,
+    });
+    if (selection && !canCommitPendingModel(selection, props.harnessGroups)) {
+      Dialog.alert(
+        gt`Model unavailable`,
+        gt`Set up this provider on web or desktop, or select another model.`,
+      );
+      return;
     }
-    setPendingModel((current) =>
-      pendingModelAfterPress({
-        current,
-        pressed: option,
-        pressedIsApplied: isApplied(option),
-        restoreSelection: props.restoreSelection,
-      }),
-    );
+    void Haptics.selectionAsync();
+    if (selection) {
+      props.onSelectModel(selection);
+      const mode = compatibleRuntimeModeForChoices(
+        props.runtimeMode,
+        runtimeModeChoicesForSupportedModes(selection.supportedRuntimeModes),
+      );
+      if (mode !== props.runtimeMode) props.onUpdateRuntimeMode(mode);
+    }
+    props.onClose();
   };
 
   const environmentId = props.environmentId;
   // Like the web picker's open tab: scanning every provider would spawn a probe per provider.
+  const harnessInstanceId = props.selectedModel?.instanceId;
   const scannedInstanceId =
-    harnessFilter !== null ? HarnessInstanceId.make(harnessFilter) : props.harnessInstanceId;
+    rail === FAVORITES_SECTION_KEY ? harnessInstanceId : HarnessInstanceId.make(rail);
   const workspaceScan =
     props.cwd && scannedInstanceId ? { instanceId: scannedInstanceId, cwd: props.cwd } : null;
 
   const value = {
     environmentId,
-    harnessInstanceId: props.harnessInstanceId,
+    ...(harnessInstanceId ? { harnessInstanceId } : {}),
     harnessGroups,
-    manageHidden,
-    setManageHidden,
-    toggleHidden,
-    pendingHiddenKeys,
     runtimeMode: compatibleRuntimeMode,
     runtimeModeChoices,
     onUpdateRuntimeMode: props.onUpdateRuntimeMode,
     displayedDescriptors,
     promptTraits,
-    displayedModelSelection: pendingModel?.selection ?? props.selectedModel,
-    reportedModelSelection: pendingModel ? null : (props.reportedModelSelection ?? null),
+    displayedModelSelection: props.selectedModel,
+    currentModelLabel: appliedModel?.shortName ?? props.selectedModel?.model,
+    reportedModelSelection: props.reportedModelSelection ?? null,
     favoriteKeys,
     favoritesLoaded,
     harnessExpansionOverrides,
-    hasLegacyModels,
-    pendingModel,
-    favoritesOnly,
-    harnessFilter,
     searchQuery,
-    showLegacy: showLegacyToggle,
     applyOptionChange,
-    commitPendingModel,
     isApplied,
-    isDisplayed,
     pressModel,
-    setFavoritesOnly,
-    setHarnessFilter,
+    rail,
+    selectRail: setRailChoice,
     setSearchQuery,
-    setShowLegacy: setShowLegacyToggle,
     toggleHarness,
     toggleFavorite,
     workspaceScan,
@@ -723,30 +641,9 @@ function useThreadSettingsSession() {
   return value;
 }
 
-type ThreadSettingsHarnessCatalog = {
-  readonly key: string;
-  readonly driver: string | undefined;
-  readonly iconUrl: string | undefined;
-  readonly label: string;
-  readonly collapsible: boolean;
-  readonly collapsed: boolean;
-  readonly modelCount: number;
-  readonly models: ReadonlyArray<ModelOption>;
-};
-
 type ThreadSettingsCatalogItem =
-  | {
-      readonly kind: "favorites";
-      readonly key: typeof FAVORITES_SECTION_KEY;
-      readonly collapsible: boolean;
-      readonly collapsed: boolean;
-      readonly modelCount: number;
-    }
-  | {
-      readonly kind: "harness";
-      readonly key: string;
-      readonly harness: ThreadSettingsHarnessCatalog;
-    }
+  | { readonly kind: "header"; readonly key: string; readonly group?: HarnessGroup }
+  | { readonly kind: "legacy"; readonly key: string; readonly expanded: boolean }
   | {
       readonly kind: "provider";
       readonly key: string;
@@ -761,8 +658,6 @@ type ThreadSettingsCatalogItem =
       readonly key: string;
       readonly option: ModelOption;
       readonly showHarness?: boolean;
-      readonly isFirst: boolean;
-      readonly isLast: boolean;
     }
   | {
       readonly kind: "notice";
@@ -781,69 +676,19 @@ type ThreadSettingsCatalogItem =
 function ThreadSettingsModelListRow(props: {
   readonly option: ModelOption;
   readonly showHarness?: boolean | undefined;
-  readonly isFirst: boolean;
-  readonly isLast: boolean;
 }) {
   const session = useThreadSettingsSession();
   const onPress = () => session.pressModel(props.option);
 
   return (
     <ModelRow
-      isFirst={props.isFirst}
-      isLast={props.isLast}
       onPress={onPress}
       isFavorite={session.favoriteKeys.has(props.option.key)}
       favoritesLoaded={session.favoritesLoaded}
       onToggleFavorite={() => session.toggleFavorite(props.option)}
-      onToggleHidden={
-        session.manageHidden && props.option.canHide
-          ? () => session.toggleHidden(props.option)
-          : undefined
-      }
-      hiddenUpdatePending={session.pendingHiddenKeys.has(props.option.key)}
       option={props.option}
       showHarness={props.showHarness === true}
-      selected={session.isDisplayed(props.option)}
-    />
-  );
-}
-
-function ThreadSettingsFavoritesListHeader(props: {
-  readonly item: Extract<ThreadSettingsCatalogItem, { kind: "favorites" }>;
-}) {
-  const gt = useGT();
-  const session = useThreadSettingsSession();
-  const onToggle = () => session.toggleHarness(FAVORITES_SECTION_KEY);
-
-  return (
-    <HarnessHeader
-      collapsible={props.item.collapsible}
-      collapsed={props.item.collapsed}
-      icon={
-        <SymbolView name="star.fill" size={15} tintColorClassName="accent-icon" type="monochrome" />
-      }
-      label={gt("Favorites", { $context: "section heading for favorite models" })}
-      modelCount={props.item.modelCount}
-      onToggle={onToggle}
-    />
-  );
-}
-
-function ThreadSettingsHarnessListHeader(props: {
-  readonly harness: ThreadSettingsHarnessCatalog;
-}) {
-  const session = useThreadSettingsSession();
-  const onToggle = () => session.toggleHarness(props.harness.key);
-
-  return (
-    <HarnessHeader
-      collapsible={props.harness.collapsible}
-      collapsed={props.harness.collapsed}
-      driver={props.harness.driver}
-      iconUrl={props.harness.iconUrl}
-      label={props.harness.label}
-      modelCount={props.harness.modelCount}
-      onToggle={onToggle}
+      selected={session.isApplied(props.option)}
     />
   );
 }
@@ -856,12 +701,9 @@ function ThreadSettingsProviderListHeader(props: {
 
   return (
     <HarnessHeader
-      nested
       collapsible={props.item.detail === undefined}
       collapsed={props.item.collapsed}
       detail={props.item.detail}
-      driver={undefined}
-      iconUrl={undefined}
       label={props.item.label}
       modelCount={props.item.modelCount}
       onToggle={onToggle}
@@ -869,21 +711,14 @@ function ThreadSettingsProviderListHeader(props: {
   );
 }
 
-const modelItems = (
-  models: ReadonlyArray<ModelOption>,
-  options?: { readonly keyPrefix?: string; readonly showHarness?: boolean },
-) => {
-  const keyPrefix = options?.keyPrefix ?? "model";
-  const showHarness = options?.showHarness === true;
-  return models.map((option, index) => ({
+function modelItems(models: ReadonlyArray<ModelOption>, showHarness = false) {
+  return models.map((option) => ({
     kind: "model" as const,
-    key: `${keyPrefix}:${option.key}`,
+    key: `model:${option.key}`,
     option,
-    ...(showHarness ? { showHarness: true } : {}),
-    isFirst: index === 0,
-    isLast: index === models.length - 1,
+    showHarness,
   }));
-};
+}
 
 /**
  * A provider whose models run on several backends, such as fx, lists each
@@ -895,7 +730,7 @@ function providerCatalogItems(
   group: HarnessGroup,
   models: ReadonlyArray<ModelOption>,
 ): ReadonlyArray<ThreadSettingsCatalogItem> | null {
-  if (!group.providers?.length || session.searchQuery.trim().length > 0 || session.favoritesOnly) {
+  if (!group.providers?.length) {
     return null;
   }
   const { ungrouped, groups } = groupModelsByProvider(
@@ -912,7 +747,6 @@ function providerCatalogItems(
         harnessSectionIsCollapsed({
           defaultExpanded: backendModels.some(session.isApplied),
           hasExpansionOverride: session.harnessExpansionOverrides.has(expansionKey),
-          isNarrowed: false,
         });
       return [
         {
@@ -937,113 +771,55 @@ function buildThreadSettingsCatalogItems(
   session: ThreadSettingsSessionValue,
   resolve: MessageResolver,
   locale: string,
-): ReadonlyArray<ThreadSettingsCatalogItem> {
-  const isUnfiltered =
-    !session.favoritesOnly &&
-    session.harnessFilter === null &&
-    session.searchQuery.trim().length === 0;
-  const favoriteModels = isUnfiltered
-    ? favoriteCatalogModels(session.harnessGroups, session.favoriteKeys)
-    : [];
-  const favoritesCollapsed = harnessSectionIsCollapsed({
-    defaultExpanded: true,
-    hasExpansionOverride: session.harnessExpansionOverrides.has(FAVORITES_SECTION_KEY),
-    isNarrowed: false,
-  });
-  const favoritesItems: ReadonlyArray<ThreadSettingsCatalogItem> =
-    favoriteModels.length === 0
-      ? []
-      : [
-          {
-            kind: "favorites" as const,
-            key: FAVORITES_SECTION_KEY,
-            collapsible: true,
-            collapsed: favoritesCollapsed,
-            modelCount: favoriteModels.length,
-          },
-          ...(favoritesCollapsed
-            ? []
-            : modelItems(favoriteModels, { keyPrefix: "favorite-model", showHarness: true })),
-        ];
-
-  return [
-    ...favoritesItems,
-    ...session.harnessGroups.flatMap((group) => {
-      if (session.harnessFilter !== null && group.harnessKey !== session.harnessFilter) {
-        return [];
-      }
-      const driver = group.models[0]?.harnessDriver ?? group.harnessKey;
-      const visibleModels = visibleCatalogModels({
-        models: group.models,
-        harnessLabel: group.harnessLabel,
-        query: session.searchQuery,
-        favoriteKeys: session.favoriteKeys,
-        favoritesOnly: session.favoritesOnly,
-        showLegacy: session.manageHidden || session.showLegacy,
-        isDisplayed: session.isDisplayed,
-      });
-      const updateRequiredNotice =
-        group.updateRequired && !session.favoritesOnly
-          ? formatHarnessUpdateRequiredNotice(
-              group.updateRequired,
-              session.searchQuery,
-              resolve,
-              locale,
-            )
-          : null;
-      if (visibleModels.length === 0 && !updateRequiredNotice) {
-        return [];
-      }
-      const isPrimary = driver !== undefined && PRIMARY_HARNESS_DRIVERS.has(driver);
-      const containsAppliedSelection = group.models.some(session.isApplied);
-      const isNarrowed =
-        session.favoritesOnly ||
-        session.harnessFilter !== null ||
-        session.searchQuery.trim().length > 0;
-      const collapsible = !isNarrowed;
-      const collapsed = harnessSectionIsCollapsed({
-        defaultExpanded: isPrimary || containsAppliedSelection,
-        hasExpansionOverride: session.harnessExpansionOverrides.has(group.harnessKey),
-        isNarrowed,
-      });
-      const harness: ThreadSettingsHarnessCatalog = {
-        key: group.harnessKey,
-        driver,
-        iconUrl: group.models[0]?.harnessIconUrl,
-        label: group.harnessLabel,
-        collapsible,
-        collapsed,
-        modelCount: visibleModels.length,
-        models: collapsed ? [] : visibleModels,
-      };
-      return [
-        {
-          kind: "harness" as const,
-          key: `provider:${group.harnessKey}`,
-          harness,
-        },
-        ...((collapsed ? null : providerCatalogItems(session, group, harness.models)) ??
-          modelItems(harness.models)),
-        ...(!collapsed && updateRequiredNotice
-          ? [
-              {
-                kind: "notice" as const,
-                key: `notice:${group.harnessKey}`,
-                text: updateRequiredNotice,
-              },
-            ]
-          : []),
+): ThreadSettingsCatalogItem[] {
+  const searching = session.searchQuery.trim().length > 0;
+  const groups = session.harnessGroups;
+  const items: ThreadSettingsCatalogItem[] = [];
+  if (searching || session.rail === FAVORITES_SECTION_KEY) {
+    const models = searching
+      ? searchCatalogModels(groups, session.searchQuery, session.favoriteKeys)
+      : favoriteCatalogModels(groups, session.favoriteKeys);
+    if (!searching) items.push({ kind: "header", key: FAVORITES_SECTION_KEY });
+    items.push(...modelItems(models, true));
+  }
+  for (const group of groups) {
+    if (!searching && group.harnessKey !== session.rail) continue;
+    if (!searching) {
+      items.push({ kind: "header", key: `header:${group.harnessKey}`, group });
+      const key = `legacy:${group.harnessKey}`;
+      const expanded = session.harnessExpansionOverrides.has(key);
+      const models = group.models.filter(isCatalogModelVisible);
+      const isOlder = (model: ModelOption) =>
+        model.isLegacy && !session.favoriteKeys.has(model.key);
+      const older = models.filter(isOlder);
+      const visible = [
+        ...models.filter((model) => !isOlder(model)),
+        ...older.filter((model) => expanded || session.isApplied(model)),
       ];
-    }),
-  ];
+      items.push(...(providerCatalogItems(session, group, visible) ?? modelItems(visible)));
+      if (older.some((model) => !session.isApplied(model))) {
+        items.push({ kind: "legacy", key, expanded });
+      }
+    }
+    if (group.updateRequired) {
+      const text = formatHarnessUpdateRequiredNotice(
+        group.updateRequired,
+        session.searchQuery,
+        resolve,
+        locale,
+      );
+      if (text) items.push({ kind: "notice", key: `notice:${group.harnessKey}`, text });
+    }
+  }
+  if (!items.some((item) => item.kind !== "header"))
+    return [...items, { kind: "empty", key: "empty" }];
+  return items;
 }
 
 function ThreadSettingsOptionsItem(props: {
   readonly animationsReady: boolean;
-  readonly bottomInset: number;
-  readonly onOpenSubmenu: (submenu: ThreadSettingsSubmenuPage) => void;
+  readonly showModel: boolean;
 }) {
-  const insets = useSafeAreaInsets();
   const gt = useGT();
   const m = useMessages();
   const session = useThreadSettingsSession();
@@ -1055,17 +831,33 @@ function ThreadSettingsOptionsItem(props: {
     : null;
 
   return (
-    <View style={{ paddingBottom: insets.bottom + props.bottomInset + 12 }}>
+    <View className="px-[10px] pt-[10px] pb-[12px]">
       <ChatGptSharingStatus harness={selectedHarness} />
-      <Text className="px-5 pb-2 pt-2 text-sm font-xcode-medium text-foreground-muted">
-        <T>Options</T>
-      </Text>
+      <View className="mb-1.5 flex-row items-center gap-1.5 pl-1.5">
+        <Text className="text-xs font-xcode-semibold text-foreground-muted">
+          <T>Options</T>
+        </Text>
+        {props.showModel && session.currentModelLabel ? (
+          <Text className="shrink text-xs text-foreground-muted" numberOfLines={1}>
+            {`· ${session.currentModelLabel}`}
+          </Text>
+        ) : null}
+      </View>
       <Animated.View
-        className="mx-4 overflow-hidden rounded-2xl bg-grouped-card"
+        className="overflow-hidden rounded-2xl bg-grouped-card"
         layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}
       >
         {session.displayedDescriptors.map((descriptor) => {
           if (descriptor.type === "select") {
+            const primary = descriptor.id === session.promptTraits.primarySelectDescriptor?.id;
+            const controlled = primary && session.promptTraits.ultrathinkPromptControlled;
+            const selected = controlled
+              ? "ultrathink"
+              : getHarnessOptionCurrentValue(
+                  descriptor,
+                  session.displayedModelSelection,
+                  session.reportedModelSelection,
+                );
             return (
               <Animated.View
                 key={descriptor.id}
@@ -1075,11 +867,10 @@ function ThreadSettingsOptionsItem(props: {
                 exiting={props.animationsReady ? THREAD_SETTINGS_OPTION_EXIT_TRANSITION : undefined}
                 layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}
               >
-                <DisclosureRow
+                <OptionMenu
                   label={descriptor.label}
                   value={
-                    session.promptTraits.ultrathinkPromptControlled &&
-                    descriptor.id === session.promptTraits.primarySelectDescriptor?.id
+                    controlled
                       ? "Ultrathink"
                       : getHarnessOptionCurrentLabel(
                           descriptor,
@@ -1087,7 +878,22 @@ function ThreadSettingsOptionsItem(props: {
                           session.reportedModelSelection,
                         )
                   }
-                  onPress={() => props.onOpenSubmenu({ kind: "descriptor", id: descriptor.id })}
+                  choices={selectableChoices(descriptor).map((choice) => ({
+                    id: choice.id,
+                    label: choice.label,
+                    description: choice.description,
+                    selected: choice.id === selected,
+                    onPress: () => {
+                      if (primary && session.promptTraits.ultrathinkInBodyText) {
+                        Dialog.alert(
+                          gt`Reasoning controlled by prompt`,
+                          gt`Your prompt contains "ultrathink" in the text. Remove it to change this option.`,
+                        );
+                        return;
+                      }
+                      session.applyOptionChange(descriptor.id, choice.id);
+                    },
+                  }))}
                 />
               </Animated.View>
             );
@@ -1108,38 +914,128 @@ function ThreadSettingsOptionsItem(props: {
           );
         })}
         <Animated.View layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}>
-          <DisclosureRow
+          <OptionMenu
             isLast
-            label={gt("Runtime", { $context: "agent permission mode setting" })}
+            label={gt({ context: "agent permission mode setting" })`Runtime`}
             value={(() => {
               const label = session.runtimeModeChoices.find(
                 (choice) => choice.mode === session.runtimeMode,
               )?.label;
               return label === undefined ? undefined : m(label);
             })()}
-            onPress={() => props.onOpenSubmenu({ kind: "runtime" })}
+            choices={session.runtimeModeChoices.map((choice) => ({
+              id: choice.mode,
+              label: m(choice.label),
+              description: choice.disabledReason ?? m(choice.description),
+              disabled: choice.disabledReason !== undefined,
+              selected: choice.mode === session.runtimeMode,
+              onPress: () => session.onUpdateRuntimeMode(choice.mode),
+            }))}
           />
         </Animated.View>
       </Animated.View>
-
-      <Text className="px-5 pb-2 pt-7 text-sm font-xcode-medium text-foreground-muted">
-        {gt("Catalog", { $context: "section heading for the model catalog" })}
-      </Text>
-      <View className="mx-4 overflow-hidden rounded-2xl bg-grouped-card">
-        <SwitchRow
-          label={gt("Manage hidden models")}
-          value={session.manageHidden}
-          onValueChange={session.setManageHidden}
-          isLast
-        />
-      </View>
     </View>
   );
 }
 
+function ModelRail() {
+  const gt = useGT();
+  const session = useThreadSettingsSession();
+  const choices = [
+    {
+      key: FAVORITES_SECTION_KEY,
+      label: gt({ context: "section heading for favorite models" })`Favorites`,
+      model: undefined,
+    },
+    ...session.harnessGroups.map((group) => ({
+      key: group.harnessKey,
+      label: group.harnessLabel,
+      model: group.models[0],
+    })),
+  ];
+  return (
+    <View className="w-[58px] items-center">
+      <ScrollView
+        className="w-full flex-1"
+        contentContainerClassName="items-center gap-[4px] pt-[7px] pb-[12px]"
+        contentInsetAdjustmentBehavior="never"
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {choices.map(({ key, label, model }) => {
+          const selected = session.rail === key;
+          return (
+            <Pressable
+              key={key}
+              accessibilityRole="tab"
+              accessibilityLabel={label}
+              accessibilityState={{ selected }}
+              className={cn(
+                "size-[46px] items-center justify-center rounded-xl active:opacity-60 android:size-[48px]",
+                selected && "bg-grouped-card",
+              )}
+              onPress={() => session.selectRail(key)}
+            >
+              {model ? (
+                <View style={{ opacity: selected ? 1 : 0.72 }}>
+                  {model.harnessBadge?.showBadge ? (
+                    <HarnessInstanceIcon
+                      harness={model.harnessDriver}
+                      iconUrl={model.harnessIconUrl}
+                      displayName={model.harnessLabel}
+                      accentColor={model.harnessBadge?.accentColor}
+                      badgeText={model.harnessBadge.initials}
+                      showBadge
+                      surfaceClassName={selected ? "border-grouped-card" : "border-screen"}
+                      size={24}
+                    />
+                  ) : (
+                    <HarnessIcon
+                      harness={model.harnessDriver}
+                      iconUrl={model.harnessIconUrl}
+                      size={24}
+                    />
+                  )}
+                </View>
+              ) : (
+                <SymbolView
+                  name="star.fill"
+                  size={20}
+                  tintColorClassName={selected ? "accent-foreground" : "accent-foreground-muted"}
+                  type="monochrome"
+                />
+              )}
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
+const PickerFade = withUniwind(
+  function PickerFadeView({ edge, color }: { edge: "top" | "bottom"; color?: string }) {
+    if (!color) return null;
+    const clear = themeColorWithAlpha(color, 0);
+    return (
+      <View
+        pointerEvents="none"
+        className="absolute inset-x-0"
+        style={{
+          [edge]: 0,
+          height: edge === "top" ? 12 : 20,
+          experimental_backgroundImage: `linear-gradient(to ${edge}, ${clear}, ${color})`,
+        }}
+      />
+    );
+  },
+  { color: { fromClassName: "colorClassName", styleProperty: "accentColor" } },
+);
+
 function ThreadSettingsMainContent(props: {
   readonly bottomInset: number;
-  readonly onOpenSubmenu: (submenu: ThreadSettingsSubmenuPage) => void;
+  readonly topInset: number;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -1182,8 +1078,8 @@ function ThreadSettingsMainContent(props: {
       })
       .then((result) => {
         setIsRefreshingHarnesses(false);
-        const error = harnessCatalogRefreshError(result);
-        if (error) Dialog.alert(gt("Could not refresh models"), error);
+        const error = harnessCatalogRefreshError(result, m);
+        if (error) Dialog.alert(gt`Could not refresh models`, error);
       });
   };
   const [listLoaded, setListLoaded] = useState(false);
@@ -1192,355 +1088,183 @@ function ThreadSettingsMainContent(props: {
   const reduceMotionEnabled = useReduceMotionEnabled();
   const animationsReady = listLoaded && !reducedMotion && !reduceMotionEnabled;
   const catalogItems = buildThreadSettingsCatalogItems(session, m, locale);
-  const hasActiveCatalogFilter =
-    session.favoritesOnly ||
-    session.harnessFilter !== null ||
-    session.searchQuery.trim().length > 0;
-  const listItems = [
-    ...(catalogItems.length === 0 ? ([{ kind: "empty", key: "empty" }] as const) : catalogItems),
-    { kind: "options", key: "options" },
-  ] satisfies ReadonlyArray<ThreadSettingsCatalogItem>;
+  const [height, setHeight] = useState(0);
+  const searching = session.searchQuery.trim().length > 0;
+  const pinsOptions =
+    !searching && height >= Math.max(400, 200 + session.displayedDescriptors.length * 50);
+  const showModel = !catalogItems.some(
+    (item) => item.kind === "model" && session.isApplied(item.option),
+  );
+  const listItems =
+    searching || pinsOptions
+      ? catalogItems
+      : [...catalogItems, { kind: "options", key: "options" } as const];
+  const options = (
+    <ThreadSettingsOptionsItem animationsReady={animationsReady} showModel={showModel} />
+  );
   // Rows recycle without an entering fade: keyed fades remounted every row scrolled into view and
   // showed it half transparent. The list's item layout animation still moves rows on filter changes.
   const renderCatalogItem = (itemProps: LegendListRenderItemProps<ThreadSettingsCatalogItem>) => {
     const item = itemProps.item;
-    if (item.kind === "favorites") {
-      return <ThreadSettingsFavoritesListHeader item={item} />;
+    if (item.kind === "header") {
+      const model = item.group?.models[0];
+      return (
+        <View
+          accessibilityRole="header"
+          className="flex-row items-center gap-[6px] px-[14px] pt-[5px] pb-[6px]"
+        >
+          {model ? (
+            <HarnessIcon harness={model.harnessDriver} iconUrl={model.harnessIconUrl} size={15} />
+          ) : (
+            <SymbolView
+              name="star.fill"
+              size={13}
+              tintColorClassName="accent-foreground-muted"
+              type="monochrome"
+            />
+          )}
+          <Text
+            className="shrink text-xs font-xcode-semibold text-foreground-muted"
+            numberOfLines={1}
+          >
+            {item.group?.harnessLabel ??
+              gt({ context: "section heading for favorite models" })`Favorites`}
+          </Text>
+        </View>
+      );
     }
-    if (item.kind === "harness") {
-      return <ThreadSettingsHarnessListHeader harness={item.harness} />;
+    if (item.kind === "legacy") {
+      return (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: item.expanded }}
+          className="mx-[8px] mb-[2px] min-h-[46px] justify-center rounded-xl px-[12px] active:opacity-60 android:min-h-[48px]"
+          onPress={() => session.toggleHarness(item.key)}
+        >
+          <Text className="text-[15px] text-foreground-muted">
+            {item.expanded
+              ? gt({ context: "collapses the list of older models" })`Show less`
+              : gt({ context: "expands the list of older models" })`Show more`}
+          </Text>
+        </Pressable>
+      );
     }
     if (item.kind === "provider") {
       return <ThreadSettingsProviderListHeader item={item} />;
     }
     if (item.kind === "model") {
-      return (
-        <ThreadSettingsModelListRow
-          isFirst={item.isFirst}
-          isLast={item.isLast}
-          option={item.option}
-          showHarness={item.showHarness}
-        />
-      );
+      return <ThreadSettingsModelListRow option={item.option} showHarness={item.showHarness} />;
     }
     if (item.kind === "notice") {
       return <Text className="mx-8 mt-2 text-xs text-foreground-muted">{item.text}</Text>;
     }
     if (item.kind === "empty") {
       return (
-        <View className="items-center px-8 py-14">
-          <Text className="text-center text-sm text-foreground-muted">
-            {session.favoritesOnly &&
-            session.harnessFilter === null &&
-            session.searchQuery.trim().length === 0
-              ? gt("No favorite models")
-              : hasActiveCatalogFilter
-                ? gt("No matching models")
-                : gt("No available models")}
-          </Text>
-        </View>
+        <Text className="p-4 text-[15px] text-foreground-muted">
+          {searching
+            ? gt`No matching models`
+            : session.rail === FAVORITES_SECTION_KEY
+              ? gt`No favorite models`
+              : gt`No available models`}
+        </Text>
       );
     }
-    return (
-      <ThreadSettingsOptionsItem
-        animationsReady={animationsReady}
-        bottomInset={props.bottomInset}
-        onOpenSubmenu={props.onOpenSubmenu}
-      />
-    );
+    return options;
   };
 
   return (
-    // oxlint-disable-next-line xcode/require-registered-list-scroll -- Sheet content; sheets sit outside workspace columns and keep their own header handling.
-    <AnimatedLegendList
-      alwaysBounceVertical
-      automaticallyAdjustsScrollIndicatorInsets
-      className="flex-1 bg-sheet"
-      style={READABLE_WIDTH_STYLE}
-      contentContainerStyle={{ paddingTop: 4 }}
-      contentInsetAdjustmentBehavior="automatic"
-      data={listItems}
-      estimatedItemSize={ROW_MIN_HEIGHT.item}
-      extraData={animationsReady}
-      getItemType={(item) =>
-        item.kind === "model" && item.showHarness ? "favoriteModel" : item.kind
-      }
-      itemLayoutAnimation={THREAD_SETTINGS_CATALOG_LAYOUT_TRANSITION}
-      keyExtractor={(item) => item.key}
-      keyboardDismissMode="on-drag"
-      keyboardShouldPersistTaps="handled"
-      maintainVisibleContentPosition={THREAD_SETTINGS_MAINTAIN_VISIBLE_CONTENT_POSITION}
-      recycleItems
-      refreshControl={
-        session.environmentId ? (
-          <RefreshControl refreshing={isRefreshingHarnesses} onRefresh={refreshHarnesses} />
-        ) : undefined
-      }
-      onLoad={() => setListLoaded(true)}
-      renderItem={renderCatalogItem}
-      showsVerticalScrollIndicator={false}
-    />
-  );
-}
-
-function ThreadSettingsChoiceContent(props: {
-  readonly submenu: ThreadSettingsSubmenuPage;
-  readonly onSelected: () => void;
-}) {
-  const insets = useSafeAreaInsets();
-  const gt = useGT();
-  const m = useMessages();
-  const session = useThreadSettingsSession();
-  const descriptorId = props.submenu.kind === "descriptor" ? props.submenu.id : null;
-
-  const activeDescriptor =
-    descriptorId !== null
-      ? session.displayedDescriptors.find(
-          (descriptor) => descriptor.type === "select" && descriptor.id === descriptorId,
-        )
-      : undefined;
-
-  const submenuContent =
-    props.submenu.kind === "runtime"
-      ? {
-          rows: session.runtimeModeChoices.map((choice) => ({
-            id: choice.mode,
-            label: m(choice.label),
-            description: choice.disabledReason ?? m(choice.description),
-            disabled: choice.disabledReason !== undefined,
-            selected: choice.mode === session.runtimeMode,
-            onPress: () => {
-              void Haptics.selectionAsync();
-              session.onUpdateRuntimeMode(choice.mode);
-              props.onSelected();
-            },
-          })),
-        }
-      : activeDescriptor?.type === "select"
-        ? {
-            rows: selectableChoices(activeDescriptor).map((choice) => ({
-              id: choice.id,
-              label: choice.label,
-              description: choice.description,
-              disabled: false,
-              selected:
-                choice.id ===
-                (session.promptTraits.ultrathinkPromptControlled &&
-                activeDescriptor.id === session.promptTraits.primarySelectDescriptor?.id
-                  ? "ultrathink"
-                  : getHarnessOptionCurrentValue(
-                      activeDescriptor,
-                      session.displayedModelSelection,
-                      session.reportedModelSelection,
-                    )),
-              onPress: () => {
-                void Haptics.selectionAsync();
-                if (
-                  session.promptTraits.ultrathinkInBodyText &&
-                  activeDescriptor.id === session.promptTraits.primarySelectDescriptor?.id
-                ) {
-                  Dialog.alert(
-                    gt("Reasoning controlled by prompt"),
-                    gt(
-                      'Your prompt contains "ultrathink" in the text. Remove it to change this option.',
-                    ),
-                  );
-                  return;
-                }
-                session.applyOptionChange(activeDescriptor.id, choice.id);
-                props.onSelected();
-              },
-            })),
-          }
-        : null;
-
-  if (!submenuContent) {
-    return <View className="flex-1 bg-sheet" />;
-  }
-
-  return (
-    <ScrollView
-      className="flex-1 bg-sheet"
-      style={READABLE_WIDTH_STYLE}
-      contentContainerStyle={{
-        paddingBottom: insets.bottom + 12,
-        paddingHorizontal: 16,
-        paddingTop: 16,
-      }}
-      contentInsetAdjustmentBehavior="automatic"
-      showsVerticalScrollIndicator={false}
+    <View
+      className="flex-1 flex-row bg-screen"
+      style={[
+        READABLE_WIDTH_STYLE,
+        { paddingTop: props.topInset, paddingBottom: props.bottomInset },
+      ]}
     >
-      <View className="overflow-hidden rounded-2xl bg-grouped-card">
-        {submenuContent.rows.map((row, index) => (
-          <ChoiceRow
-            key={row.id}
-            description={row.description}
-            isLast={index === submenuContent.rows.length - 1}
-            label={row.label}
-            selected={row.selected}
-            disabled={row.disabled}
-            onPress={row.onPress}
-          />
-        ))}
+      <ModelRail />
+      <View className="my-2 w-px bg-foreground/[0.08]" />
+      <View className="flex-1" onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
+        <View className="flex-1">
+          {
+            // oxlint-disable-next-line xcode/require-registered-list-scroll -- Sheet content; sheets sit outside workspace columns and keep their own header handling.
+            <AnimatedLegendList
+              alwaysBounceVertical
+              automaticallyAdjustsScrollIndicatorInsets
+              key={searching ? "search" : session.rail}
+              className="flex-1"
+              contentContainerStyle={{ paddingTop: 6, paddingBottom: pinsOptions ? 20 : 16 }}
+              contentInsetAdjustmentBehavior="never"
+              data={listItems}
+              estimatedItemSize={50}
+              extraData={animationsReady}
+              getItemType={(item) =>
+                item.kind === "model" && item.showHarness ? "favoriteModel" : item.kind
+              }
+              itemLayoutAnimation={THREAD_SETTINGS_CATALOG_LAYOUT_TRANSITION}
+              keyExtractor={(item) => item.key}
+              keyboardDismissMode="on-drag"
+              keyboardShouldPersistTaps="handled"
+              maintainVisibleContentPosition={THREAD_SETTINGS_MAINTAIN_VISIBLE_CONTENT_POSITION}
+              recycleItems
+              refreshControl={
+                session.environmentId ? (
+                  <RefreshControl refreshing={isRefreshingHarnesses} onRefresh={refreshHarnesses} />
+                ) : undefined
+              }
+              onLoad={() => setListLoaded(true)}
+              renderItem={renderCatalogItem}
+              showImmediately
+              showsVerticalScrollIndicator={false}
+            />
+          }
+          {props.topInset > 0 ? <PickerFade edge="top" colorClassName="accent-screen" /> : null}
+          {pinsOptions ? <PickerFade edge="bottom" colorClassName="accent-screen" /> : null}
+        </View>
+        {pinsOptions ? options : null}
       </View>
-    </ScrollView>
+    </View>
   );
 }
 
-type ThreadSettingsPickerStackParams = {
-  ThreadSettingsModels: undefined;
-  ThreadSettingsChoice: ThreadSettingsSubmenuPage & { readonly title: string };
-};
-
-type ThreadSettingsPickerPresentation = {
-  readonly onClose: () => void;
-};
-
-const ThreadSettingsPickerStack = createNativeStackNavigator<ThreadSettingsPickerStackParams>();
-const ThreadSettingsPickerPresentationContext =
-  createContext<ThreadSettingsPickerPresentation | null>(null);
-
-function useThreadSettingsPickerPresentation() {
-  const value = use(ThreadSettingsPickerPresentationContext);
-  if (!value) {
-    throw new Error(
-      "useThreadSettingsPickerPresentation must be used inside ThreadSettingsPickerNavigator.",
-    );
-  }
-  return value;
-}
+const ThreadSettingsPickerStack = createNativeStackNavigator<{ ThreadSettingsModels: undefined }>();
 
 function ThreadSettingsModelsScreen() {
   const gt = useGT();
   const session = useThreadSettingsSession();
-  const presentation = useThreadSettingsPickerPresentation();
-  const navigation = useNavigation<NativeStackNavigationProp<ThreadSettingsPickerStackParams>>();
-  const hasCustomCatalogFilter =
-    session.favoritesOnly || session.harnessFilter !== null || session.showLegacy;
-  const commitAndClose = useEffectEvent(() => {
-    if (!session.commitPendingModel()) return;
-    presentation.onClose();
-  });
+  const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
+  const overlap = useBarOverlap();
   const search: AppBarSearch = {
     value: session.searchQuery,
     onChangeText: session.setSearchQuery,
-    placeholder: gt("Find a model"),
-    clearAccessibilityLabel: gt("Clear model search"),
+    placeholder: gt`Find a model`,
+    clearAccessibilityLabel: gt`Clear model search`,
     mode: "inline",
     compactToolbar: true,
   };
   const searchToolbarInset = useSearchToolbarInset(search);
-  const harnessFilters = [
-    { id: "all-harnesses", title: gt("All harnesses"), value: null },
-    ...session.harnessGroups.map((group) => ({
-      id: `provider:${group.harnessKey}`,
-      title: group.harnessLabel,
-      value: group.harnessKey,
-    })),
-  ];
-
   return (
     <>
       <AppBar
-        title={gt("Thread settings")}
-        onClose={presentation.onClose}
-        closeAccessibilityLabel={gt("Cancel thread settings")}
+        title=""
+        onBack={() => navigation.goBack()}
         search={search}
-        menus={[
-          {
-            title: gt("Model filters"),
-            icon: hasCustomCatalogFilter
-              ? "line.3.horizontal.decrease.circle.fill"
-              : "line.3.horizontal.decrease",
-            items: [
-              {
-                id: "favorites-only",
-                title: gt("Favorites only"),
-                selected: session.favoritesOnly,
-                onPress: () => session.setFavoritesOnly(!session.favoritesOnly),
-              },
-              {
-                id: "provider",
-                title: gt("Harness"),
-                items: harnessFilters.map((filter) => ({
-                  id: filter.id,
-                  title: filter.title,
-                  selected: session.harnessFilter === filter.value,
-                  onPress: () => session.setHarnessFilter(filter.value),
-                })),
-              },
-              ...(session.hasLegacyModels
-                ? [
-                    {
-                      id: "show-legacy",
-                      title: gt("Show legacy models"),
-                      selected: session.showLegacy,
-                      onPress: () => session.setShowLegacy(!session.showLegacy),
-                    },
-                  ]
-                : []),
-            ],
-          },
-        ]}
-        optionsVersion={[
-          session.favoritesOnly,
-          session.harnessFilter,
-          session.harnessGroups.map((group) => group.harnessKey),
-          session.showLegacy,
-          session.hasLegacyModels,
-        ]}
-        confirm={{
-          label: session.pendingModel
-            ? gt("Save", { $context: "verb, button" })
-            : gt("Done", { $context: "button that closes the sheet" }),
-          onPress: commitAndClose,
-        }}
+        hideBarWithBottomSearch
         hideBottomBorder
       />
-      <ScreenContent>
+      <ScreenContent surface="screen" avoidsKeyboard>
         <ThreadSettingsMainContent
-          bottomInset={searchToolbarInset}
-          onOpenSubmenu={(submenu) => {
-            const title =
-              submenu.kind === "runtime"
-                ? gt("Runtime", { $context: "agent permission mode setting" })
-                : (session.displayedDescriptors.find(
-                    (descriptor) => descriptor.type === "select" && descriptor.id === submenu.id,
-                  )?.label ?? gt("Option"));
-            navigation.navigate("ThreadSettingsChoice", { ...submenu, title });
-          }}
+          topInset={Math.max(searchToolbarInset ? 12 : 0, overlap)}
+          bottomInset={insets.bottom}
         />
       </ScreenContent>
     </>
   );
 }
 
-function ThreadSettingsChoiceScreen() {
-  const navigation = useNavigation<NativeStackNavigationProp<ThreadSettingsPickerStackParams>>();
-  const route = useRoute<RouteProp<ThreadSettingsPickerStackParams, "ThreadSettingsChoice">>();
-
-  return (
-    <>
-      <AppBar title={route.params.title} onBack={() => navigation.goBack()} hideBottomBorder />
-      <ScreenContent>
-        <ThreadSettingsChoiceContent
-          submenu={route.params}
-          onSelected={() => navigation.goBack()}
-        />
-      </ScreenContent>
-    </>
-  );
-}
-
-function ThreadSettingsPickerNavigator(props: ThreadSettingsPickerPresentation) {
+export function ThreadSettingsPickerScreen(props: ThreadSettingsSessionProps) {
   const screenOptions = useSheetStackOptions();
-  const gt = useGT();
-  const presentation = {
-    onClose: props.onClose,
-  };
-
   return (
-    <ThreadSettingsPickerPresentationContext.Provider value={presentation}>
+    <ThreadSettingsSessionProvider {...props}>
       <ThreadSettingsPickerStack.Navigator
         initialRouteName="ThreadSettingsModels"
         screenOptions={screenOptions}
@@ -1548,24 +1272,9 @@ function ThreadSettingsPickerNavigator(props: ThreadSettingsPickerPresentation) 
         <ThreadSettingsPickerStack.Screen
           name="ThreadSettingsModels"
           component={ThreadSettingsModelsScreen}
-          options={{ headerBackVisible: false, title: gt("Thread settings") }}
-        />
-        <ThreadSettingsPickerStack.Screen
-          name="ThreadSettingsChoice"
-          component={ThreadSettingsChoiceScreen}
-          options={({ route }) => ({ title: route.params.title })}
+          options={{ headerBackVisible: false, title: "" }}
         />
       </ThreadSettingsPickerStack.Navigator>
-    </ThreadSettingsPickerPresentationContext.Provider>
-  );
-}
-
-export function ThreadSettingsPickerScreen(
-  props: ThreadSettingsSessionProps & { readonly onClose: () => void },
-) {
-  return (
-    <ThreadSettingsSessionProvider {...props}>
-      <ThreadSettingsPickerNavigator onClose={props.onClose} />
     </ThreadSettingsSessionProvider>
   );
 }
@@ -1573,6 +1282,7 @@ export function ThreadSettingsPickerScreen(
 export function ExistingThreadSettingsRouteScreen({
   route,
 }: StaticScreenProps<ExistingThreadSettingsRouteParams>) {
+  const m = useMessages();
   const navigation = useNavigation<NativeStackNavigationProp<Record<string, object | undefined>>>();
   // Reads the same environmentId/threadId params as the Thread route beneath it.
   const { selectedThread, selectedThreadDetailRef, selectedEnvironmentRuntime } =
@@ -1614,42 +1324,29 @@ export function ExistingThreadSettingsRouteScreen({
     lockedHarnessInstanceId,
     selectedThread.projectId,
   );
-  const currentModelOption =
-    modelOptions.find(
-      (option) =>
-        option.selection.instanceId === modelSelection.instanceId &&
-        option.selection.model === modelSelection.model,
-    ) ?? null;
   const updateModelSelection = (selection: ModelSelection) => {
     if (!acceptsDraftSettings) return;
-    selectThreadModel(route.params, selection);
+    selectThreadModel(route.params, selection, m);
   };
 
   return (
     <ThreadSettingsPickerScreen
+      key={draftKey}
       environmentId={selectedThread.environmentId}
       projectId={selectedThread.projectId}
       cwd={selectedThreadCwd}
-      harnessInstanceId={modelSelection.instanceId}
       {...(lockedHarnessInstanceId ? { lockedHarnessInstanceId } : {})}
       harnessGroups={groupByHarness(modelOptions)}
       selectedModel={modelSelection}
       prompt={prompt}
       onPromptChange={(text) => setComposerDraftText(draftKey, text)}
       reportedModelSelection={reportedModelSelection}
-      onSelectModel={(option) =>
-        updateModelSelection(
-          withStoredThreadModelOptions(
-            withRememberedModelOptions(option.selection),
-            selectedThread.modelSelection,
-          ),
-        )
-      }
+      onSelectModel={(option) => {
+        const selection = withStoredThreadModelOptions(option, selectedThread.modelSelection);
+        rememberModelOptions(selection.instanceId, selection.model, selection.options ?? []);
+        updateModelSelection(selection);
+      }}
       restoreSelection={withRememberedModelOptions}
-      optionDescriptors={resolveHarnessOptionDescriptors({
-        capabilities: currentModelOption?.capabilities,
-        selections: modelSelection.options,
-      })}
       onUpdateOptionSelections={(options) => {
         if (!acceptsDraftSettings) return;
         rememberModelOptions(modelSelection.instanceId, modelSelection.model, options ?? []);
@@ -1667,28 +1364,21 @@ export function ExistingThreadSettingsRouteScreen({
   );
 }
 
-/** RNS owns nested sheet dismissal; Reasoning and Runtime remain ordinary pushes. */
 export function NewTaskThreadSettingsRouteScreen() {
   const flow = useNewTaskFlow();
   const navigation = useNavigation<NativeStackNavigationProp<Record<string, object | undefined>>>();
-  const optionDescriptors = resolveHarnessOptionDescriptors({
-    capabilities: flow.selectedModelOption?.capabilities,
-    selections: flow.selectedModel?.options,
-  });
 
   return (
     <ThreadSettingsPickerScreen
       environmentId={flow.selectedEnvironmentId}
       projectId={flow.selectedProject?.id ?? null}
       cwd={flow.workspaceCwd}
-      {...(flow.selectedModel ? { harnessInstanceId: flow.selectedModel.instanceId } : {})}
       harnessGroups={flow.harnessGroups}
       selectedModel={flow.selectedModel}
       prompt={flow.prompt}
       onPromptChange={flow.setPrompt}
       onSelectModel={(option) => flow.setSelectedModelKey(option.key, option.selection.options)}
       restoreSelection={withRememberedModelOptions}
-      optionDescriptors={optionDescriptors}
       onUpdateOptionSelections={flow.setSelectedModelOptions}
       runtimeMode={flow.runtimeMode}
       onUpdateRuntimeMode={flow.setRuntimeMode}

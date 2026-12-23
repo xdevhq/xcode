@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The Node request adapter checks the proof terminator credential synchronously.
+// oxlint-disable effecttsgo/node-builtin-import -- The Node request adapter checks the proof terminator credential synchronously.
 import * as NodeCrypto from "node:crypto";
 import type * as NodeNet from "node:net";
 import type * as NodeTls from "node:tls";

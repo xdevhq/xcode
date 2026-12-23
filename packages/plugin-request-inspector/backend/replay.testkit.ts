@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Test fixtures for the builtin-only inspector backend.
+// oxlint-disable effecttsgo/node-builtin-import -- Test fixtures for the builtin-only inspector backend.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

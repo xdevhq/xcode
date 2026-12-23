@@ -1,11 +1,11 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Generate disposable provider signing keys.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Generate disposable provider signing keys.
 import * as NodeCrypto from "node:crypto";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Load the loopback TLS fixtures.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Load the loopback TLS fixtures.
 import * as NodeFS from "node:fs";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The Firebase stub owns a raw HTTP listener.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The Firebase stub owns a raw HTTP listener.
 import * as NodeHttp from "node:http";
 import * as NodeHttp2 from "node:http2";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Raw provider HTTP streams.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Raw provider HTTP streams.
 import type * as NodeStream from "node:stream";
 
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";

@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off - Runs inside a sandboxed plugin frame, outside any Effect runtime.
+// oxlint-disable effecttsgo/global-date -- Runs inside a sandboxed plugin frame, outside any Effect runtime.
 import { EXPORT_DETAILS } from "../../backend/refusals.ts";
 import type { ExportFormat } from "../../shared/exportFormats.ts";
 import { type App, explainCallFailure } from "../app/state.ts";

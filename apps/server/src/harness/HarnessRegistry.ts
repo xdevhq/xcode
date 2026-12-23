@@ -9,6 +9,7 @@ import {
   type ServerHarness,
   type ServerHarnessUpdateState,
 } from "@xcode/contracts";
+import type { HarnessDriverError } from "./Errors.ts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -32,10 +33,13 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HostProcess from "@xcode/shared/HostProcess";
 
 import * as HarnessLatestVersions from "@xcode/harness-core/server/HarnessLatestVersions";
+import { usageProbeTime } from "@xcode/harness-core/server/usageLimits";
 import * as ModelManifest from "./ModelManifest.ts";
 import { applyHarnessCompatibility } from "./harnessCompatibility.ts";
 import * as ServerConfig from "../config.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import { refreshPathFromLoginShell, refreshWindowsPath } from "../os-jank.ts";
+import * as HarnessInstallationGate from "./HarnessInstallationGate.ts";
 import * as HarnessInstanceRegistry from "./HarnessInstanceRegistry.ts";
 import * as HarnessInstanceRegistryMutator from "./HarnessInstanceRegistryMutator.ts";
 import {
@@ -60,6 +64,7 @@ export class HarnessRegistry extends Context.Service<
   HarnessRegistry,
   {
     readonly getHarnesses: Effect.Effect<ReadonlyArray<ServerHarness>>;
+    readonly preloadAdapter: (instanceId: HarnessInstanceId) => Effect.Effect<void>;
 
     readonly refresh: (harness?: HarnessDriverKind) => Effect.Effect<ReadonlyArray<ServerHarness>>;
 
@@ -85,6 +90,9 @@ export class HarnessRegistry extends Context.Service<
       value: string,
     ) => Effect.Effect<ReadonlyArray<ServerHarness>>;
 
+    /** Runs each instance's `beforeUpdate` so nothing X keeps idle holds the binary being replaced. */
+    readonly prepareUpdate: (instanceIds: ReadonlyArray<HarnessInstanceId>) => Effect.Effect<void>;
+
     /** Only refreshed instances can verify an update; the published list still includes every row. */
     readonly refreshAfterUpdate: (
       harness: HarnessDriverKind,
@@ -97,7 +105,15 @@ export class HarnessRegistry extends Context.Service<
       /** Directory the driver scans; the snapshot stays keyed by `cwd`. Defaults to `cwd`. */
       readonly scanCwd?: string;
       readonly fresh?: boolean;
+      /** Skip harnesses whose scan finds only skills and commands. */
+      readonly modelsOnly?: boolean;
     }) => Effect.Effect<ReadonlyArray<ServerHarness>>;
+
+    /**
+     * Queues a rescan of `cwd` for every instance that already scanned it, for when X itself
+     * changed its skills (a worktree setup script). Clients refetch when the result differs.
+     */
+    readonly rescanWorkspace: (cwd: string) => Effect.Effect<void>;
 
     /**
      * Modes the instance offers that cannot run in `scanCwd`. Empty for an unknown instance and
@@ -125,8 +141,14 @@ export class HarnessRegistry extends Context.Service<
      */
     readonly refreshModelCatalog: Effect.Effect<void>;
 
-    /** Refresh usage limits without login-shell PATH, maintenance, or full health probes. */
-    readonly refreshUsageLimits: (instanceId?: HarnessInstanceId) => Effect.Effect<void>;
+    /**
+     * Refresh usage limits without login-shell PATH, maintenance, or full health probes.
+     * `fresh` marks a user's refresh; see `ManagedServerHarness.refreshUsage`.
+     */
+    readonly refreshUsageLimits: (
+      instanceId?: HarnessInstanceId,
+      options?: { readonly fresh?: boolean },
+    ) => Effect.Effect<void>;
 
     readonly getHarnessMaintenanceCapabilitiesForInstance: (
       instanceId: HarnessInstanceId,
@@ -135,7 +157,7 @@ export class HarnessRegistry extends Context.Service<
     ) => Effect.Effect<HarnessMaintenanceCapabilities>;
 
     readonly setHarnessMaintenanceActionState: (input: {
-      readonly instanceId: HarnessInstanceId;
+      readonly instanceIds: ReadonlyArray<HarnessInstanceId>;
       readonly action: HarnessMaintenanceActionKind;
       readonly state: ServerHarnessUpdateState | null;
       readonly targetVersion?: string | undefined;
@@ -168,6 +190,31 @@ const makeManualHarnessMaintenanceCapabilities = (harness: HarnessDriverKind) =>
 const hasModelCapabilities = (model: ServerHarness["models"][number]): boolean =>
   (model.capabilities?.optionDescriptors?.length ?? 0) > 0;
 
+/** A select that arrives without a default keeps the cached one while it is still offered. */
+const retainSelectDefaults = (
+  capabilities: ServerHarness["models"][number]["capabilities"],
+  previous: ServerHarness["models"][number]["capabilities"],
+): ServerHarness["models"][number]["capabilities"] => {
+  if (!capabilities?.optionDescriptors || !previous?.optionDescriptors) return capabilities;
+  let changed = false;
+  const optionDescriptors = capabilities.optionDescriptors.map((descriptor) => {
+    if (descriptor.type !== "select" || descriptor.currentValue !== undefined) return descriptor;
+    const cached = previous.optionDescriptors?.find(
+      (candidate) => candidate.id === descriptor.id && candidate.type === "select",
+    );
+    const currentValue = cached?.type === "select" ? cached.currentValue : undefined;
+    if (
+      currentValue === undefined ||
+      !descriptor.options.some((option) => option.id === currentValue)
+    ) {
+      return descriptor;
+    }
+    changed = true;
+    return { ...descriptor, currentValue };
+  });
+  return changed ? { ...capabilities, optionDescriptors } : capabilities;
+};
+
 const MAX_WORKSPACE_SNAPSHOTS_PER_HARNESS = 16;
 
 function dropHarnessWorkspaceSnapshot(harness: ServerHarness, cwd: string): ServerHarness {
@@ -183,14 +230,19 @@ export function upsertHarnessWorkspaceSnapshot(
   harness: ServerHarness,
   cwd: string,
   scopedSnapshot: HarnessWorkspaceSnapshot,
+  fallbackCwd?: string,
 ): ServerHarness {
-  const previousSnapshot = harness.workspaceSnapshots?.find((snapshot) => snapshot.cwd === cwd);
+  // A scan of another directory has nothing a pending scan of this one may keep.
+  const previousSnapshot = harness.workspaceSnapshots?.find(
+    (snapshot) => snapshot.cwd === cwd && snapshot.fallbackCwd === fallbackCwd,
+  );
   const optionDescriptors = scopedSnapshot.optionDescriptors ?? previousSnapshot?.optionDescriptors;
   const models = scopedSnapshot.workspaceModelsPending
     ? previousSnapshot?.models
     : scopedSnapshot.workspaceModels;
   const workspaceSnapshot = {
     cwd,
+    ...(fallbackCwd === undefined ? {} : { fallbackCwd }),
     checkedAt: scopedSnapshot.checkedAt,
     slashCommands: scopedSnapshot.slashCommandsPending
       ? (previousSnapshot?.slashCommands ?? scopedSnapshot.slashCommands)
@@ -305,9 +357,12 @@ const mergeHarnessModels = (
     if (!previousModel) {
       return model;
     }
-    const retainCapabilities = !hasModelCapabilities(model) && hasModelCapabilities(previousModel);
+    const capabilities =
+      !hasModelCapabilities(model) && hasModelCapabilities(previousModel)
+        ? previousModel.capabilities
+        : retainSelectDefaults(model.capabilities, previousModel.capabilities);
     const retainDefault = preserveDefault && previousModel.isDefault === true;
-    if (!retainCapabilities && !retainDefault) {
+    if (capabilities === model.capabilities && !retainDefault) {
       return model;
     }
     const aliases = retainDefault
@@ -315,7 +370,7 @@ const mergeHarnessModels = (
       : undefined;
     return {
       ...model,
-      ...(retainCapabilities ? { capabilities: previousModel.capabilities } : {}),
+      ...(capabilities === model.capabilities ? {} : { capabilities }),
       ...(retainDefault
         ? {
             isDefault: true,
@@ -349,7 +404,10 @@ const carrySavedAntigravityAccount = (
   }
   const status =
     nextHarness.installed && nextHarness.status === "warning" ? "ready" : nextHarness.status;
-  return { auth: previousHarness.auth, status };
+  const auth = nextHarness.usageLimits
+    ? { ...previousHarness.auth, email: nextHarness.auth.email }
+    : previousHarness.auth;
+  return { auth, status };
 };
 
 /** One failed check after a ready one is often transient, so its retained catalog stays offered. */
@@ -373,7 +431,10 @@ export const mergeHarnessSnapshot = (
   previousHarness: ServerHarness | undefined,
   nextHarness: ServerHarness,
 ): ServerHarness => {
-  if (!previousHarness) {
+  if (
+    !previousHarness ||
+    previousHarness.auth.subscriptionSharing !== nextHarness.auth.subscriptionSharing
+  ) {
     return nextHarness;
   }
   const savedAccount = carrySavedAntigravityAccount(previousHarness, nextHarness);
@@ -432,7 +493,11 @@ export const mergeHarnessSnapshot = (
 const haveHarnessesChanged = (
   previousHarnesses: ReadonlyArray<ServerHarness>,
   nextHarnesses: ReadonlyArray<ServerHarness>,
-): boolean => !Equal.equals(previousHarnesses, nextHarnesses);
+): boolean =>
+  !Equal.equals(previousHarnesses, nextHarnesses) ||
+  nextHarnesses.some(
+    (harness, index) => usageProbeTime(harness) !== usageProbeTime(previousHarnesses[index]!),
+  );
 
 const correlateSnapshotWithSource = (
   source: HarnessSnapshotSource,
@@ -472,10 +537,34 @@ export const layer = Layer.effect(
   HarnessRegistry,
   Effect.gen(function* () {
     const instanceRegistry = yield* HarnessInstanceRegistry.HarnessInstanceRegistry;
+    // The gate sits below the instance registry, so the registry tells it which installation an
+    // instance runs; only command installs replace files in place.
+    const installationGate = yield* Effect.serviceOption(
+      HarnessInstallationGate.HarnessInstallationGate,
+    );
+    if (Option.isSome(installationGate)) {
+      yield* installationGate.value.setInstallationResolver((instanceId) =>
+        instanceRegistry
+          .getInstance(instanceId)
+          .pipe(
+            Effect.flatMap((instance) =>
+              instance
+                ? instance.snapshot
+                    .resolveMaintenance()
+                    .pipe(Effect.map(HarnessInstallationGate.launchedInstallation))
+                : Effect.succeed(null),
+            ),
+          ),
+      );
+    }
     const instanceRegistryMutator =
       yield* HarnessInstanceRegistryMutator.HarnessInstanceRegistryMutator;
     const manifestService = yield* ModelManifest.ModelManifest;
     const latestVersions = yield* HarnessLatestVersions.HarnessLatestVersions;
+    const updateChecksEnabled = (yield* ServerSettings.ServerSettingsService).getSettings.pipe(
+      Effect.map((settings) => settings.enableHarnessUpdateChecks),
+      Effect.orElseSucceed(() => false),
+    );
     const serviceScope = yield* Effect.scope;
     const config = yield* ServerConfig.ServerConfig;
     const fileSystem = yield* FileSystem.FileSystem;
@@ -721,31 +810,39 @@ export const layer = Layer.effect(
 
     const setHarnessMaintenanceActionState = Effect.fn("setHarnessMaintenanceActionState")(
       function* (input: {
-        readonly instanceId: HarnessInstanceId;
+        readonly instanceIds: ReadonlyArray<HarnessInstanceId>;
         readonly action: "update";
         readonly state: ServerHarnessUpdateState | null;
         readonly targetVersion?: string | undefined;
       }) {
+        const targetIds = new Set(input.instanceIds);
+        if (targetIds.size === 0) {
+          return yield* Ref.get(harnessesRef);
+        }
         yield* Ref.update(maintenanceActionStatesRef, (previous) => {
           const next = new Map(previous);
-          if (input.state === null || input.state.status === "idle") {
-            next.delete(input.instanceId);
-          } else {
-            next.set(input.instanceId, { update: input.state, targetVersion: input.targetVersion });
+          for (const instanceId of targetIds) {
+            if (input.state === null || input.state.status === "idle") {
+              next.delete(instanceId);
+            } else {
+              next.set(instanceId, { update: input.state, targetVersion: input.targetVersion });
+            }
           }
           return next;
         });
 
         const existingHarnesses = yield* Ref.get(harnessesRef);
-        const matchingHarness = existingHarnesses.find(
-          (candidate) => candidate.instanceId === input.instanceId,
+        const matchingHarnesses = existingHarnesses.filter((candidate) =>
+          targetIds.has(candidate.instanceId),
         );
-        if (!matchingHarness) {
+        if (matchingHarnesses.length === 0) {
           return existingHarnesses;
         }
 
-        const nextHarness = yield* applyHarnessUpdateState(matchingHarness);
-        return yield* upsertHarnesses([nextHarness], {
+        const nextHarnesses = yield* Effect.forEach(matchingHarnesses, applyHarnessUpdateState, {
+          concurrency: "unbounded",
+        });
+        return yield* upsertHarnesses(nextHarnesses, {
           persist: false,
         });
       },
@@ -806,56 +903,84 @@ export const layer = Layer.effect(
       ),
       Effect.cachedWithTTL(Duration.seconds(10)),
     );
-    const refreshAllInFlightRef = yield* Ref.make<Option.Option<RefreshAllCompletion>>(
-      Option.none(),
-    );
+    const cacheGenerationRef = yield* Ref.make(0);
+    const refreshAllInFlightRef = yield* Ref.make<
+      Option.Option<{ readonly completion: RefreshAllCompletion; readonly generation: number }>
+    >(Option.none());
 
     // What the last full pass could see; a later manifest fetch does not reach providers by itself.
     const probedManifestUpdatedAt = yield* Ref.make(initialManifest.updatedAt);
 
     const refreshAll = Effect.fn("refreshAll")(function* () {
       yield* refreshHostPath;
-      const claimed = yield* Ref.modify(
-        refreshAllInFlightRef,
-        (
-          inFlight,
-        ): readonly [
-          { readonly owner: boolean; readonly completion: RefreshAllCompletion },
-          Option.Option<RefreshAllCompletion>,
-        ] => {
-          if (Option.isSome(inFlight)) {
-            return [{ owner: false, completion: inFlight.value }, inFlight];
-          }
-          const completion = Deferred.makeUnsafe<ReadonlyArray<ServerHarness>>();
-          return [{ owner: true, completion }, Option.some(completion)];
-        },
-      );
-      if (claimed.owner) {
-        // Detach shared passes so the first caller's interruption cannot cancel other callers' work.
-        // Syncing first keeps a refresh right after a rebuild from probing the replaced instance.
-        yield* manifestService.current.pipe(
-          Effect.flatMap(({ updatedAt }) =>
-            syncLiveSourcesAndContinue.pipe(
-              Effect.andThen(Ref.get(liveSubsRef)),
-              Effect.flatMap((instances) =>
-                Effect.forEach(instances.values(), (instance) => refreshOneSource(instance), {
-                  concurrency: "unbounded",
-                  discard: true,
-                }),
-              ),
-              Effect.andThen(Ref.get(harnessesRef)),
-              Effect.tap(() => Ref.set(probedManifestUpdatedAt, updatedAt)),
-            ),
-          ),
-          Effect.onExit((exit) =>
-            Ref.set(refreshAllInFlightRef, Option.none()).pipe(
-              Effect.andThen(Deferred.done(claimed.completion, exit)),
-            ),
-          ),
-          Effect.forkDetach,
+      const targetGeneration = yield* Ref.get(cacheGenerationRef);
+      while (true) {
+        const currentGeneration = yield* Ref.get(cacheGenerationRef);
+        const claimed = yield* Ref.modify(
+          refreshAllInFlightRef,
+          (
+            inFlight,
+          ): readonly [
+            {
+              readonly kind: "owner" | "join" | "wait-stale";
+              readonly completion: RefreshAllCompletion;
+            },
+            Option.Option<{
+              readonly completion: RefreshAllCompletion;
+              readonly generation: number;
+            }>,
+          ] => {
+            if (Option.isSome(inFlight)) {
+              return [
+                {
+                  kind: inFlight.value.generation >= targetGeneration ? "join" : "wait-stale",
+                  completion: inFlight.value.completion,
+                },
+                inFlight,
+              ];
+            }
+            const completion = Deferred.makeUnsafe<ReadonlyArray<ServerHarness>>();
+            return [
+              { kind: "owner", completion },
+              Option.some({ completion, generation: currentGeneration }),
+            ];
+          },
         );
+        if (claimed.kind === "wait-stale") {
+          // A pass started before `invalidateModelCaches` may have already read stale caches.
+          // Wait for it to finish, then start or join a fresh pass for `targetGeneration`.
+          yield* Deferred.await(claimed.completion).pipe(Effect.catchDefect(() => Effect.void));
+          continue;
+        }
+        if (claimed.kind === "owner") {
+          // Detach shared passes so the first caller's interruption cannot cancel other callers' work.
+          // Syncing first keeps a refresh right after a rebuild from probing the replaced instance.
+          yield* manifestService.current.pipe(
+            Effect.flatMap(({ updatedAt }) =>
+              syncLiveSourcesAndContinue.pipe(
+                Effect.andThen(Ref.get(liveSubsRef)),
+                Effect.flatMap((instances) =>
+                  Effect.forEach(instances.values(), (instance) => refreshOneSource(instance), {
+                    concurrency: "unbounded",
+                    discard: true,
+                  }),
+                ),
+                Effect.andThen(Ref.get(harnessesRef)),
+                Effect.tap(() => Ref.set(probedManifestUpdatedAt, updatedAt)),
+              ),
+            ),
+            Effect.onExit((exit) =>
+              Ref.update(refreshAllInFlightRef, (current) =>
+                Option.isSome(current) && current.value.completion === claimed.completion
+                  ? Option.none()
+                  : current,
+              ).pipe(Effect.andThen(Deferred.done(claimed.completion, exit))),
+            ),
+            Effect.forkDetach,
+          );
+        }
+        return yield* Deferred.await(claimed.completion);
       }
-      return yield* Deferred.await(claimed.completion);
     });
 
     const refresh = Effect.fn("refresh")(function* (harness?: HarnessDriverKind) {
@@ -918,6 +1043,19 @@ export const layer = Layer.effect(
       const instanceIds = yield* instanceRegistryMutator.applySecret(reference, value);
       yield* Effect.forEach(instanceIds, refreshInstance, { discard: true });
       return yield* Ref.get(harnessesRef);
+    });
+
+    const prepareUpdate = Effect.fn("prepareUpdate")(function* (
+      instanceIds: ReadonlyArray<HarnessInstanceId>,
+    ) {
+      yield* Effect.forEach(
+        instanceIds,
+        (instanceId) =>
+          instanceRegistry
+            .getInstance(instanceId)
+            .pipe(Effect.flatMap((instance) => instance?.beforeUpdate ?? Effect.void)),
+        { concurrency: "unbounded", discard: true },
+      );
     });
 
     const refreshAfterUpdate = Effect.fn("refreshAfterUpdate")(function* (
@@ -1075,8 +1213,12 @@ export const layer = Layer.effect(
         // Subscribe before reading so a probe completing mid-sync is observed by at least one path.
         for (const [, instance] of newlyAdded) {
           const source = buildSnapshotSource(instance);
+          // A replaced instance stays open while its sessions drain; its snapshots are stale.
           yield* Stream.runForEach(source.streamChanges, (harness) =>
-            correlateSnapshotWithSource(source, harness).pipe(Effect.flatMap(syncHarness)),
+            Effect.gen(function* () {
+              if (!(yield* isCurrentInstance(instance))) return;
+              yield* correlateSnapshotWithSource(source, harness).pipe(Effect.flatMap(syncHarness));
+            }),
           ).pipe(Effect.forkScoped);
           if (instance.workspaceRescans) {
             yield* Stream.runForEach(instance.workspaceRescans, (cwd) =>
@@ -1213,16 +1355,26 @@ export const layer = Layer.effect(
         Effect.map(([, nextHarnesses]) => nextHarnesses),
       );
 
-    const refreshWorkspaceSnapshot = Effect.fn("refreshWorkspaceSnapshot")(function* (input: {
+    interface WorkspaceSnapshotRefresh {
       readonly instanceId: HarnessInstanceId;
       readonly cwd: string;
       readonly scanCwd?: string;
       readonly fresh?: boolean;
+      readonly modelsOnly?: boolean;
       // Set by an instance's own report that its workspace skills changed.
       readonly rescan?: HarnessInstance;
-    }) {
+    }
+    const scanWorkspaceSnapshot = (
+      input: WorkspaceSnapshotRefresh,
+    ): Effect.Effect<ReadonlyArray<ServerHarness>, HarnessDriverError> =>
+      refreshWorkspaceSnapshot(input);
+    const refreshWorkspaceSnapshot = Effect.fn("refreshWorkspaceSnapshot")(function* (
+      input: WorkspaceSnapshotRefresh,
+    ) {
       const workspaceSnapshotOf = (candidate: ServerHarness | undefined) =>
         candidate?.workspaceSnapshots?.find((s) => s.cwd === input.cwd);
+      const scanCwd = input.scanCwd ?? input.cwd;
+      const fallbackCwd = scanCwd === input.cwd ? undefined : scanCwd;
       // What clients saw before the awaited scan, which may already have published the change.
       const heldBeforeWait = input.rescan
         ? workspaceSnapshotOf(
@@ -1256,6 +1408,8 @@ export const layer = Layer.effect(
         (!input.fresh &&
           !input.rescan &&
           scannedFrom &&
+          // A folder that is back is scanned at once; its fallback's TTL does not hold it off.
+          (scannedFrom.fallbackCwd === undefined || scannedFrom.fallbackCwd === fallbackCwd) &&
           !isHarnessWorkspaceSnapshotPending(scannedFrom) &&
           isHarnessWorkspaceSnapshotCurrent(scannedFrom, DateTime.toEpochMillis(now)))
       ) {
@@ -1266,6 +1420,7 @@ export const layer = Layer.effect(
       const instance = yield* instanceRegistry.getInstance(input.instanceId);
       const snapshotForCwd = instance?.snapshotForCwd;
       if (!instance || !snapshotForCwd) return harnesses;
+      if (input.modelsOnly && !instance.listsWorkspaceModels) return harnesses;
       // A report never enrolls a cwd nobody requested, nor outlives the instance that made it.
       if (input.rescan && (input.rescan !== instance || (!runningScan && !scannedFrom))) {
         return harnesses;
@@ -1284,12 +1439,10 @@ export const layer = Layer.effect(
           )
         : Effect.succeed(scannedFrom);
       const runScan = refreshMachineSnapshot.pipe(
-        Effect.flatMap((scanBase) =>
-          Effect.map(snapshotForCwd(input.scanCwd ?? input.cwd), (scopedSnapshot) => ({
-            scanBase,
-            scopedSnapshot,
-          })),
-        ),
+        Effect.zipWith(snapshotForCwd(scanCwd), (scanBase, scopedSnapshot) => ({
+          scanBase,
+          scopedSnapshot,
+        })),
         // Scans fail on error; returned inventory remains valid even when provider health reports an error.
         Effect.flatMap(({ scanBase, scopedSnapshot }) =>
           instanceRegistry.getInstance(input.instanceId).pipe(
@@ -1307,13 +1460,18 @@ export const layer = Layer.effect(
                   ) {
                     return candidate;
                   }
-                  const scanned = upsertHarnessWorkspaceSnapshot(candidate, input.cwd, {
-                    ...scopedSnapshot,
-                    checkedAt: scannedAt,
-                    // Without driver command discovery, retain previous commands after failed health checks and retry.
-                    slashCommandsPending:
-                      scopedSnapshot.slashCommandsPending ?? scopedSnapshot.status === "error",
-                  });
+                  const scanned = upsertHarnessWorkspaceSnapshot(
+                    candidate,
+                    input.cwd,
+                    {
+                      ...scopedSnapshot,
+                      checkedAt: scannedAt,
+                      // Without driver command discovery, retain previous commands after failed health checks and retry.
+                      slashCommandsPending:
+                        scopedSnapshot.slashCommandsPending ?? scopedSnapshot.status === "error",
+                    },
+                    fallbackCwd,
+                  );
                   // Clients keep fetched snapshots, so a changed rescan must tell them to fetch again.
                   const rescanned = workspaceSnapshotOf(scanned);
                   const held = heldBeforeWait ?? scanBase;
@@ -1364,7 +1522,16 @@ export const layer = Layer.effect(
       );
       // Wait for the running scan: on-demand clients get its result only in this reply.
       if ("inFlight" in claim) {
-        return yield* Deferred.await(claim.inFlight).pipe(Effect.andThen(Ref.get(harnessesRef)));
+        const joined = yield* Deferred.await(claim.inFlight).pipe(
+          Effect.andThen(Ref.get(harnessesRef)),
+        );
+        const joinedFrom = workspaceSnapshotOf(
+          joined.find((candidate) => candidate.instanceId === input.instanceId),
+        )?.fallbackCwd;
+        // The joined scan read another directory in this cwd's place; this request scans its own.
+        return joinedFrom !== undefined && joinedFrom !== fallbackCwd
+          ? yield* scanWorkspaceSnapshot(input)
+          : joined;
       }
       return yield* Fiber.join(claim.scan);
     });
@@ -1373,12 +1540,30 @@ export const layer = Layer.effect(
         Effect.ignoreCause({ log: true }),
       ),
     ).pipe(Effect.forkScoped);
+    const rescanWorkspace = Effect.fn("HarnessRegistry.rescanWorkspace")(function* (cwd: string) {
+      const instances = yield* instanceRegistry.listInstances;
+      yield* Queue.offerAll(
+        workspaceRescans,
+        instances.map((instance) => ({ instance, cwd })),
+      );
+    });
+
+    const preloadAdapter = Effect.fn("HarnessRegistry.preloadAdapter")(function* (
+      instanceId: HarnessInstanceId,
+    ) {
+      const instance = yield* instanceRegistry.getInstance(instanceId);
+      if (instance?.enabled && instance.orchestrationAdapter.preload) {
+        yield* instance.orchestrationAdapter.preload;
+      }
+      return instance;
+    });
 
     const runtimeModeLimits = Effect.fn("HarnessRegistry.runtimeModeLimits")(function* (input: {
       readonly instanceId: HarnessInstanceId;
       readonly scanCwd: string;
     }) {
-      const instance = yield* instanceRegistry.getInstance(input.instanceId);
+      // Draft threads have no subscription yet. The composer asks for limits on harness selection.
+      const instance = yield* preloadAdapter(input.instanceId);
       return instance?.runtimeModeLimitsForCwd === undefined
         ? []
         : yield* instance.runtimeModeLimitsForCwd(input.scanCwd);
@@ -1389,7 +1574,7 @@ export const layer = Layer.effect(
     ) {
       yield* manifestService.forceRefresh;
       const instances = yield* instanceRegistry.listInstances;
-      yield* Effect.forEach(
+      const resolved = yield* Effect.forEach(
         instances.filter(
           (instance) => input.instanceId === undefined || input.instanceId === instance.instanceId,
         ),
@@ -1402,14 +1587,36 @@ export const layer = Layer.effect(
               fresh:
                 input.instanceId !== undefined && input.cwd !== undefined && input.fresh !== true,
             });
-            yield* Effect.forEach(
-              latestHarnessVersionCacheKeys(maintenance),
-              latestVersions.invalidate,
-              { discard: true },
-            );
+            return { instance, maintenance };
           }),
-        { concurrency: "unbounded", discard: true },
+        { concurrency: "unbounded" },
       );
+      if (yield* updateChecksEnabled) {
+        // The version cache shares a key's run in flight, so instances on one installation (and
+        // a second check started meanwhile) wait for a single refresh before reading versions.
+        yield* Effect.forEach(
+          new Map(
+            resolved.flatMap(({ instance, maintenance }) =>
+              instance.enabled && maintenance.refreshLatestVersionSource
+                ? [
+                    [
+                      maintenance.refreshLatestVersionSource.key,
+                      maintenance.refreshLatestVersionSource.run,
+                    ] as const,
+                  ]
+                : [],
+            ),
+          ),
+          ([key, run]) => latestVersions.cached(key, Effect.as(run, null)),
+          { concurrency: "unbounded", discard: true },
+        );
+      }
+      yield* Effect.forEach(
+        resolved.flatMap(({ maintenance }) => latestHarnessVersionCacheKeys(maintenance)),
+        latestVersions.invalidate,
+        { discard: true },
+      );
+      yield* Ref.update(cacheGenerationRef, (generation) => generation + 1);
     });
 
     const refreshModelCatalog = Effect.fn("HarnessRegistry.refreshModelCatalog")(function* () {
@@ -1419,17 +1626,20 @@ export const layer = Layer.effect(
         if ((yield* Ref.get(probedManifestUpdatedAt)) === updatedAt) return;
         // A new model usually ships with the CLI release that supports it.
         yield* latestVersions.invalidateAll;
+        yield* Ref.update(cacheGenerationRef, (generation) => generation + 1);
         yield* refreshAll();
       }
     });
 
-    const refreshOneUsage = Effect.fn("refreshOneUsage")(function* (instance: HarnessInstance) {
+    const refreshOneUsage = Effect.fn("refreshOneUsage")(function* (
+      instance: HarnessInstance,
+      fresh: boolean,
+    ) {
       if (!instance.enabled || !instance.snapshot.refreshUsage) return;
       const harnessSource = buildSnapshotSource(instance);
-      const result = yield* instance.snapshot.refreshUsage.pipe(
-        Effect.andThen(harnessSource.getSnapshot),
-        Effect.exit,
-      );
+      const result = yield* instance.snapshot
+        .refreshUsage({ fresh })
+        .pipe(Effect.andThen(harnessSource.getSnapshot), Effect.exit);
       if (!(yield* isCurrentInstance(instance))) return;
       if (Exit.isFailure(result)) {
         if (Cause.hasInterruptsOnly(result.cause)) return yield* Effect.interrupt;
@@ -1453,7 +1663,7 @@ export const layer = Layer.effect(
     const runAllUsageLimits = syncLiveSourcesAndContinue.pipe(
       Effect.andThen(Ref.get(liveSubsRef)),
       Effect.flatMap((instances) =>
-        Effect.forEach(instances.values(), (instance) => refreshOneUsage(instance), {
+        Effect.forEach(instances.values(), (instance) => refreshOneUsage(instance, false), {
           concurrency: "unbounded",
           discard: true,
         }),
@@ -1499,15 +1709,25 @@ export const layer = Layer.effect(
 
     const refreshUsageLimits = Effect.fn("HarnessRegistry.refreshUsageLimits")(function* (
       instanceId?: HarnessInstanceId,
+      options?: { readonly fresh?: boolean },
     ) {
-      if (instanceId === undefined) {
+      const fresh = options?.fresh === true;
+      // A user's refresh does not join an automatic one, which may skip a recent read.
+      if (instanceId === undefined && !fresh) {
         yield* refreshAllUsageLimits();
         return;
       }
       yield* syncLiveSourcesAndContinue;
-      const instance = (yield* Ref.get(liveSubsRef)).get(instanceId);
-      if (!instance) return;
-      yield* refreshOneUsage(instance);
+      const live = yield* Ref.get(liveSubsRef);
+      if (instanceId === undefined) {
+        yield* Effect.forEach(live.values(), (instance) => refreshOneUsage(instance, true), {
+          concurrency: "unbounded",
+          discard: true,
+        });
+        return;
+      }
+      const instance = live.get(instanceId);
+      if (instance) yield* refreshOneUsage(instance, fresh);
     });
 
     return {
@@ -1525,15 +1745,18 @@ export const layer = Layer.effect(
         applySecretAndRefresh(reference, value).pipe(Effect.catchCause(recoverRefreshFailure)),
       refreshWorkspaceSnapshot: (input) =>
         refreshWorkspaceSnapshot(input).pipe(Effect.catchCause(recoverRefreshFailure)),
+      rescanWorkspace,
+      prepareUpdate,
       refreshAfterUpdate,
+      preloadAdapter: (instanceId) => preloadAdapter(instanceId).pipe(Effect.asVoid),
       runtimeModeLimits,
       invalidateModelCaches,
       refreshModelCatalog: refreshModelCatalog().pipe(
         Effect.catchCause(recoverRefreshFailure),
         Effect.asVoid,
       ),
-      refreshUsageLimits: (instanceId?: HarnessInstanceId) =>
-        refreshUsageLimits(instanceId).pipe(
+      refreshUsageLimits: (instanceId, options) =>
+        refreshUsageLimits(instanceId, options).pipe(
           Effect.catchCause(recoverRefreshFailure),
           Effect.asVoid,
         ),
@@ -1543,5 +1766,39 @@ export const layer = Layer.effect(
         return Stream.fromPubSub(changesPubSub);
       },
     } satisfies HarnessRegistry["Service"];
+  }),
+);
+
+export const layerEmpty: Layer.Layer<HarnessRegistry> = Layer.succeed(
+  HarnessRegistry,
+  HarnessRegistry.of({
+    getHarnesses: Effect.succeed([]),
+    preloadAdapter: Effect.fn("HarnessRegistry.preloadAdapter")(() => Effect.void),
+    refresh: Effect.fn("HarnessRegistry.refresh")(() => Effect.succeed([])),
+    refreshInstance: Effect.fn("HarnessRegistry.refreshInstance")(() => Effect.succeed([])),
+    reloadSecretsAndRefresh: Effect.fn("HarnessRegistry.reloadSecretsAndRefresh")(() =>
+      Effect.succeed([]),
+    ),
+    rebuildMissingAndRefresh: Effect.succeed([]),
+    applySecretAndRefresh: Effect.fn("HarnessRegistry.applySecretAndRefresh")(() =>
+      Effect.succeed([]),
+    ),
+    prepareUpdate: Effect.fn("HarnessRegistry.prepareUpdate")(() => Effect.void),
+    refreshAfterUpdate: Effect.fn("HarnessRegistry.refreshAfterUpdate")(() => Effect.succeed([])),
+    refreshWorkspaceSnapshot: Effect.fn("HarnessRegistry.refreshWorkspaceSnapshot")(() =>
+      Effect.succeed([]),
+    ),
+    rescanWorkspace: Effect.fn("HarnessRegistry.rescanWorkspace")(() => Effect.void),
+    runtimeModeLimits: Effect.fn("HarnessRegistry.runtimeModeLimits")(() => Effect.succeed([])),
+    invalidateModelCaches: Effect.fn("HarnessRegistry.invalidateModelCaches")(() => Effect.void),
+    refreshModelCatalog: Effect.void,
+    refreshUsageLimits: Effect.fn("HarnessRegistry.refreshUsageLimits")(() => Effect.void),
+    getHarnessMaintenanceCapabilitiesForInstance: Effect.fn(
+      "HarnessRegistry.getHarnessMaintenanceCapabilitiesForInstance",
+    )(() => Effect.die("HarnessRegistry.layerEmpty: maintenance capabilities unavailable")),
+    setHarnessMaintenanceActionState: Effect.fn("HarnessRegistry.setHarnessMaintenanceActionState")(
+      () => Effect.succeed([]),
+    ),
+    streamChanges: Stream.empty,
   }),
 );

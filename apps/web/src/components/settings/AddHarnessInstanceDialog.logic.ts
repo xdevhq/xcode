@@ -7,18 +7,18 @@ export type WizardNavigation =
 const IDENTITY_STEP = 1;
 const ACP_REGISTRY_IDENTITY_STEP = 1;
 
-const HARNESS_STEP = msg("Harness", { $context: "wizard step" });
-const IDENTITY_STEP_LABEL = msg("Identity", { $context: "wizard step" });
+const HARNESS_STEP = msg({ context: "wizard step" })`Provider`;
+const IDENTITY_STEP_LABEL = msg({ context: "wizard step" })`Identity`;
 
 export const ADD_HARNESS_WIZARD_STEPS = [
   HARNESS_STEP,
   IDENTITY_STEP_LABEL,
-  msg("Config", { $context: "wizard step" }),
+  msg({ context: "wizard step" })`Config`,
 ] as const;
 export const ACP_REGISTRY_WIZARD_STEPS = [
   HARNESS_STEP,
   IDENTITY_STEP_LABEL,
-  msg("Sign in", { $context: "wizard step" }),
+  msg({ context: "wizard step" })`Sign in`,
 ] as const;
 export const LOCAL_ACP_WIZARD_STEPS = [HARNESS_STEP, IDENTITY_STEP_LABEL] as const;
 
@@ -34,7 +34,7 @@ const EMPTY_HARNESS_IDENTITY_DRAFT: HarnessIdentityDraft = {
   instanceIdOverride: null,
 };
 
-export function getHarnessIdentityDraft(
+function getHarnessIdentityDraft(
   drafts: Readonly<Record<string, HarnessIdentityDraft>>,
   driver: string,
 ): HarnessIdentityDraft {

@@ -16,6 +16,7 @@ import {
   resolveThreadQuotas,
   resolveUsageLimitDriver,
   usageWindows,
+  usageLimitDisplayPercent,
   type UsageWindow,
 } from "@xcode/shared/usageLimits";
 import { formatDuration, formatSpendMeter, limitsNotice } from "@xcode/shared/usageLimitsCopy";
@@ -23,10 +24,10 @@ import { formatDuration, formatSpendMeter, limitsNotice } from "@xcode/shared/us
 import { shortPlanLabel, usageSummaryWindows } from "@xcode/client-runtime/state/thread-details";
 import { Link } from "@tanstack/react-router";
 import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import { useNowMinute } from "~/hooks/useNowMinute";
-import { useEnvironmentSettings, usePrimarySettings } from "~/hooks/useSettings";
+import { useClientSettings, useEnvironmentSettings, usePrimarySettings } from "~/hooks/useSettings";
 import { formatUpcomingTimestamp } from "~/timestampFormat";
 
 import { harnessClients } from "../settings/harnessDriverMeta";
@@ -35,6 +36,7 @@ import { Button } from "../ui/button";
 import { barColor } from "../usage/UsageLimits";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { UsageMeterRow } from "../usage/UsageMeterRow";
+import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { HarnessInstanceIcon } from "./HarnessInstanceIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
@@ -64,15 +66,15 @@ function UsageAccessRow({
     <>
       <div className="flex h-6 items-center justify-between gap-2 text-xs">
         <span className="text-muted-foreground">
-          {gt("Limits", { $context: "usage limits row label" })}
+          {gt({ context: "usage limits row label" })`Limits`}
         </span>
         <span className="text-end">
           {canAnswer ? (
             <Button size="micro" variant="outline" onClick={() => setOpen(true)}>
-              {gt("Set up", { $context: "allow reading an agent's usage limits" })}
+              {gt({ context: "allow reading an agent's usage limits" })`Set up`}
             </Button>
           ) : (
-            <span className="text-muted-foreground">{gt("Unavailable")}</span>
+            <span className="text-muted-foreground">{gt`Unavailable`}</span>
           )}
         </span>
       </div>
@@ -99,7 +101,11 @@ const PACE_LABEL: Record<LimitPace, string> = {
   under: msg("Under pace"),
 };
 
-/** One window as room left over a bar; the tick marks even pace, and the row opens the usage page. */
+function openUsageLimits() {
+  saveUsagePagePreferences({ ...readUsagePagePreferences(), metric: "limits" });
+}
+
+/** One window as room left or used over a bar; the tick marks even pace, and the row opens the usage page. */
 function UsageBarRow(props: {
   readonly label: string;
   readonly left: number;
@@ -108,20 +114,22 @@ function UsageBarRow(props: {
   /** Time left in the window, where the bar would sit at an even pace. */
   readonly tick?: number | null;
   readonly title: string;
-  /** Tooltip details a screen reader announces after the row's name. */
+  /** Tooltip details a screen reader reads after the title, as part of the row's name. */
   readonly description: readonly string[];
 }) {
   const gt = useGT();
-  const descriptionId = useId();
-  const tick = props.tick ?? null;
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const displayed = usageLimitDisplayPercent(props.left, showUsed);
+  const tick = props.tick == null ? null : usageLimitDisplayPercent(props.tick, showUsed);
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Link
             to="/usage"
-            aria-describedby={props.description.length > 0 ? descriptionId : undefined}
-            aria-label={props.title}
+            onClick={openUsageLimits}
+            // A description is only read on focus, so NVDA browse mode would skip these details.
+            aria-label={[props.title, ...props.description].join(". ")}
             className="group -mx-1.5 flex flex-col gap-1 rounded-md px-1.5 py-0.5 outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]"
           />
         }
@@ -131,9 +139,7 @@ function UsageBarRow(props: {
             {props.label}
           </span>
           <span className="ms-auto shrink-0 font-medium text-foreground/85 tabular-nums">
-            <T>
-              <Var>{props.left}</Var>% left
-            </T>
+            {showUsed ? gt`${{ used: displayed }}% used` : gt`${{ remaining: displayed }}% left`}
           </span>
           {props.resetsIn ? (
             <span className="shrink-0 text-muted-foreground tabular-nums">{props.resetsIn}</span>
@@ -142,7 +148,7 @@ function UsageBarRow(props: {
         <span aria-hidden className="relative block h-1.5 rounded-full bg-muted">
           <span
             className="block h-full rounded-full"
-            style={{ width: `${props.left}%`, backgroundColor: props.color }}
+            style={{ width: `${displayed}%`, backgroundColor: props.color }}
           />
           {tick !== null ? (
             <span
@@ -151,11 +157,6 @@ function UsageBarRow(props: {
             />
           ) : null}
         </span>
-        {props.description.length > 0 ? (
-          <span id={descriptionId} hidden>
-            {props.description.join(". ")}
-          </span>
-        ) : null}
       </TooltipTrigger>
       <TooltipPopup side="left" sideOffset={16}>
         <div className="flex flex-col gap-0.5">
@@ -165,7 +166,7 @@ function UsageBarRow(props: {
               {detail}
             </span>
           ))}
-          <span className="text-muted-foreground">{gt("Open usage")}</span>
+          <span className="text-muted-foreground">{gt`Open usage`}</span>
         </div>
       </TooltipPopup>
     </Tooltip>
@@ -182,6 +183,7 @@ function LimitWindowRow(props: {
   const m = useMessages();
   const locale = useLocale();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const { window } = props;
   const left = remainingPercent(window);
   const pace = paceOf(window, props.now);
@@ -193,13 +195,10 @@ function LimitWindowRow(props: {
     props.accountLabel || null,
     window.spend ? formatSpendMeter(window.spend, m, locale) : null,
     pace && timeLeft !== null
-      ? `${m(PACE_LABEL[pace])} · ${gt("{timeLeft}% of the window left", { timeLeft })}`
+      ? `${m(PACE_LABEL[pace])} · ${gt`${{ timeLeft }}% of the window left`}`
       : null,
     window.resetsAt && resetsIn
-      ? gt("Resets in {duration} · {time}", {
-          duration: resetsIn,
-          time: formatUpcomingTimestamp(window.resetsAt, timestampFormat, props.now, undefined, m),
-        })
+      ? gt`Resets in ${{ duration: resetsIn }} · ${{ time: formatUpcomingTimestamp(window.resetsAt, timestampFormat, props.now, undefined, m) }}`
       : null,
   ].filter((detail) => detail !== null);
   return (
@@ -209,7 +208,11 @@ function LimitWindowRow(props: {
       color={props.color}
       resetsIn={resetsIn}
       tick={timeLeft}
-      title={gt("{label}: {left}% left", { label: window.label, left })}
+      title={
+        showUsed
+          ? gt`${{ label: window.label }}: ${{ used: usageLimitDisplayPercent(left, true) }}% used`
+          : gt`${{ label: window.label }}: ${{ left }}% left`
+      }
       description={details}
     />
   );
@@ -224,11 +227,13 @@ function PoolWindowRow(props: {
   const gt = useGT();
   const m = useMessages();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const { window } = props;
   const left = window.remainingPercent;
+  const used = usageLimitDisplayPercent(left, true);
   const accounts = window.members.length;
   const from = poolSources(window);
-  const sourceLabels = [...from.hubs, ...(from.signedIn ? [gt("Signed-in accounts")] : [])];
+  const sourceLabels = [...from.hubs, ...(from.signedIn ? [gt`Signed-in accounts`] : [])];
   const next = nextPoolReset(window, props.now);
   const resetsAt = next?.member.window.resetsAt;
   const reset =
@@ -242,10 +247,10 @@ function PoolWindowRow(props: {
     window.pace ? m(PACE_LABEL[window.pace]) : null,
     next && reset
       ? accounts > 1
-        ? gt("+{percent}% in {duration} · {time}", { percent: next.restoresPercent, ...reset })
-        : gt("Resets in {duration} · {time}", reset)
+        ? gt`+${{ percent: next.restoresPercent }}% in ${{ duration: reset.duration }} · ${{ time: reset.time }}`
+        : gt`Resets in ${{ duration: reset.duration }} · ${{ time: reset.time }}`
       : null,
-    sourceLabels.length > 0 ? gt("From {sources}", { sources: sourceLabels.join(", ") }) : null,
+    sourceLabels.length > 0 ? gt`From ${{ sources: sourceLabels.join(", ") }}` : null,
   ].filter((detail) => detail !== null);
   return (
     <UsageBarRow
@@ -255,13 +260,13 @@ function PoolWindowRow(props: {
       color={props.color}
       resetsIn={reset?.duration ?? null}
       title={
-        accounts > 1
-          ? gt("{label}: {left}% left across {accounts} accounts", {
-              label: window.label,
-              left,
-              accounts,
-            })
-          : gt("{label}: {left}% left", { label: window.label, left })
+        showUsed
+          ? accounts > 1
+            ? gt`${{ label: window.label }}: ${{ used }}% used across ${{ accounts }} accounts`
+            : gt`${{ label: window.label }}: ${{ used }}% used`
+          : accounts > 1
+            ? gt`${{ label: window.label }}: ${{ left }}% left across ${{ accounts }} accounts`
+            : gt`${{ label: window.label }}: ${{ left }}% left`
       }
       description={details}
     />
@@ -326,6 +331,7 @@ export default function ThreadDetailsUsageSection(props: {
       ? undefined
       : settings.usageLimitMappings[props.harnessInstanceId],
   );
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const [showAll, setShowAll] = useState(false);
   // The minute tick is a UTC ISO prefix without a zone; parse it as UTC.
   const now = Date.parse(`${useNowMinute()}Z`);
@@ -374,7 +380,7 @@ export default function ThreadDetailsUsageSection(props: {
   return (
     <ThreadDetailsSection
       headingId="thread-details-usage-heading"
-      title={gt("Usage", { $context: "thread details section: plan usage limits" })}
+      title={gt({ context: "thread details section: plan usage limits" })`Usage`}
       collapsedSummary={
         threadDriver && threadDriverLabel && summaryWindows.length > 0 ? (
           <ThreadDetailsSummary>
@@ -386,16 +392,18 @@ export default function ThreadDetailsUsageSection(props: {
             />
             {summaryWindows.map((window) => {
               const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
+              const left = remainingPercent(window);
+              const used = usageLimitDisplayPercent(left, true);
               return (
                 <span key={window.id} className="flex shrink-0 items-center gap-1">
                   <ThreadDetailsRing
-                    percent={remainingPercent(window)}
+                    percent={showUsed ? used : left}
                     color={barColor(threadDriver)}
-                    label={gt("{provider} {window}: {left}% left", {
-                      provider: threadDriverLabel,
-                      window: window.label,
-                      left: remainingPercent(window),
-                    })}
+                    label={
+                      showUsed
+                        ? gt`${{ provider: threadDriverLabel }} ${{ window: window.label }}: ${{ used }}% used`
+                        : gt`${{ provider: threadDriverLabel }} ${{ window: window.label }}: ${{ left }}% left`
+                    }
                   />
                   {Number.isFinite(resetsAt) ? (
                     <span>{formatDuration(resetsAt - now, m)}</span>
@@ -438,6 +446,7 @@ export default function ThreadDetailsUsageSection(props: {
               ) : ownNotice !== null ? (
                 <Link
                   to="/usage"
+                  onClick={openUsageLimits}
                   className="rounded-md text-2xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   {ownNotice}

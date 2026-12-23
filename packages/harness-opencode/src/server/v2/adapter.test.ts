@@ -262,6 +262,8 @@ const fixture = Effect.fn("OpenCode2Test.fixture")(function* (
   );
   const server = OpenCode2Server.OpenCode2Server.of({
     forget: Effect.void,
+    closeIdle: Effect.void,
+    isRunning: Effect.succeed(true),
     connections: Stream.never,
     withConnection: (use) =>
       Effect.gen(function* () {
@@ -285,7 +287,7 @@ const fixture = Effect.fn("OpenCode2Test.fixture")(function* (
   const instanceId = HarnessInstanceId.make("opencode-test");
   const threadId = ThreadId.make("opencode-thread");
   const modelSelection = { instanceId, model: "provider/model" };
-  const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
+  const runtimePolicy = HarnessAdapter.HarnessAdapterRuntimePolicy.make({
     runtimeMode: "full-access",
     interactionMode: "default",
     cwd: "/workspace",

@@ -56,9 +56,9 @@ export function WorkSupervision({
   const blockers = summary?.blockers.items ?? [];
   const recovery = (summary?.bindings.items ?? []).filter((b) => b.status === "quarantined");
   return (
-    <section aria-label={gt("Needs you")} className="flex min-w-0 flex-col gap-2">
+    <section aria-label={gt`Needs you`} className="flex min-w-0 flex-col gap-2">
       <WorkPaneHeading
-        title={gt("Needs you")}
+        title={gt`Needs you`}
         detail={count > 0 ? String(count) : undefined}
         actions={
           <WorkMeta>
@@ -101,7 +101,7 @@ export function WorkSupervision({
           <WorkRow key={blocker.recordId} className="gap-2 py-3.5">
             <WorkStatus
               state="blocked"
-              label={gt("Waiting on {resolver}", { resolver: m(blocker.resolver) })}
+              label={gt`Waiting on ${{ resolver: m(blocker.resolver) }}`}
             />
             <WorkTaskLink
               scope={scope}
@@ -114,7 +114,7 @@ export function WorkSupervision({
         {recovery.map((binding) =>
           "taskId" in binding ? (
             <WorkRow key={binding.recordId}>
-              <WorkStatus state="quarantined" label={gt("Worker needs recovery")} />
+              <WorkStatus state="quarantined" label={gt`Worker needs recovery`} />
               <WorkTaskLink
                 scope={scope}
                 taskId={binding.taskId as ProjectWorkTaskId}
@@ -172,8 +172,8 @@ export function WorkInbox({
   if (pager.view.status === "ready" && messages.length === 0 && pager.offset === 0) return null;
   return (
     <WorkSection
-      title={gt("Inbox")}
-      description={gt("Messages from workers. Resolving one closes it.")}
+      title={gt`Inbox`}
+      description={gt`Messages from workers. Resolving one closes it.`}
     >
       {pager.view.status !== "ready" ? (
         <WorkRow>
@@ -183,7 +183,7 @@ export function WorkInbox({
       {messages.length === 0 && page !== null ? (
         <WorkRow>
           <WorkMeta>
-            {pager.offset === 0 ? gt("No open messages.") : gt("No open messages on this page.")}
+            {pager.offset === 0 ? gt`No open messages.` : gt`No open messages on this page.`}
           </WorkMeta>
         </WorkRow>
       ) : null}
@@ -244,14 +244,14 @@ function InboxRow({
       <div className="flex flex-wrap items-center gap-2">
         {sender ? <WorkMemberAvatar member={sender} /> : null}
         <span className="min-w-0 truncate text-sm font-medium">
-          {sender?.name ?? gt("A team member")}
+          {sender?.name ?? gt`A team member`}
         </span>
         <Badge variant={message.status === "uncertain" ? "error" : "info"}>
           {message.status === "uncertain"
-            ? gt("Delivery unknown")
+            ? gt`Delivery unknown`
             : message.status === "acknowledged"
-              ? gt("Seen")
-              : gt("New")}
+              ? gt`Seen`
+              : gt`New`}
         </Badge>
         <WorkMeta>
           <WorkTime value={message.updatedAt} />
@@ -274,7 +274,7 @@ function InboxRow({
             title={m(blocked) ?? undefined}
             onClick={() => act(action)}
           >
-            {writer.pendingKey === key ? gt("Saving…") : m(ACTION_LABEL[action])}
+            {writer.pendingKey === key ? gt`Saving…` : m(ACTION_LABEL[action])}
           </Button>
         ))}
       </div>

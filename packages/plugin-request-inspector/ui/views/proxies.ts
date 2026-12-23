@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off globalDate:off - Runs inside a sandboxed plugin frame, outside any Effect runtime.
+// oxlint-disable effecttsgo/global-timers, effecttsgo/global-date -- Runs inside a sandboxed plugin frame, outside any Effect runtime.
 import type { PluginChatTargets } from "@xcode/plugin-sdk/ui";
 
 import { isInvalidHostPatternDetail, NSS_DETAILS } from "../../backend/refusals.ts";

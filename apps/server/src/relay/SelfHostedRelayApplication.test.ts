@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The fixture owns real HTTP connections and TLS material.
+// oxlint-disable effecttsgo/node-builtin-import -- The fixture owns real HTTP connections and TLS material.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";

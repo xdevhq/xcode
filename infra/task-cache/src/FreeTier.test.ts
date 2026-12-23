@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - real SQLite runs the budget's D1 statements.
+// oxlint-disable effecttsgo/node-builtin-import -- real SQLite runs the budget's D1 statements.
 import * as NodeFS from "node:fs";
 import * as NodeSqlite from "node:sqlite";
 import type * as Cloudflare from "@cloudflare/workers-types";

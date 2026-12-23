@@ -106,7 +106,7 @@ function FilesPanelControls(props: { readonly chatThreadRef: ScopedThreadRef | n
         rightPanelAvailable={chatThreadRef !== null}
         rightPanelOpen={chatOpen && chatThreadRef !== null}
         rightPanelShortcutLabel={null}
-        rightPanelUnavailableLabel={gt("Open a thread first to chat beside your files")}
+        rightPanelUnavailableLabel={gt`Open a thread first to chat beside your files`}
         onToggleTerminal={() => {
           if (chatThreadRef === null) return;
           useTerminalUiStateStore.getState().setTerminalOpen(chatThreadRef, true);
@@ -218,11 +218,11 @@ function FilesWorkspace(props: {
     void settlePromise(async () => {
       const clicked = await api.contextMenu.show(
         [
-          { id: "pin", label: pinned ? gt("Unpin") : gt("Pin") },
-          { id: "close", label: gt("Close"), separatorBefore: true },
-          { id: "close-others", label: gt("Close others") },
-          { id: "copy-path", label: gt("Copy path"), separatorBefore: true },
-          { id: "reveal", label: gt("Reveal in file tree") },
+          { id: "pin", label: pinned ? gt`Unpin` : gt`Pin` },
+          { id: "close", label: gt`Close`, separatorBefore: true },
+          { id: "close-others", label: gt`Close others` },
+          { id: "copy-path", label: gt`Copy path`, separatorBefore: true },
+          { id: "reveal", label: gt`Reveal in file tree` },
         ],
         position,
       );
@@ -249,7 +249,7 @@ function FilesWorkspace(props: {
         {sidebarSlot === null
           ? null
           : createPortal(
-              <section aria-label={gt("Project files")} className="flex min-h-0 flex-1 flex-col">
+              <section aria-label={gt`Project files`} className="flex min-h-0 flex-1 flex-col">
                 <div
                   className="flex min-h-0 flex-1 flex-col"
                   onDoubleClick={() => {
@@ -350,7 +350,7 @@ function FilesWorkspace(props: {
         </main>
         {showChat && chatThreadRef !== null ? (
           <aside
-            aria-label={gt("Chat")}
+            aria-label={gt`Chat`}
             className="relative flex min-h-0 min-w-72 shrink flex-col border-l border-border/60"
             style={
               {
@@ -359,7 +359,7 @@ function FilesWorkspace(props: {
               } as CSSProperties
             }
           >
-            <RightPanelResizeHandle handlers={chatWidth.handlers} label={gt("Resize chat")} />
+            <RightPanelResizeHandle handlers={chatWidth.handlers} label={gt`Resize chat`} />
             <div className="flex h-(--workspace-topbar-height) shrink-0 items-center gap-2 pl-4">
               {props.chatShell === null ? null : (
                 <FilesChatThreadPicker
@@ -399,19 +399,16 @@ function FilesStatusBar(props: {
     <footer className="flex h-6 shrink-0 items-center gap-4 border-t border-border/60 px-3 text-2xs whitespace-nowrap text-muted-foreground tabular-nums">
       {props.path !== null && props.cursor !== null ? (
         <span>
-          {gt("Ln {line}, Col {column}", {
-            line: props.cursor.line,
-            column: props.cursor.column,
-          })}
+          {gt`Ln ${{ line: props.cursor.line }}, Col ${{ column: props.cursor.column }}`}
           {props.cursor.selectedLines > 0
-            ? ` · ${gt("{count} lines selected", { count: props.cursor.selectedLines })}`
+            ? ` · ${gt`${{ count: props.cursor.selectedLines }} lines selected`}`
             : ""}
         </span>
       ) : null}
       {language !== null && language !== "text" ? <span>{language}</span> : null}
       {props.path !== null ? (
         <span className={props.saving ? "text-warning" : undefined}>
-          {props.saving ? gt("Saving…") : gt("Saved")}
+          {props.saving ? gt`Saving…` : gt`Saved`}
         </span>
       ) : null}
       {props.branch !== null ? (

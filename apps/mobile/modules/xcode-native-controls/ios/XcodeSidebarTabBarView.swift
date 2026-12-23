@@ -45,17 +45,20 @@ final class XcodeSidebarTabBarView: ExpoView, UITabBarDelegate {
     didSet { if tabs != oldValue { updateItems() } }
   }
   var selectedTab = "threads" { didSet { updateSelection() } }
+  var tabLabels: [String: String] = [:] {
+    didSet { itemsByTab.forEach { tab, item in item.accessibilityLabel = tabLabels[tab] } }
+  }
   var selectedColor: UIColor = .systemBlue { didSet { tabBar.tintColor = selectedColor } }
   var compact = false {
     didSet {
-      tabBarTrailing.constant = showsCompose ? (compact ? -64 : -76) : 0
+      tabBarTrailing.constant = showsCompose ? (compact ? -64 : -74) : 0
       tabBar.setNeedsLayout()
     }
   }
   var showsCompose = false {
     didSet {
       composeButton.isHidden = !showsCompose
-      tabBarTrailing.constant = showsCompose ? (compact ? -64 : -76) : 0
+      tabBarTrailing.constant = showsCompose ? (compact ? -64 : -74) : 0
       setNeedsLayout()
       // JS moves this view's edge by the same amount, so the bar keeps its frame and won't lay
       // itself out; compose is placed only from that layout.
@@ -64,6 +67,9 @@ final class XcodeSidebarTabBarView: ExpoView, UITabBarDelegate {
   }
   /** Long-press menu items shaped like `MenuAction`: `id`, `title`, `subtitle`, `image`, `subactions`. */
   var composeMenu: [[String: Any]] = [] { didSet { updateComposeMenu() } }
+  var composeLabel = "" {
+    didSet { composeButton.accessibilityLabel = composeLabel }
+  }
   var appearance = "light" {
     didSet { overrideUserInterfaceStyle = appearance == "dark" ? .dark : .light }
   }
@@ -87,7 +93,6 @@ final class XcodeSidebarTabBarView: ExpoView, UITabBarDelegate {
     // UIKit's floating row changes with window geometry. Follow its laid-out items
     // instead of estimating their position from a second set of safe-area updates.
     tabBar.onContentLayout = { [weak self] frame in self?.layoutCompose(alongside: frame) }
-    composeButton.accessibilityLabel = "New chat"
     composeButton.addAction(UIAction { [weak self] _ in self?.onCompose() }, for: .touchUpInside)
     composeButton.isHidden = true
     addSubview(composeButton)
@@ -110,19 +115,14 @@ final class XcodeSidebarTabBarView: ExpoView, UITabBarDelegate {
   }
 
   private func prepareItems() {
-    let labels = [
-      "threads": "Chats", "agents": "Agents", "pullRequests": "PRs", "issues": "Issues", "work": "Work",
-      "workflows": "Workflows", "usage": "Usage",
-    ]
     let bundled = ["pullRequests": "pull-request", "issues": "issue", "agents": "agent"]
     let symbols = [
       "threads": "text.bubble", "work": "checklist", "workflows": "point.3.connected.trianglepath.dotted",
       "usage": "chart.bar.xaxis",
     ]
-    for (tab, label) in labels {
+    for tab in ["threads", "agents", "pullRequests", "issues", "work", "workflows", "usage"] {
       let icon = bundled[tab].flatMap { bundledIcon($0) } ?? UIImage(systemName: symbols[tab] ?? "circle")
       let item = UITabBarItem(title: nil, image: tabIcon(icon), tag: 0)
-      item.accessibilityLabel = label
       item.accessibilityIdentifier = "workspace-tab-\(tab)"
       if tab == "threads" { item.selectedImage = tabIcon(UIImage(systemName: "text.bubble.fill")) }
       itemsByTab[tab] = item

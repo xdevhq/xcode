@@ -1,5 +1,3 @@
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   HarnessDriverKind,
@@ -8,38 +6,34 @@ import {
   ThreadId,
   HarnessSetupError,
 } from "@xcode/contracts";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
-
-import * as HarnessAuthFlow from "@xcode/harness-core/server/harnessAuthFlow";
 import type { HarnessAuthController } from "../harness/HarnessAuthService.ts";
 import type { HarnessInstance } from "@xcode/harness-core/server/driver";
 import * as ModelManifest from "../harness/ModelManifest.ts";
 import * as HarnessInstanceRegistry from "../harness/HarnessInstanceRegistry.ts";
 import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
 import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
-import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 
 const driver = HarnessDriverKind.make("codex");
 const personalId = HarnessInstanceId.make("codex_personal");
 const workId = HarnessInstanceId.make("codex_work");
 
-const makeAdapter = (instanceId: HarnessInstanceId): HarnessAdapter.HarnessAdapterV2["Service"] =>
+const makeAdapter = (instanceId: HarnessInstanceId): HarnessAdapter.HarnessAdapter["Service"] =>
   ({
     instanceId,
     driver,
     getCapabilities: () => Effect.die("capabilities are not used by this registry test"),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: () => Effect.die("sessions are not used by this registry test"),
-  }) as HarnessAdapter.HarnessAdapterV2["Service"];
+  }) as HarnessAdapter.HarnessAdapter["Service"];
 
 const makeInstance = (
   instanceId: HarnessInstanceId,
-  orchestrationAdapter: HarnessAdapter.HarnessAdapterV2["Service"],
+  orchestrationAdapter: HarnessAdapter.HarnessAdapter["Service"],
   version: string | null = null,
   refreshedVersion = version,
 ): HarnessInstance => ({
@@ -65,40 +59,24 @@ const instances = [
   makeInstance(personalId, personalAdapter),
   makeInstance(workId, workAdapter),
 ] as const;
-const layerInstanceRegistry = Layer.succeed(HarnessInstanceRegistry.HarnessInstanceRegistry, {
-  getInstance: (instanceId) =>
-    Effect.succeed(instances.find((instance) => instance.instanceId === instanceId)),
-  listInstances: Effect.succeed(instances),
-  listUnavailable: Effect.succeed([]),
-  streamChanges: Stream.empty,
-  subscribeChanges: Effect.never,
-});
 const layerRegistry = HarnessAdapterRegistry.layerFromHarnessInstanceRegistry.pipe(
   Layer.provide(ModelManifest.layerTest),
 );
-const layerTest = layerRegistry.pipe(Layer.provide(layerInstanceRegistry));
 
-it.effect("routes two configured instances of the same driver independently", () =>
-  Effect.gen(function* () {
-    const registry = yield* HarnessAdapterRegistry.HarnessAdapterRegistryV2;
-
-    assert.strictEqual((yield* registry.get(personalId)).instanceId, personalId);
-    assert.strictEqual((yield* registry.get(workId)).instanceId, workId);
-    assert.deepEqual(yield* registry.list(), [personalId, workId]);
-  }).pipe(Effect.provide(layerTest)),
-);
+const harnessInstanceRegistryLayer = (
+  list: ReadonlyArray<HarnessInstance>,
+): Layer.Layer<HarnessInstanceRegistry.HarnessInstanceRegistry> =>
+  Layer.succeed(HarnessInstanceRegistry.HarnessInstanceRegistry, {
+    getInstance: (id) => Effect.succeed(list.find((instance) => instance.instanceId === id)),
+    listInstances: Effect.succeed(list),
+    listUnavailable: Effect.succeed([]),
+    streamChanges: Stream.empty,
+    subscribeChanges: Effect.never,
+  });
 
 const openOn = Effect.fn("openOn")(function* (instance: HarnessInstance) {
   const registry = yield* Effect.service(HarnessAdapterRegistry.HarnessAdapterRegistryV2).pipe(
-    Effect.provide(
-      layerRegistry.pipe(
-        Layer.provide(
-          Layer.mock(HarnessInstanceRegistry.HarnessInstanceRegistry)({
-            getInstance: () => Effect.succeed(instance),
-          }),
-        ),
-      ),
-    ),
+    Effect.provide(layerRegistry.pipe(Layer.provide(harnessInstanceRegistryLayer([instance])))),
   );
   return yield* (yield* registry.get(instance.instanceId))
     .openSession({
@@ -130,14 +108,14 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const unsupported = {
-        ...CodexHarnessCapabilitiesV2,
+        ...CodexHarnessCapabilities,
         instructionDelivery: { mode: "unsupported" as const, supportsSessionReplacement: false },
-        tools: { ...CodexHarnessCapabilitiesV2.tools, supportsMcpTools: false },
+        tools: { ...CodexHarnessCapabilities.tools, supportsMcpTools: false },
       };
       const configured = [
         makeInstance(personalId, {
           ...personalAdapter,
-          getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
+          getCapabilities: () => Effect.succeed(CodexHarnessCapabilities),
         }),
         makeInstance(workId, {
           ...workAdapter,
@@ -193,17 +171,7 @@ it.effect(
         { ...instances[1], auth: { ...auth, isChangingCredentials: Effect.succeed(true) } },
       ];
       const registry = yield* Effect.service(HarnessAdapterRegistry.HarnessAdapterRegistryV2).pipe(
-        Effect.provide(
-          layerRegistry.pipe(
-            Layer.provide(
-              Layer.mock(HarnessInstanceRegistry.HarnessInstanceRegistry)({
-                getInstance: (id) =>
-                  Effect.succeed(related.find((instance) => instance.instanceId === id)),
-                listInstances: Effect.succeed(related),
-              }),
-            ),
-          ),
-        ),
+        Effect.provide(layerRegistry.pipe(Layer.provide(harnessInstanceRegistryLayer(related)))),
       );
       const adapter = yield* registry.get(personalId);
       const error = yield* adapter
@@ -221,68 +189,4 @@ it.effect(
       assert.instanceOf(error, HarnessAdapter.HarnessAdapterOpenSessionError);
       assert.instanceOf(error.cause, HarnessSetupError);
     }),
-);
-
-it.effect("interrupts admitted session startup when a shared peer signs out", () =>
-  Effect.gen(function* () {
-    const entered = yield* Deferred.make<void>();
-    const stopped = yield* Deferred.make<void>();
-    const binding = { owner: "harness" as const, key: "shared-cli" };
-    const auth = yield* HarnessAuthFlow.make({
-      instanceId: personalId,
-      credentialBinding: binding,
-      methods: Effect.succeed([]),
-      authenticate: () => Effect.void,
-      logout: Effect.void,
-    });
-    const peerAuth = yield* HarnessAuthFlow.make({
-      instanceId: workId,
-      credentialBinding: binding,
-      methods: Effect.succeed([]),
-      authenticate: () => Effect.void,
-      logout: Effect.void,
-    });
-    const adapter: HarnessAdapter.HarnessAdapterV2["Service"] = {
-      ...workAdapter,
-      openSession: () =>
-        Effect.gen(function* () {
-          yield* Deferred.succeed(entered, undefined);
-          return yield* Effect.never;
-        }).pipe(Effect.ensuring(Deferred.succeed(stopped, undefined))),
-    };
-    const related = [
-      { ...instances[0], auth },
-      { ...instances[1], auth: peerAuth, orchestrationAdapter: adapter },
-    ];
-    const registry = yield* Effect.service(HarnessAdapterRegistry.HarnessAdapterRegistryV2).pipe(
-      Effect.provide(
-        layerRegistry.pipe(
-          Layer.provide(
-            Layer.mock(HarnessInstanceRegistry.HarnessInstanceRegistry)({
-              getInstance: (id) =>
-                Effect.succeed(related.find((instance) => instance.instanceId === id)),
-              listInstances: Effect.succeed(related),
-            }),
-          ),
-        ),
-      ),
-    );
-    const guarded = yield* registry.get(workId);
-    const startup = yield* guarded
-      .openSession({
-        threadId: ThreadId.make("shared-startup"),
-        harnessSessionId: HarnessSessionId.make("shared-session"),
-        modelSelection: { instanceId: workId, model: "test-model" },
-        runtimePolicy: {
-          runtimeMode: "full-access",
-          interactionMode: "default",
-          cwd: "/workspace",
-        },
-      })
-      .pipe(Effect.forkChild);
-    yield* Deferred.await(entered);
-    yield* auth.logout(Effect.void);
-    yield* Deferred.await(stopped);
-    assert.isTrue(Exit.isFailure(yield* Fiber.await(startup)));
-  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );

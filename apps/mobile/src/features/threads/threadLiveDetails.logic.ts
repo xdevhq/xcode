@@ -1,4 +1,4 @@
-import { msg } from "gt-react-native";
+import { msg, type Msg } from "gt-react-native";
 import {
   resolveThreadWorkingStartedAt,
   threadRuntimeIsActive,
@@ -98,12 +98,12 @@ export const SIDE_CHAT_STATUS_BUCKETS: Record<SideChatState, ThreadDetailsStatus
 };
 
 /** `msg()` labels; display sites resolve them. */
-export const SIDE_CHAT_STATE_LABELS: Record<SideChatState, string> = {
+export const SIDE_CHAT_STATE_LABELS: Record<SideChatState, string | Msg> = {
   approval: msg("Needs approval"),
   input: msg("Needs input"),
-  running: msg("Working", { $context: "side chat status" }),
-  failed: msg("Failed", { $context: "side chat status" }),
-  done: msg("Done", { $context: "side chat status" }),
+  running: msg({ context: "side chat status" })`Working`,
+  failed: msg({ context: "side chat status" })`Failed`,
+  done: msg({ context: "side chat status" })`Done`,
   idle: msg("Not started"),
 };
 

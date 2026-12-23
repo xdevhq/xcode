@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Move keys are Node Ed25519 keys kept in owner-only files.
+// oxlint-disable effecttsgo/node-builtin-import -- Move keys are Node Ed25519 keys kept in owner-only files.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";

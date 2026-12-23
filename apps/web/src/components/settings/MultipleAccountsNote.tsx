@@ -3,7 +3,7 @@ import type { EnvironmentId, HarnessDriverKind } from "@xcode/contracts";
 import { T, Var } from "gt-react";
 import { InfoIcon } from "lucide-react";
 
-import { serverEnvironment } from "../../state/server";
+import { harnessesIgnoringCheckedAtAtom } from "../../state/server";
 import { Alert, AlertDescription } from "../ui/alert";
 
 const MULTIPLE_ACCOUNTS_FAQ_URL =
@@ -22,13 +22,15 @@ export function MultipleAccountsNote({
   readonly environmentId: EnvironmentId;
   readonly driver: HarnessDriverKind;
 }) {
-  const harnesses = useAtomValue(serverEnvironment.harnessesValueAtom(environmentId));
   const providerName = HARNESS_NAMES.get(driver);
-  const hasSignedInAccount =
-    providerName !== undefined &&
-    harnesses?.some(
-      (harness) => harness.driver === driver && harness.auth.status === "authenticated",
-    );
+  const hasSignedInAccount = useAtomValue(
+    harnessesIgnoringCheckedAtAtom(environmentId),
+    (harnesses) =>
+      providerName !== undefined &&
+      harnesses.some(
+        (harness) => harness.driver === driver && harness.auth.status === "authenticated",
+      ),
+  );
   if (!hasSignedInAccount) return null;
   return (
     <Alert variant="info" role="note">

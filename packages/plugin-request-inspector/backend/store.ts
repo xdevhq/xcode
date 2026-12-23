@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - The inspector backend packs to one builtin-only CommonJS file with no Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- The inspector backend packs to one builtin-only CommonJS file with no Effect runtime.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -36,7 +36,7 @@ export const STORE_LIMITS = {
 export type InspectorRefusalKind = "not-found" | "invalid-input" | "storage-full" | "conflict";
 
 /** An expected refusal. Its message is safe to show to the user and the agent. */
-// @effect-diagnostics-next-line extendsNativeError:off - this plugin backend loads no Effect runtime.
+// oxlint-disable-next-line effecttsgo/extends-native-error -- this plugin backend loads no Effect runtime.
 export class InspectorRefusal extends Error {
   readonly kind: InspectorRefusalKind;
   constructor(kind: InspectorRefusalKind, message: string) {
@@ -832,7 +832,7 @@ export function openInspectorStore(options: InspectorStoreOptions): InspectorSto
           DEFAULT_PROXY_ID,
           seq,
           DEFAULT_PROXY_NAME,
-          // @effect-diagnostics-next-line globalDate:off - One wall-clock stamp when the store is created or migrated.
+          // oxlint-disable-next-line effecttsgo/global-date -- One wall-clock stamp when the store is created or migrated.
           Date.now(),
           JSON.stringify(options.defaultProxyOptions),
         );

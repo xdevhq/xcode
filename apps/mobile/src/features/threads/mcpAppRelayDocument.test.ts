@@ -1,9 +1,10 @@
-import { MCP_APP_DOCUMENT_MESSAGE } from "@xcode/shared/mcpApp";
-import { expect, it } from "vite-plus/test";
+import { MCP_APP_DOCUMENT_MESSAGE, MCP_APP_DOCUMENT_TIMEOUT_MS } from "@xcode/shared/mcpApp";
+import { expect, it, vi } from "vite-plus/test";
 
 import { mcpAppRelayDocument } from "./mcpAppRelayDocument";
 
 const SECRET = "secret";
+const PROOF = "document-proof";
 const REQUEST = { jsonrpc: "2.0", id: 1, method: "resources/read", params: { uri: "ui://a" } };
 
 type Listener = (event: unknown) => void;
@@ -12,7 +13,7 @@ type Listener = (event: unknown) => void;
 function runRelay(
   document: Parameters<typeof mcpAppRelayDocument>[0] = { uri: "https://environment.test/app" },
 ) {
-  const html = mcpAppRelayDocument(document, "", SECRET);
+  const html = mcpAppRelayDocument(document, "", SECRET, PROOF);
   const script = /<script>([\s\S]*)<\/script>/.exec(html)![1]!;
   const relayed: Array<unknown> = [];
   const toFrameWindow: Array<unknown> = [];
@@ -26,6 +27,7 @@ function runRelay(
     contentWindow: frameWindow,
     src: "",
     srcdoc: "",
+    setAttribute: () => {},
     addEventListener: (type: string, listener: Listener) => {
       listeners.set(`frame:${type}`, listener);
     },
@@ -45,7 +47,7 @@ function runRelay(
   // The relay exists only as page source; this runs that source.
   new Function("window", "document", "navigator", "location", script)(
     page,
-    { getElementById: () => frame, activeElement: null },
+    { createElement: () => frame, activeElement: null, body: { append: () => {} } },
     {},
     { origin: "null" },
   );
@@ -62,15 +64,13 @@ function runRelay(
 
 it("relays nothing for a frame whose document did not hand over a port", () => {
   const relay = runRelay();
-  relay.frameLoaded();
-
   relay.fromFrame(REQUEST);
   expect(relay.relayed).toEqual([{ xcode: "unlinked" }]);
 
   // The frame's next page gets the same window, and nothing more.
   relay.frameLoaded();
   relay.fromFrame({ ...REQUEST, id: 2 });
-  relay.fromFrame({ xcode: MCP_APP_DOCUMENT_MESSAGE }, [{ postMessage: () => {} }]);
+  relay.fromFrame({ xcode: MCP_APP_DOCUMENT_MESSAGE, proof: PROOF }, [makePort()]);
   relay.fromFrame({ ...REQUEST, id: 3 });
   relay.toApp({ jsonrpc: "2.0", id: 1, result: {} });
   expect(relay.relayed).toEqual([{ xcode: "unlinked" }]);
@@ -84,17 +84,41 @@ it("loads a verified document into the same port-bound frame", () => {
   expect(relay.relayed).toEqual([{ xcode: "unlinked" }]);
 });
 
-it("relays a message once the document that handed over the port confirms it", () => {
-  const relay = runRelay();
-  const toPort: Array<unknown> = [];
-  const port = {
-    onmessage: undefined as Listener | undefined,
+function makePort(toPort: Array<unknown> = []) {
+  return {
+    onmessage: null as Listener | null,
+    close: vi.fn(),
     postMessage: (message: unknown) => {
       toPort.push(message);
     },
   };
+}
 
-  relay.fromFrame({ xcode: MCP_APP_DOCUMENT_MESSAGE }, [port]);
+it("closes an unverified port and does not establish a bridge", () => {
+  const relay = runRelay();
+  const port = makePort();
+  relay.fromFrame({ xcode: MCP_APP_DOCUMENT_MESSAGE, proof: "other-document" }, [port]);
+  expect(port.close).toHaveBeenCalledOnce();
+  expect(relay.relayed).toEqual([{ xcode: "unlinked" }]);
+});
+
+it("reports a loaded document that sends no bootstrap", () => {
+  vi.useFakeTimers();
+  try {
+    const relay = runRelay();
+    relay.frameLoaded();
+    vi.advanceTimersByTime(MCP_APP_DOCUMENT_TIMEOUT_MS);
+    expect(relay.relayed).toEqual([{ xcode: "unlinked" }]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("relays confirmed messages only while the document is live", () => {
+  const relay = runRelay();
+  const toPort: Array<unknown> = [];
+  const port = makePort(toPort);
+  relay.fromFrame({ xcode: MCP_APP_DOCUMENT_MESSAGE, proof: PROOF }, [port]);
   relay.fromFrame(REQUEST);
   expect(relay.relayed).toEqual([]);
   expect(toPort).toEqual([{ alive: 0 }]);
@@ -104,5 +128,14 @@ it("relays a message once the document that handed over the port confirms it", (
 
   relay.toApp({ jsonrpc: "2.0", id: 1, result: {} });
   expect(toPort[1]).toEqual({ message: { jsonrpc: "2.0", id: 1, result: {} }, origin: "null" });
+
+  const fromPort = port.onmessage!;
+  relay.fromFrame(REQUEST);
+  fromPort({ data: { closed: true } });
+  fromPort({ data: { alive: 1 } });
+  relay.toApp({ jsonrpc: "2.0", id: 1, result: {} });
+  expect(port.close).toHaveBeenCalledOnce();
+  expect(relay.relayed).toEqual([REQUEST, { xcode: "navigated" }]);
+  expect(toPort).toHaveLength(3);
   expect(relay.toFrameWindow).toEqual([]);
 });

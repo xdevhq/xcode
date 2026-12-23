@@ -1,4 +1,5 @@
 import { parseUrl } from "@xcode/shared/url";
+import { routineSpan } from "@xcode/shared/routineSpan";
 import { msg } from "gt-i18n";
 import {
   MarkedText,
@@ -37,16 +38,17 @@ export class EnvironmentRpcUnavailableError extends Schema.TaggedError<Environme
     environmentId: Schema.String,
     message: Schema.String,
     i18nMessage: Schema.optionalKey(MarkedText),
+    outcomeUnknown: Schema.optionalKey(Schema.Literal(true)),
   },
 ) {}
 
-export interface EnvironmentRpcRequestObservation {
+interface EnvironmentRpcRequestObservation {
   readonly environmentId: string;
   readonly environmentLabel: string;
   readonly method: string;
 }
 
-export class EnvironmentRpcRequestObserver extends Context.Reference<{
+class EnvironmentRpcRequestObserver extends Context.Reference<{
   readonly observe: (
     request: EnvironmentRpcRequestObservation,
   ) => Effect.Effect<Effect.Effect<void>>;
@@ -80,6 +82,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.scheduledTasksSubscribe
   | typeof WS_METHODS.projectWorkSubscribe
   | typeof WS_METHODS.projectWorkSubscribeAttention
+  | typeof WS_METHODS.homeWidgetsSubscribe
   | typeof WS_METHODS.workflowsSubscribe
   | typeof WS_METHODS.workflowsCounts
   | typeof WS_METHODS.serverGetStorageCleanupReport
@@ -129,10 +132,17 @@ export class EnvironmentRpcSubscriptionObserver extends Context.Reference<{
 }) {}
 
 export const isRpcClientError = Schema.is(RpcClientError.RpcClientError);
+
+/** The socket dropped before the reply arrived, so the server may or may not have applied it. */
+export const isLostTransportCause = (cause: Cause.Cause<unknown>) =>
+  // Closing the session interrupts the request, which can beat the protocol error.
+  Cause.hasInterruptsOnly(cause) ||
+  cause.reasons.some((reason) => reason._tag === "Fail" && isRpcClientError(reason.error));
+
 const isEnvironmentAuthorizationError = Schema.is(EnvironmentAuthorizationError);
 
 export function scopeRequiredError(scope: AuthEnvironmentScope): EnvironmentAuthorizationError {
-  const text = msg("This connection requires {scope}.", { scope });
+  const text = msg`This connection requires ${{ scope }}.`;
   return withI18nMessage(
     new EnvironmentAuthorizationError({
       ...authScopeRequiredResponse(scope),
@@ -178,7 +188,9 @@ export type EnvironmentRpcStreamFailure<TTag extends EnvironmentStreamRpcTag> =
     ? E
     : never;
 
-export const currentSession = Effect.fn("EnvironmentRpc.currentSession")(function* () {
+export const currentSession = Effect.fn("EnvironmentRpc.currentSession", {
+  attributes: routineSpan,
+})(function* () {
   const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
   return yield* SubscriptionRef.get(supervisor.session).pipe(
     Effect.flatMap(
@@ -187,9 +199,7 @@ export const currentSession = Effect.fn("EnvironmentRpc.currentSession")(functio
           Effect.fail(
             new EnvironmentRpcUnavailableError({
               environmentId: supervisor.target.environmentId,
-              ...translatableMessage(
-                msg("{host} is not connected.", { host: supervisor.target.label }),
-              ),
+              ...translatableMessage(msg`${{ host: supervisor.target.label }} is not connected.`),
             }),
           ),
         onSome: Effect.succeed,
@@ -231,26 +241,30 @@ const authorizeRequest = Effect.fn("EnvironmentRpc.authorize")(function* (
   yield* guard.authorize(supervisor.target.environmentId, method, input);
 });
 
-export const requestInSession = Effect.fn("EnvironmentRpc.request")(function* <
-  TTag extends EnvironmentUnaryRpcTag,
->(session: RpcSession, tag: TTag, input: EnvironmentRpcInput<TTag>) {
-  const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
-  yield* Effect.annotateCurrentSpan({
-    "environment.id": supervisor.target.environmentId,
-    "rpc.method": tag,
-  });
-  yield* authorizeRequest(tag, input);
-  const observer = yield* EnvironmentRpcRequestObserver;
-  const method = session.client[tag] as (
+export const requestInSession = Effect.fn("EnvironmentRpc.request", { attributes: routineSpan })(
+  function* <TTag extends EnvironmentUnaryRpcTag>(
+    session: RpcSession,
+    tag: TTag,
     input: EnvironmentRpcInput<TTag>,
-  ) => Effect.Effect<EnvironmentRpcSuccess<TTag>, EnvironmentRpcFailure<TTag>>;
-  const completeObservation = yield* observer.observe({
-    environmentId: supervisor.target.environmentId,
-    environmentLabel: supervisor.target.label,
-    method: tag,
-  });
-  return yield* method(input).pipe(Effect.ensuring(completeObservation));
-});
+  ) {
+    const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
+    yield* Effect.annotateCurrentSpan({
+      "environment.id": supervisor.target.environmentId,
+      "rpc.method": tag,
+    });
+    yield* authorizeRequest(tag, input);
+    const observer = yield* EnvironmentRpcRequestObserver;
+    const method = session.client[tag] as (
+      input: EnvironmentRpcInput<TTag>,
+    ) => Effect.Effect<EnvironmentRpcSuccess<TTag>, EnvironmentRpcFailure<TTag>>;
+    const completeObservation = yield* observer.observe({
+      environmentId: supervisor.target.environmentId,
+      environmentLabel: supervisor.target.label,
+      method: tag,
+    });
+    return yield* method(input).pipe(Effect.ensuring(completeObservation));
+  },
+);
 
 export const requestSignedTransferUrl = Effect.fn("EnvironmentRpc.requestSignedTransferUrl")(
   function* <A extends { readonly relativeUrl: string }, E, R>(
@@ -336,6 +350,8 @@ interface SubscriptionOptions<TTag extends EnvironmentSubscriptionRpcTag> {
   readonly onExpectedFailure?: (
     cause: Cause.Cause<EnvironmentRpcStreamFailure<TTag>>,
   ) => Effect.Effect<void, never, never>;
+  /** Runs when the inner subscription stream ends cleanly without failing or being interrupted. */
+  readonly onComplete?: (session: RpcSession) => Effect.Effect<void, never, never>;
   readonly retryExpectedFailureAfter?: Duration.Input;
   readonly resubscribe?: Stream.Stream<unknown, never, never>;
   /** Start subscribing while the socket is synchronizing initial config, before `session` publishes. */
@@ -423,7 +439,14 @@ function subscribeDynamicMapped<TTag extends EnvironmentSubscriptionRpcTag, A>(
                           }),
                         ),
                       );
-                      return stream.pipe(Stream.ensuring(completeObservation));
+                      const completedStream =
+                        options?.onComplete === undefined
+                          ? stream
+                          : Stream.concat(
+                              stream,
+                              Stream.fromEffect(options.onComplete(session)).pipe(Stream.drain),
+                            );
+                      return completedStream.pipe(Stream.ensuring(completeObservation));
                     }),
                   ).pipe(
                     Stream.tapCause((cause) =>

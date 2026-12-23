@@ -16,17 +16,18 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
 import { render } from "../../../test/render";
-import { V2ItemInspector } from "./V2ItemInspector";
+import { FetchedToolDetail, V2ItemInspector } from "./V2ItemInspector";
 
 vi.mock(import("../files/ReadOnlySourcePreview"), () => ({
   default: ({ text }: { text: string }) => <pre>{text}</pre>,
 }));
 
-const detail = vi.hoisted(() => ({ data: null as unknown }));
+const detail = vi.hoisted(() => ({ data: null as unknown, pending: false }));
 const artifactAsset = vi.hoisted(() => ({
   resource: null as unknown,
   requests: [] as unknown[],
   images: [] as unknown[],
+  dimensions: { width: 1, height: 1 },
   refresh: () => {
     artifactAsset.requests.push(artifactAsset.resource);
     return Promise.resolve({
@@ -42,7 +43,7 @@ vi.mock(import("~/assets/assetUrls"), async (original) => ({
     return {
       _tag: "Success" as const,
       expiresAt: 0,
-      imageDimensions: { width: 1, height: 1 },
+      imageDimensions: artifactAsset.dimensions,
       url: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jGfQAAAAASUVORK5CYII=",
     };
   },
@@ -58,7 +59,7 @@ vi.mock(import("~/state/query"), async (original) => ({
     dataUpdatedAt: 0,
     error: null,
     failure: null,
-    isPending: false,
+    isPending: detail.pending,
     isSuccess: detail.data !== null,
     refresh: () => {},
   })) as never,
@@ -367,5 +368,38 @@ describe("V2ItemInspector", () => {
     );
     await expect.element(screen.getByText("Output")).toBeVisible();
     await expect.element(screen.getByText("const delay = base * 2 ** attempt;")).toBeVisible();
+  });
+
+  it("holds a failed read's input until the output says whether its file is missing", async () => {
+    const { fileName: _, additions: _a, deletions: _d, ...base } = edit;
+    const read = {
+      ...base,
+      type: "dynamic_tool" as const,
+      status: "failed" as const,
+      toolName: "read",
+      input: { path: "missing.txt" },
+    };
+    const element = () => (
+      <FetchedToolDetail
+        projectedItem={{ ...projected, item: { ...read, outputOmitted: true } }}
+        environmentId={EnvironmentId.make("environment")}
+        input="missing.txt"
+        fileRead
+        cwd="/repo"
+        workspaceRoot="/repo"
+      />
+    );
+    detail.data = null;
+    detail.pending = true;
+    await using screen = await render(element());
+    await expect.element(screen.getByText("Loading output…")).toBeVisible();
+    expect(screen.container.textContent).not.toContain("missing.txt");
+
+    detail.pending = false;
+    detail.data = {
+      item: { ...read, output: [{ type: "text", text: "File not found: missing.txt" }] },
+    };
+    await screen.rerender(element());
+    await expect.element(screen.getByText("File not found: /repo/missing.txt")).toBeVisible();
   });
 });

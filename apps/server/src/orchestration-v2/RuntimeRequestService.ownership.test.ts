@@ -1,0 +1,200 @@
+import { assert, it, vi } from "@effect/vitest";
+import {
+  NodeId,
+  RunId,
+  RunAttemptId,
+  ProjectId,
+  HarnessTurnId,
+  HarnessThreadId,
+  HarnessSessionId,
+  RuntimeRequestId,
+  ThreadId,
+} from "@xcode/contracts";
+import * as Deferred from "effect/Deferred";
+import * as Fiber from "effect/Fiber";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as ProjectionStore from "./ProjectionStore.ts";
+import * as RunAdmission from "./RunAdmission.ts";
+import * as HarnessSessionManager from "./HarnessSessionManager.ts";
+import * as RuntimeRequestService from "./RuntimeRequestService.ts";
+
+it.effect.each(["ordinary", "revoked"] as const)(
+  "checks %s ownership after resolving the live response session",
+  (state) => {
+    const threadId = ThreadId.make("owned-runtime-request");
+    const harnessSessionId = HarnessSessionId.make("owned-runtime-session");
+    const requestId = RuntimeRequestId.make("owned-runtime-request");
+    let revoked = false;
+    const respondToRuntimeRequest = vi.fn(() => Effect.void);
+    const check = vi.fn(() =>
+      Effect.sync(() =>
+        revoked
+          ? { _tag: "denied" as const, reason: "owner archived" }
+          : { _tag: "ordinary" as const },
+      ),
+    );
+    const layer = RuntimeRequestService.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.mock(RunAdmission.RunAdmission)({ check }),
+          Layer.mock(ProjectionStore.ProjectionStoreV2)({
+            getRuntimeRequest: () =>
+              Effect.succeed({
+                status: "resolved",
+                responseCapability: { type: "live", harnessSessionId },
+              } as never),
+          }),
+          Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({
+            get: () =>
+              Effect.sync(() => {
+                revoked = state === "revoked";
+                return Option.some({ respondToRuntimeRequest } as never);
+              }),
+          }),
+        ),
+      ),
+    );
+    return Effect.gen(function* () {
+      const service = yield* RuntimeRequestService.RuntimeRequestServiceV2;
+      const exit = yield* Effect.exit(
+        service.respond({ threadId, harnessSessionId, requestId, decision: "accept" }),
+      );
+      assert.equal(exit._tag, state === "revoked" ? "Failure" : "Success");
+      assert.equal(respondToRuntimeRequest.mock.calls.length, state === "revoked" ? 0 : 1);
+      assert.equal(check.mock.calls.length, 1);
+    }).pipe(Effect.provide(layer));
+  },
+);
+
+it.effect.each(["attempt", "session", "final-check"] as const)(
+  "rejects an old response when the %s changes across native authorization",
+  (replacement) =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make("response-race-thread");
+      const harnessSessionId = HarnessSessionId.make("response-race-old-session");
+      const harnessThreadId = HarnessThreadId.make("response-race-harness-thread");
+      const harnessTurnId = HarnessTurnId.make("response-race-old-turn");
+      const runId = RunId.make("response-race-run");
+      const oldAttempt = RunAttemptId.make("response-race-old-attempt");
+      const newAttempt = RunAttemptId.make("response-race-new-attempt");
+      const nodeId = NodeId.make("response-race-node");
+      const requestId = RuntimeRequestId.make("response-race-request");
+      const entered = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const finalEntered = yield* Deferred.make<void>();
+      const finalRelease = yield* Deferred.make<void>();
+      let checkCount = 0;
+      let lastNativeTarget: RunAdmission.NativeTarget | undefined;
+      let attempt = oldAttempt;
+      let currentSession = harnessSessionId;
+      const request = {
+        id: requestId,
+        nodeId,
+        harnessTurnId,
+        status: "resolved",
+        responseCapability: { type: "live", harnessSessionId },
+      } as const;
+      const respondToRuntimeRequest = vi.fn(() => Effect.void);
+      const layer = RuntimeRequestService.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.mock(RunAdmission.RunAdmission)({
+              check: (checkInput) =>
+                Effect.gen(function* () {
+                  checkCount += 1;
+                  if (replacement === "final-check" && checkCount === 2) {
+                    yield* Deferred.succeed(finalEntered, undefined);
+                    yield* Deferred.await(finalRelease);
+                  }
+                  lastNativeTarget = checkInput.nativeTarget;
+                  if (
+                    checkInput.nativeTarget !== undefined &&
+                    checkInput.nativeTarget.harnessSessionId !== currentSession
+                  ) {
+                    return { _tag: "denied" as const, reason: "native-target-stale" };
+                  }
+                  return {
+                    _tag: "admitted" as const,
+                    owner: {
+                      projectId: ProjectId.make("race-project"),
+                      bindingId: "race-binding",
+                      rootId: "race-root",
+                      generation: 2,
+                      fence: 2,
+                      threadId,
+                      runId,
+                      runAttemptId: attempt,
+                      expiresAt: "2099-01-01T00:00:00Z",
+                      configuration: {
+                        harnessInstanceId: "codex",
+                        model: "gpt-5.4",
+                        instructionsHash: "hash",
+                        toolIds: [],
+                        skillIds: [],
+                        runtimeVersion: "v1",
+                        maxTokens: 1000,
+                        maxDurationMs: 1000,
+                        paidFallback: false,
+                      },
+                    },
+                  };
+                }),
+            }),
+            Layer.mock(ProjectionStore.ProjectionStoreV2)({
+              getRuntimeRequest: () => Effect.succeed(request as never),
+              getRuntimeResponseContext: () =>
+                Effect.succeed({
+                  request,
+                  node: { id: nodeId, runId, harnessTurnId, harnessThreadId },
+                } as never),
+              getThreadRecords: () =>
+                Effect.succeed({
+                  harnessTurns: [{ id: harnessTurnId, harnessThreadId, runAttemptId: oldAttempt }],
+                  harnessThreads: [{ id: harnessThreadId, harnessSessionId: currentSession }],
+                } as never),
+            }),
+            Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({
+              get: () =>
+                Deferred.succeed(entered, undefined).pipe(
+                  Effect.andThen(Deferred.await(release)),
+                  Effect.as(Option.some({ respondToRuntimeRequest } as never)),
+                ),
+            }),
+          ),
+        ),
+      );
+      const operation = Effect.gen(function* () {
+        yield* (yield* RuntimeRequestService.RuntimeRequestServiceV2).respond({
+          threadId,
+          harnessSessionId,
+          requestId,
+          decision: "accept",
+        });
+      }).pipe(Effect.provide(layer));
+      const fiber = yield* operation.pipe(Effect.forkChild);
+      yield* Deferred.await(entered);
+      if (replacement === "final-check") {
+        yield* Deferred.succeed(release, undefined);
+        yield* Deferred.await(finalEntered);
+        currentSession = HarnessSessionId.make("replacement-session");
+        yield* Deferred.succeed(finalRelease, undefined);
+      } else {
+        if (replacement === "attempt") attempt = newAttempt;
+        else currentSession = HarnessSessionId.make("replacement-session");
+        yield* Deferred.succeed(release, undefined);
+      }
+      assert.equal((yield* Fiber.await(fiber))._tag, "Failure");
+      assert.equal(respondToRuntimeRequest.mock.calls.length, 0);
+      if (replacement === "final-check") {
+        assert.deepEqual(lastNativeTarget, {
+          runAttemptId: oldAttempt,
+          harnessThreadId,
+          harnessSessionId,
+          harnessTurnId,
+          nodeId,
+        });
+      }
+    }),
+);

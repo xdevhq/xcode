@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Drives the builtin-only inspector store on real node:sqlite.
+// oxlint-disable effecttsgo/node-builtin-import -- Drives the builtin-only inspector store on real node:sqlite.
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";

@@ -47,11 +47,11 @@ export type HarnessAdapterRegistryV2Error = typeof HarnessAdapterRegistryV2Error
 export interface HarnessAdapterRegistryV2Shape {
   readonly get: (
     instanceId: HarnessInstanceId,
-  ) => Effect.Effect<HarnessAdapter.HarnessAdapterV2["Service"], HarnessAdapterRegistryV2Error>;
+  ) => Effect.Effect<HarnessAdapter.HarnessAdapter["Service"], HarnessAdapterRegistryV2Error>;
   readonly list: () => Effect.Effect<ReadonlyArray<HarnessInstanceId>>;
   readonly getMetadata?: (instanceId: HarnessInstanceId) => Effect.Effect<
     {
-      readonly driver: HarnessAdapter.HarnessAdapterV2["Service"]["driver"];
+      readonly driver: HarnessAdapter.HarnessAdapter["Service"]["driver"];
       readonly continuationKey: string;
       readonly enabled: boolean;
       readonly capabilities: OrchestrationV2HarnessCapabilities;
@@ -127,8 +127,8 @@ export const layerFromHarnessInstanceRegistry: Layer.Layer<
                       });
                   }
                   let admitted: Effect.Effect<
-                    HarnessAdapter.HarnessAdapterV2SessionRuntime,
-                    HarnessAdapter.HarnessAdapterV2Error | HarnessSetupError,
+                    HarnessAdapter.HarnessAdapterSessionRuntime,
+                    HarnessAdapter.HarnessAdapterError | HarnessSetupError,
                     Scope.Scope
                   > = adapter.openSession(input);
                   // Shared credential changes must interrupt a peer's startup too.
@@ -149,7 +149,7 @@ export const layerFromHarnessInstanceRegistry: Layer.Layer<
                   ),
                 );
               },
-            } satisfies HarnessAdapter.HarnessAdapterV2["Service"]);
+            } satisfies HarnessAdapter.HarnessAdapter["Service"]);
           }),
         );
       }),
@@ -182,31 +182,54 @@ export const layerFromHarnessInstanceRegistry: Layer.Layer<
 );
 
 function makeRegistry(
-  adapters: ReadonlyArray<HarnessAdapter.HarnessAdapterV2["Service"]>,
+  adapters: ReadonlyArray<HarnessAdapter.HarnessAdapter["Service"]>,
+  continuationKeys?: Readonly<Record<string, string>>,
 ): HarnessAdapterRegistryV2Shape {
+  const get = Effect.fn("HarnessAdapterRegistry.get")(function* (instanceId: HarnessInstanceId) {
+    const adapter = adapters.find((candidate) => candidate.instanceId === instanceId);
+    if (!adapter) {
+      return yield* new HarnessAdapterRegistryLookupError({ instanceId });
+    }
+    return adapter;
+  });
   return {
-    get: Effect.fn("HarnessAdapterRegistry.get")(function* (instanceId) {
-      const adapter = adapters.find((candidate) => candidate.instanceId === instanceId);
-      if (!adapter) {
-        return yield* new HarnessAdapterRegistryLookupError({ instanceId });
-      }
-      return adapter;
-    }),
+    get,
     list: () => Effect.succeed(adapters.map((adapter) => adapter.instanceId)),
+    ...(continuationKeys === undefined
+      ? {}
+      : {
+          getMetadata: Effect.fn("HarnessAdapterRegistry.getMetadata")(function* (instanceId) {
+            const adapter = yield* get(instanceId);
+            const capabilities = yield* adapter
+              .getCapabilities()
+              .pipe(
+                Effect.mapError(
+                  (cause) => new HarnessAdapterRegistryMetadataError({ instanceId, cause }),
+                ),
+              );
+            return {
+              driver: adapter.driver,
+              continuationKey: continuationKeys[instanceId] ?? `${adapter.driver}:${instanceId}`,
+              enabled: true,
+              capabilities,
+            };
+          }),
+        }),
   };
 }
 
 export function layerFromAdapters(
-  adapters: ReadonlyArray<HarnessAdapter.HarnessAdapterV2["Service"]>,
+  adapters: ReadonlyArray<HarnessAdapter.HarnessAdapter["Service"]>,
+  options?: { readonly continuationKeys?: Readonly<Record<string, string>> },
 ): Layer.Layer<HarnessAdapterRegistryV2> {
   return Layer.succeed(
     HarnessAdapterRegistryV2,
-    HarnessAdapterRegistryV2.of(makeRegistry(adapters)),
+    HarnessAdapterRegistryV2.of(makeRegistry(adapters, options?.continuationKeys)),
   );
 }
 
 export function layerFromAdaptersEffect<R, E>(
-  adapters: Effect.Effect<ReadonlyArray<HarnessAdapter.HarnessAdapterV2["Service"]>, E, R>,
+  adapters: Effect.Effect<ReadonlyArray<HarnessAdapter.HarnessAdapter["Service"]>, E, R>,
 ): Layer.Layer<HarnessAdapterRegistryV2, E, Exclude<R, Scope.Scope>> {
   return Layer.effect(
     HarnessAdapterRegistryV2,
@@ -215,7 +238,7 @@ export function layerFromAdaptersEffect<R, E>(
 }
 
 export function layerSingle(
-  adapter: HarnessAdapter.HarnessAdapterV2["Service"],
+  adapter: HarnessAdapter.HarnessAdapter["Service"],
 ): Layer.Layer<HarnessAdapterRegistryV2> {
   return layerFromAdapters([adapter]);
 }

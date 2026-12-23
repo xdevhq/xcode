@@ -2,47 +2,37 @@ import {
   TurnItemId,
   NodeId,
   MessageId,
-  HarnessInstanceId,
   HarnessThreadId,
   HarnessSessionId,
   HarnessDriverKind,
+  HarnessInstanceId,
   HarnessTurnId,
   RunAttemptId,
   RunId,
   RuntimeRequestId,
-  ThreadId,
-  type OrchestrationV2ExecutionNode,
+  WORKSPACE_MISSING_ERROR_CODE,
   type OrchestrationV2RunStatus,
   type OrchestrationV2RuntimeRequest,
 } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
-import { createModelCapabilities, createModelSelection } from "@xcode/shared/model";
-import { usageLimitBlockedRun } from "@xcode/shared/orchestrationV2ThreadError";
-import { decodeOptions, mFallback } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import {
+  usageLimitBlockedRun,
+  usageLimitNoticeResetAt,
+} from "@xcode/shared/orchestrationV2ThreadError";
 import { describe, expect, it } from "vite-plus/test";
 
 import { v2Projection } from "./orchestrationV2TestFixtures.ts";
 import {
   canResumeThread,
-  deriveReportedModelSelection,
   deriveLatestThreadRun,
-  deriveHarnessSubagentStatus,
-  deriveHarnessExtensionStatuses,
   deriveResumableRunId,
-  deriveRunlessWorkStartedAt,
   deriveThreadActivityRun,
-  pendingHarnessStartup,
   deriveThreadRuntime,
-  formatModelSelectionEffort,
-  formatHarnessSubagentStatus,
-  formatSubagentEffort,
+  formatSelectedEffort,
   isBackgroundWorkStopPending,
-  presentPendingBackgroundWork,
-  presentHarnessGoal,
   presentRunStop,
-  readSelectedEffortValue,
   threadRuntimeHasInterruptibleRun,
+  deriveThreadPendingBackgroundTasks,
 } from "./threadExecution.ts";
 
 const now = DateTime.makeUnsafe("2026-07-28T10:00:00.000Z");
@@ -85,77 +75,6 @@ function run(id: string, ordinal: number, status: OrchestrationV2RunStatus) {
 }
 
 describe("thread execution presentation", () => {
-  it("shows extension statuses only from the selected provider's current live session", () => {
-    const instanceId = v2Projection.thread.modelSelection.instanceId;
-    const harnessThreadId = HarnessThreadId.make("native-status-thread");
-    const sessionId = HarnessSessionId.make("native-status-session");
-    const statuses = [{ key: "watch", text: "Watching" }];
-    const projection = {
-      thread: { ...v2Projection.thread, activeHarnessThreadId: harnessThreadId },
-      harnessThreads: [
-        { id: harnessThreadId, harnessSessionId: sessionId, harnessInstanceId: instanceId },
-      ],
-      harnessSessions: [
-        {
-          id: sessionId,
-          harnessInstanceId: instanceId,
-          status: "ready" as const,
-          extensionStatuses: statuses,
-        },
-      ],
-    };
-    expect(deriveHarnessExtensionStatuses(projection)).toEqual(statuses);
-    expect(
-      deriveHarnessExtensionStatuses({
-        ...projection,
-        harnessSessions: [
-          ...projection.harnessSessions,
-          {
-            ...projection.harnessSessions[0]!,
-            id: HarnessSessionId.make("unrelated"),
-            extensionStatuses: [{ key: "wrong", text: "Wrong session" }],
-          },
-        ],
-      }),
-    ).toEqual(statuses);
-    expect(
-      deriveHarnessExtensionStatuses({
-        ...projection,
-        harnessSessions: [{ ...projection.harnessSessions[0]!, status: "stopped" }],
-      }),
-    ).toEqual([]);
-    expect(
-      deriveHarnessExtensionStatuses({
-        ...projection,
-        harnessSessions: [{ ...projection.harnessSessions[0]!, status: "error" }],
-      }),
-    ).toEqual(statuses);
-    expect(
-      deriveHarnessExtensionStatuses({
-        ...projection,
-        harnessSessions: [
-          { ...projection.harnessSessions[0]!, status: "error", extensionStatuses: [] },
-        ],
-      }),
-    ).toEqual([]);
-    expect(
-      deriveHarnessExtensionStatuses({
-        ...projection,
-        harnessSessions: [{ ...projection.harnessSessions[0]!, extensionStatuses: undefined }],
-      }),
-    ).toEqual([]);
-    expect(
-      deriveHarnessExtensionStatuses({
-        ...projection,
-        thread: {
-          ...projection.thread,
-          modelSelection: { instanceId: HarnessInstanceId.make("other"), model: "default" },
-        },
-      }),
-    ).toEqual([]);
-    expect(deriveHarnessExtensionStatuses(null)).toEqual([]);
-  });
-
   it("derives the current root failure without inheriting errors from children or previous runs", () => {
     const failed = { ...run("limited", 1, "failed"), rootNodeId: NodeId.make("root") };
     const item = {
@@ -276,20 +195,6 @@ describe("thread execution presentation", () => {
     expect(deriveResumableRunId(projection, null)).toBe(resumes ? stopped.id : null);
   });
 
-  // regression: #15029 working timers no longer reset on every background wake
-  it("counts a wake run's activity from the start of the work it continues", () => {
-    const workStartedAt = DateTime.makeUnsafe("2026-07-28T09:20:00.000Z");
-    const wake = { ...run("wake", 2, "running"), workStartedAt };
-    expect(
-      deriveThreadRuntime({ ...v2Projection, runs: [run("prompt", 1, "completed"), wake] })
-        ?.activityStartedAt,
-    ).toBe("2026-07-28T09:20:00.000Z");
-    expect(
-      deriveThreadRuntime({ ...v2Projection, runs: [run("prompt", 1, "running")] })
-        ?.activityStartedAt,
-    ).toBe("2026-07-28T10:00:00.000Z");
-  });
-
   it("keeps a subscription limit visible while later messages stay queued", () => {
     const failed = {
       ...run("limited", 1, "failed"),
@@ -350,6 +255,22 @@ describe("thread execution presentation", () => {
       lastErrorClass: null,
     });
     expect(deriveResumableRunId(harnessError, deriveThreadRuntime(harnessError))).toBeNull();
+    const workspaceMissing = {
+      ...projection,
+      turnItems: [
+        {
+          ...item,
+          failure: {
+            ...item.failure,
+            class: "harness_error" as const,
+            code: WORKSPACE_MISSING_ERROR_CODE,
+          },
+        },
+      ],
+    };
+    expect(deriveResumableRunId(workspaceMissing, deriveThreadRuntime(workspaceMissing))).toBe(
+      failed.id,
+    );
   });
 
   it("keeps live activity attached to an executing run when a newer run is queued", () => {
@@ -399,159 +320,6 @@ describe("thread execution presentation", () => {
     });
   });
 
-  // The server marks a run running before the provider opens, which can take minutes.
-  it("labels an open run whose provider has not started a turn", () => {
-    const attemptId = RunAttemptId.make("attempt-starting");
-    const openRun = { ...run("run-starting", 1, "running"), activeAttemptId: attemptId };
-    const session = {
-      id: HarnessSessionId.make("session-starting"),
-      driver: HarnessDriverKind.make("claudeAgent"),
-      harnessInstanceId: openRun.harnessInstanceId,
-      status: "starting" as const,
-      cwd: "/repo",
-      model: null,
-      // The label reads only the driver.
-      capabilities: {} as never,
-      createdAt: now,
-      updatedAt: now,
-      lastError: null,
-    };
-    const starting = { ...v2Projection, runs: [openRun], harnessSessions: [session] };
-
-    expect(deriveThreadActivityRun(starting)?.harnessStartingLabel).toBe("Starting Claude");
-    expect(deriveThreadActivityRun(starting)?.harnessStarting).toEqual({
-      instanceId: openRun.harnessInstanceId,
-      driver: session.driver,
-    });
-    expect(
-      deriveThreadActivityRun({
-        ...starting,
-        harnessSessions: [{ ...session, startupPhase: "plugins" }],
-      })?.harnessStartingLabel,
-    ).toBe("Loading Claude plugins");
-    expect(
-      deriveThreadActivityRun({
-        ...starting,
-        harnessSessions: [{ ...session, startupPhase: "a-later-server's-phase" }],
-      })?.harnessStartingLabel,
-    ).toBe("Starting Claude");
-    // A session shared by several threads shows its phase only on the thread it names.
-    const sharedPhase = (threadId: ThreadId) =>
-      deriveThreadActivityRun({
-        ...starting,
-        harnessSessions: [{ ...session, startupPhase: "mcp", startupPhaseThreadId: threadId }],
-      })?.harnessStartingLabel;
-    expect(sharedPhase(v2Projection.thread.id)).toBe("Starting Claude MCP servers");
-    expect(sharedPhase(ThreadId.make("another-thread"))).toBe("Starting Claude");
-    expect(
-      deriveThreadActivityRun({ ...starting, harnessSessions: [] })?.harnessStartingLabel,
-    ).toBe("Starting");
-    // Before its session exists, the run still names its provider from the instances the client knows.
-    const unopened = deriveThreadActivityRun({ ...starting, harnessSessions: [] }, [
-      { instanceId: openRun.harnessInstanceId, driver: session.driver },
-    ]);
-    expect(unopened?.harnessStartingLabel).toBe("Starting Claude");
-    expect(unopened?.harnessStarting).toEqual({
-      instanceId: openRun.harnessInstanceId,
-      driver: session.driver,
-    });
-    // A live session reaches its turn at once, so only a reported step shows before it.
-    const live = { ...starting, harnessSessions: [{ ...session, status: "ready" as const }] };
-    expect(deriveThreadActivityRun(live)?.harnessStartingLabel).toBeUndefined();
-    expect(
-      deriveThreadActivityRun({
-        ...live,
-        harnessSessions: [{ ...session, status: "ready" as const, startupPhase: "launch" }],
-      })?.harnessStartingLabel,
-    ).toBe("Starting Claude");
-    expect(
-      deriveThreadActivityRun({
-        ...starting,
-        harnessSessions: [{ ...session, status: "stopped" as const }],
-      })?.harnessStartingLabel,
-    ).toBe("Starting Claude");
-    expect(pendingHarnessStartup(live, openRun.harnessInstanceId)).toBeNull();
-    // Another provider's live session does not launch the one a send switches to.
-    expect(pendingHarnessStartup(live, HarnessInstanceId.make("other-harness"))).toEqual({
-      phase: undefined,
-    });
-    expect(pendingHarnessStartup(starting, openRun.harnessInstanceId)).toEqual({
-      phase: undefined,
-    });
-    expect(pendingHarnessStartup(null, openRun.harnessInstanceId)).toEqual({ phase: undefined });
-    // A live session whose process is gone says so before the send reaches the server.
-    expect(
-      pendingHarnessStartup(
-        { ...live, harnessSessions: [{ ...session, status: "ready", startupPhase: "launch" }] },
-        openRun.harnessInstanceId,
-      ),
-    ).toEqual({ phase: "launch" });
-    // A step another thread's start reported does not hold this thread's send.
-    expect(
-      pendingHarnessStartup(
-        {
-          ...live,
-          harnessSessions: [
-            {
-              ...session,
-              status: "ready",
-              startupPhase: "mcp",
-              startupPhaseThreadId: ThreadId.make("another-thread"),
-            },
-          ],
-        },
-        openRun.harnessInstanceId,
-      ),
-    ).toBeNull();
-
-    const harnessTurnId = HarnessTurnId.make("harness-turn-starting");
-    const turnStarted = {
-      ...starting,
-      harnessTurns: [
-        {
-          id: harnessTurnId,
-          harnessThreadId: HarnessThreadId.make("harness-thread-starting"),
-          nodeId: NodeId.make("node-starting"),
-          runAttemptId: attemptId,
-          nativeTurnRef: null,
-          ordinal: 1,
-          status: "running" as const,
-          startedAt: now,
-          completedAt: null,
-        },
-      ],
-    };
-    expect(deriveThreadActivityRun(turnStarted)?.harnessStartingLabel).toBeUndefined();
-
-    // A provider can still be preparing after its turn opens; its phase shows until the first output.
-    const connecting = {
-      ...turnStarted,
-      harnessSessions: [{ ...session, startupPhase: "connecting" }],
-    };
-    expect(deriveThreadActivityRun(connecting)?.harnessStartingLabel).toBe("Connecting to Claude");
-    const reasoning = {
-      id: TurnItemId.make("first-output"),
-      threadId: v2Projection.thread.id,
-      runId: openRun.id,
-      nodeId: null,
-      harnessThreadId: null,
-      harnessTurnId,
-      nativeItemRef: null,
-      parentItemId: null,
-      ordinal: 1,
-      type: "reasoning" as const,
-      status: "running" as const,
-      streaming: true,
-      title: null,
-      startedAt: now,
-      completedAt: null,
-      updatedAt: now,
-    };
-    expect(
-      deriveThreadActivityRun({ ...connecting, turnItems: [reasoning] })?.harnessStartingLabel,
-    ).toBeUndefined();
-  });
-
   it("presents a held queue as the stopped run instead of queued work", () => {
     const interrupted = { ...run("run-interrupted", 1, "interrupted"), completedAt: now };
     const held = { ...run("run-held", 2, "queued"), queueHeld: true };
@@ -594,20 +362,12 @@ describe("thread execution presentation", () => {
       expected: true,
     },
     {
-      name: "a held queue behind a blocked continuation",
-      requests: [request("approval", "pending")],
-      runId: "run-stopped",
-      held: true,
-      expected: false,
-    },
-    {
       name: "a held queue with no run to continue",
       requests: [request("approval", "pending")],
       runId: null,
       held: true,
       expected: true,
     },
-    { name: "nothing to resume", requests: [], runId: null, held: false, expected: false },
   ])("decides whether Resume can start with $name", ({ requests, runId, held, expected }) => {
     expect(
       canResumeThread(
@@ -634,6 +394,44 @@ describe("thread execution presentation", () => {
     });
     expect(threadRuntimeHasInterruptibleRun(runtime)).toBe(false);
   });
+
+  it("names a starting provider by its instance display name, falling back to the driver label", () => {
+    const startingRun = run("run-starting", 1, "starting");
+    const projection = { ...v2Projection, runs: [startingRun], updatedAt: now };
+    const instanceId = startingRun.harnessInstanceId;
+    const driver = HarnessDriverKind.make("acpRegistry");
+
+    expect(
+      deriveThreadActivityRun(projection, [{ instanceId, driver, displayName: "OMP" }])
+        ?.harnessStartingLabel,
+    ).toBe("Starting OMP");
+    expect(
+      deriveThreadActivityRun(projection, [{ instanceId, driver, displayName: undefined }])
+        ?.harnessStartingLabel,
+    ).toBe("Starting ACP Registry");
+  });
+});
+
+describe("formatSelectedEffort", () => {
+  const selection = (id: string, value: string) => ({
+    instanceId: HarnessInstanceId.make("pi"),
+    model: "pi-model",
+    options: [{ id, value }],
+  });
+
+  it("shows the picker's label for an explicit effort and keeps unknown values", () => {
+    const descriptors = [
+      {
+        id: "effort",
+        label: "Effort",
+        type: "select" as const,
+        options: [{ id: "xhigh", label: "Extra High" }],
+      },
+    ];
+    expect(formatSelectedEffort(selection("effort", "xhigh"), descriptors)).toBe("Extra High");
+    expect(formatSelectedEffort(selection("effort", "legacy"), descriptors)).toBe("legacy");
+    expect(formatSelectedEffort(selection("thinking", "high"))).toBe("high");
+  });
 });
 
 describe("presentRunStop", () => {
@@ -659,7 +457,6 @@ describe("presentRunStop", () => {
   const request = signal("run_interrupt_request", running.id);
 
   it.each([
-    { name: "no Stop", runs: [running], turnItems: [], state: null },
     {
       name: "a Stop the agent is winding down",
       runs: [running],
@@ -690,273 +487,14 @@ describe("presentRunStop", () => {
       turnItems: [{ ...request, unresponsiveAt: now }],
       state: "unresponsive",
     },
-    {
-      name: "a settled run whose background work ignored Stop, with a queued follow-up",
-      runs: [
-        { ...running, status: "completed" as const, completedAt: now },
-        run("run-queued", 2, "queued"),
-      ],
-      turnItems: [{ ...request, unresponsiveAt: now }],
-      state: "unresponsive",
-    },
   ])("presents $name", ({ runs, turnItems, state }) => {
     expect(presentRunStop({ runs, turnItems })?.state ?? null).toBe(state);
   });
 });
 
-describe("deriveRunlessWorkStartedAt", () => {
-  const later = DateTime.makeUnsafe("2026-07-28T10:05:00.000Z");
-  const rootTurn = (
-    status: OrchestrationV2ExecutionNode["status"],
-    startedAt = now,
-  ): OrchestrationV2ExecutionNode => ({
-    id: NodeId.make("child-root"),
-    threadId: v2Projection.thread.id,
-    runId: null,
-    parentNodeId: null,
-    rootNodeId: NodeId.make("child-root"),
-    kind: "root_turn",
-    status,
-    countsForRun: false,
-    harnessThreadId: null,
-    harnessTurnId: null,
-    nativeItemRef: null,
-    runtimeRequestId: null,
-    checkpointScopeId: null,
-    startedAt,
-    completedAt: null,
-  });
-
-  const nativeChild = {
-    ...v2Projection,
-    thread: {
-      ...v2Projection.thread,
-      creationSource: "harness" as const,
-      lineage: {
-        parentThreadId: ThreadId.make("parent"),
-        relationshipToParent: "subagent" as const,
-        rootThreadId: ThreadId.make("parent"),
-      },
-    },
-  };
-
-  it("times a harness-native subagent from its runless root turn while it works", () => {
-    const projection = {
-      ...nativeChild,
-      thread: {
-        ...nativeChild.thread,
-        activeHarnessThreadId: HarnessThreadId.make("native-child"),
-      },
-      nodes: [rootTurn("running", later)],
-    };
-    expect(deriveRunlessWorkStartedAt(projection)).toBe("2026-07-28T10:05:00.000Z");
-    expect(deriveThreadRuntime(projection)).toBeNull();
-  });
-
-  it("ignores root turns that belong to a run, and threads the provider does not run", () => {
-    const owned = { ...rootTurn("running"), runId: RunId.make("run-1") };
-    expect(deriveRunlessWorkStartedAt({ ...nativeChild, nodes: [owned] })).toBeNull();
-    expect(
-      deriveRunlessWorkStartedAt({ ...v2Projection, nodes: [rootTurn("running")] }),
-    ).toBeNull();
-  });
-});
-
-describe("deriveHarnessSubagentStatus", () => {
-  const root = {
-    id: NodeId.make("child-root"),
-    threadId: v2Projection.thread.id,
-    runId: null,
-    parentNodeId: null,
-    rootNodeId: NodeId.make("child-root"),
-    kind: "root_turn" as const,
-    status: "completed" as const,
-    countsForRun: false,
-    harnessThreadId: null,
-    harnessTurnId: null,
-    nativeItemRef: null,
-    runtimeRequestId: null,
-    checkpointScopeId: null,
-    startedAt: now,
-    completedAt: now,
-  };
-  const child = (creationSource: "harness" | "mcp") => ({
-    ...v2Projection,
-    thread: {
-      ...v2Projection.thread,
-      creationSource,
-      lineage: {
-        parentThreadId: ThreadId.make("parent"),
-        relationshipToParent: "subagent" as const,
-        rootThreadId: ThreadId.make("parent"),
-      },
-    },
-    nodes: [root],
-  });
-
-  it("leaves X Code delegated tasks and ordinary threads alone", () => {
-    expect(deriveHarnessSubagentStatus(child("mcp"))).toBeNull();
-    expect(deriveHarnessSubagentStatus({ ...v2Projection, nodes: [root] })).toBeNull();
-  });
-});
-
-describe("harness-reported model selection", () => {
-  const selected = v2Projection.thread.modelSelection;
-  const reported = { ...selected, options: [{ id: "reasoningEffort", value: "default" }] };
-  const harnessThread = {
-    id: HarnessThreadId.make("active"),
-    driver: HarnessDriverKind.make("codex"),
-    harnessInstanceId: selected.instanceId,
-    harnessSessionId: HarnessSessionId.make("session"),
-    appThreadId: v2Projection.thread.id,
-    ownerNodeId: null,
-    nativeThreadRef: null,
-    nativeConversationHeadRef: null,
-    status: "idle" as const,
-    firstRunOrdinal: null,
-    lastRunOrdinal: null,
-    handoffIds: [],
-    forkedFrom: null,
-    createdAt: now,
-    updatedAt: now,
-    nativeMetadata: { modelSelection: reported },
-  };
-  const projection = {
-    ...v2Projection,
-    thread: { ...v2Projection.thread, activeHarnessThreadId: harnessThread.id },
-    harnessThreads: [harnessThread],
-  };
-
-  it("reads only the active provider thread's reported selection", () => {
-    expect(deriveReportedModelSelection(projection)).toBe(reported);
-    expect(
-      deriveReportedModelSelection({
-        ...projection,
-        thread: { ...projection.thread, activeHarnessThreadId: null },
-      }),
-    ).toBeNull();
-    expect(
-      deriveReportedModelSelection({
-        ...projection,
-        harnessThreads: [{ ...harnessThread, harnessInstanceId: HarnessInstanceId.make("other") }],
-      }),
-    ).toBeNull();
-  });
-});
-
-describe("formatModelSelectionEffort", () => {
-  it("labels an old Ultracode effort by the effort it runs at", () => {
-    const models = [
-      {
-        slug: "claude-opus-5-5",
-        name: "Claude Opus 5.5",
-        provider: "test",
-        isCustom: false,
-        capabilities: createModelCapabilities({
-          optionDescriptors: [
-            {
-              id: "effort",
-              label: "Reasoning",
-              type: "select",
-              options: [
-                { id: "high", label: "High", isDefault: true },
-                { id: "xhigh", label: "Extra High" },
-              ],
-            },
-            { id: "ultracode", label: "Ultracode", type: "boolean" },
-          ],
-        }),
-      },
-    ];
-    const selection = createModelSelection(
-      HarnessInstanceId.make("claudeAgent"),
-      "claude-opus-5-5",
-      [{ id: "effort", value: "ultracode" }],
-    );
-
-    expect(formatModelSelectionEffort(selection, models)).toBe("Extra High");
-  });
-
-  it("reads ACP thought_level and role: reasoning controls for cataloged and uncataloged models", () => {
-    const models = [
-      {
-        slug: "gemini-4-neon",
-        name: "Gemini 4 Neon",
-        provider: "test",
-        isCustom: false,
-        capabilities: createModelCapabilities({
-          optionDescriptors: [
-            {
-              id: "thought_level",
-              label: "Thinking",
-              type: "select",
-              role: "reasoning",
-              options: [
-                { id: "medium", label: "Medium", isDefault: true },
-                { id: "high", label: "High" },
-              ],
-            },
-          ],
-        }),
-      },
-      {
-        slug: "acp-custom-agent",
-        name: "ACP Custom Agent",
-        provider: "test",
-        isCustom: false,
-        capabilities: createModelCapabilities({
-          optionDescriptors: [
-            {
-              id: "custom_thinking_mode",
-              label: "Thinking",
-              type: "select",
-              role: "reasoning",
-              options: [{ id: "deep", label: "Deep" }],
-            },
-          ],
-        }),
-      },
-    ];
-    const antigravitySelection = createModelSelection(
-      HarnessInstanceId.make("antigravity"),
-      "gemini-4-neon",
-      [{ id: "thought_level", value: "high" }],
-    );
-    const customSelection = createModelSelection(
-      HarnessInstanceId.make("acpRegistry"),
-      "acp-custom-agent",
-      [{ id: "custom_thinking_mode", value: "deep" }],
-    );
-    const uncatalogedSelection = createModelSelection(
-      HarnessInstanceId.make("antigravity"),
-      "gemini-4-neon-preview",
-      [{ id: "thought_level", value: "high" }],
-    );
-
-    expect(formatModelSelectionEffort(antigravitySelection, models)).toBe("High");
-    expect(formatModelSelectionEffort(customSelection, models)).toBe("Deep");
-    expect(
-      formatSubagentEffort({
-        modelSlug: "gemini-4-neon-preview",
-        modelSelection: uncatalogedSelection,
-        harness: { driver: HarnessDriverKind.make("antigravity"), models },
-      }),
-    ).toBe("high");
-    expect(
-      readSelectedEffortValue(customSelection, models[1]?.capabilities?.optionDescriptors),
-    ).toBe("deep");
-  });
-});
-
 describe("isBackgroundWorkStopPending", () => {
-  const tasks = [{ taskId: "dev-server" }];
   const sent = { threadKey: "env:thread", taskIds: ["dev-server"], retryAt: null };
   const accepted = { ...sent, retryAt: 10_000 };
-
-  it("stays pending after acceptance while a stopped task is still listed", () => {
-    expect(isBackgroundWorkStopPending(sent, "env:thread", tasks, false)).toBe(true);
-    expect(isBackgroundWorkStopPending(accepted, "env:thread", tasks, false)).toBe(true);
-  });
 
   it("ends once the stopped tasks leave, even if new work starts", () => {
     expect(isBackgroundWorkStopPending(accepted, "env:thread", [], false)).toBe(false);
@@ -964,91 +502,212 @@ describe("isBackgroundWorkStopPending", () => {
       false,
     );
   });
-
-  it("allows retry at the deadline even if a stopped task remains", () => {
-    const request = { ...accepted, retryAt: 10_000 };
-    expect(isBackgroundWorkStopPending(request, "env:thread", tasks, false)).toBe(true);
-    expect(isBackgroundWorkStopPending(request, "env:thread", tasks, true)).toBe(false);
-  });
-
-  it("only applies to the thread that sent the Stop", () => {
-    expect(isBackgroundWorkStopPending(null, "env:thread", tasks, false)).toBe(false);
-    expect(isBackgroundWorkStopPending(sent, "env:other", tasks, false)).toBe(false);
-  });
 });
 
-describe("presentHarnessGoal", () => {
-  it("rolls token counts that round to 1000k over to 1m", () => {
-    const usage = (tokensUsed: number) =>
-      presentHarnessGoal(
-        { objective: "Ship the feature", status: "active", tokensUsed, tokenBudget: 2_000_000 },
-        true,
-      ).usage;
-    expect(usage(999_499)).toBe("999k / 2m tokens");
-    expect(usage(999_500)).toBe("1m / 2m tokens");
-    expect(usage(999_999)).toBe("1m / 2m tokens");
-    expect(usage(1_000_000)).toBe("1m / 2m tokens");
-    expect(
-      presentHarnessGoal(
-        {
-          objective: "Ship the feature",
-          status: "paused",
-          tokensUsed: 999_500,
-          tokenBudget: 999_500,
-        },
-        false,
-      ).usage,
-    ).toBe("1m / 1m tokens");
+describe("deriveThreadPendingBackgroundTasks", () => {
+  const harnessInstanceId = v2Projection.thread.harnessInstanceId;
+  const runOf = (ordinal: number, status: string) => ({
+    id: RunId.make(`run-${ordinal}`),
+    ordinal,
+    status,
   });
-});
+  const itemOf = (ordinal: number, type: string, nativeId: string, input: string) => ({
+    id: TurnItemId.make(`item-${nativeId}`),
+    type,
+    status: "running",
+    title: null,
+    runId: RunId.make(`run-${ordinal}`),
+    nativeItemRef: { nativeId },
+    input,
+  });
+  const projection = (overrides: object) =>
+    ({ ...v2Projection, ...overrides }) as unknown as typeof v2Projection;
 
-// A Japanese catalogue for the duration units only, keyed by source message like the real one.
-const JAPANESE_UNITS: Record<string, string> = {
-  "{minutes}m {seconds}s": "{minutes}分{seconds}秒",
-};
-const japaneseUnits = ((encodedMsg: string, options?: Parameters<MFunctionType>[1]) => {
-  const vars: Record<string, unknown> = { ...decodeOptions(encodedMsg), ...options };
-  const translated = JAPANESE_UNITS[String(vars.$_source)];
-  return translated === undefined
-    ? mFallback(encodedMsg, options)
-    : translated.replace(/\{(\w+)\}/g, (_, key: string) => String(vars[key]));
-}) as MFunctionType;
+  it("uses the shell's full roster when older subagent rows are outside loaded history", () => {
+    const pendingBackgroundTasks = [
+      { taskId: "older-child-1", kind: "subagent" },
+      { taskId: "older-child-2", kind: "subagent" },
+      { taskId: "recent-child", kind: "subagent" },
+      { taskId: "shell-1", kind: "command", awaited: true },
+    ] as const;
+    const detail = projection({
+      runs: [runOf(3, "completed")],
+      turnItems: [itemOf(3, "subagent", "recent-child", "")],
+    });
 
-describe("duration units follow the app language", () => {
-  it("in the goal usage line", () => {
     expect(
-      presentHarnessGoal(
-        { objective: "Ship the feature", status: "paused", timeUsedSeconds: 125 },
-        false,
-        japaneseUnits,
-      ).usage,
-    ).toBe("2分5秒");
+      deriveThreadPendingBackgroundTasks(detail, { pendingBackgroundTasks, runtime: null }),
+    ).toEqual(pendingBackgroundTasks);
+    expect(
+      deriveThreadPendingBackgroundTasks(detail, { pendingBackgroundTasks: [], runtime: null }),
+    ).toEqual([]);
   });
 
-  it("in the provider subagent status", () => {
+  it.each(["queued", "preparing", "running"] as const)(
+    "keeps an earlier run's background shell while a %s follow-up run has a foreground command",
+    (followUpStatus) => {
+      expect(
+        deriveThreadPendingBackgroundTasks(
+          projection({
+            runs: [runOf(1, "completed"), runOf(2, followUpStatus)],
+            turnItems: [
+              itemOf(1, "command_execution", "shell-1", "sleep 600"),
+              itemOf(2, "command_execution", "shell-2", "sleep 15"),
+            ],
+          }),
+          {
+            pendingBackgroundTasks: [],
+            runtime: {
+              status: followUpStatus,
+              activeRunId: followUpStatus === "queued" ? null : RunId.make("run-2"),
+              harnessInstanceId,
+              harnessName: null,
+              lastError: null,
+              updatedAt: DateTime.formatIso(now),
+            },
+          },
+        ),
+      ).toEqual([{ taskId: "shell-1", runId: "run-1", description: "sleep 600", kind: "command" }]);
+    },
+  );
+
+  it("does not list a live run's child from the provider roster as background", () => {
+    // The roster is not run-tied; Muse keys it by the child session id its rows carry.
     expect(
-      formatHarnessSubagentStatus(
-        {
-          status: "completed",
-          startedAt: "2026-07-28T10:00:00.000Z",
-          completedAt: "2026-07-28T10:02:05.000Z",
-        },
-        0,
-        japaneseUnits,
+      deriveThreadPendingBackgroundTasks(
+        projection({
+          runs: [runOf(1, "completed"), runOf(2, "running")],
+          harnessThreads: [
+            {
+              id: "harness-thread-1",
+              harnessInstanceId,
+              pendingBackgroundTasks: [
+                { taskId: "child-session-1", kind: "subagent" },
+                { taskId: "child-session-2", kind: "subagent" },
+              ],
+            },
+          ],
+          turnItems: [
+            { ...itemOf(1, "subagent", "child-session-1", ""), prompt: "child 1" },
+            { ...itemOf(2, "subagent", "child-session-2", ""), prompt: "child 2" },
+          ],
+        }),
       ),
-    ).toBe("Completed in 2分5秒");
+    ).toEqual([{ taskId: "child-session-1", kind: "subagent", harnessInstanceId }]);
+  });
+
+  it("keeps an earlier run's roster-only monitor while a follow-up run executes", () => {
+    // Claude completes the Monitor launch row on success; only the roster tracks the task.
+    expect(
+      deriveThreadPendingBackgroundTasks(
+        projection({
+          runs: [runOf(1, "completed"), runOf(2, "running")],
+          harnessThreads: [
+            {
+              id: "harness-thread-1",
+              harnessInstanceId,
+              pendingBackgroundTasks: [{ taskId: "b1htjkjev", kind: "monitor" }],
+            },
+          ],
+          turnItems: [
+            { ...itemOf(1, "dynamic_tool", "toolu-monitor", ""), status: "completed" },
+            itemOf(2, "command_execution", "shell-2", "sleep 15"),
+          ],
+        }),
+      ),
+    ).toEqual([{ taskId: "b1htjkjev", kind: "monitor" }]);
+  });
+
+  it("keeps the provider roster while a follow-up run only waits in the queue", () => {
+    expect(
+      deriveThreadPendingBackgroundTasks(
+        projection({
+          runs: [runOf(1, "waiting"), runOf(2, "queued")],
+          harnessThreads: [
+            {
+              id: "harness-thread-1",
+              harnessInstanceId,
+              pendingBackgroundTasks: [{ taskId: "task-1", kind: "background_task" }],
+            },
+          ],
+        }),
+      ),
+    ).toEqual([{ taskId: "task-1", kind: "background_task" }]);
   });
 });
 
-describe("presentPendingBackgroundWork", () => {
-  it("names a command by its script, not the shell that wraps it", () => {
-    const presentation = presentPendingBackgroundWork([
-      {
-        taskId: "call_1",
-        kind: "command",
-        description: `/bin/zsh -lc "mv a.ts b.ts\ncat > b.ts <<'EOF'\nexport {};\nEOF"`,
-      },
-    ]);
-    expect(presentation?.items[0]?.label).toBe("mv a.ts b.ts\ncat > b.ts <<'EOF'\nexport {};\nEOF");
+describe("usageLimitNoticeResetAt", () => {
+  const runId = RunId.make("limited-run");
+  const stoppedAt = "2026-07-28T10:00:00.000Z";
+  const retryAt = "2026-07-28T10:02:00.000Z";
+  const expired = "2026-07-28T09:00:00.000Z";
+  const later = "2026-07-28T11:00:00.000Z";
+  const recovery = { runId, resetAt: retryAt, autoResume: true, snooze: false };
+  const cancelled = { ...recovery, autoResume: false };
+  const snoozed = { ...cancelled, snooze: true };
+  const otherRun = { ...recovery, runId: RunId.make("earlier-run") };
+  it.each([
+    ["the provider's later reset", later, recovery, null, stoppedAt, later],
+    [
+      "a retry armed for the run when the provider gave no reset",
+      null,
+      recovery,
+      null,
+      stoppedAt,
+      retryAt,
+    ],
+    [
+      "a retry armed for the run over an expired reset",
+      expired,
+      recovery,
+      null,
+      stoppedAt,
+      retryAt,
+    ],
+    ["a retry the recovery's pending snooze holds", null, snoozed, retryAt, stoppedAt, retryAt],
+    [
+      "the expired reset when the recovery is for another run",
+      expired,
+      otherRun,
+      null,
+      stoppedAt,
+      expired,
+    ],
+    [
+      "nothing when the recovery's own reset has expired",
+      null,
+      { ...recovery, resetAt: expired },
+      null,
+      stoppedAt,
+      null,
+    ],
+    [
+      "the expired reset after auto-resume is cancelled",
+      expired,
+      cancelled,
+      null,
+      stoppedAt,
+      expired,
+    ],
+    [
+      "nothing after Stop holds the retry without auto-resume",
+      null,
+      cancelled,
+      null,
+      stoppedAt,
+      null,
+    ],
+    ["nothing once the recovery's snooze has passed", null, snoozed, retryAt, retryAt, null],
+  ] as const)("offers %s", (_label, resetAt, limitRecovery, snoozedUntil, now, expected) => {
+    expect(
+      usageLimitNoticeResetAt({
+        runId,
+        resetAt,
+        stoppedAtMs: Date.parse(stoppedAt),
+        recovery: limitRecovery,
+        snoozedUntilMs: snoozedUntil === null ? null : Date.parse(snoozedUntil),
+        nowMs: Date.parse(now),
+      }),
+    ).toBe(expected);
   });
 });

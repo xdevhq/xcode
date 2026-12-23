@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The TLS proof owns its sockets and certificates.
+// oxlint-disable effecttsgo/node-builtin-import -- The TLS proof owns its sockets and certificates.
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";

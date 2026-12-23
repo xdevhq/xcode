@@ -16,7 +16,7 @@ import {
   ShieldCheckIcon,
   ShieldIcon,
 } from "lucide-react";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useState } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
@@ -206,7 +206,7 @@ function TaskList({
         </h2>
         <div
           role="group"
-          aria-label={gt("Filter tasks")}
+          aria-label={gt`Filter tasks`}
           className="flex min-w-0 flex-wrap items-center gap-1.5"
         >
           {filterOptions.map(({ state, label, count }) => (
@@ -218,7 +218,7 @@ function TaskList({
               aria-label={count === undefined ? m(label) : `${m(label)} ${count}`}
               onPressedChange={() => onFilterChange(state)}
             >
-              <span className="text-xs">{state === "all" ? gt("All") : m(label)}</span>
+              <span className="text-xs">{state === "all" ? gt`All` : m(label)}</span>
               {count === undefined ? null : (
                 <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
               )}
@@ -240,7 +240,7 @@ function TaskList({
             <PlusIcon />
             <T>Task</T>
           </TooltipTrigger>
-          <TooltipPopup>{m(createBlocked) ?? gt("New task")}</TooltipPopup>
+          <TooltipPopup>{m(createBlocked) ?? gt`New task`}</TooltipPopup>
         </Tooltip>
       </div>
       {creating && view.page ? (
@@ -271,8 +271,8 @@ function TaskList({
             title={m(EMPTY_TITLES[filter])}
             detail={
               filter === "all"
-                ? gt("Start with a title. Scope, plan and approvals come next.")
-                : gt("Try another status to find work.")
+                ? gt`Start with a title. Scope, plan and approvals come next.`
+                : gt`Try another status to find work.`
             }
           />
           {filter !== "all" ? (
@@ -329,7 +329,7 @@ function TaskList({
       {hasGroups && wide ? (
         <div
           role="list"
-          aria-label={gt("Task board")}
+          aria-label={gt`Task board`}
           className="grid min-h-0 min-w-0 flex-1 auto-cols-[minmax(13rem,1fr)] grid-flow-col gap-4 overflow-x-auto px-6 py-4"
         >
           {columns.map((column) => (
@@ -366,9 +366,7 @@ function TaskList({
                   </div>
                 ) : column.count !== undefined && column.count > column.tasks.length ? (
                   <div className="rounded-lg border border-dashed border-border/60 px-4 py-2 text-center text-xs text-muted-foreground">
-                    {gt("{count} more on other pages", {
-                      count: column.count - column.tasks.length,
-                    })}
+                    {gt`${{ count: column.count - column.tasks.length }} more on other pages`}
                   </div>
                 ) : null}
               </div>
@@ -378,10 +376,7 @@ function TaskList({
       ) : null}
       {unknown > 0 ? (
         <WorkMeta className="px-6">
-          {gt(
-            "{count, plural, one {{count} record from a newer server can't be shown here.} other {{count} records from a newer server can't be shown here.}}",
-            { count: unknown },
-          )}
+          {gt`${plural({ count: unknown }, { one: part`${{ count: unknown }} record from a newer server can't be shown here.`, other: part`${{ count: unknown }} records from a newer server can't be shown here.` })}`}
         </WorkMeta>
       ) : null}
       <div className="px-6">
@@ -407,12 +402,12 @@ function TaskFlagLine({ flag }: { readonly flag: WorkTaskFlag }) {
     flag.kind === "failed"
       ? flag.failureKind
         ? m(workStateLabel(flag.failureKind))
-        : gt("Failed")
+        : gt`Failed`
       : flag.kind === "blocked"
-        ? gt("Blocked")
+        ? gt`Blocked`
         : flag.kind === "needs-review"
-          ? gt("Needs your review")
-          : gt("Needs approval");
+          ? gt`Needs your review`
+          : gt`Needs approval`;
   return (
     <span
       className={cn(
@@ -504,9 +499,7 @@ function TaskItem(props: {
           {criteria > 0 ? (
             <span
               className="inline-flex items-center gap-1"
-              aria-label={gt("{count, plural, one {{count} criterion} other {{count} criteria}}", {
-                count: criteria,
-              })}
+              aria-label={gt`${plural({ count: criteria }, { one: part`${{ count: criteria }} criterion`, other: part`${{ count: criteria }} criteria` })}`}
             >
               <ListChecksIcon aria-hidden="true" className="size-3" />
               {criteria}
@@ -515,7 +508,7 @@ function TaskItem(props: {
           {task.watchers.length > 0 ? (
             <span
               className="inline-flex items-center gap-1"
-              aria-label={gt("{count} watching", { count: task.watchers.length })}
+              aria-label={gt`${{ count: task.watchers.length }} watching`}
             >
               <EyeIcon aria-hidden="true" className="size-3" />
               {task.watchers.length}
@@ -571,7 +564,7 @@ function NewTaskForm({
   };
   return (
     <WorkRow className="gap-3">
-      <WorkField label={gt("Title")}>
+      <WorkField label={gt`Title`}>
         {(id) => (
           <Input
             id={id}
@@ -581,7 +574,7 @@ function NewTaskForm({
           />
         )}
       </WorkField>
-      <WorkField label={gt("Summary (optional)")}>
+      <WorkField label={gt`Summary (optional)`}>
         {(id) => (
           <Textarea
             id={id}
@@ -593,7 +586,7 @@ function NewTaskForm({
         )}
       </WorkField>
       <ToggleGroup
-        aria-label={gt("Task kind")}
+        aria-label={gt`Task kind`}
         value={[mode]}
         onValueChange={(next) => {
           if (next[0] === "guided" || next[0] === "simple") setMode(next[0]);
@@ -608,8 +601,8 @@ function NewTaskForm({
       </ToggleGroup>
       {mode === "guided" ? (
         <WorkField
-          label={gt("Deliverable")}
-          hint={gt("Guided tasks record scope and plan approvals. Approving never starts work.")}
+          label={gt`Deliverable`}
+          hint={gt`Guided tasks record scope and plan approvals. Approving never starts work.`}
         >
           {(id) => (
             <Select
@@ -644,7 +637,7 @@ function NewTaskForm({
           disabled={title.trim() === "" || blocked !== null || writer.pendingKey !== null}
           onClick={() => void submit()}
         >
-          {writer.pendingKey === key ? gt("Creating…") : gt("Create task")}
+          {writer.pendingKey === key ? gt`Creating…` : gt`Create task`}
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>
           <T>Cancel</T>

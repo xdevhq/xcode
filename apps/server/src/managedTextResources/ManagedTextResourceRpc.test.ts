@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Runs outside an Effect runtime.
 import { assert, describe, it } from "@effect/vitest";
 import {
   EnvironmentId,

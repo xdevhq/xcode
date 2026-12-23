@@ -1,6 +1,5 @@
+import { translatableError } from "@xcode/client-runtime/errors";
 import { msg } from "gt-react";
-
-import { m } from "../../i18n/messages";
 
 export async function writeMediaDownload(
   response: Response,
@@ -10,15 +9,15 @@ export async function writeMediaDownload(
   tooLarge = "This file exceeds the download size limit.",
 ): Promise<void> {
   const { body, headers, status } = response;
-  if (body === null) throw new Error(m(msg("The environment did not return a file.")));
+  if (body === null) throw translatableError(msg("The environment did not return a file."));
   try {
     if (status !== 200 || headers.has("content-range")) {
-      throw new Error(m(msg("The environment did not return a complete file.")));
+      throw translatableError(msg("The environment did not return a complete file."));
     }
     const declared = headers.get("content-length");
     const length = declared === null ? null : Number(declared);
     if (declared !== null && (!/^\d+$/.test(declared) || !Number.isSafeInteger(length))) {
-      throw new Error(m(msg("The environment returned an invalid file size.")));
+      throw translatableError(msg("The environment returned an invalid file size."));
     }
     if (length !== null && length > maxBytes) throw new Error(tooLarge);
 
@@ -44,13 +43,13 @@ export async function writeMediaDownload(
         size += next.value.byteLength;
         if (size > maxBytes) throw new Error(tooLarge);
         if (length !== null && size > length) {
-          throw new Error(m(msg("The file size did not match the response.")));
+          throw translatableError(msg("The file size did not match the response."));
         }
         await Promise.race([writer.write(next.value), canceled]);
       }
       signal.throwIfAborted();
       if (length !== null && length !== size)
-        throw new Error(m(msg("The file size did not match the response.")));
+        throw translatableError(msg("The file size did not match the response."));
       await Promise.race([writer.close(), canceled]);
     } catch (error) {
       void reader.cancel(error).catch(() => undefined);

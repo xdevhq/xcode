@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- copies the repo to a temp dir and runs release commands with execFileSync
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -23,6 +23,7 @@ const workspaceFiles = [
   "apps/mobile/modules/xcode-terminal/package.json",
   "infra/task-cache/package.json",
   "oxlint-plugin-xcode/package.json",
+  "packages/audio-cpp/package.json",
   "packages/client-runtime/package.json",
   "packages/contracts/package.json",
   "packages/external-notifications/package.json",
@@ -31,6 +32,7 @@ const workspaceFiles = [
   "packages/plugin-sdk/package.json",
   "packages/ssh/package.json",
   "packages/tailscale/package.json",
+  "packages/terminal-ghostty/package.json",
   "packages/harness-core/package.json",
   "packages/harness-testing/package.json",
   "packages/harness-pi/package.json",

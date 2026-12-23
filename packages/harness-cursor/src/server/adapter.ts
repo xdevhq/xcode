@@ -1,6 +1,5 @@
 import type {
   AgentMessage,
-  AgentOptions,
   InteractionUpdate,
   McpServerConfig,
   RunResult,
@@ -23,7 +22,6 @@ import {
   type OrchestrationV2PlanArtifact,
   type OrchestrationV2PlanStep,
   type OrchestrationV2InstructionSnapshot,
-  type OrchestrationV2HarnessCapabilities,
   type OrchestrationV2HarnessFailure,
   type OrchestrationV2HarnessSession,
   type OrchestrationV2HarnessThread,
@@ -33,9 +31,9 @@ import {
   mcpServerVariableRecord,
   type HarnessInstanceId,
   type ServerHarnessModel,
-  type ServerHarnessSkill,
   type ThreadId,
 } from "@xcode/contracts";
+import * as Cache from "effect/Cache";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -45,7 +43,9 @@ import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import * as Scope from "effect/Scope";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
@@ -54,8 +54,13 @@ import { backgroundWorkNotification } from "@xcode/harness-core/server/notificat
 import { mcpToolPresentation } from "@xcode/harness-core/server/mcpToolPresentation";
 import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import * as McpHarnessSession from "@xcode/harness-core/server/mcpSession";
+import type { CursorEnabledPlugin } from "./enabledPlugins.ts";
 import { CursorTransportFailure } from "./transportFailure.ts";
-import { cursorContextWindowTokens, cursorSdkModelSelection } from "./sdkModel.ts";
+import {
+  cursorContextWindowTokens,
+  cursorSdkModelSelection,
+  cursorSdkReasoningEffort,
+} from "./sdkModel.ts";
 import {
   appendCursorInvokedSkills,
   cursorSlashSkillNames,
@@ -88,110 +93,11 @@ import * as CursorAgentSdk from "./CursorAgentSdk.ts";
 import { isCursorSdkError } from "./sdk.ts";
 export { cursorSdkModelSelection } from "./sdkModel.ts";
 
+import { CursorHarnessCapabilities } from "./capabilities.ts";
+export { CursorHarnessCapabilities };
+
 const CURSOR_DRIVER_KIND = CursorAgentSdk.CURSOR_HARNESS;
 export const CURSOR_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(CURSOR_DRIVER_KIND);
-
-export const CursorHarnessCapabilitiesV2 = {
-  instructionDelivery: { mode: "turn", supportsSessionReplacement: false },
-  sessions: {
-    supportsMultipleHarnessThreadsPerSession: false,
-    supportsModelSwitchInSession: true,
-    supportsHarnessSwitchingViaHandoff: true,
-    supportsRuntimeModeSwitchInSession: false,
-    pendingRequestsSurviveRestart: false,
-  },
-  threads: {
-    canCreateEmptyThread: true,
-    canReadThreadSnapshot: true,
-    canRollbackThread: true,
-    canForkThread: false,
-    canForkFromTurn: false,
-    canForkFromSubagentThread: false,
-    exposesNativeThreadId: true,
-  },
-  turns: {
-    exposesNativeTurnId: true,
-    emitsTurnStarted: true,
-    emitsTurnCompleted: true,
-    supportsInterrupt: true,
-    supportsNativeResume: true,
-    supportsActiveSteering: true,
-    // A steer can move a foreground subagent to the background. Mailbox wakes
-    // stay queued so a notification does not cut into the live turn.
-    activeSteeringInterruptsTools: true,
-    activeSteeringAcceptsAttachments: false,
-    supportsSteeringByInterruptRestart: true,
-    supportsQueuedMessages: true,
-    terminalStatusQuality: "strong",
-  },
-  streaming: {
-    streamsAssistantText: true,
-    streamsReasoning: true,
-    streamsToolOutput: true,
-    streamsPlanText: true,
-    emitsMessageCompleted: true,
-  },
-  tools: {
-    exposesToolItemIds: true,
-    emitsToolStarted: true,
-    emitsToolCompleted: true,
-    emitsToolOutput: true,
-    supportsMcpTools: true,
-    supportsDynamicToolCallbacks: false,
-    appliesMcpCatalogOnTurn: true,
-    supportsBackgroundWait: true,
-  },
-  approvals: {
-    supportsCommandApproval: false,
-    supportsFileReadApproval: false,
-    supportsFileChangeApproval: false,
-    supportsApplyPatchApproval: false,
-    approvalsHaveNativeRequestIds: false,
-    approvalCallbacksAreLiveOnly: false,
-    approvalsCanOriginateFromSubagents: false,
-  },
-  planning: {
-    emitsPlanUpdated: true,
-    emitsTodoList: true,
-    emitsProposedPlan: true,
-    supportsStructuredQuestions: false,
-    planDeltasHaveItemIds: true,
-  },
-  subagents: {
-    supportsSubagents: true,
-    exposesSubagentThreadIds: false,
-    emitsSubagentLifecycle: true,
-    canWaitForSubagents: true,
-    canCloseSubagents: false,
-    canForkSubagentThread: false,
-  },
-  context: {
-    acceptsSystemContext: false,
-    acceptsDeveloperContext: false,
-    acceptsSyntheticUserContext: true,
-    canGenerateSummaries: true,
-    canConsumeHandoffSummaries: true,
-    supportsDeltaHandoff: true,
-    supportsFullThreadHandoff: true,
-    maxRecommendedHandoffChars: null,
-  },
-  checkpointing: {
-    appCanCheckpointFilesystem: true,
-    supportsNestedCheckpointScopes: true,
-    harnessCanRollbackConversation: true,
-    harnessRollbackReturnsSnapshot: true,
-    harnessCanReadConversationSnapshot: true,
-  },
-  identity: {
-    nativeThreadIds: "strong",
-    nativeTurnIds: "strong",
-    nativeItemIds: "weak",
-    nativeRequestIds: "none",
-  },
-  runtimePolicy: {
-    enforcement: "native",
-  },
-} satisfies OrchestrationV2HarnessCapabilities;
 
 export interface CursorRuntimeAgentPolicy {
   readonly autoReview: boolean;
@@ -199,7 +105,7 @@ export interface CursorRuntimeAgentPolicy {
 }
 
 export function cursorRuntimeAgentPolicy(
-  runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy,
+  runtimePolicy: HarnessAdapter.HarnessAdapterRuntimePolicy,
   platform: NodeJS.Platform,
 ): CursorRuntimeAgentPolicy {
   const sandboxPolicyType =
@@ -285,7 +191,7 @@ function harnessSession(input: {
     status: "ready",
     cwd: input.cwd ?? process.cwd(),
     model: input.model,
-    capabilities: CursorHarnessCapabilitiesV2,
+    capabilities: CursorHarnessCapabilities,
     createdAt: input.now,
     updatedAt: input.now,
     lastError: null,
@@ -352,7 +258,7 @@ const CURSOR_AGENT_SETTING_SOURCES = [
 
 /** Whether the checkout's own Cursor config (settings, hooks, MCP servers) may load: only unrestricted turns. */
 function cursorLoadsProjectConfig(
-  runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy,
+  runtimePolicy: HarnessAdapter.HarnessAdapterRuntimePolicy,
   platform: NodeJS.Platform,
 ): boolean {
   const policy = cursorRuntimeAgentPolicy(runtimePolicy, platform);
@@ -366,10 +272,10 @@ export function makeCursorAgentOptions(input: {
   readonly modelSelection: ModelSelection;
   readonly models?: ReadonlyArray<ServerHarnessModel>;
   readonly sdkModels?: ReadonlyArray<SDKModel>;
-  readonly runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy;
+  readonly runtimePolicy: HarnessAdapter.HarnessAdapterRuntimePolicy;
   readonly threadId: ThreadId;
   readonly platform: NodeJS.Platform;
-}): AgentOptions {
+}): CursorAgentSdk.CursorAgentSdkOpenInput["options"] {
   const policy = cursorRuntimeAgentPolicy(input.runtimePolicy, input.platform);
   return {
     model: cursorSdkModelSelection(input.modelSelection, input.models, input.sdkModels),
@@ -751,9 +657,9 @@ function nestedLsDirectory(rawNode: unknown): CursorLsDirectoryNode {
   };
 }
 
-export function nestedToolCallFromEnvelope(
+function nestedToolCallFromEnvelope(
   envelope: Record<string, unknown>,
-): { readonly callId: string; readonly toolCall: ToolCall } | undefined {
+): { readonly callId: string | undefined; readonly toolCall: ToolCall } | undefined {
   const callId = typeof envelope.toolCallId === "string" ? envelope.toolCallId : undefined;
   const wrapperEntry = Object.entries(envelope).find(([key]) => key.endsWith("ToolCall"));
   if (wrapperEntry === undefined) {
@@ -765,8 +671,6 @@ export function nestedToolCallFromEnvelope(
     return undefined;
   }
   const args = unknownRecord(call.args) ?? {};
-  const fallbackCallId = `nested-${wrapperName}`;
-  const nestedCallId = callId ?? fallbackCallId;
 
   switch (wrapperName) {
     case "readToolCall": {
@@ -778,7 +682,7 @@ export function nestedToolCallFromEnvelope(
             ? success.path
             : "<unknown path>";
       return {
-        callId: nestedCallId,
+        callId,
         toolCall: {
           type: "read",
           args: { path },
@@ -792,7 +696,7 @@ export function nestedToolCallFromEnvelope(
     }
     case "globToolCall":
       return {
-        callId: nestedCallId,
+        callId,
         toolCall: {
           type: "glob",
           args: {
@@ -813,7 +717,7 @@ export function nestedToolCallFromEnvelope(
       };
     case "grepToolCall":
       return {
-        callId: nestedCallId,
+        callId,
         toolCall: {
           type: "grep",
           args: {
@@ -842,7 +746,7 @@ export function nestedToolCallFromEnvelope(
             ? permissionDenied.command
             : "<unknown command>";
       return {
-        callId: nestedCallId,
+        callId,
         toolCall: {
           type: "shell",
           args: { command },
@@ -858,7 +762,7 @@ export function nestedToolCallFromEnvelope(
     }
     case "lsToolCall":
       return {
-        callId: nestedCallId,
+        callId,
         toolCall: {
           type: "ls",
           args: { path: typeof args.path === "string" ? args.path : "" },
@@ -869,7 +773,7 @@ export function nestedToolCallFromEnvelope(
       };
     case "readLintsToolCall":
       return {
-        callId: nestedCallId,
+        callId,
         toolCall: {
           type: "readLints",
           args: {
@@ -903,7 +807,7 @@ export function nestedToolCallFromEnvelope(
       };
     case "mcpToolCall":
       return {
-        callId: nestedCallId,
+        callId,
         toolCall: {
           type: "mcp",
           args,
@@ -919,7 +823,7 @@ export function nestedToolCallFromEnvelope(
     default: {
       const type = wrapperName.slice(0, -"ToolCall".length);
       return {
-        callId: nestedCallId,
+        callId,
         toolCall: {
           type,
           args,
@@ -932,7 +836,7 @@ export function nestedToolCallFromEnvelope(
 
 function toolCallsFromConversationSteps(
   steps: ReadonlyArray<unknown>,
-): ReadonlyArray<{ readonly callId: string; readonly toolCall: ToolCall }> {
+): ReadonlyArray<{ readonly callId: string | undefined; readonly toolCall: ToolCall }> {
   return steps.flatMap((step) => {
     const record = unknownRecord(step);
     if (record?.type === "toolCall") {
@@ -940,7 +844,7 @@ function toolCallsFromConversationSteps(
       return typeof message?.type === "string"
         ? [
             {
-              callId: typeof record.callId === "string" ? record.callId : `nested-${message.type}`,
+              callId: typeof record.callId === "string" ? record.callId : undefined,
               toolCall: message as ToolCall,
             },
           ]
@@ -979,7 +883,7 @@ function textFromAgentMessage(message: AgentMessage): string {
 
 interface CursorProjectionTarget {
   readonly threadId: ThreadId;
-  readonly runId: HarnessAdapter.HarnessAdapterV2TurnInput["runId"] | null;
+  readonly runId: HarnessAdapter.HarnessAdapterTurnInput["runId"] | null;
   readonly rootNodeId: OrchestrationV2ExecutionNode["rootNodeId"];
   readonly parentNodeId: OrchestrationV2ExecutionNode["id"];
   readonly harnessThreadId: OrchestrationV2HarnessThread["id"] | null;
@@ -1033,7 +937,15 @@ interface ActiveCursorTextSegment {
   readonly startedAt: DateTime.Utc;
   readonly ordinal: number;
   text: string;
+  // The running node and first text have been emitted.
+  emitted: boolean;
+  // Text changed since the last emission; a delayed flush is scheduled.
+  dirty: boolean;
 }
+
+// A segment's first text and its completion emit at once; later chunks coalesce
+// into one full-text snapshot per interval instead of one per token.
+const CURSOR_TEXT_FLUSH_INTERVAL = "50 millis";
 
 interface ActiveCursorTextStream {
   current: ActiveCursorTextSegment | null;
@@ -1041,7 +953,7 @@ interface ActiveCursorTextStream {
 }
 
 interface ActiveCursorTurn {
-  readonly input: HarnessAdapter.HarnessAdapterV2TurnInput;
+  readonly input: HarnessAdapter.HarnessAdapterTurnInput;
   readonly run: CursorAgentSdk.CursorAgentSdkRun;
   readonly harnessTurnId: OrchestrationV2HarnessTurn["id"];
   readonly startedAt: DateTime.Utc;
@@ -1061,15 +973,55 @@ interface ActiveCursorTurn {
   finalized: boolean;
   /** The agent's latest turn ended and no new work has started since. */
   turnEnded: boolean;
+  /** The open step's latest output is answer text, with no tool call after it. */
+  stepAnswered: boolean;
+  /** Steps completed since the agent finished its answer, that answer included. */
+  answerPasses: number;
+  /** X Code is cancelling the run because it kept repeating a finished answer. */
+  repeatStopped: boolean;
   readonly session: CursorAgentSdk.CursorAgentSdkSession;
   /** What Cursor billed for this run, summed over its turn-ended updates. */
   usage: CursorTurnUsage | undefined;
 }
 
+// When the stream drops before turn-ended, Cursor's SDK resumes the finished turn from its
+// checkpoint, and each resume that saves one resets the SDK's own retry limit. One resume may
+// still deliver turn-ended; a second means the run is looping. Stop hooks and background
+// subagents only continue a run after turn-ended, so they never count as passes.
+const MAX_CURSOR_ANSWER_PASSES = 2;
+
+/** Tracks passes over a finished answer; true once an update starts one pass too many. */
+function startsRepeatedCursorAnswer(context: ActiveCursorTurn, update: InteractionUpdate): boolean {
+  switch (update.type) {
+    case "step-started":
+      context.stepAnswered = false;
+      return context.answerPasses >= MAX_CURSOR_ANSWER_PASSES;
+    case "text-delta":
+      context.stepAnswered = true;
+      return false;
+    case "step-completed":
+      if (context.stepAnswered || context.answerPasses > 0) context.answerPasses += 1;
+      return false;
+    case "turn-ended":
+    case "user-message-appended":
+    case "partial-tool-call":
+    case "tool-call-started":
+    case "tool-call-delta":
+    case "tool-call-completed":
+    case "summary-started":
+    case "summary-completed":
+      context.stepAnswered = false;
+      context.answerPasses = 0;
+      return false;
+    default:
+      return false;
+  }
+}
+
 type CursorTurnUsage = NonNullable<Extract<InteractionUpdate, { type: "turn-ended" }>["usage"]>;
 
 const CURSOR_BACKGROUND_WAIT_INSTRUCTIONS =
-  "To wait for a background shell you started (tests, a build), call `xcode_background_wait` with its shell ID or pid before you end your turn. It returns at once, and X Code wakes you when the shell exits. Do not mark work you leave running, or PRs.";
+  'To wait for a background shell you started (tests, a build), call `xcode_background_wait` with `taskIds: ["<shellId or pid>"]` (as strings) before you end your turn. It returns at once, and X wakes you when the shell exits. If it ends only after the user acts, such as approving a sign-in link you sent, also pass `needsUserAction: true`. Do not mark work you leave running, or PRs.';
 
 const BACKGROUND_SHELL_DETAIL_COMMAND_MAX_LENGTH = 200;
 
@@ -1113,15 +1065,16 @@ interface CursorLiveAgent {
   readonly mcpSession: McpHarnessSession.McpHarnessSessionConfig | undefined;
 }
 
-export interface CursorAdapterV2Options {
+export interface CursorAdapterOptions {
   readonly instanceId: HarnessInstanceId;
   readonly environment: NodeJS.ProcessEnv;
+  readonly readEnabledPlugins?: Effect.Effect<ReadonlyArray<CursorEnabledPlugin>>;
   readonly getModels?: () => ReadonlyArray<ServerHarnessModel>;
   readonly getSdkModels?: () => ReadonlyArray<SDKModel>;
 }
 
-export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
-  options: CursorAdapterV2Options,
+export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
+  options: CursorAdapterOptions,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -1135,17 +1088,17 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
   const adapterOptions = options;
   const apiKey = adapterOptions.environment.CURSOR_API_KEY?.trim() || undefined;
 
-  return HarnessAdapter.HarnessAdapterV2.of({
+  return HarnessAdapter.HarnessAdapter.of({
     instanceId: adapterOptions.instanceId,
     driver: CursorAgentSdk.CURSOR_HARNESS,
     getCapabilities: Effect.fn("CursorAdapter.getCapabilities")(function () {
-      return Effect.succeed(CursorHarnessCapabilitiesV2);
+      return Effect.succeed(CursorHarnessCapabilities);
     }),
     planSelectionTransition: Effect.fn("CursorAdapter.planSelectionTransition")(function () {
       return Effect.succeed(turnScopedSelectionTransition());
     }),
-    openSession: Effect.fn("CursorAdapterV2.openSession")(
-      function* (input: HarnessAdapter.HarnessAdapterV2OpenSessionInput) {
+    openSession: Effect.fn("CursorAdapter.openSession")(
+      function* (input: HarnessAdapter.HarnessAdapterOpenSessionInput) {
         const sessionScope = yield* Effect.scope;
         const createdAt = yield* DateTime.now;
         const session = harnessSession({
@@ -1155,13 +1108,14 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           model: input.modelSelection.model,
           now: createdAt,
         });
-        const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
+        const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterEvent>();
         const liveAgent = yield* Ref.make<CursorLiveAgent | null>(null);
         // What the native conversation was told since it started or was last compacted.
         const told = yield* Ref.make<{
           readonly agent: string;
           readonly orchestration: boolean;
           readonly device: boolean;
+          readonly browser: boolean;
           readonly backgroundWait: boolean;
           readonly runtime: string | undefined;
         } | null>(null);
@@ -1189,22 +1143,23 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           string,
           {
             readonly harnessThreadId: OrchestrationV2HarnessThread["id"];
-            readonly runId: HarnessAdapter.HarnessAdapterV2TurnInput["runId"];
+            readonly runId: HarnessAdapter.HarnessAdapterTurnInput["runId"];
             readonly pid: number | undefined;
             readonly command: string;
             readonly stop: () => void;
             awaited: boolean;
+            needsUserAction: boolean;
           }
         >();
         // Runs a Stop ended; a shell they started that is reported only afterwards is stopped too.
-        const stoppedRuns = new Set<HarnessAdapter.HarnessAdapterV2TurnInput["runId"]>();
-        let latestRunId: HarnessAdapter.HarnessAdapterV2TurnInput["runId"] | undefined;
+        const stoppedRuns = new Set<HarnessAdapter.HarnessAdapterTurnInput["runId"]>();
+        let latestRunId: HarnessAdapter.HarnessAdapterTurnInput["runId"] | undefined;
         // A Stop or rollback bumps this, which drops wakes still queued behind another run.
         let wakeGeneration = 0;
         const publishedHarnessThread = yield* Ref.make<OrchestrationV2HarnessThread | null>(null);
         const planIds = yield* Ref.make(new Map<string, OrchestrationV2PlanArtifact["id"]>());
 
-        const emitHarnessEvent = (event: HarnessAdapter.HarnessAdapterV2Event) =>
+        const emitHarnessEvent = (event: HarnessAdapter.HarnessAdapterEvent) =>
           Queue.offer(events, event).pipe(Effect.asVoid);
 
         const withBackgroundShells = (
@@ -1222,6 +1177,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                       ? {}
                       : { description: shell.command.trim() }),
                     ...(shell.awaited ? { awaited: true as const } : {}),
+                    ...(shell.needsUserAction ? { needsUserAction: true as const } : {}),
                   },
                 ]
               : [],
@@ -1237,7 +1193,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             (live === null || live.session.isAlive?.() === false)
           );
         };
-        const emitStartupPhase = Effect.fn("CursorAdapterV2.emitStartupPhase")(function* (
+        const emitStartupPhase = Effect.fn("CursorAdapter.emitStartupPhase")(function* (
           requested: string | undefined,
         ) {
           const phase = requested ?? (nextTurnLaunches() ? "launch" : undefined);
@@ -1257,7 +1213,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           startupPhase === undefined ? emitStartupPhase(undefined) : Effect.void,
         );
 
-        const emitHarnessThread = Effect.fn("CursorAdapterV2.emitHarnessThread")(function* (
+        const emitHarnessThread = Effect.fn("CursorAdapter.emitHarnessThread")(function* (
           harnessThread: OrchestrationV2HarnessThread,
           sessionScoped = false,
         ) {
@@ -1271,7 +1227,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           });
         });
 
-        const publishBackgroundShells = Effect.fn("CursorAdapterV2.publishBackgroundShells")(
+        const publishBackgroundShells = Effect.fn("CursorAdapter.publishBackgroundShells")(
           function* (harnessThreadId: OrchestrationV2HarnessThread["id"]) {
             const published = yield* Ref.get(publishedHarnessThread);
             if (published?.id !== harnessThreadId) return;
@@ -1284,8 +1240,8 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           },
         );
 
-        const onBackgroundShell = Effect.fn("CursorAdapterV2.onBackgroundShell")(function* (
-          turnInput: HarnessAdapter.HarnessAdapterV2TurnInput,
+        const onBackgroundShell = Effect.fn("CursorAdapter.onBackgroundShell")(function* (
+          turnInput: HarnessAdapter.HarnessAdapterTurnInput,
           shell: CursorAgentSdk.CursorBackgroundShellEvent,
         ) {
           const harnessThreadId = turnInput.harnessThread.id;
@@ -1298,6 +1254,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               command: shell.command,
               stop: shell.stop,
               awaited: false,
+              needsUserAction: false,
             });
             return yield* publishBackgroundShells(harnessThreadId);
           }
@@ -1460,6 +1417,12 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           if (segment === null || segment.text.length === 0) {
             return;
           }
+          // The node carries no text, so it changes only when the segment opens and completes.
+          const emitsNode = completed || !segment.emitted;
+          segment.emitted = true;
+          segment.dirty = false;
+          // Chunks appended while this yields mark the segment dirty for the next flush or close.
+          const text = segment.text;
           const now = yield* DateTime.now;
           const nodeId = idAllocator.derive.nodeFromHarnessItem({
             driver: CursorAgentSdk.CURSOR_HARNESS,
@@ -1478,27 +1441,29 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             nativeId: segment.nativeItemId,
             strength: "weak" as const,
           };
-          yield* emitHarnessEvent({
-            type: "node.updated",
-            driver: CursorAgentSdk.CURSOR_HARNESS,
-            node: {
-              id: nodeId,
-              threadId: target.threadId,
-              runId: target.runId,
-              parentNodeId: target.parentNodeId,
-              rootNodeId: target.rootNodeId,
-              kind: "assistant_message",
-              status: completed ? "completed" : "running",
-              countsForRun: false,
-              harnessThreadId: target.harnessThreadId,
-              harnessTurnId: target.harnessTurnId,
-              nativeItemRef,
-              runtimeRequestId: null,
-              checkpointScopeId: null,
-              startedAt: segment.startedAt,
-              completedAt: completed ? now : null,
-            },
-          });
+          if (emitsNode) {
+            yield* emitHarnessEvent({
+              type: "node.updated",
+              driver: CursorAgentSdk.CURSOR_HARNESS,
+              node: {
+                id: nodeId,
+                threadId: target.threadId,
+                runId: target.runId,
+                parentNodeId: target.parentNodeId,
+                rootNodeId: target.rootNodeId,
+                kind: "assistant_message",
+                status: completed ? "completed" : "running",
+                countsForRun: false,
+                harnessThreadId: target.harnessThreadId,
+                harnessTurnId: target.harnessTurnId,
+                nativeItemRef,
+                runtimeRequestId: null,
+                checkpointScopeId: null,
+                startedAt: segment.startedAt,
+                completedAt: completed ? now : null,
+              },
+            });
+          }
           yield* emitHarnessEvent({
             type: "message.updated",
             driver: CursorAgentSdk.CURSOR_HARNESS,
@@ -1510,7 +1475,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               runId: target.runId,
               nodeId,
               role: "assistant",
-              text: segment.text,
+              text,
               attachments: [],
               streaming: !completed,
               createdAt: segment.startedAt,
@@ -1537,7 +1502,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               updatedAt: now,
               type: "assistant_message",
               messageId,
-              text: segment.text,
+              text,
               streaming: !completed,
             },
           });
@@ -1551,6 +1516,12 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           if (segment === null || segment.text.length === 0) {
             return;
           }
+          // The node carries no text, so it changes only when the segment opens and completes.
+          const emitsNode = completed || !segment.emitted;
+          segment.emitted = true;
+          segment.dirty = false;
+          // Chunks appended while this yields mark the segment dirty for the next flush or close.
+          const text = segment.text;
           const now = yield* DateTime.now;
           const nodeId = idAllocator.derive.nodeFromHarnessItem({
             driver: CursorAgentSdk.CURSOR_HARNESS,
@@ -1565,27 +1536,29 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             nativeId: segment.nativeItemId,
             strength: "weak" as const,
           };
-          yield* emitHarnessEvent({
-            type: "node.updated",
-            driver: CursorAgentSdk.CURSOR_HARNESS,
-            node: {
-              id: nodeId,
-              threadId: target.threadId,
-              runId: target.runId,
-              parentNodeId: target.parentNodeId,
-              rootNodeId: target.rootNodeId,
-              kind: "reasoning",
-              status: completed ? "completed" : "running",
-              countsForRun: false,
-              harnessThreadId: target.harnessThreadId,
-              harnessTurnId: target.harnessTurnId,
-              nativeItemRef,
-              runtimeRequestId: null,
-              checkpointScopeId: null,
-              startedAt: segment.startedAt,
-              completedAt: completed ? now : null,
-            },
-          });
+          if (emitsNode) {
+            yield* emitHarnessEvent({
+              type: "node.updated",
+              driver: CursorAgentSdk.CURSOR_HARNESS,
+              node: {
+                id: nodeId,
+                threadId: target.threadId,
+                runId: target.runId,
+                parentNodeId: target.parentNodeId,
+                rootNodeId: target.rootNodeId,
+                kind: "reasoning",
+                status: completed ? "completed" : "running",
+                countsForRun: false,
+                harnessThreadId: target.harnessThreadId,
+                harnessTurnId: target.harnessTurnId,
+                nativeItemRef,
+                runtimeRequestId: null,
+                checkpointScopeId: null,
+                startedAt: segment.startedAt,
+                completedAt: completed ? now : null,
+              },
+            });
+          }
           yield* emitHarnessEvent({
             type: "turn_item.updated",
             driver: CursorAgentSdk.CURSOR_HARNESS,
@@ -1605,11 +1578,64 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               completedAt: completed ? now : null,
               updatedAt: now,
               type: "reasoning",
-              text: segment.text,
+              text,
               streaming: !completed,
             },
           });
         });
+
+        const textEmissionPermit = yield* Semaphore.make(1);
+        const writeTextSegment = (
+          target: CursorProjectionTarget,
+          kind: "assistant" | "reasoning",
+          segment: ActiveCursorTextSegment,
+          completed: boolean,
+        ) =>
+          kind === "assistant"
+            ? emitAssistant(target, segment, completed)
+            : emitReasoning(target, segment, completed);
+
+        /**
+         * Publishes a text change. A pending flush emits only while its segment is
+         * still current and dirty; the permit keeps it from landing after the close.
+         */
+        const publishTextSegment = Effect.fnUntraced(function* (
+          target: CursorProjectionTarget,
+          stream: ActiveCursorTextStream,
+          kind: "assistant" | "reasoning",
+        ) {
+          const segment = stream.current;
+          if (segment === null || segment.dirty) return;
+          if (!segment.emitted) {
+            return yield* textEmissionPermit.withPermit(
+              writeTextSegment(target, kind, segment, false),
+            );
+          }
+          segment.dirty = true;
+          yield* textEmissionPermit
+            .withPermit(
+              Effect.suspend(() =>
+                stream.current === segment && segment.dirty
+                  ? writeTextSegment(target, kind, segment, false)
+                  : Effect.void,
+              ),
+            )
+            .pipe(Effect.delay(CURSOR_TEXT_FLUSH_INTERVAL), Effect.forkIn(sessionScope));
+        });
+
+        const closeTextSegment = (
+          target: CursorProjectionTarget,
+          stream: ActiveCursorTextStream,
+          kind: "assistant" | "reasoning",
+        ) =>
+          textEmissionPermit.withPermit(
+            Effect.suspend(() => {
+              const segment = stream.current;
+              if (segment === null) return Effect.void;
+              stream.current = null;
+              return writeTextSegment(target, kind, segment, true);
+            }),
+          );
 
         const appendTextSegment = Effect.fnUntraced(function* (input: {
           readonly context: ActiveCursorTurn;
@@ -1625,26 +1651,18 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               startedAt: yield* DateTime.now,
               ordinal: yield* resolveItemOrdinal(input.context, nativeItemId),
               text: "",
+              emitted: false,
+              dirty: false,
             };
           }
           input.stream.current.text += input.text;
         });
 
-        const completeAssistant = Effect.fnUntraced(function* (context: ActiveCursorTurn) {
-          if (context.assistant.current === null) {
-            return;
-          }
-          yield* emitAssistant(parentTarget(context), context.assistant.current, true);
-          context.assistant.current = null;
-        });
+        const completeAssistant = (context: ActiveCursorTurn) =>
+          closeTextSegment(parentTarget(context), context.assistant, "assistant");
 
-        const completeReasoning = Effect.fnUntraced(function* (context: ActiveCursorTurn) {
-          if (context.reasoning.current === null) {
-            return;
-          }
-          yield* emitReasoning(parentTarget(context), context.reasoning.current, true);
-          context.reasoning.current = null;
-        });
+        const completeReasoning = (context: ActiveCursorTurn) =>
+          closeTextSegment(parentTarget(context), context.reasoning, "reasoning");
 
         const emitToolArtifacts = Effect.fnUntraced(function* (input: {
           readonly active: ActiveCursorToolCall;
@@ -1743,6 +1761,9 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 ...base,
                 type: "file_change",
                 fileName: cursorToolFileName(toolCall),
+                ...(toolCall.type === "edit" || toolCall.type === "delete"
+                  ? { operation: toolCall.type }
+                  : {}),
                 ...(toolCall.type === "edit" &&
                 toolCall.result?.status === "success" &&
                 toolCall.result.value.linesAdded !== undefined
@@ -2282,7 +2303,9 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             const savedTools = toolCallsFromConversationSteps(result?.conversationSteps ?? []);
             for (const tool of subagent.tools.values()) {
               const saved = savedTools.find(
-                (nestedTool) => `${nativeItemId}:child-tool:${nestedTool.callId}` === tool.callId,
+                (nestedTool) =>
+                  nestedTool.callId !== undefined &&
+                  `${nativeItemId}:child-tool:${nestedTool.callId}` === tool.callId,
               );
               if (saved !== undefined) {
                 tool.toolCall = saved.toolCall;
@@ -2295,10 +2318,16 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             }
             subagent.tools.clear();
             for (const [index, nestedTool] of savedTools.entries()) {
-              if (subagent.liveToolCallIds.has(nestedTool.callId)) {
+              if (
+                nestedTool.callId !== undefined &&
+                subagent.liveToolCallIds.has(nestedTool.callId)
+              ) {
                 continue;
               }
-              const callId = `${nativeItemId}:child-tool:${nestedTool.callId || index + 1}`;
+              // Ordinals get their own path so they cannot collide with a real Cursor call ID like "1".
+              const callId = nestedTool.callId
+                ? `${nativeItemId}:child-tool:${nestedTool.callId}`
+                : `${nativeItemId}:saved-child-tool:${index + 1}`;
               const startedAt = task.startedAt ?? now;
               const active: ActiveCursorToolCall = {
                 callId,
@@ -2366,30 +2395,18 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               startedAt: yield* DateTime.now,
               ordinal: ++input.subagent.nextChildOrdinal,
               text: "",
+              emitted: false,
+              dirty: false,
             };
           }
           input.stream.current.text += input.text;
         });
 
-        const completeSubagentAssistant = Effect.fnUntraced(function* (
-          subagent: ActiveCursorSubagent,
-        ) {
-          if (subagent.assistant.current === null) {
-            return;
-          }
-          yield* emitAssistant(childProjectionTarget(subagent), subagent.assistant.current, true);
-          subagent.assistant.current = null;
-        });
+        const completeSubagentAssistant = (subagent: ActiveCursorSubagent) =>
+          closeTextSegment(childProjectionTarget(subagent), subagent.assistant, "assistant");
 
-        const completeSubagentReasoning = Effect.fnUntraced(function* (
-          subagent: ActiveCursorSubagent,
-        ) {
-          if (subagent.reasoning.current === null) {
-            return;
-          }
-          yield* emitReasoning(childProjectionTarget(subagent), subagent.reasoning.current, true);
-          subagent.reasoning.current = null;
-        });
+        const completeSubagentReasoning = (subagent: ActiveCursorSubagent) =>
+          closeTextSegment(childProjectionTarget(subagent), subagent.reasoning, "reasoning");
 
         const handleTaskUpdate = Effect.fnUntraced(function* (
           context: ActiveCursorTurn,
@@ -2410,10 +2427,10 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 kind: "assistant",
                 text: taskUpdate.text,
               });
-              yield* emitAssistant(
+              yield* publishTextSegment(
                 childProjectionTarget(subagent),
-                subagent.assistant.current,
-                false,
+                subagent.assistant,
+                "assistant",
               );
               return;
             case "thinking-delta":
@@ -2424,10 +2441,10 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 kind: "reasoning",
                 text: taskUpdate.text,
               });
-              yield* emitReasoning(
+              yield* publishTextSegment(
                 childProjectionTarget(subagent),
-                subagent.reasoning.current,
-                false,
+                subagent.reasoning,
+                "reasoning",
               );
               return;
             case "thinking-completed":
@@ -2533,6 +2550,37 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           return typeof value.data === "string" ? value.data : "";
         };
 
+        const stopRepeatingRun = Effect.fnUntraced(function* (context: ActiveCursorTurn) {
+          context.repeatStopped = true;
+          const details = {
+            harnessSessionId: input.harnessSessionId,
+            harnessThreadId: context.input.harnessThread.id,
+            harnessTurnId: context.harnessTurnId,
+          };
+          yield* Effect.logWarning("orchestration-v2.cursor-run-repeated-answer", details);
+          // Forked because the run's result queues behind the update being handled here.
+          yield* context.run.cancel.pipe(
+            Effect.andThen(Deferred.await(context.completed)),
+            Effect.timeoutOption("10 seconds"),
+            Effect.catch((cause) =>
+              Effect.logWarning("orchestration-v2.cursor-repeated-answer-cancel-failed", {
+                ...details,
+                cause,
+              }),
+            ),
+            // Does nothing when the cancelled run already settled the turn.
+            Effect.andThen(
+              Effect.suspend(() =>
+                finalizeTurn({
+                  context,
+                  status: context.interrupted ? "interrupted" : "completed",
+                }),
+              ),
+            ),
+            Effect.forkIn(sessionScope, { startImmediately: true }),
+          );
+        });
+
         const handleInteractionUpdate = Effect.fnUntraced(function* (
           context: ActiveCursorTurn,
           update: InteractionUpdate,
@@ -2556,6 +2604,11 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           ) {
             context.turnEnded = false;
           }
+          if (context.repeatStopped) return;
+          if (startsRepeatedCursorAnswer(context, update)) {
+            yield* stopRepeatingRun(context);
+            return;
+          }
           switch (update.type) {
             case "text-delta":
               // Classify each assistant message on its own, so earlier
@@ -2571,7 +2624,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 kind: "assistant",
                 text: update.text,
               });
-              yield* emitAssistant(parentTarget(context), context.assistant.current, false);
+              yield* publishTextSegment(parentTarget(context), context.assistant, "assistant");
               return;
             case "thinking-delta":
               yield* completeAssistant(context);
@@ -2581,7 +2634,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 kind: "reasoning",
                 text: update.text,
               });
-              yield* emitReasoning(parentTarget(context), context.reasoning.current, false);
+              yield* publishTextSegment(parentTarget(context), context.reasoning, "reasoning");
               return;
             case "thinking-completed":
               yield* completeReasoning(context);
@@ -2608,6 +2661,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                   agent: context.run.agentId,
                   orchestration: false,
                   device: false,
+                  browser: false,
                   backgroundWait: false,
                   runtime: undefined,
                 });
@@ -2857,6 +2911,9 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           if (context.interrupted) {
             return "interrupted";
           }
+          if (context.repeatStopped) {
+            return "completed";
+          }
           switch (result.status) {
             case "finished":
               return "completed";
@@ -2868,7 +2925,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
         };
 
         const resolveWorkspaceMcpServers = (
-          runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy,
+          runtimePolicy: HarnessAdapter.HarnessAdapterRuntimePolicy,
         ) => {
           const { cwd } = runtimePolicy;
           return cwd === null
@@ -2893,7 +2950,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           readonly operation: "create" | "resume";
           readonly threadId: ThreadId;
           readonly modelSelection: ModelSelection;
-          readonly runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy;
+          readonly runtimePolicy: HarnessAdapter.HarnessAdapterRuntimePolicy;
           readonly agentId?: string;
           readonly storeCwd?: string | undefined;
           readonly reportLaunch?: boolean;
@@ -2954,6 +3011,8 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               harnessSessionId: input.harnessSessionId,
             })
             .pipe(
+              // The SDK session lives until this session closes it, not until the caller's scope ends.
+              Scope.provide(sessionScope),
               Effect.mapError(classifyCursorModelRejection(openInput.modelSelection)),
               Effect.onError(() => emitStartupPhase(undefined)),
             );
@@ -2973,45 +3032,56 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           return next;
         });
 
-        let cursorSkills: ReadonlyMap<string, ServerHarnessSkill> | undefined;
-        const resolveCursorSkillText = Effect.fn("CursorAdapterV2.resolveCursorSkillText")(
-          function* (rawText: string, cwd: string | undefined) {
-            if (
-              cursorSkills === undefined &&
-              (hasCursorSkillMention(rawText) || cursorSlashSkillNames(rawText).size > 0)
-            ) {
-              const skills = yield* discoverCursorSkills(cwd, adapterOptions.environment).pipe(
-                Effect.provideService(FileSystem.FileSystem, fileSystem),
-                Effect.provideService(Path.Path, path),
-              );
-              cursorSkills = new Map(
-                skills
-                  .filter((skill) => skill.enabled && skill.userInvocable !== false)
-                  .map((skill) => [skill.name, skill]),
-              );
-            }
-            if (cursorSkills === undefined) return rawText;
-            const skillsByName = cursorSkills;
-            const text = rewriteCursorSkillMentions(rawText, new Set(skillsByName.keys()));
-            const invoked = yield* Effect.forEach(cursorSlashSkillNames(text), (name) => {
-              const skill = skillsByName.get(name);
-              return skill?.userInvocationOnly === true
-                ? fileSystem.readFileString(skill.path).pipe(
-                    Effect.map((contents) => [{ name, contents }]),
-                    Effect.orElseSucceed(() => []),
-                  )
-                : Effect.succeed([]);
-            });
-            return appendCursorInvokedSkills(text, invoked.flat());
-          },
-        );
+        // Coalesce bursts of steers without keeping stale plugin permissions for the whole session.
+        const cursorSkills = yield* Cache.make({
+          capacity: 1,
+          timeToLive: "10 seconds",
+          lookup: (cwd: string | undefined) =>
+            discoverCursorSkills(
+              cwd,
+              adapterOptions.environment,
+              adapterOptions.readEnabledPlugins,
+            ).pipe(
+              Effect.provideService(FileSystem.FileSystem, fileSystem),
+              Effect.provideService(Path.Path, path),
+              Effect.map(
+                (skills) =>
+                  new Map(
+                    skills
+                      .filter((skill) => skill.enabled && skill.userInvocable !== false)
+                      .map((skill) => [skill.name, skill]),
+                  ),
+              ),
+            ),
+        });
+        const resolveCursorSkillText = Effect.fn("CursorAdapter.resolveCursorSkillText")(function* (
+          rawText: string,
+          cwd: string | undefined,
+        ) {
+          if (!hasCursorSkillMention(rawText) && cursorSlashSkillNames(rawText).size === 0)
+            return rawText;
+          const skillsByName = yield* Cache.get(cursorSkills, cwd);
+          const text = rewriteCursorSkillMentions(rawText, new Set(skillsByName.keys()));
+          const invoked = yield* Effect.forEach(cursorSlashSkillNames(text), (name) => {
+            const skill = skillsByName.get(name);
+            return skill?.userInvocationOnly === true
+              ? fileSystem.readFileString(skill.path).pipe(
+                  Effect.map((contents) => [{ name, contents }]),
+                  Effect.orElseSucceed(() => []),
+                )
+              : Effect.succeed([]);
+          });
+          return appendCursorInvokedSkills(text, invoked.flat());
+        });
         const resolveUserMessage = Effect.fnUntraced(function* (
-          turnInput: HarnessAdapter.HarnessAdapterV2TurnInput,
+          turnInput: HarnessAdapter.HarnessAdapterTurnInput,
           hasXcodeMcp: boolean,
           hasDeviceTools: boolean,
+          hasBrowserTools: boolean,
           delivered: {
             readonly orchestration: boolean;
             readonly device: boolean;
+            readonly browser: boolean;
             readonly backgroundWait: boolean;
             readonly runtime: string | undefined;
           },
@@ -3033,8 +3103,10 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             }),
             hasXcodeMcp,
             hasDeviceTools,
+            hasBrowserTools,
             orchestrationDelivered: delivered.orchestration,
             deviceInstructionsDelivered: delivered.device,
+            browserInstructionsDelivered: delivered.browser,
             harnessInstructions: CURSOR_BACKGROUND_WAIT_INSTRUCTIONS,
             harnessInstructionsDelivered: delivered.backgroundWait,
           });
@@ -3081,6 +3153,9 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             agentFeedback: hasXcodeMcp ? (turnInput.agentFeedback ?? "off") : "off",
             harness: "Cursor",
             model: turnInput.modelSelection.model,
+            reasoningEffort: cursorSdkReasoningEffort(
+              cursorSdkModelSelection(turnInput.modelSelection, adapterOptions.getModels?.() ?? []),
+            ),
             runtimePolicy: turnInput.runtimePolicy,
           });
           // Resend only on a new/compacted/rewound conversation or when the instructions change.
@@ -3101,8 +3176,8 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           };
         });
 
-        const startTurn = Effect.fn("CursorAdapterV2.startTurn")(
-          function* (turnInput: HarnessAdapter.HarnessAdapterV2TurnInput) {
+        const startTurn = Effect.fn("CursorAdapter.startTurn")(
+          function* (turnInput: HarnessAdapter.HarnessAdapterTurnInput) {
             const current = yield* Ref.get(activeTurn);
             if (current !== null) {
               return yield* new HarnessAdapter.HarnessAdapterProtocolError({
@@ -3135,6 +3210,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 : {
                     orchestration: turnInput.nativeThreadHasTurns ?? turnInput.runOrdinal > 1,
                     device: false,
+                    browser: false,
                     backgroundWait: false,
                     runtime: undefined,
                   };
@@ -3201,6 +3277,8 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             const sendWithout = Effect.fnUntraced(function* (blocked: ReadonlySet<string>) {
               const hasXcodeMcp = mcpSession !== undefined && !blocked.has(XCODEAPP_MCP_SERVER);
               const hasDeviceTools = hasXcodeMcp && mcpSession.capabilities?.has("device") === true;
+              const hasBrowserTools =
+                hasXcodeMcp && mcpSession.capabilities?.has("preview") === true;
               // A replay resends the stopped request as written, X Code instructions included.
               const { message, prompt, runtimeInstructions } =
                 resume === "native"
@@ -3222,6 +3300,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                         turnInput,
                         hasXcodeMcp,
                         hasDeviceTools,
+                        hasBrowserTools,
                         delivered,
                         dropped?.text,
                       );
@@ -3267,6 +3346,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 sentCatalog:
                   !compacted && Object.hasOwn(turnMcpServers, XCODEAPP_CATALOG_MCP_SERVER),
                 hasDeviceTools,
+                hasBrowserTools,
                 message,
                 prompt,
                 runtimeInstructions,
@@ -3281,6 +3361,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               hasXcodeMcp,
               sentCatalog,
               hasDeviceTools,
+              hasBrowserTools,
               message,
               prompt,
               runtimeInstructions,
@@ -3353,6 +3434,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 agent: agent.nativeThreadId,
                 orchestration: !compacted && (delivered.orchestration || hasXcodeMcp),
                 device: !compacted && hasDeviceTools,
+                browser: !compacted && hasBrowserTools,
                 backgroundWait: !compacted && (delivered.backgroundWait || hasXcodeMcp),
                 runtime: compacted ? undefined : delivered.runtime,
               });
@@ -3394,6 +3476,9 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               interrupted: false,
               finalized: false,
               turnEnded: false,
+              stepAnswered: false,
+              answerPasses: 0,
+              repeatStopped: false,
               session: agent.session,
               usage: undefined,
             };
@@ -3486,8 +3571,12 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                   if (context !== null) {
                     yield* finalizeTurn({
                       context,
-                      status: context.interrupted ? "interrupted" : "failed",
-                      ...(context.interrupted
+                      status: context.interrupted
+                        ? "interrupted"
+                        : context.repeatStopped
+                          ? "completed"
+                          : "failed",
+                      ...(context.interrupted || context.repeatStopped
                         ? {}
                         : {
                             failure: makeHarnessFailure({
@@ -3547,7 +3636,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
         });
         yield* Effect.addFinalizer(() => closeSession());
 
-        const runtime: HarnessAdapter.HarnessAdapterV2SessionRuntime = {
+        const runtime: HarnessAdapter.HarnessAdapterSessionRuntime = {
           getAppliedInstructions: ({ harnessThread }) =>
             Effect.sync(() => appliedInstructions.get(harnessThread.id)),
           instanceId: adapterOptions.instanceId,
@@ -3571,8 +3660,8 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 (shell) => shell.harnessThreadId === harnessThread.id,
               ),
             ),
-          ensureThread: Effect.fn("CursorAdapterV2.ensureThread")(
-            function* (threadInput: HarnessAdapter.HarnessAdapterV2EnsureThreadInput) {
+          ensureThread: Effect.fn("CursorAdapter.ensureThread")(
+            function* (threadInput: HarnessAdapter.HarnessAdapterEnsureThreadInput) {
               const opened = yield* openAgent({
                 operation: "create",
                 threadId: threadInput.threadId,
@@ -3603,7 +3692,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 ),
               ),
           ),
-          resumeThread: Effect.fn("CursorAdapterV2.resumeThread")(
+          resumeThread: Effect.fn("CursorAdapter.resumeThread")(
             function* (threadInput: { readonly harnessThread: OrchestrationV2HarnessThread }) {
               const agentId = nativeThreadId(threadInput.harnessThread);
               const opened = yield* openAgent({
@@ -3640,7 +3729,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 ),
               ),
           ),
-          nativeTurnKept: Effect.fn("CursorAdapterV2.nativeTurnKept")(
+          nativeTurnKept: Effect.fn("CursorAdapter.nativeTurnKept")(
             function* (keptInput: {
               readonly harnessThread: OrchestrationV2HarnessThread;
               readonly nativeTurnId: string;
@@ -3682,8 +3771,8 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               ...turnInput,
               message: { ...turnInput.message, text: "/compress" },
             }),
-          steerTurn: Effect.fn("CursorAdapterV2.steerTurn")(
-            function* (turnInput: HarnessAdapter.HarnessAdapterV2SteerInput) {
+          steerTurn: Effect.fn("CursorAdapter.steerTurn")(
+            function* (turnInput: HarnessAdapter.HarnessAdapterSteerInput) {
               const context = yield* Ref.get(activeTurn);
               if (
                 context === null ||
@@ -3711,6 +3800,8 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                   detail: "Grok Build steer requires non-empty text.",
                 });
               }
+              // The agent answers a steer with new steps in the same run.
+              context.answerPasses = 0;
               const outcome =
                 context.run.steer === undefined
                   ? "revert_to_followup"
@@ -3744,10 +3835,11 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 ),
               ),
           ),
-          awaitBackgroundTasks: Effect.fn("CursorAdapterV2.awaitBackgroundTasks")(function* ({
+          awaitBackgroundTasks: Effect.fn("CursorAdapter.awaitBackgroundTasks")(function* ({
             harnessThread,
             taskIds,
             awaited,
+            needsUserAction,
           }) {
             // Cursor shows the agent a shell's id and its pid; either names it.
             const matched = [...new Set(taskIds)].filter((taskId) => {
@@ -3758,6 +3850,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 );
               if (shell?.harnessThreadId !== harnessThread.id) return false;
               shell.awaited = awaited;
+              shell.needsUserAction = awaited && needsUserAction === true;
               return true;
             });
             if (matched.length > 0) yield* publishBackgroundShells(harnessThread.id);
@@ -3765,8 +3858,8 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           }),
           stopTask: (input) => Effect.asVoid(stopBackgroundShell(input)),
           stopBackgroundTask: stopBackgroundShell,
-          interruptTurn: Effect.fn("CursorAdapterV2.interruptTurn")(
-            function* (turnInput: HarnessAdapter.HarnessAdapterV2InterruptInput) {
+          interruptTurn: Effect.fn("CursorAdapter.interruptTurn")(
+            function* (turnInput: HarnessAdapter.HarnessAdapterInterruptInput) {
               const context = yield* Ref.get(activeTurn);
               // A user Stop ends what the agent left running too; a steer leaves it alone.
               if (turnInput.requestRuntimeRestart === true) {
@@ -3819,7 +3912,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 }),
               }),
             ),
-          readThreadSnapshot: Effect.fn("CursorAdapterV2.readThreadSnapshot")(
+          readThreadSnapshot: Effect.fn("CursorAdapter.readThreadSnapshot")(
             function* (snapshotInput) {
               const requestedAgentId = nativeThreadId(snapshotInput.harnessThread);
               const agent = yield* openAgent({
@@ -3887,8 +3980,8 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 ),
               ),
           ),
-          rollbackThread: Effect.fn("CursorAdapterV2.rollbackThread")(
-            function* (rollbackInput: HarnessAdapter.HarnessAdapterV2RollbackThreadInput) {
+          rollbackThread: Effect.fn("CursorAdapter.rollbackThread")(
+            function* (rollbackInput: HarnessAdapter.HarnessAdapterRollbackThreadInput) {
               const current = yield* Ref.get(activeTurn);
               if (current !== null) {
                 return yield* new HarnessAdapter.HarnessAdapterProtocolError({
@@ -3905,6 +3998,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                     agent,
                     orchestration: false,
                     device: false,
+                    browser: false,
                     backgroundWait: false,
                     runtime: undefined,
                   }),
@@ -4024,7 +4118,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
   });
 });
 
-export type CursorAdapterV2DriverEnv =
+export type CursorAdapterDriverEnv =
   | CursorAgentSdk.CursorAgentSdkRunner
   | ChildProcessSpawner.ChildProcessSpawner
   | FileSystem.FileSystem

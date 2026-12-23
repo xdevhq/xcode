@@ -1,5 +1,5 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-// @effect-diagnostics nodeBuiltinImport:off - Tests probe worker pids and read /proc directly.
+// oxlint-disable effecttsgo/node-builtin-import -- Tests probe worker pids and read /proc directly.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodeURL from "node:url";

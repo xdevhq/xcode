@@ -3,7 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   XCODEAPP_MCP_TOOL_NAMES,
   resolveXcodeMcpSummaryAction,
-  resolveXcodeMcpToolDefinition,
   resolveXcodeMcpToolPresentation,
 } from "./xcodeMcpToolPresentation.ts";
 
@@ -29,27 +28,6 @@ describe("resolveXcodeMcpToolPresentation", () => {
       expect(resolveXcodeMcpToolPresentation(`mcp__another-server__${tool}`), tool).toBeNull();
     }
   });
-
-  it("matches OpenCode 2's per-thread server names, whose thread ids hold underscores", () => {
-    expect(
-      resolveXcodeMcpToolPresentation("xcode-thread_opencode2-adapter_delegate_task")?.displayName,
-    ).toBe("Delegate a child task");
-    expect(resolveXcodeMcpToolPresentation("xcode-thread_opencode2-adapter_not_a_tool")).toBeNull();
-  });
-});
-
-describe("resolveXcodeMcpToolDefinition", () => {
-  it("labels an action tool call as the action it ran", () => {
-    expect(
-      resolveXcodeMcpToolDefinition("mcp__xcode__preview_act", { action: "type" })?.labels,
-    ).toEqual(resolveXcodeMcpToolDefinition("preview_type")?.labels);
-    expect(
-      resolveXcodeMcpToolDefinition("xcode_thread_transfer", { action: "fork" })?.displayName,
-    ).toBe(resolveXcodeMcpToolDefinition("xcode_thread_fork")?.displayName);
-    expect(resolveXcodeMcpToolDefinition("preview_act", { action: "unknown" })?.labels[2]).toBe(
-      "Used",
-    );
-  });
 });
 
 describe("resolveXcodeMcpSummaryAction", () => {
@@ -62,6 +40,12 @@ describe("resolveXcodeMcpSummaryAction", () => {
       "thread-transfers",
     );
     expect(resolveXcodeMcpSummaryAction("xcode_thread_configure", {})).toBe("thread-configuration");
+    expect(
+      resolveXcodeMcpSummaryAction("xcode_thread_configure", {
+        toolName: "xcode_thread_configure",
+        args: { modelSelection: { provider: "codex", model: "gpt-5" } },
+      }),
+    ).toBe("thread-configure");
     expect(resolveXcodeMcpSummaryAction("schedule_task", { scheduledTaskId: "task-1" })).toBe(
       "schedule-update",
     );

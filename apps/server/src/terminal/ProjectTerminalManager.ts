@@ -1,5 +1,5 @@
 import { projectTerminalOwnerMatches } from "./ProjectTerminalStore.ts";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Cursor MACs and process generations are synchronous at the callback boundary.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Cursor MACs and process generations are synchronous at the callback boundary.
 import * as NodeCrypto from "node:crypto";
 import {
   DEFAULT_MAX_TERMINAL_BUFFER_BYTES,

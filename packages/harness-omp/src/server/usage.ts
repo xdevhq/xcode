@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Runs outside an Effect runtime.
 const object = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const zero = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 });

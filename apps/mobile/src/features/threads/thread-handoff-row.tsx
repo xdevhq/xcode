@@ -3,7 +3,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import {
   resolveHandoffEndpoints,
-  resolveModelSwitchChange,
+  resolveModelSwitchLabel,
   type HandoffEndpoints,
 } from "@xcode/client-runtime/handoff";
 import { resolveModelShortName } from "@xcode/client-runtime/harness-clients";
@@ -15,7 +15,6 @@ import {
 import { resolveEnvironmentMachineKind } from "@xcode/contracts";
 import type {
   EnvironmentId,
-  ModelSelection,
   OrchestrationV2ModelSwitch,
   OrchestrationV2ProjectedTurnItem,
   HarnessInstanceId,
@@ -89,13 +88,11 @@ export function ThreadMovedDivider(props: {
       <ThreadContextDivider
         icon="arrow.up.right"
         iconColor={props.iconColor}
-        label={
-          from !== undefined && arrives === null ? gt("Thread moved from") : gt("Thread moved")
-        }
+        label={from !== undefined && arrives === null ? gt`Thread moved from` : gt`Thread moved`}
       >
         <View className="flex-row flex-wrap items-center justify-center gap-1.5">
           {from === undefined ? (
-            <Text className="text-xs text-foreground-muted">{gt("from another machine")}</Text>
+            <Text className="text-xs text-foreground-muted">{gt`from another machine`}</Text>
           ) : (
             endpoint(from)
           )}
@@ -111,31 +108,15 @@ export function ThreadMovedDivider(props: {
   );
 }
 
-/** A same-harness model or effort change. Shows only what changed. */
-export function ThreadModelSwitchDivider(props: {
+/** A same-harness model or effort change, under the message that made it. Shows only what changed. */
+export function ThreadModelSwitchNote(props: {
   environmentId: EnvironmentId;
   modelSwitch: OrchestrationV2ModelSwitch;
-  iconColor: ColorValue;
 }) {
   const harnesses = useAtomValue(serverEnvironment.harnessesValueAtom(props.environmentId)) ?? [];
-  const change = resolveModelSwitchChange(props.modelSwitch, harnesses);
-  if (change === null) return null;
-  const describe = (selection: ModelSelection, effort: string | undefined) => {
-    const harness = harnesses.find((candidate) => candidate.instanceId === selection.instanceId);
-    const model = harness?.models.find((candidate) => candidate.slug === selection.model);
-    const modelName =
-      (model ? resolveModelShortName(model, harness?.driver) : undefined) ??
-      model?.name ??
-      selection.model;
-    return [change.modelChanged ? modelName : null, effort].filter(Boolean).join(" ");
-  };
-  const { from, to } = props.modelSwitch;
-  return (
-    <ThreadContextDivider
-      label={`${describe(from, change.effort?.from)} → ${describe(to, change.effort?.to)}`}
-      iconColor={props.iconColor}
-    />
-  );
+  const label = resolveModelSwitchLabel(props.modelSwitch, harnesses);
+  if (label === null) return null;
+  return <Text className="mt-1 pr-0.5 text-right text-xs text-foreground-muted">{label}</Text>;
 }
 
 export function ThreadHandoffRow(props: {
@@ -159,7 +140,7 @@ export function ThreadHandoffRow(props: {
       endpoints={endpoints}
       iconColor={color}
       surfaceColor={props.surfaceColor}
-      label={gt("Context handoff")}
+      label={gt`Context handoff`}
       failed={item.status === "failed"}
     />
   );
@@ -241,7 +222,7 @@ function HandoffEndpoint(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityHint={gt("Show harness account")}
+      accessibilityHint={gt`Show harness account`}
       className="min-h-6 max-w-full flex-row items-center justify-center gap-1.5"
       hitSlop={{ top: 8, bottom: 8 }}
       onPress={() =>

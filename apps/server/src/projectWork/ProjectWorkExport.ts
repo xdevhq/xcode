@@ -34,7 +34,7 @@ const decodeJsonExport = Schema.decodeUnknownSync(ProjectWorkJsonExport);
 const decodeMarkdownExport = Schema.decodeUnknownSync(ProjectWorkMarkdownExport);
 
 const now = (): string => {
-  // @effect-diagnostics-next-line globalDate:off
+  // oxlint-disable-next-line effecttsgo/global-date -- Runs outside an Effect runtime.
   return new Date().toISOString();
 };
 

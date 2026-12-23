@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Drives the builtin-only mitm runtime with a fake mitmdump.
+// oxlint-disable effecttsgo/node-builtin-import -- Drives the builtin-only mitm runtime with a fake mitmdump.
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeNet from "node:net";

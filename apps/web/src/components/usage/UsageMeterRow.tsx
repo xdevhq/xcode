@@ -41,7 +41,7 @@ export function UsageMeterRow(props: {
       >
         {low ? <AlertTriangleIcon className="size-3.5" aria-hidden /> : null}
         {value}
-        {low ? <span className="sr-only">{` · ${gt("Low balance")}`}</span> : null}
+        {low ? <span className="sr-only">{` · ${gt`Low balance`}`}</span> : null}
       </span>
     </div>
   );

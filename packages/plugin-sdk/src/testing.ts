@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Test helpers for plugin packages, outside any Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- Test helpers for plugin packages, outside any Effect runtime.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
@@ -14,7 +14,7 @@ import {
   type PluginContextRef,
 } from "./backend.ts";
 
-// @effect-diagnostics-next-line extendsNativeError:off - plugin authors catch this outside any Effect runtime.
+// oxlint-disable-next-line effecttsgo/extends-native-error -- plugin authors catch this outside any Effect runtime.
 export class WorkerRequestError extends Error {
   readonly code: number;
   readonly reason: string | undefined;

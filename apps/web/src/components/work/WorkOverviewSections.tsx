@@ -33,7 +33,7 @@ export function WorkMissionTrack({ progress }: { readonly progress: WorkMissionP
     );
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
-      <ol aria-label={gt("Mission stage")} className="flex items-center gap-2.5 text-xs">
+      <ol aria-label={gt`Mission stage`} className="flex items-center gap-2.5 text-xs">
         {stage.stages.map((entry, index) => (
           <li
             key={entry.id}
@@ -51,11 +51,11 @@ export function WorkMissionTrack({ progress }: { readonly progress: WorkMissionP
         ))}
       </ol>
       <WorkMeta className="tabular-nums">
-        {gt("{done} of {total} done", { done: stage.done, total: stage.counted })}
+        {gt`${{ done: stage.done }} of ${{ total: stage.counted }} done`}
         {stage.blocked > 0 ? (
           <span className="text-destructive-foreground">
             {" · "}
-            {gt("{count} blocked or failed", { count: stage.blocked })}
+            {gt`${{ count: stage.blocked }} blocked or failed`}
           </span>
         ) : null}
       </WorkMeta>
@@ -91,9 +91,9 @@ export function WorkRecentActivity({
     })
     .slice(0, ACTIVITY_SHOWN);
   return (
-    <section aria-label={gt("Recent activity")} className="flex min-w-0 flex-col gap-1">
+    <section aria-label={gt`Recent activity`} className="flex min-w-0 flex-col gap-1">
       <WorkPaneHeading
-        title={gt("Recent activity")}
+        title={gt`Recent activity`}
         actions={
           <Button size="xs" variant="ghost" onClick={onOpenAudit}>
             <T>Full audit</T>

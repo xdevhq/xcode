@@ -1,8 +1,8 @@
 import { EnvironmentId, type ComposerContextRecord, type ServerConfig } from "@xcode/contracts";
 import { clampFileAttachmentUploadBytes } from "@xcode/client-runtime/state/attachments";
 import type { AttachmentUploadStatus } from "@xcode/client-runtime/state/attachment-uploads";
-import { msg } from "gt-react-native";
-import { m, type MessageResolver } from "../i18n/messages";
+import { mSource, msg } from "gt-react-native";
+import type { MessageResolver } from "../i18n/messages";
 
 import { parseLegacyNewTaskDraftKey } from "../state/new-task-draft-key";
 import type { DraftComposerAttachment } from "./composerImages";
@@ -88,7 +88,7 @@ export function composerAttachmentUploadBlockReason(
     readonly states: Readonly<Record<string, ComposerAttachmentUploadState>>;
     readonly formatUnknownUpload?: (filename: string) => string;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string | null {
   for (const attachment of input.attachments) {
     const state = input.states[composerAttachmentUploadKey(input.environmentId, attachment.id)];

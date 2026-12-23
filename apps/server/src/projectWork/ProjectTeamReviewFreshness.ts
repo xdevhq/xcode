@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Review receipts use the same deterministic SHA-256 identity as Work commands.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Review receipts use the same deterministic SHA-256 identity as Work commands.
 import * as NodeCrypto from "node:crypto";
 import {
   ProjectTeamTaskMembership,

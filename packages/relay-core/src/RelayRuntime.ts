@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Generate opaque relay secrets and hash them at the Node credential boundary.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Generate opaque relay secrets and hash them at the Node credential boundary.
 import * as NodeCrypto from "node:crypto";
 
 import type { EnvironmentId } from "@xcode/contracts";
@@ -977,6 +977,7 @@ const make = Effect.fn("RelayRuntime.make")(function* ({
       Effect.gen(function* () {
         const principal = yield* principalFor(credential);
         const input = yield* decodeRegistrationInput(rawInput).pipe(
+          // oxlint-disable-next-line xcode/require-error-cause -- decode errors quote the caller's input
           Effect.mapError(() => new RelayInputError()),
         );
         yield* requireAccess(principal, { kind: "device.manageSelf", deviceId: input.deviceId });
@@ -1045,6 +1046,7 @@ const make = Effect.fn("RelayRuntime.make")(function* ({
       Effect.gen(function* () {
         const principal = yield* principalFor(credential);
         const input = yield* decodeLiveActivityInput(rawInput).pipe(
+          // oxlint-disable-next-line xcode/require-error-cause -- decode errors quote the caller's input
           Effect.mapError(() => new RelayInputError()),
         );
         yield* requireAccess(principal, { kind: "device.manageSelf", deviceId: input.deviceId });
@@ -1283,7 +1285,7 @@ const make = Effect.fn("RelayRuntime.make")(function* ({
   const authorizeHook = Effect.fn("RelayRuntime.authorizeHook")(function* (input: RelayHookTarget) {
     if (!isHookTarget(input)) return yield* new RelayInputError();
     input = { environmentId: input.environmentId, hookId: input.hookId };
-    // @effect-diagnostics-next-line abortControllerInEffect:off -- Policy revocation must end an exchange before its caller scope closes.
+    // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- Policy revocation must end an exchange before its caller scope closes.
     const controller = new AbortController();
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
@@ -1494,7 +1496,7 @@ const make = Effect.fn("RelayRuntime.make")(function* ({
     principal: Effect.Effect<{ readonly grantId: SelfHostedRelayGrantId | null }, E | SqlError>,
     guest = false,
   ) {
-    // @effect-diagnostics-next-line abortControllerInEffect:off -- Durable revocation may end the resource before its caller scope closes.
+    // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- Durable revocation may end the resource before its caller scope closes.
     const controller = new AbortController();
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {

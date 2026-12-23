@@ -7,7 +7,7 @@ import {
   type ProjectWorkRoadmapMission,
   type ProjectWorkTraceRow,
 } from "@xcode/contracts";
-import { useGT } from "gt-react-native";
+import { useGT, plural, part } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { uuidv4 } from "../../lib/uuid";
@@ -69,10 +69,10 @@ export function WorkRoadmap(props: {
   const roadmap = view.special?.operation === "roadmap" ? view.special.value : null;
   if (roadmap === null) return <WorkReadNotice view={view} subject="the roadmap" />;
   const lanes = [
-    { id: "now", title: gt("Now") },
-    { id: "next", title: gt("Next") },
-    { id: "paused", title: gt("Paused") },
-    { id: "done", title: gt("Done") },
+    { id: "now", title: gt`Now` },
+    { id: "next", title: gt`Next` },
+    { id: "paused", title: gt`Paused` },
+    { id: "done", title: gt`Done` },
   ];
   const open = roadmap.unplanned.total - roadmap.unplanned.completed - roadmap.unplanned.canceled;
   return (
@@ -81,10 +81,8 @@ export function WorkRoadmap(props: {
       {roadmap.missions.length === 0 ? (
         <ListSection>
           <WorkEmptyRow
-            title={gt("No missions yet")}
-            detail={gt(
-              "A mission groups tasks toward one outcome. Missions appear here when your team plans work.",
-            )}
+            title={gt`No missions yet`}
+            detail={gt`A mission groups tasks toward one outcome. Missions appear here when your team plans work.`}
           />
         </ListSection>
       ) : (
@@ -95,7 +93,7 @@ export function WorkRoadmap(props: {
             <View key={lane.id} className="gap-2">
               <WorkHeading title={lane.title} count={missions.length} />
               <ListSection>
-                {missions.length === 0 ? <WorkEmptyRow title={gt("Nothing here")} /> : null}
+                {missions.length === 0 ? <WorkEmptyRow title={gt`Nothing here`} /> : null}
                 <Rows
                   items={missions}
                   keyOf={(m) => m.recordId}
@@ -109,11 +107,8 @@ export function WorkRoadmap(props: {
       {open > 0 ? (
         <ListSection>
           <ListRow
-            label={gt("Not in a mission")}
-            description={gt(
-              "{count, plural, one {{count} open task isn't part of any mission.} other {{count} open tasks aren't part of any mission.}}",
-              { count: open },
-            )}
+            label={gt`Not in a mission`}
+            description={gt`${plural({ count: open }, { one: part`${{ count: open }} open task isn't part of any mission.`, other: part`${{ count: open }} open tasks aren't part of any mission.` })}`}
             onPress={props.onOpenTasks}
           />
         </ListSection>
@@ -173,28 +168,26 @@ export function WorkTrace(props: {
       {trace ? (
         <View className="gap-2">
           <WorkHeading
-            title={gt("Coverage")}
-            detail={gt("Gaps across {count} tasks, excluding canceled ones.", {
-              count: trace.gaps.tasks,
-            })}
+            title={gt`Coverage`}
+            detail={gt`Gaps across ${{ count: trace.gaps.tasks }} tasks, excluding canceled ones.`}
           />
           <WorkStatRow>
-            <WorkStatTile value={trace.gaps.unspecified} label={gt("No specification")} />
-            <WorkStatTile value={trace.gaps.unapproved} label={gt("Not approved")} />
+            <WorkStatTile value={trace.gaps.unspecified} label={gt`No specification`} />
+            <WorkStatTile value={trace.gaps.unapproved} label={gt`Not approved`} />
           </WorkStatRow>
           <WorkStatRow>
-            <WorkStatTile value={trace.gaps.unmet} label={gt("Criteria unmet")} />
-            <WorkStatTile value={trace.gaps.unverified} label={gt("No evidence")} />
+            <WorkStatTile value={trace.gaps.unmet} label={gt`Criteria unmet`} />
+            <WorkStatTile value={trace.gaps.unverified} label={gt`No evidence`} />
           </WorkStatRow>
         </View>
       ) : null}
       <View className="gap-2">
         <WorkHeading
-          title={gt("Requirements trace")}
+          title={gt`Requirements trace`}
           trailing={
             <View className="flex-row gap-2">
-              <Chip label={gt("All")} selected={!gapsOnly} onPress={() => filter(false)} />
-              <Chip label={gt("Gaps only")} selected={gapsOnly} onPress={() => filter(true)} />
+              <Chip label={gt`All`} selected={!gapsOnly} onPress={() => filter(false)} />
+              <Chip label={gt`Gaps only`} selected={gapsOnly} onPress={() => filter(true)} />
             </View>
           }
         />
@@ -202,7 +195,7 @@ export function WorkTrace(props: {
         <ListSection>
           {trace !== null && trace.rows.length === 0 ? (
             <WorkEmptyRow
-              title={gapsOnly ? gt("No gaps. Every task is traced.") : gt("No tasks yet.")}
+              title={gapsOnly ? gt`No gaps. Every task is traced.` : gt`No tasks yet.`}
             />
           ) : null}
           <Rows
@@ -216,7 +209,7 @@ export function WorkTrace(props: {
               next: () => window.nextOffset !== null && setOffset(window.nextOffset),
               previous: () => window.previousOffset !== null && setOffset(window.previousOffset),
             }}
-            noun={gt("Tasks")}
+            noun={gt`Tasks`}
           />
         </ListSection>
       </View>
@@ -232,15 +225,12 @@ function TraceRow(props: {
   const gt = useGT();
   const { row } = props;
   const parts = [
-    row.specified ? (row.approved ? gt("Approved") : gt("Not approved")) : gt("No specification"),
+    row.specified ? (row.approved ? gt`Approved` : gt`Not approved`) : gt`No specification`,
     row.criteria.required > 0
-      ? gt("{met} of {required} criteria met", {
-          met: row.criteria.met + row.criteria.waived,
-          required: row.criteria.required,
-        })
+      ? gt`${{ met: row.criteria.met + row.criteria.waived }} of ${{ required: row.criteria.required }} criteria met`
       : null,
-    gt("{count} evidence", { count: row.evidence }),
-    row.failedAttempts > 0 ? gt("{count} failed attempts", { count: row.failedAttempts }) : null,
+    gt`${{ count: row.evidence }} evidence`,
+    row.failedAttempts > 0 ? gt`${{ count: row.failedAttempts }} failed attempts` : null,
   ];
   return (
     <ListRow
@@ -273,11 +263,11 @@ function WorkAuditLog(props: {
   });
   return (
     <View className="gap-2">
-      <WorkHeading title={gt("Audit log")} detail={gt("Every recorded change, newest first.")} />
+      <WorkHeading title={gt`Audit log`} detail={gt`Every recorded change, newest first.`} />
       <WorkReadNotice view={pager.view} subject="the audit log" />
       <ListSection>
         {activities.length === 0 && pager.view.page !== null ? (
-          <WorkEmptyRow title={gt("Nothing has happened here yet.")} />
+          <WorkEmptyRow title={gt`Nothing has happened here yet.`} />
         ) : null}
         <Rows
           items={activities}
@@ -291,7 +281,7 @@ function WorkAuditLog(props: {
             />
           )}
         />
-        <WorkPager pager={pager} noun={gt("Events")} />
+        <WorkPager pager={pager} noun={gt`Events`} />
       </ListSection>
     </View>
   );
@@ -301,49 +291,49 @@ function useCheckCopy() {
   const gt = useGT();
   const copy: Record<string, { title: string; detail: string; fix: string }> = {
     "dependency-cycle": {
-      title: gt("Dependency cycles"),
-      detail: gt("These tasks depend on each other in a loop, so none of them can start."),
-      fix: gt("Break the dependency cycle"),
+      title: gt`Dependency cycles`,
+      detail: gt`These tasks depend on each other in a loop, so none of them can start.`,
+      fix: gt`Break the dependency cycle`,
     },
     failed: {
-      title: gt("Failed tasks"),
-      detail: gt("The last attempt failed and nobody has resolved it."),
-      fix: gt("Resolve failed tasks"),
+      title: gt`Failed tasks`,
+      detail: gt`The last attempt failed and nobody has resolved it.`,
+      fix: gt`Resolve failed tasks`,
     },
     "unverified-completion": {
-      title: gt("Completed without proof"),
-      detail: gt("Completed tasks with unmet required criteria or no evidence."),
-      fix: gt("Add proof to completed tasks"),
+      title: gt`Completed without proof`,
+      detail: gt`Completed tasks with unmet required criteria or no evidence.`,
+      fix: gt`Add proof to completed tasks`,
     },
     blocked: {
-      title: gt("Blocked tasks"),
-      detail: gt("Open tasks waiting on a blocker."),
-      fix: gt("Unblock tasks"),
+      title: gt`Blocked tasks`,
+      detail: gt`Open tasks waiting on a blocker.`,
+      fix: gt`Unblock tasks`,
     },
     "dangling-dependency": {
-      title: gt("Depends on canceled work"),
-      detail: gt("A prerequisite of these tasks was canceled."),
-      fix: gt("Fix dependencies on canceled tasks"),
+      title: gt`Depends on canceled work`,
+      detail: gt`A prerequisite of these tasks was canceled.`,
+      fix: gt`Fix dependencies on canceled tasks`,
     },
     "stale-in-progress": {
-      title: gt("Stalled in progress"),
-      detail: gt("In progress with no change for more than 3 days."),
-      fix: gt("Restart stalled tasks"),
+      title: gt`Stalled in progress`,
+      detail: gt`In progress with no change for more than 3 days.`,
+      fix: gt`Restart stalled tasks`,
     },
     "review-backlog": {
-      title: gt("Waiting on review"),
-      detail: gt("In review for more than 2 days."),
-      fix: gt("Clear the review backlog"),
+      title: gt`Waiting on review`,
+      detail: gt`In review for more than 2 days.`,
+      fix: gt`Clear the review backlog`,
     },
     unapproved: {
-      title: gt("Unapproved specifications"),
-      detail: gt("Work started on a specification revision nobody approved."),
-      fix: gt("Approve specifications"),
+      title: gt`Unapproved specifications`,
+      detail: gt`Work started on a specification revision nobody approved.`,
+      fix: gt`Approve specifications`,
     },
     unplanned: {
-      title: gt("Not in a mission"),
-      detail: gt("Open tasks that no mission tracks."),
-      fix: gt("Plan tasks outside missions"),
+      title: gt`Not in a mission`,
+      detail: gt`Open tasks that no mission tracks.`,
+      fix: gt`Plan tasks outside missions`,
     },
   };
   return (check: string) => copy[check] ?? { title: check, detail: "", fix: check };
@@ -379,7 +369,7 @@ export function WorkHealth(props: {
       expectedRevision: health.revision,
       taskId,
       title: copy.fix,
-      summary: `${copy.detail}\n\n${gt("Affected tasks:")}\n${listed}`,
+      summary: `${copy.detail}\n\n${gt`Affected tasks:`}\n${listed}`,
       createdAt: new Date().toISOString(),
     });
     if (sent) props.onOpenTask(taskId);
@@ -389,23 +379,20 @@ export function WorkHealth(props: {
       <WorkReadNotice view={view} subject="project health" />
       <View className="gap-2">
         <WorkHeading
-          title={gt("Health")}
-          detail={gt("{passing} of {total} checks pass", {
-            passing,
-            total: applicable.length,
-          })}
+          title={gt`Health`}
+          detail={gt`${{ passing }} of ${{ total: applicable.length }} checks pass`}
         />
         <WorkStatRow>
           <WorkStatTile
             value={health.score}
-            label={gt("Score out of 100")}
+            label={gt`Score out of 100`}
             state={health.score >= 80 ? "completed" : "stale"}
             tone={health.score >= 80 ? "success" : health.score >= 50 ? "warning" : "error"}
           />
         </WorkStatRow>
       </View>
       <View className="gap-2">
-        <WorkHeading title={gt("Checks")} />
+        <WorkHeading title={gt`Checks`} />
         <ListSection>
           <Rows
             items={health.checks}
@@ -430,11 +417,8 @@ export function WorkHealth(props: {
                       }
                       label={
                         check.applicable === 0
-                          ? gt("Not applicable")
-                          : gt("{count} of {total}", {
-                              count: check.count,
-                              total: check.applicable,
-                            })
+                          ? gt`Not applicable`
+                          : gt`${{ count: check.count }} of ${{ total: check.applicable }}`
                       }
                     />
                   </View>
@@ -451,7 +435,7 @@ export function WorkHealth(props: {
                       {failure ? <Notice tone="danger" message={failure} /> : null}
                       <View className="flex-row justify-end">
                         <Button
-                          label={gt("Fix as task")}
+                          label={gt`Fix as task`}
                           size="compact"
                           disabled={blocked !== null}
                           loading={writer.pendingKey === `health:${check.check}`}
@@ -484,13 +468,13 @@ export function WorkBoard(props: {
   const board = view.special?.operation === "board" ? view.special.value : null;
   if (board === null) return <WorkReadNotice view={view} subject="the board" />;
   const kinds: Record<string, string> = {
-    note: gt("Note"),
-    step: gt("Step"),
-    choice: gt("Decision"),
-    terminal: gt("Start or end"),
-    table: gt("Table"),
-    text: gt("Text"),
-    frame: gt("Section"),
+    note: gt`Note`,
+    step: gt`Step`,
+    choice: gt`Decision`,
+    terminal: gt`Start or end`,
+    table: gt`Table`,
+    text: gt`Text`,
+    frame: gt`Section`,
   };
   type Item = (typeof board.items)[number];
   const frames = board.items.filter((item) => item.kind === "frame");
@@ -504,12 +488,12 @@ export function WorkBoard(props: {
   const groups = [
     ...[...frames].sort(byPosition).map((frame) => ({
       id: frame.itemId,
-      title: frame.text.split("\n")[0] || gt("Section"),
+      title: frame.text.split("\n")[0] || gt`Section`,
       items: rest.filter((item) => inside(frame, item)),
     })),
     {
       id: "loose",
-      title: frames.length > 0 ? gt("Elsewhere on the board") : gt("On the board"),
+      title: frames.length > 0 ? gt`Elsewhere on the board` : gt`On the board`,
       items: rest.filter((item) => !frames.some((frame) => inside(frame, item))),
     },
   ].filter((group) => group.items.length > 0 || group.id !== "loose");
@@ -517,16 +501,13 @@ export function WorkBoard(props: {
     <View className="gap-6">
       <WorkReadNotice view={view} subject="the board" />
       <Notice
-        message={gt(
-          "{items, plural, one {{items} item} other {{items} items}} and {links, plural, one {{links} link} other {{links} links}}. Open the board on desktop or web to draw and move things.",
-          { items: board.items.length, links: board.links.length },
-        )}
+        message={gt`${plural({ items: board.items.length }, { one: part`${{ items: board.items.length }} item`, other: part`${{ items: board.items.length }} items` })} and ${plural({ links: board.links.length }, { one: part`${{ links: board.links.length }} link`, other: part`${{ links: board.links.length }} links` })}. Open the board on desktop or web to draw and move things.`}
       />
       {board.items.length === 0 ? (
         <ListSection>
           <WorkEmptyRow
-            title={gt("An empty board")}
-            detail={gt("Notes and flowcharts drawn on desktop or web, or by agents, show up here.")}
+            title={gt`An empty board`}
+            detail={gt`Notes and flowcharts drawn on desktop or web, or by agents, show up here.`}
           />
         </ListSection>
       ) : (
@@ -535,7 +516,7 @@ export function WorkBoard(props: {
             <WorkHeading title={group.title} count={group.items.length} />
             <ListSection>
               {group.items.length === 0 ? (
-                <WorkEmptyRow title={gt("Nothing in this section")} />
+                <WorkEmptyRow title={gt`Nothing in this section`} />
               ) : null}
               <Rows
                 items={group.items}

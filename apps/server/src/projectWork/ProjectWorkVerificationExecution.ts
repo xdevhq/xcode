@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Bounded filesystem snapshots validate reviewed source without spawning processes inside SQL.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Bounded filesystem snapshots validate reviewed source without spawning processes inside SQL.
 import * as NodeCrypto from "node:crypto";
 import { canonicalProjectWorkPayload, type ProjectVerificationJobManifest } from "@xcode/contracts";
 import { verificationSha256 } from "./ProjectWorkVerificationExecutable.ts";

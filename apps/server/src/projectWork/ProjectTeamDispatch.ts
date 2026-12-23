@@ -9,7 +9,7 @@ import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as Schema from "effect/Schema";
 import * as Bus from "./ProjectWorkEventBus.ts";
 import * as Stream from "effect/Stream";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Stable assignment identities survive retries without allocating replacement threads.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Stable assignment identities survive retries without allocating replacement threads.
 import * as NodeCrypto from "node:crypto";
 import {
   CommandId,

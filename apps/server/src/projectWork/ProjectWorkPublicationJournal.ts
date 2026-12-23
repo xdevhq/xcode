@@ -9,7 +9,7 @@ import {
   ProjectWorkSource,
   canonicalProjectWorkPayload,
 } from "@xcode/contracts";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Durable publication identity uses synchronous SHA-256 in transaction checks.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Durable publication identity uses synchronous SHA-256 in transaction checks.
 import * as NodeCrypto from "node:crypto";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

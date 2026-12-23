@@ -134,6 +134,8 @@ export async function openServerPictureInPicture(input: {
           retryTimer = setTimeout(() => void connect(true), 1_000 * 2 ** refusals++);
         },
         onGone: onLeave,
+        onHostSetup: onLeave,
+        onUnavailable: onLeave,
       },
       (url) => {
         assertHostedStreamTarget(url, input.environmentId, `${PREVIEW_STREAM_BASE_PATH}/ws`);

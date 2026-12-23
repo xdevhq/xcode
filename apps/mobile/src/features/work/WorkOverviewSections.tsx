@@ -33,7 +33,7 @@ export function WorkMissionTrack({ progress }: { readonly progress: WorkMissionP
   if (stage.counted === 0) return null;
   return (
     <View className="gap-0.5">
-      <Text textRole="label" accessibilityLabel={gt("Mission stage")}>
+      <Text textRole="label" accessibilityLabel={gt`Mission stage`}>
         {stage.stages.map((entry, index) => (
           <Text
             key={entry.id}
@@ -52,8 +52,8 @@ export function WorkMissionTrack({ progress }: { readonly progress: WorkMissionP
         ))}
       </Text>
       <Text textRole="label" className="text-foreground-muted">
-        {gt("{done} of {total} done", { done: stage.done, total: stage.counted })}
-        {stage.blocked > 0 ? ` · ${gt("{count} blocked or failed", { count: stage.blocked })}` : ""}
+        {gt`${{ done: stage.done }} of ${{ total: stage.counted }} done`}
+        {stage.blocked > 0 ? ` · ${gt`${{ count: stage.blocked }} blocked or failed`}` : ""}
       </Text>
     </View>
   );
@@ -105,11 +105,11 @@ export function WorkRecentActivity(props: {
     .slice(0, ACTIVITY_SHOWN);
   return (
     <View className="gap-2">
-      <WorkHeading title={gt("Recent activity")} />
+      <WorkHeading title={gt`Recent activity`} />
       <WorkReadNotice view={pager.view} subject="activity" />
       <ListSection>
         {rows.length === 0 && pager.view.page !== null ? (
-          <WorkEmptyRow title={gt("Nothing has happened here yet.")} />
+          <WorkEmptyRow title={gt`Nothing has happened here yet.`} />
         ) : null}
         {rows.map(({ activity, label }, index) => (
           <View key={activity.activityId}>
@@ -122,7 +122,7 @@ export function WorkRecentActivity(props: {
             />
           </View>
         ))}
-        <WorkPager pager={pager} noun={gt("Activity")} />
+        <WorkPager pager={pager} noun={gt`Activity`} />
       </ListSection>
     </View>
   );

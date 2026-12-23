@@ -1,6 +1,6 @@
 import type { UsageHarnessKind, UsageSummary } from "@xcode/contracts";
-import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { mSource, msg } from "gt-i18n";
+import type { M } from "gt-i18n";
 
 interface UsageProgressEnvironment {
   readonly label: string;
@@ -32,11 +32,11 @@ export function usageEnvironmentProgress(
 export function updatingHarnessesLabel(
   harnesses: readonly UsageHarnessKind[],
   harnessLabel: (harness: UsageHarnessKind) => string,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mSource,
 ) {
   return harnesses.length === 1
-    ? resolve(msg("Updating {provider}…", { provider: harnessLabel(harnesses[0]!) }))
-    : resolve(msg("Updating {count} harnesses…", { count: harnesses.length }));
+    ? resolve(msg`Updating ${{ harness: harnessLabel(harnesses[0]!) }}…`)
+    : resolve(msg`Updating ${{ count: harnesses.length }} harnesses…`);
 }
 
 export function usageProgress(
@@ -48,7 +48,7 @@ export function usageProgress(
     readonly refreshing?: boolean;
     readonly harnessLabel: (harness: UsageHarnessKind) => string;
   },
-  resolve: MFunctionType = mFallback,
+  resolve: M = mSource,
 ) {
   const progress = environments.map((environment) => ({
     label: environment.label,
@@ -69,8 +69,8 @@ export function usageProgress(
         : environments.length === 1
           ? resolve(msg("Updating…"))
           : waiting.length === 1
-            ? resolve(msg("Updating {environment}…", { environment: waiting[0]!.label }))
-            : resolve(msg("Updating {count} environments…", { count: waiting.length })),
+            ? resolve(msg`Updating ${{ environment: waiting[0]!.label }}…`)
+            : resolve(msg`Updating ${{ count: waiting.length }} environments…`),
   };
 }
 

@@ -29,8 +29,9 @@ import {
 } from "../../lib/verifiedWebDocument";
 import { uuidv4 } from "../../lib/uuid";
 import { FilePreviewNotice } from "../files/FilePreviewFeedback";
+import { useCutWebViewLoad } from "../../lib/useCutWebViewLoad";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
-import { useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
+import { refreshAssetUrl, useAssetUrlState, useNewSession } from "../../state/assets";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
 
@@ -113,6 +114,7 @@ export function HtmlRenderWebView(props: {
   readonly uri: string;
   readonly title: string;
   readonly nested: boolean;
+  readonly onLoad?: () => void;
   readonly onLoadError?: () => void;
 }) {
   const gt = useGT();
@@ -161,9 +163,10 @@ export function HtmlRenderWebView(props: {
     setOverflow(NO_OVERFLOW);
     setGeneration((value) => value + 1);
   };
+  const cutLoad = useCutWebViewLoad(() => props.onLoadError?.());
   const scrollable = !props.nested || overflow.x || overflow.y;
   if (document.kind === "failed")
-    return <FilePreviewNotice>{gt("Rendered preview unavailable.")}</FilePreviewNotice>;
+    return <FilePreviewNotice>{gt`Rendered preview unavailable.`}</FilePreviewNotice>;
   if (document.kind === "loading") return <AppActivityIndicator />;
   return (
     <View
@@ -204,7 +207,11 @@ export function HtmlRenderWebView(props: {
           const url = event.nativeEvent.targetUrl;
           if (/^https?:/i.test(url)) void openLink(url);
         }}
+        onLoadStart={cutLoad.handleLoadStart}
+        onLoadProgress={cutLoad.handleLoadProgress}
+        onLoad={(event) => void (event.nativeEvent.loading || props.onLoad?.())}
         onLoadEnd={() => {
+          cutLoad.handleLoadEnd();
           setLoaded(true);
           shownTheme.current = theme;
           if (isolated || theme !== initialTheme)
@@ -245,6 +252,15 @@ export function HtmlRenderWebView(props: {
   );
 }
 
+/** Mounted only for a page that failed: a thread can show many that need not follow the connection. */
+function NewSessionListener(props: {
+  readonly environmentId: EnvironmentId;
+  readonly onSession: () => void;
+}) {
+  useNewSession(props.environmentId, props.onSession);
+  return null;
+}
+
 export function ThreadHtmlRender(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
@@ -265,7 +281,7 @@ export function ThreadHtmlRender(props: {
     disposition: "inline" as const,
   };
   const asset = useAssetUrlState(props.environmentId, resource, undefined, "web-document");
-  const refresh = useRefreshAssetUrl(props.environmentId, resource);
+  const refresh = () => refreshAssetUrl(props.environmentId, resource).catch(() => null);
   // Signed URLs are re-minted periodically; following them would reload the page.
   const [uri, setUri] = useState<string | null>(null);
   if (uri === null && asset._tag === "Success") setUri(asset.url);
@@ -279,10 +295,16 @@ export function ThreadHtmlRender(props: {
     }
     retried.current = true;
     void refresh().then((next) => {
-      if (next === null) setFailed(true);
-      else if (next !== uri) setUri(next);
+      setFailed(next === null);
+      if (next === null) return;
+      if (next !== uri) setUri(next);
       else setAttempt((value) => value + 1);
     });
+  };
+  const reload = () => {
+    retried.current = false;
+    setFailed(false);
+    if (uri === null) void refresh().then((next) => next !== null && setUri(next));
   };
 
   return (
@@ -291,7 +313,7 @@ export function ThreadHtmlRender(props: {
         {uri !== null && !failed ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={gt("Open {title}", { title })}
+            accessibilityLabel={gt`Open ${{ title }}`}
             hitSlop={8}
             className="h-7 w-7 items-center justify-center rounded-full border border-border/60 bg-card/80"
             onPress={() =>
@@ -325,20 +347,27 @@ export function ThreadHtmlRender(props: {
             onLoadError={handleLoadError}
           />
         ) : failed || asset._tag === "Failure" ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={gt("Reload {title}", { title })}
-            className="flex-1 items-center justify-center"
-            onPress={() => {
-              retried.current = false;
-              setFailed(false);
-              if (uri === null) void refresh().then((next) => next !== null && setUri(next));
-            }}
-          >
-            <Text className="text-sm text-foreground-muted">
-              <T>Page unavailable</T>
-            </Text>
-          </Pressable>
+          <>
+            {failed ? (
+              <NewSessionListener
+                environmentId={props.environmentId}
+                onSession={() => {
+                  retried.current = false;
+                  handleLoadError();
+                }}
+              />
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt`Reload ${{ title }}`}
+              className="flex-1 items-center justify-center"
+              onPress={reload}
+            >
+              <Text className="text-sm text-foreground-muted">
+                <T>Page unavailable</T>
+              </Text>
+            </Pressable>
+          </>
         ) : (
           <View className="flex-1 items-center justify-center">
             <AppActivityIndicator />

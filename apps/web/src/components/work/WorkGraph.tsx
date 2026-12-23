@@ -6,7 +6,7 @@ import type {
   ProjectWorkTaskId,
 } from "@xcode/contracts";
 import { useState } from "react";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, Var, plural, part } from "gt-react";
 
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -61,27 +61,27 @@ function reach(start: string, next: ReadonlyMap<string, ReadonlyArray<string>>) 
 function useGraphCopy() {
   const gt = useGT();
   const kind: Record<string, string> = {
-    mission: gt("Missions"),
-    task: gt("Tasks"),
-    decision: gt("Decisions"),
-    knowledge: gt("Knowledge"),
+    mission: gt`Missions`,
+    task: gt`Tasks`,
+    decision: gt`Decisions`,
+    knowledge: gt`Knowledge`,
   };
   const singular: Record<string, string> = {
-    mission: gt("Mission"),
-    task: gt("Task"),
-    decision: gt("Decision"),
-    knowledge: gt("Knowledge"),
+    mission: gt`Mission`,
+    task: gt`Task`,
+    decision: gt`Decision`,
+    knowledge: gt`Knowledge`,
   };
   const edge: Record<string, string> = {
-    includes: gt("in mission"),
-    "parent-of": gt("subtask"),
-    "depends-on": gt("depends on"),
-    blocks: gt("blocks"),
-    "relates-to": gt("relates to"),
-    duplicates: gt("duplicates"),
-    continues: gt("continues"),
-    supersedes: gt("supersedes"),
-    learned: gt("learned from"),
+    includes: gt`in mission`,
+    "parent-of": gt`subtask`,
+    "depends-on": gt`depends on`,
+    blocks: gt`blocks`,
+    "relates-to": gt`relates to`,
+    duplicates: gt`duplicates`,
+    continues: gt`continues`,
+    supersedes: gt`supersedes`,
+    learned: gt`learned from`,
   };
   return {
     kind: (value: string) => kind[value] ?? value,
@@ -157,12 +157,10 @@ export function WorkGraph({
     );
   if (graph.nodes.length === 0)
     return (
-      <WorkSection title={gt("Graph")} className="px-6 py-5">
+      <WorkSection title={gt`Graph`} className="px-6 py-5">
         <WorkEmpty
-          title={gt("Nothing is linked yet")}
-          detail={gt(
-            "Add dependencies between tasks, group them into missions, or promote knowledge from a task to see how work connects.",
-          )}
+          title={gt`Nothing is linked yet`}
+          detail={gt`Add dependencies between tasks, group them into missions, or promote knowledge from a task to see how work connects.`}
         />
       </WorkSection>
     );
@@ -213,7 +211,7 @@ export function WorkGraph({
   );
   const signals = [
     {
-      label: gt("Blocked or failed"),
+      label: gt`Blocked or failed`,
       ids: graph.nodes
         .filter(
           (node) => node.kind === "task" && (node.state === "blocked" || node.state === "failed"),
@@ -221,13 +219,13 @@ export function WorkGraph({
         .map((node) => node.id),
     },
     {
-      label: gt("Not in a mission"),
+      label: gt`Not in a mission`,
       ids: graph.nodes
         .filter((node) => node.kind === "task" && !missionTasks.has(node.id))
         .map((node) => node.id),
     },
     {
-      label: gt("Wide impact"),
+      label: gt`Wide impact`,
       ids: graph.nodes.filter((node) => (impactSize.get(node.id) ?? 0) >= 5).map((node) => node.id),
     },
   ];
@@ -239,12 +237,12 @@ export function WorkGraph({
         <Input
           size="sm"
           type="search"
-          aria-label={gt("Find an item")}
-          placeholder={gt("Find an item")}
+          aria-label={gt`Find an item`}
+          placeholder={gt`Find an item`}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
-        <GraphGroup title={gt("Layers")}>
+        <GraphGroup title={gt`Layers`}>
           {KINDS.map((kind) => (
             <button
               key={kind}
@@ -272,7 +270,7 @@ export function WorkGraph({
           ))}
         </GraphGroup>
         {taskStates.size > 0 ? (
-          <GraphGroup title={gt("Task states")}>
+          <GraphGroup title={gt`Task states`}>
             {[...taskStates].map(([state, count]) => (
               <div key={state} className="flex min-w-0 items-center gap-2 px-1 py-0.5">
                 <WorkStatus state={state} />
@@ -281,7 +279,7 @@ export function WorkGraph({
             ))}
           </GraphGroup>
         ) : null}
-        <GraphGroup title={gt("Signals")}>
+        <GraphGroup title={gt`Signals`}>
           {signals.map((signal) => (
             <button
               key={signal.label}
@@ -308,12 +306,12 @@ export function WorkGraph({
       </aside>
 
       <section
-        aria-label={gt("Graph")}
+        aria-label={gt`Graph`}
         className="flex min-h-[32rem] min-w-0 flex-1 flex-col gap-3 px-5 py-4 @5xl/work:min-h-0"
       >
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <ToggleGroup
-            aria-label={gt("Graph view")}
+            aria-label={gt`Graph view`}
             value={[mode]}
             onValueChange={(next) => {
               if (next[0] === "map" || next[0] === "table") setMode(next[0]);
@@ -327,7 +325,7 @@ export function WorkGraph({
             </Toggle>
           </ToggleGroup>
           <ToggleGroup
-            aria-label={gt("Highlight")}
+            aria-label={gt`Highlight`}
             value={[highlight]}
             onValueChange={(next) => {
               if (next[0] === "impact" || next[0] === "prerequisites") setHighlight(next[0]);
@@ -341,15 +339,9 @@ export function WorkGraph({
             </Toggle>
           </ToggleGroup>
           <WorkMeta className="ml-auto">
-            {gt(
-              "{items, plural, one {{items} item} other {{items} items}} · {links, plural, one {{links} link} other {{links} links}}",
-              { items: nodes.length, links },
-            )}
+            {gt`${plural({ items: nodes.length }, { one: part`${{ items: nodes.length }} item`, other: part`${{ items: nodes.length }} items` })} · ${plural({ links }, { one: part`${{ links }} link`, other: part`${{ links }} links` })}`}
             {graph.hidden > 0
-              ? ` · ${gt(
-                  "{count, plural, one {{count} unlinked item hidden} other {{count} unlinked items hidden}}",
-                  { count: graph.hidden },
-                )}`
+              ? ` · ${gt`${plural({ count: graph.hidden }, { one: part`${{ count: graph.hidden }} unlinked item hidden`, other: part`${{ count: graph.hidden }} unlinked items hidden` })}`}`
               : null}
           </WorkMeta>
         </div>
@@ -428,7 +420,7 @@ export function WorkGraph({
             onOpen={() => open(selected)}
           />
         ) : (
-          <GraphGroup title={gt("Most depended on")}>
+          <GraphGroup title={gt`Most depended on`}>
             <WorkMeta className="px-1 pb-1">
               <T>Select an item to see what a change to it would reach.</T>
             </WorkMeta>
@@ -440,7 +432,7 @@ export function WorkGraph({
                 <GraphNodeLink
                   key={node.id}
                   node={node}
-                  meta={gt("{count} affected", { count: impactSize.get(node.id) ?? 0 })}
+                  meta={gt`${{ count: impactSize.get(node.id) ?? 0 }} affected`}
                   onSelect={setSelectedId}
                 />
               ))}
@@ -639,7 +631,7 @@ function GraphDetail({
     return target ? [{ node: target, kind: edge.kind }] : [];
   });
   const hopsLabel = (hops: number) =>
-    gt("{count, plural, one {{count} hop} other {{count} hops}}", { count: hops });
+    gt`${plural({ count: hops }, { one: part`${{ count: hops }} hop`, other: part`${{ count: hops }} hops` })}`;
   const list = (entries: ReadonlyArray<readonly [string, number]>) =>
     entries
       .toSorted((a, b) => a[1] - b[1])
@@ -674,14 +666,8 @@ function GraphDetail({
       <GraphGroup
         title={
           impact.length === 0
-            ? gt("Impact radius")
-            : gt(
-                "{count, plural, one {Impact radius · {count} item · {hops}} other {Impact radius · {count} items · {hops}}}",
-                {
-                  count: impact.length,
-                  hops: hopsLabel(depth),
-                },
-              )
+            ? gt`Impact radius`
+            : gt`${plural({ count: impact.length }, { one: part`Impact radius · ${{ count: impact.length }} item · ${{ hops: hopsLabel(depth) }}`, other: part`Impact radius · ${{ count: impact.length }} items · ${{ hops: hopsLabel(depth) }}` })}`
         }
       >
         {impact.length === 0 ? (
@@ -692,7 +678,7 @@ function GraphDetail({
           list(impact)
         )}
       </GraphGroup>
-      <GraphGroup title={gt("Needs first")}>
+      <GraphGroup title={gt`Needs first`}>
         {prerequisites.length === 0 ? (
           <WorkMeta className="px-1">
             <T>No prerequisites.</T>
@@ -702,7 +688,7 @@ function GraphDetail({
         )}
       </GraphGroup>
       {related.length > 0 ? (
-        <GraphGroup title={gt("Related")}>
+        <GraphGroup title={gt`Related`}>
           {related.slice(0, 8).map((entry) => (
             <GraphNodeLink
               key={`${entry.kind}:${entry.node.id}`}

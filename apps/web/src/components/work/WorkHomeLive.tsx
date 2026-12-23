@@ -13,7 +13,7 @@ import type {
 } from "@xcode/contracts";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, plural, part } from "gt-react";
 
 import { cn } from "../../lib/utils";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -146,34 +146,29 @@ export function WorkHomeLive({
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto @5xl/work:flex-row @5xl/work:overflow-hidden">
       <div className="flex min-w-0 flex-1 flex-col gap-6 p-5 @5xl/work:overflow-y-auto">
         <section
-          aria-label={gt("Totals")}
+          aria-label={gt`Totals`}
           className="grid min-w-0 grid-cols-2 gap-2 @xl/work:grid-cols-4"
         >
           <Stat
             value={home.stats.needsYou}
-            label={gt("Need you")}
+            label={gt`Need you`}
             className="text-warning-foreground"
           />
-          <Stat value={home.stats.running} label={gt("Running")} className="text-info-foreground" />
-          <Stat value={home.stats.inReview} label={gt("In review")} />
+          <Stat value={home.stats.running} label={gt`Running`} className="text-info-foreground" />
+          <Stat value={home.stats.inReview} label={gt`In review`} />
           <Stat
             value={home.stats.doneThisWeek}
-            label={gt("Done this week")}
+            label={gt`Done this week`}
             className="text-success-foreground"
           />
         </section>
 
-        <section aria-label={gt("Active work")} className="flex min-w-0 flex-col gap-2">
+        <section aria-label={gt`Active work`} className="flex min-w-0 flex-col gap-2">
           <WorkPaneHeading
             title={<T>Active work</T>}
             actions={
               <WorkMeta className="tabular-nums">
-                {gt(
-                  "{count, plural, one {{count} active project} other {{count} active projects}}",
-                  {
-                    count: home.active.length,
-                  },
-                )}
+                {gt`${plural({ count: home.active.length }, { one: part`${{ count: home.active.length }} active project`, other: part`${{ count: home.active.length }} active projects` })}`}
               </WorkMeta>
             }
           />
@@ -190,10 +185,10 @@ export function WorkHomeLive({
                   ROW_GRID,
                 )}
               >
-                <span>{gt("Task / agent")}</span>
-                <span>{gt("Pipeline")}</span>
-                <span>{gt("Status")}</span>
-                <span className="text-right">{gt("Age")}</span>
+                <span>{gt`Task / agent`}</span>
+                <span>{gt`Pipeline`}</span>
+                <span>{gt`Status`}</span>
+                <span className="text-right">{gt`Age`}</span>
               </div>
               <ul className="flex min-w-0 flex-col divide-y divide-border/60">
                 {shown.map((item) => {
@@ -218,12 +213,12 @@ export function WorkHomeLive({
               className="self-start"
               onClick={() => setShowAll(!showAll)}
             >
-              {showAll ? gt("Show fewer") : gt("Show all {count}", { count: tasks.length })}
+              {showAll ? gt`Show fewer` : gt`Show all ${{ count: tasks.length }}`}
             </Button>
           ) : null}
         </section>
 
-        <section aria-label={gt("Recent activity")} className="flex min-w-0 flex-col gap-2">
+        <section aria-label={gt`Recent activity`} className="flex min-w-0 flex-col gap-2">
           <WorkPaneHeading title={<T>Recent activity</T>} />
           {activity.length === 0 ? (
             <WorkMeta>
@@ -262,7 +257,7 @@ export function WorkHomeLive({
       </div>
 
       <aside
-        aria-label={gt("Details")}
+        aria-label={gt`Details`}
         className="flex w-full min-w-0 shrink-0 flex-col gap-6 border-t border-border/60 px-5 py-5 @5xl/work:w-96 @5xl/work:overflow-y-auto @5xl/work:border-t-0 @5xl/work:border-l"
       >
         <WorkPaneHeading
@@ -279,7 +274,7 @@ export function WorkHomeLive({
         ) : entry ? (
           <EntryDetails entry={entry} projectTitle={titleOf(entryProject(entry))} onOpen={onOpen} />
         ) : null}
-        <section aria-label={gt("Needs you")} className="flex min-w-0 flex-col gap-2">
+        <section aria-label={gt`Needs you`} className="flex min-w-0 flex-col gap-2">
           <WorkPaneHeading
             title={<T>Needs you</T>}
             detail={needs.length > 0 ? String(needs.length) : undefined}
@@ -330,7 +325,7 @@ export function WorkHomeLive({
               className="self-start"
               onClick={() => setShowAllNeeds(!showAllNeeds)}
             >
-              {showAllNeeds ? gt("Show fewer") : gt("Show all {count}", { count: needs.length })}
+              {showAllNeeds ? gt`Show fewer` : gt`Show all ${{ count: needs.length }}`}
             </Button>
           ) : null}
         </section>
@@ -369,20 +364,20 @@ const STEP_CLASS: Record<WorkPipelineProgress, string> = {
 function Pipeline({ task }: { readonly task: LiveTask }) {
   const gt = useGT();
   const stages: Record<WorkPipelineStage, string> = {
-    scope: gt("Scope"),
-    build: gt("Build"),
-    verify: gt("Verify"),
-    review: gt("Review"),
+    scope: gt`Scope`,
+    build: gt`Build`,
+    verify: gt`Verify`,
+    review: gt`Review`,
   };
   const progress: Record<WorkPipelineProgress, string> = {
-    done: gt("done"),
-    running: gt("in progress"),
-    waiting: gt("waiting on you"),
-    stuck: gt("stuck"),
-    pending: gt("not started"),
+    done: gt`done`,
+    running: gt`in progress`,
+    waiting: gt`waiting on you`,
+    stuck: gt`stuck`,
+    pending: gt`not started`,
   };
   return (
-    <ol aria-label={gt("Pipeline")} className="grid min-w-0 grid-cols-4 gap-1">
+    <ol aria-label={gt`Pipeline`} className="grid min-w-0 grid-cols-4 gap-1">
       {workPipeline(task.row, isAsking(task)).map((step) => (
         <li
           key={step.stage}
@@ -445,7 +440,7 @@ function TaskRow({
           <span className="flex min-w-0 flex-col">
             <span className="truncate text-sm font-medium">{task.row.title}</span>
             <span className="truncate text-xs text-muted-foreground">
-              {task.who ?? gt("Unassigned")} · {projectTitle}
+              {task.who ?? gt`Unassigned`} · {projectTitle}
             </span>
           </span>
         </span>
@@ -484,7 +479,7 @@ function TaskDetails({
         <h2 className="text-base font-semibold break-words">{task.row.title}</h2>
         <WorkMeta className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span>
-            {task.who ?? gt("Unassigned")} · {projectTitle}
+            {task.who ?? gt`Unassigned`} · {projectTitle}
           </span>
           <TaskStatus task={task} />
         </WorkMeta>
@@ -494,14 +489,9 @@ function TaskDetails({
       <Pipeline task={task} />
       <WorkMeta className="tabular-nums">
         {[
-          gt("{met} of {total} criteria met", {
-            met: criteria.met + criteria.waived,
-            total: criteria.total,
-          }),
-          gt("{count, plural, one {{count} attempt} other {{count} attempts}}", {
-            count: attempts,
-          }),
-          failedAttempts > 0 ? gt("{count} failed", { count: failedAttempts }) : null,
+          gt`${{ met: criteria.met + criteria.waived }} of ${{ total: criteria.total }} criteria met`,
+          gt`${plural({ count: attempts }, { one: part`${{ count: attempts }} attempt`, other: part`${{ count: attempts }} attempts` })}`,
+          failedAttempts > 0 ? gt`${{ count: failedAttempts }} failed` : null,
         ]
           .filter((part) => part !== null)
           .join(" · ")}

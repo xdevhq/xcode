@@ -87,9 +87,6 @@ const resolveInstance = (
     ),
   );
 
-// Review guides investigate the checkout read-only; the other drivers reject that request.
-const INVESTIGATING_DRIVERS = new Set(["codex", "claudeAgent"]);
-
 // Text generators only complete prompts; these operations need an agent's tools.
 const AGENT_ONLY_OPERATIONS: Partial<Record<TextGenerationOp, string>> = {
   generateReviewGuide:
@@ -117,26 +114,33 @@ export const make = Effect.gen(function* () {
     ) => Effect.Effect<A, TextGenerationError>,
   ) {
     const textGenerator = yield* textGenerators.runner(selection.instanceId);
-    const textGeneratorId = selection.instanceId;
+    const rejectedId = selection.instanceId;
     const agentOnlyDetail = AGENT_ONLY_OPERATIONS[operation];
-    const textGeneratorCannotRun = textGenerator !== undefined && agentOnlyDetail !== undefined;
-    if (textGenerator !== undefined && !textGeneratorCannotRun) {
+    if (textGenerator !== undefined && agentOnlyDetail === undefined) {
       return yield* invoke(
         TextGenerationOperations.fromRunner("TextGenerator", textGenerator),
         selection,
       );
     }
-    const snapshots = yield* registry.listInstances.pipe(
-      Effect.flatMap((instances) =>
-        Effect.forEach(instances, (instance) => instance.snapshot.getSnapshot),
-      ),
-    );
+    const instances = yield* registry.listInstances;
+    const snapshots = yield* Effect.forEach(instances, (instance) => instance.snapshot.getSnapshot);
+    const investigates = (instanceId: string) =>
+      instances.some(
+        (instance) => instance.instanceId === instanceId && instance.investigatesCheckout === true,
+      );
     const now = DateTime.toEpochMillis(yield* DateTime.now);
     const selected = snapshots.find((harness) => harness.instanceId === selection.instanceId);
     const selectedDisabled = selected?.enabled === false;
+    // An agent-only operation reaches a text generator, and a review guide a non-investigating
+    // agent, only through a fallback.
+    const cannotRunOperation =
+      textGenerator !== undefined ||
+      (operation === "generateReviewGuide" &&
+        selected !== undefined &&
+        !investigates(selected.instanceId));
     // Only a failed probe counts: a pending one is also not installed yet.
     const unusable =
-      textGeneratorCannotRun ||
+      cannotRunOperation ||
       selectedDisabled ||
       (selected?.enabled === true &&
         (!isHarnessTextGenerationCapable(selected) ||
@@ -172,7 +176,7 @@ export const make = Effect.gen(function* () {
               isHarnessTextGenerationCapable(harness) &&
               harness.models.find((candidate) => candidate.slug === model)
                 ?.supportsTextGeneration !== false &&
-              (operation !== "generateReviewGuide" || INVESTIGATING_DRIVERS.has(driver)) &&
+              (operation !== "generateReviewGuide" || investigates(instanceId)) &&
               (operation !== "describeImage" || VISION_MODEL_DRIVERS.has(driver)) &&
               (operation !== "webSearch" || WEB_SEARCH_MODEL_DRIVERS.has(driver)) &&
               !exhaustedUsageWindow(harness, now, model)
@@ -185,8 +189,8 @@ export const make = Effect.gen(function* () {
     }
     if (
       agentOnlyDetail !== undefined &&
-      textGeneratorCannotRun &&
-      selection.instanceId === textGeneratorId
+      cannotRunOperation &&
+      selection.instanceId === rejectedId
     ) {
       return yield* new TextGenerationError({ operation, detail: agentOnlyDetail });
     }

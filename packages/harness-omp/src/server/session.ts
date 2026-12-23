@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Runs outside an Effect runtime.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
@@ -196,7 +196,7 @@ export const makeOmpHarnessSession = Effect.fn("Omp.makeHarnessSession")(functio
   const scope = yield* Scope.fork(yield* Effect.scope);
   const connection = yield* openSession(options).pipe(
     Effect.provideService(Scope.Scope, scope),
-    Effect.onExit((result) => (Exit.isFailure(result) ? Scope.close(scope, result) : Effect.void)),
+    Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
   );
   return {
     ...connection,

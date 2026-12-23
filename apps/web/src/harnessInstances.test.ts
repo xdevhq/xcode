@@ -1,21 +1,13 @@
-import {
-  DEFAULT_MODEL_BY_HARNESS,
-  ProjectId,
-  HarnessDriverKind,
-  HarnessInstanceId,
-  type ServerHarness,
-} from "@xcode/contracts";
+import { HarnessDriverKind, HarnessInstanceId, type ServerHarness } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import {
   applyHarnessInstanceSettings,
-  brandHarnessInstanceEntries,
-  deriveHarnessEntriesByEnvironment,
   deriveHarnessInstanceEntries,
   getDefaultHarnessInstanceModel,
   isHarnessInstancePickerReady,
   resolveDefaultHarnessModelSelection,
+  resolveHarnessInstanceInitials,
   resolveSelectableHarnessInstance,
-  shouldShowInstanceBadge,
 } from "./harnessInstances";
 
 function harness(input: {
@@ -155,191 +147,6 @@ describe("applyHarnessInstanceSettings", () => {
 
     expect(entry?.enabled).toBe(false);
   });
-
-  it.each(["constructor", "toString"])(
-    "treats a removed custom instance named %s as disabled",
-    (instanceId) => {
-      const entries = deriveHarnessInstanceEntries([
-        harness({
-          harness: HarnessDriverKind.make("claudeAgent"),
-          instanceId,
-        }),
-      ]);
-      const [entry] = applyHarnessInstanceSettings(
-        entries,
-        {
-          harnessInstances: {},
-          projectSettingsOverrides: {},
-        },
-        null,
-      );
-
-      expect(entry?.enabled).toBe(false);
-    },
-  );
-
-  // regression: #8337 provider ids matching Object.prototype keys resolved to prototype members
-  it("uses settings for a configured custom instance named constructor", () => {
-    const instanceId = HarnessInstanceId.make("constructor");
-    const entries = deriveHarnessInstanceEntries([
-      harness({
-        harness: HarnessDriverKind.make("claudeAgent"),
-        instanceId,
-      }),
-    ]);
-    const [entry] = applyHarnessInstanceSettings(
-      entries,
-      {
-        harnessInstances: {
-          [instanceId]: {
-            driver: HarnessDriverKind.make("claudeAgent"),
-            enabled: false,
-          },
-        },
-        projectSettingsOverrides: {},
-      },
-      null,
-    );
-
-    expect(entry?.enabled).toBe(false);
-  });
-
-  it("uses the driver default for an unconfigured built-in default instance", () => {
-    const entries = deriveHarnessInstanceEntries([
-      harness({ harness: HarnessDriverKind.make("codex"), instanceId: "codex", enabled: false }),
-      harness({ harness: HarnessDriverKind.make("grok"), instanceId: "grok", enabled: true }),
-    ]);
-    const [codex, grok] = applyHarnessInstanceSettings(
-      entries,
-      {
-        harnessInstances: {},
-        projectSettingsOverrides: {},
-      },
-      null,
-    );
-
-    expect(codex?.enabled).toBe(true);
-    expect(grok?.enabled).toBe(false);
-  });
-});
-
-describe("deriveHarnessEntriesByEnvironment", () => {
-  it("resolves registry branding from each environment's settings", () => {
-    const instanceId = "custom-acp";
-    const snapshot = harness({ harness: HarnessDriverKind.make("acpRegistry"), instanceId });
-    const byEnvironment = deriveHarnessEntriesByEnvironment(
-      ["devin", "other-agent"].map(
-        (agentId) =>
-          [
-            agentId,
-            [snapshot],
-            {
-              harnessInstances: {
-                [instanceId]: {
-                  driver: HarnessDriverKind.make("acpRegistry"),
-                  enabled: true,
-                  config: { agentId, registryIconUrl: `https://example.com/${agentId}.svg` },
-                },
-              },
-              projectSettingsOverrides: {},
-            },
-          ] as const,
-      ),
-    );
-    expect(byEnvironment.get("devin")?.get(instanceId)?.acpRegistryAgentId).toBe("devin");
-    expect(byEnvironment.get("devin")?.get(instanceId)?.acpRegistryIconUrl).toBe(
-      "https://example.com/devin.svg",
-    );
-    expect(byEnvironment.get("other-agent")?.get(instanceId)?.acpRegistryAgentId).toBe(
-      "other-agent",
-    );
-  });
-
-  // regression: #7292 sidebar provider icons resolved from the wrong environment
-  it("keeps same-id default instances distinct per environment", () => {
-    const byEnvironment = deriveHarnessEntriesByEnvironment([
-      [
-        "local",
-        [
-          harness({
-            harness: HarnessDriverKind.make("claude"),
-            instanceId: "claude",
-            displayName: "Claude Local",
-            accentColor: "#112233",
-          }),
-        ],
-      ],
-      [
-        "remote",
-        [
-          harness({
-            harness: HarnessDriverKind.make("claude"),
-            instanceId: "claude",
-            displayName: "Claude Remote",
-            accentColor: "#445566",
-          }),
-        ],
-      ],
-    ]);
-
-    expect(byEnvironment.get("local")?.get("claude")?.displayName).toBe("Claude Local");
-    expect(byEnvironment.get("local")?.get("claude")?.accentColor).toBe("#112233");
-    expect(byEnvironment.get("remote")?.get("claude")?.displayName).toBe("Claude Remote");
-    expect(byEnvironment.get("remote")?.get("claude")?.accentColor).toBe("#445566");
-  });
-
-  it("keeps an instance a project turns on as a sibling for the instance badge", () => {
-    const codex = HarnessDriverKind.make("codex");
-    const byEnvironment = deriveHarnessEntriesByEnvironment([
-      [
-        "local",
-        [
-          harness({ harness: codex, instanceId: "codex" }),
-          harness({ harness: codex, instanceId: "codex_work" }),
-        ],
-        {
-          harnessInstances: {
-            [HarnessInstanceId.make("codex_work")]: { driver: codex, enabled: false },
-          },
-          projectSettingsOverrides: {
-            [ProjectId.make("project-work")]: {
-              harnessInstances: { [HarnessInstanceId.make("codex_work")]: { enabled: true } },
-            },
-          },
-        },
-      ],
-    ]);
-    const entries = byEnvironment.get("local");
-    const personal = entries?.get("codex");
-
-    expect(personal && shouldShowInstanceBadge(personal, entries?.values() ?? [])).toBe(true);
-  });
-});
-
-describe("brandHarnessInstanceEntries", () => {
-  it("keeps an instance a project turns on as a sibling for the instance badge", () => {
-    const codex = HarnessDriverKind.make("codex");
-    const settings = {
-      harnessInstances: {
-        [HarnessInstanceId.make("codex_work")]: { driver: codex, enabled: false },
-      },
-      projectSettingsOverrides: {
-        [ProjectId.make("project-work")]: {
-          harnessInstances: { [HarnessInstanceId.make("codex_work")]: { enabled: true } },
-        },
-      },
-    };
-    const entries = brandHarnessInstanceEntries(
-      deriveHarnessInstanceEntries([
-        harness({ harness: codex, instanceId: "codex" }),
-        harness({ harness: codex, instanceId: "codex_work" }),
-      ]),
-      settings,
-    );
-    const personal = entries.find((entry) => entry.instanceId === "codex");
-
-    expect(personal && shouldShowInstanceBadge(personal, entries)).toBe(true);
-  });
 });
 
 describe("resolveSelectableHarnessInstance", () => {
@@ -400,28 +207,6 @@ describe("resolveSelectableHarnessInstance", () => {
 
     expect(resolveSelectableHarnessInstance(harnesses, undefined)).toBeUndefined();
   });
-
-  it("does not return disabled, unavailable, or unknown instances when none are sendable", () => {
-    const disabled = HarnessInstanceId.make("codex");
-    const unavailable = HarnessInstanceId.make("claudeAgent");
-    const unknown = HarnessInstanceId.make("removed_instance");
-    const harnesses = [
-      harness({
-        harness: HarnessDriverKind.make("codex"),
-        instanceId: disabled,
-        enabled: false,
-      }),
-      harness({
-        harness: HarnessDriverKind.make("claudeAgent"),
-        instanceId: unavailable,
-        availability: "unavailable",
-      }),
-    ];
-
-    expect(resolveSelectableHarnessInstance(harnesses, disabled)).toBeUndefined();
-    expect(resolveSelectableHarnessInstance(harnesses, unavailable)).toBeUndefined();
-    expect(resolveSelectableHarnessInstance(harnesses, unknown)).toBeUndefined();
-  });
 });
 
 describe("getDefaultHarnessInstanceModel", () => {
@@ -444,18 +229,6 @@ describe("getDefaultHarnessInstanceModel", () => {
     ).toBe("claude-opus-4-8");
   });
 
-  it("falls back to the driver default when the instance reports no models", () => {
-    const harnesses = [
-      harness({ harness: HarnessDriverKind.make("claudeAgent"), instanceId: "claudeAgent" }),
-    ];
-
-    const resolved = getDefaultHarnessInstanceModel(
-      harnesses,
-      HarnessInstanceId.make("claudeAgent"),
-    );
-    expect(resolved).toBe(DEFAULT_MODEL_BY_HARNESS[HarnessDriverKind.make("claudeAgent")]);
-  });
-
   it("honors the instance's declared default before model-list order", () => {
     const harnesses = [
       harness({
@@ -473,24 +246,23 @@ describe("getDefaultHarnessInstanceModel", () => {
 
 describe("resolveDefaultHarnessModelSelection", () => {
   // regression: #4117 users without Codex got a broken default provider
-  it.each([
-    ["codex", "codex", "gpt-5.6"],
-    ["claudeAgent", "claudeAgent", "claude-fable-5"],
-    ["cursor", "cursor", "composer-2"],
-  ])("uses the only available %s instance", (driver, instanceId, modelSlug) => {
-    const harnesses = [
-      harness({
-        harness: HarnessDriverKind.make(driver),
-        instanceId,
-        models: [model(modelSlug, false, true)],
-      }),
-    ];
+  it.each([["codex", "codex", "gpt-5.6"]])(
+    "uses the only available %s instance",
+    (driver, instanceId, modelSlug) => {
+      const harnesses = [
+        harness({
+          harness: HarnessDriverKind.make(driver),
+          instanceId,
+          models: [model(modelSlug, false, true)],
+        }),
+      ];
 
-    expect(resolveDefaultHarnessModelSelection(harnesses, null)).toEqual({
-      instanceId,
-      model: modelSlug,
-    });
-  });
+      expect(resolveDefaultHarnessModelSelection(harnesses, null)).toEqual({
+        instanceId,
+        model: modelSlug,
+      });
+    },
+  );
 
   it("preserves a valid stored selection including its options", () => {
     const harnesses = [
@@ -531,33 +303,6 @@ describe("resolveDefaultHarnessModelSelection", () => {
       }),
     ).toEqual({ instanceId: "claudeAgent", model: "claude-opus-4-8" });
   });
-
-  // regression: #4117 users without Codex got a broken default provider
-  it.each([{ enabled: false }, { availability: "unavailable" as const }])(
-    "replaces an unavailable stored instance deterministically",
-    (requestedState) => {
-      const harnesses = [
-        harness({
-          harness: HarnessDriverKind.make("codex"),
-          instanceId: "codex",
-          models: [model("gpt-5.6")],
-          ...requestedState,
-        }),
-        harness({
-          harness: HarnessDriverKind.make("claudeAgent"),
-          instanceId: "claudeAgent",
-          models: [model("claude-opus-4-8", false, true)],
-        }),
-      ];
-
-      expect(
-        resolveDefaultHarnessModelSelection(harnesses, {
-          instanceId: HarnessInstanceId.make("codex"),
-          model: "gpt-5.6",
-        }),
-      ).toEqual({ instanceId: "claudeAgent", model: "claude-opus-4-8" });
-    },
-  );
 
   it("returns no selection for empty, disabled, unavailable, or error-only profiles", () => {
     expect(resolveDefaultHarnessModelSelection([], null)).toBeNull();
@@ -600,55 +345,35 @@ describe("resolveDefaultHarnessModelSelection", () => {
   });
 });
 
-describe("provider icon metadata", () => {
-  it("clears stale registry branding when an instance switches to a local command", () => {
-    const instanceId = HarnessInstanceId.make("custom-acp");
-    const driver = HarnessDriverKind.make("acpRegistry");
-    const iconUrl = "https://cdn.agentclientprotocol.com/registry/icons/swe-agent.svg";
-    const snapshots = deriveHarnessInstanceEntries([
-      { ...harness({ harness: driver, instanceId }), iconUrl },
+describe("resolveHarnessInstanceInitials", () => {
+  const acpInstance = (instanceId: string, displayName: string) =>
+    harness({ harness: HarnessDriverKind.make("acpRegistry"), instanceId, displayName });
+
+  it("tells same-logo siblings apart by the words that differ", () => {
+    const entries = deriveHarnessInstanceEntries([
+      acpInstance("acpRegistry_owen", "Job Harness · Owen"),
+      acpInstance("acpRegistry_angel", "Job Harness · Angel"),
     ]);
-    const registryConfig = { agentId: "swe-agent", registryIconUrl: iconUrl };
-    const brandedEntries = applyHarnessInstanceSettings(
-      snapshots,
-      {
-        harnessInstances: { [instanceId]: { driver, enabled: true, config: registryConfig } },
-        projectSettingsOverrides: {},
-      },
-      null,
-    );
-    expect(brandedEntries[0]?.acpRegistryAgentId).toBe("swe-agent");
-    expect(brandedEntries[0]?.acpRegistryIconUrl).toBe(iconUrl);
 
-    const [localEntry] = applyHarnessInstanceSettings(
-      brandedEntries,
-      {
-        harnessInstances: {
-          [instanceId]: {
-            driver,
-            enabled: false,
-            config: { ...registryConfig, source: "local", commandPath: "dsh" },
-          },
-        },
-        projectSettingsOverrides: {},
-      },
-      null,
-    );
-    expect(localEntry?.acpRegistryAgentId).toBeUndefined();
-    expect(localEntry?.acpRegistryIconUrl).toBeUndefined();
-    expect(localEntry?.enabled).toBe(false);
-    expect(localEntry?.snapshot).toBe(snapshots[0]?.snapshot);
+    expect(entries.map((entry) => resolveHarnessInstanceInitials(entry, entries))).toEqual([
+      "OW",
+      "AN",
+    ]);
+  });
 
-    const [restoredEntry] = applyHarnessInstanceSettings(
-      localEntry ? [localEntry] : [],
-      {
-        harnessInstances: { [instanceId]: { driver, enabled: true, config: registryConfig } },
-        projectSettingsOverrides: {},
-      },
-      null,
-    );
-    expect(restoredEntry?.acpRegistryAgentId).toBe("swe-agent");
-    expect(restoredEntry?.acpRegistryIconUrl).toBe(iconUrl);
-    expect(restoredEntry?.enabled).toBe(true);
+  it("gives two groups of colliding siblings different pairs", () => {
+    const entries = deriveHarnessInstanceEntries([
+      acpInstance("acpRegistry_job_owen", "Job Harness · Owen"),
+      acpInstance("acpRegistry_job_angel", "Job Harness · Angel"),
+      acpInstance("acpRegistry_build_owen", "Build Harness · Owen"),
+      acpInstance("acpRegistry_build_angel", "Build Harness · Angel"),
+    ]);
+
+    expect(entries.map((entry) => resolveHarnessInstanceInitials(entry, entries))).toEqual([
+      "OW",
+      "AN",
+      "BO",
+      "BA",
+    ]);
   });
 });

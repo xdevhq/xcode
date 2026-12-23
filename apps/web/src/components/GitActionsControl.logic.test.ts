@@ -1,14 +1,9 @@
-import { SourceControlProviderKind, type VcsStatusResult } from "@xcode/contracts";
-import { sourceControlClients } from "@xcode/client-runtime/source-control-clients";
+import { type VcsStatusResult } from "@xcode/contracts";
 import { resolveAutoFeatureBranchName } from "@xcode/shared/git";
 import { assert, describe, it } from "vite-plus/test";
 import {
   buildMenuItems,
-  type DefaultBranchConfirmableAction,
-  hasUsableGitMenuContent,
   requiresDefaultBranchConfirmation,
-  resolveDefaultBranchActionDialogCopy,
-  resolveFeatureBranchUnavailableReason,
   resolveLiveThreadBranchUpdate,
   resolveQuickAction,
   getMenuActionDisabledReason,
@@ -87,29 +82,6 @@ describe("when: ref is clean, up to date, and has no open PR", () => {
     );
     assert.equal(pushDisabledReason(dirtyFeature), "No local commits to push.");
   });
-
-  it("offers the actions menu only when something in it is usable", () => {
-    const hasContent = (
-      gitStatus: VcsStatusResult,
-      overrides: Partial<Parameters<typeof hasUsableGitMenuContent>[0]> = {},
-    ) =>
-      hasUsableGitMenuContent({
-        menuItems: buildMenuItems(gitStatus, false, gitStatus.hasPrimaryRemote),
-        canWriteSourceControl: true,
-        canPublishRepository: false,
-        hasNotice: false,
-        ...overrides,
-      });
-    const clean = status();
-    const dirty = status({ hasWorkingTreeChanges: true });
-
-    assert.isFalse(hasContent(clean));
-    assert.isTrue(hasContent(dirty));
-    assert.isTrue(hasContent(status({ aheadCount: 1 })));
-    assert.isFalse(hasContent(dirty, { canWriteSourceControl: false }));
-    assert.isTrue(hasContent(status({ hasPrimaryRemote: false }), { canPublishRepository: true }));
-    assert.isTrue(hasContent(clean, { hasNotice: true }));
-  });
 });
 
 describe("when: on default ref without open PR", () => {
@@ -125,32 +97,6 @@ describe("when: on default ref without open PR", () => {
       label: "Commit & push",
       disabled: false,
     });
-  });
-
-  it("resolveQuickAction pushes without committing when the tree is clean and ahead", () => {
-    const withUpstream = resolveQuickAction(
-      status({ refName: "main", aheadCount: 1 }),
-      false,
-      true,
-    );
-    assert.deepInclude(withUpstream, { kind: "run_action", action: "push", label: "Push" });
-
-    const withoutUpstream = resolveQuickAction(
-      status({ refName: "main", aheadCount: 1, hasUpstream: false }),
-      false,
-      true,
-    );
-    assert.deepInclude(withoutUpstream, { kind: "run_action", action: "push", label: "Push" });
-  });
-
-  it("offers a feature branch only to actions that commit the changes", () => {
-    const reason = (action: DefaultBranchConfirmableAction, hasWorkingTreeChanges: boolean) =>
-      resolveFeatureBranchUnavailableReason({ action, branchName: "main", hasWorkingTreeChanges });
-    assert.isNull(reason("commit_push", true));
-    assert.isNull(reason("commit_push_pr", true));
-    assert.isNotNull(reason("commit_push", false));
-    assert.isNotNull(reason("push", true));
-    assert.isNotNull(reason("create_pr", true));
   });
 });
 
@@ -223,34 +169,28 @@ describe("when: ref has no upstream configured", () => {
       disabled: false,
     });
   });
-});
 
-describe("when: the ref is on GitLab", () => {
-  const gitLab = {
-    sourceControlProvider: {
-      kind: SourceControlProviderKind.make("gitlab"),
-      name: "GitLab",
-      baseUrl: "https://gitlab.com",
-    },
-  };
-
-  it("names merge requests in actions and the default-ref dialog", () => {
-    const ahead = status({ ...gitLab, hasUpstream: false, aheadCount: 2 });
-    assert.equal(resolveQuickAction(ahead, false).label, "Push & create MR");
-    assert.equal(
-      resolveQuickAction(status({ ...gitLab, hasWorkingTreeChanges: true }), false).label,
-      "Commit, push & MR",
+  it("avoids push and PR actions when tracking a local branch with no remote", () => {
+    const localTracking = status({ hasPrimaryRemote: false, hasUpstream: true, aheadCount: 1 });
+    assert.deepEqual(
+      buildMenuItems(localTracking, false, false).map((item) => item.id),
+      ["commit"],
     );
-    assert.equal(buildMenuItems(ahead, false).find((item) => item.id === "pr")?.label, "Create MR");
-
-    const copy = resolveDefaultBranchActionDialogCopy({
-      action: "create_pr",
-      branchName: "main",
-      includesCommit: false,
-      terminology: sourceControlClients.get("gitlab").changeRequest,
-    });
-    assert.equal(copy.title, "Push & create MR from default ref?");
-    assert.include(copy.description, "create a merge request on");
+    assert.deepEqual(
+      resolveQuickAction({ ...localTracking, hasWorkingTreeChanges: true }, false, false, false),
+      { kind: "run_action", action: "commit", label: "Commit", disabled: false },
+    );
+    const publish = { kind: "open_publish", label: "Publish repository", disabled: false };
+    assert.deepEqual(resolveQuickAction(localTracking, false, false, false), publish);
+    assert.deepEqual(
+      resolveQuickAction(
+        { ...localTracking, aheadCount: 0, aheadOfDefaultCount: 1 },
+        false,
+        false,
+        false,
+      ),
+      publish,
+    );
   });
 });
 
@@ -277,24 +217,6 @@ describe("resolveLiveThreadBranchUpdate", () => {
       branch: "effect-atom",
     });
   });
-
-  it("returns null when git status is detached HEAD but the thread already has a ref", () => {
-    const update = resolveLiveThreadBranchUpdate({
-      threadBranch: "effect-atom",
-      gitStatus: status({ refName: null }),
-    });
-
-    assert.equal(update, null);
-  });
-
-  it("does not regress a semantic thread ref back to a temporary worktree ref", () => {
-    const update = resolveLiveThreadBranchUpdate({
-      threadBranch: "xcode/github-query-rate-limit",
-      gitStatus: status({ refName: "xcode/bda76797" }),
-    });
-
-    assert.equal(update, null);
-  });
 });
 
 describe("resolveAutoFeatureBranchName", () => {
@@ -304,10 +226,5 @@ describe("resolveAutoFeatureBranchName", () => {
       "fix toast copy",
     );
     assert.equal(ref, "feature/fix-toast-copy-3");
-  });
-
-  it("treats existing ref names as case-insensitive for collision checks", () => {
-    const ref = resolveAutoFeatureBranchName(["Feature/Ticket-1"], "feature/ticket-1");
-    assert.equal(ref, "feature/ticket-1-2");
   });
 });

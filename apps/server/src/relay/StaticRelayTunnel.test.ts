@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The tests own the TLS listeners and certificate fixtures.
+// oxlint-disable effecttsgo/node-builtin-import -- The tests own the TLS listeners and certificate fixtures.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";

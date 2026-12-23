@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- These fixtures own their HTTPS and mTLS listeners.
+// oxlint-disable effecttsgo/node-builtin-import -- These fixtures own their HTTPS and mTLS listeners.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";

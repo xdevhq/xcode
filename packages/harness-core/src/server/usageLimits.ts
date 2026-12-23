@@ -1,8 +1,10 @@
 import type {
   HarnessUsageLimitsUpdate,
+  ServerHarness,
   ServerHarnessUsageLimits,
   ServerHarnessUsageWindow,
 } from "@xcode/contracts";
+import { planUsageWindows } from "@xcode/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
@@ -49,6 +51,46 @@ export function makeUnavailableUsageLimits(input: {
   };
 }
 
+// A token tick advances the display timestamp for the whole snapshot. Keep
+// the actual probe and window times server-side, including across metadata refreshes.
+const probes = new WeakMap<ServerHarnessUsageLimits["windows"], ServerHarnessUsageLimits | null>();
+const updateTimes = new WeakMap<ServerHarnessUsageWindow, string>();
+// A usage or health check can omit the workspace id. Its windows are fresh, but
+// the retained id still dates from the last probe that supplied it.
+const retainedWorkspaceTime = new WeakMap<ServerHarnessUsageLimits["windows"], string>();
+// A fallback credential can report its own limits after a workspace confirmed no budgets.
+export const workspaceUsage = new WeakMap<ServerHarnessUsageLimits, ServerHarnessUsageLimits>();
+
+export type UsageReport = ServerHarness & { readonly partial?: boolean };
+
+// A probe can confirm a streamed refill without changing any displayed field.
+export function usageProbeTime(provider: ServerHarness, field: "usage" | "workspace" = "usage") {
+  const limits = provider.usageLimits;
+  if (!limits) return;
+  const original = probes.get(limits.windows);
+  const probe = original === undefined ? limits : original;
+  if (!probe) return;
+  return field === "workspace"
+    ? (retainedWorkspaceTime.get(probe.windows) ?? probe.checkedAt)
+    : probe.checkedAt;
+}
+
+export function usageReports(provider: ServerHarness): UsageReport[] {
+  const limits = provider.usageLimits;
+  if (!limits) return [provider];
+  const probe = probes.get(limits.windows);
+  if (probe === undefined) return [provider];
+  const reports: UsageReport[] = probe ? [{ ...provider, usageLimits: probe }] : [];
+  for (const [checkedAt, windows] of Map.groupBy(
+    planUsageWindows(provider.driver, limits.windows),
+    (w) => updateTimes.get(w),
+  )) {
+    if (checkedAt && (!probe || checkedAt > probe.checkedAt))
+      reports.push({ ...provider, partial: true, usageLimits: { checkedAt, windows } });
+  }
+  return reports;
+}
+
 export function applyUsageLimitsUpdate(input: {
   readonly previous: ServerHarnessUsageLimits | undefined;
   readonly update: HarnessUsageLimitsUpdate;
@@ -74,6 +116,7 @@ export function applyUsageLimitsUpdate(input: {
         : {}),
     };
     if (existing === undefined || !usageWindowEquals(existing, next)) {
+      updateTimes.set(next, input.checkedAt);
       merged.set(window.id, next);
       changed = true;
     }
@@ -83,8 +126,11 @@ export function applyUsageLimitsUpdate(input: {
   }
   const unavailable =
     previous === undefined ? { reason: "probeFailed" as const } : previous.unavailable;
+  const limits = makeUsageLimits({ checkedAt: input.checkedAt, windows: merged.values() });
+  const probe = previous && probes.get(previous.windows);
+  probes.set(limits.windows, probe === undefined ? (previous ?? null) : probe);
   return {
-    ...makeUsageLimits({ checkedAt: input.checkedAt, windows: merged.values() }),
+    ...limits,
     ...(previous?.resetCredits !== undefined ? { resetCredits: previous.resetCredits } : {}),
     ...(previous?.meters !== undefined ? { meters: previous.meters } : {}),
     ...(previous?.zeroSpendCap ? { zeroSpendCap: true } : {}),
@@ -116,18 +162,42 @@ function usageWindowEquals(a: ServerHarnessUsageWindow, b: ServerHarnessUsageWin
 export function resolveUsageLimitsAfterProbe(input: {
   readonly published: ServerHarnessUsageLimits | undefined;
   readonly probed: ServerHarnessUsageLimits | undefined;
+  readonly retainedWorkspace?: ServerHarness | undefined;
 }): ServerHarnessUsageLimits | undefined {
-  const { published, probed } = input;
-  if (probed?.unavailable?.reason === "probeFailed" && published && !published.unavailable) {
-    return published;
+  const { published, probed, retainedWorkspace } = input;
+  if (probed && retainedWorkspace?.auth.workspaceId) {
+    retainedWorkspaceTime.set(
+      probed.windows,
+      usageProbeTime(retainedWorkspace, "workspace") ?? retainedWorkspace.checkedAt,
+    );
   }
+  if (!published) return probed;
+  const previous = probes.get(published.windows);
   if (
-    published &&
+    published.unavailable &&
+    (published.unavailable.reason !== "probeFailed" || previous === undefined)
+  )
+    return probed;
+  if (probed?.unavailable?.reason === "probeFailed") return published;
+  if (
     probed &&
-    !published.unavailable &&
     !probed.unavailable &&
+    !probed.needsUsageAccess &&
     Date.parse(published.checkedAt) > Date.parse(probed.checkedAt)
   ) {
+    // A tick during a probe only supersedes the windows it updated.
+    if (
+      previous !== undefined &&
+      (!previous || previous.unavailable || previous.checkedAt < probed.checkedAt)
+    ) {
+      const merged = new Map(probed.windows.map((window) => [window.id, window]));
+      for (const window of published.windows) {
+        if ((updateTimes.get(window) ?? "") > probed.checkedAt) merged.set(window.id, window);
+      }
+      const windows = sortWindows(merged.values());
+      probes.set(windows, probed);
+      return { ...probed, checkedAt: published.checkedAt, windows };
+    }
     return { ...probed, checkedAt: published.checkedAt, windows: published.windows };
   }
   return probed;

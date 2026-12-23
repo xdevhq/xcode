@@ -233,7 +233,7 @@ export const runtimeExternalServices = (
     Layer.mock(HostRegistry.SourceControlProviderRegistry)({
       resolveLink: () => Effect.die("Host access is disabled in workflow fixtures"),
     }),
-    Layer.mock(PullRequests.PullRequestService)({}),
+    Layer.mock(PullRequests.PullRequestService)({ pollsChecks: () => false }),
     Layer.mock(Secrets.ServerSecretStore)({}),
     Layer.succeed(
       HttpClient.HttpClient,

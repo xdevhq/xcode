@@ -1,4 +1,5 @@
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
+import { formatConjunctionList } from "@xcode/client-runtime/list-format";
 import {
   defaultInstanceIdForDriver,
   HARNESS_DISPLAY_NAMES,
@@ -12,9 +13,10 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@xcode/client-runtime/state/runtime";
-import { msg } from "gt-react";
+import { getLocale, mSource, msg, plural, part } from "gt-react";
 
-import { m, type MessageResolver } from "../i18n/messages";
+import type { MessageResolver } from "../i18n/messages";
+import { reuseHarnessesIgnoringCheckedAt } from "../state/serverHarnesses.logic";
 
 export type HarnessUpdateCandidate = ServerHarness & {
   readonly versionAdvisory: NonNullable<ServerHarness["versionAdvisory"]> & {
@@ -26,7 +28,6 @@ export type HarnessUpdateCandidate = ServerHarness & {
 export type HarnessSettingsUpdateCandidate = ServerHarness & {
   readonly versionAdvisory: NonNullable<ServerHarness["versionAdvisory"]> & {
     readonly canUpdate: true;
-    readonly updateCommand: string;
   };
 };
 
@@ -90,13 +91,8 @@ function getHarnessUpdatedTitle(
   const harnessName = HARNESS_DISPLAY_NAMES[harness.driver] ?? harness.driver;
   const version = harness.installedVersion ?? harness.version;
   return version
-    ? resolve(
-        msg("{provider} updated: {version}", {
-          provider: harnessName,
-          version: formatVersion(version),
-        }),
-      )
-    : resolve(msg("{provider} updated", { provider: harnessName }));
+    ? resolve(msg`${{ provider: harnessName }} updated: ${{ version: formatVersion(version) }}`)
+    : resolve(msg`${{ provider: harnessName }} updated`);
 }
 
 // Only OpenCode reports an installed CLI apart from a running external server.
@@ -125,12 +121,9 @@ function getHarnessFailedUpdateTitle(
   const attemptedVersion = harness.versionAdvisory?.latestVersion;
   return attemptedVersion
     ? resolve(
-        msg("{provider} {version} update failed", {
-          provider: harnessName,
-          version: formatVersion(attemptedVersion),
-        }),
+        msg`${{ provider: harnessName }} ${{ version: formatVersion(attemptedVersion) }} update failed`,
       )
-    : resolve(msg("{provider} update failed", { provider: harnessName }));
+    : resolve(msg`${{ provider: harnessName }} update failed`);
 }
 
 export function isHarnessUpdateCandidate(
@@ -149,7 +142,7 @@ export function isHarnessUpdateActive(harness: Pick<ServerHarness, "updateState"
   return harness.updateState?.status === "queued" || harness.updateState?.status === "running";
 }
 
-export function collectHarnessUpdateCandidates(
+function collectHarnessUpdateCandidates(
   harnesses: ReadonlyArray<ServerHarness>,
 ): HarnessUpdateCandidate[] {
   return dedupeHarnessesByDriver(harnesses.filter(isHarnessUpdateCandidate));
@@ -163,19 +156,15 @@ export function isHarnessSettingsUpdateCandidate(
     harness.compatibilityAdvisory?.latestVersionStatus !== "broken" &&
     harness.compatibilityAdvisory?.latestVersionStatus !== "unsupported" &&
     harness.versionAdvisory?.status === "behind_latest" &&
-    harness.versionAdvisory.canUpdate === true &&
-    harness.versionAdvisory.updateCommand !== null
+    harness.versionAdvisory.canUpdate === true
   );
 }
 
-export function hasOneClickUpdateHarnessCandidate(
+function hasOneClickUpdateHarnessCandidate(
   candidate: HarnessUpdateCandidate,
   harnesses: ReadonlyArray<ServerHarness>,
 ): boolean {
-  if (
-    candidate.versionAdvisory.canUpdate !== true ||
-    candidate.versionAdvisory.updateCommand === null
-  ) {
+  if (candidate.versionAdvisory.canUpdate !== true) {
     return false;
   }
 
@@ -184,13 +173,14 @@ export function hasOneClickUpdateHarnessCandidate(
     return false;
   }
 
-  const updateCommands = new Set<string>();
+  // A null command is an installer X Code runs itself, such as a managed runtime.
+  const updateCommands = new Set<string | null>();
   for (const harness of driverHarnesses) {
     if (!isHarnessUpdateCandidate(harness)) {
       continue;
     }
     const advisory = harness.versionAdvisory;
-    if (!advisory || advisory.canUpdate !== true || advisory.updateCommand === null) {
+    if (!advisory || advisory.canUpdate !== true) {
       return false;
     }
     updateCommands.add(advisory.updateCommand);
@@ -208,21 +198,25 @@ export function canOneClickUpdateHarnessCandidate(
   );
 }
 
+/** Picks targets from fresh check times, then keeps `previous` while only check times change. */
+export function reuseHarnessUpdateCandidates(
+  previous: ReadonlyArray<HarnessUpdateCandidate> | null,
+  harnesses: ReadonlyArray<ServerHarness>,
+): ReadonlyArray<HarnessUpdateCandidate> {
+  const candidates = collectHarnessUpdateCandidates(harnesses).filter((candidate) =>
+    canOneClickUpdateHarnessCandidate(candidate, harnesses),
+  );
+  return reuseHarnessesIgnoringCheckedAt(previous, candidates);
+}
+
 function formatHarnessList(
   harnesses: ReadonlyArray<Pick<ServerHarness, "driver">>,
   resolve: MessageResolver,
 ) {
-  const names = harnesses.map((harness) => HARNESS_DISPLAY_NAMES[harness.driver] ?? harness.driver);
-  if (names.length <= 1) return names.join("");
-  if (names.length === 2) {
-    return resolve(msg("{first} and {second}", { first: names[0], second: names[1] }));
-  }
-  return resolve(
-    msg("{items}, and {last}", {
-      items: names.slice(0, -1).join(", "),
-      last: names[names.length - 1],
-    }),
+  const names = harnesses.map(
+    (provider) => HARNESS_DISPLAY_NAMES[provider.driver] ?? provider.driver,
   );
+  return formatConjunctionList(names, getLocale(), resolve);
 }
 
 export interface HarnessUpdateRun {
@@ -233,13 +227,19 @@ export interface HarnessUpdateRun {
   readonly result: AtomCommandResult<{ readonly harnesses: ReadonlyArray<ServerHarness> }, unknown>;
 }
 
+export type HarnessUpdateRunOutcome =
+  | { readonly status: "interrupted" }
+  | {
+      readonly status: "updated";
+      readonly driver: HarnessDriverKind;
+      readonly message: string | null;
+    }
+  | { readonly status: "failed"; readonly line: string };
+
 export function getHarnessUpdateRunOutcome(
   run: HarnessUpdateRun,
-  resolve: MessageResolver = m,
-):
-  | { readonly status: "interrupted" }
-  | { readonly status: "updated"; readonly message: string | null }
-  | { readonly status: "failed"; readonly line: string } {
+  resolve: MessageResolver = mSource,
+): HarnessUpdateRunOutcome {
   if (isAtomCommandInterrupted(run.result)) return { status: "interrupted" };
   const label = `${run.machineLabel} · ${HARNESS_DISPLAY_NAMES[run.driver] ?? run.driver}`;
   if (run.result._tag === "Failure") {
@@ -255,16 +255,26 @@ export function getHarnessUpdateRunOutcome(
   const updateState = harness?.updateState;
   const restartNotice = harness ? getHarnessRestartNotice(harness) : null;
   return updateState?.status === "succeeded"
-    ? { status: "updated", message: restartNotice ? `${label}: ${restartNotice}` : null }
+    ? {
+        status: "updated",
+        driver: run.driver,
+        message: restartNotice ? `${label}: ${restartNotice}` : null,
+      }
     : {
         status: "failed",
         line: `${label}: ${updateState?.message ?? resolve(msg("Harness update did not finish."))}`,
       };
 }
 
+export function countUpdatedHarnesses(outcomes: ReadonlyArray<HarnessUpdateRunOutcome>) {
+  return new Set(
+    outcomes.flatMap((outcome) => (outcome.status === "updated" ? [outcome.driver] : [])),
+  ).size;
+}
+
 export function getHarnessUpdateRunToastView(
   runs: ReadonlyArray<HarnessUpdateRun>,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): {
   readonly type: "success" | "error";
   readonly title: string;
@@ -287,19 +297,22 @@ export function getHarnessUpdateRunToastView(
     ),
   ];
   if (failureLines.length === 0) {
+    const count = countUpdatedHarnesses(settled);
     return {
       type: "success",
       title:
-        settled.length === 1
+        count === 1
           ? resolve(msg("Harness updated"))
           : resolve(
-              msg(
-                "{count, plural, one {{count} harness updated} other {{count} harnesses updated}}",
-                { count: settled.length },
-              ),
+              msg`${plural(
+                { count },
+                {
+                  one: part`${{ count }} harness updated`,
+                  other: part`${{ count }} harnesses updated`,
+                },
+              )}`,
             ),
-      description:
-        successMessages.join("\n") || getHarnessUpdatedDescription(settled.length, resolve),
+      description: successMessages.join("\n") || getHarnessUpdatedDescription(count, resolve),
     };
   }
   return {
@@ -307,13 +320,13 @@ export function getHarnessUpdateRunToastView(
     title:
       failureLines.length < settled.length
         ? resolve(
-            msg(
-              "{total, plural, one {{failed} of {total} harness updates failed} other {{failed} of {total} harness updates failed}}",
+            msg`${plural(
+              { total: settled.length },
               {
-                failed: failureLines.length,
-                total: settled.length,
+                one: part`${{ failed: failureLines.length }} of ${{ total: settled.length }} harness updates failed`,
+                other: part`${{ failed: failureLines.length }} of ${{ total: settled.length }} harness updates failed`,
               },
-            ),
+            )}`,
           )
         : settled.length === 1
           ? resolve(msg("Harness update failed"))
@@ -377,7 +390,7 @@ function latestTerminalHarnessesByDriver(harnesses: ReadonlyArray<ServerHarness>
 export function getHarnessUpdateSidebarPillView(
   harnesses: ReadonlyArray<ServerHarness>,
   options?: HarnessUpdateSidebarPillOptions,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): HarnessUpdateSidebarPillView | null {
   // Filter active instances before deduplicating drivers because update state is per instance.
   const activeHarnesses = dedupeHarnessesByDriver(harnesses.filter(isHarnessUpdateActive));
@@ -392,24 +405,17 @@ export function getHarnessUpdateSidebarPillView(
       tone: "loading",
       title:
         activeHarnesses.length === 1
-          ? resolve(msg("Updating {provider}", { provider: activeHarnessName }))
+          ? resolve(msg`Updating ${{ provider: activeHarnessName }}`)
           : resolve(
-              msg(
-                "{count, plural, one {Updating {count} harness} other {Updating {count} harnesses}}",
-                { count: activeHarnesses.length },
-              ),
+              msg`${plural({ count: activeHarnesses.length }, { one: part`Updating ${{ count: activeHarnesses.length }} harness`, other: part`Updating ${{ count: activeHarnesses.length }} harnesses` })}`,
             ),
       description:
         activeHarnesses.length === 1
           ? resolve(
-              msg("{providers} update in progress.", {
-                providers: formatHarnessList(activeHarnesses, resolve),
-              }),
+              msg`${{ providers: formatHarnessList(activeHarnesses, resolve) }} update in progress.`,
             )
           : resolve(
-              msg("{providers} updates are in progress.", {
-                providers: formatHarnessList(activeHarnesses, resolve),
-              }),
+              msg`${{ providers: formatHarnessList(activeHarnesses, resolve) }} updates are in progress.`,
             ),
     };
   }
@@ -431,10 +437,7 @@ export function getHarnessUpdateSidebarPillView(
         failedHarnesses.length === 1
           ? getHarnessFailedUpdateTitle(failedHarness, resolve)
           : resolve(
-              msg(
-                "{count, plural, one {{count} harness updates failed} other {{count} harness updates failed}}",
-                { count: failedHarnesses.length },
-              ),
+              msg`${plural({ count: failedHarnesses.length }, { one: part`${{ count: failedHarnesses.length }} harness updates failed`, other: part`${{ count: failedHarnesses.length }} harness updates failed` })}`,
             ),
       description: getFailedHarnessUpdateDescription(failedHarnesses, resolve),
       dismissible: true,
@@ -453,24 +456,17 @@ export function getHarnessUpdateSidebarPillView(
       tone: "warning",
       title:
         unchangedHarnesses.length === 1
-          ? resolve(msg("{provider} still needs an update", { provider: unchangedHarnessName }))
+          ? resolve(msg`${{ provider: unchangedHarnessName }} still needs an update`)
           : resolve(
-              msg(
-                "{count, plural, one {{count} harness still needs updates} other {{count} harnesses still need updates}}",
-                { count: unchangedHarnesses.length },
-              ),
+              msg`${plural({ count: unchangedHarnesses.length }, { one: part`${{ count: unchangedHarnesses.length }} harness still needs updates`, other: part`${{ count: unchangedHarnesses.length }} harnesses still need updates` })}`,
             ),
       description:
         unchangedHarnesses.length === 1
           ? resolve(
-              msg("{providers} still appears outdated. Review harness settings for details.", {
-                providers: formatHarnessList(unchangedHarnesses, resolve),
-              }),
+              msg`${{ providers: formatHarnessList(unchangedHarnesses, resolve) }} still appears outdated. Review harness settings for details.`,
             )
           : resolve(
-              msg("{providers} still appear outdated. Review harness settings for details.", {
-                providers: formatHarnessList(unchangedHarnesses, resolve),
-              }),
+              msg`${{ providers: formatHarnessList(unchangedHarnesses, resolve) }} still appear outdated. Review harness settings for details.`,
             ),
       dismissible: true,
     });
@@ -488,10 +484,7 @@ export function getHarnessUpdateSidebarPillView(
         succeededHarnesses.length === 1
           ? getHarnessUpdatedTitle(succeededHarness, resolve)
           : resolve(
-              msg(
-                "{count, plural, one {{count} harness updated} other {{count} harnesses updated}}",
-                { count: succeededHarnesses.length },
-              ),
+              msg`${plural({ count: succeededHarnesses.length }, { one: part`${{ count: succeededHarnesses.length }} harness updated`, other: part`${{ count: succeededHarnesses.length }} harnesses updated` })}`,
             ),
       description:
         [...new Set(succeededHarnesses.map(getHarnessRestartNotice).filter(Boolean))].join("\n") ||
@@ -534,8 +527,6 @@ function getFailedHarnessUpdateDescription(
     }
   }
   return resolve(
-    msg("{providers} failed to update. Check harness settings for details.", {
-      providers: formatHarnessList(harnesses, resolve),
-    }),
+    msg`${{ providers: formatHarnessList(harnesses, resolve) }} failed to update. Check harness settings for details.`,
   );
 }

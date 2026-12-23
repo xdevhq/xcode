@@ -50,7 +50,7 @@ export function WorkQuestionPrompt({
     }),
     "question",
   ).find((entry) => entry.recordId === questionId);
-  const name = sender?.name ?? gt("A team member");
+  const name = sender?.name ?? gt`A team member`;
 
   if (answering) {
     return (
@@ -76,7 +76,7 @@ export function WorkQuestionPrompt({
   return (
     <WorkRow className="gap-2 py-3.5">
       <div className="flex items-center gap-2">
-        <WorkStatus state="waiting" label={gt("Answer needed")} tone="warning" />
+        <WorkStatus state="waiting" label={gt`Answer needed`} tone="warning" />
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
           <T>
             <Var>{name}</Var> asks
@@ -145,8 +145,8 @@ export function WorkQuestionAnswer({
           tone="muted"
           message={
             question?.status === "answered"
-              ? gt("Answered: {answer}", { answer: question.answer ?? "" })
-              : gt("This question is no longer waiting for an answer.")
+              ? gt`Answered: ${{ answer: question.answer ?? "" }}`
+              : gt`This question is no longer waiting for an answer.`
           }
         />
       </WorkRow>

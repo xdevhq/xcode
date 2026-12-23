@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The transport case owns a loopback HTTPS NDJSON relay.
+// oxlint-disable effecttsgo/node-builtin-import -- The transport case owns a loopback HTTPS NDJSON relay.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttps from "node:https";

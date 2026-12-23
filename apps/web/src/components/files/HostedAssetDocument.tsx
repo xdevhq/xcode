@@ -117,7 +117,7 @@ function HostedAssetView(props: HostedAssetDocumentProps) {
       ? binding?.environmentId === props.environmentId && binding.transportRole === "relay"
       : desktopAdmission?.allowed === true;
   if (failed || !admitted) {
-    return <FileSurfaceFailure message={gt("Unable to load file preview.")} />;
+    return <FileSurfaceFailure message={gt`Unable to load file preview.`} />;
   }
 
   return (

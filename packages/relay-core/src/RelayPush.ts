@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Live Activity generations and alert ids use the Node CSPRNG and SHA-256.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Live Activity generations and alert ids use the Node CSPRNG and SHA-256.
 import * as NodeCrypto from "node:crypto";
 
 import type { EnvironmentId } from "@xcode/contracts";

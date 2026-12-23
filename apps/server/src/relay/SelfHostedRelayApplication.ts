@@ -1,6 +1,6 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Node's HTTP server is the listener boundary.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Node's HTTP server is the listener boundary.
 import * as NodeHttp from "node:http";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The remote management listener terminates TLS.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The remote management listener terminates TLS.
 import * as NodeHttps from "node:https";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";

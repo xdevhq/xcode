@@ -1,5 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
-// @effect-diagnostics globalTimers:off
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- The helper is a raw Node process with callback streams.
 // ws needs the helper's raw stdio streams as one Duplex, so the child is a Node process.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";

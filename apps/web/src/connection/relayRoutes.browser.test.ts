@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Disposable Node-side Chromium trust fixture.
+// oxlint-disable effecttsgo/node-builtin-import -- Disposable Node-side Chromium trust fixture.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";

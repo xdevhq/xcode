@@ -24,7 +24,7 @@ import { makeAssistantHistoryPolicy } from "../assistants/AssistantHistoryPolicy
 import { makeAssistantMemoryContext } from "../assistants/AssistantMemory.ts";
 import { assistantMemoryContextHash } from "../assistants/AssistantResources.ts";
 import * as Handoffs from "./ContextHandoffService.ts";
-import { layerNoTaskFolders } from "./HarnessTurnStartService.testkit.ts";
+import { layerNoTaskFolders } from "../../testkit/HarnessTurnStartFixtures.ts";
 import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import {
   sourceTuple,

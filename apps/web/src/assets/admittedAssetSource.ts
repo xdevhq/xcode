@@ -1,3 +1,4 @@
+import { translatableError } from "@xcode/client-runtime/errors";
 import type { EnvironmentId } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
@@ -15,7 +16,6 @@ import {
   environmentRelayAdmissionRequired,
   requiresDesktopRelayTransport,
 } from "~/connection/environmentTransport";
-import { m } from "~/i18n/messages";
 import { createDesktopRelayMediaLease } from "~/lib/desktopRelayTransport";
 
 import { openLocalMediaLease } from "./hostedMedia/localMediaLease";
@@ -88,7 +88,7 @@ export async function createAdmittedMediaSource(
   signal.throwIfAborted();
   if (requiresDesktopRelayTransport(issuedUrl)) {
     const lifetime = expiresAt - Date.now();
-    if (lifetime <= 0) throw new Error(m(msg("The signed media URL expired.")));
+    if (lifetime <= 0) throw translatableError(msg("The signed media URL expired."));
     const leaseSignal = AbortSignal.any([
       signal,
       AbortSignal.timeout(Math.min(lifetime, 60 * 60_000)),
@@ -103,9 +103,9 @@ export async function createAdmittedMediaSource(
     return lease.url + issuer.hash;
   }
   if (!hostedAdmissionRequired(issuedUrl))
-    throw new Error(m(msg("The hosted media issuer changed.")));
+    throw translatableError(msg("The hosted media issuer changed."));
   const admission = assertHostedRelayAdmission({ environmentId, httpsOrigin: issuer.origin });
-  if (!admission) throw new Error(m(msg("The hosted media issuer changed.")));
+  if (!admission) throw translatableError(msg("The hosted media issuer changed."));
   const local = await openLocalMediaLease(
     destination,
     expiresAt,
@@ -113,7 +113,7 @@ export async function createAdmittedMediaSource(
       await verifyPreviewIssuer(environmentId, issuedUrl);
       requestSignal.throwIfAborted();
       if (!hostedAdmissionRequired(issuedUrl))
-        throw new Error(m(msg("The hosted media issuer changed.")));
+        throw translatableError(msg("The hosted media issuer changed."));
       return fetchHostedRelayResource(issuedUrl, {
         method,
         signal: requestSignal,

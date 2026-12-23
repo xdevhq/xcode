@@ -1,6 +1,7 @@
 import type * as AcpSchema from "effect-acp/compat";
 import type { AcpToolCallState } from "@xcode/harness-acp/server/runtimeModel";
-import type { AcpAdapterV2SubagentUpdate } from "@xcode/harness-acp/server/adapter";
+import type { AcpAdapterSubagentUpdate } from "@xcode/harness-acp/server/adapter";
+import { SKILL_MENTION_PATTERN } from "@xcode/shared/composerInlineTokens";
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -38,7 +39,7 @@ export function normalizeDevinToolCall(tool: AcpToolCallState): AcpToolCallState
 
 export function extractDevinSubagentUpdate(
   tool: AcpToolCallState,
-): AcpAdapterV2SubagentUpdate | undefined {
+): AcpAdapterSubagentUpdate | undefined {
   const meta = record(tool.data.meta);
   const completed = record(meta?.["cognition.ai/subagent_completed"]);
   const started = record(meta?.["cognition.ai/subagent_started"]);
@@ -55,7 +56,14 @@ export function extractDevinSubagentUpdate(
   };
 }
 
-// Devin's plan exit offers several allow_once options in no promised order; X Code never answers with bypass.
+// Devin invokes skills as `/name`; X composers insert `$name`.
+export function rewriteDevinSkillMentions(text: string, skillNames: ReadonlySet<string>): string {
+  return text.replace(SKILL_MENTION_PATTERN, (match, prefix: string, name: string) =>
+    skillNames.has(name) ? `${prefix}/${name}` : match,
+  );
+}
+
+// Devin's plan exit offers several allow_once options in no promised order; X never answers with bypass.
 export function devinAnswerablePermissionOptions(
   request: AcpSchema.RequestPermissionRequest,
 ): ReadonlyArray<AcpSchema.PermissionOption> {

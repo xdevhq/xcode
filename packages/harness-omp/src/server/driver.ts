@@ -21,9 +21,6 @@ export type OmpAdapterV2DriverEnv =
   | ChildProcessSpawner.ChildProcessSpawner;
 const decodeSettings = Schema.decodeSync(OmpSettings);
 export const OmpAdapterV2Driver: HarnessAdapterDriver<OmpSettings, OmpAdapterV2DriverEnv> = {
-  driverKind: OMP_DRIVER,
-  configSchema: OmpSettings,
-  defaultConfig: () => decodeSettings({}),
   create: Effect.fn("OmpAdapterV2Driver.create")(
     function* (input) {
       return yield* makeOmpAdapterV2({

@@ -79,6 +79,9 @@ vi.mock("expo", async () => {
     },
   };
 });
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
 vi.mock("expo/fetch", () => ({ fetch: vi.fn() }));
 vi.mock("expo-video", async () => {
   const { useState } = await import("react");
@@ -124,6 +127,7 @@ vi.mock("../state/mediaActions", () => ({
 }));
 vi.mock("../state/assets", () => ({
   useAssetUrlState: () => ({ _tag: "Success", url: mocks.assetUrl }),
+  useImageAssetUrlState: () => ({ _tag: "Success", url: mocks.assetUrl }),
   useRefreshAssetUrl: () => mocks.refresh,
   refreshAssetUrl: mocks.refreshNative,
 }));
@@ -591,7 +595,7 @@ it("does not give the player a route requiring verification when its download fa
   expect(player.play).not.toHaveBeenCalled();
 });
 
-it.each(["thread", "PR"] as const)(
+it.each(["thread"] as const)(
   "retains the %s player and position while hidden and requires deliberate resume",
   async (kind) => {
     using screen = setup(kind);
@@ -681,40 +685,4 @@ it("pauses on screen blur and app inactivity without resuming on return", async 
     expect(player.currentTime).toBe(37);
   }
   expect(player.replaceAsync).toHaveBeenCalledTimes(1);
-});
-
-it.each(["thread", "PR"] as const)(
-  "keeps the %s play request cancelled when loading finishes after returning",
-  async (kind) => {
-    using screen = setup(kind);
-    const signed = Promise.withResolvers<string | null>();
-    const replaced = Promise.withResolvers<void>();
-    mocks.refresh.mockReturnValue(signed.promise);
-    mocks.replace.mockReturnValue(replaced.promise);
-    screen.render();
-    const player = await screen.open();
-    screen.render(false);
-    screen.render(true);
-    await act(async () => signed.resolve("https://media.example/renewed.mp4"));
-    await act(async () => replaced.resolve());
-    expect(player.replaceAsync).toHaveBeenCalledTimes(1);
-    expect(player.play).not.toHaveBeenCalled();
-    act(() => player.play());
-    expect(player.playing).toBe(true);
-  },
-);
-
-it("pauses when native fullscreen exits while the app remains in the background", async () => {
-  using screen = setup("thread");
-  screen.render();
-  const player = await screen.open();
-  player.currentTime = 37;
-  screen.fullscreen(true);
-  screen.appState("background");
-  expect(player.playing).toBe(true);
-  screen.fullscreen(false);
-  expect(player.playing).toBe(false);
-  screen.appState("active");
-  expect(player.playing).toBe(false);
-  expect(player.currentTime).toBe(37);
 });

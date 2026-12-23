@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- These tests create and remove only their own temporary fixtures.
+// oxlint-disable effecttsgo/node-builtin-import -- These tests create and remove only their own temporary fixtures.
 import * as NodeFS from "node:fs";
 import {
   normalizeWorkflowSchemaSql,
@@ -83,8 +83,7 @@ const requestFixtureHealth = (origin: string, token?: string) =>
 
 const decodeScheduledTask = Schema.decodeUnknownEffect(ScheduledTaskUpsertInput);
 
-const seed = Effect.fn("upgradeFixture.seed")(function* (source: string) {
-  yield* runMigrations();
+const seedProject = Effect.fn("upgradeFixture.seedProject")(function* (source: string) {
   const sink = yield* EventSink.EventSinkV2;
   yield* sink.commitProjectCommand({
     commandId: CommandId.make("create-project"),
@@ -117,6 +116,21 @@ const seed = Effect.fn("upgradeFixture.seed")(function* (source: string) {
   // An unknown ledger is inventoried as unknown provenance; only the reserved namespace is rejected.
   yield* sql`CREATE TABLE other_migrations (id INTEGER PRIMARY KEY, private_value TEXT)`;
   yield* sql`INSERT INTO other_migrations VALUES (1, 'credential-that-must-not-be-reported')`;
+});
+
+// The event sink reads the schema as it is built, so migrations run first.
+const seed = Effect.fn("upgradeFixture.seed")(function* (source: string, dbPath: string) {
+  const database = NodeSqliteClient.layer({ filename: dbPath });
+  yield* runMigrations().pipe(Effect.provide(database));
+  yield* seedProject(source).pipe(
+    Effect.provide(
+      EventSink.layer.pipe(
+        Layer.provide(Layer.mergeAll(EventStore.layer, ProjectionStore.layer)),
+        Layer.provide(NodeCrypto.layerDigest),
+        Layer.provideMerge(database),
+      ),
+    ),
+  );
 });
 
 function assertOnlyDeclaredWorkflowObjectsAdded(
@@ -189,6 +203,9 @@ function assertOnlyDeclaredWorkflowObjectsAdded(
     ),
   ]);
   const originalNames = new Set(before.objects.map((object) => object.name));
+  // Each boot records the start of its event log here.
+  const withoutRunMarkers = (contents: typeof before.contents) =>
+    contents.filter(({ name }) => name !== "orchestration_v2_projection_metadata");
   for (const object of after.objects) {
     if (originalNames.has(object.name) || declared.has(String(object.name))) continue;
     // SQLite owns constraint indexes; only a declared table may introduce one.
@@ -199,10 +216,10 @@ function assertOnlyDeclaredWorkflowObjectsAdded(
   assert.deepEqual(
     {
       objects: after.objects.filter(({ name }) => originalNames.has(name)),
-      contents: after.contents.filter(({ name }) => !declared.has(name)),
+      contents: withoutRunMarkers(after.contents).filter(({ name }) => !declared.has(name)),
       ledgers: after.ledgers.filter(({ name }) => !declared.has(name)),
     },
-    before,
+    { ...before, contents: withoutRunMarkers(before.contents) },
   );
 }
 
@@ -217,15 +234,7 @@ it.effect(
         NodeFS.mkdirSync(source);
         NodeFS.mkdirSync(disposableRoot);
         const dbPath = NodePath.join(source, "statev2.sqlite");
-        yield* seed(source).pipe(
-          Effect.provide(
-            EventSink.layer.pipe(
-              Layer.provide(Layer.mergeAll(EventStore.layer, ProjectionStore.layer)),
-              Layer.provide(NodeCrypto.layerDigest),
-              Layer.provideMerge(NodeSqliteClient.layer({ filename: dbPath })),
-            ),
-          ),
-        );
+        yield* seed(source, dbPath);
         const writer = new NodeSqlite.DatabaseSync(dbPath);
         try {
           writer.exec(
@@ -400,8 +409,8 @@ it.effect(
         const attemptId = RunAttemptId.make("fixture-starting-attempt");
         const harnessTurnId = HarnessTurnId.make("fixture-harness-turn");
         const now = DateTime.makeUnsafe("2026-01-01T00:00:00.000Z");
+        yield* runMigrations().pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath })));
         const webhook = yield* Effect.gen(function* () {
-          yield* runMigrations();
           yield* seedUpgradePreservation(source);
           const projection = yield* (yield* ProjectionStore.ProjectionStoreV2).getThreadProjection(
             preservationIds.thread,
@@ -683,15 +692,7 @@ it.live(
         NodeFS.mkdirSync(source);
         NodeFS.mkdirSync(disposableRoot);
         const dbPath = NodePath.join(source, "statev2.sqlite");
-        yield* seed(source).pipe(
-          Effect.provide(
-            EventSink.layer.pipe(
-              Layer.provide(Layer.mergeAll(EventStore.layer, ProjectionStore.layer)),
-              Layer.provide(NodeCrypto.layerDigest),
-              Layer.provideMerge(NodeSqliteClient.layer({ filename: dbPath })),
-            ),
-          ),
-        );
+        yield* seed(source, dbPath);
         const snapshot = yield* Effect.promise(() =>
           prepareUpgradeSnapshot({
             configured: { dbPath },
@@ -783,10 +784,8 @@ it.effect("allows controlled event commits without consuming copied outbox or sc
       NodeFS.mkdirSync(source);
       NodeFS.mkdirSync(disposableRoot);
       const dbPath = NodePath.join(source, "statev2.sqlite");
-      yield* Effect.gen(function* () {
-        yield* runMigrations();
-        yield* seedUpgradePreservation(source);
-      }).pipe(
+      yield* runMigrations().pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath })));
+      yield* seedUpgradePreservation(source).pipe(
         Effect.provide(
           preservationSeedLayer.pipe(
             Layer.provideMerge(NodeSqliteClient.layer({ filename: dbPath })),

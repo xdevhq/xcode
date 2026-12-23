@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off
 import { assert, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
@@ -32,6 +31,7 @@ const fixture = Effect.gen(function* () {
       return ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(2147483000),
         exitCode: Deferred.await(exit),
+        exitStatus: Effect.map(Deferred.await(exit), (code) => ({ _tag: "Exited" as const, code })),
         isRunning: Effect.succeed(true),
         kill: () => Effect.void,
         unref: Effect.succeed(Effect.void),
@@ -173,6 +173,10 @@ it.effect("diagnoses immediate exit and owns teardown when setup is interrupted"
         ChildProcessSpawner.makeHandle({
           pid: ChildProcessSpawner.ProcessId(2147483000),
           exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(17)),
+          exitStatus: Effect.map(Effect.succeed(ChildProcessSpawner.ExitCode(17)), (code) => ({
+            _tag: "Exited" as const,
+            code,
+          })),
           isRunning: Effect.succeed(false),
           kill: () => Effect.void,
           unref: Effect.succeed(Effect.void),

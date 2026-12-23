@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Runs outside an Effect runtime.
 import * as NodePath from "node:path";
 import * as NodeFSP from "node:fs/promises";
 

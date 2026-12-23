@@ -1,20 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  EnvironmentId,
-  HarnessDriverKind,
-  HarnessInstanceId,
-  type ServerHarness,
-} from "@xcode/contracts";
-import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import { HarnessDriverKind, HarnessInstanceId, type ServerHarness } from "@xcode/contracts";
 
 import {
   canOneClickUpdateHarnessCandidate,
-  getHarnessUpdateRunToastView,
   getHarnessUpdateSidebarPillView,
-  hasOneClickUpdateHarnessCandidate,
   isHarnessUpdateCandidate,
   isHarnessSettingsUpdateCandidate,
+  reuseHarnessUpdateCandidates,
   type HarnessUpdateCandidate,
 } from "./HarnessUpdateLaunchNotification.logic";
 
@@ -71,161 +63,49 @@ function updateCandidate(input: Parameters<typeof harness>[0]): HarnessUpdateCan
 }
 
 describe("provider update launch notification logic", () => {
-  it("disables one-click updates when provider instances disagree on the update command", () => {
-    const candidate = updateCandidate({
-      driver: driver("claudeAgent"),
-      instanceId: instanceId("claude_personal"),
-      latestVersion: "2.1.123",
+  it("keeps update targets across check-time refreshes until the chosen instance changes", () => {
+    const a = harness({ driver: driver("codex"), instanceId: instanceId("codex-a") });
+    const b = harness({ driver: driver("codex"), instanceId: instanceId("codex-b") });
+    const at = (id: string, time: string): ServerHarness => ({
+      ...(id === "codex-a" ? a : b),
+      checkedAt: time,
     });
-
-    expect(
-      canOneClickUpdateHarnessCandidate(candidate, [
-        candidate,
-        harness({
-          driver: driver("claudeAgent"),
-          instanceId: instanceId("claude_work"),
-          latestVersion: "2.1.123",
-          canUpdate: true,
-          updateCommand: "bun add -g @anthropic-ai/claude-code@latest",
-        }),
-      ]),
-    ).toBe(false);
-  });
-
-  it("keeps one-click updates enabled when sibling instances are already current", () => {
-    const candidate = updateCandidate({
-      driver: driver("claudeAgent"),
-      instanceId: instanceId("claude_personal"),
-      latestVersion: "2.1.123",
-      updateCommand: "npm install -g @anthropic-ai/claude-code@latest",
-    });
-
-    expect(
-      hasOneClickUpdateHarnessCandidate(candidate, [
-        candidate,
-        harness({
-          driver: driver("claudeAgent"),
-          instanceId: instanceId("claude_work"),
-          version: "2.1.123",
-          latestVersion: "2.1.123",
-          advisoryStatus: "current",
-          canUpdate: false,
-          updateCommand: null,
-        }),
-      ]),
-    ).toBe(true);
-    expect(
-      canOneClickUpdateHarnessCandidate(candidate, [
-        candidate,
-        harness({
-          driver: driver("claudeAgent"),
-          instanceId: instanceId("claude_work"),
-          version: "2.1.123",
-          latestVersion: "2.1.123",
-          advisoryStatus: "current",
-          canUpdate: false,
-          updateCommand: null,
-        }),
-      ]),
-    ).toBe(true);
-  });
-
-  it("keeps the inline update action available while a provider update is already running", () => {
-    const candidate = updateCandidate({
-      driver: driver("codex"),
-      updateState: {
-        status: "running",
-        startedAt: checkedAt,
-        finishedAt: null,
-        message: "Updating provider.",
-        output: null,
-      },
-    });
-
-    expect(hasOneClickUpdateHarnessCandidate(candidate, [candidate])).toBe(true);
-    expect(canOneClickUpdateHarnessCandidate(candidate, [candidate])).toBe(false);
-  });
-
-  it("shows the active sidebar pill for an update on a non-default instance", () => {
-    const view = getHarnessUpdateSidebarPillView([
-      harness({ driver: driver("claudeAgent") }),
-      harness({
-        driver: driver("claudeAgent"),
-        instanceId: instanceId("claude_work"),
-        updateState: {
-          status: "running",
-          startedAt: checkedAt,
-          finishedAt: null,
-          message: "Updating provider.",
-          output: null,
-        },
-      }),
+    const first = reuseHarnessUpdateCandidates(null, [
+      at("codex-a", laterCheckedAt),
+      at("codex-b", checkedAt),
     ]);
+    expect(first.map((candidate) => candidate.instanceId)).toEqual(["codex-a"]);
 
-    expect(view).toMatchObject({
-      key: "loading:claudeAgent:running",
-      tone: "loading",
-      title: "Updating Claude",
-      description: "Claude update in progress.",
-    });
+    const refreshedA = reuseHarnessUpdateCandidates(first, [
+      at("codex-a", "2026-04-23T10:01:30.000Z"),
+      at("codex-b", checkedAt),
+    ]);
+    expect(refreshedA).toBe(first);
+
+    const refreshedB = reuseHarnessUpdateCandidates(refreshedA, [
+      at("codex-a", "2026-04-23T10:01:30.000Z"),
+      at("codex-b", "2026-04-23T10:02:00.000Z"),
+    ]);
+    expect(refreshedB.map((candidate) => candidate.instanceId)).toEqual(["codex-b"]);
   });
 
-  it("shows the latest terminal sidebar pill across instances of a driver", () => {
-    const view = getHarnessUpdateSidebarPillView(
-      [
-        harness({
-          driver: driver("claudeAgent"),
-          updateState: {
-            status: "failed",
-            startedAt: checkedAt,
-            finishedAt: checkedAt,
-            message: "Update command exited with code 1.",
-            output: null,
-          },
-        }),
-        harness({
-          driver: driver("claudeAgent"),
-          instanceId: instanceId("claude_work"),
-          version: "1.1.0",
-          latestVersion: "1.1.0",
-          advisoryStatus: "current",
-          updateState: {
-            status: "succeeded",
-            startedAt: laterCheckedAt,
-            finishedAt: laterCheckedAt,
-            message: "Harness updated.",
-            output: null,
-          },
-        }),
-      ],
-      { visibleAfterIso: sessionStartedAt },
-    );
-
-    expect(view).toMatchObject({
-      key: "succeeded:claudeAgent:2026-04-23T10:01:00.000Z:Harness updated.",
-      tone: "success",
-      title: "Claude updated: v1.1.0",
+  it("offers one-click updates for a managed runtime that has no update command", () => {
+    const candidate = updateCandidate({
+      driver: driver("antigravity"),
+      latestVersion: "1.5.18",
+      updateCommand: null,
     });
-  });
+    const manual = updateCandidate({
+      driver: driver("antigravity"),
+      latestVersion: "1.5.18",
+      canUpdate: false,
+      updateCommand: null,
+    });
 
-  it("does not show sidebar terminal states from before the current app session", () => {
-    expect(
-      getHarnessUpdateSidebarPillView(
-        [
-          harness({
-            driver: driver("codex"),
-            updateState: {
-              status: "failed",
-              startedAt: checkedAt,
-              finishedAt: checkedAt,
-              message: "command failed",
-              output: "stderr",
-            },
-          }),
-        ],
-        { visibleAfterIso: "2026-04-23T10:00:01.000Z" },
-      ),
-    ).toBeNull();
+    expect(canOneClickUpdateHarnessCandidate(candidate, [candidate])).toBe(true);
+    expect(canOneClickUpdateHarnessCandidate(manual, [manual])).toBe(false);
+    expect(isHarnessSettingsUpdateCandidate(candidate)).toBe(true);
+    expect(isHarnessSettingsUpdateCandidate(manual)).toBe(false);
   });
 
   it("shows a newer success before falling back to an older failure", () => {
@@ -274,59 +154,6 @@ describe("provider update launch notification logic", () => {
       title: "Claude v1.1.0 update failed",
     });
   });
-
-  it("does not count an already dismissed success again when another provider updates", () => {
-    const claudeUpdated = harness({
-      driver: driver("claudeAgent"),
-      version: "1.1.0",
-      latestVersion: "1.1.0",
-      advisoryStatus: "current",
-      updateState: {
-        status: "succeeded",
-        startedAt: checkedAt,
-        finishedAt: checkedAt,
-        message: "Harness updated.",
-        output: null,
-      },
-    });
-    const claudeView = getHarnessUpdateSidebarPillView([claudeUpdated], {
-      visibleAfterIso: sessionStartedAt,
-    });
-    expect(claudeView).toMatchObject({ title: "Claude updated: v1.1.0" });
-
-    const bothUpdated = [
-      claudeUpdated,
-      harness({
-        driver: driver("codex"),
-        version: "1.2.0",
-        latestVersion: "1.2.0",
-        advisoryStatus: "current",
-        updateState: {
-          status: "succeeded",
-          startedAt: laterCheckedAt,
-          finishedAt: laterCheckedAt,
-          message: "Harness updated.",
-          output: null,
-        },
-      }),
-    ];
-    const codexView = getHarnessUpdateSidebarPillView(bothUpdated, {
-      visibleAfterIso: sessionStartedAt,
-      dismissedKeys: new Set(claudeView?.dismissKeys),
-    });
-    expect(codexView).toMatchObject({ tone: "success", title: "Codex updated: v1.2.0" });
-
-    const groupedView = getHarnessUpdateSidebarPillView(bothUpdated, {
-      visibleAfterIso: sessionStartedAt,
-    });
-    expect(groupedView).toMatchObject({ title: "2 harnesses updated" });
-    expect(
-      getHarnessUpdateSidebarPillView(bothUpdated, {
-        visibleAfterIso: sessionStartedAt,
-        dismissedKeys: new Set(groupedView?.dismissKeys),
-      }),
-    ).toBeNull();
-  });
 });
 
 it("does not offer incompatible latest versions and restores suggestions after policy relaxation", () => {
@@ -346,100 +173,4 @@ it("does not offer incompatible latest versions and restores suggestions after p
     expect(isHarnessUpdateCandidate(snapshot)).toBe(expected);
     expect(isHarnessSettingsUpdateCandidate(snapshot)).toBe(expected);
   }
-});
-
-describe("getHarnessUpdateRunToastView", () => {
-  const updateState = (
-    status: "succeeded" | "failed",
-    message: string,
-  ): ServerHarness["updateState"] => ({
-    status,
-    startedAt: checkedAt,
-    finishedAt: laterCheckedAt,
-    message,
-    output: null,
-  });
-  const run = (
-    machineLabel: string,
-    harnessDriver: string,
-    result: Parameters<typeof getHarnessUpdateRunToastView>[0][number]["result"],
-  ) => ({
-    environmentId: EnvironmentId.make(machineLabel),
-    machineLabel,
-    driver: driver(harnessDriver),
-    instanceId: instanceId(harnessDriver),
-    result,
-  });
-
-  it("preserves the local server restart instruction after a successful update", () => {
-    const message =
-      "OpenCode CLI updated. Restart the configured local OpenCode server to use the new version.";
-    const updated = {
-      ...harness({
-        driver: driver("opencode"),
-        version: "2.1.2",
-        advisoryStatus: "current",
-        updateState: updateState("succeeded", message),
-      }),
-      installedVersion: "2.2.5",
-    };
-    expect(
-      getHarnessUpdateRunToastView([
-        run("Linux", "opencode", AsyncResult.success({ harnesses: [updated] })),
-        run("Laptop", "opencode", AsyncResult.success({ harnesses: [updated] })),
-      ]),
-    ).toMatchObject({
-      type: "success",
-      description: `Linux · OpenCode: ${message}\nLaptop · OpenCode: ${message}`,
-    });
-    expect(
-      getHarnessUpdateSidebarPillView([updated], {
-        visibleAfterIso: sessionStartedAt,
-      }),
-    ).toMatchObject({ title: "OpenCode updated: v2.2.5", description: message });
-
-    const restarted = { ...updated, version: "2.2.5" };
-    expect(
-      getHarnessUpdateRunToastView([
-        run("Linux", "opencode", AsyncResult.success({ harnesses: [restarted] })),
-      ]),
-    ).toMatchObject({ description: "New sessions will use the updated harness." });
-  });
-
-  it("lists every failed update and ignores interrupted ones", () => {
-    const view = getHarnessUpdateRunToastView([
-      run(
-        "Mac Studio",
-        "codex",
-        AsyncResult.success({
-          harnesses: [
-            harness({
-              driver: driver("codex"),
-              updateState: updateState("succeeded", "Harness updated."),
-            }),
-          ],
-        }),
-      ),
-      run(
-        "Mac Studio",
-        "claudeAgent",
-        AsyncResult.success({
-          harnesses: [
-            harness({
-              driver: driver("claudeAgent"),
-              updateState: updateState("failed", "npm exited with code 1."),
-            }),
-          ],
-        }),
-      ),
-      run("Laptop", "codex", AsyncResult.failure(Cause.die(new Error("WebSocket closed")))),
-      run("Server", "codex", AsyncResult.failure(Cause.interrupt())),
-    ]);
-
-    expect(view).toEqual({
-      type: "error",
-      title: "2 of 3 harness updates failed",
-      description: "Mac Studio · Claude: npm exited with code 1.\nLaptop · Codex: WebSocket closed",
-    });
-  });
 });

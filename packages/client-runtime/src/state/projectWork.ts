@@ -1,4 +1,4 @@
-import { mFallback, msg } from "gt-i18n";
+import { mSource, msg } from "gt-i18n";
 import {
   ProjectWorkBoundedReadEnvelope,
   ProjectWorkRpcError,
@@ -386,9 +386,9 @@ export function createProjectWorkEnvironmentAtoms<R, E>(
           special: decodeProjectWorkSpecialRead(input, value, environmentId),
           status,
           label: disconnected
-            ? mFallback(msg("Disconnected"))
+            ? mSource(msg("Disconnected"))
             : status === "stale"
-              ? mFallback(msg("Work may be stale"))
+              ? mSource(msg("Work may be stale"))
               : null,
         } as const;
       },

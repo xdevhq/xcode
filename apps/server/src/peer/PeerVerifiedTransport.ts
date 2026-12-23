@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Bind peer credentials to the certificate on the actual HTTPS request.
+// oxlint-disable effecttsgo/node-builtin-import -- Bind peer credentials to the certificate on the actual HTTPS request.
 import * as NodeCrypto from "node:crypto";
 import * as NodeHttps from "node:https";
 import * as NodeStream from "node:stream";

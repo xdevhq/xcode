@@ -1,21 +1,59 @@
-import { PreviewError } from "./previewFailure";
+import {
+  downloadError,
+  downloadWithRetry,
+  filePreviewResponseSize,
+} from "@xcode/client-runtime/file-preview";
+import { isPreviewError, PreviewError } from "./previewFailure";
 
-export async function readBoundedDocument(
+interface ReadOptions {
+  cache?: RequestCache;
+  sizeBytes?: number | undefined;
+  /** The URL is a verified route's: no redirects, credentials, or referrer. */
+  verified?: boolean | undefined;
+}
+
+export function readBoundedDocument(
   src: string,
   signal: AbortSignal,
   limit: number,
-  cache: RequestCache = "default",
-  verified = false,
+  options: ReadOptions = {},
 ) {
+  return downloadWithRetry(
+    (_, isRetry) =>
+      readOnce(src, signal, limit, isRetry ? { ...options, cache: "reload" } : options),
+    {
+      signal,
+      canRetry: (cause) =>
+        !src.startsWith("blob:") &&
+        (!isPreviewError(cause) || cause.code === "document-unavailable"),
+    },
+  );
+}
+
+async function readOnce(src: string, signal: AbortSignal, limit: number, options: ReadOptions) {
+  if (options.sizeBytes !== undefined && options.sizeBytes > limit)
+    throw new PreviewError({ code: "document-too-large", sizeBytes: options.sizeBytes });
   const response = await fetch(src, {
     signal,
-    cache,
-    ...(verified ? { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" } : {}),
+    cache: options.cache ?? "default",
+    ...(options.verified
+      ? { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" }
+      : {}),
+  }).catch(() => {
+    signal.throwIfAborted();
+    throw new PreviewError({ code: "document-unavailable" });
   });
-  if (!response.ok || Number(response.headers.get("content-length")) > limit)
-    throw new PreviewError({ code: "document-unavailable-or-too-large" });
-  const reader = response.body?.getReader();
-  if (!reader) throw new PreviewError({ code: "document-unavailable" });
+  const sizeBytes = filePreviewResponseSize(response) ?? options.sizeBytes;
+  if (response.status === 413 || (sizeBytes ?? 0) > limit) {
+    void response.body?.cancel().catch(() => undefined);
+    throw new PreviewError({ code: "document-too-large", sizeBytes });
+  }
+  if (!response.ok || !response.body) {
+    void response.body?.cancel().catch(() => undefined);
+    throw downloadError(response, new PreviewError({ code: "document-unavailable" }));
+  }
+  if (limit === Infinity) return response.arrayBuffer();
+  const reader = response.body.getReader();
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   let size = 0;
   try {
@@ -27,7 +65,7 @@ export async function readBoundedDocument(
       chunks.push(value);
     }
   } finally {
-    await reader.cancel();
+    await reader.cancel().catch(() => undefined);
   }
   return new Blob(chunks).arrayBuffer();
 }

@@ -45,12 +45,12 @@ function LiveLine({ line }: { readonly line: WorkLiveLine }) {
   const gt = useGT();
   const verbs: Record<WorkLiveLine["kind"], string | null> = {
     said: null,
-    edited: gt("Edited"),
-    ran: gt("Ran"),
-    searched: gt("Searched"),
-    used: gt("Used"),
-    asked: gt("Asked"),
-    failed: gt("Failed"),
+    edited: gt`Edited`,
+    ran: gt`Ran`,
+    searched: gt`Searched`,
+    used: gt`Used`,
+    asked: gt`Asked`,
+    failed: gt`Failed`,
   };
   const verb = verbs[line.kind];
   return (

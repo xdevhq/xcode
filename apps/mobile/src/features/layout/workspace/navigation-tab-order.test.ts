@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   NAVIGATION_TAB_ORDER,
-  navigationCustomizationAvailable,
-  moveNavigationTab,
-  overflowNavigationTabs,
+  effectiveHiddenNavigationTabs,
   enabledNavigationTabs,
+  moveNavigationTab,
+  navigationCustomizationAvailable,
+  overflowNavigationTabs,
+  resolveNavigationTabOrder,
+  resolveSelectedNavigationTab,
+  selectedNavigationTab,
   sharedSlotAbsentee,
   toggleNavigationTabVisibility,
-  resolveSelectedNavigationTab,
-  resolveNavigationTabOrder,
-  selectedNavigationTab,
   visibleNavigationTabs,
 } from "./navigation-tab-order";
 
@@ -90,8 +91,36 @@ describe("navigation tab order", () => {
   it("falls back when the selected section is hidden, including when all are hidden", () => {
     expect(resolveSelectedNavigationTab(undefined, ["threads"], "threads")).toBe("agents");
     expect(resolveSelectedNavigationTab(undefined, ["threads"], "usage")).toBe("usage");
+  });
+
+  it("keeps the other shared entry available when its remembered holder is hidden", () => {
+    const hidden = effectiveHiddenNavigationTabs(
+      ["usage", "pullRequests"],
+      "threads",
+      "pullRequests",
+    );
+    expect(visibleNavigationTabs(undefined, hidden)).toEqual([
+      "threads",
+      "agents",
+      "work",
+      "issues",
+    ]);
+    const activeHidden = effectiveHiddenNavigationTabs(["issues"], "issues", "issues");
+    expect(visibleNavigationTabs(undefined, activeHidden)).toEqual([
+      "threads",
+      "agents",
+      "work",
+      "pullRequests",
+      "usage",
+    ]);
     expect(
-      resolveSelectedNavigationTab(undefined, NAVIGATION_TAB_ORDER, "threads"),
-    ).toBeUndefined();
+      visibleNavigationTabs(
+        undefined,
+        effectiveHiddenNavigationTabs(["issues", "pullRequests"], "threads", "issues"),
+      ),
+    ).toEqual(["threads", "agents", "work", "usage"]);
+    expect(
+      visibleNavigationTabs(undefined, effectiveHiddenNavigationTabs([], "threads", "issues")),
+    ).toEqual(["threads", "agents", "work", "issues", "usage"]);
   });
 });

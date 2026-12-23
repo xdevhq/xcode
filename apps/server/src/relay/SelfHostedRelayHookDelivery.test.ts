@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Generate a signing key for the forwarding boundary fixture.
+// oxlint-disable effecttsgo/node-builtin-import -- Generate a signing key for the forwarding boundary fixture.
 import * as NodeCrypto from "node:crypto";
 import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";

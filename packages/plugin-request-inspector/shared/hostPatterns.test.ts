@@ -59,7 +59,7 @@ describe("compileHostPattern", () => {
     { pattern: "::1", reason: "wrap an IPv6 address in [ ]" },
     { pattern: "[::1", reason: "an IPv6 address needs a closing ]" },
     { pattern: "[zz]", reason: "the bracketed host is not an IPv6 address" },
-    { pattern: `${"a".repeat(256)}`, reason: "the pattern is longer than 255 characters" },
+    { pattern: "a".repeat(256), reason: "the pattern is longer than 255 characters" },
   ])("rejects $pattern", ({ pattern, reason }) => {
     expect(compileHostPattern(pattern)).toEqual({ ok: false, reason });
   });

@@ -1,5 +1,6 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The fixture must kill a disposable writer process.
+// oxlint-disable effecttsgo/node-builtin-import -- The fixture must kill a disposable writer process.
 import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -32,13 +33,13 @@ import * as AssistantRepository from "../assistants/AssistantRepository.ts";
 import * as AssistantRoutines from "../assistants/AssistantRoutineRepository.ts";
 import { environmentId, input as assistantInput } from "../assistants/AssistantTestHelpers.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as HarnessAdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
-import * as HarnessReplayHarness from "../orchestration-v2/testkit/HarnessReplayHarness.ts";
+import * as HarnessReplayHarness from "../../testkit/HarnessReplayHarness.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
@@ -74,6 +75,30 @@ type Stage = typeof Stage.Type;
 const decodeStage = Schema.decodeUnknownEffect(Stage);
 const decodeDatabasePath = Schema.decodeUnknownEffect(Schema.String.check(Schema.isMinLength(1)));
 
+const createAssistantFolder = (baseDir: string, assistantId: string) => {
+  const root = NodePath.join(baseDir, "assistants");
+  const folder = NodePath.join(root, assistantId);
+  NodeFS.mkdirSync(folder, { recursive: true });
+  NodeFS.writeFileSync(NodePath.join(root, `${assistantId}.claim`), assistantId);
+  NodeFS.writeFileSync(NodePath.join(folder, ".xcode-assistant-owner"), assistantId);
+  const git = (...args: ReadonlyArray<string>) =>
+    NodeChildProcess.execFileSync("git", args, { cwd: folder });
+  git("init", "-q", "--initial-branch=main");
+  git(
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.invalid",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "--allow-empty",
+    "-qm",
+    "Assistant fixture",
+  );
+  return folder;
+};
+
 const killFixture = () => process.kill(process.pid, "SIGKILL");
 const trackedSpan = (span: Tracer.Span, name: string) =>
   span.parent._tag === "Some" &&
@@ -86,7 +111,7 @@ const runFixture = (dbPath: string, stage: Stage, scenario: Stage) => {
     {
       instanceId,
       driver: HarnessDriverKind.make("codex"),
-      getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
+      getCapabilities: () => Effect.succeed(CodexHarnessCapabilities),
       planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
       openSession: () => Effect.die("The crash fixture does not start providers."),
     },
@@ -95,6 +120,8 @@ const runFixture = (dbPath: string, stage: Stage, scenario: Stage) => {
     { name: "relay-webhook-crash" },
     adapters,
     {
+      baseDir: NodePath.dirname(dbPath),
+      environmentId,
       databaseLayer: database,
       runEffectWorker: false,
     },
@@ -227,7 +254,7 @@ const runFixture = (dbPath: string, stage: Stage, scenario: Stage) => {
         NodeCrypto.layer,
         launch,
         assistantScenario
-          ? Layer.mergeAll(threadManagement, routines, runtime)
+          ? Layer.mergeAll(runtime, threadManagement, routines)
           : Layer.mock(ThreadManagement.ThreadManagementService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
@@ -301,7 +328,10 @@ const runFixture = (dbPath: string, stage: Stage, scenario: Stage) => {
             const orchestrator = yield* Orchestrator.OrchestratorV2;
             const { detail } = yield* repository.create(assistantInput);
             const binding = detail.summary.binding;
-            const workspaceRoot = NodePath.dirname(dbPath);
+            const workspaceRoot = createAssistantFolder(
+              NodePath.dirname(dbPath),
+              binding.assistantId,
+            );
             yield* sql`INSERT INTO projection_projects
               (project_id, title, workspace_root, scripts_json, created_at, updated_at)
               VALUES (${binding.backingProjectId}, 'Assistant crash fixture', ${workspaceRoot}, '[]', ${now}, ${now})`;

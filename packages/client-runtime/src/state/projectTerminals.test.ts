@@ -137,7 +137,8 @@ it.effect("guards project mutations using the actual destination environment", (
         }),
         runAtomCommand(registry, terminals.kill, { environmentId: destination, input: handle }),
       ];
-      for (const result of yield* Effect.promise(() => Promise.all(writes))) {
+      for (const write of writes) {
+        const result = yield* Effect.promise<Awaited<(typeof writes)[number]>>(() => write);
         expect(result._tag).toBe("Failure");
         if (result._tag === "Failure")
           expect(Cause.squash(result.cause)).toMatchObject({

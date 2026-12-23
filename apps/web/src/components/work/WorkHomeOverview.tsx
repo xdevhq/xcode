@@ -7,7 +7,7 @@ import type {
 import { useAtomValue } from "@effect/atom-react";
 import { FolderIcon, Maximize2Icon } from "lucide-react";
 import { useState } from "react";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, plural, part } from "gt-react";
 
 import { isElectron } from "../../env";
 import { cn } from "../../lib/utils";
@@ -67,13 +67,13 @@ export function WorkHomeOverview({
       project.title,
     ]),
   );
-  const titleOf = (ref: ProjectRef) => titles.get(refKey(ref)) ?? gt("Project");
+  const titleOf = (ref: ProjectRef) => titles.get(refKey(ref)) ?? gt`Project`;
   const shown = showAll ? home.active : home.active.slice(0, PROJECTS_SHOWN);
 
   return (
     <div className="@container/work flex min-h-0 min-w-0 flex-1 flex-col">
       <WorkspacePageHeader electron={isElectron} className="border-b border-border/60">
-        <WorkspaceBreadcrumb ariaLabel={gt("Work breadcrumb")} className="shrink-0">
+        <WorkspaceBreadcrumb ariaLabel={gt`Work breadcrumb`} className="shrink-0">
           <WorkspaceBreadcrumbItem current>
             <h1>
               <T>Work</T>
@@ -82,24 +82,20 @@ export function WorkHomeOverview({
         </WorkspaceBreadcrumb>
         <WorkMeta className="min-w-0 flex-1 truncate tabular-nums">
           {[
-            gt("{count, plural, one {{count} active project} other {{count} active projects}}", {
-              count: home.active.length,
-            }),
-            gt("{count} running", { count: home.stats.running }),
-            gt("{count} in review", { count: home.stats.inReview }),
-            gt("{count} done this week", { count: home.stats.doneThisWeek }),
+            gt`${plural({ count: home.active.length }, { one: part`${{ count: home.active.length }} active project`, other: part`${{ count: home.active.length }} active projects` })}`,
+            gt`${{ count: home.stats.running }} running`,
+            gt`${{ count: home.stats.inReview }} in review`,
+            gt`${{ count: home.stats.doneThisWeek }} done this week`,
           ].join(" · ")}
           {home.stats.needsYou > 0 ? (
             <span className="font-medium text-warning-foreground">
               {" · "}
-              {gt("{count, plural, one {{count} needs you} other {{count} need you}}", {
-                count: home.stats.needsYou,
-              })}
+              {gt`${plural({ count: home.stats.needsYou }, { one: part`${{ count: home.stats.needsYou }} needs you`, other: part`${{ count: home.stats.needsYou }} need you` })}`}
             </span>
           ) : null}
         </WorkMeta>
         <ToggleGroup
-          aria-label={gt("Work view")}
+          aria-label={gt`Work view`}
           value={[view]}
           onValueChange={(next) => {
             const picked = WORK_HOME_VIEWS.find((candidate) => candidate === next[0]);
@@ -130,7 +126,7 @@ export function WorkHomeOverview({
       ) : (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto @5xl/work:flex-row @5xl/work:overflow-hidden">
           <aside
-            aria-label={gt("Across projects")}
+            aria-label={gt`Across projects`}
             className="flex w-full min-w-0 shrink-0 flex-col gap-6 border-b border-border/60 px-5 py-4 @5xl/work:order-last @5xl/work:w-88 @5xl/work:overflow-y-auto @5xl/work:border-b-0 @5xl/work:border-l"
           >
             <NeedsYou entries={entries} titleOf={titleOf} onOpen={onOpen} />
@@ -139,7 +135,7 @@ export function WorkHomeOverview({
             ) : null}
           </aside>
           <section
-            aria-label={gt("Active projects")}
+            aria-label={gt`Active projects`}
             className="flex min-w-0 flex-1 flex-col gap-3 p-4 @5xl/work:overflow-y-auto"
           >
             {home.active.length === 0 ? (
@@ -169,20 +165,13 @@ export function WorkHomeOverview({
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               {home.active.length > PROJECTS_SHOWN ? (
                 <Button size="xs" variant="outline" onClick={() => setShowAll(!showAll)}>
-                  {showAll
-                    ? gt("Show fewer")
-                    : gt("Show all {count}", { count: home.active.length })}
+                  {showAll ? gt`Show fewer` : gt`Show all ${{ count: home.active.length }}`}
                 </Button>
               ) : null}
               {home.quiet.length > 0 ? (
                 <>
                   <WorkMeta>
-                    {gt(
-                      "{count, plural, one {{count} quiet project} other {{count} quiet projects}}",
-                      {
-                        count: home.quiet.length,
-                      },
-                    )}
+                    {gt`${plural({ count: home.quiet.length }, { one: part`${{ count: home.quiet.length }} quiet project`, other: part`${{ count: home.quiet.length }} quiet projects` })}`}
                   </WorkMeta>
                   <Menu>
                     <MenuTrigger render={<Button size="xs" variant="ghost" />}>
@@ -290,14 +279,12 @@ function ProjectCanvas({
         ) : null}
         {wide && project.running > 0 ? (
           <WorkMeta className="shrink-0 tabular-nums">
-            {gt("{count} running", { count: project.running })}
+            {gt`${{ count: project.running }} running`}
           </WorkMeta>
         ) : null}
         {project.needsYou > 0 ? (
           <span className="shrink-0 text-xs font-medium text-warning-foreground tabular-nums">
-            {gt("{count, plural, one {{count} needs you} other {{count} need you}}", {
-              count: project.needsYou,
-            })}
+            {gt`${plural({ count: project.needsYou }, { one: part`${{ count: project.needsYou }} needs you`, other: part`${{ count: project.needsYou }} need you` })}`}
           </span>
         ) : null}
         <Tooltip>
@@ -306,14 +293,14 @@ function ProjectCanvas({
               <Button
                 size="icon-xs"
                 variant="ghost"
-                aria-label={gt("Open {project}", { project: title })}
+                aria-label={gt`Open ${{ project: title }}`}
                 onClick={() => onOpen({ ...project, section: "overview" })}
               />
             }
           >
             <Maximize2Icon />
           </TooltipTrigger>
-          <TooltipPopup>{gt("Open {project}", { project: title })}</TooltipPopup>
+          <TooltipPopup>{gt`Open ${{ project: title }}`}</TooltipPopup>
         </Tooltip>
       </header>
       <div className="relative h-56 min-w-0">
@@ -321,7 +308,7 @@ function ProjectCanvas({
           <WorkMeta className="absolute inset-0 flex items-center justify-center px-6 text-center">
             {flow === null && view.error === null
               ? null
-              : (view.error ?? gt("No open tasks. Open the project to see what's waiting."))}
+              : (view.error ?? gt`No open tasks. Open the project to see what's waiting.`)}
           </WorkMeta>
         ) : (
           <>
@@ -372,7 +359,7 @@ function ProjectCanvas({
             ))}
             {flow.hidden > 0 ? (
               <WorkMeta className="absolute right-2.5 bottom-1.5 tabular-nums">
-                {gt("+{count} more", { count: flow.hidden })}
+                {gt`+${{ count: flow.hidden }} more`}
               </WorkMeta>
             ) : null}
           </>
@@ -455,18 +442,18 @@ function NeedsYou({
   const shown = expanded ? oldestFirst : oldestFirst.slice(0, FEED_SHOWN);
   const action = (item: ProjectWorkAttentionItem) =>
     item.kind === "question"
-      ? gt("Answer")
+      ? gt`Answer`
       : item.kind === "decision" || /review|approval/i.test(item.reason)
-        ? gt("Review")
-        : gt("Open");
+        ? gt`Review`
+        : gt`Open`;
   return (
-    <section aria-label={gt("Needs you")} className="flex min-w-0 flex-col gap-1">
+    <section aria-label={gt`Needs you`} className="flex min-w-0 flex-col gap-1">
       <WorkPaneHeading
         title={<T>Needs you</T>}
         actions={
           entries.length > 0 ? (
             <WorkMeta className="tabular-nums">
-              {gt("{count} · oldest first", { count: entries.length })}
+              {gt`${{ count: entries.length }} · oldest first`}
             </WorkMeta>
           ) : null
         }
@@ -517,7 +504,7 @@ function NeedsYou({
           className="self-start"
           onClick={() => setExpanded(!expanded)}
         >
-          {expanded ? gt("Show fewer") : gt("Show all {count}", { count: entries.length })}
+          {expanded ? gt`Show fewer` : gt`Show all ${{ count: entries.length }}`}
         </Button>
       ) : null}
     </section>
@@ -538,7 +525,7 @@ function CrossProjectActivity({
   const key = projectsKey(projects);
   const rows = useAtomValue(workHomeActivityAtom(key)).slice(0, ACTIVITY_SHOWN);
   return (
-    <section aria-label={gt("Recent activity")} className="flex min-w-0 flex-col gap-1">
+    <section aria-label={gt`Recent activity`} className="flex min-w-0 flex-col gap-1">
       <WorkPaneHeading
         title={<T>Recent activity</T>}
         actions={

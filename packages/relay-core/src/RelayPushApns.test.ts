@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Disposable signing keys and signature checks.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Disposable signing keys and signature checks.
 import * as NodeCrypto from "node:crypto";
 
 import { assert, it } from "@effect/vitest";

@@ -635,7 +635,7 @@ export function QuestionRow({
     <WorkRow className="gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <WorkMemberName member={sender} />
-        <WorkStatus state="waiting" label={gt("Waiting for you")} tone="warning" />
+        <WorkStatus state="waiting" label={gt`Waiting for you`} tone="warning" />
         <WorkMeta>
           <WorkTime value={question.updatedAt} />
         </WorkMeta>
@@ -659,10 +659,10 @@ export function QuestionRow({
       <div className="flex gap-2">
         <Input
           size="sm"
-          aria-label={gt("Answer")}
+          aria-label={gt`Answer`}
           maxLength={4000}
           value={answer}
-          placeholder={gt("Answer")}
+          placeholder={gt`Answer`}
           onChange={(event) => setAnswer(event.target.value)}
         />
         <Button
@@ -671,7 +671,7 @@ export function QuestionRow({
           title={m(blocked) ?? undefined}
           onClick={() => void send(answer)}
         >
-          {writer.pendingKey === key ? gt("Sending…") : gt("Answer")}
+          {writer.pendingKey === key ? gt`Sending…` : gt`Answer`}
         </Button>
       </div>
       <WorkFormStatus message={writer.failureFor(key)} />

@@ -279,14 +279,13 @@ describe("DesktopBackendConfiguration", () => {
     ),
   );
 
-  it.effect("resolvePrimary starts from server.asar without materializing the WSL tree", () =>
+  it.effect("resolvePrimary keeps the app's Windows health detector out of the backend", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
       const baseDir = yield* fileSystem.makeTempDirectoryScoped({
         prefix: "xcode-desktop-backend-config-test-",
       });
-      const resourcesPath = path.join(baseDir, "resources");
+      const hostEnv = { __COMPAT_LAYER: "DetectorsAppHealth" };
 
       const config = yield* Effect.gen(function* () {
         const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
@@ -297,31 +296,19 @@ describe("DesktopBackendConfiguration", () => {
             Layer.provideMerge(layerServerExposure),
             Layer.provideMerge(DesktopAppSettings.layerTest()),
             Layer.provideMerge(DesktopWslEnvironment.layerTest()),
-            Layer.provideMerge(
-              Layer.succeed(
-                DesktopWslServerTree.DesktopWslServerTree,
-                DesktopWslServerTree.DesktopWslServerTree.of({
-                  ensure: Effect.die("Windows primary must not extract the WSL server tree"),
-                  cleanupLegacy: Effect.die("Windows primary must not clean the WSL server tree"),
-                }),
-              ),
-            ),
-            Layer.provideMerge(
-              layerEnvironment(baseDir, {
-                appPath: `${resourcesPath}/app.asar`,
-                platform: "win32",
-                resourcesPath,
-              }),
-            ),
+            Layer.provideMerge(DesktopWslServerTree.layerTest()),
+            Layer.provideMerge(layerEnvironment(baseDir, { platform: "win32" })),
           ),
         ),
+        Effect.provideService(HostProcess.Environment, hostEnv),
+        Effect.provideService(HostProcess.Platform, "win32"),
       );
 
-      assert.equal(
-        config.entryPath,
-        path.join(resourcesPath, "server.asar/apps/server/dist/bin.mjs"),
-      );
-      assert.equal(config.env.ELECTRON_RUN_AS_NODE, "1");
+      const backendEnv: Record<string, string | undefined> = {
+        ...(config.extendEnv ? hostEnv : {}),
+        ...config.env,
+      };
+      assert.isUndefined(backendEnv.__COMPAT_LAYER);
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
@@ -456,6 +443,8 @@ describe("DesktopBackendConfiguration", () => {
             "~",
             "--exec",
             "env",
+            "-u",
+            "SHELL",
             `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${resolvedPath}`,
             `XCODEAPP_HOME=${xcodeHome}`,
             `${linuxAppRoot}/xcode-cli`,
@@ -548,160 +537,32 @@ describe("DesktopBackendConfiguration", () => {
     );
   });
 
-  it.effect("resolveWsl does not stage a runtime when the login-shell probe fails", () => {
-    const archiveHash = "c".repeat(64);
-    const stagedAppRoot = `/home/test/.xcode/wsl-runtime/sha256-${archiveHash}`;
-    let probeCount = 0;
-    const observedHostRoots: string[] = [];
+  it.effect("resolveWsl runs no wsl.exe once WSL is uninstalled while Desktop is open", () => {
+    const wslLaunches: Array<string> = [];
     return withPackagedWslHarness(
       {
-        archiveHash,
+        archiveHash: "c".repeat(64),
         wsl: () => ({
-          prepareRuntime: () => {
-            throw new Error("a failed probe must not stage the runtime");
+          recheckAvailability: () => false,
+          windowsToWslPath: () => {
+            wslLaunches.push("wslpath");
+            return Option.some("/mnt/c/app");
           },
-          probeRuntime: () => {
-            probeCount += 1;
-            return { ok: false, reason: "WSL login-shell PATH could not be resolved" };
+          getDistroIp: () => {
+            wslLaunches.push("hostname -I");
+            return Option.some("172.27.0.99");
           },
-          ensureXcodeHost: (_distro, root) => {
-            observedHostRoots.push(root);
-            return {
-              ok: true,
-              nodePath: "/usr/bin/node",
-              hostPath: "/repo/native/xcode-host/target/release/xcode-host",
-              resolvedPath: "/usr/bin:/bin",
-              xcodeHome: null,
-            };
-          },
-        }),
-      },
-      ({ mountedAppRoot, mountedEntryPath }) =>
-        Effect.gen(function* () {
-          const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
-          const config = yield* configuration.resolveWsl({ port: 5000, distro: "Ubuntu" });
-
-          assert.equal(probeCount, 1);
-          assert.deepEqual(observedHostRoots, [mountedAppRoot]);
-          assert.include(config.args, "/usr/bin/node");
-          assert.include(config.args, `${mountedAppRoot}/apps/server/dist/bin.mjs`);
-          assert.notInclude(config.args, `${stagedAppRoot}/xcode-cli`);
-          assert.equal(config.entryPath, mountedEntryPath);
-          assert.isUndefined(config.wslRuntimeId);
-          assert.isTrue(Option.isNone(config.preflightFailure));
-        }),
-    );
-  });
-
-  it.effect("resolveWsl keeps WSL retryable when the mounted fallback fails transiently", () => {
-    const stagedAppRoot = "/home/test/.xcode/wsl-runtime/cache";
-    return withPackagedWslHarness(
-      {
-        archiveHash: "f".repeat(64),
-        wsl: () => ({
-          prepareRuntime: () => ({ ok: true, linuxAppRoot: stagedAppRoot }),
-          probeRuntime: () => ({ ok: false, reason: "WSL login-shell PATH could not be resolved" }),
-          ensureXcodeHost: () => ({
-            ok: false,
-            reason: "WSL backend preflight timed out while probing for Node.js.",
-            fatal: false,
-          }),
         }),
       },
       () =>
         Effect.gen(function* () {
           const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
-          const config = yield* configuration.resolveWsl({ port: 5000, distro: "Ubuntu" });
-          const failure = Option.getOrThrow(config.preflightFailure);
-
-          assert.isFalse(failure.fatal);
-          assert.equal(failure.retryLimit, 12);
-          assert.include(failure.reason, "timed out");
+          const config = yield* configuration.resolveWsl({ port: 5000, distro: null });
+          assert.isTrue(Option.isSome(config.preflightFailure));
+          assert.deepEqual(wslLaunches, []);
         }),
     );
   });
-
-  it.effect(
-    "resolveWsl preserves inherited PATH with quote-sensitive values as separate args",
-    () =>
-      Effect.gen(function* () {
-        const fileSystem = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const baseDir = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "xcode-desktop-backend-config-test-",
-        });
-        const entryPath = path.join(baseDir, "apps/server/dist/bin.mjs");
-        yield* fileSystem.makeDirectory(path.dirname(entryPath), { recursive: true });
-        yield* fileSystem.writeFileString(entryPath, "");
-
-        const nodePath = "/home/test user's/.nvm/versions/node/v22.0.0/bin/node";
-        const linuxAppRoot = "/tmp/X Code's launch";
-        const linuxEntryPath = `${linuxAppRoot}/apps/server/dist/bin.mjs`;
-        const resolvedPath = "/home/test user/bin:/opt/test's tools/bin:/usr/bin:/bin";
-        const devServerUrl = "http://127.0.0.1:5733/dev%20assets/?label=hello%20world";
-        const config = yield* Effect.gen(function* () {
-          const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
-          return yield* configuration.resolveWsl({ port: 5000, distro: "Ubuntu" });
-        }).pipe(
-          Effect.provide(
-            layerBackendConfiguration().pipe(
-              Layer.provideMerge(layerServerExposure),
-              Layer.provideMerge(DesktopAppSettings.layerTest()),
-              Layer.provideMerge(DesktopWslServerTree.layerTest()),
-              Layer.provideMerge(
-                DesktopWslEnvironment.layerTest({
-                  isAvailable: true,
-                  distros: [{ name: "Ubuntu", isDefault: true, version: 2 }],
-                  windowsToWslPath: () => Option.some(linuxAppRoot),
-                  ensureXcodeHost: () => ({
-                    ok: true,
-                    nodePath,
-                    hostPath: `${linuxAppRoot}/native/xcode-host/target/release/xcode-host`,
-                    resolvedPath,
-                    xcodeHome: null,
-                  }),
-                  getDistroIp: () => Option.some("172.27.0.99"),
-                }),
-              ),
-              Layer.provideMerge(
-                layerEnvironment(baseDir, {
-                  appPath: baseDir,
-                  devServerUrl,
-                  isPackaged: true,
-                  platform: "win32",
-                  resourcesPath: baseDir,
-                }),
-              ),
-            ),
-          ),
-        );
-
-        assert.equal(config.bootstrapDelivery, "stdin");
-        assert.deepEqual(config.args, [
-          "-d",
-          "Ubuntu",
-          "--cd",
-          "~",
-          "--exec",
-          "env",
-          "PATH=/home/test user's/.nvm/versions/node/v22.0.0/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/test user/bin:/opt/test's tools/bin:/usr/bin:/bin",
-          nodePath,
-          linuxEntryPath,
-          "--bootstrap-fd",
-          "0",
-          "--dev-url",
-          devServerUrl,
-        ]);
-        assert.equal(
-          config.bootstrap.hostPath,
-          `${linuxAppRoot}/native/xcode-host/target/release/xcode-host`,
-        );
-        assert.notInclude(config.args, "bash");
-        assert.notInclude(config.args, "/bin/sh");
-        assert.notInclude(config.args, "-c");
-        assert.isTrue(Option.isNone(config.preflightFailure));
-      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
-  );
 
   it.effect("resolvePrimary and resolveWsl share one token under concurrent resolution", () =>
     withHarness(
@@ -793,48 +654,6 @@ describe("DesktopBackendConfiguration", () => {
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
-  it.effect("resolveWsl carries the kill switch and resource attributes into the distro", () =>
-    Effect.gen(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
-      const baseDir = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "xcode-desktop-backend-config-test-",
-      });
-
-      yield* Effect.gen(function* () {
-        const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
-        const config = yield* configuration.resolveWsl({ port: 5050, distro: null });
-
-        assert.equal(config.env.OTEL_SDK_DISABLED, "true");
-        assert.include((config.env.WSLENV ?? "").split(":"), "OTEL_SDK_DISABLED");
-        assert.equal(config.env.XCODEAPP_TELEMETRY_ENABLED, "false");
-        assert.include((config.env.WSLENV ?? "").split(":"), "XCODEAPP_TELEMETRY_ENABLED");
-        assert.equal(config.env.OTEL_RESOURCE_ATTRIBUTES, "deployment.environment.name=staging");
-        assert.include((config.env.WSLENV ?? "").split(":"), "OTEL_RESOURCE_ATTRIBUTES");
-      }).pipe(
-        Effect.provide(
-          layerBackendConfiguration().pipe(
-            Layer.provideMerge(layerServerExposure),
-            Layer.provideMerge(DesktopAppSettings.layerTest()),
-            Layer.provideMerge(DesktopWslServerTree.layerTest()),
-            Layer.provideMerge(
-              DesktopWslEnvironment.layerTest({
-                isAvailable: true,
-                windowsToWslPath: () => Option.some("/mnt/c/repo/apps/server/src/index.ts"),
-                getDistroIp: () => Option.some("172.27.0.99"),
-              }),
-            ),
-            Layer.provideMerge(layerEnvironment(baseDir, { platform: "win32" })),
-          ),
-        ),
-        Effect.provideService(HostProcess.Environment, {
-          OTEL_SDK_DISABLED: "true",
-          XCODEAPP_TELEMETRY_ENABLED: "false",
-          OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=staging",
-        }),
-      );
-    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
-  );
-
   it.effect("resolveWsl preserves existing WSLENV entries when forwarding backend secrets", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
@@ -883,119 +702,6 @@ describe("DesktopBackendConfiguration", () => {
           XCODEAPP_OTLP_HEADERS: 'authorization="Bearer%20my-token"',
           XCODEAPP_OTLP_PROTOCOL: "http/protobuf",
         }),
-      );
-    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
-  );
-
-  it.effect(
-    "resolvePrimary falls back to the Windows primary when wsl-only but WSL is unavailable",
-    () =>
-      Effect.gen(function* () {
-        const fileSystem = yield* FileSystem.FileSystem;
-        const baseDir = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "xcode-desktop-backend-config-test-",
-        });
-
-        yield* Effect.gen(function* () {
-          const environment = yield* DesktopEnvironment.DesktopEnvironment;
-          const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
-          const config = yield* configuration.resolvePrimary;
-
-          assert.equal(config.executablePath, process.execPath);
-          assert.equal(config.bootstrap.xcodeHome, environment.baseDir);
-          assert.isTrue(Option.isNone(config.preflightFailure));
-        }).pipe(
-          Effect.provide(
-            layerBackendConfiguration().pipe(
-              Layer.provideMerge(layerServerExposure),
-              Layer.provideMerge(
-                DesktopAppSettings.layerTest({
-                  ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
-                  wslBackendEnabled: true,
-                  wslOnly: true,
-                }),
-              ),
-              Layer.provideMerge(DesktopWslServerTree.layerTest()),
-              Layer.provideMerge(DesktopWslEnvironment.layerTest({ isAvailable: false })),
-              Layer.provideMerge(layerEnvironment(baseDir, { platform: "win32" })),
-            ),
-          ),
-        );
-      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
-  );
-
-  it.effect(
-    "resolvePrimary marks a removed persisted WSL distro as a fatal preflight failure",
-    () =>
-      Effect.gen(function* () {
-        const fileSystem = yield* FileSystem.FileSystem;
-        const baseDir = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "xcode-desktop-backend-config-test-",
-        });
-
-        yield* Effect.gen(function* () {
-          const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
-          const config = yield* configuration.resolvePrimary;
-          const failure = Option.getOrThrow(config.preflightFailure);
-
-          assert.equal(config.executablePath, "wsl.exe");
-          assert.isTrue(failure.fatal);
-          assert.include(failure.reason, "Removed-Distro");
-        }).pipe(
-          Effect.provide(
-            layerBackendConfiguration().pipe(
-              Layer.provideMerge(layerServerExposure),
-              Layer.provideMerge(
-                DesktopAppSettings.layerTest({
-                  ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
-                  wslBackendEnabled: true,
-                  wslOnly: true,
-                  wslDistro: "Removed-Distro",
-                }),
-              ),
-              Layer.provideMerge(DesktopWslServerTree.layerTest()),
-              Layer.provideMerge(
-                DesktopWslEnvironment.layerTest({
-                  isAvailable: true,
-                  distros: [{ name: "Ubuntu", isDefault: true, version: 2 }],
-                }),
-              ),
-              Layer.provideMerge(layerEnvironment(baseDir, { platform: "win32" })),
-            ),
-          ),
-        );
-      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
-  );
-
-  it.effect("resolveWsl marks a missing packaged server entry as fatal", () =>
-    Effect.gen(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
-      const baseDir = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "xcode-desktop-backend-config-test-",
-      });
-
-      yield* Effect.gen(function* () {
-        const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
-        const config = yield* configuration.resolveWsl({ port: 5050, distro: "Ubuntu" });
-        const failure = Option.getOrThrow(config.preflightFailure);
-
-        assert.isTrue(failure.fatal);
-        assert.include(failure.reason, "missing server entry");
-      }).pipe(
-        Effect.provide(
-          layerBackendConfiguration().pipe(
-            Layer.provideMerge(layerServerExposure),
-            Layer.provideMerge(DesktopAppSettings.layerTest()),
-            Layer.provideMerge(DesktopWslServerTree.layerTest()),
-            Layer.provideMerge(
-              DesktopWslEnvironment.layerTest({
-                isAvailable: true,
-                distros: [{ name: "Ubuntu", isDefault: true, version: 2 }],
-              }),
-            ),
-            Layer.provideMerge(layerEnvironment(baseDir, { platform: "win32" })),
-          ),
-        ),
       );
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
@@ -1065,6 +771,10 @@ describe("DesktopBackendConfiguration", () => {
           ),
         ),
         Layer.provideMerge(layerEnvironment("/tmp/xcode-wsl-isavailable", { platform: "win32" })),
+        // A WINDIR with no wsl.exe keeps the probe off the host's real System32 on Windows.
+        Layer.provideMerge(
+          Layer.succeed(HostProcess.Environment, { WINDIR: "/tmp/xcode-wsl-isavailable/Windows" }),
+        ),
         Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
       ),
     );

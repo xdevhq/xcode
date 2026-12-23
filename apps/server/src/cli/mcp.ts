@@ -1,0 +1,79 @@
+import { EnvironmentHttpApi } from "@xcode/contracts";
+import { isLocalLoopbackHost } from "@xcode/shared/hostClassification";
+import * as Console from "effect/Console";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as References from "effect/References";
+import { Command, Flag, GlobalFlag } from "effect/cli";
+import * as CliError from "effect/cli/CliError";
+import { HttpClient } from "effect/http";
+import * as HttpApiClient from "effect/http-api/HttpApiClient";
+
+import { readLiveServerRuntimeState } from "../serverRuntimeState.ts";
+import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
+import { printJson } from "./thread.ts";
+
+const LIVE_SERVER_TIMEOUT = Duration.seconds(5);
+
+const mcpUrlCommand = Command.make("url", {
+  ...projectLocationFlags,
+  json: Flag.Boolean("json").pipe(
+    Flag.withDescription("Emit JSON instead of human-readable output."),
+    Flag.withDefault(false),
+  ),
+}).pipe(
+  Command.withDescription("Print the MCP URL of the running server on this machine."),
+  Command.withHandler(
+    Effect.fn("cli.mcp.url")(function* (flags) {
+      const config = yield* resolveCliAuthConfig(flags, yield* GlobalFlag.LogLevel, {
+        quietLogs: true,
+        prepareDirectories: false,
+      });
+      const running = yield* readLiveServerRuntimeState(config.serverRuntimeStatePath).pipe(
+        Effect.provideService(References.MinimumLogLevel, "None"),
+      );
+      if (Option.isNone(running)) {
+        return yield* new CliError.UserError({
+          cause: "server-not-running",
+          userMessage: `No running X Code server uses ${config.baseDir}. Start X Code, then retry.`,
+        });
+      }
+      const { origin } = running.value;
+      const client = yield* HttpApiClient.group(EnvironmentHttpApi, {
+        group: "metadata",
+        httpClient: yield* HttpClient.HttpClient,
+        baseUrl: origin,
+      });
+      yield* client.descriptor().pipe(
+        Effect.timeout(LIVE_SERVER_TIMEOUT),
+        Effect.scoped,
+        Effect.mapError(
+          (cause) =>
+            new CliError.UserError({
+              cause,
+              userMessage: "Could not reach the running X Code server.",
+            }),
+        ),
+      );
+      const local = new URL(origin);
+      const loopback = isLocalLoopbackHost(local.hostname);
+      if (local.protocol !== "https:" && !loopback) {
+        return yield* new CliError.UserError({
+          cause: "no-mcp-url",
+          userMessage: "MCP sign-in requires HTTPS or localhost.",
+        });
+      }
+      if (loopback) {
+        yield* Console.error("Only agents on this machine can reach this URL.");
+      }
+      const url = `${local.origin}/mcp`;
+      yield* flags.json ? printJson({ url }) : Console.log(url);
+    }),
+  ),
+);
+
+export const mcpCommand = Command.make("mcp").pipe(
+  Command.withDescription("Connect outside agents to this environment over MCP."),
+  Command.withSubcommands([mcpUrlCommand]),
+);

@@ -3,9 +3,10 @@ import type {
   ServerHarnessVersionAdvisory,
   ServerHarnessCompatibilityAdvisory,
 } from "@xcode/contracts";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
+import { welcomeAgentState } from "../../onboarding/welcomePage.logic";
 
 export const HARNESS_STATUS_STYLES = {
   disabled: {
@@ -30,7 +31,7 @@ export type HarnessStatusKey = keyof typeof HARNESS_STATUS_STYLES;
 /** The server names a custom endpoint in English; other auth labels are product or plan names. */
 export function harnessAuthLabel(
   auth: Pick<ServerHarness["auth"], "label" | "type">,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string | undefined {
   if (auth.type === "customEndpoint") return resolve(msg("Custom API endpoint"));
   return auth.label ?? auth.type;
@@ -58,7 +59,7 @@ export function getHarnessStatusKey(harness: ServerHarness | undefined): Harness
 
 export function getHarnessSummary(
   harness: ServerHarness | undefined,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ) {
   if (!harness) {
     return {
@@ -70,15 +71,21 @@ export function getHarnessSummary(
   }
   if (!harness.enabled || harness.status === "disabled") {
     return {
-      headline: resolve(msg("Disabled", { $context: "provider status" })),
+      headline: resolve(msg({ context: "harness status" })`Disabled`),
       detail:
         harness.message ??
         resolve(msg("This harness is installed but disabled for new sessions in X Code.")),
     };
   }
+  if (welcomeAgentState(harness, null) === "checking") {
+    return {
+      headline: resolve(msg("Checking harness status")),
+      detail: harness.message ?? null,
+    };
+  }
   if (!harness.installed) {
     return {
-      headline: resolve(msg("Not found", { $context: "provider status, CLI is missing" })),
+      headline: resolve(msg({ context: "harness status, CLI is missing" })`Not found`),
       detail: harness.message ?? resolve(msg("CLI not detected on PATH.")),
     };
   }
@@ -86,7 +93,7 @@ export function getHarnessSummary(
     const authLabel = harnessAuthLabel(harness.auth, resolve);
     return {
       headline: authLabel
-        ? resolve(msg("Not authenticated · {method}", { method: authLabel }))
+        ? resolve(msg`Not authenticated · ${{ method: authLabel }}`)
         : resolve(msg("Not authenticated")),
       detail: harness.message ?? null,
     };
@@ -107,7 +114,7 @@ export function getHarnessSummary(
   }
   if (harness.status === "error") {
     return {
-      headline: resolve(msg("Unavailable", { $context: "provider status" })),
+      headline: resolve(msg({ context: "harness status" })`Unavailable`),
       detail: harness.message ?? resolve(msg("The harness failed its startup checks.")),
     };
   }
@@ -115,13 +122,13 @@ export function getHarnessSummary(
     const authLabel = harnessAuthLabel(harness.auth, resolve);
     return {
       headline: authLabel
-        ? resolve(msg("Authenticated · {method}", { method: authLabel }))
+        ? resolve(msg`Authenticated · ${{ method: authLabel }}`)
         : resolve(msg("Authenticated")),
       detail: harness.message ?? null,
     };
   }
   return {
-    headline: resolve(msg("Available", { $context: "provider status" })),
+    headline: resolve(msg({ context: "harness status" })`Available`),
     detail: harness.message ?? null,
   };
 }
@@ -146,7 +153,7 @@ export function getHarnessVersionAdvisoryPresentation(
   advisory: ServerHarnessVersionAdvisory | undefined,
   compatibility?: ServerHarnessCompatibilityAdvisory | undefined,
   showCompatibility = true,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): {
   readonly title: string;
   readonly detail: string;
@@ -173,7 +180,7 @@ export function getHarnessVersionAdvisoryPresentation(
       detail:
         compatibility.message ??
         (recommendation
-          ? resolve(msg("Use {version} for full support.", { version: recommendation }))
+          ? resolve(msg`Use ${{ version: recommendation }} for full support.`)
           : resolve(msg("Update for full support."))),
       updateCommand:
         targetVersion || latestIsIncompatible || isAlreadyLatest
@@ -200,7 +207,7 @@ export function getHarnessVersionAdvisoryPresentation(
     detail:
       advisory.message ??
       (versionLabel
-        ? resolve(msg("Update available: install {version}.", { version: versionLabel }))
+        ? resolve(msg`Update available: install ${{ version: versionLabel }}.`)
         : resolve(msg("Update available: install the latest harness version."))),
     updateCommand: advisory.updateCommand,
     emphasis: "normal" as const,

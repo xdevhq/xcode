@@ -2,7 +2,7 @@ import { pipe } from "effect/Function";
 import {
   DEFAULT_MODEL_BY_HARNESS,
   defaultInstanceIdForDriver,
-  resolveProjectHarnessInstanceEnabled,
+  resolveReportedHarnessEnabled,
   type ModelSelection,
   type ProjectId,
   type HarnessDriverKind,
@@ -13,12 +13,15 @@ import {
   type ServerHarnessState,
 } from "@xcode/contracts";
 import {
+  isHarnessSnapshotHealthy,
+  isHarnessSnapshotPickerReady,
   normalizeHarnessAccentColor,
   resolveHarnessInstanceDisplayName,
+  resolveHarnessInstanceInitials,
   shouldShowInstanceBadge,
 } from "@xcode/client-runtime/state/harness-instance-display";
 
-export { normalizeHarnessAccentColor, shouldShowInstanceBadge };
+export { normalizeHarnessAccentColor, resolveHarnessInstanceInitials, shouldShowInstanceBadge };
 
 /** Placeholder for untargetable drafts. Never persist or dispatch it; disable send until replaced. */
 export const NO_HARNESS_MODEL_SELECTION: ModelSelection = {
@@ -48,34 +51,21 @@ export function hasInstanceBadge(entries: ReadonlyArray<HarnessInstanceEntry>): 
   return entries.some((entry) => shouldShowInstanceBadge(entry, entries));
 }
 
-/**
- * Disabled instances may retain ready status until reconciliation. A warning still offers
- * the models of providers that report no problem of their own.
- */
+const readinessSnapshot = ({ installed, models, snapshot, status }: HarnessInstanceEntry) => ({
+  ...snapshot,
+  installed,
+  models,
+  status,
+});
+
+/** Disabled instances may retain ready status until reconciliation. */
 function isHarnessInstanceHealthy(entry: HarnessInstanceEntry): boolean {
-  if (!entry.enabled || !entry.isAvailable) return false;
-  if (entry.status === "ready") return true;
-  if (entry.status !== "warning") return false;
-  const usable = new Set(
-    entry.snapshot.providers?.flatMap((provider) =>
-      provider.unavailableReason === undefined ? [provider.name] : [],
-    ),
-  );
-  return entry.models.some((model) => model.provider !== undefined && usable.has(model.provider));
+  return entry.enabled && entry.isAvailable && isHarnessSnapshotHealthy(readinessSnapshot(entry));
 }
 
-/** Also true after a check that only failed or ran late: an earlier check's models stay offered. */
 export function isHarnessInstancePickerReady(entry: HarnessInstanceEntry): boolean {
-  if (isHarnessInstanceHealthy(entry)) return true;
-  const { providers, auth, modelsRetained } = entry.snapshot;
-  if (!entry.enabled || !entry.isAvailable || providers !== undefined) return false;
-  if (modelsRetained === true) return true;
-  // The sign-in was confirmed, so the warning is about something else, such as a late catalog.
   return (
-    entry.status === "warning" &&
-    entry.installed &&
-    auth.status === "authenticated" &&
-    entry.models.length > 0
+    entry.enabled && entry.isAvailable && isHarnessSnapshotPickerReady(readinessSnapshot(entry))
   );
 }
 
@@ -148,7 +138,7 @@ export function applyHarnessInstanceSettings(
   projectId: ProjectId | null,
 ): ReadonlyArray<HarnessInstanceEntry> {
   return entries.map((entry) => {
-    const enabled = resolveProjectHarnessInstanceEnabled(settings, projectId, entry.instanceId);
+    const enabled = resolveReportedHarnessEnabled(settings, projectId, entry.snapshot);
     return applyHarnessInstanceBranding(
       enabled === entry.enabled ? entry : { ...entry, enabled },
       settings,
@@ -184,7 +174,6 @@ function applyHarnessInstanceBranding(
   };
 }
 
-/** Picker order: each driver's default instance first, then its custom instances. */
 export function harnessInstanceEntriesFor(
   harnesses: ReadonlyArray<ServerHarness>,
   settings: Pick<ServerSettings, "harnessInstances" | "projectSettingsOverrides">,
@@ -197,7 +186,8 @@ export function harnessInstanceEntriesFor(
   );
 }
 
-function sortHarnessInstanceEntries(
+/** Picker order: each driver's default instance first, then its custom instances. */
+export function sortHarnessInstanceEntries(
   entries: ReadonlyArray<HarnessInstanceEntry>,
 ): ReadonlyArray<HarnessInstanceEntry> {
   const byKind = new Map<HarnessDriverKind, HarnessInstanceEntry[]>();

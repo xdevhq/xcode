@@ -5,26 +5,27 @@ import { msg } from "gt-react";
 // Ids are stored in client settings, so never rename one.
 export const THREAD_DETAILS_ITEMS = [
   { id: "branch", label: msg("Branch and pull request"), defaultVisible: true },
-  { id: "gitActions", label: msg("Git actions"), defaultVisible: true },
+  { id: "gitActions", label: msg("Git actions"), defaultVisible: false },
+  { id: "repositories", label: msg("Repositories"), defaultVisible: true },
   {
     id: "changes",
-    label: msg("Changes", { $context: "thread details item: version control changes" }),
+    label: msg({ context: "thread details item: version control changes" })`Changes`,
     defaultVisible: true,
   },
   {
     id: "terminals",
-    label: msg("Terminals", { $context: "thread details item: open terminal sessions" }),
+    label: msg({ context: "thread details item: open terminal sessions" })`Terminals`,
     defaultVisible: true,
   },
   {
     id: "servers",
-    label: msg("Servers", { $context: "thread details item: running dev servers" }),
+    label: msg({ context: "thread details item: running dev servers" })`Servers`,
     defaultVisible: true,
   },
   { id: "automations", label: msg("Automations"), defaultVisible: true },
   {
     id: "lineage",
-    label: msg("Agents", { $context: "thread details item: parent and child agents" }),
+    label: msg({ context: "thread details item: parent and child agents" })`Agents`,
     defaultVisible: true,
   },
   { id: "sideChats", label: msg("Side chats"), defaultVisible: true },
@@ -33,7 +34,7 @@ export const THREAD_DETAILS_ITEMS = [
   { id: "context", label: msg("Context window"), defaultVisible: true },
   {
     id: "machineLoad",
-    label: msg("Machine load", { $context: "thread details item: CPU, memory and disk use" }),
+    label: msg({ context: "thread details item: CPU, memory and disk use" })`Machine load`,
     defaultVisible: false,
   },
 ] as const;
@@ -44,13 +45,22 @@ export type ThreadDetailsVisibility = Readonly<Record<ThreadDetailsItemId, boole
 type ThreadDetailsItem = (typeof THREAD_DETAILS_ITEMS)[number];
 type ThreadDetailsItemSettings = Pick<ClientSettings, "threadDetailsItems">;
 
+// Items split out of an older one start as that one was set, until changed here.
+const SPLIT_FROM = { repositories: "gitActions" } as const;
+
+function defaultVisible(item: ThreadDetailsItem, settings: ThreadDetailsItemSettings) {
+  return item.id === "repositories"
+    ? (settings.threadDetailsItems[SPLIT_FROM.repositories] ?? item.defaultVisible)
+    : item.defaultVisible;
+}
+
 export function resolveThreadDetailsVisibility(
   settings: ThreadDetailsItemSettings,
 ): ThreadDetailsVisibility {
   return Object.fromEntries(
     THREAD_DETAILS_ITEMS.map((item) => [
       item.id,
-      settings.threadDetailsItems[item.id] ?? item.defaultVisible,
+      settings.threadDetailsItems[item.id] ?? defaultVisible(item, settings),
     ]),
   ) as Record<ThreadDetailsItemId, boolean>;
 }
@@ -62,7 +72,12 @@ export function setThreadDetailsItem(
   visible: boolean,
 ): ClientSettings["threadDetailsItems"] {
   const { [item.id]: _previous, ...rest } = settings.threadDetailsItems;
-  return visible === item.defaultVisible ? rest : { ...rest, [item.id]: visible };
+  const next = visible === defaultVisible(item, settings) ? rest : { ...rest, [item.id]: visible };
+  // Changing the older item would otherwise change the split one's default with it.
+  const split = Object.entries(SPLIT_FROM).find(([, from]) => from === item.id)?.[0];
+  return split !== undefined && rest[split] === undefined
+    ? { ...next, [split]: settings.threadDetailsItems[item.id] ?? true }
+    : next;
 }
 
 export function isDefaultThreadDetailsVisibility(visibility: ThreadDetailsVisibility) {
@@ -72,7 +87,8 @@ export function isDefaultThreadDetailsVisibility(visibility: ThreadDetailsVisibi
 // The card's movable blocks. A block in a group shares one section with group neighbors next to it.
 // Ids are stored in client settings, so never rename one.
 export const THREAD_DETAILS_BLOCKS = [
-  { id: "environment", group: "workspace", label: msg("Environment and worktree") },
+  { id: "environment", group: "workspace", label: msg("Environment") },
+  { id: "workspace", group: "workspace", label: msg("Local checkout or worktree") },
   { id: "openIn", group: "workspace", label: msg("Open in editor") },
   { id: "scripts", group: "workspace", label: msg("Project scripts") },
   { id: "branch", group: "versionControl", label: msg("Branch and pull request") },
@@ -81,7 +97,7 @@ export const THREAD_DETAILS_BLOCKS = [
   {
     id: "servers",
     group: null,
-    label: msg("Servers", { $context: "thread details item: running dev servers" }),
+    label: msg({ context: "thread details item: running dev servers" })`Servers`,
   },
   { id: "automations", group: null, label: msg("Automations") },
   { id: "relationships", group: null, label: msg("Lineage and side chats") },
@@ -93,7 +109,7 @@ export const THREAD_DETAILS_BLOCKS = [
   {
     id: "machineLoad",
     group: null,
-    label: msg("Machine load", { $context: "thread details item: CPU, memory and disk use" }),
+    label: msg({ context: "thread details item: CPU, memory and disk use" })`Machine load`,
   },
 ] as const;
 

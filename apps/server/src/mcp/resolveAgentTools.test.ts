@@ -5,6 +5,7 @@ import {
   type ServerHarness,
   type ServerSettings,
 } from "@xcode/contracts";
+import { isAgentMcpServerOff } from "@xcode/shared/agentTools";
 import { describe, expect, it } from "vite-plus/test";
 
 import { listAgentTools, resolveAgentTools } from "./resolveAgentTools.ts";
@@ -90,21 +91,18 @@ describe("listAgentTools", () => {
       resolveAgentTools(settings, projectId, overrides).servers.map((server) => server.name),
     ).toEqual(["github", "tracker"]);
   });
+});
 
-  it("lists a provider's skills for the thread's folder when it scanned one, as the composer does", () => {
-    const claudeInFolder = {
-      ...harness(claude, [skill("machine-only")]),
-      workspaceSnapshots: [{ cwd: "/work", skills: [skill("lint")] }],
-    } as unknown as ServerHarness;
-    const listed = (cwd: string | undefined) =>
-      listAgentTools({
-        settings,
-        projectId: null,
-        overrides: undefined,
-        harnesses: [claudeInFolder],
-        cwd,
-      }).skills.map((row) => row.name);
-    expect(listed("/work")).toEqual(["lint"]);
-    expect(listed("/elsewhere")).toEqual(["machine-only"]);
+describe("resolveAgentTools", () => {
+  it("turns off only the agents' own servers, never one X gives them", () => {
+    const off = { ...settings, disabledAgentMcpServers: ["figma", "docs", "tracker", "figma"] };
+    const tools = resolveAgentTools(off, projectId);
+    expect(tools.disabledAgentMcpServers).toEqual(["figma"]);
+    expect(tools.servers.map((server) => server.name)).toEqual(["docs", "tracker"]);
+    // The notice and every project agree: a name X defines in a project is never "turned off".
+    expect(resolveAgentTools(off, null).disabledAgentMcpServers).toEqual(["figma"]);
+    expect(["figma", "docs", "tracker"].filter((name) => isAgentMcpServerOff(off, name))).toEqual([
+      "figma",
+    ]);
   });
 });

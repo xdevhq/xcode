@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - The inspector backend packs to one builtin-only CommonJS file with no Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- The inspector backend packs to one builtin-only CommonJS file with no Effect runtime.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -251,7 +251,7 @@ export function discoverNssDbs(home: string, fs: CertFs = nodeCertFs): ReadonlyA
 
 export type NssFailure = "nss-unsupported" | "certutil-missing";
 
-// @effect-diagnostics-next-line extendsNativeError:off - this plugin backend loads no Effect runtime.
+// oxlint-disable-next-line effecttsgo/extends-native-error -- this plugin backend loads no Effect runtime.
 export class NssError extends Error {
   readonly reason: NssFailure;
   constructor(reason: NssFailure, message: string) {

@@ -3,7 +3,6 @@ import * as Alchemy from "alchemy";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Effect from "effect/Effect";
 import * as Secrets from "alchemy/Secrets";
-import { WriterSecrets } from "./src/deploymentConfig.ts";
 import * as Worker from "./src/worker.ts";
 
 export default Alchemy.Stack(
@@ -11,7 +10,7 @@ export default Alchemy.Stack(
   {
     providers: Cloudflare.providers(),
     state: Cloudflare.state({ domain: "alchemy-state.xcodeapp.dev" }),
-    secrets: [Secrets.DotEnv(), Secrets.ProcessEnv(), WriterSecrets],
+    secrets: [Secrets.DotEnv(), Secrets.ProcessEnv()],
   },
   Effect.gen(function* () {
     const worker = yield* Worker.Worker;

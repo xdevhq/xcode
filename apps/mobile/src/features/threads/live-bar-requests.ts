@@ -5,7 +5,9 @@ import {
   type ThreadPendingUserInput,
 } from "@xcode/client-runtime/state/thread-requests";
 import type { RuntimeRequestId } from "@xcode/contracts";
-import { m, type MessageResolver } from "../../i18n/messages";
+import { mSource } from "gt-react-native";
+
+import type { MessageResolver } from "../../i18n/messages";
 
 export type LiveRequest =
   | {
@@ -106,7 +108,7 @@ function firstLine(text: string): string {
 
 export function summarizeLiveRequest(
   request: LiveRequest,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): LiveRequestSummary {
   if (request.kind === "user-input") {
     const [question] = request.userInput.questions;

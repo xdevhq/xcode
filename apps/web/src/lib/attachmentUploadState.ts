@@ -1,7 +1,8 @@
+import { wholeUploadPercent } from "@xcode/client-runtime/upload-progress";
 import type { EnvironmentId } from "@xcode/contracts";
-import { msg } from "gt-react";
+import { mSource, msg, type Msg } from "gt-react";
 
-import { m, type MessageResolver } from "../i18n/messages";
+import type { MessageResolver } from "../i18n/messages";
 
 export type ReadyAttachmentUpload = {
   readonly status: "ready";
@@ -25,7 +26,7 @@ export type AttachmentUploadState =
       readonly reason: string;
       readonly failure?: AttachmentUploadFailure;
       /** `reason` as a `msg()`, so the composer shows it in the current language. */
-      readonly reasonMessage?: string;
+      readonly reasonMessage?: string | Msg;
       /** Retry/release deletes this id; never use a persisted draft attachment id. */
       readonly attachmentId?: string;
       readonly previous?: ReadyAttachmentUpload;
@@ -44,7 +45,7 @@ export function attachmentUploadBlockReason(
     readonly uploadsByImageId: Readonly<Record<string, AttachmentUploadState>>;
     readonly environmentId: EnvironmentId;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string | null {
   let pending = 0;
 
@@ -66,6 +67,5 @@ export function attachmentUploadBlockReason(
 }
 
 export function formatAttachmentUploadProgress(progress: number): string {
-  const bounded = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
-  return `${Math.floor(bounded * 100)}%`;
+  return `${wholeUploadPercent(progress)}%`;
 }

@@ -373,7 +373,8 @@ function MemberCard(props: {
     [
       "Memory",
       profile
-        ? `${MEMORY_LABELS[profile.memoryAccess as keyof typeof MEMORY_LABELS] ?? workStateLabel(profile.memoryAccess)}`
+        ? (MEMORY_LABELS[profile.memoryAccess as keyof typeof MEMORY_LABELS] ??
+          workStateLabel(profile.memoryAccess))
         : "Unknown",
     ],
     ...(profile

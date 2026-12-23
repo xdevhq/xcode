@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The integration fixture owns real TLS sockets and an isolated relay database.
+// oxlint-disable effecttsgo/node-builtin-import -- The integration fixture owns real TLS sockets and an isolated relay database.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";

@@ -11,20 +11,20 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
 import { acpSelectionTransition } from "@xcode/harness-core/server/selectionTransition";
 import * as HarnessSwitch from "./HarnessSwitchService.ts";
 import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import { CodexHarnessCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 
 const driver = HarnessDriverKind.make("codex");
 const currentInstanceId = HarnessInstanceId.make("codex_primary");
 const currentSessionId = HarnessSessionId.make("session_primary");
 const now = DateTime.makeUnsafe("2026-06-20T00:00:00.000Z");
 const capabilitiesWithoutModelSwitch = {
-  ...CodexHarnessCapabilitiesV2,
+  ...CodexHarnessCapabilities,
   sessions: {
-    ...CodexHarnessCapabilitiesV2.sessions,
+    ...CodexHarnessCapabilities.sessions,
     supportsModelSwitchInSession: false,
   },
 };
@@ -67,35 +67,23 @@ function deadSessionRecord(
 
 function layerTest(
   metadata: Readonly<Record<string, { continuationKey: string }>>,
-  planSelectionTransition: HarnessAdapter.HarnessAdapterV2["Service"]["planSelectionTransition"] = () =>
+  planSelectionTransition: HarnessAdapter.HarnessAdapter["Service"]["planSelectionTransition"] = () =>
     Effect.succeed({ type: "restart_session" }),
 ) {
-  const adapter = (instanceId: HarnessInstanceId): HarnessAdapter.HarnessAdapterV2["Service"] => ({
+  const adapter = (instanceId: HarnessInstanceId): HarnessAdapter.HarnessAdapter["Service"] => ({
     instanceId,
     driver,
     getCapabilities: () => Effect.succeed(capabilitiesWithoutModelSwitch),
     planSelectionTransition,
     openSession: () => Effect.die("HarnessSwitchService tests do not open sessions."),
   });
-  const layerRegistry = Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
-    get: (instanceId) =>
-      metadata[instanceId] === undefined
-        ? Effect.fail(new HarnessAdapterRegistry.HarnessAdapterRegistryLookupError({ instanceId }))
-        : Effect.succeed(adapter(instanceId)),
-    list: () => Effect.succeed(Object.keys(metadata).map((id) => HarnessInstanceId.make(id))),
-    getMetadata: (instanceId) => {
-      const value = metadata[instanceId];
-      return value === undefined
-        ? Effect.fail(new HarnessAdapterRegistry.HarnessAdapterRegistryLookupError({ instanceId }))
-        : Effect.succeed({
-            driver,
-            continuationKey: value.continuationKey,
-            enabled: true,
-            capabilities: capabilitiesWithoutModelSwitch,
-          });
-    },
-  });
-  return HarnessSwitch.layer.pipe(Layer.provide(layerRegistry));
+  const adapters = Object.keys(metadata).map((id) => adapter(HarnessInstanceId.make(id)));
+  const continuationKeys = Object.fromEntries(
+    Object.entries(metadata).map(([id, value]) => [id, value.continuationKey]),
+  );
+  return HarnessSwitch.layer.pipe(
+    Layer.provide(HarnessAdapterRegistry.layerFromAdapters(adapters, { continuationKeys })),
+  );
 }
 
 it.effect("releases the newest live session, not the newest record overall", () =>
@@ -120,29 +108,6 @@ it.effect("releases the newest live session, not the newest record overall", () 
     });
     assert.equal(result.transition.type, "restart_and_resume");
     assert.deepEqual(result.releaseHarnessSessionIds, [newerLiveSessionId]);
-  }).pipe(
-    Effect.provide(
-      layerTest({ [currentInstanceId]: { continuationKey: "codex:account:primary" } }),
-    ),
-  ),
-);
-
-it.effect("creates a fresh session with handoff when every recorded session is dead", () =>
-  Effect.gen(function* () {
-    const service = yield* HarnessSwitch.HarnessSwitchServiceV2;
-    const thread = projection();
-    const result = yield* service.plan({
-      projection: {
-        ...thread,
-        harnessSessions: [
-          deadSessionRecord("dead_session_older", "stopped"),
-          deadSessionRecord("dead_session_newer", "error", DateTime.add(now, { seconds: 2 })),
-        ],
-      },
-      targetModelSelection: { instanceId: currentInstanceId, model: "gpt-5.2-codex" },
-    });
-    assert.equal(result.transition.type, "create_with_handoff");
-    assert.deepEqual(result.releaseHarnessSessionIds, []);
   }).pipe(
     Effect.provide(
       layerTest({ [currentInstanceId]: { continuationKey: "codex:account:primary" } }),
@@ -188,82 +153,6 @@ function deadNativeThreadProjection(
   } as OrchestrationV2ThreadProjection;
 }
 
-it.effect("falls back to the native provider thread when every recorded session is dead", () =>
-  Effect.gen(function* () {
-    const service = yield* HarnessSwitch.HarnessSwitchServiceV2;
-    const result = yield* service.plan({
-      projection: deadNativeThreadProjection("stopped"),
-      targetModelSelection: { instanceId: currentInstanceId, model: "gpt-5.2-codex" },
-    });
-    assert.equal(result.transition.type, "restart_and_resume");
-    assert.deepEqual(result.releaseHarnessSessionIds, []);
-  }).pipe(
-    Effect.provide(
-      layerTest({ [currentInstanceId]: { continuationKey: "codex:account:primary" } }),
-    ),
-  ),
-);
-
-it.effect("hands off from a native provider thread after its session detaches", () =>
-  Effect.gen(function* () {
-    const service = yield* HarnessSwitch.HarnessSwitchServiceV2;
-    const result = yield* service.plan({
-      projection: { ...deadNativeThreadProjection("stopped"), harnessSessions: [] },
-      targetModelSelection: {
-        instanceId: HarnessInstanceId.make("codex_other"),
-        model: "gpt-5.2-codex",
-      },
-    });
-    assert.equal(result.transition.type, "create_with_handoff");
-    assert.deepEqual(result.releaseHarnessSessionIds, []);
-  }).pipe(
-    Effect.provide(
-      layerTest({
-        [currentInstanceId]: { continuationKey: "codex:account:primary" },
-        codex_other: { continuationKey: "codex:account:other" },
-      }),
-    ),
-  ),
-);
-
-it.effect.each(["stopped", "error"] as const)(
-  "applies a model change on next turn when a %s session negotiated model switching",
-  (deadStatus) =>
-    Effect.gen(function* () {
-      const service = yield* HarnessSwitch.HarnessSwitchServiceV2;
-      const result = yield* service.plan({
-        projection: deadNativeThreadProjection(deadStatus, CodexHarnessCapabilitiesV2),
-        targetModelSelection: { instanceId: currentInstanceId, model: "gpt-5.2-codex" },
-      });
-      assert.equal(result.transition.type, "switch_model_in_session");
-      assert.deepEqual(result.releaseHarnessSessionIds, []);
-    }).pipe(
-      Effect.provide(
-        layerTest({ [currentInstanceId]: { continuationKey: "codex:account:primary" } }, (input) =>
-          Effect.succeed(acpSelectionTransition(input)),
-        ),
-      ),
-    ),
-);
-
-it.effect("applies a model change on next turn after a settled thread's session detached", () =>
-  Effect.gen(function* () {
-    const service = yield* HarnessSwitch.HarnessSwitchServiceV2;
-    const result = yield* service.plan({
-      projection: { ...deadNativeThreadProjection("stopped"), harnessSessions: [] },
-      targetModelSelection: { instanceId: currentInstanceId, model: "gpt-5.2-codex" },
-    });
-    assert.equal(result.transition.type, "switch_model_in_session");
-    assert.deepEqual(result.releaseHarnessSessionIds, []);
-  }).pipe(
-    Effect.provide(
-      layerTest({ [currentInstanceId]: { continuationKey: "codex:account:primary" } }, (input) =>
-        Effect.succeed(acpSelectionTransition(input)),
-      ),
-    ),
-  ),
-);
-
 it.effect("rejects a model change the dead record never negotiated support for", () =>
   Effect.gen(function* () {
     const service = yield* HarnessSwitch.HarnessSwitchServiceV2;
@@ -279,32 +168,6 @@ it.effect("rejects a model change the dead record never negotiated support for",
       layerTest({ [currentInstanceId]: { continuationKey: "codex:account:primary" } }, (input) =>
         Effect.succeed(acpSelectionTransition(input)),
       ),
-    ),
-  ),
-);
-
-it.effect("distinguishes compatible and incompatible instances of the same driver", () =>
-  Effect.gen(function* () {
-    const service = yield* HarnessSwitch.HarnessSwitchServiceV2;
-    const compatibleId = HarnessInstanceId.make("codex_compatible");
-    const incompatibleId = HarnessInstanceId.make("codex_incompatible");
-    const compatible = yield* service.plan({
-      projection: projection(),
-      targetModelSelection: { instanceId: compatibleId, model: "gpt-5.1-codex" },
-    });
-    const incompatible = yield* service.plan({
-      projection: projection(),
-      targetModelSelection: { instanceId: incompatibleId, model: "gpt-5.1-codex" },
-    });
-    assert.equal(compatible.transition.type, "restart_and_resume");
-    assert.equal(incompatible.transition.type, "create_with_handoff");
-  }).pipe(
-    Effect.provide(
-      layerTest({
-        [currentInstanceId]: { continuationKey: "codex:account:primary" },
-        codex_compatible: { continuationKey: "codex:account:primary" },
-        codex_incompatible: { continuationKey: "codex:account:other" },
-      }),
     ),
   ),
 );

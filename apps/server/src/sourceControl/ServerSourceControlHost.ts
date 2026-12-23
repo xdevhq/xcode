@@ -33,7 +33,7 @@ export const layer = Layer.effect(
               ),
             ),
           ),
-        update: serverSettings.updateSettings,
+        update: (patch) => serverSettings.updateSettings(patch),
       },
       process: { run: process.run },
       git: {

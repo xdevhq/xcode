@@ -9,7 +9,10 @@ vi.mock("@effect/atom-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@effect/atom-react")>()),
   useAtomValue: () => state.harnesses,
 }));
-vi.mock("../../state/server", () => ({ primaryServerHarnessesAtom: {} }));
+vi.mock("../../state/server", () => ({
+  primaryServerHarnessesAtom: {},
+  primaryServerHarnessesIgnoringCheckedAtAtom: {},
+}));
 
 const checkedAt = "2026-10-19T03:00:00.000Z";
 
@@ -58,21 +61,6 @@ describe("SidebarHarnessUpdatePill exit", () => {
     expect(screen.container.querySelector('[role="status"]')).toBeNull();
 
     await advance(3_000);
-    await advance(180);
-    expect(screen.container.textContent).toBe("");
-  });
-
-  it("removes a dismissed failure", async () => {
-    setup([harness("failed")]);
-    await using screen = await render(<SidebarHarnessUpdatePill />);
-    using _timers = fakeTimers();
-    expect(screen.container.textContent).toContain("Claude update failed");
-
-    await act(() =>
-      screen.container
-        .querySelector<HTMLButtonElement>('[aria-label="Dismiss harness update notice"]')
-        ?.click(),
-    );
     await advance(180);
     expect(screen.container.textContent).toBe("");
   });

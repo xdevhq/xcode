@@ -2,9 +2,9 @@ import type { EnvironmentProject, EnvironmentThreadShell } from "@xcode/client-r
 import { EnvironmentId, ProjectId, HarnessInstanceId, ThreadId } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildHomeProjectScopes, findHomeProjectScope } from "./homeThreadList";
+import { buildHomeProjectScopes } from "./homeThreadList";
 import { makeThreadShellFixture } from "../../test-fixtures";
-import { buildThreadListV2Items } from "../threads/threadListV2";
+import { buildThreadListItems } from "@xcode/client-runtime/state/thread-list";
 
 function makeProject(
   input: Partial<EnvironmentProject> & Pick<EnvironmentProject, "environmentId" | "id" | "title">,
@@ -81,7 +81,7 @@ describe("home project scopes", () => {
     });
     expect(scopes).toHaveLength(2);
     const scratchScope = scopes.find((scope) => scope.representative.isScratch)!;
-    const filtered = buildThreadListV2Items({
+    const filtered = buildThreadListItems({
       threads,
       environmentId: null,
       projectRefs: scratchScope.projectRefs,
@@ -105,7 +105,7 @@ describe("home project scopes", () => {
       { environmentId: remoteEnvironmentId, projectId: projects[1]!.id },
     ]);
     expect(
-      buildThreadListV2Items({
+      buildThreadListItems({
         threads,
         environmentId: remoteEnvironmentId,
         projectRefs: remoteScratch.projectRefs,
@@ -113,55 +113,6 @@ describe("home project scopes", () => {
         now: "2026-06-01T00:00:00.000Z",
       }).items.map((item) => item.thread.id),
     ).toEqual([threads[1]!.id]);
-  });
-
-  it("keeps repository identity from an older duplicate when the freshness winner lacks it", () => {
-    const localEnvironmentId = EnvironmentId.make("environment-local");
-    const remoteEnvironmentId = EnvironmentId.make("environment-remote");
-    const repositoryIdentity = {
-      canonicalKey: "github.com/northwind/xcode",
-      locator: {
-        source: "git-remote" as const,
-        remoteName: "origin",
-        remoteUrl: "git@github.com:northwind/xcode.git",
-      },
-    };
-    const projects = [
-      makeProject({
-        environmentId: localEnvironmentId,
-        id: ProjectId.make("project-local"),
-        title: "xcode",
-        repositoryIdentity,
-      }),
-      makeProject({
-        environmentId: remoteEnvironmentId,
-        id: ProjectId.make("project-remote-with-identity"),
-        title: "xcode",
-        workspaceRoot: "/remote/xcode",
-        repositoryIdentity,
-        updatedAt: "2026-06-01T00:00:00.000Z",
-      }),
-      makeProject({
-        environmentId: remoteEnvironmentId,
-        id: ProjectId.make("project-remote-fresh"),
-        title: "xcode",
-        workspaceRoot: "/remote/xcode/",
-        updatedAt: "2026-06-02T00:00:00.000Z",
-      }),
-    ];
-
-    const scopes = buildHomeProjectScopes({
-      projects,
-      environmentId: null,
-      projectGroupingMode: "repository",
-    });
-
-    expect(scopes).toHaveLength(1);
-    expect(scopes[0]?.representative.id).toBe(ProjectId.make("project-local"));
-    expect(scopes[0]?.projects.map((project) => project.id)).toContain(
-      ProjectId.make("project-remote-fresh"),
-    );
-    expect(scopes[0]?.projectRefs).toHaveLength(3);
   });
 
   it("does not merge unrelated repositories that share a title", () => {
@@ -189,34 +140,5 @@ describe("home project scopes", () => {
         projectGroupingMode: "repository",
       }),
     ).toHaveLength(2);
-  });
-
-  it("prefers an exact scope key over a project ID that collides with it", () => {
-    const environmentId = EnvironmentId.make("environment-local");
-    const collidingProject = makeProject({
-      environmentId,
-      id: ProjectId.make("/workspaces/target"),
-      title: "Colliding",
-      workspaceRoot: "/workspaces/colliding",
-    });
-    const targetProject = makeProject({
-      environmentId,
-      id: ProjectId.make("project-target"),
-      title: "Target",
-      workspaceRoot: "/workspaces/target",
-    });
-    const scopes = buildHomeProjectScopes({
-      projects: [collidingProject, targetProject],
-      environmentId: null,
-      projectGroupingMode: "separate",
-    });
-    const targetScope = scopes.find((scope) => scope.title === "Target");
-    expect(scopes.map((scope) => scope.title)).toEqual(["Colliding", "Target"]);
-    expect(targetScope?.key).toBe("environment-local:/workspaces/target");
-
-    expect(findHomeProjectScope(scopes, "environment-local:/workspaces/target")).toBe(targetScope);
-    expect(findHomeProjectScope(scopes, "environment-local:project-target")).toBe(targetScope);
-    expect(findHomeProjectScope(scopes, "environment-local:missing")).toBeNull();
-    expect(findHomeProjectScope(scopes, null)).toBeNull();
   });
 });

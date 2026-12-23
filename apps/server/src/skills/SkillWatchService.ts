@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Runs outside an Effect runtime.
 import * as NodeFS from "node:fs";
 
 import * as Cause from "effect/Cause";

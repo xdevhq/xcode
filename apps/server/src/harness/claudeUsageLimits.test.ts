@@ -55,7 +55,7 @@ describe("claudeUsageResponseToLimits", () => {
           {
             id: "seven_day_fable",
             kind: "weekly",
-            label: "Weekly · Fable",
+            label: "Fable",
             usedPercent: 73,
             windowDurationMins: 10080,
             resetsAt: "2026-07-24T08:59:00.000Z",
@@ -63,48 +63,6 @@ describe("claudeUsageResponseToLimits", () => {
         ],
       },
     });
-  });
-
-  it("names the overage-included bucket only from a scoped entry that drew a row", () => {
-    expect(
-      claudeUsageResponseToLimits({
-        checkedAt,
-        response: {
-          rate_limits_available: true,
-          rate_limits: {
-            ...({
-              model_scoped: [
-                { display_name: "Ghost", utilization: null, resets_at: null },
-                { display_name: "Fable", utilization: 5, resets_at: null },
-              ],
-            } as object),
-          },
-        },
-      }).names,
-    ).toEqual({ overageIncluded: "Fable" });
-  });
-
-  it("skips a window the endpoint reports without a utilization", () => {
-    expect(
-      claudeUsageResponseToLimits({
-        checkedAt,
-        response: {
-          rate_limits_available: true,
-          rate_limits: {
-            five_hour: { utilization: null, resets_at: null },
-            seven_day: { utilization: 250, resets_at: null },
-          },
-        },
-      }).limits.windows,
-    ).toEqual([
-      {
-        id: "seven_day",
-        kind: "weekly",
-        label: "Weekly",
-        usedPercent: 100,
-        windowDurationMins: 10080,
-      },
-    ]);
   });
 
   const enterpriseResponse = {
@@ -277,26 +235,6 @@ describe("claudeRateLimitEventToUpdate", () => {
           usedPercent: 85,
           windowDurationMins: 10080,
           resetsAt: "2026-07-14T03:33:20.000Z",
-        },
-      ],
-    });
-  });
-
-  it("lands the streamed overage-included bucket on the row the probe named", () => {
-    const event = {
-      status: "allowed",
-      rateLimitType: "seven_day_overage_included" as never,
-      utilization: 0.4,
-    } as const;
-    expect(claudeRateLimitEventToUpdate(event, noNames)).toBeUndefined();
-    expect(claudeRateLimitEventToUpdate(event, { overageIncluded: "Fable" })).toEqual({
-      windows: [
-        {
-          id: "seven_day_fable",
-          kind: "weekly",
-          label: "Weekly · Fable",
-          usedPercent: 40,
-          windowDurationMins: 10080,
         },
       ],
     });

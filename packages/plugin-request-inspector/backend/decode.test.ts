@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - Builds compressed fixtures for the builtin-only decoder.
 import * as NodeZlib from "node:zlib";
 
 import { describe, expect, it } from "vite-plus/test";

@@ -1,10 +1,9 @@
 import { runAtomCommand } from "@xcode/client-runtime/state/runtime";
 import { readCodexAuthDelivery } from "@xcode/shared/codexAuthHandoff";
 import { Atom } from "effect/reactivity";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
 import { toastManager } from "./components/ui/toast";
-import { m } from "./i18n/messages";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { environmentPresentations, environmentUnreachableAtom } from "./state/presentation";
 import { serverEnvironment } from "./state/server";
@@ -36,7 +35,7 @@ export function startHarnessAuthDelivery(): void {
   const deliver = (destination: "connected" | "unavailable" | "pending"): boolean => {
     if (destination === "pending") return false;
     if (destination === "connected") void completeHarnessAuth(delivery);
-    else reportUnavailableEnvironment();
+    else void reportUnavailableEnvironment();
     return true;
   };
   if (deliver(appAtomRegistry.get(destinationAtom))) return;
@@ -45,7 +44,8 @@ export function startHarnessAuthDelivery(): void {
   });
 }
 
-function reportUnavailableEnvironment(): void {
+async function reportUnavailableEnvironment(): Promise<void> {
+  const m = await getMessages();
   toastManager.add({
     type: "error",
     title: m(msg("ChatGPT sign-in couldn't finish")),
@@ -54,6 +54,7 @@ function reportUnavailableEnvironment(): void {
 }
 
 async function completeHarnessAuth(delivery: HarnessAuthDelivery): Promise<void> {
+  const m = await getMessages();
   try {
     const result = await runAtomCommand(
       appAtomRegistry,

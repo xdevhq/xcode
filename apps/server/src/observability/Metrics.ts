@@ -16,12 +16,12 @@ export const rpcRequestDuration = Metric.timer("xcode_rpc_request_duration", {
   description: "RPC request handling duration.",
 });
 
-export const orchestrationCommandsTotal = Metric.counter("xcode_orchestration_commands_total", {
+const orchestrationCommandsTotal = Metric.counter("xcode_orchestration_commands_total", {
   description: "Total orchestration commands dispatched, by outcome.",
   incremental: true,
 });
 
-export const orchestrationCommandDuration = Metric.timer("xcode_orchestration_command_duration", {
+const orchestrationCommandDuration = Metric.timer("xcode_orchestration_command_duration", {
   description: "Orchestration command handling duration, excluding thread dispatch lock wait.",
 });
 

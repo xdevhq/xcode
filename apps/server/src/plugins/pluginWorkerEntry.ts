@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - `xcode-cli plugin-worker` fast path runs before any Effect runtime loads.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- `xcode-cli plugin-worker` fast path runs before any Effect runtime loads.
 import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
 

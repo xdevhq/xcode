@@ -2,7 +2,7 @@ import {
   isHarnessAvailable,
   type HarnessInstanceConfig,
   HarnessDriverKind,
-  type HarnessInstanceId,
+  HarnessInstanceId,
   resolveProjectHarnessInstanceEnabled,
   type ServerHarness,
   type ServerSettings,
@@ -19,6 +19,9 @@ type FoundState = keyof typeof FOUND_ORDER;
 const isFoundState = (state: string): state is FoundState => state in FOUND_ORDER;
 
 const ACP_REGISTRY_DRIVER = HarnessDriverKind.make("acpRegistry");
+// Dev servers register this free agent (see HarnessInstanceRegistryHydration.ts). It is always
+// ready, so it would tell a new machine it is set up; it waits under More agents instead.
+const DEV_REPLAY_INSTANCE_ID = HarnessInstanceId.make("devReplay");
 
 /**
  * An agent's state for new threads on this computer. The server also lists agents that only some
@@ -39,10 +42,34 @@ export function welcomeAgentState(
   return state === "checking" && harness.driver === ACP_REGISTRY_DRIVER ? "attention" : state;
 }
 
+/** Claude Code, Codex, and Antigravity head the Welcome page in this order, whatever their state. */
+const FIRST_CLASS_AGENT_DRIVERS = ["claudeAgent", "codex", "antigravity"] as const;
+export type FirstClassAgentDriver = (typeof FIRST_CLASS_AGENT_DRIVERS)[number];
+export const isFirstClassAgentDriver = (driver: string): driver is FirstClassAgentDriver =>
+  (FIRST_CLASS_AGENT_DRIVERS as ReadonlyArray<string>).includes(driver);
+
+const firstClassAgents = (allowed: ReadonlyArray<ServerHarness>) =>
+  FIRST_CLASS_AGENT_DRIVERS.flatMap((driver) => {
+    const pick =
+      allowed.find((harness) => harness.instanceId === driver && harness.driver === driver) ??
+      allowed.find((harness) => harness.driver === driver);
+    return pick === undefined ? [] : [pick];
+  });
+
 /**
- * Splits a computer's allowed providers into agents already on it and agents the user can add.
- * Order inside each group is by state, then by the name the user sees. Agents still being
- * checked are listed with the ones to add, so a slow check never drops an agent.
+ * Whether the Welcome page guides this instance's setup. It guides only the first-class rows, so
+ * a second account of the same agent, such as `codex-work`, is set up in Settings instead.
+ */
+export const welcomeGuidesInstance = (
+  allowed: ReadonlyArray<ServerHarness>,
+  instanceId: HarnessInstanceId,
+) => firstClassAgents(allowed).some((harness) => harness.instanceId === instanceId);
+
+/**
+ * Splits allowed harnesses into first-class agents (each driver's default instance, else its
+ * first), other agents already on the computer, and agents to add. Other groups sort by state,
+ * then name. Agents still being checked go with the ones to add, so a slow check drops none.
+ * `readyCount` leaves out the dev-only replay agent, which goes with the ones to add.
  */
 export function groupWelcomeAgents(
   harnesses: ReadonlyArray<ServerHarness> | null | undefined,
@@ -52,20 +79,29 @@ export function groupWelcomeAgents(
 ) {
   const found: Array<{ readonly harness: ServerHarness; readonly state: FoundState }> = [];
   const available: ServerHarness[] = [];
+  const allowed = (harnesses ?? []).filter(isAllowed);
+  const firstClass = firstClassAgents(allowed);
   let checking = harnesses == null;
   let readyCount = 0;
-  for (const harness of harnesses ?? []) {
-    if (!isAllowed(harness)) continue;
+  for (const harness of allowed) {
     const state = welcomeAgentState(harness, settings);
-    if (state === "ready") readyCount += 1;
+    const devReplay = harness.instanceId === DEV_REPLAY_INSTANCE_ID;
+    if (state === "ready" && !devReplay) readyCount += 1;
     if (state === "checking") checking = true;
-    if (isFoundState(state)) found.push({ harness, state });
+    if (firstClass.includes(harness)) continue;
+    if (isFoundState(state) && !devReplay) found.push({ harness, state });
     else available.push(harness);
   }
   const byName = (a: ServerHarness, b: ServerHarness) => nameOf(a).localeCompare(nameOf(b));
   found.sort((a, b) => FOUND_ORDER[a.state] - FOUND_ORDER[b.state] || byName(a.harness, b.harness));
   available.sort(byName);
-  return { checking, readyCount, found: found.map((entry) => entry.harness), available };
+  return {
+    checking,
+    readyCount,
+    firstClass,
+    found: found.map((entry) => entry.harness),
+    available,
+  };
 }
 
 /** Older settings can also keep `enabled: false` inside `config`, which still turns the agent off. */
@@ -86,71 +122,4 @@ export function turnedOnInstance(instance: HarnessInstanceConfig): HarnessInstan
 /** A CLI the server knows is too old or otherwise broken for X Code; Settings updates it. */
 export function isBrokenVersion(harness: ServerHarness) {
   return harness.installed && harness.compatibilityAdvisory?.status === "broken";
-}
-
-/**
- * What "Use existing CLI" does next for Codex: wait for the CLI's own check, open its terminal,
- * or stop. Only the ChatGPT sign-in runtime reports `setup.canAuthenticate`.
- */
-export function cliTerminalStep(
-  harness: ServerHarness,
-  settings: ComputerSettings | null | undefined,
-) {
-  if (harness.setup?.canAuthenticate === true) return "wait";
-  const state = welcomeAgentState(harness, settings);
-  if (state === "checking") return "wait";
-  // A broken version is updated from its row, and an installed, signed-in CLI needs no terminal.
-  if (isBrokenVersion(harness)) return "done";
-  if (harness.installed && harness.auth.status === "authenticated") return "done";
-  // The terminal shows the command first, so it also helps a CLI whose check failed.
-  const fixable =
-    state === "install" ||
-    state === "signIn" ||
-    (state === "attention" && isHarnessAvailable(harness));
-  return fixable ? "open" : "done";
-}
-
-/**
- * Whether Codex's row opens its setup card, which offers ChatGPT sign-in or the CLI. A signed-in
- * or broken Codex gets its plain row action instead, since the card has nothing left for it.
- */
-export function codexNeedsSetup(
-  harness: ServerHarness,
-  settings: ComputerSettings | null | undefined,
-) {
-  if (
-    harness.driver !== "codex" ||
-    harness.auth.status === "authenticated" ||
-    isBrokenVersion(harness)
-  ) {
-    return false;
-  }
-  const state = welcomeAgentState(harness, settings);
-  return (
-    state === "install" ||
-    state === "signIn" ||
-    (state === "attention" && isHarnessAvailable(harness))
-  );
-}
-
-/**
- * The Codex instance the setup card shows, or null when the card is closed. A rebuild briefly
- * drops an instance from the list, so the card keeps its last status meanwhile instead of
- * unmounting and losing a sign-in in progress.
- */
-export function codexCardHarness(input: {
-  readonly harnesses: ReadonlyArray<ServerHarness> | null | undefined;
-  readonly instanceId: HarnessInstanceId | null;
-  readonly last: ServerHarness | null;
-  readonly settings: ComputerSettings | null | undefined;
-}) {
-  if (input.instanceId === null) return null;
-  const harness =
-    input.harnesses?.find((candidate) => candidate.instanceId === input.instanceId) ??
-    (input.last?.instanceId === input.instanceId ? input.last : undefined);
-  if (harness === undefined) return null;
-  const open =
-    codexNeedsSetup(harness, input.settings) ||
-    welcomeAgentState(harness, input.settings) === "checking";
-  return open ? harness : null;
 }

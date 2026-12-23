@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Drives the builtin-only inspector backend through the SDK worker protocol.
+// oxlint-disable effecttsgo/node-builtin-import -- Drives the builtin-only inspector backend through the SDK worker protocol.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeZlib from "node:zlib";

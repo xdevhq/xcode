@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The connector owns its pinned HTTPS request and unlistened HTTP parser.
+// oxlint-disable effecttsgo/node-builtin-import -- The connector owns its pinned HTTPS request and unlistened HTTP parser.
 import * as NodeCrypto from "node:crypto";
 import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";

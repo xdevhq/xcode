@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Opt-in entrypoint copies a readonly source into a private disposable root.
+// oxlint-disable effecttsgo/node-builtin-import -- Opt-in entrypoint copies a readonly source into a private disposable root.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";

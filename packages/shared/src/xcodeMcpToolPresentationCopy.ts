@@ -1,5 +1,5 @@
-import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { mSource, msg } from "gt-i18n";
+import type { M } from "gt-i18n";
 
 import {
   resolveXcodeMcpToolDefinition,
@@ -111,6 +111,9 @@ const DISPLAY_NAMES: ReadonlyMap<string, string> = new Map([
   ["Read themes", msg("Read themes")],
   ["Set the theme", msg("Set the theme")],
   ["Read remaining usage", msg("Read remaining usage")],
+  ["List MCP servers", msg("List MCP servers")],
+  ["Set up an MCP server", msg("Set up an MCP server")],
+  ["Remove an MCP server", msg("Remove an MCP server")],
   ["Launch a project thread", msg("Launch a project thread")],
   ["List projects", msg("List projects")],
   ["Read a project", msg("Read a project")],
@@ -130,7 +133,7 @@ const DISPLAY_NAMES: ReadonlyMap<string, string> = new Map([
 export function resolveXcodeMcpToolPresentation(
   toolName: string | null | undefined,
   input?: unknown,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mSource,
 ): XcodeMcpToolPresentation | null {
   const definition = resolveXcodeMcpToolDefinition(toolName, input);
   if (definition === null) return null;

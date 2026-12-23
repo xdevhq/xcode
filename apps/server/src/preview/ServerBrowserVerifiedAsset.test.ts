@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- This fixture sets platform trust for its disposable TLS servers.
+// oxlint-disable effecttsgo/node-builtin-import -- This fixture sets platform trust for its disposable TLS servers.
 import * as NodeCrypto from "node:crypto";
 import * as NodeTls from "node:tls";
 import * as NodeServices from "@effect/platform-node/NodeServices";

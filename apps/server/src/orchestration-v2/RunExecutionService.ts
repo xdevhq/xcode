@@ -34,10 +34,12 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as SqlError from "effect/sql/SqlError";
 import * as Stream from "effect/Stream";
 
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
@@ -45,11 +47,20 @@ import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CheckpointService from "./CheckpointService.ts";
+import { ThreadViewers } from "./ThreadViewers.ts";
+import { makeTurnUsageCheckpoints } from "./turnUsageCheckpoints.ts";
+import { shouldPrepareBackgroundCompaction } from "./BackgroundCompaction.ts";
+import * as DelegateLaunches from "./DelegateLaunches.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import { HARNESS_STOP_REASON_SIGNAL } from "@xcode/harness-core/server/subagentProjection";
 import * as HarnessEventIngestor from "./HarnessEventIngestor.ts";
+import { readMessageMediaSizes, readViewedImageSize } from "../assets/MessageMediaSizes.ts";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HarnessUsageAnalytics from "../telemetry/HarnessUsageAnalytics.ts";
 import type { ProjectionStoreV2Error } from "./ProjectionStore.ts";
 import {
@@ -87,7 +98,7 @@ export interface InheritedBackgroundTurnItemRoute {
 }
 
 type HarnessTerminalEvent = Extract<
-  HarnessAdapter.HarnessAdapterV2Event,
+  HarnessAdapter.HarnessAdapterEvent,
   { readonly type: "turn.terminal" }
 >;
 
@@ -164,6 +175,11 @@ const processBoundToolCallTypes: ReadonlySet<OrchestrationV2TurnItem["type"]> = 
   "dynamic_tool",
 ]);
 
+type WorktreeHandoffTool = {
+  readonly item: OrchestrationV2TurnItem;
+  readonly node: OrchestrationV2ExecutionNode | undefined;
+};
+
 type OpenRunOwnedSubagentProjection = {
   readonly subagents: ReadonlyMap<NodeId, OrchestrationV2Subagent>;
   readonly turnItems: ReadonlyMap<NodeId, SubagentTurnItem>;
@@ -193,7 +209,7 @@ function isRunOwnedSubagentTerminalStatus(
   return status === "interrupted" || status === "failed" || status === "cancelled";
 }
 
-function streamedThreadId(event: HarnessAdapter.HarnessAdapterV2Event): ThreadId | null {
+function streamedThreadId(event: HarnessAdapter.HarnessAdapterEvent): ThreadId | null {
   if (event.type === "message.updated") return event.message.threadId;
   if (event.type === "turn_item.updated") return event.turnItem.threadId;
   return null;
@@ -201,11 +217,6 @@ function streamedThreadId(event: HarnessAdapter.HarnessAdapterV2Event): ThreadId
 
 function childTurnsContinue(terminal: HarnessTerminalEvent): boolean {
   return terminal.status === "failed" && terminal.childTurnsContinue === true;
-}
-
-/** Launching runs still ingest running subagents; taking them over would duplicate events. */
-export function canRouteRelatedSubagent(status: OrchestrationV2Subagent["status"]): boolean {
-  return status === "completed";
 }
 
 function emptyOpenRunOwnedSubagentProjection(): OpenRunOwnedSubagentProjection {
@@ -409,8 +420,55 @@ export function makeHarnessEventRoutingState(input: {
   };
 }
 
+// The pump can run ahead of ingestion. Keep every possible child from the point it is
+// announced, even across handoffs. The ordered router still checks ownership at consumption.
+export function makeHarnessSnapshotFilter(
+  identity: HarnessEventRouteIdentity,
+  relatedThreadIds: ReadonlyArray<ThreadId> = [],
+  initialTurnId: HarnessTurnId | null = null,
+) {
+  const threads = new Set([identity.threadId, ...relatedThreadIds]);
+  let rootTurnId = initialTurnId;
+  let ended = false;
+  const possibleOwner = (item: {
+    readonly threadId: ThreadId;
+    readonly runId: OrchestrationV2Run["id"] | null;
+  }) => item.runId === identity.runId || threads.has(item.threadId);
+  return (event: HarnessAdapter.HarnessAdapterEvent) => {
+    // Once the root ends, even a rejected event can wake a pending background-work check.
+    if (ended) return true;
+    switch (event.type) {
+      case "app_thread.created": {
+        const parent = event.appThread.lineage.parentThreadId;
+        if (parent !== null && threads.has(parent)) threads.add(event.appThread.id);
+        break;
+      }
+      case "subagent.updated":
+        if (event.subagent.runId === identity.runId && event.subagent.childThreadId !== null)
+          threads.add(event.subagent.childThreadId);
+        break;
+      case "harness_turn.updated":
+        if (event.harnessTurn.runAttemptId === identity.attemptId)
+          rootTurnId = event.harnessTurn.id;
+        break;
+      case "turn.terminal":
+        if (event.harnessTurnId === rootTurnId) ended = true;
+        break;
+      case "message.updated":
+        return possibleOwner(event.message);
+      case "turn_item.updated":
+        return possibleOwner(event.turnItem);
+      case "node.updated":
+        return possibleOwner(event.node);
+      case "plan.updated":
+        return possibleOwner(event.plan);
+    }
+    return true;
+  };
+}
+
 export function routeHarnessEvent(
-  event: HarnessAdapter.HarnessAdapterV2Event,
+  event: HarnessAdapter.HarnessAdapterEvent,
   input: HarnessEventRouteIdentity,
   state: HarnessEventRoutingState,
 ): readonly [boolean, HarnessEventRoutingState] {
@@ -627,6 +685,17 @@ export class RunExecutionIngestError extends Schema.TaggedError<RunExecutionInge
 }
 const isRunExecutionIngestError = Schema.is(RunExecutionIngestError);
 
+function hasUniqueViolation(cause: Cause.Cause<unknown>): boolean {
+  const seen = new Set<unknown>();
+  let value: unknown = Cause.squash(cause);
+  while (Predicate.isObject(value) && !seen.has(value)) {
+    seen.add(value);
+    if (SqlError.isSqlError(value) && value.reason._tag === "UniqueViolation") return true;
+    value = value.cause;
+  }
+  return false;
+}
+
 export const RunExecutionServiceV2Error = Schema.Union([
   RunExecutionStartError,
   RunExecutionIngestError,
@@ -637,7 +706,7 @@ export interface RunExecutionServiceV2StartRootRunInput {
   readonly commandId: CommandId;
   readonly appThread: OrchestrationV2AppThread;
   readonly harnessSessionId: HarnessSessionId;
-  readonly session: HarnessAdapter.HarnessAdapterV2SessionRuntime;
+  readonly session: HarnessAdapter.HarnessAdapterSessionRuntime;
   readonly run: OrchestrationV2Run;
   readonly rootNode: OrchestrationV2ExecutionNode;
   readonly checkpointScope: OrchestrationV2CheckpointScope;
@@ -655,11 +724,15 @@ export interface RunExecutionServiceV2StartRootRunInput {
   >;
   readonly relatedThreadIds?: ReadonlyArray<ThreadId>;
   readonly relatedHarnessThreadIds?: ReadonlyArray<HarnessThreadId>;
+  readonly readLatestHarnessTurnOrdinal?: HarnessAdapter.HarnessAdapterTurnInput["readLatestHarnessTurnOrdinal"];
   readonly shouldStartHarnessTurn?: () => Effect.Effect<boolean, ProjectionStoreV2Error>;
   readonly shouldFinalizeRun?: () => Effect.Effect<boolean, ProjectionStoreV2Error>;
   readonly hasUnpairedRunInterruptRequest?: () => Effect.Effect<boolean, never>;
   readonly loadRunInterruptReason?: () => Effect.Effect<string | undefined, never>;
   readonly hasWorkspaceMoved?: () => Effect.Effect<boolean, never>;
+  readonly loadWorktreeHandoffTool?: (
+    harnessTurnId: HarnessTurnId,
+  ) => Effect.Effect<WorktreeHandoffTool | undefined>;
   /** Restores inline context handoffs if the provider drops this turn's prompt before persisting it. */
   readonly loadDroppedInlineHandoffs?: () => Effect.Effect<
     ReadonlyArray<OrchestrationV2ContextHandoff>,
@@ -678,15 +751,12 @@ export interface RunExecutionServiceV2StartRootRunInput {
    * returning that session's thread, or undefined to let the start fail.
    */
   readonly recoverLostNativeSession?: (
-    turnInput: HarnessAdapter.HarnessAdapterV2TurnInput,
-    error: HarnessAdapter.HarnessAdapterV2Error,
-  ) => Effect.Effect<
-    OrchestrationV2HarnessThread | undefined,
-    HarnessAdapter.HarnessAdapterV2Error
-  >;
-  readonly message: HarnessAdapter.HarnessAdapterV2TurnMessage;
+    turnInput: HarnessAdapter.HarnessAdapterTurnInput,
+    error: HarnessAdapter.HarnessAdapterError,
+  ) => Effect.Effect<OrchestrationV2HarnessThread | undefined, HarnessAdapter.HarnessAdapterError>;
+  readonly message: HarnessAdapter.HarnessAdapterTurnMessage;
   readonly modelSelection: ModelSelection;
-  readonly runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy;
+  readonly runtimePolicy: HarnessAdapter.HarnessAdapterRuntimePolicy;
 }
 
 type RunBaselineInput = Pick<
@@ -713,7 +783,9 @@ export class RunExecutionServiceV2 extends Context.Service<
 export const layer: Layer.Layer<
   RunExecutionServiceV2,
   never,
+  | DelegateLaunches.DelegateLaunches
   | CheckpointService.CheckpointServiceV2
+  | ThreadViewers
   | EventSink.EventSinkV2
   | IdAllocator.IdAllocatorV2
   | HarnessEventIngestor.HarnessEventIngestorV2
@@ -722,21 +794,59 @@ export const layer: Layer.Layer<
   | PreviewAgentActivity.PreviewAgentActivity
   | TurnItemPositionStore.TurnItemPositionStoreV2
   | ThreadCommandExecutor.ThreadCommandExecutor
+  | Path.Path
+  | ChildProcessSpawner.ChildProcessSpawner
+  | FileSystem.FileSystem
 > = Layer.effect(
   RunExecutionServiceV2,
   Effect.gen(function* () {
     const scope = yield* Effect.scope;
+    const launches = yield* DelegateLaunches.DelegateLaunches;
     const checkpointService = yield* CheckpointService.CheckpointServiceV2;
+    const viewers = yield* ThreadViewers;
     const eventSink = yield* EventSink.EventSinkV2;
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
     const harnessEventIngestor = yield* HarnessEventIngestor.HarnessEventIngestorV2;
     const serverSettings = yield* ServerSettings.ServerSettingsService;
+    const backgroundCompactionEnabled = serverSettings.getSettings.pipe(
+      Effect.map((settings) => settings.backgroundCompactionEnabled),
+      Effect.orElseSucceed(() => true),
+    );
     const mcpAppModelContext = yield* McpAppModelContext.McpAppModelContext;
     const previewAgentActivity = yield* PreviewAgentActivity.PreviewAgentActivity;
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
     const finalizationObserver = yield* RunFinalizationService.RunFinalizationObserver;
     const turnAnalytics = yield* HarnessUsageAnalytics.HarnessTurnAnalytics;
     const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
+    const path = yield* Path.Path;
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const fileSystem = yield* FileSystem.FileSystem;
+    // A stalled read (an unresponsive mount) must not hold the run's event stream.
+    const readWithinDeadline = <A, E>(
+      read: Effect.Effect<
+        A,
+        E,
+        Path.Path | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem
+      >,
+    ) =>
+      read.pipe(
+        Effect.provideService(Path.Path, path),
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        // Detached: a stuck file open finishes uninterruptibly, so the deadline waits on the join.
+        Effect.forkDetach,
+        Effect.flatMap((read) =>
+          Fiber.join(read).pipe(
+            Effect.timeoutOption("2 seconds"),
+            Effect.tap((sizes) =>
+              Option.isNone(sizes) ? Effect.forkDetach(Fiber.interrupt(read)) : Effect.void,
+            ),
+          ),
+        ),
+        Effect.map(Option.getOrUndefined),
+      );
+    const readMediaSizes = (markdown: string, workspaceRoot: string) =>
+      readWithinDeadline(readMessageMediaSizes(markdown, workspaceRoot));
 
     const writeFinalRunEvents = Effect.fn("RunExecutionService.writeFinalRunEvents")(
       function* (input: {
@@ -754,6 +864,7 @@ export const layer: Layer.Layer<
         readonly abandonedHarnessTurn?: OrchestrationV2HarnessTurn;
         // Stored root tool calls still open when the provider runtime was lost; nothing else ends them.
         readonly lostToolCalls?: ReadonlyArray<OrchestrationV2TurnItem>;
+        readonly handoffTool?: WorktreeHandoffTool;
         readonly restoredHandoffs?: ReadonlyArray<OrchestrationV2ContextHandoff>;
         readonly terminal: HarnessTerminalEvent;
         readonly completedAt?: DateTime.Utc;
@@ -830,6 +941,14 @@ export const layer: Layer.Layer<
           }
           return false;
         }
+        // A provider can announce a running turn and then reject the prompt.
+        if (input.terminal.promptDropped && input.run.restartContinuationOfRunId !== undefined) {
+          yield* Effect.logWarning("orchestration-v2.restart-continuation.prompt-dropped", {
+            threadId: input.run.threadId,
+            sourceRunId: input.run.restartContinuationOfRunId,
+            runId: input.run.id,
+          });
+        }
         const reason =
           input.terminal.status === "interrupted"
             ? ((input.loadRunInterruptReason === undefined
@@ -877,33 +996,60 @@ export const layer: Layer.Layer<
           updatedAt: completedAt,
         };
         const restoredHandoffEvents = yield* buildRestoredHandoffEvents();
+        // Detaching can interrupt the tool before it can report success. Commit its outcome
+        // with the handoff run so a racing Stop rejects both updates together.
+        const handoffEvents: Array<OrchestrationV2DomainEvent> = [];
+        if (input.handoffTool !== undefined) {
+          const { item, node } = input.handoffTool;
+          const common = {
+            threadId: input.run.threadId,
+            runId: input.run.id,
+            harnessInstanceId: input.run.harnessInstanceId,
+            occurredAt: completedAt,
+          };
+          if (node !== undefined) {
+            handoffEvents.push({
+              ...common,
+              id: yield* allocateEventId(),
+              type: "node.updated",
+              nodeId: node.id,
+              payload: { ...node, status: "completed", completedAt },
+            });
+          }
+          handoffEvents.push({
+            ...common,
+            id: yield* allocateEventId(),
+            type: "turn-item.updated",
+            ...(item.nodeId === null ? {} : { nodeId: item.nodeId }),
+            payload: { ...item, status: "completed", completedAt, updatedAt: completedAt },
+          });
+        }
         const runEventId = yield* allocateEventId();
         const nodeEventId = yield* allocateEventId();
         const harnessThreadEventId = yield* allocateEventId();
         const checkpointCaptureCommandId = CommandId.make(
           `command:effect:checkpoint.capture:${input.run.id}`,
         );
-        // Stopped runs capture rollback points for the next message; enqueue before later starts on this effect lane.
+        // Every settled run, failed or stopped included, captures a rollback point for the next message; enqueue before later starts on this effect lane.
         const finalization = {
-          effects:
-            input.terminal.status === "completed" ||
-            input.terminal.status === "interrupted" ||
-            input.terminal.status === "cancelled"
-              ? [
-                  {
-                    id: `effect:checkpoint.capture:${input.run.id}`,
-                    commandId: checkpointCaptureCommandId,
-                    threadId: input.run.threadId,
-                    request: {
-                      type: "checkpoint.capture" as const,
-                      runId: input.run.id,
-                      scopeId: input.checkpointScope.id,
-                    },
-                  },
-                ]
-              : [],
+          // Stored usage is never older than this run's snapshot, and a report that arrived
+          // after the turn settled may only be in the store.
+          keepStoredContextUsage: true,
+          effects: [
+            {
+              id: `effect:checkpoint.capture:${input.run.id}`,
+              commandId: checkpointCaptureCommandId,
+              threadId: input.run.threadId,
+              request: {
+                type: "checkpoint.capture" as const,
+                runId: input.run.id,
+                scopeId: input.checkpointScope.id,
+              },
+            },
+          ],
           events: [
             ...cascadedSubagentEvents,
+            ...handoffEvents,
             ...(yield* interruptLostToolCalls({
               run: input.run,
               toolCalls: input.lostToolCalls ?? [],
@@ -1071,6 +1217,16 @@ export const layer: Layer.Layer<
               : {}),
             events: finalization.events,
             effects: finalization.effects,
+            // A failed attempt can leave a steer waiting forever ahead of its checkpoint.
+            ...(persistedStatus === "failed"
+              ? {
+                  cancelUnsettledEffects: {
+                    effectTypes: ["harness-turn.steer"],
+                    reason: `Run ${input.run.id} failed during steer delivery.`,
+                  },
+                }
+              : {}),
+            keepStoredContextUsage: true,
           });
           if (!result.committed) {
             if (restoredHandoffEvents.length > 0) {
@@ -1090,6 +1246,12 @@ export const layer: Layer.Layer<
           status: input.terminal.status,
           completedAt,
           childrenRunning: hasOpenSubagentProjection && cascadedSubagentEvents.length === 0,
+          ...(input.terminal.failure == null
+            ? {}
+            : {
+                failureClass: input.terminal.failure.class,
+                failureCode: input.terminal.failure.code,
+              }),
         });
         yield* input.refreshAfterTurn;
         return true;
@@ -1259,7 +1421,16 @@ export const layer: Layer.Layer<
         const eventSubscription =
           input.session.subscribeEvents === undefined
             ? { events: input.session.events, close: Effect.void }
-            : yield* input.session.subscribeEvents;
+            : yield* input.session.subscribeEvents(
+                input.session.harnessSession.capabilities.sessions
+                  .supportsMultipleHarnessThreadsPerSession
+                  ? makeHarnessSnapshotFilter(
+                      routeIdentity,
+                      input.relatedThreadIds,
+                      input.attempt.harnessTurnId,
+                    )
+                  : undefined,
+              );
         const inheritedBackgroundTurnItems = yield* (
           input.loadInheritedBackgroundTurnItems?.() ?? Effect.succeed([])
         ).pipe(
@@ -1307,6 +1478,9 @@ export const layer: Layer.Layer<
         // continuation. Unlike the root's, these must hold the stream past owner loss.
         const childSnapshotPendingWork = new Set<HarnessThreadId>();
         let rootTurnOwnershipChecked = false;
+        const usage = makeTurnUsageCheckpoints();
+        // The turn and threshold whose background compaction trigger was last stored at once.
+        let compactionTrigger: string | undefined;
         const assistantStreaming = makeAssistantStreamingFilter(responseStreamingMode);
         // Set when ingestion ends or finalization settles the run's open items, which a later
         // streaming snapshot must not reopen.
@@ -1327,6 +1501,12 @@ export const layer: Layer.Layer<
           const openSubagents = yield* Ref.get(openRunOwnedSubagents);
           const writeTerminal = Effect.fnUntraced(
             function* (settledTerminal: HarnessTerminalEvent) {
+              const completingHandoff =
+                terminal.status === "interrupted" && settledTerminal.status === "completed";
+              const handoffTool =
+                completingHandoff && input.loadWorktreeHandoffTool !== undefined
+                  ? yield* input.loadWorktreeHandoffTool(terminal.harnessTurnId)
+                  : undefined;
               const restoredHandoffs =
                 settledTerminal.promptDropped === true &&
                 input.loadDroppedInlineHandoffs !== undefined
@@ -1347,7 +1527,7 @@ export const layer: Layer.Layer<
                       writeIfRunCurrent: {
                         activeAttemptId: input.attempt.id,
                         expectedStatus: "running" as const,
-                        unlessInterruptRequested: settledTerminal !== terminal,
+                        unlessInterruptRequested: completingHandoff,
                       },
                     }),
                 ...(input.hasUnpairedRunInterruptRequest === undefined
@@ -1360,6 +1540,7 @@ export const layer: Layer.Layer<
                   : { loadRunInterruptReason: input.loadRunInterruptReason }),
                 openRunOwnedSubagents: openSubagents,
                 openRunOwnedSubagentsTerminal: terminal,
+                ...(handoffTool === undefined ? {} : { handoffTool }),
                 ...(abandonedHarnessTurn === undefined ? {} : { abandonedHarnessTurn }),
                 ...(restoredHandoffs === undefined ? {} : { restoredHandoffs }),
                 terminal: settledTerminal,
@@ -1509,7 +1690,7 @@ export const layer: Layer.Layer<
         );
         // Runs for every provider event, including streamed text updates; avoid a per-event span.
         const trackChildLifecycle = Effect.fnUntraced(function* (
-          event: HarnessAdapter.HarnessAdapterV2Event,
+          event: HarnessAdapter.HarnessAdapterEvent,
           deliverable: boolean,
         ) {
           const routing = yield* Ref.get(eventRouting);
@@ -1729,9 +1910,53 @@ export const layer: Layer.Layer<
         // as a dev server keep this consumer alive afterwards and must not pin preview focus.
         const endPreviewActivity = yield* previewAgentActivity.begin(input.run.threadId);
         // Per-event routing and lifecycle bookkeeping share the run's tracing boundary.
-        const routeEvent = Effect.fnUntraced(function* (
-          event: HarnessAdapter.HarnessAdapterV2Event,
+        // A finished reply records its images' sizes once, so clients reserve their space on
+        // first render instead of resizing rows as each asset URL arrives.
+        const withMessageMediaSizes = Effect.fnUntraced(function* (
+          event: HarnessAdapter.HarnessAdapterEvent,
         ) {
+          if (
+            event.type === "message.updated" &&
+            event.message.role === "assistant" &&
+            !event.message.streaming &&
+            event.message.mediaSizes === undefined
+          ) {
+            const mediaSizes = yield* readMediaSizes(event.message.text, input.checkpointScope.cwd);
+            return mediaSizes === undefined
+              ? event
+              : { ...event, message: { ...event.message, mediaSizes } };
+          }
+          if (
+            event.type === "turn_item.updated" &&
+            event.turnItem.type === "assistant_message" &&
+            !event.turnItem.streaming &&
+            event.turnItem.mediaSizes === undefined
+          ) {
+            const mediaSizes = yield* readMediaSizes(
+              event.turnItem.text,
+              input.checkpointScope.cwd,
+            );
+            return mediaSizes === undefined
+              ? event
+              : { ...event, turnItem: { ...event.turnItem, mediaSizes } };
+          }
+          if (
+            event.type === "turn_item.updated" &&
+            event.turnItem.type === "dynamic_tool" &&
+            event.turnItem.status === "completed" &&
+            event.turnItem.viewedImagePath !== undefined &&
+            event.turnItem.viewedImageDimensions === undefined
+          ) {
+            const viewedImageDimensions = yield* readWithinDeadline(
+              readViewedImageSize(event.turnItem.viewedImagePath, input.checkpointScope.cwd),
+            );
+            return viewedImageDimensions
+              ? { ...event, turnItem: { ...event.turnItem, viewedImageDimensions } }
+              : event;
+          }
+          return event;
+        });
+        const routeEvent = Effect.fnUntraced(function* (event: HarnessAdapter.HarnessAdapterEvent) {
           const previous = yield* Ref.get(eventRouting);
           const [accepted, routing] = routeHarnessEvent(event, routeIdentity, previous);
           yield* Ref.set(eventRouting, routing);
@@ -1808,10 +2033,11 @@ export const layer: Layer.Layer<
           }
           return { event, accepted };
         });
+        const timedRetries = new Map<string, number>();
         // Per-event ingestion avoids adding a span for every provider snapshot.
         const ingestDelivered = Effect.fnUntraced(function* (
-          event: HarnessAdapter.HarnessAdapterV2Event,
-          deliveredEvent: HarnessAdapter.HarnessAdapterV2Event,
+          event: HarnessAdapter.HarnessAdapterEvent,
+          deliveredEvent: HarnessAdapter.HarnessAdapterEvent,
         ) {
           const rootTerminalAlreadySeen = yield* Ref.get(rootTerminalSeen);
           const isRootHarnessThreadUpdate =
@@ -1820,9 +2046,14 @@ export const layer: Layer.Layer<
           const nativeChildTurn =
             event.type === "harness_turn.updated" &&
             event.harnessTurn.harnessThreadId !== input.harnessThread.id;
-          if (event.type === "harness_turn.updated" && !nativeChildTurn) {
-            firstRootHarnessTurnId ??= event.harnessTurn.id;
-          }
+          // A root turn may report only its turn.terminal, which the ingestor turns into its update.
+          const rootHarnessTurnId =
+            event.type === "turn.terminal"
+              ? event.harnessTurnId
+              : event.type === "harness_turn.updated" && !nativeChildTurn
+                ? event.harnessTurn.id
+                : undefined;
+          firstRootHarnessTurnId ??= rootHarnessTurnId;
           const storedEvents = yield* harnessEventIngestor.ingestNormalized({
             analyticsContext: nativeChildTurn
               ? {
@@ -1833,8 +2064,7 @@ export const layer: Layer.Layer<
               : {
                   ...analyticsContext,
                   segment:
-                    event.type === "harness_turn.updated" &&
-                    event.harnessTurn.id !== firstRootHarnessTurnId
+                    rootHarnessTurnId !== undefined && rootHarnessTurnId !== firstRootHarnessTurnId
                       ? "continuation"
                       : input.attempt.reason,
                 },
@@ -1863,37 +2093,97 @@ export const layer: Layer.Layer<
                   }
               : {}),
           });
+          if (
+            event.type === "turn.terminal" ||
+            (event.type === "turn_item.updated" && event.turnItem.type === "error")
+          ) {
+            for (const { event: stored } of storedEvents) {
+              if (stored.type === "turn-item.updated" && stored.payload.type === "error") {
+                const cooldown = "modelCooldown" in event ? event.modelCooldown : undefined;
+                // The ingestor fills a missing reset from the hub's routes for this model.
+                const hubReset =
+                  event.type === "turn.terminal" &&
+                  event.status === "failed" &&
+                  !event.failure.resetAt
+                    ? stored.payload.failure.resetAt
+                    : undefined;
+                const modelCooldown =
+                  hubReset && (!cooldown?.resetAt || hubReset > cooldown.resetAt)
+                    ? { resetAt: hubReset, accountResetAt: cooldown?.accountResetAt }
+                    : cooldown;
+                yield* launches.observe(input.run.harnessInstanceId, stored.payload, {
+                  timedRetries,
+                  isUsageLoginCurrent: input.session.isUsageLoginCurrent,
+                  model:
+                    (event.type === "turn_item.updated" && event.retryModel) ||
+                    input.run.modelSelection.model,
+                  rateLimited: "rateLimited" in event && event.rateLimited === true,
+                  modelCooldown: modelCooldown
+                    ? { ...modelCooldown, model: input.run.modelSelection.model }
+                    : undefined,
+                });
+              }
+            }
+          }
           if (isRootHarnessThreadUpdate && rootTerminalAlreadySeen && storedEvents.length === 0) {
             yield* Ref.set(harnessThreadOwnerLost, true);
           }
           return storedEvents.length;
         });
+        // Routing can mark the turn ended before its final checkpoint commits. Keep the
+        // snapshot available to the failed-run transaction until ingestion succeeds.
+        let flushingUsage: OrchestrationV2HarnessTurn | undefined;
+        const flushUsage = Effect.fnUntraced(function* (
+          update: NonNullable<ReturnType<typeof usage.finish>>,
+        ) {
+          flushingUsage = update.harnessTurn;
+          yield* ingestDelivered(update, update);
+          flushingUsage = undefined;
+        });
         // The timer only wakes ingestion. The flush runs as an ingestion step outside any provider
         // batch, so it stays ordered with routing and snapshots, and a write has committed when
         // it returns.
-        const idleFlushTicks = yield* Queue.dropping<{
+        const idleFlushTicks = yield* Queue.sliding<{
           readonly type: "idle_flush";
-          readonly at: number;
+          readonly at: number | "view";
         }>(1);
-        let idleFlushWake: { readonly at: number; readonly fiber: Fiber.Fiber<void> } | undefined;
+        let idleFlushWake:
+          | {
+              readonly at: number;
+              readonly watchesUsage: boolean;
+              readonly fiber: Fiber.Fiber<void>;
+            }
+          | undefined;
         const scheduleIdleFlush = Effect.suspend(() => {
-          const at = assistantStreaming.nextIdleFlushAt();
+          const at = Math.min(assistantStreaming.nextIdleFlushAt() ?? Infinity, usage.dueAt());
+          const watchesUsage = usage.dueAt() !== Infinity;
           if (
             idleFlushClosed ||
-            at === null ||
-            (idleFlushWake !== undefined && idleFlushWake.at <= at)
+            at === Infinity ||
+            (idleFlushWake !== undefined &&
+              idleFlushWake.at <= at &&
+              (!watchesUsage || idleFlushWake.watchesUsage))
           )
             return Effect.void;
           const previous = idleFlushWake?.fiber;
           return Effect.gen(function* () {
             if (previous !== undefined) yield* Fiber.interrupt(previous);
             const now = DateTime.toEpochMillis(yield* DateTime.now);
-            const fiber = yield* Effect.sleep(Duration.millis(Math.max(0, at - now))).pipe(
-              Effect.andThen(Queue.offer(idleFlushTicks, { type: "idle_flush", at })),
+            const timer = Effect.sleep(Duration.millis(Math.max(0, at - now))).pipe(Effect.as(at));
+            const wake = watchesUsage
+              ? Effect.raceFirst(
+                  timer,
+                  viewers.whenViewed(input.run.threadId).pipe(Effect.as("view" as const)),
+                )
+              : timer;
+            const fiber = yield* wake.pipe(
+              Effect.flatMap((scheduled) =>
+                Queue.offer(idleFlushTicks, { type: "idle_flush", at: scheduled }),
+              ),
               Effect.asVoid,
               Effect.forkDetach,
             );
-            idleFlushWake = { at, fiber };
+            idleFlushWake = { at, watchesUsage, fiber };
           });
         });
         const closeIdleFlush = Effect.suspend(() => {
@@ -1903,13 +2193,22 @@ export const layer: Layer.Layer<
           return wake === undefined ? Effect.void : Fiber.interrupt(wake.fiber);
         });
         // Per-tick ingestion avoids adding a span for every idle wake.
-        const flushIdleAssistantText = Effect.fnUntraced(function* (wokeAt: number) {
+        const flushIdleSnapshots = Effect.fnUntraced(function* (wokeAt: number | "view") {
           // A tick means its timer slept until `wokeAt`, but the wall clock can still read up
           // to a millisecond earlier; trusting it would keep the finished wake and never re-arm.
-          const now = Math.max(DateTime.toEpochMillis(yield* DateTime.now), wokeAt);
-          // A wake due by now has fired; a later deadline needs a new one.
-          if (idleFlushWake !== undefined && idleFlushWake.at <= now) idleFlushWake = undefined;
+          const now = Math.max(
+            DateTime.toEpochMillis(yield* DateTime.now),
+            wokeAt === "view" ? 0 : wokeAt,
+          );
+          // Another event may have replaced this timer while the wake was queued.
+          if (idleFlushWake) yield* Fiber.interrupt(idleFlushWake.fiber);
+          idleFlushWake = undefined;
           if (idleFlushClosed) return;
+          const pending =
+            wokeAt === "view" || viewers.isViewed(input.run.threadId)
+              ? usage.finish()
+              : usage.takeDue(now);
+          if (pending) yield* flushUsage(pending);
           const rootSettled = yield* Ref.get(rootRunFinalized);
           for (const event of assistantStreaming.takeIdleFlushes(now)) {
             // Settling the root run closed its messages; only children may still stream.
@@ -1926,22 +2225,52 @@ export const layer: Layer.Layer<
           event,
           accepted,
         }: {
-          event: HarnessAdapter.HarnessAdapterV2Event;
+          event: HarnessAdapter.HarnessAdapterEvent;
           accepted: boolean;
         }) {
           if (!accepted) return;
+          const now = DateTime.toEpochMillis(yield* DateTime.now);
+          if (event.type === "turn.terminal") {
+            yield* Ref.set(terminalEvent, event);
+            const pending = usage.finish();
+            if (pending) yield* flushUsage(pending);
+          }
           if (
             event.type === "harness_turn.updated" &&
             event.harnessTurn.runAttemptId === input.attempt.id &&
             event.harnessTurn.harnessThreadId === input.harnessThread.id
           ) {
             yield* Ref.set(latestRootHarnessTurn, event.harnessTurn);
+            // BackgroundCompactionService starts from committed running-turn usage. A held
+            // threshold crossing could otherwise go unseen until the turn has ended.
+            const tokenUsage = event.harnessTurn.tokenUsage;
+            let crossesCompactionTrigger = false;
+            if (
+              input.session.prepareCompaction !== undefined &&
+              event.harnessTurn.status === "running" &&
+              tokenUsage !== undefined &&
+              (yield* backgroundCompactionEnabled)
+            ) {
+              const nativeThreadId = (yield* Ref.get(latestHarnessThread)).nativeThreadRef
+                ?.nativeId;
+              const threshold =
+                tokenUsage.autoCompactThreshold ??
+                (nativeThreadId == null
+                  ? undefined
+                  : yield* input.session.compactionThreshold?.(nativeThreadId) ?? Effect.undefined);
+              const trigger = shouldPrepareBackgroundCompaction(tokenUsage, threshold)
+                ? `${event.harnessTurn.id}:${threshold}`
+                : undefined;
+              crossesCompactionTrigger = trigger !== undefined && trigger !== compactionTrigger;
+              compactionTrigger = trigger;
+            }
+            const immediate = viewers.isViewed(input.run.threadId) || crossesCompactionTrigger;
+            const { flush, hold } = usage.offer(event, now, immediate);
+            if (flush) yield* flushUsage(flush);
+            if (hold) return yield* scheduleIdleFlush;
           }
           let storedEventCount = 0;
-          const deliveredEvent = assistantStreaming.filter(
-            event,
-            DateTime.toEpochMillis(yield* DateTime.now),
-          );
+          const deliveredEvent = assistantStreaming.filter(event, now);
           const startedRootTurn =
             event.type === "harness_turn.updated" &&
             event.harnessTurn.runAttemptId === input.attempt.id &&
@@ -1964,11 +2293,16 @@ export const layer: Layer.Layer<
             );
             storedEventCount = stored;
             if (!owned) {
+              // Steering also supersedes an attempt. Only a recorded Stop should end its children.
+              const closeSession =
+                input.session.closeSessionOnStop === true &&
+                (yield* input.loadRunInterruptReason?.() ?? Effect.undefined) !== undefined;
               yield* Ref.get(latestHarnessThread).pipe(
                 Effect.flatMap((harnessThread) =>
                   input.session.interruptTurn({
                     harnessThread,
                     harnessTurnId: startedRootTurn.id,
+                    ...(closeSession ? { requestRuntimeRestart: true } : {}),
                   }),
                 ),
                 Effect.catchCauseIf(
@@ -1981,6 +2315,15 @@ export const layer: Layer.Layer<
                 ),
                 Effect.forkIn(scope),
               );
+            } else if (
+              input.run.restartContinuationOfRunId !== undefined &&
+              startedRootTurn.status === "running"
+            ) {
+              yield* Effect.logInfo("orchestration-v2.restart-continuation.started", {
+                threadId: input.run.threadId,
+                sourceRunId: input.run.restartContinuationOfRunId,
+                runId: input.run.id,
+              });
             }
           } else if (deliveredEvent) {
             storedEventCount = yield* ingestDelivered(event, deliveredEvent);
@@ -2020,8 +2363,8 @@ export const layer: Layer.Layer<
             );
           }
           if (event.type === "turn.terminal") {
-            yield* Ref.set(terminalEvent, event);
             yield* Ref.set(rootTerminalSeen, true);
+            yield* launches.finish(input.attempt.id, event.status === "completed");
             yield* finalizeRootRun(event);
           }
           if (event.type === "background_work.updated") {
@@ -2034,14 +2377,16 @@ export const layer: Layer.Layer<
           yield* trackChildLifecycle(event, deliveredEvent !== null);
           yield* scheduleIdleFlush;
         });
-        const harnessEventFiber = yield* eventSink
+        const consumeEvents = eventSink
           .consumeHarnessEvents(
+            // Image reads happen here, before an event can join the shared provider commit.
             eventSubscription.events.pipe(
+              Stream.mapEffect(withMessageMediaSizes),
               Stream.merge(Stream.fromQueue(idleFlushTicks), { haltStrategy: "left" }),
             ),
             (event) =>
               event.type === "idle_flush"
-                ? flushIdleAssistantText(event.at)
+                ? flushIdleSnapshots(event.at)
                 : Effect.gen(function* () {
                     yield* ingestEvent(yield* routeEvent(event));
                   }),
@@ -2049,7 +2394,35 @@ export const layer: Layer.Layer<
               if (yield* agentTurnsSettled) yield* endPreviewActivity;
               return yield* shouldStopHarnessEventIngestion;
             }),
-            Ref.get(rootTerminalSeen).pipe(Effect.map((seen) => !seen)),
+            // A streamed snapshot the filter will hold back writes nothing, so it stays out of
+            // the shared commit. Only a hint: ingestion decides again when the snapshot runs.
+            // Untraced: it runs for every snapshot.
+            Effect.fnUntraced(function* (
+              event: HarnessAdapter.HarnessAdapterEvent | { readonly type: "idle_flush" },
+            ) {
+              if (event.type === "idle_flush" || (yield* Ref.get(rootTerminalSeen))) return false;
+              // Tool lifecycles commit as worker mutations. Waiting on the stream's
+              // earlier items here also keeps starts and completions in order.
+              if (event.type === "node.updated" && event.node.kind === "tool_call") return false;
+              if (event.type === "turn_item.updated") {
+                if (
+                  processBoundToolCallTypes.has(event.turnItem.type) &&
+                  (isSettledTurnItemStatus(event.turnItem.status) ||
+                    !(yield* Ref.get(activeBackgroundTurnItems)).has(event.turnItem.id))
+                )
+                  return false;
+                // Completing an inherited item revokes its route. A later replay must not
+                // coalesce away that transition when unrelated snapshots no longer intervene.
+                if (
+                  inheritedBackgroundTurnItemsById.has(event.turnItem.id) &&
+                  isSettledTurnItemStatus(event.turnItem.status)
+                )
+                  return false;
+                // The first held snapshot of a turn item still reserves its position.
+                if (!reservedHeldTurnItemIds.has(event.turnItem.id)) return true;
+              }
+              return !assistantStreaming.holds(event, DateTime.toEpochMillis(yield* DateTime.now));
+            }),
             { threadId: input.run.threadId, delegated: isDelegatedAppThread(input.appThread) },
           )
           .pipe(
@@ -2080,9 +2453,17 @@ export const layer: Layer.Layer<
               (cause) => !Cause.hasInterruptsOnly(cause),
               (cause) =>
                 Effect.gen(function* () {
+                  yield* launches.finish(input.attempt.id, false);
                   const completedAt = yield* DateTime.now;
                   const routing = yield* Ref.get(eventRouting);
-                  const rootHarnessTurn = yield* Ref.get(latestRootHarnessTurn);
+                  const latestTurn = yield* Ref.get(latestRootHarnessTurn);
+                  // A terminal provider update can omit counters and rely on the preceding write.
+                  const rootHarnessTurn =
+                    flushingUsage?.tokenUsage &&
+                    latestTurn?.id === flushingUsage.id &&
+                    !latestTurn.tokenUsage
+                      ? { ...latestTurn, tokenUsage: flushingUsage.tokenUsage }
+                      : latestTurn;
                   const squashed = Cause.squash(cause);
                   // An exclusive session closes when its thread detaches, and no terminal
                   // follows. The process is gone, so a handoff settles here with no interrupt.
@@ -2119,7 +2500,7 @@ export const layer: Layer.Layer<
                       ),
                     );
                     if (handedOff) {
-                      // Its tool calls, the handoff's own among them, died with that process.
+                      // Any other open tools died with the process.
                       yield* endWorkLostAfterRootRun(completedAt);
                       return;
                     }
@@ -2139,6 +2520,8 @@ export const layer: Layer.Layer<
                     return;
                   }
                   const harnessThread = yield* Ref.get(latestHarnessThread);
+                  const terminal = yield* Ref.get(terminalEvent);
+                  const pendingTurn = flushingUsage ?? usage.finish()?.harnessTurn;
                   // Stop background work too; the failed consumer cannot persist terminal events.
                   const abandonedHarnessTurn =
                     routing.rootHarnessTurnId !== null && !routing.rootTurnEnded
@@ -2158,27 +2541,35 @@ export const layer: Layer.Layer<
                                 { runId: input.run.id, cause: interruptCause },
                               ).pipe(Effect.as(false)),
                             ),
-                            // A failed interrupt leaves the stored turn running so the next start
-                            // retries it. The snapshot is cached before it is published, so it may
-                            // not be stored: replay a terminal one as-is.
-                            Effect.map((interrupted) =>
-                              !interrupted || rootHarnessTurn === null
-                                ? null
-                                : isTerminalHarnessTurnStatus(rootHarnessTurn.status)
-                                  ? rootHarnessTurn
-                                  : {
-                                      ...rootHarnessTurn,
-                                      status: "interrupted" as const,
-                                      completedAt,
-                                    },
-                            ),
+                            Effect.map((interrupted) => {
+                              // Replay even a snapshot that superseded held counters before its
+                              // write failed. A failed interrupt must leave a live turn retryable.
+                              if (
+                                !interrupted ||
+                                rootHarnessTurn === null ||
+                                isTerminalHarnessTurnStatus(rootHarnessTurn.status)
+                              ) {
+                                return rootHarnessTurn;
+                              }
+                              return {
+                                ...rootHarnessTurn,
+                                status: "interrupted" as const,
+                                completedAt,
+                              };
+                            }),
                           )
-                      : null;
+                      : terminal && pendingTurn?.id === terminal.harnessTurnId
+                        ? {
+                            ...pendingTurn,
+                            status: terminal.status,
+                            completedAt,
+                            ...(terminal.promptDropped ? { promptDropped: true as const } : {}),
+                          }
+                        : null;
                   const latestItemOrdinal = yield* Ref.get(latestTurnItemOrdinal);
                   const openSubagents = yield* Ref.get(openRunOwnedSubagents);
                   const droppedPrompt =
-                    (yield* Ref.get(terminalEvent))?.promptDropped === true ||
-                    rootHarnessTurn?.promptDropped === true;
+                    terminal?.promptDropped === true || rootHarnessTurn?.promptDropped === true;
                   const recoveredHandoffs =
                     droppedPrompt && input.loadDroppedInlineHandoffs !== undefined
                       ? yield* input.loadDroppedInlineHandoffs()
@@ -2196,39 +2587,48 @@ export const layer: Layer.Layer<
                       )
                     : [];
                   let nextRetryWarningAt = completedAt;
-                  yield* writeFinalRunEvents({
-                    run: input.run,
-                    rootNode: input.rootNode,
-                    checkpointScope: input.checkpointScope,
-                    harnessThread,
-                    attempt: input.attempt,
-                    writeIfRunCurrent: {
-                      activeAttemptId: input.attempt.id,
-                      expectedStatus: "running",
-                    },
-                    openRunOwnedSubagents: openSubagents,
-                    ...(abandonedHarnessTurn === null ? {} : { abandonedHarnessTurn }),
-                    ...(recoveredHandoffs === undefined
-                      ? {}
-                      : { restoredHandoffs: recoveredHandoffs }),
-                    lostToolCalls,
-                    completedAt,
-                    terminal: {
-                      ...makeFailedTerminalEvent(
-                        makeHarnessFailure({
-                          cause: squashed,
-                          message:
-                            knownHarnessFailureMessage(squashed) ??
-                            userFacingDatabaseErrorMessage(squashed),
-                          class: "unknown",
-                        }),
-                        latestItemOrdinal + 1,
-                      ),
-                      ...(droppedPrompt ? { promptDropped: true as const } : {}),
-                    },
-                    failureItemPersisted: false,
-                    refreshAfterTurn,
-                  }).pipe(
+                  const writeFailedRun = (snapshot: typeof abandonedHarnessTurn) =>
+                    writeFinalRunEvents({
+                      run: input.run,
+                      rootNode: input.rootNode,
+                      checkpointScope: input.checkpointScope,
+                      harnessThread,
+                      attempt: input.attempt,
+                      writeIfRunCurrent: {
+                        activeAttemptId: input.attempt.id,
+                        expectedStatus: "running",
+                      },
+                      openRunOwnedSubagents: openSubagents,
+                      ...(snapshot === null ? {} : { abandonedHarnessTurn: snapshot }),
+                      ...(recoveredHandoffs === undefined
+                        ? {}
+                        : { restoredHandoffs: recoveredHandoffs }),
+                      lostToolCalls,
+                      completedAt,
+                      terminal: {
+                        ...makeFailedTerminalEvent(
+                          makeHarnessFailure({
+                            cause: squashed,
+                            message:
+                              knownHarnessFailureMessage(squashed) ??
+                              userFacingDatabaseErrorMessage(squashed),
+                            class: "unknown",
+                          }),
+                          latestItemOrdinal + 1,
+                        ),
+                        ...(droppedPrompt ? { promptDropped: true as const } : {}),
+                      },
+                      failureItemPersisted: false,
+                      refreshAfterTurn,
+                    });
+                  yield* writeFailedRun(abandonedHarnessTurn).pipe(
+                    // A unique violation repeats on every retry, and the turn snapshot is the one
+                    // row keyed by provider data: settle without it, and stop if that still collides.
+                    Effect.catchCauseIf(
+                      (writeCause) =>
+                        abandonedHarnessTurn !== null && hasUniqueViolation(writeCause),
+                      () => writeFailedRun(null),
+                    ),
                     // Storage failures can be defects; retry both failure channels.
                     Effect.catchCause((writeCause) =>
                       Effect.gen(function* () {
@@ -2251,12 +2651,14 @@ export const layer: Layer.Layer<
                         return yield* Effect.fail(writeCause);
                       }),
                     ),
+                    // oxlint-disable-next-line xcode/no-unbounded-retry -- a failed run must reach its terminal write; forked in the service scope, so only shutdown ends it
                     Effect.retry({
                       schedule: Schedule.exponential("1 second").pipe(
                         Schedule.modifyDelay(({ duration }) =>
                           Effect.succeed(Duration.min(duration, Duration.seconds(30))),
                         ),
                       ),
+                      while: (failure) => !(Cause.isCause(failure) && hasUniqueViolation(failure)),
                     }),
                     // Startup may cancel the consumer and fail its own terminal
                     // write. Only service shutdown or the atomic gate ends recovery.
@@ -2267,7 +2669,6 @@ export const layer: Layer.Layer<
             ),
             Effect.ensuring(endPreviewActivity),
             Effect.ensuring(eventSubscription.close),
-            Effect.forkDetach,
           );
 
         // A provider turn is a sign that the session is still alive. Keep
@@ -2279,11 +2680,31 @@ export const layer: Layer.Layer<
             message: "Failed to refresh MCP credential liveness.",
           }),
         );
-        yield* touchMcpCredential;
-        const appContext = yield* McpAppModelContext.forHarness(
-          mcpAppModelContext,
-          input.run.threadId,
+        // Install the consumer's finalizers before Stop can interrupt startup. Once we
+        // submit the turn, the consumer must outlive the startup worker.
+        const prepared = yield* Effect.acquireUseRelease(
+          Effect.forkDetach(consumeEvents, { startImmediately: true }),
+          (harnessEventFiber) =>
+            Effect.gen(function* () {
+              yield* touchMcpCredential;
+              const appContext = yield* McpAppModelContext.forHarness(
+                mcpAppModelContext,
+                input.run.threadId,
+              );
+              // Ingestion can settle the run during the context read. A failed
+              // ownership read fails the start below.
+              const shouldStart =
+                input.shouldStartHarnessTurn === undefined
+                  ? Exit.succeed(true)
+                  : yield* Effect.exit(input.shouldStartHarnessTurn());
+              if (Exit.isSuccess(shouldStart) && !shouldStart.value) return null;
+              return { harnessEventFiber, appContext, shouldStart };
+            }),
+          (fiber, exit) =>
+            Exit.isFailure(exit) || exit.value === null ? Fiber.interrupt(fiber) : Effect.void,
         );
+        if (prepared === null) return;
+        const { harnessEventFiber, appContext, shouldStart } = prepared;
         const turnInput = {
           appThread: input.appThread,
           threadId: input.run.threadId,
@@ -2305,18 +2726,10 @@ export const layer: Layer.Layer<
           modelSelection: input.modelSelection,
           runtimePolicy: input.runtimePolicy,
           ...(appContext.length === 0 ? {} : { appContext }),
+          ...(input.readLatestHarnessTurnOrdinal === undefined
+            ? {}
+            : { readLatestHarnessTurnOrdinal: input.readLatestHarnessTurnOrdinal }),
         };
-        // Check after the context read: ingestion can settle the run while
-        // it awaits. A failed ownership read fails the start below.
-        const shouldStart =
-          input.shouldStartHarnessTurn === undefined
-            ? Exit.succeed(true)
-            : yield* Effect.exit(input.shouldStartHarnessTurn());
-        if (Exit.isSuccess(shouldStart) && !shouldStart.value) {
-          yield* Fiber.interrupt(harnessEventFiber);
-          return;
-        }
-
         const compact =
           input.message.attachments.length === 0 &&
           input.message.text.trim().toLowerCase() === "/compact";
@@ -2368,6 +2781,7 @@ export const layer: Layer.Layer<
                     ),
                   );
         yield* Effect.andThen(shouldStart, startTurn).pipe(
+          Effect.tap(() => launches.accepted(input.attempt.id)),
           // Wait for acceptance so abandoned startup cannot leave a refresher
           // on the already-detached ingestion fiber.
           Effect.tap(() =>
@@ -2381,6 +2795,7 @@ export const layer: Layer.Layer<
               runId: input.run.id,
               cause,
             }).pipe(
+              Effect.andThen(launches.finish(input.attempt.id, false)),
               Effect.andThen(Fiber.interrupt(harnessEventFiber)),
               Effect.andThen(Ref.get(latestHarnessThread)),
               Effect.flatMap((harnessThread) =>

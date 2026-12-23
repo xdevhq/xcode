@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
-import { m } from "~/i18n/messages";
+
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -7,6 +7,7 @@ import {
 } from "@xcode/client-runtime/state/runtime";
 import type {
   EnvironmentId,
+  HarnessAuthInteraction,
   HarnessAuthRespondInput,
   HarnessAuthResponse,
   HarnessInstanceId,
@@ -17,7 +18,7 @@ import { lazy, Suspense, useRef, useState } from "react";
 import { CopyIcon } from "lucide-react";
 
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
-import { isWebUrl } from "../../browser/webUrl";
+import { isWebUrl } from "@xcode/shared/url";
 import { ensureLocalApi } from "../../localApi";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -28,6 +29,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { SettingsRow } from "./settingsLayout";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { readHarnessAuthCallbackMode } from "./harnessSignInRouting";
 
 const HarnessAuthTerminal = lazy(() => import("./HarnessAuthTerminal"));
 
@@ -44,6 +46,7 @@ export function HarnessAuthenticationSection({
   readonly harness: ServerHarness;
   readonly readOnly: boolean;
 }) {
+  const m = useMessages();
   const gt = useGT();
   const target = { environmentId, input: { instanceId } };
   const query = useEnvironmentQuery(serverEnvironment.harnessAuthState(target), useMessages());
@@ -83,25 +86,26 @@ export function HarnessAuthenticationSection({
     (harness.auth.type === "gemini-api-key" || harness.auth.type === "agent-platform");
   const accountDescription = active
     ? auth?.phase === "starting"
-      ? (auth.message ?? (usesCredentials ? gt("Connecting…") : gt("Starting sign-in…")))
-      : auth?.phase === "verifying"
-        ? usesCredentials
-          ? gt("Checking credentials and loading models…")
-          : gt("Checking your account…")
-        : interaction?.type === "terminal"
-          ? gt("Complete sign-in in the terminal below.")
-          : interaction?.type === "credentials"
-            ? gt("Enter your credentials below.")
-            : gt("Finish signing in in your browser.")
+      ? (auth.message ?? (usesCredentials ? gt`Connecting…` : gt`Starting sign-in…`))
+      : ((interaction ? null : auth?.message) ??
+        (auth?.phase === "verifying"
+          ? usesCredentials
+            ? gt`Checking credentials and loading models…`
+            : gt`Checking your account…`
+          : interaction?.type === "terminal"
+            ? gt`Complete sign-in in the terminal below.`
+            : interaction?.type === "credentials"
+              ? gt`Enter your credentials below.`
+              : gt`Finish signing in in your browser.`))
     : signedIn
-      ? gt("Signed in.")
+      ? gt`Signed in.`
       : isDiscovering
-        ? gt("Discovering sign-in methods…")
+        ? gt`Discovering sign-in methods…`
         : needsExternalSetup
-          ? gt("No in-app sign-in advertised. Follow the harness's docs to finish setup.")
+          ? gt`No in-app sign-in advertised. Follow the provider's docs to finish setup.`
           : usesCredentials
-            ? gt("Connect on {environment} to load models.", { environment: environmentLabel })
-            : gt("Sign in on {environment}.", { environment: environmentLabel });
+            ? gt`Connect on ${{ environment: environmentLabel }} to load models.`
+            : gt`Sign in on ${{ environment: environmentLabel }}.`;
   const statusMessage = auth?.phase === "failed" ? auth.message : null;
   const disabled = readOnly || pending || query.error !== null || isDiscovering;
   const draftId = `${auth?.flowId ?? ""}:${interaction?.id ?? ""}`;
@@ -125,11 +129,11 @@ export function HarnessAuthenticationSection({
         setError(
           failure instanceof Error
             ? (thrownErrorMessage(failure, m) ?? failure.message)
-            : gt("Harness sign-in failed. Try again."),
+            : gt`Harness sign-in failed. Try again.`,
         );
       }
     } catch {
-      setError(gt("Harness sign-in failed. Try again."));
+      setError(gt`Harness sign-in failed. Try again.`);
     }
     pendingRef.current = false;
     setPending(false);
@@ -149,7 +153,7 @@ export function HarnessAuthenticationSection({
   async function openBrowser() {
     if (!url || readOnly) return;
     if (!isWebUrl(url)) {
-      setError(gt("This sign-in link is not a web address, so it was not opened."));
+      setError(gt`This sign-in link is not a web address, so it was not opened.`);
       return;
     }
     const requiresConsent = interaction?.type === "browser" && interaction.requiresConsent;
@@ -166,7 +170,7 @@ export function HarnessAuthenticationSection({
       setError(null);
     } catch {
       pending?.close();
-      setError(gt("Could not open the sign-in page. Copy the link and open it in your browser."));
+      setError(gt`Could not open the sign-in page. Copy the link and open it in your browser.`);
     }
   }
 
@@ -176,7 +180,7 @@ export function HarnessAuthenticationSection({
 
   return (
     <SettingsRow
-      title={gt("Account")}
+      title={gt`Account`}
       description={
         signedIn && !active && harness.auth.email?.trim() ? (
           <span>
@@ -185,9 +189,9 @@ export function HarnessAuthenticationSection({
               <RedactedSensitiveText
                 key={harness.auth.email}
                 value={harness.auth.email}
-                ariaLabel={gt("Toggle account email visibility")}
-                revealTooltip={gt("Click to reveal email")}
-                hideTooltip={gt("Click to hide email")}
+                ariaLabel={gt`Toggle account email visibility`}
+                revealTooltip={gt`Click to reveal email`}
+                hideTooltip={gt`Click to hide email`}
                 className="max-w-full truncate"
               />
             </T>
@@ -211,10 +215,10 @@ export function HarnessAuthenticationSection({
               disabled={disabled}
               onValueChange={(value) => setMethodId(value ?? "")}
             >
-              <SelectTrigger size="sm" aria-label={gt("Sign-in method")} className="w-44">
+              <SelectTrigger size="sm" aria-label={gt`Sign-in method`} className="w-auto min-w-44!">
                 <SelectValue>
                   {auth?.methods?.find((method) => method.id === methodId)?.name ??
-                    gt("Harness default")}
+                    gt`Harness default`}
                 </SelectValue>
               </SelectTrigger>
               <SelectPopup>
@@ -242,7 +246,7 @@ export function HarnessAuthenticationSection({
               <SharedTooltipTrigger
                 render={
                   <Button
-                    aria-label={gt("Copy sign-in link")}
+                    aria-label={gt`Copy sign-in link`}
                     size="icon-sm"
                     variant="ghost-muted"
                     disabled={disabled}
@@ -262,7 +266,7 @@ export function HarnessAuthenticationSection({
                         await copied;
                         if (interaction?.type === "browser" && interaction.requiresConsent)
                           await send({ type: "browser", action: "accept" });
-                      })().catch(() => setError(gt("Could not copy the sign-in link.")));
+                      })().catch(() => setError(gt`Could not copy the sign-in link.`));
                     }}
                   >
                     <CopyIcon />
@@ -291,7 +295,7 @@ export function HarnessAuthenticationSection({
               <Button
                 size="sm"
                 variant="ghost-muted"
-                aria-label={gt("Cancel sign-in")}
+                aria-label={gt`Cancel sign-in`}
                 disabled={disabled}
                 onClick={() =>
                   void run(() =>
@@ -312,6 +316,7 @@ export function HarnessAuthenticationSection({
                       environmentId,
                       input: {
                         instanceId,
+                        callbackMode: readHarnessAuthCallbackMode(environmentId),
                         ...(methodId && auth?.methods?.some((method) => method.id === methodId)
                           ? { methodId }
                           : {}),
@@ -321,14 +326,14 @@ export function HarnessAuthenticationSection({
                 }
               >
                 {signedIn
-                  ? gt("Change account")
+                  ? gt`Change account`
                   : auth?.phase === "failed" || auth?.phase === "cancelled"
                     ? usesCredentials
-                      ? gt("Retry connection")
-                      : gt("Retry sign-in")
+                      ? gt`Retry connection`
+                      : gt`Retry sign-in`
                     : usesCredentials
-                      ? gt("Connect")
-                      : gt("Sign in")}
+                      ? gt`Connect`
+                      : gt`Sign in`}
               </Button>
             ) : null}
             {!active && signedIn && (harness.auth.canLogout ?? harness.setup?.canAuthenticate) ? (
@@ -339,13 +344,7 @@ export function HarnessAuthenticationSection({
                 onClick={() => {
                   void ensureLocalApi()
                     .dialogs.confirm(
-                      gt(
-                        "Sign out of {provider} on {environment}? This stops running threads that share this sign-in. Thread history is kept.",
-                        {
-                          provider: harness.displayName ?? harness.driver,
-                          environment: environmentLabel,
-                        },
-                      ),
+                      gt`Sign out of ${{ harness: harness.displayName ?? harness.driver }} on ${{ environment: environmentLabel }}? This stops running threads that share this sign-in. Thread history is kept.`,
                     )
                     .then((confirmed) => {
                       if (confirmed) void run(() => logout(target));
@@ -416,14 +415,14 @@ export function HarnessAuthenticationSection({
                         if (result._tag !== "Success") {
                           terminalQueue.current = [];
                           if (!isAtomCommandInterrupted(result))
-                            setError(gt("The harness sign-in terminal is no longer available."));
+                            setError(gt`The harness sign-in terminal is no longer available.`);
                           break;
                         }
                       }
                     })()
                       .catch(() => {
                         terminalQueue.current = [];
-                        setError(gt("Could not send input to the harness sign-in terminal."));
+                        setError(gt`Could not send input to the harness sign-in terminal.`);
                       })
                       .finally(() => {
                         terminalSending.current = false;
@@ -434,39 +433,12 @@ export function HarnessAuthenticationSection({
             </div>
           ) : null}
           {interaction?.type === "credentials" ? (
-            <form
-              className="grid gap-2 py-2 text-sm leading-normal"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void send({ type: "credentials", values }).then((sent) => {
-                  if (sent) setDraft({ id: "", values: {} });
-                });
-              }}
-            >
-              {interaction.fields.map((field) => (
-                <label key={field.name} className="grid gap-1">
-                  {field.label}
-                  <Input
-                    size="sm"
-                    type={field.secret ? "password" : "text"}
-                    autoComplete="off"
-                    value={values[field.name] ?? ""}
-                    disabled={disabled}
-                    maxLength={16_384}
-                    onChange={(event) => updateDraft(field.name, event.target.value)}
-                  />
-                </label>
-              ))}
-              <Button
-                type="submit"
-                size="sm"
-                variant="outline"
-                className="w-fit"
-                disabled={disabled}
-              >
-                <T>Connect</T>
-              </Button>
-            </form>
+            <HarnessAuthCredentialsForm
+              key={draftId}
+              fields={interaction.fields}
+              disabled={disabled}
+              onSubmit={(credentials) => send({ type: "credentials", values: credentials })}
+            />
           ) : null}
           {url && (interaction?.type === "browser" ? interaction.acceptsCallback : !interaction) ? (
             <form
@@ -485,11 +457,16 @@ export function HarnessAuthenticationSection({
               }}
             >
               <label className="grid gap-1">
-                <T>If the final localhost page does not load, paste its full URL here.</T>
+                {/* Claude Code's remote sign-in ends on claude.ai's code page, not a localhost URL. */}
+                {harness.driver === "claudeAgent" ? (
+                  gt`Paste the code`
+                ) : (
+                  <T>If the final localhost page does not load, paste its full URL here.</T>
+                )}
                 <Input
                   size="sm"
                   id={`harness-callback-${instanceId}`}
-                  type="url"
+                  type={harness.driver === "claudeAgent" ? "password" : "url"}
                   autoComplete="off"
                   value={values.callback ?? ""}
                   disabled={disabled}
@@ -516,5 +493,56 @@ export function HarnessAuthenticationSection({
         </>
       ) : null}
     </SettingsRow>
+  );
+}
+
+type CredentialsInteraction = Extract<HarnessAuthInteraction, { type: "credentials" }>;
+
+/**
+ * The fields a provider asks for to sign in, such as an API key. Mount it with a key per
+ * interaction so a new request starts empty. `onSubmit` resolves true once the harness took
+ * the values, which clears the form.
+ */
+export function HarnessAuthCredentialsForm({
+  fields,
+  disabled,
+  submitLabel,
+  onSubmit,
+}: {
+  readonly fields: CredentialsInteraction["fields"];
+  readonly disabled: boolean;
+  // Defaults to Connect.
+  readonly submitLabel?: string;
+  readonly onSubmit: (values: Record<string, string>) => Promise<boolean>;
+}) {
+  const [values, setValues] = useState<Record<string, string>>({});
+  return (
+    <form
+      className="grid gap-2 py-2 text-sm leading-normal"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void onSubmit(values).then((sent) => {
+          if (sent) setValues({});
+        });
+      }}
+    >
+      {fields.map((field) => (
+        <label key={field.name} className="grid gap-1">
+          {field.label}
+          <Input
+            size="sm"
+            type={field.secret ? "password" : "text"}
+            autoComplete="off"
+            value={values[field.name] ?? ""}
+            disabled={disabled}
+            maxLength={16_384}
+            onChange={(event) => setValues({ ...values, [field.name]: event.target.value })}
+          />
+        </label>
+      ))}
+      <Button type="submit" size="sm" variant="outline" className="w-fit" disabled={disabled}>
+        {submitLabel ?? <T>Connect</T>}
+      </Button>
+    </form>
   );
 }

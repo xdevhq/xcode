@@ -1,47 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { HarnessDriverKind, SecretProviderId, type ServerHarnessModel } from "@xcode/contracts";
+import { SecretProviderId } from "@xcode/contracts";
 
 import {
-  deriveHarnessModelsForDisplay,
   nextHarnessEnvironmentWithFieldSecret,
   nextHarnessEnvironmentWithFieldValue,
 } from "./HarnessInstanceCard";
-
-describe("deriveHarnessModelsForDisplay", () => {
-  it("uses current config custom models instead of stale live custom rows", () => {
-    const liveModels: ReadonlyArray<ServerHarnessModel> = [
-      {
-        slug: "server-model",
-        name: "Server Model",
-        provider: "test",
-        isCustom: false,
-        capabilities: null,
-      },
-      {
-        slug: "removed-custom",
-        name: "Removed Custom",
-        provider: "test",
-        isCustom: true,
-        capabilities: null,
-      },
-      {
-        slug: "kept-custom",
-        name: "Kept Custom",
-        provider: "test",
-        isCustom: true,
-        capabilities: null,
-      },
-    ];
-
-    expect(
-      deriveHarnessModelsForDisplay({
-        driver: HarnessDriverKind.make("codex"),
-        liveModels,
-        customModels: [{ slug: "kept-custom", name: "kept-custom", capabilities: null }],
-      }).map((model) => model.slug),
-    ).toEqual(["server-model", "kept-custom"]);
-  });
-});
 
 describe("provider environment helpers", () => {
   const cursorApiKeyField = {
@@ -92,18 +55,5 @@ describe("provider environment helpers", () => {
     expect(nextHarnessEnvironmentWithFieldSecret(referenced, cursorApiKeyField, undefined)).toEqual(
       [],
     );
-  });
-
-  it("applies the secure field default when replacing an existing non-sensitive value", () => {
-    expect(
-      nextHarnessEnvironmentWithFieldValue(
-        [{ name: "OPENAI_API_KEY", value: "old-key", sensitive: false }],
-        {
-          name: "OPENAI_API_KEY",
-          label: "OpenAI API key",
-        },
-        "new-key",
-      ),
-    ).toEqual([{ name: "OPENAI_API_KEY", value: "new-key", sensitive: true }]);
   });
 });

@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The pure decider needs synchronous hashing; Effect Crypto.digest requires a service and an effect.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The pure decider needs synchronous hashing; Effect Crypto.digest requires a service and an effect.
 import * as NodeCrypto from "node:crypto";
 import {
   ProjectTeamRecord as ProjectTeamRecordSchema,

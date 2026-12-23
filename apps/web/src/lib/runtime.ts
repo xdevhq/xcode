@@ -11,7 +11,7 @@ import * as PrimaryEnvironmentHttpLayer from "../environments/primary/httpLayer"
 
 import * as ClientTracer from "../observability/clientTracer";
 import {
-  relayTelemetryEnabled,
+  relayTracingConsent,
   resolveRelayTracingConfig,
 } from "../observability/relayTracingConfig";
 import {
@@ -37,7 +37,7 @@ const layerRelayTracing = RelayTracing.layer(
     serviceInstanceId: ClientTracer.serviceInstanceId,
     client: typeof window !== "undefined" && window.desktopBridge ? "desktop" : "web",
   },
-  { isEnabled: () => relayTelemetryEnabled() === true },
+  { consent: relayTracingConsent },
 ).pipe(Layer.provide(layerHttpClient));
 
 type RuntimeLayerSource =

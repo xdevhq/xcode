@@ -1,14 +1,24 @@
 import { managedUpdatesDenial } from "@xcode/client-runtime/contract-labels";
 import type { ServerUpdateState } from "@xcode/client-runtime/state/server";
-import { type EnvironmentId, type ServerConfig } from "@xcode/contracts";
-import { msg } from "gt-react";
+import {
+  type EnvironmentId,
+  HARNESS_DISPLAY_NAMES,
+  type HarnessDriverKind,
+  type ServerConfig,
+} from "@xcode/contracts";
+import { formatConjunctionList } from "@xcode/client-runtime/list-format";
+import { getLocale, type M, mSource, msg, plural, part } from "gt-react";
 
-import { m, type MessageResolver } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 import {
   resolveServerSelfUpdateCapability,
   resolveVersionMismatch,
   supportsDesktopAppUpdate,
 } from "~/versionSkew";
+import {
+  countUpdatedHarnesses,
+  type HarnessUpdateRunOutcome,
+} from "../HarnessUpdateLaunchNotification.logic";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
 
 export interface UpdateEverythingMachine {
@@ -74,7 +84,7 @@ const UPDATE_ON_THAT_MACHINE = msg("update X Code on that machine");
 export function collectServerUpdateTargets(
   machines: ReadonlyArray<UpdateEverythingMachine>,
   targetVersion: string,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): {
   readonly targets: ServerUpdateTarget[];
   readonly skipped: SkippedMachine[];
@@ -132,52 +142,115 @@ function unavailableReason(
 ): string | null {
   if (machine.turnedOff === true) {
     return resolve(
-      msg("turned off", {
-        $context: "why a server update was skipped: its saved connection is off",
-      }),
+      msg({ context: "why a server update was skipped: its saved connection is off" })`turned off`,
     );
   }
   if (!machine.connected) return machine.connectionError ?? resolve(msg("not connected"));
   if (machine.serverConfig === null)
     return resolve(
-      msg("still loading", {
-        $context: "why a server update was skipped: its settings have not arrived yet",
-      }),
+      msg({
+        context: "why a server update was skipped: its settings have not arrived yet",
+      })`still loading`,
     );
   if (!machine.canMaintain) return resolve(msg("no permission"));
   if (machine.updateState.status === "running") return resolve(msg("already updating"));
   return null;
 }
 
-export interface UpdateEverythingSteps<Providers, Servers> {
-  readonly downloadLocal?: () => Promise<boolean>;
-  readonly updateHarnesses: () => Promise<Providers>;
+export interface UpdateEverythingSteps<
+  Providers,
+  Server extends { readonly environmentId: EnvironmentId },
+  ServerResult,
+> {
+  readonly prepareLocal: () => Promise<string | null>;
+  readonly harnessMachineIds: ReadonlyArray<EnvironmentId>;
+  readonly updateHarnesses: (
+    onMachineFinished: (environmentId: EnvironmentId) => void,
+  ) => Promise<Providers>;
   readonly stageServers?: () => ReadonlyMap<EnvironmentId, Promise<unknown>>;
-  readonly updateServers: (
-    staged: ReadonlyMap<EnvironmentId, Promise<unknown>>,
-  ) => Promise<Servers>;
+  readonly servers: ReadonlyArray<Server>;
+  readonly updateServer: (server: Server) => Promise<ServerResult>;
+  readonly waitForServerHandoff?: (
+    server: Server,
+    finished: Promise<ServerResult>,
+  ) => Promise<void>;
 }
 
-/** Finish provider installs before server restarts; servers stage meanwhile and each server's
- * update waits only on its own stage. Install this app last when localReady; failed downloads skip
- * only that install. */
-export async function runUpdateEverything<Providers, Servers>(
-  steps: UpdateEverythingSteps<Providers, Servers>,
+/** Each server starts as soon as its own machine's providers (and any staged download) finish.
+ * Keep the prepared desktop version through server handoff so a later poll cannot substitute
+ * another build during the countdown. */
+export async function runUpdateEverything<
+  Providers,
+  Server extends { readonly environmentId: EnvironmentId },
+  ServerResult,
+>(
+  steps: UpdateEverythingSteps<Providers, Server, ServerResult>,
 ): Promise<{
-  readonly localReady: boolean;
+  readonly localVersion: string | null;
   readonly harnesses: Providers;
-  readonly servers: Servers;
+  readonly servers: ReadonlyArray<Promise<ServerResult>>;
 }> {
   const staged = new Map(
     Array.from(steps.stageServers?.() ?? [], ([id, stage]) => [id, stage.catch(() => undefined)]),
   );
-  const [localReady, remote] = await Promise.all([
-    steps.downloadLocal?.() ?? Promise.resolve(true),
-    steps
-      .updateHarnesses()
-      .then(async (harnesses) => ({ harnesses, servers: await steps.updateServers(staged) })),
+  const harnessGates = new Map(
+    steps.harnessMachineIds.map((id) => [id, Promise.withResolvers<boolean>()] as const),
+  );
+  const serverRuns = steps.servers.map((server) => {
+    const gate = harnessGates.get(server.environmentId);
+    const started = (async (): Promise<{ readonly finished: Promise<ServerResult> } | null> => {
+      if (gate !== undefined && !(await gate.promise)) return null;
+      await staged.get(server.environmentId);
+      return { finished: Promise.resolve().then(() => steps.updateServer(server)) };
+    })();
+    const handoff = started.then(async (run) => {
+      if (run === null) return;
+      if (steps.waitForServerHandoff) {
+        await steps.waitForServerHandoff(server, run.finished);
+      } else {
+        await run.finished;
+      }
+    });
+    return { started, handoff };
+  });
+  const harnessesPromise = Promise.resolve()
+    .then(() =>
+      steps.updateHarnesses((environmentId) => {
+        harnessGates.get(environmentId)?.resolve(true);
+      }),
+    )
+    .then(
+      (harnesses) => {
+        for (const gate of harnessGates.values()) gate.resolve(true);
+        return harnesses;
+      },
+      (error: unknown) => {
+        for (const gate of harnessGates.values()) gate.resolve(false);
+        throw error;
+      },
+    );
+  const localPromise = Promise.resolve().then(() => steps.prepareLocal());
+  const [localOutcome, harnessesOutcome, handoffsOutcome] = await Promise.allSettled([
+    localPromise,
+    harnessesPromise,
+    Promise.all(serverRuns.map(({ handoff }) => handoff)),
   ]);
-  return { localReady, ...remote };
+  if (
+    localOutcome.status === "rejected" ||
+    harnessesOutcome.status === "rejected" ||
+    handoffsOutcome.status === "rejected"
+  ) {
+    await Promise.allSettled(serverRuns.map(({ started }) => started.then((run) => run?.finished)));
+    if (localOutcome.status === "rejected") throw localOutcome.reason;
+    if (harnessesOutcome.status === "rejected") throw harnessesOutcome.reason;
+    if (handoffsOutcome.status === "rejected") throw handoffsOutcome.reason;
+  }
+  const startedServers = await Promise.all(serverRuns.map(({ started }) => started));
+  return {
+    localVersion: localOutcome.value,
+    harnesses: harnessesOutcome.value,
+    servers: startedServers.flatMap((run) => (run === null ? [] : [run.finished])),
+  };
 }
 
 export type UpdateRunMachineStatus =
@@ -202,19 +275,44 @@ export interface UpdateRunMachine {
 
 export interface UpdateEverythingRun {
   readonly localVersion: string | null;
-  readonly phase: "harnesses" | "servers" | "countdown" | "installing";
+  readonly phase: "updating" | "countdown" | "installing";
   readonly restartAt: number | null;
   readonly machines: ReadonlyArray<UpdateRunMachine>;
 }
 
+export function machineHarnessFailure(
+  outcomes: readonly HarnessUpdateRunOutcome[],
+  resolve: MessageResolver = mSource,
+): string | null {
+  const failed = outcomes.find((outcome) => outcome.status === "failed");
+  if (failed) return failed.line;
+  return outcomes.some((outcome) => outcome.status === "interrupted")
+    ? resolve(msg("Harness update interrupted"))
+    : null;
+}
+
+export function finishMachineHarnesses(
+  machine: UpdateRunMachine,
+  failure: string | null,
+): UpdateRunMachine {
+  if (machine.server !== null) {
+    return { ...machine, updatesHarnesses: false, harnessFailure: failure };
+  }
+  return {
+    ...machine,
+    updatesHarnesses: false,
+    result: failure === null ? "done" : "failed",
+    failure,
+  };
+}
+
 export function resolveUpdateRunMachineStatus(
   machine: UpdateRunMachine,
-  phase: UpdateEverythingRun["phase"],
   serverState: ServerUpdateState,
 ): UpdateRunMachineStatus {
   if (machine.result !== null) return machine.result;
   if (machine.handedOffVersion !== null) return "restarting";
-  if (phase === "harnesses" && machine.updatesHarnesses) return "harnesses";
+  if (machine.updatesHarnesses) return "harnesses";
   if (machine.server !== null && serverState.status === "running") {
     return serverState.stage === "resuming" ? "restarting" : "downloading";
   }
@@ -229,6 +327,7 @@ export type RestoredRetry = ServerUpdateTarget | "current";
 export function resolveRestoredRetry(
   machine: UpdateRunMachine,
   machines: ReadonlyArray<UpdateEverythingMachine>,
+  m: M = mSource,
 ): RestoredRetry | null {
   const targetVersion = machine.handedOffVersion;
   if (machine.result !== "failed" || machine.server !== null || targetVersion === null) return null;
@@ -242,7 +341,7 @@ export function resolveRestoredRetry(
   ) {
     return "current";
   }
-  return collectServerUpdateTargets([current], targetVersion).targets[0] ?? null;
+  return collectServerUpdateTargets([current], targetVersion, m).targets[0] ?? null;
 }
 
 export function isServerUpdateHandedOff(state: ServerUpdateState): boolean {
@@ -250,7 +349,7 @@ export function isServerUpdateHandedOff(state: ServerUpdateState): boolean {
 }
 
 export function closeFinishedUpdateRun(run: UpdateEverythingRun): UpdateEverythingRun | null {
-  return run.phase === "servers" &&
+  return run.phase === "updating" &&
     run.localVersion === null &&
     run.machines.every((machine) => machine.result === "done")
     ? null
@@ -259,13 +358,11 @@ export function closeFinishedUpdateRun(run: UpdateEverythingRun): UpdateEverythi
 
 const UPDATE_SLOW_AFTER_MS = 3 * 60 * 1000;
 
-export function formatUpdateElapsed(ms: number, resolve: MessageResolver = m): string {
+export function formatUpdateElapsed(ms: number, resolve: MessageResolver = mSource): string {
   const minutes = Math.floor(ms / 60_000);
   if (minutes < 1) return resolve(msg("<1m"));
-  if (minutes < 60) return resolve(msg("{minutes}m", { minutes }));
-  return resolve(
-    msg("{hours}h {minutes}m", { hours: Math.floor(minutes / 60), minutes: minutes % 60 }),
-  );
+  if (minutes < 60) return resolve(msg`${{ minutes }}m`);
+  return resolve(msg`${{ hours: Math.floor(minutes / 60) }}h ${{ minutes: minutes % 60 }}m`);
 }
 
 export interface UpdateRunMachineView {
@@ -293,13 +390,13 @@ export function describeUpdateCapsule(
   machines: ReadonlyArray<UpdateRunMachineView>,
   local: UpdateRunLocalState,
   now: number,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): UpdateCapsuleView {
   if (run.phase === "countdown" && run.restartAt !== null) {
     const seconds = Math.max(0, Math.ceil((run.restartAt - now) / 1000));
     return {
       tone: "default",
-      label: resolve(msg("Restart in {seconds}s", { seconds })),
+      label: resolve(msg`Restart in ${{ seconds }}s`),
       action: "later",
     };
   }
@@ -323,7 +420,7 @@ export function describeUpdateCapsule(
   if (machines.some(({ status }) => isActive(status))) {
     return {
       tone: "default",
-      label: resolve(msg("{done} of {total} updated", { done, total: machines.length })),
+      label: resolve(msg`${{ done }} of ${{ total: machines.length }} updated`),
       action: null,
     };
   }
@@ -333,7 +430,7 @@ export function describeUpdateCapsule(
       label:
         local.percent === null
           ? resolve(msg("Downloading"))
-          : resolve(msg("Downloading {percent}%", { percent: Math.floor(local.percent) })),
+          : resolve(msg`Downloading ${{ percent: Math.floor(local.percent) }}%`),
       action: null,
     };
   }
@@ -343,11 +440,15 @@ export function describeUpdateCapsule(
       tone: "failed",
       label:
         failed.length === 1
-          ? resolve(msg("{machine} failed", { machine: failed[0]!.machine.label }))
+          ? resolve(msg`${{ machine: failed[0]!.machine.label }} failed`)
           : resolve(
-              msg("{count, plural, one {{count} failed} other {{count} failed}}", {
-                count: failed.length,
-              }),
+              msg`${plural(
+                { count: failed.length },
+                {
+                  one: part`${{ count: failed.length }} failed`,
+                  other: part`${{ count: failed.length }} failed`,
+                },
+              )}`,
             ),
       action: failed.some(
         ({ machine, restoredRetry }) => machine.server !== null || restoredRetry !== null,
@@ -358,7 +459,7 @@ export function describeUpdateCapsule(
   }
   return {
     tone: "default",
-    label: resolve(msg("{done} of {total} updated", { done, total: machines.length })),
+    label: resolve(msg`${{ done }} of ${{ total: machines.length }} updated`),
     action: null,
   };
 }
@@ -381,25 +482,25 @@ export interface UpdateEverythingResult {
   readonly restarting: ReadonlyArray<string>;
 }
 
-export function collectUpdateEverythingResult(input: {
-  readonly localVersion: string | null;
-  readonly localFailures: ReadonlyArray<string>;
-  readonly servers: ReadonlyArray<{
-    readonly label: string;
-    readonly outcome: ServerUpdateOutcome;
-  }>;
-  readonly harnesses: ReadonlyArray<
-    | { readonly status: "interrupted" | "updated" }
-    | { readonly status: "failed"; readonly line: string }
-  >;
-}): UpdateEverythingResult {
+export function collectUpdateEverythingResult(
+  input: {
+    readonly localVersion: string | null;
+    readonly localFailures: ReadonlyArray<string>;
+    readonly servers: ReadonlyArray<{
+      readonly label: string;
+      readonly outcome: ServerUpdateOutcome;
+    }>;
+    readonly harnesses: ReadonlyArray<HarnessUpdateRunOutcome>;
+  },
+  m: M,
+): UpdateEverythingResult {
   return {
     localVersion: input.localVersion,
     updatedServers: input.servers.filter(({ outcome }) => outcome.status === "updated").length,
-    updatedHarnesses: input.harnesses.filter((outcome) => outcome.status === "updated").length,
+    updatedHarnesses: countUpdatedHarnesses(input.harnesses),
     restarting: [],
     failures: [
-      ...input.localFailures.map((failure) => m(msg("This app: {failure}", { failure }))),
+      ...input.localFailures.map((failure) => m(msg`This app: ${{ failure }}`)),
       ...input.servers.flatMap(({ label, outcome }) =>
         outcome.status === "failed" ? [`${label}: ${outcome.message}`] : [],
       ),
@@ -411,6 +512,7 @@ export function collectUpdateEverythingResult(input: {
 export function getUpdateEverythingToastView(
   result: UpdateEverythingResult,
   appVersion: string,
+  m: MessageResolver,
 ): {
   readonly type: "success" | "error";
   readonly title: string;
@@ -425,15 +527,19 @@ export function getUpdateEverythingToastView(
     },
     m,
   );
+  const machines = formatConjunctionList(result.restarting, getLocale(), m);
   const restarting =
     result.restarting.length === 0
       ? []
       : [
           m(
-            msg(
-              "{count, plural, one {{machines} is still restarting.} other {{machines} are still restarting.}}",
-              { count: result.restarting.length, machines: joinList(result.restarting, m) },
-            ),
+            msg`${plural(
+              { count: result.restarting.length },
+              {
+                one: part`${{ machines }} is still restarting.`,
+                other: part`${{ machines }} are still restarting.`,
+              },
+            )}`,
           ),
         ];
   if (result.failures.length === 0) {
@@ -464,7 +570,7 @@ export interface UpdateEverythingPlan {
   readonly harnessMachines: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
     readonly label: string;
-    readonly harnesses: ReadonlyArray<string>;
+    readonly candidates: ReadonlyArray<{ readonly driver: HarnessDriverKind }>;
   }>;
   readonly skipped: ReadonlyArray<SkippedMachine>;
 }
@@ -480,138 +586,198 @@ export interface UpdateEverythingRow {
 /** "Update this app, 2 servers, and 3 providers" as one sentence per combination; null when nothing. */
 function updateTargetsSentence(
   verb: "update" | "updated",
-  targets: { readonly app: boolean; readonly servers: number; readonly harnesses: number },
+  targets: {
+    readonly app: boolean;
+    readonly servers: number;
+    readonly harnesses: number;
+    readonly harnessMachines?: number;
+  },
   resolve: MessageResolver,
 ): string | null {
   const { app, servers, harnesses } = targets;
-  const values = { servers, harnesses };
   const update = verb === "update";
   if (app && servers > 0 && harnesses > 0) {
     return update
       ? resolve(
-          msg(
-            "Update this app, {servers, plural, one {{servers} server} other {{servers} servers}}, and {providers, plural, one {{providers} harness} other {{providers} harnesses}}",
-            values,
-          ),
+          msg`Update this app, ${plural(
+            { servers },
+            {
+              one: part`${{ servers }} server`,
+              other: part`${{ servers }} servers`,
+            },
+          )}, and ${plural(
+            { harnesses },
+            {
+              one: part`${{ harnesses }} harness`,
+              other: part`${{ harnesses }} harnesses`,
+            },
+          )}`,
         )
       : resolve(
-          msg(
-            "Updated this app, {servers, plural, one {{servers} server} other {{servers} servers}}, and {providers, plural, one {{providers} harness} other {{providers} harnesses}}",
-            values,
-          ),
+          msg`Updated this app, ${plural(
+            { servers },
+            {
+              one: part`${{ servers }} server`,
+              other: part`${{ servers }} servers`,
+            },
+          )}, and ${plural(
+            { harnesses },
+            {
+              one: part`${{ harnesses }} harness`,
+              other: part`${{ harnesses }} harnesses`,
+            },
+          )}`,
         );
   }
   if (app && servers > 0) {
     return update
       ? resolve(
-          msg(
-            "Update this app and {servers, plural, one {{servers} server} other {{servers} servers}}",
-            values,
-          ),
+          msg`Update this app and ${plural(
+            { servers },
+            {
+              one: part`${{ servers }} server`,
+              other: part`${{ servers }} servers`,
+            },
+          )}`,
         )
       : resolve(
-          msg(
-            "Updated this app and {servers, plural, one {{servers} server} other {{servers} servers}}",
-            values,
-          ),
+          msg`Updated this app and ${plural(
+            { servers },
+            {
+              one: part`${{ servers }} server`,
+              other: part`${{ servers }} servers`,
+            },
+          )}`,
         );
   }
   if (app && harnesses > 0) {
     return update
       ? resolve(
-          msg(
-            "Update this app and {providers, plural, one {{providers} harness} other {{providers} harnesses}}",
-            values,
-          ),
+          msg`Update this app and ${plural(
+            { harnesses },
+            {
+              one: part`${{ harnesses }} harness`,
+              other: part`${{ harnesses }} harnesses`,
+            },
+          )}`,
         )
       : resolve(
-          msg(
-            "Updated this app and {providers, plural, one {{providers} harness} other {{providers} harnesses}}",
-            values,
-          ),
+          msg`Updated this app and ${plural(
+            { harnesses },
+            {
+              one: part`${{ harnesses }} harness`,
+              other: part`${{ harnesses }} harnesses`,
+            },
+          )}`,
         );
   }
   if (servers > 0 && harnesses > 0) {
     return update
       ? resolve(
-          msg(
-            "Update {servers, plural, one {{servers} server} other {{servers} servers}} and {providers, plural, one {{providers} harness} other {{providers} harnesses}}",
-            values,
-          ),
+          msg`Update ${plural(
+            { servers },
+            {
+              one: part`${{ servers }} server`,
+              other: part`${{ servers }} servers`,
+            },
+          )} and ${plural(
+            { harnesses },
+            {
+              one: part`${{ harnesses }} harness`,
+              other: part`${{ harnesses }} harnesses`,
+            },
+          )}`,
         )
       : resolve(
-          msg(
-            "Updated {servers, plural, one {{servers} server} other {{servers} servers}} and {providers, plural, one {{providers} harness} other {{providers} harnesses}}",
-            values,
-          ),
+          msg`Updated ${plural(
+            { servers },
+            {
+              one: part`${{ servers }} server`,
+              other: part`${{ servers }} servers`,
+            },
+          )} and ${plural(
+            { harnesses },
+            {
+              one: part`${{ harnesses }} harness`,
+              other: part`${{ harnesses }} harnesses`,
+            },
+          )}`,
         );
   }
   if (app) return update ? resolve(msg("Update this app")) : resolve(msg("Updated this app"));
   if (servers > 0) {
     return update
       ? resolve(
-          msg("Update {servers, plural, one {{servers} server} other {{servers} servers}}", values),
+          msg`Update ${plural(
+            { servers },
+            {
+              one: part`${{ servers }} server`,
+              other: part`${{ servers }} servers`,
+            },
+          )}`,
         )
       : resolve(
-          msg(
-            "Updated {servers, plural, one {{servers} server} other {{servers} servers}}",
-            values,
-          ),
+          msg`Updated ${plural(
+            { servers },
+            {
+              one: part`${{ servers }} server`,
+              other: part`${{ servers }} servers`,
+            },
+          )}`,
         );
   }
   if (harnesses > 0) {
+    const machines = targets.harnessMachines ?? 0;
+    if (update && machines > 1) {
+      return resolve(
+        msg`Update ${plural(
+          { harnesses },
+          {
+            one: part`${{ harnesses }} harness`,
+            other: part`${{ harnesses }} harnesses`,
+          },
+        )} on ${plural(
+          { machines },
+          {
+            one: part`${{ machines }} machine`,
+            other: part`${{ machines }} machines`,
+          },
+        )}`,
+      );
+    }
     return update
       ? resolve(
-          msg(
-            "Update {providers, plural, one {{providers} harness} other {{providers} harnesses}}",
-            values,
-          ),
+          msg`Update ${plural(
+            { harnesses },
+            {
+              one: part`${{ harnesses }} harness`,
+              other: part`${{ harnesses }} harnesses`,
+            },
+          )}`,
         )
       : resolve(
-          msg(
-            "Updated {providers, plural, one {{providers} harness} other {{providers} harnesses}}",
-            values,
-          ),
+          msg`Updated ${plural(
+            { harnesses },
+            {
+              one: part`${{ harnesses }} harness`,
+              other: part`${{ harnesses }} harnesses`,
+            },
+          )}`,
         );
   }
   return null;
 }
 
-function joinList(parts: ReadonlyArray<string>, resolve: MessageResolver): string {
-  if (parts.length <= 1) return parts.join("");
-  if (parts.length === 2) {
-    return resolve(msg("{first} and {second}", { first: parts[0], second: parts[1] }));
-  }
-  return resolve(
-    msg("{items}, and {last}", { items: parts.slice(0, -1).join(", "), last: parts.at(-1) }),
-  );
-}
-
 /** One row per machine: this app's machines first, then servers, harness-only, and skipped. */
 export function describeUpdateEverything(
   plan: UpdateEverythingPlan,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): {
   readonly summary: string;
   readonly version: string | null;
   readonly harnessCount: number;
   readonly rows: ReadonlyArray<UpdateEverythingRow>;
 } {
-  const harnessCount = plan.harnessMachines.reduce(
-    (count, machine) => count + machine.harnesses.length,
-    0,
-  );
-  const summary =
-    updateTargetsSentence(
-      "update",
-      {
-        app: Boolean(plan.localVersion),
-        servers: plan.servers.length,
-        harnesses: harnessCount,
-      },
-      resolve,
-    ) ?? resolve(msg("Update {items}", { items: "" }));
-
   const rows = new Map<EnvironmentId | null, UpdateEverythingRow>();
   const update = (
     environmentId: EnvironmentId | null,
@@ -640,12 +806,30 @@ export function describeUpdateEverything(
       app: server.selfUpdate === "desktop-managed" ? "desktop-app" : "server",
     });
   }
+  const drivers = new Set<HarnessDriverKind>();
   for (const machine of plan.harnessMachines) {
-    update(machine.environmentId, machine.label, { harnesses: machine.harnesses });
+    const harnesses = machine.candidates.map(({ driver }) => {
+      drivers.add(driver);
+      return HARNESS_DISPLAY_NAMES[driver] ?? driver;
+    });
+    update(machine.environmentId, machine.label, { harnesses });
   }
   for (const machine of plan.skipped) {
     update(machine.environmentId, machine.label, { skipped: machine.reason });
   }
+
+  const harnessCount = drivers.size;
+  const summary =
+    updateTargetsSentence(
+      "update",
+      {
+        app: Boolean(plan.localVersion),
+        servers: plan.servers.length,
+        harnesses: harnessCount,
+        harnessMachines: plan.harnessMachines.length,
+      },
+      resolve,
+    ) ?? resolve(msg`Update ${{ items: "" }}`);
 
   return {
     summary,

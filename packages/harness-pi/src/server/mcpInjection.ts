@@ -1,3 +1,4 @@
+import { trimUnescapedCliArgEdges } from "@xcode/contracts";
 import { tokenizeCliArgs } from "@xcode/shared/cliArgs";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -8,6 +9,7 @@ import {
   PI_XCODEAPP_MCP_EXTENSION_SOURCE,
   XCODEAPP_PI_INSTRUCTIONS_ENV,
   XCODEAPP_MCP_BEARER_ENV,
+  XCODEAPP_MCP_BROWSER_TOOLS_ENV,
   XCODEAPP_MCP_URL_ENV,
   XCODEAPP_MCP_CATALOG_CONFIG_ENV,
   XCODEAPP_PI_RUNTIME_MODE_ENV,
@@ -69,6 +71,7 @@ const PI_ARGUMENTS_WITHOUT_VALUES = new Set([
   "-nc",
   "--no-extensions",
   "-ne",
+  "--no-mcp",
   "--no-prompt-templates",
   "-np",
   "--no-skills",
@@ -104,7 +107,9 @@ function normalizePiBuiltInEqualsArguments(args: ReadonlyArray<string>): Readonl
 
 export function resolvePiLaunchArgs(launchArgs: string): PiLaunchArgsResolution {
   // Pi treats equals-form tokens as extension flags; split only known built-ins.
-  const args = normalizePiBuiltInEqualsArguments(tokenizeCliArgs(launchArgs));
+  const args = normalizePiBuiltInEqualsArguments(
+    tokenizeCliArgs(trimUnescapedCliArgEdges(launchArgs)),
+  );
   let hasProvider = false;
   let hasModel = false;
   for (let index = 0; index < args.length; index += 1) {
@@ -301,6 +306,7 @@ export function buildPiRpcLaunch(input: {
   delete environment[XCODEAPP_MCP_URL_ENV];
   delete environment[XCODEAPP_MCP_CATALOG_CONFIG_ENV];
   delete environment[XCODEAPP_MCP_BEARER_ENV];
+  delete environment[XCODEAPP_MCP_BROWSER_TOOLS_ENV];
   delete environment[XCODEAPP_PI_MCP_EXTENSION_PATH_ENV];
 
   return {
@@ -341,6 +347,8 @@ export function buildPiRpcLaunch(input: {
                   }),
                 }
               : {}),
+            [XCODEAPP_MCP_BROWSER_TOOLS_ENV]:
+              input.mcpSession.capabilities?.has("preview") === true ? "1" : "0",
             [XCODEAPP_MCP_BEARER_ENV]: bearerTokenFromAuthorizationHeader(
               input.mcpSession.authorizationHeader,
             ),

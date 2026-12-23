@@ -1,24 +1,15 @@
 {
   "name": "@xcode/contracts",
-  "version": "0.1.13",
+  "version": "0.1.17",
   "private": true,
   "files": [
     "dist"
   ],
   "type": "module",
   "exports": {
-    ".": {
-      "types": "./src/index.ts",
-      "import": "./src/index.ts"
-    },
-    "./settings": {
-      "types": "./src/settings.ts",
-      "import": "./src/settings.ts"
-    },
-    "./relay": {
-      "types": "./src/relay.ts",
-      "import": "./src/relay.ts"
-    },
+    ".": "./src/index.ts",
+    "./settings": "./src/settings.ts",
+    "./relay": "./src/relay.ts",
     "./selfHostedRelay": {
       "types": "./src/selfHostedRelay.ts",
       "import": "./src/selfHostedRelay.ts"
@@ -62,11 +53,8 @@
     "./selfHostedRelayForwarding": {
       "types": "./src/selfHostedRelayForwarding.ts",
       "import": "./src/selfHostedRelayForwarding.ts"
-    }
-  },
-  "scripts": {
-    "typecheck": "effect-tsgo tsrs --noEmit",
-    "test": "vp test run --config ../../vite.config.ts --dir ."
+    },
+    "./baseSchemas": "./src/baseSchemas.ts"
   },
   "dependencies": {
     "effect": "catalog:"

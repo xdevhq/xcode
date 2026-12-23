@@ -1,8 +1,9 @@
 import { HARNESS_DISPLAY_NAMES, type ServerHarness } from "@xcode/contracts";
+import { foldSearchText } from "@xcode/shared/path";
 import { compareSemverVersions, parseSemver } from "@xcode/shared/semver";
-import { mFallback, msg } from "gt-i18n";
+import { mSource, msg, select, part } from "gt-i18n";
 import { formatConjunctionList } from "./listFormat.ts";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 const CLAUDE_CODE_NAME = "Claude Code";
 
@@ -21,12 +22,12 @@ type UpdateRequiredHarness = Pick<
 >;
 
 function matchingUpdateRequiredModels(harness: UpdateRequiredHarness, searchQuery: string) {
-  const query = searchQuery.trim().toLocaleLowerCase();
+  const query = foldSearchText(searchQuery.trim());
   return (harness.updateRequiredModels ?? []).filter(
     (model) =>
       query.length === 0 ||
-      model.name.toLocaleLowerCase().includes(query) ||
-      model.slug.toLocaleLowerCase().includes(query),
+      foldSearchText(model.name).includes(query) ||
+      foldSearchText(model.slug).includes(query),
   );
 }
 
@@ -65,7 +66,7 @@ export function harnessUpdateChannelLags(
 export function formatHarnessUpdateRequiredNotice(
   harness: UpdateRequiredHarness,
   searchQuery = "",
-  resolve: MFunctionType = mFallback,
+  resolve: M = mSource,
   locale = "en",
 ): string | null {
   const models = matchingUpdateRequiredModels(harness, searchQuery);
@@ -89,35 +90,27 @@ export function formatHarnessUpdateRequiredNotice(
     harness.versionAdvisory?.updateCommand === HOMEBREW_STABLE_CASK_UPDATE_COMMAND
   ) {
     return resolve(
-      msg(
-        "Using {names} requires {harnessName} {version} or newer, but the claude-code Homebrew cask only has {latestVersion}. Switch to the claude-code@latest cask: {command}",
-        {
-          harnessName,
-          version,
-          names,
-          latestVersion: withV(latestVersion),
-          command: HOMEBREW_LATEST_CASK_SWITCH_COMMAND,
-        },
-      ),
+      msg`Using ${{ names }} requires ${{ harnessName }} ${{ version }} or newer, but the claude-code Homebrew cask only has ${{ latestVersion: withV(latestVersion) }}. Switch to the claude-code@latest cask: ${{ command: HOMEBREW_LATEST_CASK_SWITCH_COMMAND }}`,
     );
   }
   if (latestVersion) {
     return resolve(
-      msg(
-        "{runtime, select, codex {Using {names} requires the Codex CLI {version} or newer, but the newest this install can update to is {latestVersion}. Install the Codex CLI another way or wait for a newer release.} other {Using {names} requires {harnessName} {version} or newer, but the newest this install can update to is {latestVersion}. Install {harnessName} another way or wait for a newer release.}}",
-        { runtime, harnessName, version, names, latestVersion: withV(latestVersion) },
-      ),
+      msg`${select(
+        { runtime },
+        {
+          codex: part`Using ${{ names }} requires the Codex CLI ${{ version }} or newer, but the newest this install can update to is ${{ latestVersion: withV(latestVersion) }}. Install the Codex CLI another way or wait for a newer release.`,
+          other: part`Using ${{ names }} requires ${{ harnessName }} ${{ version }} or newer, but the newest this install can update to is ${{ latestVersion: withV(latestVersion) }}. Install ${{ harnessName }} another way or wait for a newer release.`,
+        },
+      )}`,
     );
   }
   return resolve(
-    msg(
-      "{runtime, select, codex {Update the Codex CLI to {version} or newer to use {names}.} other {Update {harnessName} to {version} or newer to use {names}.}}",
+    msg`${select(
+      { runtime },
       {
-        runtime,
-        harnessName,
-        version,
-        names,
+        codex: part`Update the Codex CLI to ${{ version }} or newer to use ${{ names }}.`,
+        other: part`Update ${{ harnessName }} to ${{ version }} or newer to use ${{ names }}.`,
       },
-    ),
+    )}`,
   );
 }

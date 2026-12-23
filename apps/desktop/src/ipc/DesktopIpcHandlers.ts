@@ -1,3 +1,4 @@
+import { copyFile, removeStaleCopies } from "./methods/copyFile.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as IpcChannels from "./channels.ts";
@@ -49,6 +50,9 @@ import {
 } from "./methods/updates.ts";
 import {
   getAppBranding,
+  isCustomFrontend,
+  restoreBundledFrontend,
+  chooseCustomFrontend,
   getDatabaseMigrationProgress,
   getLocalEnvironmentBootstraps,
   getLocalEnvironmentBearerToken,
@@ -60,12 +64,16 @@ import {
   openExternal,
   makeGetVerifiedRouteBinding,
   makeReadMedia,
+  takeWslImagePaste,
+  writeClipboardPng,
   restartAudioService,
   openSystemSettings,
   checkSystemPermission,
   pasteAsText,
   probeRemoteEditors,
   revealWindow,
+  allowThreadPopout,
+  revealThreadPopout,
   pickFolder,
   toLocalBackendPath,
   pickProjectFavicon,
@@ -112,6 +120,9 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(WebLinksIpc.setReady);
 
   yield* ipc.handleSync(getAppBranding);
+  yield* ipc.handleSync(isCustomFrontend);
+  yield* ipc.handle(restoreBundledFrontend);
+  yield* ipc.handle(chooseCustomFrontend);
   yield* ipc.handle(getDatabaseMigrationProgress);
   yield* installRelayTelemetryEnabled();
   yield* ipc.handleSync(getSystemLocale);
@@ -129,6 +140,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(getLocalEnvironmentBearerToken);
 
   yield* ipc.handle(startFileDrag);
+  yield* ipc.handle(copyFile);
+  yield* removeStaleCopies.pipe(Effect.forkScoped);
   yield* ipc.handle(restartAudioService);
   yield* ipc.handle(getClientSettings);
   yield* ipc.handle(setClientSettings);
@@ -185,6 +198,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
     );
   }
   yield* ipc.handle(makeReadMedia(verifiedRoutes, relayReader));
+  yield* ipc.handle(takeWslImagePaste);
+  yield* ipc.handle(writeClipboardPng);
   yield* ipc.handle(receiveHarnessAuthCallback);
   yield* ipc.handle(cancelHarnessAuthCallback);
   yield* ipc.handle(openSystemSettings);
@@ -194,6 +209,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(appleSpeechTranscribe);
   yield* ipc.handle(pasteAsText);
   yield* ipc.handle(revealWindow);
+  yield* ipc.handle(allowThreadPopout);
+  yield* ipc.handle(revealThreadPopout);
   yield* ipc.handle(syncHtmlFullscreen);
   yield* ipc.handle(probeRemoteEditors);
   yield* ipc.handle(getUpdateState);

@@ -42,6 +42,24 @@ export type ContextWindowSnapshot = NullableContextWindowUsage & {
   readonly updatedAt: string;
 };
 
+/** Provider turns outside rewound runs, whose usage describes context the conversation dropped. */
+export function keptHarnessTurns(
+  projection: Pick<ThreadStructure, "harnessTurns" | "runs" | "attempts">,
+): ThreadStructure["harnessTurns"] {
+  const rolledBackRuns = new Set(
+    projection.runs.filter((run) => run.status === "rolled_back").map((run) => run.id),
+  );
+  if (rolledBackRuns.size === 0) return projection.harnessTurns;
+  const discardedAttempts = new Set(
+    projection.attempts
+      .filter((attempt) => rolledBackRuns.has(attempt.runId))
+      .map((attempt) => attempt.id),
+  );
+  return projection.harnessTurns.filter(
+    (turn) => turn.runAttemptId === null || !discardedAttempts.has(turn.runAttemptId),
+  );
+}
+
 /**
  * Newest report by timestamp among the active provider thread's turns, since a provider switch leaves
  * the previous provider's report behind. Without an active provider thread, every turn is a candidate.
@@ -52,12 +70,15 @@ export function latestHarnessTurnTokenUsage(
   harnessThread?: Pick<OrchestrationV2HarnessThread, "id" | "contextUsage"> | null,
 ): OrchestrationV2HarnessTurnTokenUsage | null {
   let latest: OrchestrationV2HarnessTurnTokenUsage | null = null;
+  let latestMs = 0;
   for (const { harnessThreadId, tokenUsage } of turns) {
     if (tokenUsage === undefined) continue;
     if (harnessThread != null && harnessThreadId !== harnessThread.id) continue;
+    const ms = Date.parse(tokenUsage.updatedAt);
     // Ties go to the later entry, since live upserts append.
-    if (latest === null || Date.parse(tokenUsage.updatedAt) >= Date.parse(latest.updatedAt)) {
+    if (latest === null || ms >= latestMs) {
       latest = tokenUsage;
+      latestMs = ms;
     }
   }
   if (latest !== null || projection == null || harnessThread?.contextUsage != null) return latest;
@@ -252,6 +273,24 @@ export function hasDismissedResumeCompaction(
   });
 }
 
+export function resumeCompactionAvailableAtMs(input: {
+  readonly harness: string | null | undefined;
+  readonly usedTokens: number | null | undefined;
+  readonly updatedAt: string | null | undefined;
+  readonly promptCacheTtlMs?: number | undefined;
+}): number | null {
+  if (
+    input.harness !== "claudeAgent" ||
+    (input.usedTokens ?? 0) < COMPACTION_SUGGESTION_MIN_TOKENS
+  ) {
+    return null;
+  }
+
+  const updatedAt = Date.parse(input.updatedAt ?? "");
+  if (!Number.isFinite(updatedAt)) return null;
+  return updatedAt + (input.promptCacheTtlMs ?? CLAUDE_RESUME_COMPACTION_FALLBACK_MS);
+}
+
 export function shouldOfferResumeCompaction(input: {
   readonly harness: string | null | undefined;
   readonly usedTokens: number | null | undefined;
@@ -259,20 +298,9 @@ export function shouldOfferResumeCompaction(input: {
   readonly promptCacheTtlMs?: number | undefined;
   readonly now: string;
 }): boolean {
-  if (
-    input.harness !== "claudeAgent" ||
-    (input.usedTokens ?? 0) < COMPACTION_SUGGESTION_MIN_TOKENS
-  ) {
-    return false;
-  }
-
-  const updatedAt = Date.parse(input.updatedAt ?? "");
+  const availableAt = resumeCompactionAvailableAtMs(input);
   const now = Date.parse(input.now);
-  return (
-    Number.isFinite(updatedAt) &&
-    Number.isFinite(now) &&
-    now - updatedAt >= (input.promptCacheTtlMs ?? CLAUDE_RESUME_COMPACTION_FALLBACK_MS)
-  );
+  return availableAt !== null && Number.isFinite(now) && now >= availableAt;
 }
 
 /**
@@ -290,6 +318,7 @@ export function compactBeforeSendTokens(input: {
     | "harnessTurns"
     | "runtimeRequests"
     | "runs"
+    | "attempts"
     | "visibleTurnItems"
   >;
   readonly visibleTurnItems: ReadonlyArray<{ readonly item: ThreadStructureTurnItem }>;
@@ -340,7 +369,7 @@ export function compactBeforeSendTokens(input: {
     (thread) => thread.id === activeHarnessThreadId,
   );
   const liveUsage = latestHarnessTurnTokenUsage(
-    projection.harnessTurns.filter((turn) => turn.harnessThreadId === activeHarnessThreadId),
+    keptHarnessTurns(projection).filter((turn) => turn.harnessThreadId === activeHarnessThreadId),
     input.selection.instanceId === projection.thread.modelSelection.instanceId ? projection : null,
     harnessThread,
   );

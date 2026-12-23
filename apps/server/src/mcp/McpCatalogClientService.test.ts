@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - a plain local server stands in for an MCP upstream.
+// oxlint-disable effecttsgo/node-builtin-import -- a plain local server stands in for an MCP upstream.
 import { expect, it } from "@effect/vitest";
 import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";

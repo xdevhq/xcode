@@ -6,7 +6,7 @@ import {
 } from "@xcode/contracts";
 import { CheckIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, Var, plural, part } from "gt-react";
 
 import { cn, randomUUID } from "../../lib/utils";
 import { Badge } from "../ui/badge";
@@ -31,58 +31,58 @@ function useCheckCopy(): (check: string) => CheckCopy {
   const gt = useGT();
   const copy: Record<string, CheckCopy> = {
     "dependency-cycle": {
-      dimension: gt("Dependencies"),
-      title: gt("Dependency cycles"),
-      detail: gt("These tasks depend on each other in a loop, so none of them can start."),
-      fix: gt("Break the dependency cycle"),
+      dimension: gt`Dependencies`,
+      title: gt`Dependency cycles`,
+      detail: gt`These tasks depend on each other in a loop, so none of them can start.`,
+      fix: gt`Break the dependency cycle`,
     },
     failed: {
-      dimension: gt("Failures"),
-      title: gt("Failed tasks"),
-      detail: gt("The last attempt failed and nobody has resolved it."),
-      fix: gt("Resolve failed tasks"),
+      dimension: gt`Failures`,
+      title: gt`Failed tasks`,
+      detail: gt`The last attempt failed and nobody has resolved it.`,
+      fix: gt`Resolve failed tasks`,
     },
     "unverified-completion": {
-      dimension: gt("Proof"),
-      title: gt("Completed without proof"),
-      detail: gt("Completed tasks with unmet required criteria or no evidence."),
-      fix: gt("Add proof to completed tasks"),
+      dimension: gt`Proof`,
+      title: gt`Completed without proof`,
+      detail: gt`Completed tasks with unmet required criteria or no evidence.`,
+      fix: gt`Add proof to completed tasks`,
     },
     blocked: {
-      dimension: gt("Flow"),
-      title: gt("Blocked tasks"),
-      detail: gt("Open tasks waiting on a blocker."),
-      fix: gt("Unblock tasks"),
+      dimension: gt`Flow`,
+      title: gt`Blocked tasks`,
+      detail: gt`Open tasks waiting on a blocker.`,
+      fix: gt`Unblock tasks`,
     },
     "dangling-dependency": {
-      dimension: gt("Links"),
-      title: gt("Depends on canceled work"),
-      detail: gt("A prerequisite of these tasks was canceled."),
-      fix: gt("Fix dependencies on canceled tasks"),
+      dimension: gt`Links`,
+      title: gt`Depends on canceled work`,
+      detail: gt`A prerequisite of these tasks was canceled.`,
+      fix: gt`Fix dependencies on canceled tasks`,
     },
     "stale-in-progress": {
-      dimension: gt("Momentum"),
-      title: gt("Stalled in progress"),
-      detail: gt("In progress with no change for more than 3 days."),
-      fix: gt("Restart stalled tasks"),
+      dimension: gt`Momentum`,
+      title: gt`Stalled in progress`,
+      detail: gt`In progress with no change for more than 3 days.`,
+      fix: gt`Restart stalled tasks`,
     },
     "review-backlog": {
-      dimension: gt("Review"),
-      title: gt("Waiting on review"),
-      detail: gt("In review for more than 2 days."),
-      fix: gt("Clear the review backlog"),
+      dimension: gt`Review`,
+      title: gt`Waiting on review`,
+      detail: gt`In review for more than 2 days.`,
+      fix: gt`Clear the review backlog`,
     },
     unapproved: {
-      dimension: gt("Approval"),
-      title: gt("Unapproved specifications"),
-      detail: gt("Work started on a specification revision nobody approved."),
-      fix: gt("Approve specifications"),
+      dimension: gt`Approval`,
+      title: gt`Unapproved specifications`,
+      detail: gt`Work started on a specification revision nobody approved.`,
+      fix: gt`Approve specifications`,
     },
     unplanned: {
-      dimension: gt("Planning"),
-      title: gt("Not in a mission"),
-      detail: gt("Open tasks that no mission tracks."),
-      fix: gt("Plan tasks outside missions"),
+      dimension: gt`Planning`,
+      title: gt`Not in a mission`,
+      detail: gt`Open tasks that no mission tracks.`,
+      fix: gt`Plan tasks outside missions`,
     },
   };
   return (check) => copy[check] ?? { dimension: check, title: check, detail: "", fix: check };
@@ -138,9 +138,9 @@ export function WorkHealthSummary({
   const health = view.special?.operation === "health" ? view.special.value : null;
   const weakest = health === null ? undefined : weakestCheck(health);
   return (
-    <section aria-label={gt("Health")} className="flex min-w-0 flex-col gap-2">
+    <section aria-label={gt`Health`} className="flex min-w-0 flex-col gap-2">
       <WorkPaneHeading
-        title={gt("Health")}
+        title={gt`Health`}
         actions={
           <Button size="xs" variant="ghost" onClick={onOpen}>
             <T>Details</T>
@@ -156,15 +156,12 @@ export function WorkHealthSummary({
           <span className="text-4xl font-semibold tracking-tight tabular-nums">{health.score}</span>
           <div className="flex min-w-0 flex-col gap-0.5">
             <span className={cn("text-sm font-medium", scoreTone(health.score))}>
-              {health.score >= 80 ? gt("Solid") : health.score >= 50 ? gt("Fair") : gt("At risk")}
+              {health.score >= 80 ? gt`Solid` : health.score >= 50 ? gt`Fair` : gt`At risk`}
             </span>
             <WorkMeta className="truncate">
               {weakest
-                ? gt("Weakest: {dimension} {score}", {
-                    dimension: copyFor(weakest.check).dimension,
-                    score: passRate(weakest),
-                  })
-                : gt("Every check passes.")}
+                ? gt`Weakest: ${{ dimension: copyFor(weakest.check).dimension }} ${{ score: passRate(weakest) }}`
+                : gt`Every check passes.`}
             </WorkMeta>
           </div>
         </div>
@@ -211,7 +208,7 @@ export function WorkHealth({
     const listed = check.tasks.map((task) => `- ${task.title} (${task.taskId})`).join("\n");
     const more =
       check.count > check.tasks.length
-        ? `\n${gt("…and {count} more.", { count: check.count - check.tasks.length })}`
+        ? `\n${gt`…and ${{ count: check.count - check.tasks.length }} more.`}`
         : "";
     const sent = await writer.submit(`health:${check.check}`, selection, selection, {
       type: "project-work.task.create",
@@ -220,7 +217,7 @@ export function WorkHealth({
       expectedRevision: health.revision,
       taskId,
       title: copy.fix,
-      summary: `${copy.detail}\n\n${gt("Affected tasks:")}\n${listed}${more}`,
+      summary: `${copy.detail}\n\n${gt`Affected tasks:`}\n${listed}${more}`,
       createdAt: new Date().toISOString(),
     });
     if (sent) onOpenTask(taskId);
@@ -256,10 +253,10 @@ function HealthOverall({
   const applicable = health.checks.filter((check) => check.applicable > 0);
   const passing = applicable.filter((check) => check.count === 0).length;
   const weakest = weakestCheck(health);
-  const label = health.score >= 80 ? gt("Solid") : health.score >= 50 ? gt("Fair") : gt("At risk");
+  const label = health.score >= 80 ? gt`Solid` : health.score >= 50 ? gt`Fair` : gt`At risk`;
   return (
     <section
-      aria-label={gt("Overall")}
+      aria-label={gt`Overall`}
       className="flex w-full min-w-0 shrink-0 flex-col gap-5 border-b border-border/60 px-6 py-5 @6xl/work:w-80 @6xl/work:overflow-y-auto @6xl/work:border-r @6xl/work:border-b-0"
     >
       {notice}
@@ -283,7 +280,7 @@ function HealthOverall({
         </div>
         <div
           role="meter"
-          aria-label={gt("Health score")}
+          aria-label={gt`Health score`}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={health.score}
@@ -303,12 +300,8 @@ function HealthOverall({
         </div>
         <WorkMeta>
           {weakest
-            ? gt("{passing} of {total} checks pass. Weakest: {dimension}.", {
-                passing,
-                total: applicable.length,
-                dimension: copyFor(weakest.check).dimension,
-              })
-            : gt("{passing} of {total} checks pass.", { passing, total: applicable.length })}
+            ? gt`${{ passing }} of ${{ total: applicable.length }} checks pass. Weakest: ${{ dimension: copyFor(weakest.check).dimension }}.`
+            : gt`${{ passing }} of ${{ total: applicable.length }} checks pass.`}
         </WorkMeta>
       </div>
       <div className="flex min-w-0 flex-col gap-2 border-t border-border/60 pt-4">
@@ -365,9 +358,7 @@ function HealthOverall({
                 {mission.title}
                 <span className="text-xs text-muted-foreground">
                   {" · "}
-                  {gt("{count, plural, one {{count} task} other {{count} tasks}}", {
-                    count: mission.tasks,
-                  })}
+                  {gt`${plural({ count: mission.tasks }, { one: part`${{ count: mission.tasks }} task`, other: part`${{ count: mission.tasks }} tasks` })}`}
                 </span>
               </span>
               <span className={cn("text-sm font-semibold tabular-nums", scoreTone(mission.score))}>
@@ -395,14 +386,12 @@ function HealthDimensions({ health }: { readonly health: ProjectWorkHealthRead }
   const strongest = ranked.at(-1);
   return (
     <section
-      aria-label={gt("Dimensions")}
+      aria-label={gt`Dimensions`}
       className="flex min-w-0 flex-1 flex-col gap-3 px-6 py-5 @6xl/work:overflow-y-auto"
     >
       <div className="flex min-h-7 items-center justify-between gap-3">
         <h2 className="min-w-0 text-sm font-medium">
-          {gt("{count, plural, one {{count} dimension} other {{count} dimensions}}", {
-            count: dimensions.length,
-          })}
+          {gt`${plural({ count: dimensions.length }, { one: part`${{ count: dimensions.length }} dimension`, other: part`${{ count: dimensions.length }} dimensions` })}`}
           <span className="font-normal text-muted-foreground">
             {" "}
             <T>· the share of applicable tasks each check passes</T>
@@ -410,7 +399,7 @@ function HealthDimensions({ health }: { readonly health: ProjectWorkHealthRead }
         </h2>
         {canChart ? (
           <ToggleGroup
-            aria-label={gt("Dimensions view")}
+            aria-label={gt`Dimensions view`}
             value={[shown]}
             onValueChange={(next) => {
               if (next[0] === "radar" || next[0] === "table") setMode(next[0]);
@@ -458,7 +447,7 @@ function HealthDimensions({ health }: { readonly health: ProjectWorkHealthRead }
                 </TableCell>
                 <TableCell>
                   <span className="tabular-nums">
-                    {gt("{count} of {total}", { count: check.count, total: check.applicable })}
+                    {gt`${{ count: check.count }} of ${{ total: check.applicable }}`}
                   </span>
                 </TableCell>
                 <TableCell>
@@ -476,23 +465,17 @@ function HealthDimensions({ health }: { readonly health: ProjectWorkHealthRead }
           {strongest && strongest.count === 0 ? (
             <div>
               <p className="text-sm font-medium text-success-foreground">
-                {gt("Doing well · {dimension}", { dimension: copyFor(strongest.check).dimension })}
+                {gt`Doing well · ${{ dimension: copyFor(strongest.check).dimension }}`}
               </p>
               <WorkMeta>
-                {gt(
-                  "{count, plural, one {The {count} task it covers passes.} other {All {count} tasks it covers pass.}}",
-                  { count: strongest.applicable },
-                )}
+                {gt`${plural({ count: strongest.applicable }, { one: part`The ${{ count: strongest.applicable }} task it covers passes.`, other: part`All ${{ count: strongest.applicable }} tasks it covers pass.` })}`}
               </WorkMeta>
             </div>
           ) : null}
           {weakest ? (
             <div>
               <p className="text-sm font-medium text-warning-foreground">
-                {gt("Weakest · {dimension} {score}", {
-                  dimension: copyFor(weakest.check).dimension,
-                  score: passRate(weakest),
-                })}
+                {gt`Weakest · ${{ dimension: copyFor(weakest.check).dimension }} ${{ score: passRate(weakest) }}`}
               </p>
               <WorkMeta>{copyFor(weakest.check).detail}</WorkMeta>
             </div>
@@ -531,11 +514,11 @@ function HealthRadar({
   return (
     <svg
       role="img"
-      aria-label={gt("Health by dimension: {summary}", {
+      aria-label={gt`Health by dimension: ${{
         summary: dimensions
           .map((check) => `${copyFor(check.check).dimension} ${passRate(check)}`)
           .join(", "),
-      })}
+      }}`}
       viewBox="-200 -160 400 320"
       className="mx-auto my-auto aspect-[5/4] w-full max-w-2xl"
     >
@@ -631,14 +614,14 @@ function WorthFixing({
   const applicable = health.checks.filter((check) => check.applicable > 0).length;
   const severityLabel = (severity: string) =>
     severity === "high"
-      ? gt("High")
+      ? gt`High`
       : severity === "medium"
-        ? gt("Medium")
+        ? gt`Medium`
         : severity === "low"
-          ? gt("Low")
+          ? gt`Low`
           : severity;
   return (
-    <section aria-label={gt("Worth fixing")} className="flex min-w-0 flex-col gap-1">
+    <section aria-label={gt`Worth fixing`} className="flex min-w-0 flex-col gap-1">
       <h2 className="pb-1 text-sm font-medium">
         <T>
           Worth fixing{" "}
@@ -670,7 +653,7 @@ function WorthFixing({
               </Badge>
               <span className="text-xs text-muted-foreground">{copy.dimension}</span>
               <span className="ml-auto text-xs tabular-nums text-muted-foreground">
-                {gt("{count} of {total} tasks", { count: check.count, total: check.applicable })}
+                {gt`${{ count: check.count }} of ${{ total: check.applicable }} tasks`}
               </span>
             </div>
             <div className="flex min-w-0 items-start gap-3">
@@ -690,7 +673,7 @@ function WorthFixing({
                   ))}
                   {check.count > 3 ? (
                     <span className="text-xs text-muted-foreground">
-                      {gt("and {count} more", { count: check.count - 3 })}
+                      {gt`and ${{ count: check.count - 3 }} more`}
                     </span>
                   ) : null}
                 </div>
@@ -735,14 +718,14 @@ function QuickWins({
     .slice(0, 3);
   const projected = scoreOf(health.checks.map((check) => ({ ...check, count: 0 })));
   return (
-    <section aria-label={gt("Quick wins")} className="flex min-w-0 flex-col gap-1">
+    <section aria-label={gt`Quick wins`} className="flex min-w-0 flex-col gap-1">
       {wins.length > 0 ? (
         <>
           <div className="flex items-baseline justify-between gap-2 pb-1">
             <h2 className="text-sm font-medium">
               <T>Quick wins</T>
             </h2>
-            <WorkMeta>{gt("projected {score} if all land", { score: projected })}</WorkMeta>
+            <WorkMeta>{gt`projected ${{ score: projected }} if all land`}</WorkMeta>
           </div>
           {wins.map(({ check, gain }) => (
             <div

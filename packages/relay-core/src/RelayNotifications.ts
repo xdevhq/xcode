@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Sample test occurrences take a CSPRNG id like other relay identifiers.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Sample test occurrences take a CSPRNG id like other relay identifiers.
 import * as NodeCrypto from "node:crypto";
 
 import {
@@ -253,6 +253,7 @@ const make = Effect.gen(function* () {
       environments,
     };
     const recordJson = yield* encodeStored(record).pipe(
+      // oxlint-disable-next-line xcode/require-error-cause -- encode errors quote the stored destination
       Effect.mapError(() => new RelayInputError()),
     );
     return yield* sql

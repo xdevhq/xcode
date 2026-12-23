@@ -64,6 +64,9 @@ export const layerFixtureServicesForMode = (mode: "preservation" | "controlled-f
         HarnessSessionManager.HarnessSessionManagerV2,
         HarnessSessionManager.HarnessSessionManagerV2.of({
           shutdown: Effect.void,
+          holdForTurnStart: Effect.fn(
+            "HarnessSessionManager.HarnessSessionManagerV2.holdForTurnStart",
+          )(() => refuse("provider.holdForTurnStart")),
           checkCompatible: Effect.fn(
             "HarnessSessionManager.HarnessSessionManagerV2.checkCompatible",
           )(() => refuse("provider.checkCompatible")),
@@ -137,7 +140,9 @@ export const layerFixtureServicesForMode = (mode: "preservation" | "controlled-f
             Effect.succeed(refuse("checkpoint.baseline")),
           ),
         }),
-        Layer.mock(GitWorkflowService.GitWorkflowService)({}),
+        Layer.mock(GitWorkflowService.GitWorkflowService)({
+          repositoryRoot: () => Effect.succeed(null),
+        }),
         Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
           runForThread: Effect.fn("ProjectSetupScriptRunner.ProjectSetupScriptRunner.runForThread")(
             () => refuse("project.setup"),
@@ -149,7 +154,7 @@ export const layerFixtureServicesForMode = (mode: "preservation" | "controlled-f
         }),
         Layer.mock(TerminalManager.TerminalManager)({}),
         layerRestoredWorktreeSetups,
-        Layer.mock(ThreadWorktreeRestore)({ takeRecreated: () => Effect.undefined }),
+        Layer.mock(ThreadWorktreeRestore)({ pendingSetup: () => Effect.undefined }),
         Layer.unwrap(
           Effect.gen(function* () {
             const projects = yield* ProjectStore.ProjectStoreV2;
@@ -213,17 +218,14 @@ export const layerFixtureServicesForMode = (mode: "preservation" | "controlled-f
           ? Layer.succeed(
               EffectWorker.OrchestrationEffectWorkerV2,
               EffectWorker.OrchestrationEffectWorkerV2.of({
-                awaitWork: Effect.never,
-                awaitControlWork: Effect.never,
+                awaitWork: () => Effect.never,
                 runOnce: Effect.fn("EffectWorker.OrchestrationEffectWorkerV2.runOnce")(() =>
                   Effect.succeed(false),
                 ),
-                runControlOnce: Effect.succeed(false),
                 runRecoveryOnce: Effect.succeed(false),
                 nextClaimableAt: Effect.fn(
                   "EffectWorker.OrchestrationEffectWorkerV2.nextClaimableAt",
                 )(() => Effect.succeedNone),
-                nextControlClaimableAt: Effect.succeedNone,
                 drain: Effect.fn("EffectWorker.OrchestrationEffectWorkerV2.drain")(() =>
                   Effect.succeed(0),
                 ),

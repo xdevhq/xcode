@@ -2,7 +2,7 @@ import { toServerClock } from "@xcode/client-runtime/clock";
 import type { SubagentPillSegment } from "@xcode/client-runtime/state/thread-subagents";
 import type { EnvironmentId } from "@xcode/contracts";
 import { GlassView } from "expo-glass-effect";
-import { useGT } from "gt-react-native";
+import { useGT, plural, part } from "gt-react-native";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { BackHandler, type LayoutChangeEvent, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -252,7 +252,8 @@ export function LiveBar(props: LiveBarProps) {
   const statusInteractive =
     props.status?.kind === "connection" ||
     props.status?.kind === "extension" ||
-    props.status?.kind === "child-input";
+    props.status?.kind === "child-input" ||
+    props.status?.kind === "goal";
 
   const segments = (
     <View
@@ -279,7 +280,7 @@ export function LiveBar(props: LiveBarProps) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={extensionStatus.label}
-          accessibilityHint={gt("Shows the full Pi status")}
+          accessibilityHint={gt`Shows the full Pi status`}
           onPress={extensionStatus.onPress}
           style={{ maxWidth: availableWidth * 0.4 }}
           className="h-11 shrink flex-row items-center px-2.5 active:opacity-70"
@@ -312,12 +313,10 @@ export function LiveBar(props: LiveBarProps) {
         <Segment
           accessibilityLabel={
             props.agents.failed
-              ? gt("Agents, {agents}, one failed", {
-                  agents: props.agents.segment.accessibilityLabel,
-                })
-              : gt("Agents, {agents}", { agents: props.agents.segment.accessibilityLabel })
+              ? gt`Agents, ${{ agents: props.agents.segment.accessibilityLabel }}, one failed`
+              : gt`Agents, ${{ agents: props.agents.segment.accessibilityLabel }}`
           }
-          accessibilityHint={gt("Opens this turn's agents")}
+          accessibilityHint={gt`Opens this turn's agents`}
           onPress={props.onOpenAgents}
         >
           <SymbolView name="person.2" size={13} tintColorClassName="accent-foreground" />
@@ -336,15 +335,10 @@ export function LiveBar(props: LiveBarProps) {
         <Segment
           accessibilityLabel={
             props.sideChats.needsAttention
-              ? gt(
-                  "{count, plural, one {{count} side chat, one needs you} other {{count} side chats, one needs you}}",
-                  { count: props.sideChats.count },
-                )
-              : gt("{count, plural, one {{count} side chat} other {{count} side chats}}", {
-                  count: props.sideChats.count,
-                })
+              ? gt`${plural({ count: props.sideChats.count }, { one: part`${{ count: props.sideChats.count }} side chat, one needs you`, other: part`${{ count: props.sideChats.count }} side chats, one needs you` })}`
+              : gt`${plural({ count: props.sideChats.count }, { one: part`${{ count: props.sideChats.count }} side chat`, other: part`${{ count: props.sideChats.count }} side chats` })}`
           }
-          accessibilityHint={gt("Opens this thread's side chats")}
+          accessibilityHint={gt`Opens this thread's side chats`}
           onPress={props.onOpenSideChats}
         >
           <SymbolView
@@ -362,10 +356,8 @@ export function LiveBar(props: LiveBarProps) {
       ) : null}
       {props.devicePreview !== null ? (
         <Segment
-          accessibilityLabel={gt("{count, plural, =1 {View device} other {View {count} devices}}", {
-            count: props.devicePreview.count,
-          })}
-          accessibilityHint={gt("Watch and control devices open in this thread")}
+          accessibilityLabel={gt`${plural({ count: props.devicePreview.count }, { "=1": "View device", other: part`View ${{ count: props.devicePreview.count }} devices` })}`}
+          accessibilityHint={gt`Watch and control devices open in this thread`}
           onPress={props.devicePreview.onPress}
         >
           <SymbolView
@@ -384,10 +376,8 @@ export function LiveBar(props: LiveBarProps) {
       ) : null}
       {props.contextPercent !== null ? (
         <Segment
-          accessibilityLabel={gt("Context window {percent}% used", {
-            percent: props.contextPercent,
-          })}
-          accessibilityHint={gt("Opens context window details")}
+          accessibilityLabel={gt`Context window ${{ percent: props.contextPercent }}% used`}
+          accessibilityHint={gt`Opens context window details`}
           onPress={props.onOpenContext}
         >
           <ContextRing percent={props.contextPercent} size={14} stroke={2} />
@@ -398,11 +388,8 @@ export function LiveBar(props: LiveBarProps) {
       ) : null}
       {props.queuedCount > 0 ? (
         <Segment
-          accessibilityLabel={gt(
-            "{count, plural, one {Open queue, {count} message} other {Open queue, {count} messages}}",
-            { count: props.queuedCount },
-          )}
-          accessibilityHint={gt("Opens queued messages to send now, edit, or remove")}
+          accessibilityLabel={gt`${plural({ count: props.queuedCount }, { one: part`Open queue, ${{ count: props.queuedCount }} message`, other: part`Open queue, ${{ count: props.queuedCount }} messages` })}`}
+          accessibilityHint={gt`Opens queued messages to send now, edit, or remove`}
           onPress={props.onOpenQueue}
         >
           <SymbolView name="list.number" size={13} tintColorClassName="accent-foreground" />
@@ -410,7 +397,7 @@ export function LiveBar(props: LiveBarProps) {
             className="font-xcode-medium text-xs tabular-nums text-foreground"
             numberOfLines={1}
           >
-            {gt("{count, plural, other {{count} queued}}", { count: props.queuedCount })}
+            {gt`${plural({ count: props.queuedCount }, { other: part`${{ count: props.queuedCount }} queued` })}`}
           </Text>
         </Segment>
       ) : null}
@@ -486,10 +473,10 @@ export function LiveBar(props: LiveBarProps) {
             colorScheme={props.colorScheme}
             glassEffectStyle={{ style: placement === "hidden" ? "none" : "regular", animate: true }}
             isInteractive
-            className="h-11 w-11 items-center justify-center overflow-hidden rounded-full"
+            className="h-11 w-11 items-center justify-center rounded-full"
           >
             <ControlPill
-              accessibilityLabel={gt("Scroll to end")}
+              accessibilityLabel={gt`Scroll to end`}
               className="h-11 w-11 bg-transparent"
               disabled={placement === "hidden"}
               icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
@@ -498,8 +485,8 @@ export function LiveBar(props: LiveBarProps) {
           </UniwindGlassView>
         ) : (
           <ControlPill
-            accessibilityLabel={gt("Scroll to end")}
-            className="h-11 w-11 border border-border bg-glass-fallback shadow-md shadow-black/10"
+            accessibilityLabel={gt`Scroll to end`}
+            className="h-11 w-11 android:h-11 android:w-11 border border-border bg-glass-fallback shadow-md shadow-black/10"
             disabled={placement === "hidden"}
             icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
             onPress={props.onScrollToEnd}
@@ -542,10 +529,10 @@ function TimeSegment(props: { readonly time: LiveBarTime; readonly onPress: () =
     <Segment
       accessibilityLabel={
         time.kind === "working"
-          ? gt("Working for {duration}", { duration: label })
-          : gt("Last turn took {duration}", { duration: label })
+          ? gt`Working for ${{ duration: label }}`
+          : gt`Last turn took ${{ duration: label }}`
       }
-      accessibilityHint={gt("Opens this turn's details")}
+      accessibilityHint={gt`Opens this turn's details`}
       onPress={props.onPress}
     >
       {time.kind === "working" ? (
@@ -568,6 +555,7 @@ function TimeSegment(props: { readonly time: LiveBarTime; readonly onPress: () =
 }
 
 function FloatingStatusLabel(props: { readonly status: FloatingWorkingStatus }) {
+  const gt = useGT();
   if (props.status.kind === "extension") {
     return (
       <StatusLabelRow
@@ -634,16 +622,36 @@ function FloatingStatusLabel(props: { readonly status: FloatingWorkingStatus }) 
     );
   }
   if (props.status.kind === "goal") {
+    const inlineObjective = props.status.objective.replace(/\s+/gu, " ").trim();
     return (
-      <StatusLabelRow accessibilityLabel={props.status.accessibilityLabel} className="gap-2">
+      <StatusLabelRow
+        accessibilityLabel={props.status.accessibilityLabel}
+        accessibilityHint={gt`Shows the goal objective and usage`}
+        accessibilityRole="button"
+        className="gap-2"
+        onPress={props.status.onPress}
+      >
         <SymbolView
           name="target"
           size={13}
           tintColorClassName="accent-foreground"
           type="monochrome"
         />
-        <Text className="shrink font-xcode-medium text-xs text-foreground" numberOfLines={1}>
+        <Text
+          className="shrink font-xcode-medium text-xs text-foreground tabular-nums"
+          numberOfLines={1}
+        >
           {props.status.label}
+          {props.status.usage !== null ? (
+            <Text className="font-xcode-medium text-xs text-foreground-muted">
+              {` · ${props.status.usage}`}
+            </Text>
+          ) : null}
+          {inlineObjective.length > 0 ? (
+            <Text className="font-xcode-regular text-xs text-foreground-muted">
+              {` · ${inlineObjective}`}
+            </Text>
+          ) : null}
         </Text>
       </StatusLabelRow>
     );
@@ -672,6 +680,7 @@ function FloatingStatusLabel(props: { readonly status: FloatingWorkingStatus }) 
 function StatusLabelRow(props: {
   readonly animated?: boolean;
   readonly accessibilityLabel?: string;
+  readonly accessibilityHint?: string;
   readonly accessibilityRole?: "button";
   readonly className?: string;
   readonly children: ReactNode;
@@ -688,6 +697,7 @@ function StatusLabelRow(props: {
       {props.onPress ? (
         <Pressable
           accessibilityLabel={props.accessibilityLabel}
+          accessibilityHint={props.accessibilityHint}
           accessibilityRole={props.accessibilityRole}
           className={`${rowClassName} active:opacity-70`}
           onPress={props.onPress}

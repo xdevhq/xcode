@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Drives the builtin-only backend runtime over Node streams.
+// oxlint-disable effecttsgo/node-builtin-import -- Drives the builtin-only backend runtime over Node streams.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

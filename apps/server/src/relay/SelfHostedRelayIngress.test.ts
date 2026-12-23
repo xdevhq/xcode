@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The fixture uses real TLS and isolated on-disk relay storage.
+// oxlint-disable effecttsgo/node-builtin-import -- The fixture uses real TLS and isolated on-disk relay storage.
 import * as NodeCrypto from "node:crypto";
 import * as NodeDiagnosticsChannel from "node:diagnostics_channel";
 import * as NodeFS from "node:fs";
@@ -51,7 +51,7 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as PluginPackageStore from "../plugins/PluginPackageStore.ts";
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
-import { SourceControlDrivers } from "../sourceControl/builtInDrivers.ts";
+import { fromInstances, SourceControlDrivers } from "../sourceControl/builtInDrivers.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import { makeDpopKey } from "../auth/dpop.testkit.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
@@ -2033,7 +2033,7 @@ it.live("saves a signed file over 256 MiB through both bounded relay lanes", () 
             paths: () => ({ packageDir: root, dataDir: root, configPath: root }),
           }),
           Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({}),
-          Layer.succeed(SourceControlDrivers, []),
+          Layer.succeed(SourceControlDrivers, fromInstances([])),
           Digest.layerWebCrypto,
           Layer.mock(ProjectFaviconResolver.ProjectFaviconResolver)({}),
           Layer.mock(NativeAppIconResolver.NativeAppIconResolver)({}),

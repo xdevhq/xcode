@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The publisher shares the connector's pinned HTTPS control transport.
+// oxlint-disable effecttsgo/node-builtin-import -- The publisher shares the connector's pinned HTTPS control transport.
 import * as NodeCrypto from "node:crypto";
 import type * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";

@@ -68,6 +68,7 @@ export function ComposerControlsBar(props: {
   showHarnessUnavailable: boolean;
   harnessSetupInstanceId: HarnessInstanceId | undefined;
   onOpenHarnessSetup: ChatComposerProps["onOpenHarnessSetup"];
+  onAddHarness: (() => void) | undefined;
   harnessCatalogPending: boolean;
   isSendBusy: boolean;
   multipleModelsEnabled: boolean;
@@ -112,6 +113,7 @@ export function ComposerControlsBar(props: {
     showHarnessUnavailable,
     harnessSetupInstanceId,
     onOpenHarnessSetup,
+    onAddHarness,
     harnessCatalogPending,
     isSendBusy,
     multipleModelsEnabled,
@@ -248,6 +250,7 @@ export function ComposerControlsBar(props: {
       onOpenChange={onModelPickerOpenChange}
       getModelDisabledReason={getModelDisabledReason}
       onOpenHarnessSetup={onOpenHarnessSetup}
+      {...(onAddHarness ? { onAddHarness } : {})}
     />
   );
   return showHarnessUnavailable ? (
@@ -263,7 +266,7 @@ export function ComposerControlsBar(props: {
       className="shrink-0"
     >
       <CircleAlertIcon className="size-4" />
-      {harnessSetupInstanceId ? gt("Open harness settings") : gt("No harness available")}
+      {harnessSetupInstanceId ? gt`Open harness settings` : gt`No harness available`}
     </ComposerControl>
   ) : (
     <>

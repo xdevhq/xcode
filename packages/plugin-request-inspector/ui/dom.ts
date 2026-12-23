@@ -1,4 +1,3 @@
-// @effect-diagnostics globalTimers:off globalDate:off - Runs inside a sandboxed plugin frame, outside any Effect runtime.
 export type Child = Node | string | null | undefined | false;
 
 export type HeaderPairs = ReadonlyArray<readonly [string, string]>;

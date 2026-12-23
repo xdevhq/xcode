@@ -4,7 +4,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 type MigrationRow = { readonly id: number; readonly name: string };
 
 // Self-hosted relay dev builds recorded WebhookRelayReceipts as 99, which main now owns.
-const isBranchReceiptsRow = (row: MigrationRow) =>
+export const isBranchReceiptsRow = (row: MigrationRow) =>
   row.id === 99 && row.name === "WebhookRelayReceipts";
 
 /** The history as startup's receipts reconciliation leaves it. */

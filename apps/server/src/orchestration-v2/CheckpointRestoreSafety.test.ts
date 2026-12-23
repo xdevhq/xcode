@@ -4,31 +4,366 @@ import { assert, it } from "@effect/vitest";
 import {
   CheckpointId,
   CheckpointScopeId,
+  EventId,
+  NodeId,
+  type OrchestrationV2DomainEvent,
+  type OrchestrationV2Subagent,
   ProjectId,
+  HarnessDriverKind,
   HarnessInstanceId,
   HarnessSessionId,
   HarnessThreadId,
+  RunId,
   ThreadId,
+  TrimmedNonEmptyString,
+  TurnItemId,
 } from "@xcode/contracts";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+
+import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as ServerConfig from "../config.ts";
-import * as ServerSettings from "../serverSettings.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
-import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
 import * as ThreadHistoryArchive from "./ThreadHistoryArchiveService.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
+import { CodexHarnessCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import { isCheckpointRestoreIsolated } from "./CheckpointRestoreSafety.ts";
-import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
-import { CheckpointServiceV2 } from "./CheckpointService.ts";
-import { EventSinkV2 } from "./EventSink.ts";
-import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
-import { ProjectionStoreV2, type ProjectionCheckpointRollbackContext } from "./ProjectionStore.ts";
+import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
+import * as CheckpointService from "./CheckpointService.ts";
+import * as EventSink from "./EventSink.ts";
 import * as ProjectStore from "./ProjectStore.ts";
-import { HarnessSessionManagerV2 } from "./HarnessSessionManager.ts";
-import { RuntimePolicyV2 } from "./RuntimePolicy.ts";
-import { layerNoTaskFolders } from "./HarnessTurnStartService.testkit.ts";
+import * as ProjectionStore from "./ProjectionStore.ts";
+import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
+import { layerNoTaskFolders } from "../../testkit/HarnessTurnStartFixtures.ts";
+import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
+import {
+  makeHarnessSession,
+  makeHarnessThread,
+  makeRun,
+  makeThread,
+  harnessThreadUpdatedEvent,
+  runEvent,
+  threadCreatedEvent,
+  turnItemUpdatedEvent,
+} from "../../testkit/PersistenceFixtures.ts";
+import * as HarnessReplayHarness from "../../testkit/HarnessReplayHarness.ts";
+import {
+  checkpointCapturedEvent,
+  checkpointScopeCreatedEvent,
+  makeCheckpoint,
+  makeCheckpointScope,
+  makeRollbackAdapter,
+  workspaceFoldersTestLayer,
+} from "../../testkit/CheckpointFixtures.ts";
+
+const NOW = DateTime.makeUnsafe("2026-09-20T00:00:00.000Z");
+const DRIVER = HarnessDriverKind.make("codex");
+
+const makeIsolationStoreLayer = () => {
+  const databaseLayer = SqlitePersistence.layerMemory;
+  const projectionLayer = ProjectionStore.layer.pipe(
+    Layer.provide(NodeCrypto.layerDigest),
+    Layer.provideMerge(databaseLayer),
+  );
+  const projectLayer = ProjectStore.layer.pipe(Layer.provide(databaseLayer));
+  return Layer.mergeAll(
+    NodeServices.layer,
+    NodeCrypto.layerSecureRandom,
+    databaseLayer,
+    projectionLayer,
+    projectLayer,
+  );
+};
+
+const checkIsolated = (
+  thread: { readonly id: ThreadId; readonly worktreePath: string | null },
+  scope: { readonly cwd: string },
+  taskFolder: {
+    readonly repositories: ReadonlyArray<{
+      readonly repositoryPath: string;
+      readonly worktreePath: string;
+      readonly name: string;
+    }>;
+  } | null = null,
+) =>
+  Effect.gen(function* () {
+    return yield* isCheckpointRestoreIsolated(thread, scope, taskFolder, {
+      fileSystem: yield* FileSystem.FileSystem,
+      path: yield* Path.Path,
+      projections: yield* ProjectionStore.ProjectionStoreV2,
+      projects: yield* ProjectStore.ProjectStoreV2,
+    });
+  });
+
+const makeSubagentRecord = (
+  parentThreadId: ThreadId,
+  id: NodeId,
+  childThreadId: ThreadId,
+  overrides: Partial<OrchestrationV2Subagent> = {},
+): OrchestrationV2Subagent => ({
+  id,
+  threadId: parentThreadId,
+  runId: null,
+  parentNodeId: NodeId.make(`parent-node:${id}`),
+  origin: "app_owned",
+  createdBy: "agent",
+  driver: DRIVER,
+  harnessInstanceId: HarnessInstanceId.make("claude"),
+  harnessThreadId: null,
+  childThreadId,
+  nativeTaskRef: { driver: DRIVER, nativeId: "native-task", strength: "strong" },
+  prompt: "subagent task",
+  title: null,
+  model: null,
+  status: "completed",
+  result: null,
+  startedAt: NOW,
+  completedAt: NOW,
+  updatedAt: NOW,
+  ...overrides,
+});
+
+const subagentUpdatedEvent = (
+  eventId: string,
+  subagent: OrchestrationV2Subagent,
+): Extract<OrchestrationV2DomainEvent, { readonly type: "subagent.updated" }> => ({
+  id: EventId.make(eventId),
+  type: "subagent.updated",
+  threadId: subagent.threadId,
+  nodeId: subagent.id,
+  driver: subagent.driver,
+  harnessInstanceId: subagent.harnessInstanceId,
+  occurredAt: NOW,
+  payload: subagent,
+});
+
+const initGitRepo = (cwd: string, files: Record<string, string>) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const vcsProcess = yield* VcsProcess.VcsProcess;
+    const git = (...args: ReadonlyArray<string>) =>
+      vcsProcess
+        .run({ operation: "CheckpointRestoreSafety.test.git", command: "git", cwd, args })
+        .pipe(Effect.asVoid, Effect.orDie);
+    yield* fs.makeDirectory(cwd, { recursive: true });
+    for (const [relativePath, content] of Object.entries(files)) {
+      const target = path.join(cwd, relativePath);
+      yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+      yield* fs.writeFileString(target, content);
+    }
+    yield* git("init", "-b", "main");
+    yield* git("config", "core.autocrlf", "false");
+    yield* git("config", "user.email", "restore-safety@test.local");
+    yield* git("config", "user.name", "Restore Safety");
+    yield* git("add", ".");
+    yield* git("commit", "-m", "initial commit");
+    return git;
+  });
+
+const makeRealGitRollbackLayer = (options: {
+  readonly worktreesDir: string;
+  readonly instanceId: HarnessInstanceId;
+  readonly onRollbackThread?: () => Effect.Effect<void>;
+}) => {
+  const databaseLayer = SqlitePersistence.layerMemory;
+  const serverConfigLayer = Layer.effect(
+    ServerConfig.ServerConfig,
+    Effect.map(ServerConfig.ServerConfig, (config) => ({
+      ...config,
+      worktreesDir: options.worktreesDir,
+    })),
+  ).pipe(
+    Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-restore-safety-" })),
+    Layer.provide(NodeServices.layer),
+  );
+  const vcsProcessLayer = VcsProcess.layer.pipe(Layer.provide(NodeServices.layer));
+  const vcsLayer = Layer.fresh(VcsDriverRegistry.layer).pipe(Layer.provide(vcsProcessLayer));
+  const gitDriverLayer = GitVcsDriver.layer.pipe(
+    Layer.provide(serverConfigLayer),
+    Layer.provide(NodeServices.layer),
+  );
+  const workflowLayer = GitWorkflowService.layerGitOnly.pipe(
+    Layer.provide(vcsLayer),
+    Layer.provide(gitDriverLayer),
+    Layer.provide(NodeServices.layer),
+  );
+  const checkpointStoreLayer = Layer.fresh(CheckpointStore.layer).pipe(
+    Layer.provide(vcsLayer),
+    Layer.provide(Layer.merge(NodeCrypto.layer, NodeServices.layer)),
+  );
+  const checkpointsLayer = Layer.fresh(CheckpointService.layer).pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        IdAllocator.layer,
+        NodeServices.layer,
+        checkpointStoreLayer,
+        workspaceFoldersTestLayer(),
+      ),
+    ),
+    Layer.provide(NodeCrypto.layer),
+  );
+  const projectStoreLayer = ProjectStore.layer.pipe(Layer.provide(databaseLayer));
+  const runtimeLayer = HarnessReplayHarness.layerWithRegistry(
+    { name: "checkpoint-restore-safety" },
+    HarnessAdapterRegistry.layerFromAdapters([
+      makeRollbackAdapter({
+        instanceId: options.instanceId,
+        driver: DRIVER,
+        ...(options.onRollbackThread === undefined
+          ? {}
+          : { onRollbackThread: () => options.onRollbackThread!() }),
+      }),
+    ]),
+    {
+      databaseLayer,
+      runEffectWorker: false,
+      settings: {
+        harnessInstances: {
+          [options.instanceId]: { driver: DRIVER, enabled: true },
+        },
+      },
+    },
+  ).pipe(Layer.provide(NodeCrypto.layer), Layer.provide(NodeServices.layer));
+
+  return Layer.mergeAll(
+    NodeServices.layer,
+    vcsProcessLayer,
+    projectStoreLayer,
+    runtimeLayer,
+    checkpointsLayer,
+    Layer.fresh(CheckpointRollbackService.layer).pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          NodeServices.layer,
+          serverConfigLayer,
+          ServerSettings.layerTest(),
+          ThreadCommandExecutor.layer,
+          IdAllocator.layer,
+          layerNoTaskFolders,
+          Layer.mock(ThreadHistoryArchive.ThreadHistoryArchiveService)({
+            prepareIntent: () => Effect.void,
+            prepare: () => Effect.void,
+            beginExternal: () => Effect.void,
+            completeExternal: () => Effect.void,
+          }),
+          workflowLayer,
+          projectStoreLayer,
+          runtimeLayer,
+          checkpointsLayer,
+        ),
+      ),
+      Layer.provide(NodeCrypto.layer),
+    ),
+  ).pipe(Layer.provideMerge(NodeCrypto.layer));
+};
+
+const seedRealGitRollbackThread = (input: {
+  readonly prefix: string;
+  readonly threadId: ThreadId;
+  readonly projectId: ProjectId;
+  readonly workspaceRoot: string;
+  readonly instanceId: HarnessInstanceId;
+  readonly harnessThreadId: HarnessThreadId;
+  readonly harnessSessionId: HarnessSessionId;
+  readonly scopeId: CheckpointScopeId;
+  readonly checkpointId: CheckpointId;
+  readonly worktreePath: string;
+  readonly branch: string | null;
+}) =>
+  Effect.gen(function* () {
+    const projects = yield* ProjectStore.ProjectStoreV2;
+    const eventSink = yield* EventSink.EventSinkV2;
+    const checkpoints = yield* CheckpointService.CheckpointServiceV2;
+    const modelSelection = { instanceId: input.instanceId, model: "test" };
+    const nodeId = NodeId.make(`${input.prefix}-node-0`);
+    const scope = makeCheckpointScope(input.threadId, input.scopeId, NOW, {
+      nodeId,
+      harnessThreadId: input.harnessThreadId,
+      cwd: input.worktreePath,
+    });
+    yield* checkpoints.captureBaseline({ scope, ordinalWithinScope: 0 });
+    const baselineRef = yield* CheckpointService.checkpointRefForScopeOrdinal({
+      scopeId: input.scopeId,
+      ordinalWithinScope: 0,
+    });
+    yield* projects.apply({
+      sequence: 0,
+      eventId: EventId.make(`seed:project:${input.projectId}`),
+      aggregateKind: "project",
+      aggregateId: input.projectId,
+      occurredAt: DateTime.formatIso(NOW),
+      commandId: null,
+      causationEventId: null,
+      correlationId: null,
+      metadata: {},
+      type: "project.created",
+      payload: {
+        projectId: input.projectId,
+        title: "Restore Project",
+        workspaceRoot: input.workspaceRoot,
+        defaultModelSelection: null,
+        scripts: [],
+        createdAt: DateTime.formatIso(NOW),
+        updatedAt: DateTime.formatIso(NOW),
+      },
+    });
+    yield* eventSink.write({
+      events: [
+        threadCreatedEvent(
+          `seed:${input.prefix}:thread`,
+          makeThread(input.threadId, NOW, {
+            projectId: input.projectId,
+            harnessInstanceId: input.instanceId,
+            modelSelection,
+            worktreePath: input.worktreePath,
+            branch: input.branch,
+            activeHarnessThreadId: input.harnessThreadId,
+          }),
+        ),
+        harnessThreadUpdatedEvent(
+          `seed:${input.prefix}:harness-thread`,
+          makeHarnessThread(input.threadId, input.harnessThreadId, NOW, {
+            driver: DRIVER,
+            harnessInstanceId: input.instanceId,
+            harnessSessionId: input.harnessSessionId,
+            nativeThreadRef: {
+              driver: DRIVER,
+              nativeId: `${input.prefix}-native-thread`,
+              strength: "strong",
+            },
+          }),
+        ),
+        checkpointScopeCreatedEvent(`seed:${input.prefix}:scope`, scope),
+        checkpointCapturedEvent(
+          `seed:${input.prefix}:checkpoint`,
+          makeCheckpoint(input.threadId, input.scopeId, 0, NOW, {
+            id: input.checkpointId,
+            nodeId,
+            ref: baselineRef,
+          }),
+        ),
+        runEvent(
+          `seed:${input.prefix}:run`,
+          "run.created",
+          makeRun(input.threadId, RunId.make("later-run"), NOW, {
+            ordinal: 1,
+            harnessInstanceId: input.instanceId,
+            modelSelection,
+            harnessThreadId: input.harnessThreadId,
+          }),
+        ),
+      ],
+    });
+  });
 
 it.effect.each([
   "nested",
@@ -41,158 +376,141 @@ it.effect.each([
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const parent = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-v2-restore-" });
-    const cwd = path.join(parent, "worktree");
+    const parent = yield* fs.realPath(
+      yield* fs.makeTempDirectoryScoped({ prefix: "xcode-v2-restore-" }),
+    );
+    const repoDir = path.join(parent, "repo");
+    const worktreesDir = path.join(parent, "worktrees");
+    const cwd = path.join(worktreesDir, "worktree");
     const nested = path.join(cwd, "nested");
-    const sibling = path.join(parent, "worktree2");
-    yield* fs.makeDirectory(nested, { recursive: true });
-    yield* fs.makeDirectory(sibling);
+    const sibling = path.join(worktreesDir, "worktree2");
     const otherFile = path.join(nested, "other-thread.txt");
-    yield* fs.writeFileString(otherFile, "other thread's uncommitted work");
     const threadId = ThreadId.make("restore-current");
     const otherId = ThreadId.make("restore-other");
     const projectId = ProjectId.make("restore-project");
     const harnessThreadId = HarnessThreadId.make("restore-harness");
     const harnessSessionId = HarnessSessionId.make("restore-session");
+    const otherHarnessThreadId = HarnessThreadId.make("restore-other-provider");
+    const otherHarnessSessionId = HarnessSessionId.make("restore-other-session");
     const instanceId = HarnessInstanceId.make("restore-instance");
     const checkpointId = CheckpointId.make("restore-checkpoint");
     const scopeId = CheckpointScopeId.make("restore-scope");
-    const calls: string[] = [];
-    const harnessThread = {
-      id: harnessThreadId,
-      harnessSessionId,
-      harnessInstanceId: instanceId,
-    };
-    const otherThread = {
-      id: otherId,
-      projectId,
-      deletedAt: null,
-      lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: otherId },
-      worktreePath:
-        owner === "ancestor" || owner === "conversation"
-          ? parent
-          : owner === "nested"
-            ? nested
-            : sibling,
-    };
-    const projection = {
-      thread: {
-        id: threadId,
-        projectId,
-        worktreePath: cwd,
-        activeHarnessThreadId: harnessThreadId,
-        modelSelection: { instanceId, model: "test" },
-        deletedAt: null,
-      },
-      harnessThread,
-      harnessSession: undefined,
-      harnessTurns: [],
-      rootNodes: [],
-      targetAttempt: undefined,
-      rolledBackAttemptIds: [],
-      staleCheckpoints: [],
-      checkpoint: { id: checkpointId, scopeId, status: "ready", appRunOrdinal: null },
-      scope: { id: scopeId, cwd },
-      runsToRollback: [{ id: "later-run", ordinal: 1, status: "completed", rootNodeId: null }],
-    } as unknown as ProjectionCheckpointRollbackContext;
-    const layerTest = CheckpointRollbackService.layer.pipe(
-      Layer.provide(
-        Layer.mock(ThreadHistoryArchive.ThreadHistoryArchiveService)({
-          prepareIntent: () => Effect.void,
-          prepare: () => Effect.void,
-          beginExternal: () => Effect.void,
-          completeExternal: () => Effect.void,
+    let harnessRollbackCalls = 0;
+    const otherWorktreePath =
+      owner === "ancestor" || owner === "conversation"
+        ? worktreesDir
+        : owner === "nested"
+          ? nested
+          : sibling;
+    const layerTest = makeRealGitRollbackLayer({
+      worktreesDir,
+      instanceId,
+      // Provider rollback must run before filesystem restore removes the uncommitted marker.
+      onRollbackThread: () =>
+        Effect.gen(function* () {
+          harnessRollbackCalls += 1;
+          assert.equal(
+            yield* fs.readFileString(otherFile).pipe(Effect.orDie),
+            "other thread's uncommitted work",
+          );
         }),
-      ),
-      Layer.provide(
-        Layer.mergeAll(
-          NodeServices.layer,
-          NodeCrypto.layer,
-          Layer.mock(ServerConfig.ServerConfig)({ worktreesDir: "/synthetic-worktrees" } as never),
-          ServerSettings.layerTest(),
-          ThreadCommandExecutor.layer,
-          IdAllocator.layer,
-          layerNoTaskFolders,
-          Layer.mock(GitWorkflowService.GitWorkflowService)({}),
-          Layer.mock(ProjectStore.ProjectStoreV2)({
-            get: () => Effect.succeedSome({ workspaceRoot: parent } as never),
-          }),
-          Layer.mock(ProjectionStoreV2)({
-            getThread: () => Effect.succeed(projection.thread),
-            getCheckpointRollbackContext: () => Effect.succeed(projection),
-            getShellSnapshot: () =>
-              Effect.succeed({
-                schemaVersion: 1,
-                snapshotSequence: 0,
-                threads: [otherThread] as never,
-                archivedThreads: [],
-              }),
-            getCheckpointContext: () =>
-              Effect.succeed({
-                runs: [],
-                checkpoints: [],
-                checkpointScopes: [],
-              }),
-            getThreadHarnessContext: () =>
-              Effect.succeed({
-                thread: otherThread as never,
-                harnessThreads: [],
-                harnessSessions:
-                  owner === "provider" || owner === "shared-harness"
-                    ? ([
-                        {
-                          cwd: owner === "shared-harness" ? cwd : nested,
-                          status: "running",
-                          capabilities: {
-                            sessions: {
-                              supportsMultipleHarnessThreadsPerSession: owner === "shared-harness",
-                            },
-                          },
-                        },
-                      ] as never)
-                    : [],
-              }),
-          }),
-          Layer.mock(CheckpointServiceV2)({
-            discardRepositorySnapshots: () => Effect.void,
-            restore: () =>
-              Effect.gen(function* () {
-                calls.push("files");
-                yield* fs.remove(otherFile).pipe(Effect.orDie);
-              }),
-          }),
-          Layer.mock(EventSinkV2)({ write: () => Effect.succeed([]) }),
-          Layer.mock(HarnessSessionManagerV2)({
-            open: () =>
-              Effect.succeed({
-                rollbackThread: () =>
-                  Effect.sync(() => {
-                    calls.push("provider");
-                    return { harnessThread };
-                  }),
-              } as never),
-          }),
-          Layer.mock(RuntimePolicyV2)({ resolve: () => Effect.succeed({} as never) }),
-        ),
-      ),
-    );
-    const service = yield* CheckpointRollbackService.CheckpointRollbackServiceV2.pipe(
-      Effect.provide(layerTest),
-    );
+    });
     const restoreFiles = owner !== "conversation";
     const rejected = !["sibling", "shared-harness", "conversation"].includes(owner);
-    if (rejected) {
-      const error = yield* service
-        .execute({ threadId, harnessThreadId, checkpointId, scopeId, restoreFiles })
-        .pipe(Effect.flip);
-      assert.equal(error.reason, "shared-workspace");
-      assert.deepEqual(calls, []);
-      assert.equal(yield* fs.readFileString(otherFile), "other thread's uncommitted work");
-    } else {
-      yield* service.execute({ threadId, harnessThreadId, checkpointId, scopeId, restoreFiles });
-      assert.deepEqual(calls, restoreFiles ? ["provider", "files"] : ["provider"]);
-      assert.equal(yield* fs.exists(otherFile), !restoreFiles);
-    }
+
+    yield* Effect.gen(function* () {
+      const git = yield* initGitRepo(repoDir, { "README.md": "start\n" });
+      yield* fs.makeDirectory(worktreesDir, { recursive: true });
+      yield* git("worktree", "add", "-b", "feature", cwd);
+      yield* fs.makeDirectory(sibling, { recursive: true });
+
+      yield* seedRealGitRollbackThread({
+        prefix: "current",
+        threadId,
+        projectId,
+        workspaceRoot: repoDir,
+        instanceId,
+        harnessThreadId,
+        harnessSessionId,
+        scopeId,
+        checkpointId,
+        worktreePath: cwd,
+        branch: "feature",
+      });
+
+      // Write the overlapping uncommitted file after the baseline checkpoint was captured.
+      yield* fs.makeDirectory(nested, { recursive: true });
+      yield* fs.writeFileString(otherFile, "other thread's uncommitted work");
+
+      const eventSink = yield* EventSink.EventSinkV2;
+      yield* eventSink.write({
+        events: [
+          threadCreatedEvent(
+            "seed:other:thread",
+            makeThread(otherId, NOW, {
+              projectId,
+              harnessInstanceId: instanceId,
+              modelSelection: { instanceId, model: "test" },
+              worktreePath: otherWorktreePath,
+              ...(owner === "provider" || owner === "shared-harness"
+                ? { activeHarnessThreadId: otherHarnessThreadId }
+                : {}),
+            }),
+          ),
+          ...(owner === "provider" || owner === "shared-harness"
+            ? ([
+                {
+                  id: EventId.make("seed:other:harness-session"),
+                  type: "harness-session.attached",
+                  threadId: otherId,
+                  occurredAt: NOW,
+                  payload: makeHarnessSession(otherHarnessSessionId, NOW, {
+                    driver: DRIVER,
+                    harnessInstanceId: instanceId,
+                    status: "running",
+                    cwd: owner === "shared-harness" ? cwd : nested,
+                    model: "test",
+                    capabilities: {
+                      ...CodexHarnessCapabilities,
+                      sessions: {
+                        ...CodexHarnessCapabilities.sessions,
+                        supportsMultipleHarnessThreadsPerSession: owner === "shared-harness",
+                      },
+                    },
+                  }),
+                },
+                harnessThreadUpdatedEvent(
+                  "seed:other:harness-thread",
+                  makeHarnessThread(otherId, otherHarnessThreadId, NOW, {
+                    driver: DRIVER,
+                    harnessInstanceId: instanceId,
+                    harnessSessionId: otherHarnessSessionId,
+                    nativeThreadRef: {
+                      driver: DRIVER,
+                      nativeId: "restore-other-native-thread",
+                      strength: "strong",
+                    },
+                  }),
+                ),
+              ] as const)
+            : []),
+        ],
+      });
+
+      const service = yield* CheckpointRollbackService.CheckpointRollbackServiceV2;
+      if (rejected) {
+        const error = yield* service
+          .execute({ threadId, harnessThreadId, checkpointId, scopeId, restoreFiles })
+          .pipe(Effect.flip);
+        assert.equal(error.reason, "shared-workspace");
+        assert.equal(harnessRollbackCalls, 0);
+        assert.equal(yield* fs.readFileString(otherFile), "other thread's uncommitted work");
+      } else {
+        yield* service.execute({ threadId, harnessThreadId, checkpointId, scopeId, restoreFiles });
+        assert.equal(harnessRollbackCalls, 1);
+        assert.equal(yield* fs.exists(otherFile), !restoreFiles);
+      }
+    }).pipe(Effect.provide(layerTest));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -204,27 +522,19 @@ it.effect("lets rollback recreate a worktree storage cleanup removed", () =>
       prefix: "xcode-v2-restore-removed-",
     });
     const worktreePath = path.join(parent, "worktree");
-    const isolated = yield* isCheckpointRestoreIsolated(
+    const isolated = yield* checkIsolated(
       { id: ThreadId.make("restore-removed"), worktreePath },
       { cwd: worktreePath },
-      null,
-      {
-        fileSystem,
-        path,
-        projections: {
-          getShellSnapshot: () => Effect.succeed({ threads: [], archivedThreads: [] }),
-        } as never,
-        projects: {} as never,
-      },
     );
     assert.isTrue(isolated);
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  }).pipe(Effect.scoped, Effect.provide(makeIsolationStoreLayer())),
 );
 
 it.effect("counts a task folder's repository worktrees as part of what a restore changes", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
     const parent = yield* fileSystem.realPath(
       yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-v2-restore-task-folder-" }),
     );
@@ -235,16 +545,18 @@ it.effect("counts a task folder's repository worktrees as part of what a restore
     yield* fileSystem.makeDirectory(path.join(real, "web"));
     yield* fileSystem.symlink(path.join(parent, "real"), path.join(parent, "linked"));
     const worktreePath = path.join(named, "shop");
-    const other = {
-      id: ThreadId.make("restore-task-folder-other"),
-      projectId: ProjectId.make("restore-project"),
-      deletedAt: null,
-      worktreePath: path.join(real, "web"),
-      activeRunId: null,
-      lineage: {},
-    };
+    const otherId = ThreadId.make("restore-task-folder-other");
+    yield* projections.apply(
+      threadCreatedEvent(
+        "seed:task-folder:other",
+        makeThread(otherId, NOW, {
+          projectId: ProjectId.make("restore-project"),
+          worktreePath: path.join(real, "web"),
+        }),
+      ),
+    );
     const isolated = (repositories: ReadonlyArray<string>) =>
-      isCheckpointRestoreIsolated(
+      checkIsolated(
         { id: ThreadId.make("restore-task-folder"), worktreePath },
         { cwd: path.join(real, "shop") },
         {
@@ -254,21 +566,126 @@ it.effect("counts a task folder's repository worktrees as part of what a restore
             name: "web",
           })),
         },
-        {
-          fileSystem,
-          path,
-          projections: {
-            getShellSnapshot: () => Effect.succeed({ threads: [other], archivedThreads: [] }),
-            getCheckpointContext: () => Effect.succeed({ checkpointScopes: [] }),
-            getThreadHarnessContext: () => Effect.succeed({ harnessSessions: [] }),
-          } as never,
-          projects: {} as never,
-        },
       );
 
     assert.isTrue(yield* isolated([]));
     assert.isFalse(yield* isolated([path.join(named, "web")]));
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  }).pipe(Effect.scoped, Effect.provide(makeIsolationStoreLayer())),
+);
+
+it.effect("counts another thread's checkpoint scope folders as shared", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const parent = yield* fileSystem.realPath(
+      yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-v2-restore-scope-cwd-" }),
+    );
+    const restored = path.join(parent, "restored");
+    const otherWorktree = path.join(parent, "other");
+    yield* fileSystem.makeDirectory(restored);
+    yield* fileSystem.makeDirectory(otherWorktree);
+    const otherId = ThreadId.make("restore-scope-cwd-other");
+    yield* projections.apply(
+      threadCreatedEvent(
+        "seed:scope-cwd:other",
+        makeThread(otherId, NOW, {
+          projectId: ProjectId.make("restore-project"),
+          worktreePath: otherWorktree,
+          // Archived threads keep their checkouts, so their folders still count.
+          archivedAt: NOW,
+        }),
+      ),
+    );
+    const check = checkIsolated(
+      { id: ThreadId.make("restore-scope-cwd"), worktreePath: restored },
+      { cwd: restored },
+    );
+
+    assert.isTrue(yield* check);
+    yield* projections.apply(
+      checkpointScopeCreatedEvent(
+        "seed:scope-cwd:other:scope",
+        makeCheckpointScope(otherId, CheckpointScopeId.make("restore-scope-cwd-other"), NOW, {
+          cwd: restored,
+        }),
+      ),
+    );
+    assert.isFalse(yield* check);
+  }).pipe(Effect.scoped, Effect.provide(makeIsolationStoreLayer())),
+);
+
+it.effect("builds full thread shells only for threads in the restored worktree", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const parent = yield* fileSystem.realPath(
+      yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-v2-restore-shells-" }),
+    );
+    const worktreePath = path.join(parent, "restored");
+    yield* fileSystem.makeDirectory(worktreePath);
+    const parentId = ThreadId.make("restore-shells-parent");
+    yield* projections.apply(
+      threadCreatedEvent(
+        "seed:shells:side-chat",
+        makeThread(ThreadId.make("restore-shells-side-chat"), NOW, {
+          projectId: ProjectId.make("restore-project"),
+          worktreePath,
+          lineage: {
+            parentThreadId: parentId,
+            relationshipToParent: "fork",
+            rootThreadId: parentId,
+            sideChat: true,
+          },
+        }),
+      ),
+    );
+    for (const [index, archived] of [false, false, true].entries()) {
+      yield* projections.apply(
+        threadCreatedEvent(
+          `seed:shells:other:${index}`,
+          makeThread(ThreadId.make(`restore-shells-other-${index}`), NOW, {
+            projectId: ProjectId.make("restore-project"),
+            worktreePath: path.join(parent, `other-${index}`),
+            archivedAt: archived ? NOW : null,
+          }),
+        ),
+      );
+    }
+    let shellsBuilt = 0;
+    const isolated = yield* isCheckpointRestoreIsolated(
+      { id: parentId, worktreePath },
+      { cwd: worktreePath },
+      null,
+      {
+        fileSystem,
+        path,
+        projects: yield* ProjectStore.ProjectStoreV2,
+        projections: {
+          ...projections,
+          getShellSnapshot: (options) =>
+            projections.getShellSnapshot(options).pipe(
+              Effect.tap((snapshot) =>
+                Effect.sync(() => {
+                  shellsBuilt += snapshot.threads.length + snapshot.archivedThreads.length;
+                }),
+              ),
+            ),
+          getRestoreIsolationThreads: (threadId, peerPath) =>
+            projections.getRestoreIsolationThreads(threadId, peerPath).pipe(
+              Effect.tap(({ peers }) =>
+                Effect.sync(() => {
+                  shellsBuilt += peers.length;
+                }),
+              ),
+            ),
+        },
+      },
+    );
+    assert.isTrue(isolated);
+    assert.equal(shellsBuilt, 1, "full shells built for threads outside the restored worktree");
+  }).pipe(Effect.scoped, Effect.provide(makeIsolationStoreLayer())),
 );
 
 it.effect.each([
@@ -280,57 +697,72 @@ it.effect.each([
   ({ running, toolItems, isolated }) =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
       const worktreePath = yield* fileSystem.makeTempDirectoryScoped({
         prefix: "xcode-v2-restore-side-chat-",
       });
       const parentId = ThreadId.make("restore-side-chat-parent");
-      const sideChat = {
-        id: ThreadId.make("restore-side-chat"),
-        projectId: ProjectId.make("restore-project"),
-        deletedAt: null,
-        worktreePath,
-        activeRunId: running ? "side-chat-run" : null,
-        lineage: {
-          parentThreadId: parentId,
-          relationshipToParent: "fork",
-          rootThreadId: parentId,
-          sideChat: true,
-        },
-      };
-      const result = yield* isCheckpointRestoreIsolated(
-        { id: parentId, worktreePath },
-        { cwd: worktreePath },
-        null,
-        {
-          fileSystem,
-          path,
-          projections: {
-            getShellSnapshot: () => Effect.succeed({ threads: [sideChat], archivedThreads: [] }),
-            getThreadRecords: () =>
-              Effect.succeed({
-                turnItems: Array.from({ length: toolItems }, () => ({ type: "command_execution" })),
-              }),
-            getCheckpointContext: () => Effect.succeed({ checkpointScopes: [] }),
-            getThreadHarnessContext: () => Effect.succeed({ harnessSessions: [] }),
-          } as never,
-          projects: {} as never,
-        },
+      const sideChatId = ThreadId.make("restore-side-chat");
+      yield* projections.apply(
+        threadCreatedEvent(
+          "seed:side-chat:thread",
+          makeThread(sideChatId, NOW, {
+            projectId: ProjectId.make("restore-project"),
+            worktreePath,
+            lineage: {
+              parentThreadId: parentId,
+              relationshipToParent: "fork",
+              rootThreadId: parentId,
+              sideChat: true,
+            },
+          }),
+        ),
       );
+      if (running) {
+        yield* projections.apply(
+          runEvent(
+            "seed:side-chat:run",
+            "run.created",
+            makeRun(sideChatId, RunId.make("side-chat-run"), NOW, { status: "running" }),
+          ),
+        );
+      }
+      for (let index = 0; index < toolItems; index++) {
+        yield* projections.apply(
+          turnItemUpdatedEvent(`seed:side-chat:tool:${index}`, {
+            id: TurnItemId.make(`side-chat-tool-${index}`),
+            type: "command_execution",
+            threadId: sideChatId,
+            runId: null,
+            nodeId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: index + 1,
+            status: "completed",
+            title: null,
+            input: "ls",
+            startedAt: NOW,
+            completedAt: NOW,
+            updatedAt: NOW,
+          }),
+        );
+      }
+      const result = yield* checkIsolated({ id: parentId, worktreePath }, { cwd: worktreePath });
       assert.equal(result, isolated);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    }).pipe(Effect.scoped, Effect.provide(makeIsolationStoreLayer())),
 );
 
 it.effect.each([
   { name: "completed child", isolated: true },
   { name: "completed native child", isolated: true },
-  { name: "native child with running tool", isolated: false },
+  { name: "interrupted native child", isolated: true },
+  { name: "interrupted child with running file change", isolated: false },
   { name: "native child with provider background task", isolated: false },
   { name: "native child with parent background task", isolated: false },
   { name: "native child with another provider parent task", isolated: true },
-  { name: "native child grandchild with root background task", isolated: false },
   { name: "missing task record", isolated: false },
-  { name: "task belongs to another child", isolated: false },
   { name: "completed child with pending task", isolated: false },
   { name: "grandchild through fork", isolated: false },
   { name: "completed grandchild", isolated: true },
@@ -338,133 +770,244 @@ it.effect.each([
   { name: "running child", isolated: false },
   { name: "held queue", isolated: false },
   { name: "failed child", isolated: false },
-  { name: "cyclic ancestry", isolated: false },
 ] as const)("parent file restore with $name: $isolated", ({ name, isolated }) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
     const worktreePath = yield* fileSystem.makeTempDirectoryScoped({
       prefix: "xcode-restore-child-",
     });
+    const projectId = ProjectId.make("restore-project");
     const parentId = ThreadId.make("restore-parent");
     const childId = ThreadId.make("restore-child");
     const ancestorId = ThreadId.make("restore-ancestor");
-    const child = {
-      id: childId,
-      projectId: ProjectId.make("restore-project"),
-      deletedAt: null,
-      worktreePath,
-      activeRunId: name === "running child" ? "child-run" : null,
-      activityRunStatus: null,
-      latestRunId: name.includes("native child") ? null : "child-run",
-      creationSource: name.includes("native child") ? "harness" : "user",
-      forkedFrom: { type: "node", nodeId: "child-task" },
-      status: name.includes("native child")
-        ? "idle"
-        : name === "running child"
+    const childTaskNodeId = NodeId.make("child-task");
+    const ancestorTaskNodeId = NodeId.make("ancestor-task");
+    const isNative = name.includes("native child");
+    const hasAncestor = name === "completed grandchild" || name === "grandchild through fork";
+    const childParentId = hasAncestor
+      ? ancestorId
+      : name === "unrelated child"
+        ? ThreadId.make("another-parent")
+        : parentId;
+
+    yield* projections.apply(
+      threadCreatedEvent("seed:parent", makeThread(parentId, NOW, { projectId, worktreePath })),
+    );
+    if (hasAncestor) {
+      yield* projections.apply(
+        threadCreatedEvent(
+          "seed:ancestor",
+          makeThread(ancestorId, NOW, {
+            projectId,
+            worktreePath,
+            creationSource: "mcp",
+            forkedFrom: { type: "node", nodeId: ancestorTaskNodeId },
+            lineage: {
+              parentThreadId: parentId,
+              relationshipToParent: name === "grandchild through fork" ? "fork" : "subagent",
+              rootThreadId: parentId,
+            },
+          }),
+        ),
+      );
+      yield* projections.apply(
+        runEvent(
+          "seed:ancestor:run",
+          "run.created",
+          makeRun(ancestorId, RunId.make("ancestor-run"), NOW, { status: "completed" }),
+        ),
+      );
+      yield* projections.apply(
+        subagentUpdatedEvent(
+          "seed:parent:ancestor-task",
+          makeSubagentRecord(parentId, ancestorTaskNodeId, ancestorId),
+        ),
+      );
+    }
+
+    yield* projections.apply(
+      threadCreatedEvent(
+        "seed:child",
+        makeThread(childId, NOW, {
+          projectId,
+          worktreePath,
+          creationSource: isNative ? "harness" : "mcp",
+          forkedFrom: { type: "node", nodeId: childTaskNodeId },
+          lineage: {
+            parentThreadId: childParentId,
+            relationshipToParent: "subagent",
+            rootThreadId: parentId,
+          },
+        }),
+      ),
+    );
+    if (!isNative) {
+      const childRunStatus =
+        name === "running child"
           ? "running"
           : name === "failed child"
             ? "failed"
-            : "completed",
-      pendingRuntimeRequest: null,
-      pendingBackgroundTasks: [],
-      lineage: {
-        parentThreadId:
-          name === "completed grandchild" ||
-          name === "native child grandchild with root background task" ||
-          name === "grandchild through fork" ||
-          name === "cyclic ancestry"
-            ? ancestorId
-            : name === "unrelated child"
-              ? ThreadId.make("another-parent")
-              : parentId,
-        relationshipToParent: "subagent",
-        rootThreadId: parentId,
-      },
-    };
-    const ancestor = {
-      ...child,
-      id: ancestorId,
-      forkedFrom: { type: "node", nodeId: "ancestor-task" },
-      lineage: {
-        ...child.lineage,
-        relationshipToParent: name === "grandchild through fork" ? "fork" : "subagent",
-        parentThreadId: name === "cyclic ancestry" ? childId : parentId,
-      },
-    };
-    const children =
-      name === "completed grandchild" ||
-      name === "native child grandchild with root background task" ||
-      name === "grandchild through fork" ||
-      name === "cyclic ancestry"
-        ? [child, ancestor]
-        : [child];
-    const projections = {
-      getShellSnapshot: () =>
-        Effect.succeed({
-          threads: children,
-          archivedThreads: [],
+            : name === "interrupted child with running file change"
+              ? "interrupted"
+              : "completed";
+      yield* projections.apply(
+        runEvent(
+          "seed:child:run",
+          "run.created",
+          makeRun(childId, RunId.make("child-run"), NOW, { status: childRunStatus }),
+        ),
+      );
+      if (name === "held queue") {
+        yield* projections.apply(
+          runEvent(
+            "seed:child:queued-run",
+            "run.created",
+            makeRun(childId, RunId.make("child-run-queued"), NOW, {
+              ordinal: 2,
+              status: "queued",
+            }),
+          ),
+        );
+      }
+    }
+    if (name !== "missing task record") {
+      yield* projections.apply(
+        subagentUpdatedEvent(
+          "seed:child:task",
+          makeSubagentRecord(childParentId, childTaskNodeId, childId, {
+            origin: isNative ? "harness_native" : "app_owned",
+            status:
+              name === "completed child with pending task"
+                ? "running"
+                : name.startsWith("interrupted")
+                  ? "interrupted"
+                  : "completed",
+          }),
+        ),
+      );
+    }
+    if (name === "interrupted child with running file change") {
+      yield* projections.apply(
+        turnItemUpdatedEvent("seed:child:file-change", {
+          id: TurnItemId.make("child-file-change"),
+          type: "file_change",
+          threadId: childId,
+          runId: RunId.make("child-run"),
+          nodeId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal: 1,
+          status: "running",
+          title: null,
+          fileName: TrimmedNonEmptyString.make("src/app.ts"),
+          startedAt: NOW,
+          completedAt: null,
+          updatedAt: NOW,
         }),
-      getCheckpointContext: () =>
-        Effect.succeed({
-          checkpointScopes: [],
-          runs: name === "held queue" ? [{ status: "queued" }] : [],
-        }),
-      getThreadHarnessContext: () => Effect.succeed({ harnessSessions: [] }),
-      getThreadRecords: (
-        _threadId: unknown,
-        _fields: readonly string[],
-        filter: { subagentIds?: string[]; turnItemStatuses?: string[] } = {},
-      ) =>
-        Effect.succeed({
-          harnessThreads:
-            _threadId === parentId &&
-            (name.includes("parent") ||
-              name === "native child grandchild with root background task") &&
-            name.includes("native child")
-              ? [
-                  {
-                    harnessInstanceId:
-                      name === "native child with another provider parent task"
-                        ? "other-harness"
-                        : "claude",
-                    status: "idle",
-                    pendingBackgroundTasks: [{ taskId: "background", kind: "command" }],
-                  },
-                ]
-              : name === "native child with provider background task"
-                ? [{ status: "idle", pendingBackgroundTasks: [{ taskId: "background" }] }]
-                : [],
-          turnItems:
-            filter.turnItemStatuses !== undefined && name === "native child with running tool"
-              ? [{ type: "command_execution", status: "running" }]
-              : [],
-          subagents:
-            name === "missing task record"
-              ? []
-              : [
-                  {
-                    id: filter.subagentIds?.[0],
-                    harnessInstanceId: "claude",
-                    nativeTaskRef: { nativeId: "native-task" },
-                    childThreadId:
-                      name === "task belongs to another child"
-                        ? "another-child"
-                        : filter.subagentIds?.[0] === "ancestor-task"
-                          ? ancestorId
-                          : childId,
-                    origin: name.includes("native child") ? "harness_native" : "app_owned",
-                    status: name === "completed child with pending task" ? "running" : "completed",
-                  },
-                ],
-        }),
-    };
-    const result = yield* isCheckpointRestoreIsolated(
-      { id: parentId, worktreePath },
-      { cwd: worktreePath },
-      null,
-      { fileSystem, path, projections: projections as never, projects: {} as never },
-    );
+      );
+    }
+    if (name === "native child with provider background task") {
+      yield* projections.apply(
+        harnessThreadUpdatedEvent(
+          "seed:child:harness-thread",
+          makeHarnessThread(childId, HarnessThreadId.make("child-harness-thread"), NOW, {
+            harnessInstanceId: HarnessInstanceId.make("claude"),
+            pendingBackgroundTasks: [{ taskId: "background", kind: "command" }],
+          }),
+        ),
+      );
+    }
+    if (
+      name === "native child with parent background task" ||
+      name === "native child with another provider parent task"
+    ) {
+      yield* projections.apply(
+        harnessThreadUpdatedEvent(
+          "seed:parent:harness-thread",
+          makeHarnessThread(parentId, HarnessThreadId.make("parent-harness-thread"), NOW, {
+            harnessInstanceId: HarnessInstanceId.make(
+              name === "native child with another provider parent task"
+                ? "other-provider"
+                : "claude",
+            ),
+            pendingBackgroundTasks: [{ taskId: "background", kind: "command" }],
+          }),
+        ),
+      );
+    }
+
+    const result = yield* checkIsolated({ id: parentId, worktreePath }, { cwd: worktreePath });
     assert.equal(result, isolated);
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  }).pipe(Effect.scoped, Effect.provide(makeIsolationStoreLayer())),
+);
+
+it.effect(
+  "keeps ignored files when a file rewind recreates a worktree that lost its checkout",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const parent = yield* fs.realPath(
+        yield* fs.makeTempDirectoryScoped({ prefix: "xcode-v2-restore-leftover-" }),
+      );
+      const repoDir = path.join(parent, "repo");
+      const worktreesDir = path.join(parent, "worktrees");
+      const worktreePath = path.join(worktreesDir, "repo", "feature");
+      const threadId = ThreadId.make("restore-leftover");
+      const projectId = ProjectId.make("restore-project");
+      const harnessThreadId = HarnessThreadId.make("restore-harness");
+      const harnessSessionId = HarnessSessionId.make("restore-session");
+      const instanceId = HarnessInstanceId.make("restore-instance");
+      const checkpointId = CheckpointId.make("restore-checkpoint");
+      const scopeId = CheckpointScopeId.make("restore-scope");
+      const layerTest = makeRealGitRollbackLayer({ worktreesDir, instanceId });
+
+      yield* Effect.gen(function* () {
+        const git = yield* initGitRepo(repoDir, {
+          ".gitignore": ".env.local\n",
+          "README.md": "start\n",
+        });
+        yield* fs.makeDirectory(path.dirname(worktreePath), { recursive: true });
+        yield* git("worktree", "add", "-b", "feature", worktreePath);
+
+        // Give the captured checkpoint content distinct from the branch tip to prove restore ran.
+        yield* fs.writeFileString(path.join(worktreePath, "README.md"), "checkpoint\n");
+        yield* seedRealGitRollbackThread({
+          prefix: "leftover",
+          threadId,
+          projectId,
+          workspaceRoot: repoDir,
+          instanceId,
+          harnessThreadId,
+          harnessSessionId,
+          scopeId,
+          checkpointId,
+          worktreePath,
+          branch: "feature",
+        });
+
+        // The removal that stopped partway took `.git`; the ignored file is still there.
+        yield* fs.writeFileString(path.join(worktreePath, "README.md"), "dirty\n");
+        yield* fs.remove(path.join(worktreePath, ".git"), { recursive: true, force: true });
+        yield* fs.writeFileString(path.join(worktreePath, ".env.local"), "SECRET=1\n");
+
+        const service = yield* CheckpointRollbackService.CheckpointRollbackServiceV2;
+        yield* service.execute({
+          threadId,
+          harnessThreadId,
+          checkpointId,
+          scopeId,
+          restoreFiles: true,
+        });
+        assert.isTrue(yield* fs.exists(path.join(worktreePath, ".git")));
+        assert.equal(yield* fs.readFileString(path.join(worktreePath, ".env.local")), "SECRET=1\n");
+        assert.equal(
+          yield* fs.readFileString(path.join(worktreePath, "README.md")),
+          "checkpoint\n",
+        );
+      }).pipe(Effect.provide(layerTest));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

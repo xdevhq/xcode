@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as ContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
+import * as BackgroundCompactions from "../orchestration-v2/BackgroundCompactionService.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as Checkpoints from "../orchestration-v2/CheckpointService.ts";
@@ -49,7 +50,7 @@ import * as Deferred from "effect/Deferred";
 import * as Stream from "effect/Stream";
 import * as NativeRequests from "../orchestration-v2/RuntimeRequestService.ts";
 import * as NativeSessions from "../orchestration-v2/HarnessSessionManager.ts";
-import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -76,7 +77,7 @@ import * as NativeResources from "./AssistantNativeResources.ts";
 import * as Repository from "./AssistantRepository.ts";
 import * as WorkRepository from "../projectWork/ProjectWorkRepository.ts";
 import * as WorkEvents from "../projectWork/ProjectWorkEventBus.ts";
-import { seedOwnedThreadWork } from "../orchestration-v2/testkit/OwnedRunTestkit.ts";
+import { seedOwnedThreadWork } from "../../testkit/OwnedRunTestkit.ts";
 import { reconcileWorkBindings } from "./OwnedBindingReconciliation.ts";
 import * as AuthSessions from "../persistence/AuthSessions.ts";
 import * as WorkRuntime from "../projectWork/ProjectWorkRuntime.ts";
@@ -141,7 +142,11 @@ const testLayer = Layer.mergeAll(
   ProjectStore.layer,
   Outbox.layer,
   Repository.layer,
-).pipe(Layer.provideMerge(database), Layer.provideMerge(platform));
+).pipe(
+  Layer.provideMerge(database),
+  Layer.provideMerge(BackgroundCompactions.layer),
+  Layer.provideMerge(platform),
+);
 
 const thread = (
   id: ThreadId,
@@ -747,7 +752,13 @@ const serviceGuardLayer = Layer.mergeAll(
         Scheduler.layer,
         ManagedPolicy.layerTest(),
         Layer.mock(Launch.ThreadLaunchService)({}),
-        Layer.mock(Threads.ThreadManagementService)({}),
+        Layer.unwrap(
+          Effect.map(Projections.ProjectionStoreV2, (projections) =>
+            Layer.mock(Threads.ThreadManagementService)({
+              getThreadShell: (threadId) => projections.getThreadShell(threadId).pipe(Effect.orDie),
+            }),
+          ),
+        ),
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(Folders.ManagedProjectFolders)({
           namedProjectsRoot: "/unused",
@@ -1013,7 +1024,7 @@ it.live.each(["disable", "archive"] as const)(
         status: "running",
         cwd: workspaceRoot,
         model: home.modelSelection.model,
-        capabilities: CodexHarnessCapabilitiesV2,
+        capabilities: CodexHarnessCapabilities,
         createdAt: now,
         updatedAt: now,
         lastError: null,
@@ -1192,10 +1203,9 @@ it.live.each(["disable", "archive"] as const)(
         (yield* commit("native-observations", home.id, events, "provider.event")).receipt.status,
         "accepted",
       );
-      const acknowledgements: Array<HarnessAdapter.HarnessAdapterV2RuntimeRequestResponseInput> =
-        [];
+      const acknowledgements: Array<HarnessAdapter.HarnessAdapterRuntimeRequestResponseInput> = [];
       const unexpected = () => Effect.die("Unexpected native execution");
-      const session: HarnessAdapter.HarnessAdapterV2SessionRuntime = {
+      const session: HarnessAdapter.HarnessAdapterSessionRuntime = {
         instanceId: home.harnessInstanceId,
         driver: HarnessDriverKind.make("codex"),
         harnessSessionId,
@@ -1338,7 +1348,7 @@ const adapters = AdapterRegistry.layerFromAdapters([
   {
     instanceId: configuration.modelSelection.instanceId,
     driver: HarnessDriverKind.make("codex"),
-    getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
+    getCapabilities: () => Effect.succeed(CodexHarnessCapabilities),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: () => Effect.die("Continuation only commits V2 effects."),
   },

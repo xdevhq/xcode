@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The test owns its SQLite authority and TLS listeners.
+// oxlint-disable effecttsgo/node-builtin-import -- The test owns its SQLite authority and TLS listeners.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttps from "node:https";

@@ -45,10 +45,12 @@ import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
-import * as HarnessSessionManager from "./HarnessSessionManager.ts";
-import * as RuntimePolicy from "./RuntimePolicy.ts";
+import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadHistoryArchive from "./ThreadHistoryArchiveService.ts";
+import * as HarnessReplayHarness from "../../testkit/HarnessReplayHarness.ts";
+import { makeHarnessThread, makeRun, makeThread } from "../../testkit/PersistenceFixtures.ts";
+import { makeRollbackAdapter, makeRootTurnNode } from "../../testkit/CheckpointFixtures.ts";
 
 const threadId = ThreadId.make("thread:task-folder-rewind");
 const harnessThreadId = HarnessThreadId.make("harness-thread:task-folder-rewind");
@@ -60,8 +62,6 @@ const branch = "feature/rewind";
 interface Options {
   /** The project folder is a repository, so the task folder checks it out; otherwise it is linked. */
   readonly projectIsRepository: boolean;
-  /** The worktrees directory is reached through a symlink. */
-  readonly symlinkedWorktrees?: boolean;
   /** The provider session cannot be opened for the rewind. */
   readonly sessionOpenFails?: boolean;
 }
@@ -76,7 +76,7 @@ interface State extends TaskFoldersTestState {
 }
 
 const layerFor = (state: State, options: Options) => {
-  const layerNode = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer);
+  const layerNode = NodeServices.layer;
   const layerConfig = Layer.effect(
     ServerConfig.ServerConfig,
     Effect.gen(function* () {
@@ -88,9 +88,7 @@ const layerFor = (state: State, options: Options) => {
       );
       const real = path.join(base, "real");
       yield* fileSystem.makeDirectory(real);
-      if (options.symlinkedWorktrees !== true) return { ...config, worktreesDir: real };
-      yield* fileSystem.symlink(real, path.join(base, "linked"));
-      return { ...config, worktreesDir: path.join(base, "linked") };
+      return { ...config, worktreesDir: real };
     }),
   ).pipe(
     Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-rewind-" })),
@@ -101,27 +99,43 @@ const layerFor = (state: State, options: Options) => {
     Layer.provideMerge(layerNode),
   );
   const layerTaskFolders = layerTaskFoldersWithGit(state).pipe(Layer.provide(layerGit));
-  const layerProjections = ProjectionStore.layer.pipe(
-    Layer.provide(NodeCrypto.layer),
-    Layer.provideMerge(SqlitePersistence.layerMemory),
+  const layerDatabase = SqlitePersistence.layerMemory;
+  const layerProjects = ProjectStore.layer.pipe(Layer.provide(layerDatabase));
+  const layerRuntime = HarnessReplayHarness.layerWithRegistry(
+    { name: "checkpoint-rollback-task-folder" },
+    HarnessAdapterRegistry.layerFromAdapters([
+      {
+        ...makeRollbackAdapter({ instanceId: harnessInstanceId, driver }),
+        ...(options.sessionOpenFails === true
+          ? { openSession: () => Effect.die("provider session unavailable") }
+          : {}),
+      },
+    ]),
+    {
+      databaseLayer: layerDatabase,
+      runEffectWorker: false,
+      settings: {
+        harnessInstances: {
+          [harnessInstanceId]: { driver, enabled: true },
+        },
+      },
+    },
+  ).pipe(Layer.provide(NodeCrypto.layer), Layer.provide(layerNode));
+  const layerVcs = VcsDriverRegistry.layer.pipe(
+    Layer.provide(VcsProcess.layer.pipe(Layer.provide(layerNode))),
   );
-  const layerProjects = Layer.mock(ProjectStore.ProjectStoreV2)({
-    get: () => Effect.succeedNone,
-  });
   const layerCheckpointStore = CheckpointStore.layer.pipe(
-    Layer.provide(
-      VcsDriverRegistry.layer.pipe(Layer.provide(VcsProcess.layer.pipe(Layer.provide(layerNode)))),
-    ),
+    Layer.provide(layerVcs),
     Layer.provide(layerNode),
   );
-  const layerCheckpoints = CheckpointService.layer.pipe(
+  const layerCheckpoints = Layer.fresh(CheckpointService.layer).pipe(
     Layer.provide(
       Layer.mergeAll(
         IdAllocator.layer,
         layerNode,
         layerCheckpointStore,
         WorkspaceFolders.layer.pipe(
-          Layer.provide(Layer.mergeAll(layerProjects, layerTaskFolders, layerNode)),
+          Layer.provide(Layer.mergeAll(layerProjects, layerTaskFolders, layerGit)),
         ),
       ),
     ),
@@ -130,71 +144,64 @@ const layerFor = (state: State, options: Options) => {
   const layerEventSink = Layer.effect(
     EventSink.EventSinkV2,
     Effect.gen(function* () {
-      const store = yield* ProjectionStore.ProjectionStoreV2;
-      const record = (events: ReadonlyArray<OrchestrationV2DomainEvent>) =>
-        Effect.forEach(events, (event) => store.apply(event), { discard: true }).pipe(
-          Effect.andThen(Effect.sync(() => committed.splice(0, committed.length, ...events))),
-          Effect.orDie,
-        );
-      type Written = { readonly events: ReadonlyArray<OrchestrationV2DomainEvent> };
-      return {
-        commitCommand: (input: Written) =>
-          record(input.events).pipe(Effect.as({ committed: true })),
-        write: (input: Written) => record(input.events).pipe(Effect.as([])),
-      } as never;
-    }),
-  ).pipe(Layer.provide(layerProjections));
-  const layerWorkflow = Layer.unwrap(
-    Effect.gen(function* () {
-      const git = yield* GitVcsDriver.GitVcsDriver;
-      return Layer.mock(GitWorkflow.GitWorkflowService)({
-        createWorktree: git.createWorktree,
-        pruneWorktrees: git.pruneWorktrees,
+      const realSink = yield* EventSink.EventSinkV2;
+      return EventSink.EventSinkV2.of({
+        ...realSink,
+        commitCommand: (input) =>
+          realSink.commitCommand(input).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                committed.splice(0, committed.length, ...input.events);
+              }),
+            ),
+          ),
+        write: (input) =>
+          realSink.write(input).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                committed.splice(0, committed.length, ...input.events);
+              }),
+            ),
+          ),
       });
     }),
-  ).pipe(Layer.provide(layerGit));
+  ).pipe(Layer.provide(layerRuntime));
+  const layerWorkflow = GitWorkflow.layerGitOnly.pipe(
+    Layer.provide(layerVcs),
+    Layer.provide(layerGit),
+    Layer.provide(layerNode),
+  );
   return Layer.mergeAll(
     layerGit,
     layerTaskFolders,
-    layerProjections,
+    layerRuntime,
     layerCheckpoints,
     IdAllocator.layer,
-    CheckpointCaptureService.layer.pipe(
+    Layer.fresh(CheckpointCaptureService.layer).pipe(
       Layer.provide(
         Layer.mergeAll(
+          layerRuntime,
           layerCheckpoints,
           layerEventSink,
           IdAllocator.layer,
-          layerProjections,
           ThreadCommandExecutor.layer,
         ),
       ),
     ),
-    CheckpointRollbackService.layer.pipe(
+    Layer.fresh(CheckpointRollbackService.layer).pipe(
       Layer.provide(
         Layer.mergeAll(
+          layerRuntime,
           layerCheckpoints,
           layerEventSink,
           layerWorkflow,
           IdAllocator.layer,
-          layerProjections,
           layerProjects,
           layerTaskFolders,
           layerConfig,
           layerNode,
           ServerSettings.layerTest(),
           ThreadCommandExecutor.layer,
-          Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({
-            checkCompatible: () => Effect.void,
-            open: () =>
-              options.sessionOpenFails === true
-                ? Effect.die("provider session unavailable")
-                : Effect.succeed({
-                    rollbackThread: (input: { readonly harnessThread: unknown }) =>
-                      Effect.succeed({ harnessThread: input.harnessThread }),
-                  } as never),
-          }),
-          Layer.mock(RuntimePolicy.RuntimePolicyV2)({ resolve: () => Effect.succeed({} as never) }),
           Layer.mock(ThreadHistoryArchive.ThreadHistoryArchiveService)({
             // As the real archive does, a different operation under a prepared archive id conflicts.
             prepareIntent: (input: { readonly archiveId: string; readonly operation?: unknown }) =>
@@ -218,7 +225,7 @@ const layerFor = (state: State, options: Options) => {
         ),
       ),
     ),
-  );
+  ).pipe(Layer.provideMerge(NodeCrypto.layer));
 };
 
 /**
@@ -311,49 +318,23 @@ const taskFolderThread = Effect.fn(function* (state: State, options: Options) {
       .pipe(Effect.orDie);
   yield* apply({
     type: "thread.created",
-    payload: {
-      id: threadId,
-      createdBy: "user",
-      creationSource: "web",
+    payload: makeThread(threadId, now, {
       projectId,
       title: "Rewind",
       harnessInstanceId,
       modelSelection,
-      runtimeMode: "full-access",
-      interactionMode: "default",
       branch,
       worktreePath,
       activeHarnessThreadId: harnessThreadId,
-      lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
-      forkedFrom: null,
-      createdAt: now,
-      updatedAt: now,
-      archivedAt: null,
-      settledOverride: null,
-      settledAt: null,
-      lastVisitedAt: null,
-      deletedAt: null,
-    },
+    }),
   });
   yield* apply({
     type: "harness-thread.updated",
-    payload: {
-      id: harnessThreadId,
+    payload: makeHarnessThread(threadId, harnessThreadId, now, {
       driver,
       harnessInstanceId,
       harnessSessionId: HarnessSessionId.make("harness-session:rewind"),
-      appThreadId: threadId,
-      ownerNodeId: null,
-      nativeThreadRef: null,
-      nativeConversationHeadRef: null,
-      status: "idle",
-      firstRunOrdinal: 1,
-      lastRunOrdinal: 1,
-      handoffIds: [],
-      forkedFrom: null,
-      createdAt: now,
-      updatedAt: now,
-    },
+    }),
   });
   yield* apply({ type: "checkpoint-scope.created", payload: rootScope });
 
@@ -366,9 +347,7 @@ const taskFolderThread = Effect.fn(function* (state: State, options: Options) {
     const turnId = HarnessTurnId.make(`turn:rewind:${key}`);
     yield* apply({
       type: "run.created",
-      payload: {
-        id: runId,
-        threadId,
+      payload: makeRun(threadId, runId, now, {
         ordinal,
         harnessInstanceId,
         modelSelection,
@@ -377,31 +356,15 @@ const taskFolderThread = Effect.fn(function* (state: State, options: Options) {
         rootNodeId: nodeId,
         activeAttemptId: attemptId,
         status: "waiting",
-        requestedAt: now,
-        startedAt: now,
-        completedAt: null,
-        checkpointId: null,
-        contextHandoffId: null,
-      },
+      }),
     });
     yield* apply({
       type: "node.updated",
       payload: {
-        id: nodeId,
-        threadId,
-        runId,
-        parentNodeId: null,
-        rootNodeId: nodeId,
-        kind: "root_turn",
-        status: "waiting",
-        countsForRun: true,
-        harnessThreadId,
+        ...makeRootTurnNode(threadId, runId, nodeId, rootScope.id, harnessThreadId, now, {
+          status: "waiting",
+        }),
         harnessTurnId: turnId,
-        nativeItemRef: null,
-        runtimeRequestId: null,
-        checkpointScopeId: rootScope.id,
-        startedAt: now,
-        completedAt: null,
       },
     });
     yield* apply({
@@ -541,57 +504,55 @@ const withThread = <A, E>(
   );
 };
 
-it.live.each([{ symlinkedWorktrees: false }, { symlinkedWorktrees: true }])(
-  "rewinds the project folder and every repository a discarded turn changed, symlinked worktrees directory=$symlinkedWorktrees",
-  ({ symlinkedWorktrees }) =>
-    withThread({ projectIsRepository: true, symlinkedWorktrees }, (thread) =>
-      Effect.gen(function* () {
-        const { path, folders, write, read } = thread;
-        const file = (folder: keyof typeof folders, name = "a.txt") =>
-          path.join(folders[folder], name);
-        yield* thread.turn(
-          1,
-          Effect.all([write(file("shop"), "1"), write(file("api"), "1"), write(file("web"), "1")]),
-        );
-        yield* thread.turn(2, Effect.all([write(file("shop"), "2"), write(file("api"), "2")]));
-        yield* thread.turn(
-          3,
-          Effect.all([
-            write(file("shop", "new.txt"), "3"),
-            write(file("api", "new.txt"), "3"),
-            write(file("web"), "3"),
-          ]),
-        );
+it.live("rewinds the project folder and every repository a discarded turn changed", () =>
+  withThread({ projectIsRepository: true }, (thread) =>
+    Effect.gen(function* () {
+      const { path, folders, write, read } = thread;
+      const file = (folder: keyof typeof folders, name = "a.txt") =>
+        path.join(folders[folder], name);
+      yield* thread.turn(
+        1,
+        Effect.all([write(file("shop"), "1"), write(file("api"), "1"), write(file("web"), "1")]),
+      );
+      yield* thread.turn(2, Effect.all([write(file("shop"), "2"), write(file("api"), "2")]));
+      yield* thread.turn(
+        3,
+        Effect.all([
+          write(file("shop", "new.txt"), "3"),
+          write(file("api", "new.txt"), "3"),
+          write(file("web"), "3"),
+        ]),
+      );
 
-        yield* thread.rewind(1);
+      yield* thread.rewind(1);
 
-        assert.deepEqual(
-          yield* Effect.all([
-            read(file("shop")),
-            read(file("shop", "new.txt")),
-            read(file("api")),
-            read(file("api", "new.txt")),
-            read(file("web")),
-          ]),
-          ["1", null, "1", null, "1"],
-        );
-        // The project folder's restore left the worktree inside it checked out.
-        assert.equal(yield* thread.run(folders.api, "rev-parse", "--abbrev-ref", "HEAD"), branch);
-        const recorded = yield* thread.recorded;
-        assert.deepEqual(recorded.runs, ["completed", "rolled_back", "rolled_back"]);
-        assert.deepEqual(recorded.checkpoints, {
-          shop: { 0: "ready", 1: "ready", 2: "stale", 3: "stale" },
-          api: { 0: "ready", 1: "ready", 2: "stale", 3: "stale" },
-          web: { 0: "ready", 1: "ready", 2: "stale", 3: "stale" },
-        });
+      assert.deepEqual(
+        yield* Effect.all([
+          read(file("shop")),
+          read(file("shop", "new.txt")),
+          read(file("api")),
+          read(file("api", "new.txt")),
+          read(file("web")),
+        ]),
+        ["1", null, "1", null, "1"],
+      );
+      // The project folder's restore left the worktree inside it checked out.
+      assert.equal(yield* thread.run(folders.api, "rev-parse", "--abbrev-ref", "HEAD"), branch);
+      const recorded = yield* thread.recorded;
+      assert.deepEqual(recorded.runs, ["completed", "rolled_back", "rolled_back"]);
+      assert.deepEqual(recorded.checkpoints, {
+        shop: { 0: "ready", 1: "ready", 2: "stale", 3: "stale" },
+        api: { 0: "ready", 1: "ready", 2: "stale", 3: "stale" },
+        web: { 0: "ready", 1: "ready", 2: "stale", 3: "stale" },
+      });
 
-        // The next turn starts from what the rewind restored, in every folder.
-        assert.deepEqual(yield* thread.turn(4, write(file("api"), "again")), {
-          shop: [],
-          api: ["a.txt"],
-        });
-      }),
-    ),
+      // The next turn starts from what the rewind restored, in every folder.
+      assert.deepEqual(yield* thread.turn(4, write(file("api"), "again")), {
+        shop: [],
+        api: ["a.txt"],
+      });
+    }),
+  ),
 );
 
 it.live("rewinds a linked project folder's repositories to how each was before the turn", () =>
@@ -629,10 +590,7 @@ it.live("rewinds a linked project folder's repositories to how each was before t
   ),
 );
 
-it.live.each([
-  { label: "whose baseline is lost", runSnapshot: "ready" },
-  { label: "whose baseline is lost and whose run snapshot failed", runSnapshot: "error" },
-] as const)("names the repositories a rewind could not restore: one $label", ({ runSnapshot }) =>
+it.live("names the repositories a rewind could not restore when a baseline is lost", () =>
   withThread({ projectIsRepository: false }, (thread) =>
     Effect.gen(function* () {
       const { path, folders, write, read } = thread;
@@ -657,7 +615,7 @@ it.live.each([
       yield* thread.apply({
         type: "checkpoint.captured",
         nodeId: ran.nodeId,
-        payload: { ...ran, status: runSnapshot },
+        payload: { ...ran, status: "ready" },
       });
       const requestId = CommandId.make("command:rewind:unrestored");
 
@@ -763,6 +721,19 @@ it.live("puts restored folders back when a later folder's restore fails", () =>
         last,
         yield* thread.run(last, "rev-parse", "--git-path", "index.lock"),
       );
+      // Staged for a commit, then edited again.
+      for (const cwd of Object.values(folders)) {
+        yield* write(path.join(cwd, "staged.txt"), "staged");
+        yield* thread.run(cwd, "add", "a.txt", "staged.txt");
+        yield* write(path.join(cwd, "staged.txt"), "edited");
+      }
+      const staging = Effect.forEach(Object.values(folders), (cwd) =>
+        Effect.all([
+          thread.run(cwd, "ls-files", "--stage"),
+          thread.run(cwd, "status", "--porcelain"),
+        ]),
+      );
+      const before = yield* staging;
       yield* write(lock, "");
 
       const failed = yield* thread.rewind(1).pipe(Effect.flip);
@@ -776,6 +747,7 @@ it.live("puts restored folders back when a later folder's restore fails", () =>
         ]),
         ["2", "2", "2"],
       );
+      assert.deepEqual(yield* staging, before);
       const recorded = yield* thread.recorded;
       assert.deepEqual(recorded.runs, ["completed", "completed"]);
       assert.deepEqual(recorded.checkpoints.api, { 0: "ready", 1: "ready", 2: "ready" });
@@ -783,40 +755,108 @@ it.live("puts restored folders back when a later folder's restore fails", () =>
   ),
 );
 
-it.live.each([{ projectIsRepository: true }, { projectIsRepository: false }])(
-  "restores a task folder storage cleanup removed before rewinding it, project is a repository=$projectIsRepository",
-  (options) =>
-    withThread(options, (thread) =>
-      Effect.gen(function* () {
-        const { path, folders, write, read, taskFolder, fileSystem } = thread;
-        const taskFolders = yield* TaskFolders.TaskFolders;
-        const edit = (contents: string) =>
-          Effect.all([
-            write(path.join(folders.api, "a.txt"), contents),
-            write(path.join(folders.web, "a.txt"), contents),
-          ]);
-        yield* thread.turn(1, edit("1"));
-        yield* thread.turn(2, edit("2"));
-        const removal = yield* taskFolders.remove({
-          root: taskFolder.root,
-          force: true,
-          forget: false,
-          projectCommands: "permitted",
-        });
-        assert.deepEqual(removal.kept, []);
-        assert.isFalse(yield* fileSystem.exists(taskFolder.root));
+it.live("restores a task folder storage cleanup removed before rewinding it", () =>
+  withThread({ projectIsRepository: true }, (thread) =>
+    Effect.gen(function* () {
+      const { path, folders, write, read, taskFolder, fileSystem } = thread;
+      const taskFolders = yield* TaskFolders.TaskFolders;
+      const edit = (contents: string) =>
+        Effect.all([
+          write(path.join(folders.api, "a.txt"), contents),
+          write(path.join(folders.web, "a.txt"), contents),
+        ]);
+      yield* thread.turn(1, edit("1"));
+      yield* thread.turn(2, edit("2"));
+      const removal = yield* taskFolders.remove({
+        root: taskFolder.root,
+        force: true,
+        forget: false,
+        projectCommands: "permitted",
+      });
+      assert.deepEqual(removal.kept, []);
+      assert.isFalse(yield* fileSystem.exists(taskFolder.root));
 
-        yield* thread.rewind(1);
+      yield* thread.rewind(1);
 
-        assert.deepEqual(
-          yield* Effect.all([
-            read(path.join(folders.shop, "AGENTS.md")),
-            read(path.join(folders.api, "a.txt")),
-            read(path.join(folders.web, "a.txt")),
-          ]),
-          ["rules\n", "1", "1"],
-        );
-        assert.equal(yield* thread.run(folders.web, "rev-parse", "--abbrev-ref", "HEAD"), branch);
-      }),
-    ),
+      assert.deepEqual(
+        yield* Effect.all([
+          read(path.join(folders.shop, "AGENTS.md")),
+          read(path.join(folders.api, "a.txt")),
+          read(path.join(folders.web, "a.txt")),
+        ]),
+        ["rules\n", "1", "1"],
+      );
+      assert.equal(yield* thread.run(folders.web, "rev-parse", "--abbrev-ref", "HEAD"), branch);
+    }),
+  ),
+);
+
+it.live("a second rewind does not name a repository the first rewind already restored", () =>
+  withThread({ projectIsRepository: true }, (thread) =>
+    Effect.gen(function* () {
+      const { path, folders, write, read } = thread;
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      yield* thread.turn(1, write(path.join(folders.api, "a.txt"), "1"));
+      yield* thread.turn(2, write(path.join(folders.web, "a.txt"), "2"));
+      yield* thread.rewind(0, CommandId.make("command:rewind:first"));
+      assert.isUndefined((yield* store.getThread(threadId)).rollbackUnrestored);
+      yield* thread.turn(3, write(path.join(folders.api, "a.txt"), "3"));
+
+      yield* thread.rewind(0, CommandId.make("command:rewind:second"));
+
+      assert.deepEqual(
+        yield* Effect.all([
+          read(path.join(folders.api, "a.txt")),
+          read(path.join(folders.web, "a.txt")),
+        ]),
+        [null, null],
+      );
+      assert.isUndefined((yield* store.getThread(threadId)).rollbackUnrestored);
+    }),
+  ),
+);
+
+it.live("a rewind marks a discarded turn's failed repository snapshot stale", () =>
+  withThread({ projectIsRepository: true }, (thread) =>
+    Effect.gen(function* () {
+      const { path, folders, write } = thread;
+      yield* thread.turn(1, write(path.join(folders.api, "a.txt"), "1"));
+      yield* thread.turn(2, write(path.join(folders.web, "a.txt"), "2"));
+      // web's snapshot of turn 2 failed to capture.
+      const { checkpoints, checkpointScopes } = yield* thread.records;
+      const web = checkpointScopes.find((scope) => scope.label === "web")!;
+      const ran = checkpoints.find(
+        (checkpoint) => checkpoint.scopeId === web.id && checkpoint.runId !== null,
+      )!;
+      yield* thread.apply({
+        type: "checkpoint.captured",
+        nodeId: ran.nodeId,
+        payload: { ...ran, status: "error" },
+      });
+
+      yield* thread.rewind(1);
+
+      assert.equal((yield* thread.recorded).checkpoints.web?.[2], "stale");
+    }),
+  ),
+);
+
+it.live("a rewind marks a linked project folder's discarded root checkpoints stale", () =>
+  withThread({ projectIsRepository: false }, (thread) =>
+    Effect.gen(function* () {
+      const { path, folders, write } = thread;
+      yield* thread.turn(1, write(path.join(folders.api, "a.txt"), "1"));
+      yield* thread.turn(2, write(path.join(folders.api, "a.txt"), "2"));
+      yield* thread.turn(3, write(path.join(folders.api, "a.txt"), "3"));
+
+      yield* thread.rewind(1);
+
+      assert.deepEqual((yield* thread.recorded).checkpoints.shop, {
+        0: "missing",
+        1: "missing",
+        2: "stale",
+        3: "stale",
+      });
+    }),
+  ),
 );

@@ -17,10 +17,12 @@ import {
   type HtmlRenderShortcut,
   htmlRenderShortcutsMessage,
   HTML_RENDER_CONTAIN_SCROLL_FRAGMENT,
+  HTML_RENDER_INERT_LINKS_FRAGMENT,
   htmlRenderThemeFragment,
   htmlRenderThemeMessage,
+  htmlRenderHeightFollower,
   htmlRenderResult,
-  readHtmlRenderContentHeight,
+  readHtmlRenderContentSize,
   readHtmlRenderImageRequest,
   readHtmlRenderKeyDown,
   readHtmlRenderLinkRequest,
@@ -35,6 +37,7 @@ import {
   lazy,
   type ReactNode,
   Suspense,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -46,6 +49,7 @@ import { hostedAdmissionRequired } from "~/connection/hostedRelayAdmission";
 import { HostedAssetDocument } from "./HostedAssetDocument";
 import { isElectron } from "~/env";
 import { FileSurfaceFailure, FileSurfaceLoading } from "./fileSurfaceChrome";
+import { createPositionMemory, PreviewPositionKey } from "./previewPosition";
 import type { PdfViewState } from "./PdfViewer";
 
 import { useOpenLink } from "~/browser/useOpenLink";
@@ -55,6 +59,7 @@ import { useHtmlRenderTheme } from "~/hooks/useHtmlRenderTheme";
 import { shortcutConflictKey } from "~/keybindings";
 import { useOpenIssueLink } from "~/lib/openIssueLink";
 import { useOpenChangeRequestLink } from "~/lib/openPullRequestLink";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { readLocalApi } from "~/localApi";
 import { cn } from "~/lib/utils";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "~/state/server";
@@ -69,6 +74,7 @@ const HTML_RENDER_SHORTCUT_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
   "filePicker.toggle",
   "projectSearch.toggle",
   "chat.find",
+  "preview.find",
   "sidebar.toggle",
   "rightPanel.toggle",
   "rightPanel.toggleMaximized",
@@ -92,9 +98,11 @@ function PdfDocument(props: {
   src: string;
   title: string;
   documentKey: string;
-  local: boolean;
+  isLocalFile: boolean;
+  verifiedLocal: boolean;
   verified: boolean;
   threadRef: ScopedThreadRef | undefined;
+  reconnects: number;
   actions?: ReactNode;
 }) {
   const [view, setView] = useState<PdfViewState>({ page: 0, offset: 0, zoom: null, left: 0 });
@@ -103,12 +111,14 @@ function PdfDocument(props: {
       key={props.documentKey}
       src={props.src}
       title={props.title}
-      local={props.local}
+      isLocalFile={props.isLocalFile}
+      verifiedLocal={props.verifiedLocal}
       verified={props.verified}
       positionKey={props.documentKey}
       initialView={view}
       onViewChange={setView}
       threadRef={props.threadRef}
+      reconnects={props.reconnects}
       actions={props.actions}
     />
   );
@@ -118,12 +128,14 @@ function PdfDocument(props: {
 function PdfDocumentRevision(props: {
   src: string;
   title: string;
+  isLocalFile: boolean;
   positionKey: string;
-  local: boolean;
+  verifiedLocal: boolean;
   verified: boolean;
   initialView: PdfViewState;
   onViewChange: (view: PdfViewState) => void;
   threadRef: ScopedThreadRef | undefined;
+  reconnects: number;
   actions?: ReactNode;
 }) {
   const [src] = useState(props.src);
@@ -131,7 +143,8 @@ function PdfDocumentRevision(props: {
   // The Electron shell does not enable PDF plugins. WebKit embeds on iOS
   // expose only the first page, even when pdfViewerEnabled reports support.
   const native =
-    !props.local &&
+    props.isLocalFile &&
+    !props.verifiedLocal &&
     !isElectron &&
     navigator.pdfViewerEnabled &&
     !/iPad|iPhone|iPod/.test(navigator.userAgent) &&
@@ -147,10 +160,12 @@ function PdfDocumentRevision(props: {
   ) : (
     <Suspense fallback={<FileSurfaceLoading />}>
       <PdfViewer
-        src={src}
+        src={props.src}
         title={props.title}
-        verified={props.verified && !props.local}
+        isLocalFile={props.isLocalFile}
+        verified={props.verified && !props.verifiedLocal}
         positionKey={props.positionKey}
+        reconnects={props.reconnects}
         initialView={props.initialView}
         onViewChange={props.onViewChange}
         onOpenLink={(url, event) => {
@@ -170,7 +185,9 @@ export function BrowserDocumentFrame(props: {
   readonly src: string;
   readonly title: string;
   readonly pdf: boolean;
-  readonly local?: boolean;
+  readonly isLocalFile?: boolean;
+  /** Bytes read over a verified route; they never reach Chromium's unsandboxed PDF plugin. */
+  readonly verifiedLocal?: boolean;
   readonly verified?: boolean;
   readonly htmlRender?: boolean;
   readonly environmentId?: EnvironmentId | undefined;
@@ -180,6 +197,10 @@ export function BrowserDocumentFrame(props: {
   readonly documentKey?: string | undefined;
   /** Resource identity without its revision, so PDF reloads can retain the reading position. */
   readonly documentId?: string | undefined;
+  /** Raised when the connection came back: a PDF that had not loaded by then loads from `src`. */
+  readonly reconnects?: number;
+  /** An `htmlRender` page has loaded in full; other frames cannot tell. */
+  readonly onComplete?: () => void;
   /** Toolbar actions for the in-app PDF viewer; Chromium's own viewer brings its own. */
   readonly pdfActions?: ReactNode;
 }) {
@@ -187,7 +208,7 @@ export function BrowserDocumentFrame(props: {
   const key = props.documentKey ?? props.src;
   const environmentId = props.environmentId ?? props.threadRef?.environmentId;
   if (!props.pdf && environmentRelayAdmissionRequired(props.src)) {
-    if (!environmentId) return <FileSurfaceFailure message={gt("Unable to load file preview.")} />;
+    if (!environmentId) return <FileSurfaceFailure message={gt`Unable to load file preview.`} />;
     return (
       <HostedAssetDocument
         key={key}
@@ -203,11 +224,13 @@ export function BrowserDocumentFrame(props: {
     <PdfDocument
       key={props.documentId ?? key}
       documentKey={key}
-      local={props.local === true}
+      isLocalFile={props.isLocalFile === true || props.src.startsWith("blob:")}
+      verifiedLocal={props.verifiedLocal === true}
       verified={props.verified === true}
       src={props.src}
       title={props.title}
       threadRef={props.threadRef}
+      reconnects={props.reconnects ?? 0}
       actions={props.pdfActions}
     />
   ) : props.htmlRender ? (
@@ -218,6 +241,7 @@ export function BrowserDocumentFrame(props: {
       verified={props.verified}
       threadRef={props.threadRef}
       className="min-h-0 flex-1"
+      {...(props.onComplete ? { onComplete: props.onComplete } : {})}
     />
   ) : (
     <FileDocument
@@ -259,7 +283,7 @@ export function OfflineHtmlFile(props: { readonly file: Blob; readonly title: st
   }, [file]);
   if (source?.file !== file) return <FileSurfaceLoading />;
   if (source.html === null)
-    return <FileSurfaceFailure message={gt("Unable to load file preview.")} />;
+    return <FileSurfaceFailure message={gt`Unable to load file preview.`} />;
   const policy =
     "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
   return (
@@ -292,6 +316,33 @@ const showRevision =
 // A page whose load never fires (a stalled subresource) must not pin the previous revision.
 const FILE_DOCUMENT_SWAP_TIMEOUT_MS = 5_000;
 
+const savedScrolls = createPositionMemory<FilePreviewScroll>();
+
+const popoutPosters = new WeakMap<Window, (target: Window, message: unknown) => void>();
+
+/**
+ * Preview pages take scroll restores and HTML render shortcuts only from their parent (see
+ * FILE_PREVIEW_SCROLL_SCRIPT, which older servers also inject, and the HTML render bootstrap), and a
+ * message's source is the window whose code sent it. A pop-out runs no code of its own, so it gets a
+ * one-line script that posts for this page.
+ */
+function postMessageFrom(view: Window, target: Window, message: unknown) {
+  let post = view === window ? undefined : popoutPosters.get(view);
+  if (view !== window && post === undefined) {
+    const script = view.document.createElement("script");
+    script.textContent = "window.xcodePostMessage=function(t,m){t.postMessage(m,'*')}";
+    view.document.head.append(script);
+    script.remove();
+    const posted: unknown = Reflect.get(view, "xcodePostMessage");
+    if (typeof posted === "function") {
+      post = (to, data) => Reflect.apply(posted, undefined, [to, data]);
+      popoutPosters.set(view, post);
+    }
+  }
+  if (post === undefined) target.postMessage(message, "*");
+  else post(target, message);
+}
+
 // URL renewals keep a revision's first URL, so they do not discard form input or scroll. A new
 // revision loads beneath the page on screen, takes its scroll position and replaces it once
 // painted, so no blank frame shows and the reader keeps their place.
@@ -312,19 +363,29 @@ function FileDocument(props: {
         frames.shown.key === props.documentKey ? null : { key: props.documentKey, src: props.src },
     });
   }
+  const view = useOwnerWindow();
   const { next } = frames;
   const shownFrame = useRef<HTMLIFrameElement>(null);
   const nextFrame = useRef<HTMLIFrameElement>(null);
+  const positionKey = useContext(PreviewPositionKey);
   // The page reports its scroll position (see FILE_PREVIEW_SCROLL_SCRIPT); the next revision
-  // scrolls there before it is uncovered.
-  const scroll = useRef<FilePreviewScroll | null>(null);
+  // scrolls there before it is uncovered, and a remount scrolls there once its page loads.
+  const [saved] = useState(() => savedScrolls.get(positionKey) ?? null);
+  const scroll = useRef(saved);
+  const restoreOnLoad = useRef(saved);
   // Two frames let the browser paint the incoming page before it is uncovered.
   const reveal = (revision: FileDocumentRevision) =>
-    requestAnimationFrame(() => requestAnimationFrame(() => setFrames(showRevision(revision))));
+    view.requestAnimationFrame(() =>
+      view.requestAnimationFrame(() => setFrames(showRevision(revision))),
+    );
   const onFrameMessage = useEffectEvent((event: MessageEvent) => {
     const position = readFilePreviewScroll(event.data);
     if (position !== undefined) {
-      if (event.source === shownFrame.current?.contentWindow) scroll.current = position;
+      if (event.source === shownFrame.current?.contentWindow) {
+        scroll.current = position;
+        restoreOnLoad.current = null;
+        savedScrolls.set(positionKey, position);
+      }
     } else if (
       next !== null &&
       event.source === nextFrame.current?.contentWindow &&
@@ -336,9 +397,9 @@ function FileDocument(props: {
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- listens for the frames' scroll reports
   useEffect(() => {
     const onMessage = (event: MessageEvent) => onFrameMessage(event);
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, []);
+    view.addEventListener("message", onMessage);
+    return () => view.removeEventListener("message", onMessage);
+  }, [view]);
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- swaps in a revision whose load event never arrives
   useEffect(() => {
     if (next === null) return;
@@ -362,20 +423,18 @@ function FileDocument(props: {
             {...(props.verified ? { csp: verifiedDocumentCsp(revision.src) } : {})}
             inert={revision === next}
             aria-hidden={revision === next ? true : undefined}
-            onLoad={
-              revision === next
-                ? (event) => {
-                    if (scroll.current === null) {
-                      reveal(revision);
-                      return;
-                    }
-                    event.currentTarget.contentWindow?.postMessage(
-                      filePreviewRestoreScrollMessage(scroll.current),
-                      "*",
-                    );
-                  }
-                : undefined
-            }
+            onLoad={(event) => {
+              const restore = revision === next ? scroll.current : restoreOnLoad.current;
+              restoreOnLoad.current = null;
+              if (restore === null) {
+                if (revision === next) reveal(revision);
+                return;
+              }
+              const page = event.currentTarget.contentWindow;
+              if (page !== null) {
+                postMessageFrom(view, page, filePreviewRestoreScrollMessage(restore));
+              }
+            }}
           />
         ),
       )}
@@ -389,9 +448,16 @@ export function HtmlRenderDocument(props: {
   readonly title: string;
   readonly verified?: boolean | undefined;
   readonly environmentId?: EnvironmentId | undefined;
+  readonly frameRef?: React.RefObject<HTMLIFrameElement | null>;
   readonly className?: string;
   readonly threadRef?: ScopedThreadRef | undefined;
-  readonly onContentHeight?: (height: number) => void;
+  readonly onContentHeight?: (
+    displayHeight: number,
+    measured: { readonly width: number | undefined; readonly height: number },
+  ) => void;
+  /** The page has reported in and finished loading, so it is not an error or cut page. */
+  readonly onComplete?: () => void;
+  readonly onUnhandledEscape?: () => void;
   /** Keeps the page's scrollIntoView calls from scrolling the host, for frames inline in the chat. */
   readonly containScroll?: boolean | undefined;
   /** Reports fullscreen changes so virtualized rows can stay mounted. */
@@ -400,7 +466,7 @@ export function HtmlRenderDocument(props: {
   const gt = useGT();
   const environmentId = props.environmentId ?? props.threadRef?.environmentId;
   if (!hostedAdmissionRequired(props.src)) return <InlineHtmlRenderDocument {...props} />;
-  if (!environmentId) return <FileSurfaceFailure message={gt("Unable to load file preview.")} />;
+  if (!environmentId) return <FileSurfaceFailure message={gt`Unable to load file preview.`} />;
   return (
     <HostedAssetDocument
       key={environmentId}
@@ -409,20 +475,31 @@ export function HtmlRenderDocument(props: {
       title={props.title}
       htmlRender
       className={props.className}
-      onContentHeight={props.onContentHeight}
+      onContentHeight={
+        props.onContentHeight &&
+        ((height) => props.onContentHeight?.(height, { width: undefined, height }))
+      }
     />
   );
 }
 
 function InlineHtmlRenderDocument(props: Parameters<typeof HtmlRenderDocument>[0]) {
   const theme = useHtmlRenderTheme();
-  const frameRef = useRef<HTMLIFrameElement>(null);
+  const internalFrameRef = useRef<HTMLIFrameElement>(null);
+  const frameRef = props.frameRef ?? internalFrameRef;
   const [src] = useState(
     () =>
-      `${props.src.split("#", 1)[0]}${htmlRenderThemeFragment(theme)}${props.containScroll ? HTML_RENDER_CONTAIN_SCROLL_FRAGMENT : ""}`,
+      `${props.src.split("#", 1)[0]}${htmlRenderThemeFragment(theme)}${HTML_RENDER_INERT_LINKS_FRAGMENT}${props.containScroll ? HTML_RENDER_CONTAIN_SCROLL_FRAGMENT : ""}`,
   );
   const [loaded, setLoaded] = useState(false);
+  const progress = useRef({ hasHeight: false, hasLoaded: false });
+  const report = (step: "hasHeight" | "hasLoaded") => {
+    if (progress.current[step]) return;
+    progress.current[step] = true;
+    if (progress.current.hasHeight && progress.current.hasLoaded) props.onComplete?.();
+  };
   const [expandedImage, setExpandedImage] = useState<ExpandedImagePreview | null>(null);
+  const [followHeight] = useState(htmlRenderHeightFollower);
   const postTheme = () => {
     frameRef.current?.contentWindow?.postMessage(htmlRenderThemeMessage(theme), "*");
   };
@@ -431,7 +508,8 @@ function InlineHtmlRenderDocument(props: Parameters<typeof HtmlRenderDocument>[0
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const environmentKeybindings = useAtomValue(
     serverEnvironment.configValueAtom(props.threadRef?.environmentId ?? null),
-  )?.keybindings;
+    (config) => config?.keybindings,
+  );
   // Replay only Cmd/Ctrl chords exclusive to allowed commands regardless of when; live resolution could
   // otherwise type in the composer.
   const mac = isMacPlatform(navigator.platform);
@@ -456,9 +534,13 @@ function InlineHtmlRenderDocument(props: Parameters<typeof HtmlRenderDocument>[0
   }
   const shortcuts = [...shortcutsByKey.values()];
   const postShortcuts = () => {
-    frameRef.current?.contentWindow?.postMessage(
+    const frame = frameRef.current;
+    const page = frame?.contentWindow;
+    if (!frame || !page) return;
+    postMessageFrom(
+      frame.ownerDocument.defaultView ?? window,
+      page,
       htmlRenderShortcutsMessage(shortcuts, blocked),
-      "*",
     );
   };
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- posts allowed and blocked shortcuts to the sandboxed iframe's window
@@ -514,23 +596,31 @@ function InlineHtmlRenderDocument(props: Parameters<typeof HtmlRenderDocument>[0
   // focus by script, so this blocks opens on load, though not a page that waits for the
   // reader's next input.
   const onFrameMessage = useEffectEvent((frame: HTMLIFrameElement, event: MessageEvent) => {
-    const height = readHtmlRenderContentHeight(event.data);
-    if (height !== undefined) {
-      props.onContentHeight?.(height);
+    const size = readHtmlRenderContentSize(event.data);
+    if (size !== undefined) {
+      report("hasHeight");
+      props.onContentHeight?.(followHeight(size.height, event.timeStamp), size);
       return;
     }
-    if (document.activeElement !== frame || navigator.userActivation?.isActive === false) return;
+    if (frame.ownerDocument.activeElement !== frame) return;
+    const key = readHtmlRenderKeyDown(event.data);
+    // Escape does not grant transient user activation.
+    if (key?.key === "Escape") {
+      if (expandedImage === null) props.onUnhandledEscape?.();
+      return;
+    }
+    const view = frame.ownerDocument.defaultView ?? window;
+    if (view.navigator.userActivation?.isActive === false) return;
     const linkRequest = readHtmlRenderLinkRequest(event.data);
     if (linkRequest !== undefined) {
       open(linkRequest.url, linkRequest);
       frame.contentWindow?.postMessage(htmlRenderResult(linkRequest.id), "*");
       return;
     }
-    const key = readHtmlRenderKeyDown(event.data);
     if (key !== undefined) {
       if (isShortcut(key)) {
         frame.dispatchEvent(
-          new KeyboardEvent("keydown", { ...key, bubbles: true, cancelable: true }),
+          new view.KeyboardEvent("keydown", { ...key, view, bubbles: true, cancelable: true }),
         );
       }
       return;
@@ -548,9 +638,11 @@ function InlineHtmlRenderDocument(props: Parameters<typeof HtmlRenderDocument>[0
     const onMessage = (event: MessageEvent) => {
       if (event.source === frame.contentWindow) onFrameMessage(frame, event);
     };
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, []);
+    // A frame in a thread pop-out posts to the pop-out's window.
+    const view = frame.ownerDocument.defaultView ?? window;
+    view.addEventListener("message", onMessage);
+    return () => view.removeEventListener("message", onMessage);
+  }, [frameRef]);
   return (
     <>
       <iframe
@@ -563,9 +655,18 @@ function InlineHtmlRenderDocument(props: Parameters<typeof HtmlRenderDocument>[0
         {...(props.verified ? { csp: verifiedDocumentCsp(src) } : {})}
         // Lets a page's video or image viewer take the screen.
         allow="fullscreen"
-        loading="lazy"
-        onLoad={() => {
+        loading={props.onUnhandledEscape === undefined ? "lazy" : "eager"}
+        onLoad={(event) => {
           setLoaded(true);
+          report("hasLoaded");
+          const frame = event.currentTarget;
+          // A navigation can leave the frame element focused while keys still go to the old document.
+          if (
+            props.onUnhandledEscape !== undefined &&
+            frame.ownerDocument.activeElement === frame
+          ) {
+            frame.contentWindow?.focus();
+          }
           // Covers a theme change that landed while the page was loading.
           postTheme();
           postShortcuts();

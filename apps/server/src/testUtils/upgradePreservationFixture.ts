@@ -41,7 +41,7 @@ import * as ManagedFolders from "../project/ManagedProjectFolders.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ScheduledTasks from "../scheduledTasks/ScheduledTaskService.ts";
-import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 
 const encodeFixtureJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
@@ -303,7 +303,7 @@ export const seedUpgradePreservation = Effect.fn("upgradeFixture.seedPreservatio
       status: "ready",
       cwd: workspaceRoot,
       model: modelSelection.model,
-      capabilities: CodexHarnessCapabilitiesV2,
+      capabilities: CodexHarnessCapabilities,
       createdAt: at,
       updatedAt: at,
       lastError: null,
@@ -522,11 +522,11 @@ export const readUpgradePreservation = Effect.fn("upgradeFixture.readPreservatio
     shell: yield* projections.getThreadShell(preservationIds.thread),
     pullRequests: yield* projections.getThreadsWithPullRequests(preservationIds.thread),
     history: yield* projections.getTimelinePage(preservationIds.thread, { limit: 20 }),
-    runtime: Option.getOrThrow(
-      yield* (yield* HarnessRuntime.HarnessSessionRuntimeRepository).getByThreadId({
-        threadId: preservationIds.thread,
-      }),
-    ),
+    runtime: Option.fromUndefinedOr(
+      (yield* (yield* HarnessRuntime.HarnessSessionRuntimeRepository).list()).find(
+        (entry) => entry.threadId === preservationIds.thread,
+      ),
+    ).pipe(Option.getOrThrow),
     effects: yield* (yield* Outbox.EffectOutboxV2).listByCommandId(preservationIds.command),
     receipt: Option.getOrThrow(
       yield* (yield* Receipts.CommandReceiptStoreV2).getByCommandId(preservationIds.command),

@@ -1,9 +1,9 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Disposable verification fixtures use real Git without provider processes.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Disposable verification fixtures use real Git without provider processes.
 import * as NodeChildProcess from "node:child_process";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Fixtures own and remove their temporary directories.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Fixtures own and remove their temporary directories.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Canonical temporary paths are part of the target capture.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Canonical temporary paths are part of the target capture.
 import * as NodePath from "node:path";
 import {
   CheckpointScopeId,

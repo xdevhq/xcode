@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The hook-only listener owns Node's TLS and HTTP parser.
+// oxlint-disable effecttsgo/node-builtin-import -- The hook-only listener owns Node's TLS and HTTP parser.
 import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
 import type * as NodeNet from "node:net";

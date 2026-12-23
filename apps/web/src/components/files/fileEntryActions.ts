@@ -1,15 +1,16 @@
+import { thrownErrorMessage } from "@xcode/client-runtime/errors";
 import {
   AuthFilesystemWriteScope,
   type EnvironmentId,
   type ProjectEntryOperation,
 } from "@xcode/contracts";
 import { runAtomCommand } from "@xcode/client-runtime/state/runtime";
-import { msg } from "gt-react";
+import { getMessages, msg, useMessages } from "gt-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
 
 import { toastManager } from "~/components/ui/toast";
-import { m, type MessageResolver } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { projectEnvironment } from "~/state/projects";
 import { useEnvironmentScope } from "~/state/session";
@@ -95,10 +96,11 @@ async function mutate(environmentId: EnvironmentId, cwd: string, operation: Proj
   });
   if (AsyncResult.isSuccess(result)) return result.value;
   const error = Cause.squash(result.cause);
+  const m = await getMessages();
   toastManager.add({
     type: "error",
     title: failureTitle(operation, m),
-    description: error instanceof Error ? error.message : m(msg("An error occurred.")),
+    description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
   });
   return null;
 }
@@ -110,6 +112,7 @@ export function useFileEntryActions(
   enabled: boolean,
   callbacks: FileEntryActionCallbacks,
 ): FileEntryActions {
+  const m = useMessages();
   const canWrite = useEnvironmentScope(environmentId, AuthFilesystemWriteScope);
   const canMutate = enabled && canWrite;
   const run = async (operation: ProjectEntryOperation) => {
@@ -124,7 +127,7 @@ export function useFileEntryActions(
     if (result === null) return;
     toastManager.add({
       type: "success",
-      title: m(msg("Restored {name}", { name: baseNameOf(result.relativePath || path) })),
+      title: m(msg`Restored ${{ name: baseNameOf(result.relativePath || path) }}`),
     });
   };
   return {
@@ -154,7 +157,7 @@ export function useFileEntryActions(
       const trashId = result.trashId;
       const toastId = toastManager.add({
         type: "success",
-        title: m(msg("Moved {name} to trash", { name: baseNameOf(relativePath) })),
+        title: m(msg`Moved ${{ name: baseNameOf(relativePath) }} to trash`),
         ...(trashId === undefined
           ? {}
           : {

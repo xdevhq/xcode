@@ -1,6 +1,6 @@
 import { SkillCatalogService } from "../skills/SkillCatalogService.ts";
 import * as Schema from "effect/Schema";
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Runs outside an Effect runtime.
 import * as NodeCrypto from "node:crypto";
 import {
   canonicalProjectWorkPayload,

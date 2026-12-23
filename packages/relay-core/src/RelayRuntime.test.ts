@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Tests inspect a closed SQLite file in a disposable filesystem fixture.
+// oxlint-disable effecttsgo/node-builtin-import -- Tests inspect a closed SQLite file in a disposable filesystem fixture.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

@@ -5,9 +5,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@xcode/client-runtime/state/runtime";
-import { msg } from "gt-react-native";
-
-import { m } from "../../i18n/messages";
+import { type M, msg } from "gt-react-native";
 
 type RefreshHarnessesTarget = {
   readonly environmentId: EnvironmentId;
@@ -30,6 +28,7 @@ export function createHarnessCatalogRefreshRunner<Result>(
 
 export function harnessCatalogRefreshError(
   result: AtomCommandResult<unknown, unknown>,
+  m: M,
 ): string | null {
   if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return null;
   const error = squashAtomCommandFailure(result);

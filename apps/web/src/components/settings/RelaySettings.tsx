@@ -32,11 +32,11 @@ export function RelaySettingsPanel() {
 function useProblemMessages(): Record<SelfHostedRelayAccountProblem, string> {
   const gt = useGT();
   return {
-    "invalid-pairing": gt("That is not a valid relay pairing link."),
-    "pairing-rejected": gt("The relay refused this pairing. It may be used, expired or revoked."),
-    unreachable: gt("Could not reach the relay. Check its address and your network."),
-    storage: gt("This device could not save the relay account."),
-    "invalid-response": gt("The relay sent a response this app does not understand."),
+    "invalid-pairing": gt`That is not a valid relay pairing link.`,
+    "pairing-rejected": gt`The relay refused this pairing. It may be used, expired or revoked.`,
+    unreachable: gt`Could not reach the relay. Check its address and your network.`,
+    storage: gt`This device could not save the relay account.`,
+    "invalid-response": gt`The relay sent a response this app does not understand.`,
   };
 }
 
@@ -44,7 +44,7 @@ function RelayThisDeviceSection() {
   const gt = useGT();
   const state = useAtomValue(selfHostedRelayAccount.stateValueAtom);
   return (
-    <SettingsSection id="relay-this-device" title={gt("This device")}>
+    <SettingsSection id="relay-this-device" title={gt`This device`}>
       {state.account === null ? <ConnectRelayForm /> : <ConnectedRelay />}
     </SettingsSection>
   );
@@ -55,7 +55,7 @@ function ConnectRelayForm() {
   const registry = useContext(RegistryContext);
   const problems = useProblemMessages();
   const [pairing, setPairing] = useState("");
-  const [label, setLabel] = useState(() => (isElectron ? gt("Desktop app") : gt("Web browser")));
+  const [label, setLabel] = useState(() => (isElectron ? gt`Desktop app` : gt`Web browser`));
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<SelfHostedRelayAccountProblem | null>(null);
   const available = useAtomValue(selfHostedRelayAccount.availableValueAtom);
@@ -84,16 +84,12 @@ function ConnectRelayForm() {
 
   return (
     <SettingsRow
-      title={gt("Connect to a relay")}
+      title={gt`Connect to a relay`}
       description={
         !available ? (
-          gt(
-            "This browser cannot keep a relay account on this page. Open X Code over HTTPS or use the desktop app.",
-          )
+          gt`This browser cannot keep a relay account on this page. Open X Code over HTTPS or use the desktop app.`
         ) : problem === null ? (
-          gt(
-            "Paste a pairing link from your relay to find its environments and get its notifications on this device.",
-          )
+          gt`Paste a pairing link from your relay to find its environments and get its notifications on this device.`
         ) : (
           <span role="alert" className="text-destructive-foreground">
             {problems[problem]}
@@ -107,8 +103,8 @@ function ConnectRelayForm() {
       >
         <Input
           size="sm"
-          aria-label={gt("Relay pairing link")}
-          placeholder={gt("Relay pairing link")}
+          aria-label={gt`Relay pairing link`}
+          placeholder={gt`Relay pairing link`}
           autoComplete="off"
           spellCheck={false}
           value={pairing}
@@ -117,8 +113,8 @@ function ConnectRelayForm() {
         />
         <Input
           size="sm"
-          aria-label={gt("Device name")}
-          placeholder={gt("Device name")}
+          aria-label={gt`Device name`}
+          placeholder={gt`Device name`}
           maxLength={120}
           value={label}
           disabled={locked}
@@ -129,7 +125,7 @@ function ConnectRelayForm() {
           size="xs"
           disabled={locked || pairing.trim() === "" || label.trim() === ""}
         >
-          {pending ? gt("Connecting…") : gt("Connect")}
+          {pending ? gt`Connecting…` : gt`Connect`}
         </Button>
       </form>
     </SettingsRow>
@@ -169,10 +165,7 @@ function ConnectedRelay() {
         title={new URL(account.managementOrigin).host}
         description={
           problem === null ? (
-            gt("Relay {relayId} · {origin}", {
-              relayId: account.relayId,
-              origin: account.managementOrigin,
-            })
+            gt`Relay ${{ relayId: account.relayId }} · ${{ origin: account.managementOrigin }}`
           ) : (
             <span role="alert" className="text-destructive-foreground">
               {problems[problem]}
@@ -186,24 +179,22 @@ function ConnectedRelay() {
             disabled={pending !== null}
             onClick={() => void run("disconnect")}
           >
-            {pending === "disconnect" ? gt("Disconnecting…") : gt("Disconnect")}
+            {pending === "disconnect" ? gt`Disconnecting…` : gt`Disconnect`}
           </Button>
         }
       />
-      <SettingsRow title={gt("Device name")} description={account.label} />
+      <SettingsRow title={gt`Device name`} description={account.label} />
       <SettingsRow
-        title={gt("Environment directory")}
+        title={gt`Environment directory`}
         description={
           directoryProblem !== null ? (
             <span role="alert" className="text-destructive-foreground">
               {problems[directoryProblem]}
             </span>
           ) : state.refreshedAt === null ? (
-            gt("Waiting for the first update.")
+            gt`Waiting for the first update.`
           ) : (
-            gt("Updated {time}", {
-              time: formatDayAwareTimestamp(new Date(state.refreshedAt).toISOString(), "locale"),
-            })
+            gt`Updated ${{ time: formatDayAwareTimestamp(new Date(state.refreshedAt).toISOString(), "locale") }}`
           )
         }
         control={
@@ -213,17 +204,17 @@ function ConnectedRelay() {
             disabled={pending !== null}
             onClick={() => void run("refresh")}
           >
-            {pending === "refresh" ? gt("Refreshing…") : gt("Refresh")}
+            {pending === "refresh" ? gt`Refreshing…` : gt`Refresh`}
           </Button>
         }
       />
       <SettingsRow
-        title={gt("Shared environments")}
+        title={gt`Shared environments`}
         description={
           state.refreshedAt === null
-            ? gt("Waiting for the first update.")
+            ? gt`Waiting for the first update.`
             : environments === ""
-              ? gt("The relay has not shared any environments with this device.")
+              ? gt`The relay has not shared any environments with this device.`
               : environments
         }
       />

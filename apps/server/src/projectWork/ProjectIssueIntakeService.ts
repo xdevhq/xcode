@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Intake record IDs need synchronous SHA-256 from the pure planner.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Intake record IDs need synchronous SHA-256 from the pure planner.
 import * as NodeCrypto from "node:crypto";
 import {
   CommandId,

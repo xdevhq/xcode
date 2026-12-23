@@ -1,13 +1,12 @@
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
-import { squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
-import { AuthFilesystemReadScope, type EnvironmentId } from "@xcode/contracts";
 import { RELAY_MEDIA_DOWNLOAD_MS } from "@xcode/shared/relayMediaDownload";
-import { msg, useGT } from "gt-react";
-
 import { isLearnedAssetGrant, resolveAssetUrl } from "~/assets/assetUrls";
 import { readVerifiedPreviewAsset } from "~/browser/readVerifiedPreviewAsset";
 import { environmentRelayAdmissionRequired } from "~/connection/environmentTransport";
-import { m } from "~/i18n/messages";
+import { squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
+import { AuthFilesystemReadScope, type EnvironmentId } from "@xcode/contracts";
+import { msg, useGT, useMessages } from "gt-react";
+
 import { assetEnvironment } from "~/state/assets";
 import { readPreparedConnection, useEnvironmentScope } from "~/state/session";
 import { useAtomQueryRunner } from "~/state/use-atom-query-runner";
@@ -23,6 +22,7 @@ const LEARNED_ROUTE_MAX_BYTES = 1024 ** 3;
 const fileName = (path: string) => path.split(/[\\/]/).at(-1) || path;
 
 export function useFileDownload(environmentId: EnvironmentId | null) {
+  const m = useMessages();
   const gt = useGT();
   const canReadFiles = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
   const createUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
@@ -37,13 +37,13 @@ export function useFileDownload(environmentId: EnvironmentId | null) {
       baseUrl && typeof filePath === "string" && environmentRelayAdmissionRequired(baseUrl)
         ? pickMediaDownload(baseUrl, fileName(filePath))
         : undefined;
-    void (async () => {
-      const destination = pick ? await pick : undefined;
-      if (destination === null) return;
+    let progressToast: string | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const download = async (destination: Exclude<Awaited<typeof pick>, null>) => {
       const path = await filePath;
       const name = fileName(path);
       const httpBaseUrl = readPreparedConnection(environmentId)?.httpBaseUrl;
-      if (!httpBaseUrl) throw new Error(gt("Reconnect to the environment and try again."));
+      if (!httpBaseUrl) throw new Error(gt`Reconnect to the environment and try again.`);
       const result = await createUrl({
         environmentId,
         input: { resource: { _tag: "draft-workspace-file", cwd, path, disposition: "attachment" } },
@@ -62,7 +62,7 @@ export function useFileDownload(environmentId: EnvironmentId | null) {
         return downloadMedia(blob, name);
       }
       const url = resolveAssetUrl(httpBaseUrl, result.value.relativeUrl);
-      if (!url) throw new Error(gt("The file could not be loaded. Try again."));
+      if (!url) throw new Error(gt`The file could not be loaded. Try again.`);
       if (!environmentRelayAdmissionRequired(url)) return downloadMedia(url, name);
       const prepared = await saveAdmittedMedia(
         environmentId,
@@ -73,12 +73,27 @@ export function useFileDownload(environmentId: EnvironmentId | null) {
       );
       // Like a plain URL download, a prepared file starts at once rather than behind a ready toast.
       prepared?.download();
-    })().catch((cause: unknown) =>
-      toastManager.add({
-        type: "error",
-        title: gt("Could not download file"),
-        description: thrownErrorMessage(cause, m) ?? gt("Please try again."),
-      }),
-    );
+    };
+    void (async () => {
+      const destination = pick ? await pick : undefined;
+      if (destination === null) return;
+      timer = setTimeout(() => {
+        progressToast = toastManager.add({
+          type: "loading",
+          title: gt`Preparing file download…`,
+        });
+      }, 300);
+      await download(destination);
+      if (progressToast !== undefined) toastManager.close(progressToast);
+    })()
+      .finally(() => clearTimeout(timer))
+      .catch((cause: unknown) =>
+        toastManager.add({
+          id: progressToast,
+          type: "error",
+          title: gt`Could not download file`,
+          description: thrownErrorMessage(cause, m) ?? gt`Please try again.`,
+        }),
+      );
   };
 }

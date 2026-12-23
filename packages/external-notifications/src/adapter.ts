@@ -35,5 +35,6 @@ const encodeWebhookBody = Schema.encodeEffect(Schema.fromJsonString(Schema.Unkno
 export const encodeWebhookBytes = (payload: unknown) =>
   encodeWebhookBody(payload).pipe(
     Effect.map((json) => new TextEncoder().encode(json)),
+    // oxlint-disable-next-line xcode/require-error-cause -- encode errors quote the event payload
     Effect.mapError(() => new ExternalNotificationError({ reason: "unconfigured" })),
   );

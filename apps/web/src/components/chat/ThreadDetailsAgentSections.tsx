@@ -1,3 +1,4 @@
+import { useMessages } from "gt-react";
 import {
   assistantAttentionCounts,
   assistantRunStatus,
@@ -15,7 +16,7 @@ import { cn } from "~/lib/utils";
 import type { AgentSection } from "~/routes/-agentsSearch";
 import { assistantsEnvironment } from "~/state/assistants";
 import { useEnvironmentQuery } from "~/state/query";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { formatRelativeTimeLabel } from "@xcode/client-runtime/relative-time";
 
 import {
   useAssistantConnection,
@@ -157,6 +158,7 @@ function useAgentRoutines(agent: ThreadDetailsAgent) {
 }
 
 export function ThreadDetailsAgentActivitySection(props: { readonly agent: ThreadDetailsAgent }) {
+  const messages = useMessages();
   const now = Date.parse(`${useNowMinute()}Z`);
   const openSection = useOpenAgentSection(props.agent);
   const activity = useEnvironmentQuery(
@@ -178,7 +180,7 @@ export function ThreadDetailsAgentActivitySection(props: { readonly agent: Threa
         latest ? (
           <ThreadDetailsSummary>
             <ToneDot tone={latest.status.tone} />
-            {latest.status.label} · {formatRelativeTimeLabel(latest.run.updatedAt, now)}
+            {latest.status.label} · {formatRelativeTimeLabel(latest.run.updatedAt, messages, now)}
           </ThreadDetailsSummary>
         ) : null
       }
@@ -209,7 +211,7 @@ export function ThreadDetailsAgentActivitySection(props: { readonly agent: Threa
                 <span className="font-normal text-muted-foreground"> · {source}</span>
               </span>
               <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
-                {formatRelativeTimeLabel(run.updatedAt, now)}
+                {formatRelativeTimeLabel(run.updatedAt, messages, now)}
               </span>
             </li>
           );

@@ -45,7 +45,7 @@ it.effect(
       yield* sql`UPDATE orchestration_v2_effect_outbox SET status = 'running', lease_owner = 'copied', lease_expires_at = '2999-01-01T00:00:00.000Z' WHERE effect_id = 'copied-running'`;
       const before = yield* sql`SELECT * FROM orchestration_v2_effect_outbox ORDER BY effect_id`;
       assert.isTrue(Option.isNone(yield* outbox.nextClaimableAt()));
-      assert.isTrue(Option.isNone(yield* outbox.nextClaimableAtFor("owner-deadline")));
+      assert.isTrue(Option.isNone(yield* outbox.nextClaimableAt({ lane: "owner-deadline" })));
       assert.isTrue(Option.isNone(yield* outbox.claimNext({ workerId: "fixture" })));
       yield* outbox.enqueue([
         {
@@ -63,7 +63,7 @@ it.effect(
           request: { type: "owner-deadline.expire", control },
         },
       ]);
-      assert.isTrue(Option.isSome(yield* outbox.nextClaimableAtFor("owner-deadline")));
+      assert.isTrue(Option.isSome(yield* outbox.nextClaimableAt({ lane: "owner-deadline" })));
       assert.isTrue(Option.isSome(yield* outbox.nextClaimableAt()));
       const claimed = Option.getOrThrow(yield* outbox.claimNext({ workerId: "fixture" }));
       assert.equal(claimed.id, "fresh-fixture");
@@ -72,14 +72,14 @@ it.effect(
       const claimedControl = Option.getOrThrow(
         yield* outbox.claimNext({
           workerId: "fixture-control",
-          consumer: "owner-deadline",
+          lane: "owner-deadline",
         }),
       );
       assert.equal(claimedControl.id, "fresh-control");
       assert.isTrue(
         yield* outbox.succeed({ effectId: claimedControl.id, workerId: "fixture-control" }),
       );
-      assert.isTrue(Option.isNone(yield* outbox.nextClaimableAtFor("owner-deadline")));
+      assert.isTrue(Option.isNone(yield* outbox.nextClaimableAt({ lane: "owner-deadline" })));
       assert.deepEqual(
         yield* sql`SELECT * FROM orchestration_v2_effect_outbox WHERE effect_id LIKE 'copied-%' ORDER BY effect_id`,
         before,

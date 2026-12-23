@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Each relay writer uses a disposable directory.
+// oxlint-disable effecttsgo/node-builtin-import -- Each relay writer uses a disposable directory.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
@@ -938,7 +938,10 @@ it.effect("never plans pushes for an app the transport does not support", () =>
       }
       const unsupported = (yield* (yield* RelayDiagnostics.RelayDiagnostics).list(
         owner.credential,
-      )).entries.filter((entry) => entry.kind.startsWith("push."));
+      )).entries.filter(
+        // A pass that access changes overtake is dropped and planned again.
+        ({ kind }) => kind.startsWith("push.") && kind !== "push.dropped_stale_access",
+      );
       assert.deepEqual(
         unsupported.map(({ kind, deviceId }) => `${kind}:${deviceId}`),
         ["push.unsupported:phone"],

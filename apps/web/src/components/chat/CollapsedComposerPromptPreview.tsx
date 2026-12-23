@@ -1,7 +1,10 @@
+import "../../composer-markdown-math";
 import { isHarnessSkillUserInvocable } from "@xcode/client-runtime/harnessSkills";
 import type { ServerHarnessSkill } from "@xcode/contracts";
 import { assistantCitationLabel } from "@xcode/shared/assistantCitations";
 import { formatHarnessSkillDisplayName } from "@xcode/shared/inlineSkills";
+import { voiceMessageDuration } from "@xcode/shared/speech";
+import { msg, useMessages } from "gt-react";
 import { fileDisplayName } from "@xcode/shared/path";
 import {
   CircleDashedIcon,
@@ -14,9 +17,9 @@ import {
   PuzzleIcon,
   TerminalIcon,
 } from "lucide-react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
-import { splitPromptIntoComposerSegments } from "~/composer-editor-mentions";
+import { splitPromptIntoComposerSegments } from "@xcode/client-runtime/composer-editor/mentions";
 import { composerFileNeedsReattach } from "~/composerDraftStore";
 import type {
   ComposerDraftContextRecord,
@@ -25,6 +28,7 @@ import type {
 import { ContextChip, ContextChipLabel } from "../ContextChip";
 import { ContextChipShell } from "../contextChipParts";
 import { PierreEntryIcon } from "./PierreEntryIcon";
+import { SavedSecretChip } from "./SavedSecretChip";
 import { SkillChipIcon } from "./SkillInlineText";
 
 type Theme = "light" | "dark";
@@ -66,6 +70,13 @@ export function CollapsedComposerPromptPreview(props: {
   contextRecords: ComposerDraftContextRecords;
   theme: Theme;
 }) {
+  return renderSegments(props, useMessages());
+}
+
+function renderSegments(
+  props: Parameters<typeof CollapsedComposerPromptPreview>[0],
+  m: ReturnType<typeof useMessages>,
+): ReactNode[] {
   let offset = 0;
   return splitPromptIntoComposerSegments(props.prompt).map((segment) => {
     const key = offset;
@@ -76,6 +87,8 @@ export function CollapsedComposerPromptPreview(props: {
       // The editor's model chip is a popover trigger, which cannot nest in the row's button.
       case "model":
         return segment.source;
+      case "secret":
+        return <SavedSecretChip key={key} name={segment.name} />;
       case "citation":
         return (
           <ContextChip key={key} kind="citation">
@@ -101,7 +114,11 @@ export function CollapsedComposerPromptPreview(props: {
             key={key}
             kind={entry.kind === "plugin-reference" ? "neutral" : entry.kind}
             icon={CONTEXT_REFERENCE_ICONS[entry.kind](segment.label, props.theme)}
-            label={segment.label}
+            label={
+              entry.kind === "file" && voiceMessageDuration(entry.record) !== null
+                ? m(msg("Voice"))
+                : segment.label
+            }
           />
         ) : (
           <ContextChipShell

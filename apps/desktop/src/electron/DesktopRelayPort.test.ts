@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Model Electron's main-process message port with Node's emitter.
 import * as NodeEvents from "node:events";
 import type { DesktopRelayEvent } from "@xcode/contracts";
 import { expect, it, vi } from "vite-plus/test";

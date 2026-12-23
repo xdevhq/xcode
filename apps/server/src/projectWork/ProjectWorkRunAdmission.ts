@@ -1,5 +1,5 @@
 import * as ModelAccounting from "./ProjectTeamModelAccounting.ts";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Admission captures deterministic content revisions without introducing runtime crypto dependencies.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Admission captures deterministic content revisions without introducing runtime crypto dependencies.
 import * as NodeCrypto from "node:crypto";
 import {
   ProjectId,

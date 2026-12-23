@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Real-mitmdump fixtures for the packed inspector, outside any Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- Real-mitmdump fixtures for the packed inspector, outside any Effect runtime.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";

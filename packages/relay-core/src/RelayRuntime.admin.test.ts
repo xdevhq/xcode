@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Each relay uses a disposable home directory.
+// oxlint-disable effecttsgo/node-builtin-import -- Each relay uses a disposable home directory.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

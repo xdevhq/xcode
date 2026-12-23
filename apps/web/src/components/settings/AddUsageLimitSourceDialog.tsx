@@ -5,6 +5,7 @@ import type {
   UsageLimitSourceConfig,
   UsageLimitSourceId,
 } from "@xcode/contracts";
+import { parseUrl } from "@xcode/shared/url";
 import { T, useGT, Var } from "gt-react";
 import { useId, useState } from "react";
 
@@ -74,7 +75,7 @@ export function AddUsageLimitSourceDialog({
   const managementKey = typedKey === "" && keepsSavedKey ? savedKey : typedKey;
   const http = kind === "http";
   const commandSource = kind === "command";
-  const endpoint = URL.parse(trimmedUrl);
+  const endpoint = parseUrl(trimmedUrl);
   const canSave =
     keyValid &&
     (commandSource
@@ -221,10 +222,10 @@ export function AddUsageLimitSourceDialog({
                 id="usage-source-key"
                 aria-label={
                   commandSource
-                    ? gt("Token (optional)")
+                    ? gt`Token (optional)`
                     : http
-                      ? gt("Bearer token (optional)")
-                      : gt("Management key")
+                      ? gt`Bearer token (optional)`
+                      : gt`Management key`
                 }
                 configured={keepsSavedKey && typeof savedKey === "string"}
                 value={keyDraft}
@@ -248,8 +249,8 @@ export function AddUsageLimitSourceDialog({
                 id="usage-source-label"
                 placeholder={
                   commandSource
-                    ? gt("Defaults to the program name")
-                    : gt("Defaults to the hub's host name")
+                    ? gt`Defaults to the program name`
+                    : gt`Defaults to the hub's host name`
                 }
                 value={label}
                 onChange={(event) => setLabel(event.target.value)}

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Privileged startup validates credential files before creating Electron windows.
+// oxlint-disable effecttsgo/node-builtin-import -- Privileged startup validates credential files before creating Electron windows.
 import * as NodeFS from "node:fs";
 import * as NodeNet from "node:net";
 import * as NodePath from "node:path";

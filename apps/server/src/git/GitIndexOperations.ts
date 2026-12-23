@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Incremental hashing bounds memory while reviewing many changed files; Effect Crypto only hashes complete buffers.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Incremental hashing bounds memory while reviewing many changed files; Effect Crypto only hashes complete buffers.
 import * as NodeCrypto from "node:crypto";
 import * as Path from "effect/Path";
 import * as Effect from "effect/Effect";

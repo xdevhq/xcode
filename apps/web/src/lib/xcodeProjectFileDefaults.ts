@@ -6,6 +6,7 @@ import {
 } from "@xcode/contracts";
 import { parseXcodeProjectFile } from "@xcode/shared/xcodeProjectFile";
 import { executeAtomQuery } from "@xcode/client-runtime/state/runtime";
+import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 
 import {
@@ -29,24 +30,35 @@ function toXcodeProjectFile(
   return parseXcodeProjectFile(data.contents);
 }
 
+// Matches the destination read bound used when a draft changes project or machine.
+const REFRESH_WAIT_MS = 5_000;
+
 export async function readXcodeProjectFile(
   environmentId: EnvironmentId,
   workspaceRoot: string,
   signal?: AbortSignal,
 ): Promise<XcodeProjectFile | null> {
-  const result = await executeAtomQuery(
-    appAtomRegistry,
-    getProjectFileQueryAtom(environmentId, workspaceRoot, XCODEAPP_PROJECT_FILE_NAME),
-    { reportDefect: false, reportFailure: false, signal },
-  );
+  const query = getProjectFileQueryAtom(environmentId, workspaceRoot, XCODEAPP_PROJECT_FILE_NAME);
+  const current = appAtomRegistry.get(query);
+  // A refresh that fails, or stalls on a reconnecting host, keeps the last file read.
+  const lastRead = Option.getOrNull(AsyncResult.value(current));
+  const refreshWait = AbortSignal.timeout(REFRESH_WAIT_MS);
+  const result = await executeAtomQuery(appAtomRegistry, query, {
+    // This read settles on a cached failure and unmounts before revalidate-on-mount can retry it.
+    refresh: AsyncResult.isFailure(current) && !current.waiting,
+    reportDefect: false,
+    reportFailure: false,
+    signal:
+      lastRead === null ? signal : AbortSignal.any(signal ? [signal, refreshWait] : [refreshWait]),
+  });
   return toXcodeProjectFile(
     environmentId,
     workspaceRoot,
-    result._tag === "Success" ? result.value : null,
+    result._tag === "Success" ? result.value : lastRead,
   );
 }
 
-/** The project's xcode.json from an earlier read, or `undefined` when none has loaded yet. */
+/** The project's settled xcode.json, or `undefined` while none has loaded or a refresh is in flight. */
 export function peekXcodeProjectFile(
   environmentId: EnvironmentId,
   workspaceRoot: string,
@@ -54,7 +66,7 @@ export function peekXcodeProjectFile(
   const result = appAtomRegistry.get(
     getProjectFileQueryAtom(environmentId, workspaceRoot, XCODEAPP_PROJECT_FILE_NAME),
   );
-  return AsyncResult.isSuccess(result)
+  return AsyncResult.isSuccess(result) && !result.waiting
     ? toXcodeProjectFile(environmentId, workspaceRoot, result.value)
     : undefined;
 }

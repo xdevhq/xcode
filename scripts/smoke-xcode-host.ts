@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalConsole:off - a plain Node script that
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers, effecttsgo/global-console -- a plain Node script that
 // esbuild bundles for the release verify job, which has no install.
 /**
  * Proves a built xcode-host works on the machine that runs it: the child-mode WebSocket

@@ -1,5 +1,6 @@
 import {
   type EnvironmentId,
+  type ProjectReadFileResult,
   isHarnessWorkspaceSnapshotCurrent,
   isHarnessWorkspaceSnapshotPending,
   HARNESS_WORKSPACE_SNAPSHOT_TTL_MS,
@@ -11,7 +12,22 @@ import {
 import { Atom } from "effect/reactivity";
 
 import { deadlineStore } from "./clock.ts";
+import { maskMarkdownFrontmatter } from "@xcode/shared/markdownFrontmatter";
+import { getHarnessClient } from "./harnessClients.ts";
+import type { RetainedSkillMentions } from "./state/environmentServers.ts";
 import { type AtomCommand, runAtomCommand } from "./state/runtime.ts";
+
+export function harnessSkillInstructions(
+  file: Pick<ProjectReadFileResult, "contents" | "exists" | "truncated">,
+): string | null {
+  if (file.exists === false || file.truncated) return null;
+  return maskMarkdownFrontmatter(file.contents).trim() || null;
+}
+
+/** A provider names a skill it keeps in memory with a URI (`acp://`, OpenCode's `skill://`). */
+export function harnessSkillHasFile(skill: Pick<ServerHarnessSkill, "path">): boolean {
+  return !/^[a-z][a-z\d+.-]*:\/\//i.test(skill.path);
+}
 
 export type HarnessSkillSourceKind = "app" | "repo" | "project" | "personal" | "system" | "other";
 
@@ -19,12 +35,21 @@ function normalizePathSeparators(pathValue: string): string {
   return pathValue.replaceAll("\\", "/");
 }
 
+/** Lowercase before NFC: lowercasing can leave decomposed text, so composing comes last. */
+export function harnessSkillSearchText(value: string | undefined): string {
+  return value?.toLowerCase().normalize("NFC") ?? "";
+}
+
+function skillNameKey({ name }: { readonly name: string }) {
+  return harnessSkillSearchText(name.trim());
+}
+
 export function dedupeHarnessSkillsByName(
   skills: ReadonlyArray<ServerHarnessSkill>,
 ): ServerHarnessSkill[] {
   const seenNames = new Set<string>();
   return skills.filter((skill) => {
-    const normalizedName = skill.name.trim().toLowerCase();
+    const normalizedName = skillNameKey(skill);
     if (seenNames.has(normalizedName)) {
       return false;
     }
@@ -52,12 +77,38 @@ export function getHarnessSkillsForSlashMenu(
     : [];
 }
 
+/**
+ * Claude Code lists each user-invocable skill as a native command too; those stay hidden even when skills are.
+ * Providers whose same-named commands run natively keep them, and `dedupeSlashMenuItems` drops the skill instead.
+ */
 export function getHarnessSlashCommandsForSlashMenu(
   slashCommands: ReadonlyArray<ServerHarnessSlashCommand>,
-  visibleSkills: ReadonlyArray<ServerHarnessSkill>,
-): ServerHarnessSlashCommand[] {
-  const skillNames = new Set(visibleSkills.map((skill) => skill.name.trim().toLowerCase()));
-  return slashCommands.filter((command) => !skillNames.has(command.name.trim().toLowerCase()));
+  skills: ReadonlyArray<ServerHarnessSkill>,
+  driver: ServerHarness["driver"],
+  showSkillsInSlashMenu = true,
+): ReadonlyArray<ServerHarnessSlashCommand> {
+  if (showSkillsInSlashMenu && getHarnessClient(driver)?.nativeCommandsShadowSkills) {
+    return slashCommands;
+  }
+
+  const skillNames = new Set(skills.filter(isHarnessSkillUserInvocable).map(skillNameKey));
+  return slashCommands.filter((command) => !skillNames.has(skillNameKey(command)));
+}
+
+export function dedupeSlashMenuItems<
+  T extends {
+    readonly type: string;
+    readonly command?: string | ServerHarnessSlashCommand;
+    readonly skill?: ServerHarnessSkill;
+  },
+>(items: T[]): T[] {
+  const commands = new Set<string>();
+  for (const item of items) {
+    if (item.type === "harness-slash-command" && typeof item.command === "object") {
+      commands.add(skillNameKey(item.command));
+    }
+  }
+  return items.filter((item) => !item.skill || !commands.has(skillNameKey(item.skill)));
 }
 
 export function resolveHarnessSkillSourceKind(
@@ -95,7 +146,7 @@ function resolveHarnessWorkspaceSnapshot(harness: ServerHarness, cwd: string | n
   return harness.workspaceSnapshots?.find((snapshot) => snapshot.cwd === cwd);
 }
 
-export function hasCompleteHarnessWorkspaceSnapshot(
+function hasCompleteHarnessWorkspaceSnapshot(
   harness: ServerHarness | null | undefined,
   cwd: string | null | undefined,
 ): boolean {
@@ -128,6 +179,28 @@ export function resolveHarnessSkillsForCwd(
   cwd: string | null | undefined,
 ): ServerHarness["skills"] {
   return resolveHarnessWorkspaceSnapshot(harness, cwd)?.skills ?? harness.skills;
+}
+
+/** A skill a sent message can name. Only the name is known until the thread's folder is scanned. */
+export type HarnessMentionSkill = Pick<ServerHarnessSkill, "name"> &
+  Partial<Pick<ServerHarnessSkill, "displayName" | "description" | "shortDescription" | "path">>;
+
+/**
+ * The skills sent messages show as chips. A provider that lists skills per folder has none before
+ * the folder's scan answers, so the names kept from its last scan stand in until then. Never offer
+ * these as commands: the folder's own skills and overrides are not known yet.
+ */
+export function resolveHarnessMentionSkillsForCwd(
+  harness: ServerHarness,
+  cwd: string | null | undefined,
+  retained: ReadonlyArray<RetainedSkillMentions>,
+): ReadonlyArray<HarnessMentionSkill> {
+  const snapshot = resolveHarnessWorkspaceSnapshot(harness, cwd);
+  if (snapshot !== undefined) return snapshot.skills;
+  if (harness.skills.length > 0) return harness.skills;
+  return (
+    retained.find((entry) => entry.instanceId === harness.instanceId)?.skills ?? harness.skills
+  );
 }
 
 export function resolveHarnessSlashCommandsForCwd(
@@ -163,8 +236,9 @@ const WORKSPACE_SNAPSHOT_MAX_ATTEMPTS = 3;
 
 export interface HarnessWorkspaceSnapshotRefreshState {
   /**
-   * When the last scan was requested. A request inside the TTL is not
-   * repeated, so a client clock ahead of the server's cannot loop rescans.
+   * When the last scan was requested. A request inside the TTL (the retry
+   * cooldown for a fallback snapshot) is not repeated, so a client clock
+   * ahead of the server's cannot loop rescans.
    */
   readonly requestedAt: number | null;
   /** A failed scan is not retried before this time. */
@@ -220,9 +294,16 @@ function planHarnessWorkspaceSnapshotRefresh(
     hadSnapshot: hasSnapshot,
     snapshotPending: pending,
   };
+  // A fallback snapshot lists another directory's skills because this cwd's folder was missing.
+  // Nothing announces the folder's return, so the next checks ask again; the server answers
+  // from its cached scan while the folder is still gone.
+  const fallback =
+    snapshot?.fallbackCwd !== undefined && state.failedAttempts < WORKSPACE_SNAPSHOT_MAX_ATTEMPTS;
   const refresh =
-    (requestedAt === null || now - requestedAt >= HARNESS_WORKSPACE_SNAPSHOT_TTL_MS) &&
-    !hasCurrentHarnessWorkspaceSnapshot(harness, cwd, now) &&
+    (requestedAt === null ||
+      now - requestedAt >=
+        (fallback ? WORKSPACE_SNAPSHOT_RETRY_COOLDOWN_MS : HARNESS_WORKSPACE_SNAPSHOT_TTL_MS)) &&
+    (fallback || !hasCurrentHarnessWorkspaceSnapshot(harness, cwd, now)) &&
     retryNotBefore === null;
   if (refresh) {
     return { state: { ...state, requestedAt: now }, refresh: true, recheckAt: null };
@@ -323,7 +404,7 @@ export function createHarnessWorkspaceSnapshotRefreshAtomFamily(input: {
         get(statusAtom);
         // `once`: unrelated harness updates must not trigger a check.
         const harness = findHarness(get.once(input.harnesses(environmentId)));
-        // @effect-diagnostics-next-line globalDate:off
+        // oxlint-disable-next-line effecttsgo/global-date -- atom read functions are synchronous, so the refresh plan reads the wall clock directly
         const now = Date.now();
         const previous = get.self<HarnessWorkspaceSnapshotRefreshState>();
         const plan = planHarnessWorkspaceSnapshotRefresh(
@@ -344,7 +425,7 @@ export function createHarnessWorkspaceSnapshotRefreshAtomFamily(input: {
           const node = registry.getNodes().get(refreshAtom);
           if (node === undefined || node.canBeRemoved) return;
           registry.set(refreshAtom, (state) =>
-            // @effect-diagnostics-next-line globalDate:off
+            // oxlint-disable-next-line effecttsgo/global-date -- the retry callback runs outside Effect and stamps when the failure happened
             failHarnessWorkspaceSnapshotRefresh(state, now, Date.now(), cooldownMs),
           );
         };
@@ -360,7 +441,7 @@ export function createHarnessWorkspaceSnapshotRefreshAtomFamily(input: {
           const snapshot =
             refreshedHarness && resolveHarnessWorkspaceSnapshot(refreshedHarness, cwd);
           // A new server timestamp proves progress even when the client clock is ahead.
-          // @effect-diagnostics-next-line globalDate:off
+          // oxlint-disable-next-line effecttsgo/global-date
           const completedAt = Date.now();
           const refreshed =
             hasCompleteHarnessWorkspaceSnapshot(refreshedHarness, cwd) &&

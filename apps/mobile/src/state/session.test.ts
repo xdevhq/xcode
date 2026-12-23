@@ -1,6 +1,5 @@
 import {
   AuthOrchestrationOperateScope,
-  AuthHarnessesManageScope,
   EnvironmentId,
   type AuthSessionState,
 } from "@xcode/contracts";
@@ -112,26 +111,4 @@ it("uses exact new-server permissions and keeps old-server grants usable", () =>
   expect(readEnvironmentScope(primary, AuthOrchestrationOperateScope)).toBe(true);
   appAtomRegistry.set(source(primary), AsyncResult.success(session(true)));
   expect(useEnvironmentScope(primary, AuthOrchestrationOperateScope)).toBe(true);
-});
-
-it("limits provider accounts to environments granting provider management", () => {
-  const environments = [{ environmentId: primary }, { environmentId: secondary }];
-  const permitted = () => useEnvironmentsWithScope(environments, AuthHarnessesManageScope);
-  appAtomRegistry.set(
-    source(primary),
-    AsyncResult.success({ ...session(true), permissions: [AuthOrchestrationOperateScope] }),
-  );
-  expect(permitted()).toEqual(new Set());
-  appAtomRegistry.set(
-    source(secondary),
-    AsyncResult.success({ ...session(false), permissions: [AuthHarnessesManageScope] }),
-  );
-  expect(permitted()).toEqual(new Set([secondary]));
-  appAtomRegistry.set(source(primary), AsyncResult.success(session(true)));
-  expect(permitted()).toEqual(new Set([primary, secondary]));
-  appAtomRegistry.set(
-    source(secondary),
-    AsyncResult.success({ ...session(true), scopes: [AuthHarnessesManageScope], permissions: [] }),
-  );
-  expect(permitted()).toEqual(new Set([primary]));
 });

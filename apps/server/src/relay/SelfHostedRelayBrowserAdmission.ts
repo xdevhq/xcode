@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Relay handles require cryptographic randomness and hashed lookup.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Relay handles require cryptographic randomness and hashed lookup.
 import * as NodeCrypto from "node:crypto";
 import type { EnvironmentId } from "@xcode/contracts";
 import { RELAY_BROWSER_HANDLE_PATTERN } from "@xcode/contracts/selfHostedRelayHosted";
@@ -158,7 +158,7 @@ const make = Effect.gen(function* () {
     const session: Session = {
       ...ticket,
       expiresAt: issuedAt + duration,
-      // @effect-diagnostics-next-line abortControllerInEffect:off -- The session deadline cancels the Node exchange.
+      // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- The session deadline cancels the Node exchange.
       controller: new AbortController(),
     };
     sessions.set(sessionKey, session);

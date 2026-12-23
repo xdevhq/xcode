@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { EnvironmentId } from "@xcode/contracts";
 import { Atom } from "effect/reactivity";
 import { ChevronRightIcon } from "lucide-react";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, plural, part, Var } from "gt-react";
 import { Fragment, type RefObject, useRef } from "react";
 
 import { environmentThreadShells } from "~/state/threads";
@@ -44,10 +44,13 @@ interface UpdateEverythingDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly version: string | null;
+  /** `version` is where servers move to; this app has no update in this run. */
+  readonly serversOnly?: boolean;
   readonly harnessCount: number;
   readonly rows: ReadonlyArray<UpdateEverythingRow>;
   readonly restarts: ReadonlyArray<RestartingMachine>;
   readonly onConfirm: () => void;
+  readonly notes?: ReadonlyArray<string>;
   /** Machines are still looking for provider updates, so more rows can appear. */
   readonly checking?: boolean;
 }
@@ -87,10 +90,12 @@ const APP_LABELS = {
 
 function UpdateEverythingDialogContent({
   version,
+  serversOnly = false,
   harnessCount,
   rows,
   restarts,
   onConfirm,
+  notes = [],
   cancelRef,
   checking = false,
 }: UpdateEverythingDialogContentProps) {
@@ -116,142 +121,193 @@ function UpdateEverythingDialogContent({
   const restarting = new Set(restarts.map((machine) => machine.environmentId));
   const updating = rows.filter((row) => row.app !== null || row.harnesses.length > 0);
   const skipped = rows.filter((row) => row.skipped !== null);
+  const hasNothingToUpdate = updating.length === 0;
+  const hasBody = notes.length > 0 || updating.length > 0 || skipped.length > 0;
 
   return (
     <>
       <AlertDialogHeader className="shrink-0">
         <AlertDialogTitle>
-          {gt("{count, plural, one {Update {count} machine?} other {Update {count} machines?}}", {
-            count: updating.length,
-          })}
+          {updating.length === 0
+            ? checking
+              ? gt`Checking for updates…`
+              : skipped.length > 0
+                ? gt`Nothing to update`
+                : gt`Up to date`
+            : gt`${plural(
+                { count: updating.length },
+                {
+                  one: part`Update ${{ count: updating.length }} machine?`,
+                  other: part`Update ${{ count: updating.length }} machines?`,
+                },
+              )}`}
         </AlertDialogTitle>
-        <AlertDialogDescription>
-          {version !== null ? (
-            <>
-              X Code <span className="font-mono text-xs">{version}</span>
-            </>
-          ) : null}
-          {version !== null && harnessCount > 0 ? " · " : null}
-          {harnessCount > 0
-            ? gt("{count, plural, one {{count} harness update} other {{count} harness updates}}", {
-                count: harnessCount,
-              })
-            : null}
-          {checking
-            ? `${version !== null || harnessCount > 0 ? " · " : ""}${gt("Checking for more…")}`
-            : null}
-        </AlertDialogDescription>
+        {!hasNothingToUpdate ? (
+          <AlertDialogDescription>
+            {version === null ? null : serversOnly ? (
+              // Servers move to this app's version, which is not always the newest release.
+              <T>
+                Servers to{" "}
+                <span className="font-mono text-xs">
+                  <Var>{version}</Var>
+                </span>
+              </T>
+            ) : (
+              <>
+                X Code <span className="font-mono text-xs">{version}</span>
+              </>
+            )}
+            {version !== null && harnessCount > 0 ? " · " : null}
+            {harnessCount > 0
+              ? gt`${plural(
+                  { count: harnessCount },
+                  {
+                    one: part`${{ count: harnessCount }} harness update`,
+                    other: part`${{ count: harnessCount }} harness updates`,
+                  },
+                )}`
+              : null}
+            {checking
+              ? `${version !== null || harnessCount > 0 ? " · " : ""}${gt`Checking for more…`}`
+              : null}
+          </AlertDialogDescription>
+        ) : null}
       </AlertDialogHeader>
-      <ScrollArea scrollFade>
-        <div className="flex flex-col gap-3 px-6 pb-4">
-          {/* Machine names truncate first. Provider lists wrap between names, never inside one. */}
-          <div
-            role="table"
-            className="grid grid-cols-[minmax(4rem,max-content)_max-content_minmax(min-content,1fr)_max-content] gap-x-4 text-sm"
-          >
-            <div
-              role="row"
-              className="col-span-full grid grid-cols-subgrid border-b pb-1.5 text-muted-foreground text-xs"
-            >
-              <span role="columnheader">
-                <T>Machine</T>
-              </span>
-              <span role="columnheader">X Code</span>
-              <span role="columnheader">
-                <T>Harnesses</T>
-              </span>
-              <span role="columnheader" />
-            </div>
-            {updating.map((row) => (
-              <div
-                key={row.environmentId ?? "this-app"}
-                role="row"
-                className="col-span-full grid grid-cols-subgrid border-b border-border/50 py-1.5 last:border-b-0"
-              >
-                <span role="cell" className="max-w-32 min-w-0">
-                  <span className="sr-only">{row.label}</span>
-                  <MiddleTruncate value={row.label} aria-hidden />
-                </span>
-                <span role="cell">
-                  {row.app !== null ? m(APP_LABELS[row.app]) : null}
-                  {row.app === null && row.skipped !== null ? (
-                    <span className="text-muted-foreground">
-                      <T>Skipped</T>
-                    </span>
-                  ) : null}
-                  {row.app === "this-app" ? (
-                    <span className="block text-muted-foreground text-xs">
-                      <T>restarts last</T>
-                    </span>
-                  ) : null}
-                </span>
-                <span role="cell">
-                  {row.harnesses.map((harness, index) => (
-                    <Fragment key={harness}>
-                      <span className="whitespace-nowrap">{harness}</span>
-                      {index < row.harnesses.length - 1 ? ", " : null}
-                    </Fragment>
-                  ))}
-                </span>
-                <span role="cell" className="text-right">
-                  {row.environmentId !== null && restarting.has(row.environmentId) ? (
-                    <RunningThreads environmentId={row.environmentId} />
-                  ) : null}
-                </span>
-              </div>
+      {hasBody ? (
+        <ScrollArea scrollFade>
+          <div className="flex flex-col gap-3 px-6 pb-4">
+            {notes.map((note) => (
+              <p key={note} className="text-muted-foreground text-sm">
+                {note}
+              </p>
             ))}
-          </div>
-          {skipped.length > 0 ? (
-            <Collapsible>
-              <CollapsibleTrigger className="flex items-center gap-1 text-muted-foreground text-xs hover:text-foreground data-panel-open:[&_svg]:rotate-90">
-                <ChevronRightIcon className="size-3.5 transition-transform" aria-hidden />
-                {gt("{count, plural, one {{count} skipped} other {{count} skipped}}", {
-                  count: skipped.length,
-                })}
-              </CollapsibleTrigger>
-              <CollapsiblePanel>
-                <div className="grid grid-cols-[minmax(0,max-content)_1fr] gap-x-3 gap-y-0.5 pt-1.5 ps-4.5 text-muted-foreground text-xs">
-                  {skipped.map((row) => (
-                    <Fragment key={row.environmentId ?? "this-app"}>
-                      <span className="max-w-32 min-w-0">
-                        <MiddleTruncate value={row.label} />
-                      </span>
-                      <span className="wrap-anywhere">{row.skipped}</span>
-                    </Fragment>
-                  ))}
+            {/* Machine names truncate first. Provider lists wrap between names, never inside one. */}
+            {updating.length > 0 ? (
+              <div
+                role="table"
+                className="grid grid-cols-[minmax(4rem,max-content)_max-content_minmax(min-content,1fr)_max-content] gap-x-4 text-sm"
+              >
+                <div
+                  role="row"
+                  className="col-span-full grid grid-cols-subgrid border-b pb-1.5 text-muted-foreground text-xs"
+                >
+                  <span role="columnheader">
+                    <T>Machine</T>
+                  </span>
+                  <span role="columnheader">X Code</span>
+                  <span role="columnheader">
+                    <T>Harnesses</T>
+                  </span>
+                  <span role="columnheader" />
                 </div>
-              </CollapsiblePanel>
-            </Collapsible>
-          ) : null}
-        </div>
-      </ScrollArea>
+                {updating.map((row) => (
+                  <div
+                    key={row.environmentId ?? "this-app"}
+                    role="row"
+                    className="col-span-full grid grid-cols-subgrid border-b border-border/50 py-1.5 last:border-b-0"
+                  >
+                    <span role="cell" className="max-w-32 min-w-0">
+                      <span className="sr-only">{row.label}</span>
+                      <MiddleTruncate value={row.label} aria-hidden />
+                    </span>
+                    <span role="cell">
+                      {row.app !== null ? m(APP_LABELS[row.app]) : null}
+                      {row.app === null && row.skipped !== null ? (
+                        <span className="text-muted-foreground">
+                          <T>Skipped</T>
+                        </span>
+                      ) : null}
+                      {row.app === "this-app" ? (
+                        <span className="block text-muted-foreground text-xs">
+                          <T>restarts last</T>
+                        </span>
+                      ) : null}
+                    </span>
+                    <span role="cell">
+                      {row.harnesses.map((harness, index) => (
+                        <Fragment key={harness}>
+                          <span className="whitespace-nowrap">{harness}</span>
+                          {index < row.harnesses.length - 1 ? ", " : null}
+                        </Fragment>
+                      ))}
+                    </span>
+                    <span role="cell" className="text-right">
+                      {row.environmentId !== null && restarting.has(row.environmentId) ? (
+                        <RunningThreads environmentId={row.environmentId} />
+                      ) : null}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {skipped.length > 0 ? (
+              <Collapsible>
+                <CollapsibleTrigger className="flex items-center gap-1 text-muted-foreground text-xs hover:text-foreground data-panel-open:[&_svg]:rotate-90">
+                  <ChevronRightIcon className="size-3.5 transition-transform" aria-hidden />
+                  {gt`${plural(
+                    { count: skipped.length },
+                    {
+                      one: part`${{ count: skipped.length }} skipped`,
+                      other: part`${{ count: skipped.length }} skipped`,
+                    },
+                  )}`}
+                </CollapsibleTrigger>
+                <CollapsiblePanel>
+                  <div className="grid grid-cols-[minmax(0,max-content)_1fr] gap-x-3 gap-y-0.5 pt-1.5 ps-4.5 text-muted-foreground text-xs">
+                    {skipped.map((row) => (
+                      <Fragment key={row.environmentId ?? "this-app"}>
+                        <span className="max-w-32 min-w-0">
+                          <MiddleTruncate value={row.label} />
+                        </span>
+                        <span className="wrap-anywhere">{row.skipped}</span>
+                      </Fragment>
+                    ))}
+                  </div>
+                </CollapsiblePanel>
+              </Collapsible>
+            ) : null}
+          </div>
+        </ScrollArea>
+      ) : null}
       <AlertDialogFooter>
         {running > 0 ? (
           <p className="self-center text-muted-foreground text-sm max-sm:order-1 max-sm:text-center sm:flex-1">
             {stopped === 0
-              ? gt(
-                  "{count, plural, one {{count} running thread will be interrupted and can resume after the restart.} other {{count} running threads will be interrupted and can resume after the restart.}}",
+              ? gt`${plural(
                   { count: running },
-                )
+                  {
+                    one: part`${{ count: running }} running thread will be interrupted and can resume after the restart.`,
+                    other: part`${{ count: running }} running threads will be interrupted and can resume after the restart.`,
+                  },
+                )}`
               : continuing === 0
-                ? gt(
-                    "{count, plural, one {{count} running thread will be interrupted.} other {{count} running threads will be interrupted.}}",
+                ? gt`${plural(
                     { count: running },
-                  )
-                : `${gt(
-                    "{count, plural, one {{count} running thread will be interrupted.} other {{count} running threads will be interrupted.}}",
+                    {
+                      one: part`${{ count: running }} running thread will be interrupted.`,
+                      other: part`${{ count: running }} running threads will be interrupted.`,
+                    },
+                  )}`
+                : `${gt`${plural(
                     { count: running },
-                  )} ${gt(
-                    "{count, plural, one {{count} can resume after the restart.} other {{count} can resume after the restart.}}",
+                    {
+                      one: part`${{ count: running }} running thread will be interrupted.`,
+                      other: part`${{ count: running }} running threads will be interrupted.`,
+                    },
+                  )}`} ${gt`${plural(
                     { count: continuing },
-                  )}`}
+                    {
+                      one: part`${{ count: continuing }} can resume after the restart.`,
+                      other: part`${{ count: continuing }} can resume after the restart.`,
+                    },
+                  )}`}`}
           </p>
         ) : null}
         <AlertDialogClose ref={cancelRef} render={<Button variant="outline" />}>
           <T>Cancel</T>
         </AlertDialogClose>
-        <Button onClick={onConfirm}>
-          {gt("Update", { $context: "verb, confirms the update" })}
+        <Button disabled={hasNothingToUpdate} onClick={onConfirm}>
+          {gt({ context: "verb, confirms the update" })`Update`}
         </Button>
       </AlertDialogFooter>
     </>
@@ -263,7 +319,13 @@ function RunningThreads({ environmentId }: { readonly environmentId: Environment
   const gt = useGT();
   return count > 0 ? (
     <span className="whitespace-nowrap text-warning">
-      {gt("{count, plural, one {{count} running} other {{count} running}}", { count })}
+      {gt`${plural(
+        { count: count },
+        {
+          one: part`${{ count }} running`,
+          other: part`${{ count }} running`,
+        },
+      )}`}
     </span>
   ) : null;
 }

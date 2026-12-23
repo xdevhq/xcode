@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Packs fixture plugins on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- Packs fixture plugins on disk.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";

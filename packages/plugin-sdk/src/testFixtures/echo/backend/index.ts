@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Plugin backends run outside any Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- Plugin backends run outside any Effect runtime.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 

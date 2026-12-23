@@ -1,10 +1,14 @@
-import { EnvironmentId, HARNESS_SEND_TURN_MAX_IMAGE_BYTES } from "@xcode/contracts";
+import { EnvironmentId } from "@xcode/contracts";
+import { shouldRetryThreadOutboxDelivery } from "@xcode/client-runtime/state/thread-outbox";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "@effect/vitest";
 import { beforeEach, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({
   canOperate: true,
+  fileExists: true,
+  fileReadable: true,
+  checkHttpOrigin: Symbol("check-http-origin"),
   documentUri: "file:///documents",
   createAssetUrl: vi.fn(),
   createUploadUrl: Symbol("create-upload-url"),
@@ -73,6 +77,7 @@ vi.mock("../state/attachments", async () => {
           ),
       },
       remove: mocks.removeUpload,
+      checkHttpOrigin: mocks.checkHttpOrigin,
     },
   };
 });
@@ -87,13 +92,14 @@ vi.mock("../state/session", () => ({
 // Cuts the expo-crypto -> react-native import chain out of the test graph.
 vi.mock("./uuid", () => ({
   uuidv4: () => "uuid",
-  randomHex: () => "0000",
 }));
 
 vi.mock("expo-file-system", () => ({
   File: class {
     readonly uri: string;
-    exists = true;
+    get exists() {
+      return mocks.fileExists;
+    }
     constructor(uri: string, name?: string) {
       this.uri = name ? `${uri}/${name}` : uri;
     }
@@ -112,6 +118,11 @@ vi.mock("expo-file-system", () => ({
     upload(url: string, options: unknown) {
       return mocks.upload(this.uri, url, options);
     }
+
+    open() {
+      if (!mocks.fileReadable) throw new Error("EACCES: permission denied");
+      return { close() {} };
+    }
   },
   Paths: {
     cache: "file:///cache",
@@ -119,6 +130,7 @@ vi.mock("expo-file-system", () => ({
       return { uri: mocks.documentUri };
     },
   },
+  FileMode: { ReadOnly: "r" },
   UploadType: { BINARY_CONTENT: 0 },
 }));
 
@@ -127,9 +139,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import {
   prepareTurnAttachments as prepareWithUploads,
-  releasePendingAttachmentUploads,
   uploadComposerAttachment,
-  withUploadedMobileAttachmentReferences,
 } from "./attachmentUpload";
 
 /** Uploads each attachment directly, as the shared registry does for one holder. */
@@ -184,15 +194,6 @@ const file = {
   fileUri: "file:///documents/report.pdf",
 } as const satisfies DraftComposerAttachment;
 
-const documentPickedImage = {
-  id: "file-2",
-  type: "file",
-  name: "photo.png",
-  mimeType: "application/octet-stream",
-  sizeBytes: 3,
-  fileUri: "file:///documents/photo.png",
-} as const satisfies DraftComposerAttachment;
-
 function removeCallsFor(attachmentId: string): number {
   return mocks.runAtomCommand.mock.calls.filter(
     ([, command, target]) =>
@@ -204,6 +205,8 @@ function removeCallsFor(attachmentId: string): number {
 describe("prepareTurnAttachments", () => {
   beforeEach(() => {
     mocks.canOperate = true;
+    mocks.fileExists = true;
+    mocks.fileReadable = true;
     mocks.documentUri = "file:///documents";
     mocks.createAssetUrl.mockReset();
     mocks.createAssetUrl.mockImplementation((target: unknown) => target);
@@ -250,75 +253,6 @@ describe("prepareTurnAttachments", () => {
     }),
   );
 
-  it.effect("rechecks access after a signed URL is minted before sending any bytes", () =>
-    Effect.gen(function* () {
-      mocks.runAtomCommand.mockImplementationOnce(async () => {
-        mocks.canOperate = false;
-        return {
-          _tag: "Success",
-          value: {
-            attachmentId: MINTED_ID,
-            relativeUrl: "https://environment.example/api/attachments/upload/signed",
-            expiresAt: 1,
-          },
-        };
-      });
-      const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
-      try {
-        expect(
-          (yield* Effect.flip(
-            prepare({
-              environmentId,
-              attachments: [fileBackedImage],
-              supportsImageUploads: true,
-            }),
-          )).message,
-        ).toContain("cannot upload attachments");
-        expect(mocks.upload).not.toHaveBeenCalled();
-        expect(mocks.runAtomCommand).toHaveBeenCalledTimes(1);
-      } finally {
-        warning.mockRestore();
-      }
-    }),
-  );
-
-  it.effect("does not replace an expired upload when access was revoked during verification", () =>
-    Effect.gen(function* () {
-      mocks.executeAtomQuery.mockImplementationOnce(async () => {
-        mocks.canOperate = false;
-        return { _tag: "Failure", error: { _tag: "AssetAttachmentNotFoundError" } };
-      });
-      expect(
-        (yield* Effect.flip(
-          prepare({
-            environmentId,
-            attachments: [
-              {
-                ...fileBackedImage,
-                uploadedAttachmentId: MINTED_ID,
-                uploadEnvironmentId: environmentId,
-              },
-            ],
-            supportsImageUploads: true,
-          }),
-        )).message,
-      ).toContain("cannot upload attachments");
-      expect(mocks.runAtomCommand).not.toHaveBeenCalled();
-      expect(mocks.upload).not.toHaveBeenCalled();
-    }),
-  );
-
-  it("rechecks deletion permission before retrying a failed cleanup", async () => {
-    mocks.runAtomCommand.mockImplementationOnce(async () => {
-      mocks.canOperate = false;
-      return { _tag: "Failure", error: new Error("Retry cleanup") };
-    });
-    await expect(releasePendingAttachmentUploads(environmentId, [MINTED_ID])).rejects.toThrow(
-      "cannot delete pending attachments",
-    );
-    expect(mocks.runAtomCommand).toHaveBeenCalledTimes(1);
-  });
-
   it.effect("inlines a file-backed image lazily when the server lacks image uploads", () =>
     Effect.gen(function* () {
       const prepared = yield* prepare({
@@ -340,56 +274,6 @@ describe("prepareTurnAttachments", () => {
       expect(mocks.readBase64).toHaveBeenCalledExactlyOnceWith(fileBackedImage.fileUri);
       expect(mocks.upload).not.toHaveBeenCalled();
     }),
-  );
-
-  // regression: #9713 read file-backed image drafts before enabling them
-  it.effect("reads restored images from the current iOS document container for legacy sends", () =>
-    Effect.gen(function* () {
-      const fileName = "33333333-3333-4333-8333-333333333333-photo.png";
-      mocks.documentUri =
-        "file:///var/mobile/Containers/Data/Application/22222222-2222-4222-8222-222222222222/Documents";
-      const oldUri = `file:///var/mobile/Containers/Data/Application/11111111-1111-4111-8111-111111111111/Documents/xcode-composer-attachments/${fileName}`;
-      const prepared = yield* prepare({
-        environmentId,
-        attachments: [{ ...fileBackedImage, fileUri: oldUri, previewUri: oldUri }],
-      });
-      expect(prepared.status).toBe("ready");
-      expect(mocks.readBase64).toHaveBeenCalledExactlyOnceWith(
-        `${mocks.documentUri}/xcode-composer-attachments/${fileName}`,
-      );
-    }),
-  );
-
-  // regression: #9713 read file-backed image drafts before enabling them
-  it.effect("rejects a legacy image without inline bytes or a file", () =>
-    Effect.gen(function* () {
-      const { fileUri: _, ...missingImage } = fileBackedImage;
-      expect(
-        (yield* Effect.flip(prepare({ environmentId, attachments: [missingImage] }))).message,
-      ).toContain("'photo.png' is no longer available. Attach the image again.");
-    }),
-  );
-
-  it.effect.each(["resolve", "reject"] as const)(
-    "abandons a canceled legacy image read that later %ss",
-    (outcome) =>
-      Effect.gen(function* () {
-        const readStarted = Promise.withResolvers<void>();
-        const read = Promise.withResolvers<string>();
-        mocks.readBase64.mockImplementation(() => {
-          readStarted.resolve();
-          return read.promise;
-        });
-        const preparing = yield* Effect.forkChild(
-          prepare({ environmentId, attachments: [fileBackedImage] }),
-        );
-        yield* Effect.promise(() => readStarted.promise);
-        yield* Fiber.interrupt(preparing);
-        if (outcome === "resolve") read.resolve("YWJj");
-        else read.reject(new Error("Native read failed after cancellation"));
-
-        expect(Exit.hasInterrupts(yield* Fiber.await(preparing))).toBe(true);
-      }),
   );
 
   // regression: #9713 read file-backed image drafts before enabling them
@@ -435,66 +319,6 @@ describe("prepareTurnAttachments", () => {
           sizeBytes: 3,
         },
       ]);
-    }),
-  );
-
-  it.effect("sends a document-picked picture with the mime it was uploaded under", () =>
-    Effect.gen(function* () {
-      const prepared = yield* prepare({
-        environmentId,
-        attachments: [documentPickedImage],
-      });
-
-      expect(mocks.upload).toHaveBeenCalledWith(
-        "file:///documents/photo.png",
-        "https://environment.example/api/attachments/upload/signed",
-        expect.objectContaining({ headers: { "Content-Type": "image/png" } }),
-      );
-      expect(prepared.status).toBe("ready");
-      if (prepared.status !== "ready") return;
-      expect(prepared.attachments[0]).toEqual({
-        type: "image",
-        id: MINTED_ID,
-        name: "photo.png",
-        mimeType: "image/png",
-        sizeBytes: 3,
-      });
-    }),
-  );
-
-  it.effect("uploads an oversized document-picked image as a file", () =>
-    Effect.gen(function* () {
-      const largeImage = {
-        ...documentPickedImage,
-        mimeType: "image/png",
-        sizeBytes: HARNESS_SEND_TURN_MAX_IMAGE_BYTES + 1,
-      };
-      const prepared = yield* prepare({ environmentId, attachments: [largeImage] });
-
-      expect(mocks.runAtomCommand).toHaveBeenCalledWith(
-        expect.anything(),
-        mocks.createUploadUrl,
-        expect.objectContaining({
-          input: {
-            type: "file",
-            name: largeImage.name,
-            mimeType: "image/png",
-            sizeBytes: largeImage.sizeBytes,
-          },
-        }),
-      );
-      expect(prepared.status).toBe("ready");
-      if (prepared.status !== "ready") return;
-      expect(prepared.attachments).toEqual([
-        {
-          type: "file",
-          id: MINTED_ID,
-          name: largeImage.name,
-          mimeType: "image/png",
-          sizeBytes: largeImage.sizeBytes,
-        },
-      ]);
-      expect(mocks.readBase64).not.toHaveBeenCalled();
     }),
   );
 
@@ -596,38 +420,6 @@ describe("prepareTurnAttachments", () => {
     }),
   );
 
-  it("adds uploaded file references to durable drafts without changing images", () => {
-    expect(
-      withUploadedMobileAttachmentReferences({
-        environmentId,
-        attachments: [file, image],
-        uploadedAttachments: [
-          {
-            type: "file",
-            id: "pending-existing-pdf",
-            name: file.name,
-            mimeType: file.mimeType,
-            sizeBytes: file.sizeBytes,
-          },
-          {
-            type: "image",
-            name: image.name,
-            mimeType: image.mimeType,
-            sizeBytes: image.sizeBytes,
-            dataUrl: image.dataUrl,
-          },
-        ],
-      }),
-    ).toEqual([
-      {
-        ...file,
-        uploadedAttachmentId: "pending-existing-pdf",
-        uploadEnvironmentId: environmentId,
-      },
-      image,
-    ]);
-  });
-
   it.effect("reuses a pending file upload from a previous outbox attempt", () =>
     Effect.gen(function* () {
       const previouslyUploaded = {
@@ -725,45 +517,6 @@ describe("prepareTurnAttachments", () => {
     }),
   );
 
-  it.effect("reuses an uploaded image and reuploads its local bytes after server expiry", () =>
-    Effect.gen(function* () {
-      const saved = {
-        ...image,
-        uploadedAttachmentId: "saved-image",
-        uploadEnvironmentId: environmentId,
-      };
-      const reused = yield* prepare({
-        environmentId,
-        attachments: [saved],
-        supportsImageUploads: true,
-      });
-      expect(reused.status === "ready" && reused.attachments[0]).toEqual({
-        type: "image",
-        id: "saved-image",
-        name: image.name,
-        mimeType: image.mimeType,
-        sizeBytes: image.sizeBytes,
-      });
-      expect(mocks.upload).not.toHaveBeenCalled();
-      mocks.executeAtomQuery.mockResolvedValueOnce({
-        _tag: "Failure",
-        error: { _tag: "AssetAttachmentNotFoundError" },
-      });
-      const restored = yield* prepare({
-        environmentId,
-        attachments: [saved],
-        supportsImageUploads: true,
-      });
-      expect(restored.status === "ready" && restored.draftAttachments[0]).toEqual({
-        ...saved,
-        uploadedAttachmentId: MINTED_ID,
-      });
-      expect(mocks.writeFile).toHaveBeenCalledWith("file:///cache/xcode-upload-uuid", "YWJj", {
-        encoding: "base64",
-      });
-    }),
-  );
-
   it.effect("does not reuse an image upload from another environment", () =>
     Effect.gen(function* () {
       const prepared = yield* prepare({
@@ -812,14 +565,48 @@ describe("prepareTurnAttachments", () => {
       }),
   );
 
-  it.effect("removes pending uploads when the native HTTP request fails", () =>
-    Effect.gen(function* () {
-      mocks.upload.mockResolvedValue({ status: 400, body: "failed", headers: {} });
+  it.effect.each([
+    { exists: true, readable: true, retry: true },
+    { exists: true, readable: false, retry: false },
+    { exists: false, readable: false, retry: false },
+  ])(
+    "retries a cleaned-up native transfer failure only while the local file is readable (exists: $exists, readable: $readable)",
+    ({ exists, readable, retry }) =>
+      Effect.gen(function* () {
+        mocks.fileExists = exists;
+        mocks.fileReadable = readable;
+        mocks.executeAtomQuery
+          .mockResolvedValueOnce({ _tag: "Success", value: {} })
+          .mockResolvedValue({
+            _tag: "Failure",
+            error: { _tag: "AssetAttachmentNotFoundError" },
+          });
+        mocks.upload.mockRejectedValueOnce(new Error("Unable to upload a file: Connection reset"));
+        const failure = yield* Effect.flip(
+          prepare({ environmentId, attachments: [fileBackedImage], supportsImageUploads: true }),
+        );
+        expect(shouldRetryThreadOutboxDelivery(failure)).toBe(retry);
+        expect(removeCallsFor(MINTED_ID)).toBe(1);
+        expect(mocks.deleteFile).not.toHaveBeenCalled();
+      }),
+  );
 
-      expect(
-        (yield* Effect.flip(prepare({ environmentId, attachments: [file] }))).message,
-      ).toContain("Upload failed for 'report.pdf' (400).");
+  it.effect.each([
+    { status: 429, retry: true },
+    { status: 413, retry: false },
+  ])("cleans up the pending upload after HTTP $status (retry: $retry)", ({ status, retry }) =>
+    Effect.gen(function* () {
+      mocks.upload.mockResolvedValueOnce({ status, body: "failed", headers: {} });
+      const failure = yield* Effect.flip(prepare({ environmentId, attachments: [file] }));
+      expect(failure.message).toContain(`Upload failed for 'report.pdf' (${status}).`);
+      expect(shouldRetryThreadOutboxDelivery(failure)).toBe(retry);
       expect(removeCallsFor(MINTED_ID)).toBe(1);
+      expect(mocks.runAtomCommand).not.toHaveBeenCalledWith(
+        expect.anything(),
+        mocks.checkHttpOrigin,
+        expect.anything(),
+        expect.anything(),
+      );
     }),
   );
 
@@ -868,32 +655,6 @@ describe("prepareTurnAttachments", () => {
         "https://environment.example/api/attachments/upload/signed",
         expect.objectContaining({ requireVerified: true }),
       );
-      expect(mocks.upload).not.toHaveBeenCalled();
-    }),
-  );
-
-  it.effect("reports unknown when a committed upload loses its response and cleanup fails", () =>
-    Effect.gen(function* () {
-      let published = false;
-      mocks.verifiedUpload.mockImplementation(async () => {
-        published = true;
-        throw new Error("Response was lost.");
-      });
-      mocks.executeAtomQuery.mockImplementation(async () => {
-        expect(published).toBe(true);
-        return { _tag: "Success", value: {} };
-      });
-      const normalCommand = mocks.runAtomCommand.getMockImplementation()!;
-      mocks.runAtomCommand.mockImplementation((...args) =>
-        args[1] === mocks.removeUpload
-          ? Promise.resolve({ _tag: "Failure", error: new Error("cleanup disconnected") })
-          : normalCommand(...args),
-      );
-
-      const error = yield* Effect.flip(uploadComposerAttachment(environmentId, file));
-      expect(error.message).toContain("Upload outcome unknown");
-      expect(removeCallsFor(MINTED_ID)).toBeGreaterThan(0);
-      expect(mocks.verifiedUpload).toHaveBeenCalledOnce();
       expect(mocks.upload).not.toHaveBeenCalled();
     }),
   );
@@ -971,48 +732,29 @@ describe("prepareTurnAttachments", () => {
       }),
   );
 
-  it.effect("keeps a previously persisted upload when a later attachment fails", () =>
+  it.effect("reports unknown when a committed upload loses its response and cleanup fails", () =>
     Effect.gen(function* () {
-      const previouslyUploaded = {
-        ...file,
-        id: "file-existing",
-        uploadedAttachmentId: "pending-existing-pdf",
-        uploadEnvironmentId: environmentId,
-      };
-      mocks.upload.mockResolvedValue({ status: 400, body: "failed", headers: {} });
+      let published = false;
+      mocks.verifiedUpload.mockImplementation(async () => {
+        published = true;
+        throw new Error("Response was lost.");
+      });
+      mocks.executeAtomQuery.mockImplementation(async () => {
+        expect(published).toBe(true);
+        return { _tag: "Success", value: {} };
+      });
+      const normalCommand = mocks.runAtomCommand.getMockImplementation()!;
+      mocks.runAtomCommand.mockImplementation((...args) =>
+        args[1] === mocks.removeUpload
+          ? Promise.resolve({ _tag: "Failure", error: new Error("cleanup disconnected") })
+          : normalCommand(...args),
+      );
 
-      expect(
-        (yield* Effect.flip(prepare({ environmentId, attachments: [previouslyUploaded, file] })))
-          .message,
-      ).toContain("Upload failed for 'report.pdf' (400).");
-
-      expect(removeCallsFor("pending-existing-pdf")).toBe(0);
+      const error = yield* Effect.flip(uploadComposerAttachment(environmentId, file));
+      expect(error.message).toContain("Upload outcome unknown");
+      expect(removeCallsFor(MINTED_ID)).toBeGreaterThan(0);
+      expect(mocks.verifiedUpload).toHaveBeenCalledOnce();
+      expect(mocks.upload).not.toHaveBeenCalled();
     }),
   );
-});
-
-describe("releasePendingAttachmentUploads", () => {
-  beforeEach(() => {
-    mocks.runAtomCommand.mockReset();
-  });
-
-  it("throws when a delete keeps failing so the caller sees the leak", async () => {
-    mocks.runAtomCommand.mockResolvedValue({ _tag: "Failure", error: new Error("offline") });
-
-    await expect(releasePendingAttachmentUploads(environmentId, ["pending-a"])).rejects.toThrow(
-      "pending-a",
-    );
-  });
-
-  it("treats an already-deleted pending upload as released", async () => {
-    mocks.runAtomCommand.mockResolvedValue({
-      _tag: "Failure",
-      error: { _tag: "AssetAttachmentNotFoundError" },
-    });
-
-    await expect(
-      releasePendingAttachmentUploads(environmentId, ["pending-a"]),
-    ).resolves.toBeUndefined();
-    expect(mocks.runAtomCommand).toHaveBeenCalledTimes(1);
-  });
 });

@@ -1,0 +1,31 @@
+import {
+  projectHasReadyHarness,
+  resolveNewThreadProject,
+} from "@xcode/client-runtime/state/new-thread-project";
+import type { EnvironmentProject } from "@xcode/client-runtime/state/shell";
+import { AuthOrchestrationOperateScope } from "@xcode/contracts";
+
+import { appAtomRegistry } from "./atom-registry";
+import { connectedEnvironmentIdsAtom } from "./presentation";
+import { readMobileProjectGroupingSettings } from "./project-grouping";
+import { environmentProjects } from "./projects";
+import { environmentServerConfigsAtom } from "./server";
+import { readEnvironmentScope } from "./session";
+
+/** Where a new thread opens when the user named `project` but not a machine. */
+export function readNewThreadProject(project: EnvironmentProject): EnvironmentProject {
+  const configs = appAtomRegistry.get(environmentServerConfigsAtom);
+  const connectedIds = appAtomRegistry.get(connectedEnvironmentIdsAtom);
+  return resolveNewThreadProject({
+    project,
+    projects: appAtomRegistry.get(environmentProjects.projectsAtom),
+    settings: readMobileProjectGroupingSettings(),
+    hasReadyHarness: ({ environmentId, id }) =>
+      projectHasReadyHarness(
+        connectedIds.includes(environmentId) &&
+          readEnvironmentScope(environmentId, AuthOrchestrationOperateScope),
+        configs.get(environmentId),
+        id,
+      ),
+  });
+}

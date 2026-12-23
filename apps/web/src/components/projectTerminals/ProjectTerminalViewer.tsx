@@ -32,7 +32,8 @@ import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings } from "../../hooks/useSettings";
 import { readLocalApi } from "../../localApi";
 import { projectTerminalEnvironment, useStreamEvents } from "../../state/projectTerminals";
-import { GhosttyTerminalSurface } from "../../terminal/ghostty/surface";
+import { GhosttyTerminalSurface } from "@xcode/terminal-ghostty/surface";
+import { webGhosttyHost } from "../../terminal/ghostty/host";
 import { terminalThemeFromApp } from "../ThreadTerminalDrawer";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -160,6 +161,7 @@ export function ProjectTerminalViewer({
       surfaceRef.current?.setTheme(terminalThemeFromApp(mount)),
     );
     void GhosttyTerminalSurface.create(mount, {
+      host: webGhosttyHost,
       theme: terminalThemeFromApp(mount),
       font: fontOptions(fontRef.current.family, fontRef.current.size),
       onData: (data) => writeData(data),

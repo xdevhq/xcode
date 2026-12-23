@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The proof feeds authenticated sockets through a dedicated HTTP parser.
+// oxlint-disable effecttsgo/node-builtin-import -- The proof feeds authenticated sockets through a dedicated HTTP parser.
 import * as NodeHttp from "node:http";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";

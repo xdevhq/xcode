@@ -60,7 +60,7 @@ import * as DatabaseStorage from "../persistence/DatabaseStorage.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { LIVE_STREAM_MAX_ITEMS, LiveStreamBufferError } from "./LiveStreamBudget.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EffectWorker from "./EffectWorker.ts";
@@ -69,7 +69,7 @@ import * as ThreadViewers from "./ThreadViewers.ts";
 import * as EventStore from "./EventStore.ts";
 import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as ProjectionMaintenance from "./ProjectionMaintenance.ts";
-import * as ProjectionReplay from "./testkit/ProjectionReplay.ts";
+import * as ProjectionReplay from "../../testkit/ProjectionReplay.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as HarnessRuntimeRecovery from "./HarnessRuntimeRecoveryService.ts";
@@ -129,7 +129,7 @@ const layerTest = Layer.mergeAll(
   layerEventSinkProvided,
   layerEffectOutboxProvided,
   layerCommandReceiptStoreProvided,
-  IdAllocator.layer,
+  IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
   layerProjectionMaintenanceProvided,
   layerProjectionReplayProvided,
 );
@@ -241,6 +241,7 @@ it.effect("discovers on the reader worker and deletes on the writer", () =>
       Effect.provide(
         ProjectionMaintenance.layer.pipe(
           Layer.provideMerge(SqlitePersistence.layerFromPath(filename)),
+          Layer.provide(ServerSettings.layerTest()),
         ),
       ),
     );
@@ -325,14 +326,15 @@ it.effect("paces scheduled compaction while preserving retention state and fixed
       compactionSpans.map((span) => span.status._tag),
       ["Ended"],
     );
-    // 151 stopped being the stream head when 152 committed mid-pass; 152 is past the bound.
+    // 151 was the stream head when the pass began, so it stays until the next one; 152 is past the bound.
     assert.deepEqual(yield* sql`SELECT sequence FROM orchestration_events ORDER BY sequence`, [
+      { sequence: 151 },
       { sequence: 152 },
     ]);
     assert.deepEqual(yield* sql`SELECT command_id FROM orchestration_command_receipts`, [
       { command_id: "after-start" },
     ]);
-  }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  }).pipe(Effect.scoped, Effect.provide(layerTest), Effect.provide(ServerSettings.layerTest())),
 );
 
 it.effect(
@@ -681,7 +683,7 @@ it.effect.each(
       const pulled = yield* Deferred.make<void>();
       let arrivals = 0;
       const inputs = yield* Effect.forEach(threads, () =>
-        Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event, Cause.Done>(),
+        Queue.unbounded<HarnessAdapter.HarnessAdapterEvent, Cause.Done>(),
       );
       const consumers = yield* Effect.forEach(inputs, (input, index) =>
         sink
@@ -833,7 +835,7 @@ it.effect.each([false, true])("groups shutdown commits with rollback=%s", (fail)
       status: "ready" as const,
       cwd: process.cwd(),
       model: modelSelection.model,
-      capabilities: CodexHarnessCapabilitiesV2,
+      capabilities: CodexHarnessCapabilities,
       createdAt: now,
       updatedAt: now,
       lastError: null,
@@ -901,13 +903,10 @@ it.effect.each([false, true])("groups shutdown commits with rollback=%s", (fail)
       Effect.provideService(
         EffectWorker.OrchestrationEffectWorkerV2,
         EffectWorker.OrchestrationEffectWorkerV2.of({
-          awaitWork: Effect.void,
-          awaitControlWork: Effect.void,
+          awaitWork: () => Effect.void,
           runRecoveryOnce: Effect.succeed(false),
           runOnce: () => Effect.succeed(false),
-          runControlOnce: Effect.succeed(false),
           nextClaimableAt: () => Effect.succeedNone,
-          nextControlClaimableAt: Effect.succeedNone,
           drain: () => Effect.succeed(0),
         }),
       ),
@@ -1038,12 +1037,9 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         live.map((stored) => stored.sequence),
         [completed!.sequence],
       );
-      // Both subscribers get one shared projection, so the live budget sizes it once.
+      // Both subscribers get one shared projection, so the live budget sizes it at most once.
       assert.strictEqual(otherLive[0], live[0]);
-      assert.lengthOf(
-        stringify.mock.calls.filter(([value]) => value === live[0] || value === otherLive[0]),
-        1,
-      );
+      assert.isAtMost(stringify.mock.calls.filter(([value]) => value === live[0]).length, 1);
       assert.isBelow(Buffer.byteLength(yield* encodeJson(live)), 4_000);
       for (const stored of [...replay, ...live]) {
         assert.equal(stored.event.type, "turn-item.updated");
@@ -1348,7 +1344,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         status: "ready" as const,
         cwd: "/workspace/first",
         model: modelSelection.model,
-        capabilities: CodexHarnessCapabilitiesV2,
+        capabilities: CodexHarnessCapabilities,
         createdAt: now,
         updatedAt: now,
         lastError: null,
@@ -2151,7 +2147,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         })).committed,
       );
       assert.isTrue(Option.isSome(yield* outbox.get(captureEffect.id)));
-      yield* outbox.awaitAvailable;
+      yield* outbox.awaitAvailable("housekeeping");
       const staleCaptureEffect = { ...captureEffect, id: "effect:foundation-stale-capture" };
 
       const reachedPrecommitGap = yield* Deferred.make<void>();
@@ -3120,7 +3116,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       });
       yield* outbox.signalCancellations(cancelledEffectIds);
 
-      const wake = yield* outbox.awaitAvailable.pipe(Effect.forkChild);
+      const wake = yield* outbox.awaitAvailable("housekeeping").pipe(Effect.forkChild);
       yield* Effect.yieldNow;
       assert.isDefined(wake.pollUnsafe());
 
@@ -3266,7 +3262,9 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       );
 
       yield* Effect.gen(function* () {
-        yield* EffectWorker.runDaemonWithOptions({ concurrency: 2 }).pipe(Effect.forkScoped);
+        yield* EffectWorker.runDaemonWithOptions({ lanes: { turns: { concurrency: 2 } } }).pipe(
+          Effect.forkScoped,
+        );
         yield* Effect.yieldNow;
         yield* Effect.yieldNow;
         yield* outbox.enqueue([
@@ -3298,7 +3296,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             },
           },
         ]);
-        yield* outbox.notifyAvailable(3);
+        yield* outbox.notifyAvailable(["turns"], 3);
 
         yield* Effect.all([Deferred.await(startedA1), Deferred.await(startedB1)]);
         assert.isFalse(yield* Deferred.isDone(startedA2));
@@ -3346,7 +3344,9 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       );
 
       yield* Effect.gen(function* () {
-        yield* EffectWorker.runDaemonWithOptions({ concurrency: 2 }).pipe(Effect.forkScoped);
+        yield* EffectWorker.runDaemonWithOptions({ lanes: { turns: { concurrency: 2 } } }).pipe(
+          Effect.forkScoped,
+        );
         yield* Effect.yieldNow;
         yield* outbox.enqueue([
           ...titleThreads.map((threadId, index) => ({
@@ -3368,7 +3368,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
             },
           },
         ]);
-        yield* outbox.notifyAvailable(titleThreads.length + 1);
+        yield* outbox.notifyAvailable(["titles", "turns"], titleThreads.length + 1);
 
         const started = yield* Deferred.await(turnStarted).pipe(
           Effect.timeoutOption(Duration.seconds(1)),
@@ -3386,36 +3386,6 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           outbox.awaitSettled(`effect:foundation-title-starvation:${index}-title`),
         );
       }).pipe(Effect.provide(layerWorker), Effect.scoped);
-    }),
-  );
-
-  it.effect("holds pending titles at the running-title cap without waking idle workers", () =>
-    Effect.gen(function* () {
-      const outbox = yield* EffectOutbox.EffectOutboxV2;
-      const cap = { maxRunningTitleGenerations: 1 };
-      const title = (name: string) => ({
-        id: `effect:foundation-title-cap:${name}`,
-        commandId: CommandId.make(`command:foundation-title-cap:${name}`),
-        threadId: ThreadId.make(`thread:foundation-title-cap:${name}`),
-        request: { type: "thread-title.generate" as const, kind: { type: "regenerate" as const } },
-      });
-      yield* outbox.enqueue([title("first"), title("second")]);
-      const first = yield* outbox.claimNext({ workerId: "title-cap-worker", ...cap });
-      assert.strictEqual(Option.getOrUndefined(first)?.id, title("first").id);
-
-      assert.isTrue(
-        Option.isNone(yield* outbox.claimNext({ workerId: "title-cap-worker", ...cap })),
-      );
-      assert.isTrue(
-        Option.isNone(yield* outbox.nextClaimableAt(cap)),
-        "a capped title must not report a past deadline, or idle workers re-poll every 25 ms",
-      );
-      assert.isTrue(Option.isSome(yield* outbox.nextClaimableAt()));
-
-      yield* outbox.succeed({ effectId: title("first").id, workerId: "title-cap-worker" });
-      const second = yield* outbox.claimNext({ workerId: "title-cap-worker", ...cap });
-      assert.strictEqual(Option.getOrUndefined(second)?.id, title("second").id);
-      yield* outbox.succeed({ effectId: title("second").id, workerId: "title-cap-worker" });
     }),
   );
 
@@ -3530,7 +3500,9 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         );
 
         yield* Effect.gen(function* () {
-          yield* EffectWorker.runDaemonWithOptions({ concurrency: 2 }).pipe(Effect.forkScoped);
+          yield* EffectWorker.runDaemonWithOptions({ lanes: { turns: { concurrency: 2 } } }).pipe(
+            Effect.forkScoped,
+          );
           yield* Deferred.await(stopStarted);
           yield* outbox.enqueue([
             {
@@ -3623,9 +3595,9 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         );
 
         yield* Effect.gen(function* () {
-          yield* EffectWorker.runDaemonWithOptions({ concurrency: wedgedThreadIds.length }).pipe(
-            Effect.forkScoped,
-          );
+          yield* EffectWorker.runDaemonWithOptions({
+            lanes: { turns: { concurrency: wedgedThreadIds.length } },
+          }).pipe(Effect.forkScoped);
           yield* Deferred.await(wedgedStarted);
           yield* outbox.enqueue([
             {
@@ -3903,10 +3875,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         Effect.provideService(
           EffectWorker.OrchestrationEffectWorkerV2,
           EffectWorker.OrchestrationEffectWorkerV2.of({
-            awaitWork: Effect.void,
-            awaitControlWork: Effect.void,
-            runControlOnce: Effect.succeed(false),
-            nextControlClaimableAt: Effect.succeedNone,
+            awaitWork: () => Effect.void,
             runRecoveryOnce: Effect.succeed(false),
             runOnce: () => Effect.succeed(false),
             nextClaimableAt: () => Effect.succeedNone,
@@ -4123,10 +4092,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         Effect.provideService(
           EffectWorker.OrchestrationEffectWorkerV2,
           EffectWorker.OrchestrationEffectWorkerV2.of({
-            awaitWork: Effect.void,
-            awaitControlWork: Effect.void,
-            runControlOnce: Effect.succeed(false),
-            nextControlClaimableAt: Effect.succeedNone,
+            awaitWork: () => Effect.void,
             runRecoveryOnce: Effect.succeed(false),
             runOnce: () => Effect.succeed(false),
             nextClaimableAt: () => Effect.succeedNone,

@@ -214,7 +214,10 @@ const make = Effect.fn("RelayActivity.make")(function* (options: RelayActivityOp
 
   const makeApply = (publisher: PublisherState) =>
     Effect.fn("RelayActivity.apply")(function* (input: unknown) {
-      const frame = yield* decodeFrame(input).pipe(Effect.mapError(() => new RelayInputError()));
+      const frame = yield* decodeFrame(input).pipe(
+        // oxlint-disable-next-line xcode/require-error-cause -- decode errors quote the caller's input
+        Effect.mapError(() => new RelayInputError()),
+      );
       const now = yield* Clock.currentTimeMillis;
       const { environmentId, generation } = publisher;
       const state = environments.get(environmentId);
@@ -291,6 +294,7 @@ const make = Effect.fn("RelayActivity.make")(function* (options: RelayActivityOp
     input: unknown,
   ) {
     const snapshot = yield* decodeSnapshot(input).pipe(
+      // oxlint-disable-next-line xcode/require-error-cause -- decode errors quote the caller's input
       Effect.mapError(() => new RelayInputError()),
     );
     const { environmentId } = snapshot;
@@ -359,7 +363,7 @@ const make = Effect.fn("RelayActivity.make")(function* (options: RelayActivityOp
         const scope = yield* Scope.fork(parent);
         return yield* restore(acquire.pipe(Scope.provide(scope))).pipe(
           // Release P3's live authorization immediately if activity admission fails.
-          Effect.onExit((exit) => (Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void)),
+          Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
         );
       }),
     );

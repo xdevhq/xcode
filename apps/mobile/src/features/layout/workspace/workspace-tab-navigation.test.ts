@@ -1,13 +1,11 @@
 import * as NodeModule from "node:module";
 import { describe, expect, it } from "vite-plus/test";
-
-import { restoreSettingsLinkState, settingsLinkAction } from "../../settings/settings-navigation";
 import {
   workspaceSelectionsIn,
-  workspaceTabColumns,
   workspaceTabNavigationState,
   workspaceTabPage,
 } from "./workspace-tab-navigation";
+import { restoreSettingsLinkState, settingsLinkAction } from "../../settings/settings-navigation";
 
 const home = { key: "home", name: "Home" };
 const thread = {
@@ -28,7 +26,7 @@ const issue = {
     projectId: "project",
     tracker: "github",
     scope: "o/r",
-    issueKey: "7",
+    issueKey: "12",
   },
 };
 const settings = { key: "settings", name: "Settings" };
@@ -75,43 +73,12 @@ describe("workspace tab selections", () => {
 describe("opening a workspace tab", () => {
   const columns = { columns: true, check: available };
 
-  it("opens Android Settings beside its default page only in a wide window", () => {
-    const open = (wide: boolean) =>
-      workspaceTabNavigationState(
-        { routes: [home, thread] },
-        "settings",
-        {},
-        {
-          columns: workspaceTabColumns("android", "settings", wide),
-          check: available,
-        },
-      );
-    expect(names(open(false))).toEqual(["Home", "Settings"]);
-    expect(names(open(true))).toEqual(["Home", "Settings", "SettingsEnvironments"]);
-  });
-
-  it("keeps Android list tabs and iOS remembered-detail navigation unchanged", () => {
-    const open = (platform: string) =>
-      workspaceTabNavigationState(
-        { routes: [home, thread] },
-        "threads",
-        { threads: thread.params },
-        {
-          columns: workspaceTabColumns(platform, "threads", true),
-          check: available,
-        },
-      );
-    expect(names(open("android"))).toEqual(["Home"]);
-    expect(names(open("ios"))).toEqual(["Home", "Thread"]);
-  });
-
   it("opens the remembered page beside the list with columns, and the list without", () => {
     const state = { routes: [home, thread] };
-    const selections = {
+    const selections = workspaceSelectionsIn([home, issue], {
       threads: thread.params,
       pullRequests: pullRequest.params,
-      issues: issue.params,
-    };
+    });
     expect(names(workspaceTabNavigationState(state, "pullRequests", selections, columns))).toEqual([
       "Home",
       "PullRequest",
@@ -124,9 +91,9 @@ describe("opening a workspace tab", () => {
         }),
       ),
     ).toEqual(["Home"]);
-    expect(names(workspaceTabNavigationState(state, "issues", selections, columns))).toEqual([
-      "Home",
-      "Issue",
+    expect(workspaceTabNavigationState(state, "issues", selections, columns).routes).toEqual([
+      home,
+      issue,
     ]);
     expect(names(workspaceTabNavigationState(state, "agents", selections, columns))).toEqual([
       "Home",
@@ -151,16 +118,6 @@ describe("opening a workspace tab", () => {
         workspaceTabPage(state, tab, selections, columns)?.key,
       );
     }
-  });
-
-  it("keeps the route that is already open, so re-selecting a tab doesn't rebuild it", () => {
-    const next = workspaceTabNavigationState(
-      { routes: [home, thread] },
-      "threads",
-      { threads: thread.params },
-      columns,
-    );
-    expect(next.routes.map((route) => route.key)).toEqual(["home", "thread"]);
   });
 
   it("reopens a tab's page under the key it had, so its kept screen is reused", () => {
@@ -205,13 +162,26 @@ describe("opening a workspace tab", () => {
   });
 
   it("falls back to the list for a chat that no longer exists, or an unknown Settings page", () => {
-    const missing = { thread: () => false, pullRequest: () => true, issue: () => true };
+    const missing = { thread: () => false, pullRequest: () => true, issue: () => false };
     expect(
       names(
         workspaceTabNavigationState(
           { routes: [home] },
           "threads",
           { threads: thread.params },
+          {
+            columns: true,
+            check: missing,
+          },
+        ),
+      ),
+    ).toEqual(["Home"]);
+    expect(
+      names(
+        workspaceTabNavigationState(
+          { routes: [home] },
+          "issues",
+          { issues: issue.params },
           {
             columns: true,
             check: missing,

@@ -6,12 +6,15 @@ import type {
   SnapShotSource,
 } from "@xcode/contracts";
 import { formatAttachmentSize } from "@xcode/client-runtime/state/attachments";
-import { T, useGT, useMessages } from "gt-react";
+import { voiceMessageDuration } from "@xcode/shared/speech";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
+import { T, useGT, useMessages, plural, part } from "gt-react";
 import {
   CircleAlertIcon,
   FileIcon,
   FolderIcon,
   ImageIcon,
+  KeyRoundIcon,
   PaperclipIcon,
   PlayIcon,
   XIcon,
@@ -27,6 +30,7 @@ import {
 import { retryAttachmentUpload, useAttachmentUploadStore } from "../../lib/attachmentUploadQueue";
 import type { AttachmentUploadState } from "../../lib/attachmentUploadState";
 import { useAttachmentUploadFailureReason } from "../../hooks/useAttachmentUploadFailureReason";
+import { textDirection } from "../../textDirection";
 import { useAttachmentUploadProgress } from "../../hooks/useAttachmentUploadProgress";
 import { isHeicImageFile } from "../../lib/imageCompression";
 import {
@@ -39,15 +43,19 @@ import { cn } from "~/lib/utils";
 import { getRestingComposerImagePreviewCounts } from "../composerFooterLayout";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { AttachmentFilePreview } from "../files/AttachmentFilePreview";
+import { InlineAudioPreview } from "../files/InlineAudioPreview";
 import { AttachmentImage } from "../media/AttachmentImage";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { ComposerImageThumbnail } from "./ComposerImageThumbnail";
+import { isQueuedFileAttachment } from "./queuedMessageEdit";
+import { fileFitsUploadLimit } from "./composerAttachmentFiles";
 import { composerFloatingLayerProps } from "./composerEventScope";
 import type { PreparingComposerImage } from "./preparingComposerImages";
 import {
   attachVideoThumbnail,
+  buildAttachmentVideoAsset,
   buildExpandedImagePreview,
   type ExpandedImagePreview,
 } from "./ExpandedImagePreview";
@@ -59,6 +67,7 @@ import {
 } from "./SnapShotAttachmentDetails";
 import { prepareVideoFirstFrame } from "../../lib/videoFirstFrame";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useAssetUrlState } from "../../assets/assetUrls";
 
 function ComposerAttachmentUploadProgress({
   id,
@@ -77,7 +86,7 @@ function ComposerImageFallback() {
   return (
     <span
       role="img"
-      aria-label={gt("Image attachment")}
+      aria-label={gt`Image attachment`}
       className="flex size-full items-center justify-center p-3 text-secondary-label"
     >
       <ImageIcon aria-hidden="true" className="size-4" />
@@ -91,9 +100,41 @@ function ComposerVideoThumbnail({ file }: { file: File }) {
     return attachVideoThumbnail(video, file);
   };
 
+  return <ComposerVideoFrame ref={setVideo} />;
+}
+
+/** A draft restored after reload has no local bytes, only its uploaded copy. */
+function ComposerUploadedVideoThumbnail({
+  environmentId,
+  attachmentId,
+  name,
+  mimeType,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly attachmentId: string;
+  readonly name: string;
+  readonly mimeType: string;
+}) {
+  const { resource } = buildAttachmentVideoAsset(environmentId, {
+    id: attachmentId,
+    name,
+    mimeType,
+  });
+  const assetUrl = useAssetUrlState(environmentId, resource);
+  return <ComposerVideoFrame src={assetUrl._tag === "Success" ? assetUrl.url : undefined} />;
+}
+
+function ComposerVideoFrame({
+  ref,
+  src,
+}: {
+  readonly ref?: Ref<HTMLVideoElement>;
+  readonly src?: string | undefined;
+}) {
   return (
     <video
-      ref={setVideo}
+      ref={ref}
+      src={src}
       muted
       playsInline
       preload="metadata"
@@ -245,7 +286,7 @@ export function ComposerAttachmentMediaRow({
                 <button
                   type="button"
                   className={cn("h-full w-full", ready && "cursor-zoom-in")}
-                  aria-label={gt("Preview {name}", { name: image.name })}
+                  aria-label={gt`Preview ${{ name: image.name }}`}
                   disabled={!ready}
                   onClick={() => {
                     const preview = buildExpandedImagePreview(
@@ -295,7 +336,7 @@ export function ComposerAttachmentMediaRow({
                   render={
                     <span
                       role="img"
-                      aria-label={gt("Draft attachment may not persist")}
+                      aria-label={gt`Draft attachment may not persist`}
                       className="absolute left-1 top-1 inline-flex items-center justify-center rounded bg-background/85 p-0.5 text-warning-foreground"
                     >
                       <CircleAlertIcon className="size-3" />
@@ -315,9 +356,9 @@ export function ComposerAttachmentMediaRow({
                   {upload?.status === "uploading" ? (
                     <ComposerAttachmentUploadProgress id={image.id} upload={upload} />
                   ) : (
-                    gt("Preparing", {
-                      $context: "attachment status while an image is being processed",
-                    })
+                    gt({
+                      context: "attachment status while an image is being processed",
+                    })`Preparing`
                   )}
                 </span>
               )}
@@ -336,7 +377,7 @@ export function ComposerAttachmentMediaRow({
                         })
                       }
                       disabled={!canOperateThread || !supportsAttachmentUploads}
-                      aria-label={gt("Retry upload for {name}", { name: image.name })}
+                      aria-label={gt`Retry upload for ${{ name: image.name }}`}
                     />
                   }
                   label={failureReason(upload)}
@@ -355,7 +396,7 @@ export function ComposerAttachmentMediaRow({
                   variant="media-close"
                   size="icon-xs"
                   onClick={() => onRemoveImage(image.id)}
-                  aria-label={gt("Remove {name}", { name: image.name })}
+                  aria-label={gt`Remove ${{ name: image.name }}`}
                 >
                   <XIcon />
                 </Button>
@@ -382,14 +423,23 @@ export function ComposerAttachmentMediaRow({
       {videos.map((file) => {
         const fileCanUpload =
           supportsAttachmentUploads &&
-          maxFileAttachmentBytes !== null &&
-          file.sizeBytes <= maxFileAttachmentBytes;
+          fileFitsUploadLimit(file, maxFileAttachmentBytes, environmentId);
         const savedUpload = uploadsByImageId[file.id];
         const upload =
           savedUpload?.environmentId === environmentId &&
           (fileCanUpload || savedUpload.status === "failed")
             ? savedUpload
             : undefined;
+        const thumbnail = file.file ? (
+          <ComposerVideoThumbnail file={file.file} />
+        ) : file.uploadedAttachmentId && file.uploadEnvironmentId ? (
+          <ComposerUploadedVideoThumbnail
+            environmentId={file.uploadEnvironmentId}
+            attachmentId={file.uploadedAttachmentId}
+            name={file.name}
+            mimeType={file.mimeType}
+          />
+        ) : null;
         return (
           <div
             key={file.id}
@@ -398,7 +448,7 @@ export function ComposerAttachmentMediaRow({
             <button
               type="button"
               className="flex h-full w-full cursor-zoom-in flex-col items-center justify-center gap-1 px-1 text-white"
-              aria-label={gt("Play {name}", { name: file.name })}
+              aria-label={gt`Play ${{ name: file.name }}`}
               onClick={() => {
                 if (file.file !== null) {
                   const preview = buildExpandedImagePreview([file], file.id);
@@ -409,9 +459,9 @@ export function ComposerAttachmentMediaRow({
                 onFileOpen({ ...file, id: file.uploadedAttachmentId });
               }}
             >
-              {file.file && (
+              {thumbnail && (
                 <>
-                  <ComposerVideoThumbnail file={file.file} />
+                  {thumbnail}
                   <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-black/10" />
                 </>
               )}
@@ -437,7 +487,7 @@ export function ComposerAttachmentMediaRow({
                       })
                     }
                     disabled={!canOperateThread || !fileCanUpload}
-                    aria-label={gt("Retry upload for {name}", { name: file.name })}
+                    aria-label={gt`Retry upload for ${{ name: file.name }}`}
                   />
                 }
                 label={failureReason(upload)}
@@ -450,7 +500,7 @@ export function ComposerAttachmentMediaRow({
               size="icon-xs"
               className="absolute right-1 top-1"
               onClick={() => onRemoveFile(file.id)}
-              aria-label={gt("Remove {name}", { name: file.name })}
+              aria-label={gt`Remove ${{ name: file.name }}`}
             >
               <XIcon />
             </Button>
@@ -487,6 +537,7 @@ export function ComposerAttachmentFileList({
 }) {
   const gt = useGT();
   const messages = useMessages();
+  const locale = useFormattingLocale();
   const uploadsByImageId = useAttachmentUploadStore((state) => state.uploadsByImageId);
   const failureReason = useAttachmentUploadFailureReason();
   return (
@@ -494,8 +545,7 @@ export function ComposerAttachmentFileList({
       {files.map((file) => {
         const fileCanUpload =
           supportsAttachmentUploads &&
-          maxFileAttachmentBytes !== null &&
-          file.sizeBytes <= maxFileAttachmentBytes;
+          fileFitsUploadLimit(file, maxFileAttachmentBytes, environmentId);
         const savedUpload = uploadsByImageId[file.id];
         const upload =
           savedUpload?.environmentId === environmentId &&
@@ -513,6 +563,7 @@ export function ComposerAttachmentFileList({
             <button
               type="button"
               disabled={needsReattach}
+              dir={textDirection(file.name)}
               className="min-w-0 flex-1 truncate text-left hover:underline focus-visible:outline-2"
               onClick={() => onPreviewFile(file.id)}
             >
@@ -521,22 +572,22 @@ export function ComposerAttachmentFileList({
             <span className="shrink-0 text-xs text-secondary-label">
               {needsReattach ? (
                 canReattachFile ? (
-                  gt("Attach again")
+                  gt`Attach again`
                 ) : (
-                  gt("Remove to send")
+                  gt`Remove to send`
                 )
               ) : upload?.status === "uploading" ? (
                 <ComposerAttachmentUploadProgress
                   id={file.id}
                   upload={upload}
-                  fallback={formatAttachmentSize(file.sizeBytes, messages)}
+                  fallback={formatAttachmentSize(file.sizeBytes, messages, locale)}
                 />
               ) : upload?.status === "failed" ? (
                 <span role="status" className="line-clamp-2 max-w-48 break-words">
                   {failureReason(upload)}
                 </span>
               ) : (
-                formatAttachmentSize(file.sizeBytes, messages)
+                formatAttachmentSize(file.sizeBytes, messages, locale)
               )}
             </span>
             {!needsReattach && upload?.status === "failed" ? (
@@ -553,7 +604,7 @@ export function ComposerAttachmentFileList({
                       })
                     }
                     disabled={!canOperateThread || !fileCanUpload}
-                    aria-label={gt("Retry upload for {name}", { name: file.name })}
+                    aria-label={gt`Retry upload for ${{ name: file.name }}`}
                   />
                 }
                 label={failureReason(upload)}
@@ -565,7 +616,7 @@ export function ComposerAttachmentFileList({
               variant="ghost"
               size="icon-xs"
               onClick={() => onRemoveFile(file.id)}
-              aria-label={gt("Remove {name}", { name: file.name })}
+              aria-label={gt`Remove ${{ name: file.name }}`}
             >
               <XIcon />
             </Button>
@@ -606,7 +657,7 @@ export function ComposerFilePreviewDialog({
           mimeType={file.mimeType}
           sizeBytes={file.sizeBytes}
           file={file.file}
-          origin={gt("Draft", { $context: "where an attachment comes from: the unsent message" })}
+          origin={gt({ context: "where an attachment comes from: the unsent message" })`Draft`}
           {...(file.uploadedAttachmentId && file.uploadEnvironmentId
             ? {
                 asset: {
@@ -654,7 +705,7 @@ export function ComposerRestingImagePreviews({
           key={image.id}
           type="button"
           className="relative size-7 shrink-0 cursor-zoom-in overflow-hidden rounded-md border border-border/70 bg-muted/60"
-          aria-label={gt("Preview {name}", { name: image.name })}
+          aria-label={gt`Preview ${{ name: image.name }}`}
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => {
             const preview = buildExpandedImagePreview(
@@ -704,12 +755,13 @@ export function ComposerRestingImagePreviews({
         <button
           type="button"
           className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border/70 bg-muted/60 font-medium text-secondary-label text-xs tabular-nums outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
-          aria-label={gt(
-            "{count, plural, one {Show {count} more image attachment} other {Show {count} more image attachments}}",
+          aria-label={gt`${plural(
+            { count: counts.overflowCount },
             {
-              count: counts.overflowCount,
+              one: part`Show ${{ count: counts.overflowCount }} more image attachment`,
+              other: part`Show ${{ count: counts.overflowCount }} more image attachments`,
             },
-          )}
+          )}`}
           onPointerDown={(event) => event.preventDefault()}
           onClick={onShowMore}
         >
@@ -723,8 +775,12 @@ export function ComposerRestingImagePreviews({
 /** Attachments of the queued message being edited; they are already uploaded. */
 export function ComposerQueuedAttachmentRow({
   attachments,
+  environmentId,
+  onOpen,
   onRemove,
 }: {
+  readonly environmentId: EnvironmentId;
+  readonly onOpen: (file: ChatFileAttachment) => void;
   readonly attachments: ReadonlyArray<{
     readonly attachment: ChatAttachment;
     readonly url: string | null;
@@ -734,29 +790,53 @@ export function ComposerQueuedAttachmentRow({
   const gt = useGT();
   return (
     <div className="mb-3 flex flex-wrap gap-2">
-      {attachments.map(({ attachment, url }) => (
-        <div
-          key={attachment.id}
-          className="relative h-16 w-16 overflow-hidden rounded-lg border border-border/80 bg-background"
-        >
-          {attachment.type === "image" && url ? (
-            <img src={url} alt={attachment.name} className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center px-1 text-center text-3xs text-secondary-label">
-              {attachment.name}
-            </div>
-          )}
-          <Button
-            variant="media-close"
-            size="icon-xs"
-            className="absolute right-1 top-1"
-            onClick={() => onRemove(attachment.id)}
-            aria-label={gt("Remove {name}", { name: attachment.name })}
+      {attachments.map(({ attachment, url }) => {
+        if (isQueuedFileAttachment(attachment)) {
+          const duration = voiceMessageDuration(attachment);
+          if (duration !== null) {
+            return (
+              <InlineAudioPreview
+                key={attachment.id}
+                name={attachment.name}
+                voiceDuration={duration}
+                environmentId={environmentId}
+                resource={{
+                  _tag: "attachment",
+                  attachmentId: attachment.id,
+                  fileName: attachment.name,
+                  mimeType: attachment.mimeType,
+                  disposition: "inline",
+                }}
+                onOpen={() => onOpen(attachment)}
+                onRemove={() => onRemove(attachment.id)}
+              />
+            );
+          }
+        }
+        return (
+          <div
+            key={attachment.id}
+            className="relative h-16 w-16 overflow-hidden rounded-lg border border-border/80 bg-background"
           >
-            <XIcon />
-          </Button>
-        </div>
-      ))}
+            {attachment.type === "image" && url ? (
+              <img src={url} alt={attachment.name} className="h-full w-full object-cover" />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center px-1 text-center text-3xs text-secondary-label">
+                {attachment.name}
+              </div>
+            )}
+            <Button
+              variant="media-close"
+              size="icon-xs"
+              className="absolute right-1 top-1"
+              onClick={() => onRemove(attachment.id)}
+              aria-label={gt`Remove ${{ name: attachment.name }}`}
+            >
+              <XIcon />
+            </Button>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -765,12 +845,10 @@ export function ComposerQueuedAttachmentRow({
 // footer unmounts, and a detached input never delivers its change event.
 export function ComposerAttachInput({
   ref,
-  addComposerAttachments,
-  focusComposer,
+  onPickFiles,
 }: {
   readonly ref: Ref<HTMLInputElement>;
-  readonly addComposerAttachments: (files: File[]) => Promise<boolean>;
-  readonly focusComposer: () => void;
+  readonly onPickFiles: (files: File[]) => void;
 }) {
   return (
     <input
@@ -781,12 +859,7 @@ export function ComposerAttachInput({
       onChange={(event) => {
         const files = Array.from(event.currentTarget.files ?? []);
         event.currentTarget.value = "";
-        // Inserting a chip refocuses the editor after the draft renders;
-        // focusing synchronously here would report the editor's stale text
-        // over the prompt that was just written.
-        void addComposerAttachments(files).then((inserted) => {
-          if (!inserted) focusComposer();
-        });
+        onPickFiles(files);
       }}
     />
   );
@@ -795,15 +868,18 @@ export function ComposerAttachInput({
 export function ComposerAttachButton({
   onOpenPicker,
   onPickFolder,
+  onAddSecret,
 }: {
   readonly onOpenPicker: () => void;
-  /** Present when a folder can be attached; the button then opens a Files / Folder menu. */
+  /** Present when a folder can be attached; the button then opens a menu. */
   readonly onPickFolder?: (() => void) | undefined;
+  /** Present when the environment can keep a key out of chat; the button then opens a menu. */
+  readonly onAddSecret?: (() => void) | undefined;
 }) {
   const gt = useGT();
   // The clip's weight sits in its upper loop; 1px down reads as centered on the row.
   const icon = <PaperclipIcon className="translate-y-px" />;
-  if (onPickFolder === undefined) {
+  if (onPickFolder === undefined && onAddSecret === undefined) {
     return (
       <SharedTooltipTrigger
         render={
@@ -813,7 +889,7 @@ export function ComposerAttachButton({
             size="icon-sm"
             onPointerDown={(event) => event.preventDefault()}
             onClick={onOpenPicker}
-            aria-label={gt("Attach files")}
+            aria-label={gt`Attach files`}
           />
         }
         label={
@@ -826,26 +902,21 @@ export function ComposerAttachButton({
       </SharedTooltipTrigger>
     );
   }
+  const label =
+    onAddSecret === undefined
+      ? gt`Attach files or a folder`
+      : onPickFolder === undefined
+        ? gt`Attach files or a secret`
+        : gt`Attach`;
   return (
     <Menu>
       <SharedTooltipTrigger
         render={
           <MenuTrigger
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={gt("Attach files or a folder")}
-              />
-            }
+            render={<Button type="button" variant="ghost" size="icon-sm" aria-label={label} />}
           />
         }
-        label={
-          <>
-            <T>Attach files or a folder</T>
-          </>
-        }
+        label={label}
       >
         {icon}
       </SharedTooltipTrigger>
@@ -854,10 +925,20 @@ export function ComposerAttachButton({
           <FileIcon />
           <T context="attach menu item, opens a file picker">Files…</T>
         </MenuItem>
-        <MenuItem onClick={onPickFolder}>
-          <FolderIcon />
-          <T context="attach menu item, opens a folder picker">Folder…</T>
-        </MenuItem>
+        {onPickFolder ? (
+          <MenuItem onClick={onPickFolder}>
+            <FolderIcon />
+            <T context="attach menu item, opens a folder picker">Folder…</T>
+          </MenuItem>
+        ) : null}
+        {onAddSecret ? (
+          <MenuItem onClick={onAddSecret}>
+            <KeyRoundIcon />
+            <T context="attach menu item, opens a dialog to add an API key or password to the message">
+              Secret…
+            </T>
+          </MenuItem>
+        ) : null}
       </MenuPopup>
     </Menu>
   );

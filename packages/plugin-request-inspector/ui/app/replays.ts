@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off - Runs inside a sandboxed plugin frame, outside any Effect runtime.
+// oxlint-disable effecttsgo/global-date -- Runs inside a sandboxed plugin frame, outside any Effect runtime.
 import type { PluginSubscriptionEvent } from "@xcode/contracts";
 import { XcodePluginError, type XcodePluginClient } from "@xcode/plugin-sdk/ui";
 

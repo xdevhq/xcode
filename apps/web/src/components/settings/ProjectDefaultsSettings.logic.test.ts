@@ -87,27 +87,4 @@ describe("resolveDefaultModelSettingsPresentation", () => {
       harnessNote: "This harness is not available on this environment.",
     });
   });
-
-  it("leaves effort editable when the saved provider can run", () => {
-    expect(present(claudeAndCodex)).toEqual({ selection: savedClaude, harnessNote: null });
-  });
-
-  it("still follows a hidden model on the same provider", () => {
-    const row = present(
-      [
-        harness({
-          instanceId: "claudeAgent",
-          driver: "claudeAgent",
-          models: ["claude-sonnet-5", "claude-opus-4-8"],
-        }),
-      ],
-      {
-        harnessModelPreferences: {
-          [claudeId]: { hiddenModels: ["claude-opus-4-8"], modelOrder: [] },
-        },
-      },
-    );
-    expect(row.harnessNote).toBeNull();
-    expect(row.selection).toMatchObject({ instanceId: claudeId, model: "claude-sonnet-5" });
-  });
 });

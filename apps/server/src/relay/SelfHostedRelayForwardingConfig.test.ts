@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Locate the checked-in TLS fixtures with Node's file URL conversion.
+// oxlint-disable effecttsgo/node-builtin-import -- Locate the checked-in TLS fixtures with Node's file URL conversion.
 import * as NodeCrypto from "node:crypto";
 import * as NodeURL from "node:url";
 

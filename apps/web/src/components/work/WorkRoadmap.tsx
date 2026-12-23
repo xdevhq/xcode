@@ -2,7 +2,7 @@ import type { ProjectWorkScope } from "@xcode/client-runtime/project-work";
 import { missionStage } from "@xcode/client-runtime/project-work-team";
 import type { ProjectWorkRoadmapMission } from "@xcode/contracts";
 import { useState } from "react";
-import { T, useGT, useLocale } from "gt-react";
+import { T, useGT, useLocale, plural, part } from "gt-react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
@@ -145,9 +145,9 @@ export function WorkRoadmapNext({
   const next = active[0];
   const shortDate = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" });
   return (
-    <section aria-label={gt("Up next")} className="flex min-w-0 flex-col gap-2">
+    <section aria-label={gt`Up next`} className="flex min-w-0 flex-col gap-2">
       <WorkPaneHeading
-        title={gt("Up next")}
+        title={gt`Up next`}
         actions={
           <Button size="xs" variant="ghost" onClick={onOpen}>
             <T>Roadmap</T>
@@ -173,30 +173,20 @@ export function WorkRoadmapNext({
               )}
             >
               {next.stage.blocked > 0
-                ? gt("{count, plural, one {{count} task blocked} other {{count} tasks blocked}}", {
-                    count: next.stage.blocked,
-                  })
+                ? gt`${plural({ count: next.stage.blocked }, { one: part`${{ count: next.stage.blocked }} task blocked`, other: part`${{ count: next.stage.blocked }} tasks blocked` })}`
                 : next.end !== null
-                  ? gt("Lands around {date}", { date: shortDate.format(next.end) })
-                  : gt("No forecast yet")}
+                  ? gt`Lands around ${{ date: shortDate.format(next.end) }}`
+                  : gt`No forecast yet`}
             </span>
           </div>
           <div className="flex min-w-0 items-baseline justify-between gap-3 text-xs text-muted-foreground">
             <span className="min-w-0 truncate">
               {active.length > 1
-                ? gt(
-                    "{count, plural, one {{count} more in progress} other {{count} more in progress}}",
-                    {
-                      count: active.length - 1,
-                    },
-                  )
+                ? gt`${plural({ count: active.length - 1 }, { one: part`${{ count: active.length - 1 }} more in progress`, other: part`${{ count: active.length - 1 }} more in progress` })}`
                 : null}
             </span>
             <span className="shrink-0 tabular-nums">
-              {gt("{done} of {total} tasks", {
-                done: next.stage.done,
-                total: next.stage.counted,
-              })}
+              {gt`${{ done: next.stage.done }} of ${{ total: next.stage.counted }} tasks`}
             </span>
           </div>
         </div>
@@ -246,10 +236,7 @@ export function WorkRoadmap({
     openUnplanned > 0 ? (
       <div className="flex min-w-0 items-center justify-between gap-3 px-6">
         <WorkMeta>
-          {gt(
-            "{count, plural, one {{count} open task isn't part of any mission.} other {{count} open tasks aren't part of any mission.}}",
-            { count: openUnplanned },
-          )}
+          {gt`${plural({ count: openUnplanned }, { one: part`${{ count: openUnplanned }} open task isn't part of any mission.`, other: part`${{ count: openUnplanned }} open tasks aren't part of any mission.` })}`}
         </WorkMeta>
         <Button size="xs" variant="outline" onClick={onOpenTasks}>
           <T>View tasks</T>
@@ -260,12 +247,10 @@ export function WorkRoadmap({
     return (
       <div className="flex min-w-0 flex-col gap-4 py-5">
         {notice}
-        <WorkSection title={gt("Roadmap")} className="px-6">
+        <WorkSection title={gt`Roadmap`} className="px-6">
           <WorkEmpty
-            title={gt("No missions yet")}
-            detail={gt(
-              "A mission groups tasks toward one outcome. Missions appear here when your team plans work.",
-            )}
+            title={gt`No missions yet`}
+            detail={gt`A mission groups tasks toward one outcome. Missions appear here when your team plans work.`}
           />
         </WorkSection>
         {unplannedNote}
@@ -275,17 +260,17 @@ export function WorkRoadmap({
   const now = Date.parse(nowIso);
   const pxPerDay = PX_PER_DAY[scale];
   const lanes: ReadonlyArray<{ id: Exclude<Lane, "paused">; title: string }> = [
-    { id: "now", title: gt("Now") },
-    { id: "next", title: gt("Next") },
-    { id: "done", title: gt("Done") },
+    { id: "now", title: gt`Now` },
+    { id: "next", title: gt`Next` },
+    { id: "done", title: gt`Done` },
   ];
   const paused = roadmap.missions.filter((m) => laneOf(m.status) === "paused");
   const stageLabels: Record<string, string> = {
-    scope: gt("Scope"),
-    plan: gt("Plan"),
-    build: gt("Build"),
-    review: gt("Review"),
-    done: gt("Done"),
+    scope: gt`Scope`,
+    plan: gt`Plan`,
+    build: gt`Build`,
+    review: gt`Review`,
+    done: gt`Done`,
   };
   const rows = lanes.flatMap((lane) => {
     const missions = roadmap.missions.filter((m) => laneOf(m.status) === lane.id);
@@ -304,9 +289,9 @@ export function WorkRoadmap({
                 mission,
                 now,
                 forecast,
-                stage.current === null ? gt("Build") : (stageLabels[stage.current] ?? gt("Build")),
-                gt("Plan"),
-                gt("Forecast"),
+                stage.current === null ? gt`Build` : (stageLabels[stage.current] ?? gt`Build`),
+                gt`Plan`,
+                gt`Forecast`,
               ),
             };
           }),
@@ -375,7 +360,7 @@ export function WorkRoadmap({
       {notice}
       <div className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border/60 px-6 py-2.5">
         <ToggleGroup
-          aria-label={gt("Timeline scale")}
+          aria-label={gt`Timeline scale`}
           value={[scale]}
           onValueChange={(next) => {
             if (next[0] === "weeks" || next[0] === "months" || next[0] === "quarters")
@@ -445,15 +430,13 @@ export function WorkRoadmap({
                     <span className="truncate text-sm font-medium">{row.mission.title}</span>
                     <span className="truncate text-xs text-muted-foreground">
                       {row.stage.counted === 0
-                        ? gt("No tasks yet")
-                        : gt("{stage} · {done} of {total} tasks", {
+                        ? gt`No tasks yet`
+                        : gt`${{
                             stage:
                               row.stage.current === null
                                 ? ""
                                 : (stageLabels[row.stage.current] ?? ""),
-                            done: row.stage.done,
-                            total: row.stage.counted,
-                          })}
+                          }} · ${{ done: row.stage.done }} of ${{ total: row.stage.counted }} tasks`}
                     </span>
                   </div>
                 ),
@@ -479,29 +462,22 @@ export function WorkRoadmap({
                       row.stage.blocked > 0
                         ? {
                             tone: "risk",
-                            text: gt(
-                              "{count, plural, one {{count} task blocked or failed} other {{count} tasks blocked or failed}}",
-                              { count: row.stage.blocked },
-                            ),
+                            text: gt`${plural({ count: row.stage.blocked }, { one: part`${{ count: row.stage.blocked }} task blocked or failed`, other: part`${{ count: row.stage.blocked }} tasks blocked or failed` })}`,
                           }
                         : row.mission.finishedAt
                           ? {
                               tone: "quiet",
-                              text: gt("Done {date}", {
-                                date: shortDate.format(Date.parse(row.mission.finishedAt)),
-                              }),
+                              text: gt`Done ${{ date: shortDate.format(Date.parse(row.mission.finishedAt)) }}`,
                             }
                           : (() => {
                               const end = row.bars.find((bar) => bar.kind === "forecast");
                               return end
                                 ? {
                                     tone: "quiet" as const,
-                                    text: gt("Lands around {date}", {
-                                      date: shortDate.format(end.to),
-                                    }),
+                                    text: gt`Lands around ${{ date: shortDate.format(end.to) }}`,
                                   }
                                 : row.bars.length === 0
-                                  ? { tone: "quiet" as const, text: gt("Add tasks to plan it") }
+                                  ? { tone: "quiet" as const, text: gt`Add tasks to plan it` }
                                   : null;
                             })()
                     }

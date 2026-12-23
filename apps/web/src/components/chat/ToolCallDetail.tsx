@@ -13,7 +13,6 @@ import { cn } from "../../lib/utils";
 import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
 import { RenderErrorBoundary } from "../RenderErrorBoundary";
 import { HighlightedTokens } from "./HighlightedTokens";
-import { ShellCommandBlock } from "./ShellCommandBlock";
 import { splitNumberedReadOutput, splitPathForDisplay } from "./ToolCallDetail.logic";
 
 const MONO = "font-mono text-(length:--font-size-code,var(--text-2xs)) leading-relaxed select-text";
@@ -64,20 +63,6 @@ export function ToolDetailPane({
         {children}
       </div>
     </section>
-  );
-}
-
-/** A command as typed at a prompt. */
-export function TerminalCommand({ command }: { command: string }) {
-  return (
-    <div className="flex min-w-0 gap-2">
-      <span aria-hidden className="shrink-0 text-success select-none">
-        $
-      </span>
-      <div className="min-w-0 flex-1">
-        <ShellCommandBlock command={command} />
-      </div>
-    </div>
   );
 }
 

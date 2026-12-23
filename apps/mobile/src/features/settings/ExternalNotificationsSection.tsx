@@ -74,21 +74,19 @@ function EnvironmentPicker() {
       <ListSection
         title={
           environment !== null && !supportsWebhookOptions
-            ? gt("Home Assistant")
-            : gt("External notifications")
+            ? gt`Home Assistant`
+            : gt`External notifications`
         }
         {...(supportsWebhookOptions
           ? {
-              footer: gt(
-                "Choose where this environment sends notifications and which events each destination receives.",
-              ),
+              footer: gt`Choose where this environment sends notifications and which events each destination receives.`,
             }
           : {})}
       >
         {environments.length === 0 ? (
           <WorkBlock>
             <Text className="text-foreground-muted">
-              {gt("Connect an environment to set where it sends notifications.")}
+              {gt`Connect an environment to set where it sends notifications.`}
             </Text>
           </WorkBlock>
         ) : (
@@ -96,9 +94,7 @@ function EnvironmentPicker() {
             <ListChoiceRow
               key={candidate.environmentId}
               label={candidate.label}
-              {...(candidate.connection.phase === "connected"
-                ? {}
-                : { description: gt("Offline") })}
+              {...(candidate.connection.phase === "connected" ? {} : { description: gt`Offline` })}
               selected={candidate.environmentId === environmentId}
               onPress={() => setChosen(candidate.environmentId)}
             />
@@ -108,9 +104,7 @@ function EnvironmentPicker() {
       {environment !== null && !online ? (
         <Notice
           icon="info.circle"
-          message={gt("{environment} is offline. Your edits are kept until you reconnect.", {
-            environment: environment.label,
-          })}
+          message={gt`${{ environment: environment.label }} is offline. Your edits are kept until you reconnect.`}
         />
       ) : null}
       {environment !== null ? (
@@ -139,23 +133,23 @@ function DestinationsEditor({
 }) {
   const gt = useGT();
   const messages = {
-    "too-many": gt("Keep at most 16 destinations."),
-    "empty-name": gt("Give each destination a name."),
-    "long-name": gt("Use at most 128 characters for each destination name."),
-    "invalid-url": gt("Enter a full HTTP or HTTPS webhook URL."),
-    new: gt("Save this destination before testing it."),
-    dirty: gt("Save your changes before testing."),
-    "missing-url": gt("Add a webhook URL and save before testing."),
-    delivered: gt("Test notification delivered."),
-    unconfigured: gt("No webhook URL is saved for this destination."),
-    "malformed-url": gt("The saved webhook URL is invalid. Replace it and save."),
-    transport: gt("The server could not confirm delivery to the webhook."),
-    timeout: gt("The webhook timed out. Delivery is unknown."),
-    "http-status": gt("The webhook returned an error status."),
-    failed: gt("The test notification failed."),
-    unauthorized: gt("This connection lacks permission for that action."),
-    offline: gt("The environment is offline. Reconnect to save or test."),
-    "command-failed": gt("The action could not be confirmed. Check the destination and try again."),
+    "too-many": gt`Keep at most 16 destinations.`,
+    "empty-name": gt`Give each destination a name.`,
+    "long-name": gt`Use at most 128 characters for each destination name.`,
+    "invalid-url": gt`Enter a full HTTP or HTTPS webhook URL.`,
+    new: gt`Save this destination before testing it.`,
+    dirty: gt`Save your changes before testing.`,
+    "missing-url": gt`Add a webhook URL and save before testing.`,
+    delivered: gt`Test notification delivered.`,
+    unconfigured: gt`No webhook URL is saved for this destination.`,
+    "malformed-url": gt`The saved webhook URL is invalid. Replace it and save.`,
+    transport: gt`The server could not confirm delivery to the webhook.`,
+    timeout: gt`The webhook timed out. Delivery is unknown.`,
+    "http-status": gt`The webhook returned an error status.`,
+    failed: gt`The test notification failed.`,
+    unauthorized: gt`This connection lacks permission for that action.`,
+    offline: gt`The environment is offline. Reconnect to save or test.`,
+    "command-failed": gt`The action could not be confirmed. Check the destination and try again.`,
   };
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
   const notifications = settings?.externalNotifications;
@@ -306,10 +300,10 @@ function DestinationsEditor({
       <ListSection>
         <ListActionRow
           icon="plus"
-          label={gt("Add destination")}
+          label={gt`Add destination`}
           disabled={settings === null || current.length >= MAX_DESTINATIONS || locked}
           onPress={() => {
-            const destination = newDestinationDraft(uuidv4(), gt("New destination"));
+            const destination = newDestinationDraft(uuidv4(), gt`New destination`);
             edit((destinations) => [...destinations, destination]);
           }}
         />
@@ -319,17 +313,12 @@ function DestinationsEditor({
           {saveFailure ? <Notice tone="danger" message={saveFailure} /> : null}
           <View className="flex-row flex-wrap gap-2">
             <Button
-              label={gt("Save")}
+              label={gt`Save`}
               loading={pending === "save"}
               disabled={error !== null || !canSave || !online || locked}
               onPress={() => void save()}
             />
-            <Button
-              label={gt("Discard")}
-              tone="text"
-              disabled={locked}
-              onPress={() => edit(null)}
-            />
+            <Button label={gt`Discard`} tone="text" disabled={locked} onPress={() => edit(null)} />
           </View>
         </View>
       ) : null}
@@ -362,18 +351,18 @@ function DestinationFields({
 }) {
   const gt = useGT();
   const adapterLabels = {
-    "home-assistant": gt("Home Assistant"),
-    "generic-webhook": gt("Generic webhook"),
+    "home-assistant": gt`Home Assistant`,
+    "generic-webhook": gt`Generic webhook`,
   };
   const eventLabels = {
-    completion: gt("Completed"),
-    failure: gt("Failed"),
-    cancelled: gt("Cancelled"),
-    update: gt("Updated"),
-    unknown: gt("Unknown outcome"),
-    "needs-input": gt("Needs input"),
-    "needs-approval": gt("Needs approval"),
-    "work-attention": gt("Project work needs attention"),
+    completion: gt`Completed`,
+    failure: gt`Failed`,
+    cancelled: gt`Cancelled`,
+    update: gt`Updated`,
+    unknown: gt`Unknown outcome`,
+    "needs-input": gt`Needs input`,
+    "needs-approval": gt`Needs approval`,
+    "work-attention": gt`Project work needs attention`,
   };
   const selectedEvents = draft.events ?? DEFAULT_EXTERNAL_NOTIFICATION_EVENTS;
   const adapterActions = Object.entries(adapterLabels).map(([kind, title]): MenuAction => ({
@@ -390,7 +379,7 @@ function DestinationFields({
   const actions: MenuAction[] = [
     {
       id: "test",
-      title: gt("Send test"),
+      title: gt`Send test`,
       image: "bell.badge",
       attributes: { disabled: !canTest },
     },
@@ -398,7 +387,7 @@ function DestinationFields({
   if (draft.url.kind === "stored") {
     actions.push({
       id: "clear-url",
-      title: gt("Clear webhook URL"),
+      title: gt`Clear webhook URL`,
       attributes: { destructive: true },
     });
   }
@@ -409,19 +398,19 @@ function DestinationFields({
   ) {
     actions.push({
       id: "clear-key",
-      title: gt("Clear signing key"),
+      title: gt`Clear signing key`,
       attributes: { destructive: true },
     });
   }
   actions.push({
     id: "remove",
-    title: gt("Remove destination"),
+    title: gt`Remove destination`,
     image: "trash",
     attributes: { destructive: true },
   });
   const adapterLabel = adapterLabels[draft.kind];
-  const nameLabel = gt("Destination name");
-  const eventLabel = gt("Notification events");
+  const nameLabel = gt`Destination name`;
+  const eventLabel = gt`Notification events`;
 
   return (
     <ListSection>
@@ -436,7 +425,7 @@ function DestinationFields({
           onChangeText={(name) => onUpdate(() => ({ name }))}
         />
         <ThemedSwitch
-          accessibilityLabel={gt("Enabled")}
+          accessibilityLabel={gt`Enabled`}
           disabled={locked}
           value={draft.enabled}
           onValueChange={(enabled) => onUpdate(() => ({ enabled }))}
@@ -444,7 +433,7 @@ function DestinationFields({
         <Menu
           accessible
           accessibilityRole="button"
-          accessibilityLabel={gt("Destination actions")}
+          accessibilityLabel={gt`Destination actions`}
           accessibilityState={{ disabled: locked }}
           actions={locked ? [] : actions}
           onPressAction={({ nativeEvent }) => {
@@ -481,7 +470,7 @@ function DestinationFields({
           <Menu
             accessible
             accessibilityRole="button"
-            accessibilityLabel={gt("Adapter")}
+            accessibilityLabel={gt`Adapter`}
             accessibilityValue={{ text: adapterLabel }}
             accessibilityState={{ disabled: locked }}
             actions={locked ? [] : adapterActions}
@@ -493,7 +482,7 @@ function DestinationFields({
             }}
           >
             <ListRowLayout
-              label={gt("Adapter")}
+              label={gt`Adapter`}
               detail={adapterLabel}
               disabled={locked}
               accessory={<SelectChevron />}
@@ -503,7 +492,7 @@ function DestinationFields({
           <Menu
             accessible
             accessibilityRole="button"
-            accessibilityLabel={gt("Events ({count})", { count: selectedEvents.length })}
+            accessibilityLabel={gt`Events (${{ count: selectedEvents.length }})`}
             accessibilityState={{ disabled: locked }}
             actions={locked ? [] : eventActions}
             onPressAction={({ nativeEvent }) => {
@@ -532,7 +521,7 @@ function DestinationFields({
       ) : null}
       <DestinationDivider />
       <CredentialField
-        label={gt("Webhook URL")}
+        label={gt`Webhook URL`}
         credential={draft.url}
         saved={saved?.webhookUrl}
         disabled={locked}
@@ -542,7 +531,7 @@ function DestinationFields({
         <>
           <DestinationDivider />
           <CredentialField
-            label={gt("Signing key (optional)")}
+            label={gt`Signing key (optional)`}
             credential={draft.signingKey}
             saved={saved?.signingKey}
             disabled={locked}
@@ -552,7 +541,7 @@ function DestinationFields({
       ) : null}
       {testing || message !== null ? (
         <WorkBlock>
-          {testing ? <Notice message={gt("Sending test notification…")} /> : null}
+          {testing ? <Notice message={gt`Sending test notification…`} /> : null}
           {message !== null ? (
             <Notice tone={message.ok ? "default" : "danger"} message={message.text} />
           ) : null}
@@ -605,10 +594,10 @@ function CredentialField({
         autoCorrect={false}
         placeholder={
           credential.kind === "stored"
-            ? gt("Stored. Enter a new value to replace it.")
+            ? gt`Stored. Enter a new value to replace it.`
             : credential.kind === "clear"
-              ? gt("Cleared on save")
-              : gt("Enter a value")
+              ? gt`Cleared on save`
+              : gt`Enter a value`
         }
         value={credential.kind === "replace" ? credential.value : ""}
         onChangeText={(value) => onChange(credentialDraft(value, saved))}

@@ -139,7 +139,7 @@ export function ModelMentionChip(props: {
         />
       }
       label={label}
-      accessibleLabel={gt("Model {label}", { label })}
+      accessibleLabel={gt`Model ${{ label }}`}
       copyMarkdown={props.source}
     >
       <div className="space-y-1 p-2 text-sm">
@@ -147,33 +147,31 @@ export function ModelMentionChip(props: {
         <p className="text-muted-foreground">{presentation.harnessLabel}</p>
         {effort ? (
           <fieldset className="mt-2 grid gap-0.5">
-            <legend className="mb-1 text-xs text-muted-foreground">{gt("Reasoning effort")}</legend>
-            {[{ id: undefined, label: gt("Use default effort") }, ...effort.choices].map(
-              (choice) => (
-                <PopoverClose
-                  key={choice.id ?? "inherit"}
-                  render={
-                    <Button
-                      size="sm"
-                      variant={selectedValue === choice.id ? "secondary" : "ghost"}
-                      className="justify-start"
-                    />
-                  }
-                  aria-pressed={selectedValue === choice.id}
-                  onClick={() =>
-                    props.onSourceChange?.(
-                      formatComposerModelMention(
-                        props.instanceId,
-                        props.model,
-                        choice.id === undefined ? undefined : { id: effort.id, value: choice.id },
-                      ),
-                    )
-                  }
-                >
-                  {choice.label}
-                </PopoverClose>
-              ),
-            )}
+            <legend className="mb-1 text-xs text-muted-foreground">{gt`Reasoning effort`}</legend>
+            {[{ id: undefined, label: gt`Use default effort` }, ...effort.choices].map((choice) => (
+              <PopoverClose
+                key={choice.id ?? "inherit"}
+                render={
+                  <Button
+                    size="sm"
+                    variant={selectedValue === choice.id ? "secondary" : "ghost"}
+                    className="justify-start"
+                  />
+                }
+                aria-pressed={selectedValue === choice.id}
+                onClick={() =>
+                  props.onSourceChange?.(
+                    formatComposerModelMention(
+                      props.instanceId,
+                      props.model,
+                      choice.id === undefined ? undefined : { id: effort.id, value: choice.id },
+                    ),
+                  )
+                }
+              >
+                {choice.label}
+              </PopoverClose>
+            ))}
           </fieldset>
         ) : (
           <p className="font-mono text-xs text-muted-foreground break-all">{props.source}</p>

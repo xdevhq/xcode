@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - A build tool for plugin authors, outside any Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- A build tool for plugin authors, outside any Effect runtime.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";

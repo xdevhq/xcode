@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Receipt IDs are deterministic across restarts.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Receipt IDs are deterministic across restarts.
 import * as NodeCrypto from "node:crypto";
 import {
   CommandId,

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The TLS proof needs raw sockets and certificates.
+// oxlint-disable effecttsgo/node-builtin-import -- The TLS proof needs raw sockets and certificates.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";

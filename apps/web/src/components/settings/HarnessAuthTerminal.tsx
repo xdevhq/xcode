@@ -1,7 +1,8 @@
 import type { HarnessAuthResponse } from "@xcode/contracts";
 import { useGT } from "gt-react";
 import { useEffect, useRef, useState } from "react";
-import { GhosttyTerminalSurface } from "../../terminal/ghostty/surface";
+import { GhosttyTerminalSurface } from "@xcode/terminal-ghostty/surface";
+import { webGhosttyHost } from "../../terminal/ghostty/host";
 import { ensureLocalApi } from "../../localApi";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { terminalThemeFromApp } from "../ThreadTerminalDrawer";
@@ -34,6 +35,7 @@ export default function HarnessAuthTerminal({
     let disposed = false;
     let created: GhosttyTerminalSurface | null = null;
     void GhosttyTerminalSurface.create(element, {
+      host: webGhosttyHost,
       theme: terminalThemeFromApp(element),
       font: { size: 13 },
       onData: (data) => respond({ type: "terminal", data }),
@@ -46,7 +48,7 @@ export default function HarnessAuthTerminal({
         if (/^https?:\/\//i.test(url))
           void ensureLocalApi()
             .shell.openExternal(url)
-            .catch(() => setError(gt("Could not open the harness link.")));
+            .catch(() => setError(gt`Could not open the provider link.`));
       },
     })
       .then((terminal) => {
@@ -58,7 +60,7 @@ export default function HarnessAuthTerminal({
         written.current = 0;
         setSurface(terminal);
       })
-      .catch(() => setError(gt("Could not load the sign-in terminal. Cancel and retry sign-in.")));
+      .catch(() => setError(gt`Could not load the sign-in terminal. Cancel and retry sign-in.`));
     return () => {
       disposed = true;
       created?.dispose();
@@ -69,7 +71,7 @@ export default function HarnessAuthTerminal({
     <>
       <div
         ref={mountSurface}
-        aria-label={gt("Harness sign-in terminal")}
+        aria-label={gt`Harness sign-in terminal`}
         className="relative h-64 overflow-hidden rounded-md border border-border"
       />
       {error ? (

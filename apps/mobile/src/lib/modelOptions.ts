@@ -1,10 +1,10 @@
 import {
   normalizeHarnessAccentColor,
   resolveHarnessInstanceDisplayName,
+  resolveHarnessInstanceInitials,
   shouldShowInstanceBadge,
 } from "@xcode/client-runtime/state/harness-instance-display";
-import { msg } from "gt-react-native";
-import { m } from "../i18n/messages";
+import { msg, type M, mSource } from "gt-react-native";
 
 import type {
   ModelCapabilities,
@@ -17,46 +17,43 @@ import {
   isManagedDriverAllowed,
   isHarnessDriverKind,
   modelProviderLabel,
-  resolveProjectHarnessInstanceEnabled,
+  resolveReportedHarnessEnabled,
 } from "@xcode/contracts";
-import {
-  buildExplicitHarnessOptionSelectionsFromDescriptors,
-  getHarnessOptionDescriptors,
-} from "@xcode/shared/model";
+import { normalizeSelectionOptions } from "@xcode/shared/model";
 import { resolveModelShortName } from "@xcode/client-runtime/harness-clients";
 import { resolveHarnessesForCwd } from "@xcode/client-runtime/harnessSkills";
+import { resolveUnstartedThreadModelSelection } from "@xcode/client-runtime/state/unstarted-thread-model";
 
 /** The contracts `disallowedHarnessMessage` English, as translatable sentences. */
-function disallowedHarnessText(organization: string | undefined, label: string): string {
+function disallowedHarnessText(m: M, organization: string | undefined, label: string): string {
   return organization === undefined
-    ? m(msg("Your organization policy does not allow the {label} harness.", { label }))
-    : m(
-        msg("{organization}''s policy does not allow the {label} harness.", {
-          organization,
-          label,
-        }),
-      );
+    ? m(msg`Your organization policy does not allow the ${{ label }} harness.`)
+    : m(msg`${{ organization }}'s policy does not allow the ${{ label }} harness.`);
 }
 export type ModelOption = {
   readonly key: string;
+  /** The catalog slug. `selection.model` can be a saved alias of it; hide and favorite by slug. */
+  readonly slug: string;
   readonly label: string;
   readonly shortName?: string;
   readonly subtitle: string;
   readonly harnessKey: string;
   readonly harnessLabel: string;
   readonly harnessDriver: string;
+  readonly supportsAudioInput?: boolean;
   readonly supportedRuntimeModes?: ReadonlyArray<RuntimeMode>;
   readonly harnessIconUrl?: string | undefined;
   readonly harnessBadge?: {
     readonly displayName: string;
     readonly accentColor?: string;
     readonly showBadge: boolean;
+    readonly initials: string;
   };
   readonly isDefault: boolean;
   readonly isLegacy: boolean;
   readonly isUnavailable?: boolean;
+  readonly isRetired?: boolean;
   readonly isHidden?: boolean;
-  readonly canHide?: boolean;
   readonly capabilities: ModelCapabilities | null;
   readonly selection: ModelSelection;
   readonly harnessUpdateRequired?: HarnessUpdateRequired;
@@ -90,16 +87,14 @@ function harnessDisplayLabel(harness: {
 
 function isHarnessEnabledForProject(
   config: XcodeServerConfig | null | undefined,
-  harness:
-    | { readonly instanceId: ModelSelection["instanceId"]; readonly enabled: boolean }
-    | undefined,
+  harness: XcodeServerConfig["harnesses"][number] | undefined,
   projectId: ProjectId | null,
 ): boolean {
   if (!harness) {
     return false;
   }
   return config?.settings
-    ? resolveProjectHarnessInstanceEnabled(config.settings, projectId, harness.instanceId)
+    ? resolveReportedHarnessEnabled(config.settings, projectId, harness)
     : harness.enabled;
 }
 
@@ -119,9 +114,7 @@ function isProjectDisabledOverride(
 
 function isDisabledForProject(
   config: XcodeServerConfig | null | undefined,
-  harness:
-    | { readonly instanceId: ModelSelection["instanceId"]; readonly enabled: boolean }
-    | undefined,
+  harness: XcodeServerConfig["harnesses"][number] | undefined,
   instanceId: ModelSelection["instanceId"],
   projectId: ProjectId | null,
 ): boolean {
@@ -146,46 +139,50 @@ function isDriverDisallowed(
   config: XcodeServerConfig | null | undefined,
   driver: string | undefined,
 ) {
+  // Most environments have no policy, and the driver kind check runs a schema per harness.
+  const policy = config?.managedPolicy;
   return (
+    policy !== undefined &&
     driver !== undefined &&
     isHarnessDriverKind(driver) &&
-    !isManagedDriverAllowed(config?.managedPolicy, driver)
+    !isManagedDriverAllowed(policy, driver)
   );
 }
 
-function normalizeSelectionOptions(
-  selection: ModelSelection,
-  capabilities: ModelCapabilities | null,
-): ModelSelection {
-  if (!capabilities) {
-    return selection;
-  }
-  if (!selection.options?.length) {
-    return { instanceId: selection.instanceId, model: selection.model };
-  }
-  const options = buildExplicitHarnessOptionSelectionsFromDescriptors(
-    getHarnessOptionDescriptors({
-      caps: capabilities,
-      selections: selection.options,
-    }),
-    selection.options,
-  );
-  return options
-    ? { ...selection, options }
-    : {
-        instanceId: selection.instanceId,
-        model: selection.model,
-      };
-}
+const configsForCwd = new WeakMap<XcodeServerConfig, Map<string | null, XcodeServerConfig>>();
 
-/** The config as a project at `cwd` sees it, with that project's own provider models. */
+/**
+ * The config as a project at `cwd` sees it, with that project's own harness models. The same
+ * config and cwd give the same object, so options built from it stay cached.
+ */
 export function serverConfigForCwd<C extends XcodeServerConfig | null | undefined>(
   config: C,
   cwd: string | null,
 ): C {
   if (!config) return config;
-  const harnesses = resolveHarnessesForCwd(config.harnesses, cwd);
-  return harnesses === config.harnesses ? config : { ...config, harnesses };
+  let byCwd = configsForCwd.get(config);
+  if (!byCwd) {
+    byCwd = new Map();
+    configsForCwd.set(config, byCwd);
+  }
+  let resolved = byCwd.get(cwd);
+  if (!resolved) {
+    const harnesses = resolveHarnessesForCwd(config.harnesses, cwd);
+    resolved = harnesses === config.harnesses ? config : { ...config, harnesses };
+    byCwd.set(cwd, resolved);
+  }
+  return resolved as C;
+}
+
+/** A saved selection can name a model by an alias, such as Antigravity's default. */
+export function findSelectedModel(
+  harness: XcodeServerConfig["harnesses"][number] | undefined,
+  model: string,
+) {
+  return (
+    harness?.models.find((candidate) => candidate.slug === model) ??
+    harness?.models.find((candidate) => candidate.aliases?.includes(model))
+  );
 }
 
 /** Require explicit projectId or null so omissions cannot bypass project provider disablement. */
@@ -213,7 +210,7 @@ export function isModelSelectionUnavailable(
       !harness.installed ||
       harness.auth.status === "unauthenticated" ||
       harness.availability === "unavailable" ||
-      !harness.models.some((model) => model.slug === selection.model))
+      !findSelectedModel(harness, selection.model))
   );
 }
 
@@ -221,6 +218,7 @@ export function describeUnavailableModelSelection(
   config: XcodeServerConfig | null | undefined,
   selection: ModelSelection,
   projectId: ProjectId | null,
+  m: M = mSource,
 ): { readonly title: string; readonly detail: string } {
   const harness = config?.harnesses.find(
     (candidate) => candidate.instanceId === selection.instanceId,
@@ -237,9 +235,7 @@ export function describeUnavailableModelSelection(
     return {
       title: m(msg("Harness not allowed")),
       detail: m(
-        msg("{message} Choose another model.", {
-          message: disallowedHarnessText(config?.managedPolicy?.organization, label),
-        }),
+        msg`${{ message: disallowedHarnessText(m, config?.managedPolicy?.organization, label) }} Choose another model.`,
       ),
     };
   }
@@ -249,11 +245,9 @@ export function describeUnavailableModelSelection(
         detail: m(msg("Turn it back on from web or desktop, or choose another model.")),
       }
     : {
-        title: m(msg("{provider} model unavailable", { provider: "Antigravity" })),
+        title: m(msg`${{ harness: "Antigravity" }} model unavailable`),
         detail: m(
-          msg("Set up {provider} on web or desktop, or choose another model.", {
-            provider: "Antigravity",
-          }),
+          msg`Set up ${{ harness: "Antigravity" }} on web or desktop, or choose another model.`,
         ),
       };
 }
@@ -270,6 +264,17 @@ export function resolveSelectableModelSelection(
     (candidate) => candidate.instanceId === selection.instanceId,
   );
   const driver = harness?.driver ?? config.settings?.harnessInstances[selection.instanceId]?.driver;
+  // The new-thread picker never lists a hidden model, so a remembered one is stale.
+  const model = findSelectedModel(harness, selection.model);
+  if (
+    model &&
+    !model.isCustom &&
+    config.settings?.harnessModelPreferences?.[selection.instanceId]?.hiddenModels?.includes(
+      model.slug,
+    )
+  ) {
+    return null;
+  }
   if (driver === "antigravity") {
     return isProjectDisabledOverride(config, selection.instanceId, projectId) ? null : selection;
   }
@@ -277,7 +282,7 @@ export function resolveSelectableModelSelection(
     isHarnessEnabledForProject(config, harness, projectId) &&
     harness.installed &&
     harness.auth.status !== "unauthenticated"
-    ? selection
+    ? normalizeSelectionOptions(selection, driver, model?.capabilities)
     : null;
 }
 
@@ -311,21 +316,41 @@ export function resolveNewTaskModelSelection(input: {
   );
 }
 
+/** The thread's model, or the first usable one when its unstarted seed's agent can't run. */
+export function resolveThreadModelSelection(
+  config: XcodeServerConfig | null | undefined,
+  thread: Parameters<typeof resolveUnstartedThreadModelSelection>[0] & {
+    readonly projectId: ProjectId;
+  },
+): ModelSelection {
+  return resolveUnstartedThreadModelSelection(thread, config?.harnesses ?? [], () =>
+    resolveNewTaskModelSelection({
+      draftSelection: null,
+      projectDefaultSelection: null,
+      stickySelection: null,
+      modelOptions: buildModelOptions(config, null, undefined, thread.projectId),
+    }),
+  );
+}
+
 // Rows built after a pick on another instance carry no options for the thread's own model.
 export function withStoredThreadModelOptions(
-  selection: ModelSelection,
+  option: ModelOption,
   stored: ModelSelection,
 ): ModelSelection {
-  if (
-    (selection.options?.length ?? 0) > 0 ||
-    !stored.options?.length ||
-    selection.instanceId !== stored.instanceId ||
-    selection.model !== stored.model
-  ) {
-    return selection;
-  }
-  return { ...selection, options: stored.options };
+  const { selection } = option;
+  const pick =
+    !selection.options?.length &&
+    selection.instanceId === stored.instanceId &&
+    selection.model === stored.model
+      ? stored
+      : selection;
+  return normalizeSelectionOptions(pick, option.harnessDriver, option.capabilities);
 }
+
+// A config is replaced, never changed, when the server pushes one. Thread screens, drafts and
+// settings each rebuild options for every model it offers, hundreds with some harnesses.
+const modelOptionsCache = new WeakMap<XcodeServerConfig, Map<string, ReadonlyArray<ModelOption>>>();
 
 export function buildModelOptions(
   config: XcodeServerConfig | null | undefined,
@@ -333,6 +358,47 @@ export function buildModelOptions(
   harnessInstanceId: ModelSelection["instanceId"] | undefined,
   projectId: ProjectId | null,
   includeHidden = false,
+): ReadonlyArray<ModelOption> {
+  if (!config) {
+    return computeModelOptions(
+      config,
+      fallbackModelSelection,
+      harnessInstanceId,
+      projectId,
+      includeHidden,
+    );
+  }
+  let byArguments = modelOptionsCache.get(config);
+  if (!byArguments) {
+    byArguments = new Map();
+    modelOptionsCache.set(config, byArguments);
+  }
+  const key = JSON.stringify([
+    fallbackModelSelection,
+    harnessInstanceId ?? null,
+    projectId,
+    includeHidden,
+  ]);
+  let options = byArguments.get(key);
+  if (!options) {
+    options = computeModelOptions(
+      config,
+      fallbackModelSelection,
+      harnessInstanceId,
+      projectId,
+      includeHidden,
+    );
+    byArguments.set(key, options);
+  }
+  return options;
+}
+
+function computeModelOptions(
+  config: XcodeServerConfig | null | undefined,
+  fallbackModelSelection: ModelSelection | null,
+  harnessInstanceId: ModelSelection["instanceId"] | undefined,
+  projectId: ProjectId | null,
+  includeHidden: boolean,
 ): ReadonlyArray<ModelOption> {
   const options = new Map<string, ModelOption>();
   const lockedHarness = config?.harnesses.find(
@@ -356,6 +422,8 @@ export function buildModelOptions(
         : undefined;
   };
   const badgeEntries = (config?.harnesses ?? []).map((harness) => ({
+    instanceId: harness.instanceId,
+    displayName: resolveHarnessInstanceDisplayName(harness),
     driverKind: harness.driver,
     enabled: harness.enabled,
     acpRegistryAgentId: registryAgentId(harness.instanceId),
@@ -366,22 +434,22 @@ export function buildModelOptions(
     const driver = snapshot?.driver ?? instance?.driver;
     if (!driver) return undefined;
     const accentColor = normalizeHarnessAccentColor(snapshot?.accentColor ?? instance?.accentColor);
-    return {
+    const entry = {
+      instanceId,
       displayName: resolveHarnessInstanceDisplayName({
         instanceId,
         driver,
         displayName: snapshot?.displayName ?? instance?.displayName,
       }),
+      driverKind: driver,
+      acpRegistryAgentId: registryAgentId(instanceId),
+      enabled: snapshot?.enabled ?? instance?.enabled ?? false,
+    };
+    return {
+      displayName: entry.displayName,
       ...(accentColor ? { accentColor } : {}),
-      showBadge: shouldShowInstanceBadge(
-        {
-          driverKind: driver,
-          accentColor,
-          acpRegistryAgentId: registryAgentId(instanceId),
-          enabled: snapshot?.enabled ?? instance?.enabled ?? false,
-        },
-        badgeEntries,
-      ),
+      showBadge: shouldShowInstanceBadge({ ...entry, accentColor }, badgeEntries),
+      initials: resolveHarnessInstanceInitials(entry, badgeEntries),
     };
   };
 
@@ -397,7 +465,7 @@ export function buildModelOptions(
       continue;
     }
 
-    const harnessLabel = harnessDisplayLabel(harness);
+    const harnessLabel = resolveHarnessInstanceDisplayName(harness);
     const harnessBadge = harnessBadgeFor(harness.instanceId);
     const updateRequired = harness.updateRequiredModels?.length
       ? {
@@ -419,75 +487,74 @@ export function buildModelOptions(
       const shortName = resolveModelShortName(model, harness.driver);
       options.set(key, {
         key,
+        slug: model.slug,
         label: model.name,
         ...(shortName ? { shortName } : {}),
         subtitle: modelProviderLabel(harness.driver, model) ?? "",
         harnessKey: harness.instanceId,
         harnessLabel,
         harnessDriver: harness.driver,
+        ...(model.supportsAudioInput ? { supportsAudioInput: true } : {}),
         harnessBadge,
         ...(harness.supportedRuntimeModes === undefined
           ? {}
           : { supportedRuntimeModes: harness.supportedRuntimeModes }),
         ...(harness.iconUrl ? { harnessIconUrl: harness.iconUrl } : {}),
         isHidden: !model.isCustom && hiddenModels.has(model.slug),
-        canHide: !model.isCustom,
         isDefault: model.isDefault === true,
         isLegacy: model.isLegacy === true,
         ...(updateRequired ? { harnessUpdateRequired: updateRequired } : {}),
         ...(harness.providers?.length ? { harnessProviders: harness.providers } : {}),
         capabilities: model.capabilities,
-        selection: normalizeSelectionOptions(
-          {
-            instanceId: harness.instanceId,
-            model: model.slug,
-          },
-          model.capabilities,
-        ),
+        selection: { instanceId: harness.instanceId, model: model.slug },
       });
     }
   }
 
   if (
     fallbackModelSelection &&
-    (harnessInstanceId === undefined || fallbackModelSelection.instanceId === harnessInstanceId) &&
-    (!config?.settings?.harnessModelPreferences?.[
-      fallbackModelSelection.instanceId
-    ]?.hiddenModels?.includes(fallbackModelSelection.model) ||
-      config?.harnesses
-        .find((harness) => harness.instanceId === fallbackModelSelection.instanceId)
-        ?.models.find((model) => model.slug === fallbackModelSelection.model)?.isCustom)
+    (harnessInstanceId === undefined || fallbackModelSelection.instanceId === harnessInstanceId)
   ) {
-    const key = `${fallbackModelSelection.instanceId}:${fallbackModelSelection.model}`;
+    const harness = config?.harnesses.find(
+      (candidate) => candidate.instanceId === fallbackModelSelection.instanceId,
+    );
+    const model = findSelectedModel(harness, fallbackModelSelection.model);
+    const slug = model?.slug ?? fallbackModelSelection.model;
+    const key = `${fallbackModelSelection.instanceId}:${slug}`;
     const existing = options.get(key);
     if (existing) {
       options.set(key, {
         ...existing,
-        selection:
-          existing.harnessDriver === "antigravity"
-            ? fallbackModelSelection
-            : normalizeSelectionOptions(fallbackModelSelection, existing.capabilities),
+        selection: normalizeSelectionOptions(
+          fallbackModelSelection,
+          existing.harnessDriver,
+          existing.capabilities,
+        ),
       });
-    } else {
-      const harness = config?.harnesses.find(
-        (candidate) => candidate.instanceId === fallbackModelSelection.instanceId,
-      );
+    } else if (
+      // A hidden model adds no row. Hidden models are saved by slug, also for a saved alias.
+      model?.isCustom ||
+      !config?.settings?.harnessModelPreferences?.[
+        fallbackModelSelection.instanceId
+      ]?.hiddenModels?.includes(slug)
+    ) {
       const instanceConfig = config?.settings?.harnessInstances[fallbackModelSelection.instanceId];
-      const model = harness?.models.find(
-        (candidate) => candidate.slug === fallbackModelSelection.model,
-      );
       const harnessDriver =
         harness?.driver ?? instanceConfig?.driver ?? fallbackModelSelection.instanceId;
-      const harnessLabel = harnessDisplayLabel({
-        driver: harnessDriver,
-        displayName: harness?.displayName ?? instanceConfig?.displayName,
-        instanceId: fallbackModelSelection.instanceId,
-      });
+      const harnessBadge = harnessBadgeFor(fallbackModelSelection.instanceId);
+      const harnessLabel =
+        harnessBadge?.displayName ??
+        harnessDisplayLabel({
+          driver: harnessDriver,
+          displayName: harness?.displayName ?? instanceConfig?.displayName,
+          instanceId: fallbackModelSelection.instanceId,
+        });
       const shortName = model
         ? resolveModelShortName(model, isHarnessDriverKind(harnessDriver) ? harnessDriver : null)
         : undefined;
       options.set(key, {
         key,
+        slug,
         label: model?.name ?? fallbackModelSelection.model,
         ...(shortName ? { shortName } : {}),
         subtitle:
@@ -497,12 +564,13 @@ export function buildModelOptions(
         harnessKey: fallbackModelSelection.instanceId,
         harnessLabel,
         harnessDriver,
-        harnessBadge: harnessBadgeFor(fallbackModelSelection.instanceId),
+        harnessBadge,
         isDefault: false,
         isLegacy: model?.isLegacy === true,
+        isRetired: !model && harness?.installed === true && harness.models.length > 0,
         ...(isModelSelectionUnavailable(config, fallbackModelSelection, projectId) ||
         (harness !== undefined && !isHarnessEnabledForProject(config, harness, projectId)) ||
-        harness?.updateRequiredModels?.some((gated) => gated.slug === fallbackModelSelection.model)
+        harness?.updateRequiredModels?.some((gated) => gated.slug === slug)
           ? { isUnavailable: true }
           : {}),
         capabilities: model?.capabilities ?? null,

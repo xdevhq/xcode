@@ -4,6 +4,7 @@ import {
   beginFilePick,
   dispatchCommandPalette,
   isCommandPaletteMounted,
+  isCommandPalettePopupMounted,
 } from "./commandPaletteStore";
 import type { DraftId } from "./composerDraftStore";
 
@@ -50,9 +51,10 @@ export function pickFileInCommandPalette(environmentId: EnvironmentId): Promise<
   return beginFilePick(environmentId);
 }
 
-/** True while the palette popup is on screen, including its closing animation. */
-export function isCommandPaletteOpen(): boolean {
-  return (
-    typeof document !== "undefined" && document.querySelector("[data-command-palette]") !== null
-  );
+/**
+ * True while the palette popup is on screen, including its closing animation. The palette opens
+ * in the main window only, so it never covers `view` when that is a thread pop-out.
+ */
+export function isCommandPaletteOpen(view?: Window): boolean {
+  return (view === undefined || view === window) && isCommandPalettePopupMounted();
 }

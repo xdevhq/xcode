@@ -104,3 +104,48 @@ it("advertises target.options and modelSelection.options as an object map, not a
     expect(options, tool.name).not.toHaveProperty("items");
   }
 });
+
+it("advertises instanceId as a required string wherever an agent picks a model", () => {
+  for (const [tool, key] of [
+    [ProjectToolkit.tools.xcode_thread_launch, "modelSelection"],
+    [ThreadToolkit.tools.xcode_thread_configure, "modelSelection"],
+    [ProjectToolkit.tools.xcode_project_create, "defaultModelSelection"],
+    [ProjectToolkit.tools.xcode_project_update, "defaultModelSelection"],
+  ] as const) {
+    const selection = advertisedOptions(tool, [key]);
+    expect(selection, tool.name).toMatchObject({
+      properties: { instanceId: { type: "string" }, model: { type: "string" } },
+      required: ["instanceId", "model"],
+    });
+    expect(selection, tool.name).not.toHaveProperty("properties.provider");
+
+    const fields: Record<string, Schema.Codec<unknown, unknown>> = tool.parametersSchema.fields;
+    const decode = Schema.decodeUnknownSync(Schema.toCodecJson(fields[key]!));
+    expect(decode({ provider: "codex", model: "gpt-6-astra" }), tool.name).toEqual({
+      instanceId: "codex",
+      model: "gpt-6-astra",
+    });
+  }
+});
+
+it("advertises null for xcode_queue beforeRunId, which moves a queued message to the end", () => {
+  const schema = advertisedJsonSchema(ThreadToolkit.tools.xcode_queue) as {
+    properties: Record<string, unknown>;
+  };
+  expect(schema.properties.beforeRunId).toEqual({
+    anyOf: [{ type: "string" }, { type: "null" }],
+  });
+});
+
+it("advertises null for the nested model selection ids xcode_thread_import accepts as null", () => {
+  expect(
+    advertisedOptions(ProjectToolkit.tools.xcode_thread_import, ["modelSelection"]),
+  ).toMatchObject({
+    properties: {
+      provider: { anyOf: [{ type: "string" }, { type: "null" }] },
+      instanceId: { anyOf: [{ type: "string" }, { type: "null" }] },
+      model: { type: "string" },
+    },
+    required: ["model"],
+  });
+});

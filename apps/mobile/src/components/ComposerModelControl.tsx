@@ -38,7 +38,7 @@ export function composerModelDisplay(props: {
       ).label
     : "";
   const badge = props.modelOption?.harnessBadge;
-  const label = props.modelOption?.label ?? props.selection?.model ?? gt("Choose model");
+  const label = props.modelOption?.label ?? props.selection?.model ?? gt`Choose model`;
   const harnessNameLabel = badge
     ? harnessInstanceNameLabel({
         harness: props.modelOption?.harnessDriver,
@@ -68,7 +68,7 @@ export function ComposerModelControl(props: {
   return (
     <ComposerInlineControl
       accessibilityLabel={[
-        gt("Model and reasoning settings"),
+        gt`Model and reasoning settings`,
         label,
         badge?.showBadge ? badge.displayName : null,
         summary,
@@ -85,6 +85,7 @@ export function ComposerModelControl(props: {
             harness={props.modelOption?.harnessDriver}
             displayName={badge.displayName}
             accentColor={badge.accentColor}
+            badgeText={badge.initials}
             showBadge
             surfaceColor={props.surfaceColor}
             size={size}

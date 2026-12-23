@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Moves operate on real relay homes and kill disposable fixture processes.
+// oxlint-disable effecttsgo/node-builtin-import -- Moves operate on real relay homes and kill disposable fixture processes.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";

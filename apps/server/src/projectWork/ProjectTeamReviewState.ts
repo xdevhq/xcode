@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Work proof snapshots use deterministic SHA-256 identities.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Work proof snapshots use deterministic SHA-256 identities.
 import * as NodeCrypto from "node:crypto";
 import {
   canonicalProjectWorkPayload,

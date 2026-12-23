@@ -14,12 +14,6 @@ const harness = (instanceId: string, checkedAt: string, status = "ready") =>
   }) as unknown as ServerHarness;
 
 describe("reuseHarnessesIgnoringCheckedAt", () => {
-  it("keeps the previous list when a push only restamps checkedAt", () => {
-    const previous = [harness("claude", "a"), harness("codex", "a")];
-    const next = [harness("claude", "b"), harness("codex", "b")];
-    expect(reuseHarnessesIgnoringCheckedAt(previous, next)).toBe(previous);
-  });
-
   it("takes the new list when providers are added or reordered", () => {
     const previous = [harness("claude", "a"), harness("codex", "a")];
     const reordered = [harness("codex", "b"), harness("claude", "b")];

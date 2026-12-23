@@ -1,3 +1,6 @@
+import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
+import * as HomeWidgets from "../homeWidgets.ts";
+import * as AgentMcpServers from "../mcp/AgentMcpServers.ts";
 import { IssueService } from "../issue/IssueService.ts";
 import { IssueTrackerConnections } from "../issue/IssueTrackerConnections.ts";
 import * as Layer from "effect/Layer";
@@ -71,7 +74,6 @@ import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as NativeChildWorkQuery from "../orchestration-v2/NativeChildWorkQuery.ts";
 import * as PeerLinkRequests from "../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
-import * as ScratchThreadPromotion from "../project/ScratchThreadPromotion.ts";
 import * as SourceControlSignIn from "../sourceControl/SourceControlSignIn.ts";
 import * as TriageService from "../triage/TriageService.ts";
 import * as FeedbackStore from "../feedback/FeedbackStore.ts";
@@ -85,6 +87,9 @@ import * as Workflows from "../workflows/Workflows.ts";
 
 // Unrelated native and external operations fail on use; no live layer is installed.
 export const layerControlledFixtureBoundaries = Layer.mergeAll(
+  Layer.mock(AgentMcpServers.AgentMcpServers)({}),
+  Layer.mock(HomeWidgets.HomeWidgetService)({}),
+  Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
   Layer.mock(DocumentText.DocumentText)({}),
   Layer.mock(GuestShareService.GuestShareService)({}),
   Layer.mock(AssistantRuntime.AssistantRuntime)({}),
@@ -108,7 +113,10 @@ export const layerControlledFixtureBoundaries = Layer.mergeAll(
   Layer.mock(AgentSessionImporter.AgentSessionImporter)({}),
   Layer.mock(AgentSessionScanner.AgentSessionScanner)({}),
   Layer.mock(AnalyticsService.AnalyticsService)({}),
-  Layer.mock(AntigravityInstallation.AntigravityInstallation)({ managedDirectory: "/unused" }),
+  Layer.mock(AntigravityInstallation.AntigravityInstallation)({
+    managedDirectory: "/unused",
+    supported: true,
+  }),
   Layer.mock(BackgroundPolicy.BackgroundPolicy)({}),
   Layer.mock(CheckpointDiffQuery.CheckpointDiffQuery)({}),
   Layer.mock(CommandOutputHub.CommandOutputHub)({}),
@@ -119,7 +127,10 @@ export const layerControlledFixtureBoundaries = Layer.mergeAll(
   Layer.mock(HostResources.HostResources)({}),
   Layer.mock(McpAppRequests.McpAppRequests)({}),
   Layer.mock(ModelManifest.ModelManifest)({}),
-  Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({}),
+  Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({
+    eventLogId: "controlled-fixture",
+    holdsCursor: () => true,
+  }),
   Layer.mock(OtlpEndpointCheck.OtlpEndpointCheck)({}),
   PortScanner.layerTest,
   Layer.mock(PreviewManager.PreviewManager)({}),
@@ -131,7 +142,7 @@ export const layerControlledFixtureBoundaries = Layer.mergeAll(
   Layer.mock(HarnessLatestVersions.HarnessLatestVersions)({}),
   Layer.mock(HarnessMaintenanceRunner.HarnessMaintenanceRunner)({}),
   Layer.mock(PullRequestReviewGuideService.PullRequestReviewGuideService)({}),
-  Layer.mock(PullRequestService.PullRequestService)({}),
+  Layer.mock(PullRequestService.PullRequestService)({ pollsChecks: () => false }),
   Layer.mock(PullRequestSyncReactor.PullRequestSyncReactor)({}),
   Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({}),
   Layer.mock(ResourceTelemetry.ResourceTelemetry)({}),
@@ -157,7 +168,6 @@ export const layerControlledFixtureBoundaries = Layer.mergeAll(
   Layer.mock(NativeChildWorkQuery.NativeChildWorkQuery)({}),
   Layer.mock(PeerLinks.PeerLinks)({}),
   Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
-  Layer.mock(ScratchThreadPromotion.ScratchThreadPromotion)({}),
   Layer.mock(SecretResolver.SecretResolver)({}),
   Layer.mock(SecretCheck.SecretCheck)({}),
   Layer.mock(SourceControlSignIn.SourceControlSignIn)({}),
@@ -169,5 +179,5 @@ export const layerControlledFixtureBoundaries = Layer.mergeAll(
   Layer.mock(ThreadHandoff.ThreadHandoff)({}),
   Layer.mock(ThreadIssueService.ThreadIssueService)({}),
   Layer.mock(WorkflowRuntime.WorkflowDefinitions)({}),
-  Workflows.layerDisabled,
+  Layer.succeed(Workflows.Workflows, Workflows.disabled),
 );

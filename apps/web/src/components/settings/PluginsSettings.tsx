@@ -465,7 +465,7 @@ function EnvironmentPlugins(props: { readonly environment: EnvironmentPresentati
         transport: (url) =>
           Effect.tryPromise({
             try: async (signal) => {
-              // @effect-diagnostics-next-line globalFetchInEffect:off -- Upload slots use the browser fetch transport, like composer attachments.
+              // oxlint-disable-next-line effecttsgo/global-fetch-in-effect -- Upload slots use the browser fetch transport, like composer attachments.
               const response = await fetch(url, {
                 method: "POST",
                 body: file,

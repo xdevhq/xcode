@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Runs outside an Effect runtime.
 import * as NodeFSP from "node:fs/promises";
 import { expect, it } from "vite-plus/test";
 import { ApprovalBroker, decodeControlEnvelope } from "./controlChannel.ts";

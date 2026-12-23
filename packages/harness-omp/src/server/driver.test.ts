@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Host from "@xcode/harness-testing/TestHarnessHost";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Ids from "@xcode/harness-core/server/IdAllocator";
 import * as Catalogs from "@xcode/harness-core/server/McpHarnessSessions";
 import * as SecretInputs from "@xcode/harness-core/server/HarnessSecretInputs";
@@ -47,7 +48,8 @@ it.effect("default disabled provider snapshots and refreshes never launch native
     Effect.provide(
       Layer.mergeAll(
         NodeServices.layer,
-        Ids.layer,
+        NodeCrypto.layerSecureRandom,
+        Ids.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
         Catalogs.layer,
         SecretInputs.layer,
         Host.layer().pipe(Layer.provide(NodeServices.layer)),

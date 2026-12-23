@@ -72,7 +72,7 @@ function ChangedRow(props: {
       {props.onOpenDiff ? (
         <span className="opacity-0 group-hover/row:opacity-100 focus-within:opacity-100">
           <Button type="button" size="micro" variant="outline" onClick={props.onOpenDiff}>
-            {gt("Diff", { $context: "button: open this file's changes" })}
+            {gt({ context: "button: open this file's changes" })`Diff`}
           </Button>
         </span>
       ) : null}
@@ -111,7 +111,7 @@ export function FilesChangedSection(props: FilesChangedSectionProps) {
   const total = new Set([...agentPaths, ...props.gitFiles.map((file) => file.path)]).size;
   return (
     <section
-      aria-label={gt("Changed files")}
+      aria-label={gt`Changed files`}
       className="flex max-h-[45%] min-h-0 shrink-0 flex-col border-t border-border/60"
     >
       <button
@@ -145,7 +145,7 @@ export function FilesChangedSection(props: FilesChangedSectionProps) {
                 )}
                 <span className="truncate">{thread.title}</span>
                 <span className="ml-auto shrink-0 tabular-nums">
-                  {gt("{count} files", { count: thread.files.length })}
+                  {gt`${{ count: thread.files.length }} files`}
                   {thread.filesTruncated ? "+" : ""}
                 </span>
               </div>

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Explicit test-only native commands use sterile environment and captured children.
+// oxlint-disable effecttsgo/node-builtin-import -- Explicit test-only native commands use sterile environment and captured children.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeHttp from "node:http";

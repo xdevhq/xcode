@@ -1,10 +1,10 @@
 import type { DeviceHubAccess } from "@xcode/client-runtime/state/deviceHubAccess";
 import { withDeviceHubQuery } from "@xcode/client-runtime/state/deviceHubAccess";
 import * as Schema from "effect/Schema";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
-import { m } from "~/i18n/messages";
 import { fetchDeviceHubResource } from "./deviceHubApi";
+import { translatableError } from "@xcode/client-runtime/errors";
 
 export type AndroidFoldPosture = "closed" | "opened";
 
@@ -24,7 +24,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const parseFold = (payload: unknown): AndroidFoldState => {
   if (!isRecord(payload) || payload.ok !== true || !isRecord(payload.fold)) {
-    throw new Error(m(msg("Unexpected Android fold response.")));
+    throw translatableError(msg("Unexpected Android fold response."));
   }
   const { supported, posture, hingeAngle } = payload.fold;
   if (
@@ -37,7 +37,7 @@ const parseFold = (payload: unknown): AndroidFoldState => {
       posture !== "tent") ||
     (hingeAngle !== null && (typeof hingeAngle !== "number" || !Number.isFinite(hingeAngle)))
   ) {
-    throw new Error(m(msg("Unexpected Android fold response.")));
+    throw translatableError(msg("Unexpected Android fold response."));
   }
   return { supported, posture, hingeAngle };
 };
@@ -68,7 +68,7 @@ const foldRequest = async (
       message:
         typeof error === "string"
           ? error
-          : m(msg("Fold command failed ({status}).", { status: response.status })),
+          : (await getMessages())(msg`Fold command failed (${{ status: response.status }}).`),
       status: response.status,
     });
   }

@@ -13,10 +13,14 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HarnessLatestVersions from "@xcode/harness-core/server/HarnessLatestVersions";
 import * as HarnessHost from "@xcode/harness-core/server/HarnessHost";
 import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
+import {
+  makeLazyHarnessAdapter,
+  makeLazyHarnessTextGeneration,
+} from "@xcode/harness-core/server/lazyAdapter";
+import { turnScopedSelectionTransition } from "@xcode/harness-core/server/selectionTransition";
 import { expandHomePath } from "@xcode/harness-core/server/pathExpansion";
-import { makeMuseTextGeneration } from "./textGeneration.ts";
 import { HarnessDriverError } from "@xcode/harness-core/server/errors";
-import { makeMuseAdapterV2 } from "./adapter.ts";
+import { makeMuseEnvironment, MuseHarnessCapabilities } from "./capabilities.ts";
 import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
 import { checkMuseHarnessStatus, makePendingMuseHarness } from "./status.ts";
@@ -25,7 +29,6 @@ import { makeManagedServerHarness } from "@xcode/harness-core/server/managedHarn
 import type { HarnessUsageLimitsReport } from "@xcode/harness-core/server/snapshot";
 import { makeUsageLimits } from "@xcode/harness-core/server/usageLimits";
 import { enrichMuseSnapshot, latestMuseVersion, museMaintenance } from "./maintenance.ts";
-import { makeMuseEnvironment } from "./sdk.ts";
 import { museUsageReader } from "./usage.ts";
 import type * as MuseUsageHome from "./MuseUsageHome.ts";
 import {
@@ -176,6 +179,7 @@ export const MuseDriver: HarnessDriver<
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),
       ),
+      awaitEnrichmentOnRefresh: true,
       enrichSnapshot: ({ settings, snapshot: currentSnapshot, publishSnapshot }) =>
         resolveMaintenance().pipe(
           Effect.flatMap((maintenanceCapabilities) =>
@@ -202,26 +206,42 @@ export const MuseDriver: HarnessDriver<
       ),
     );
     const modelCatalog = snapshot.getSnapshot.pipe(Effect.map((current) => current.models));
-    const orchestrationAdapter = yield* makeMuseAdapterV2({
+    const orchestrationAdapter = yield* makeLazyHarnessAdapter({
       instanceId,
-      settings: effectiveConfig,
-      environment: processEnvironment,
-      modelCatalog,
-      ...(eventLoggers.native ? { nativeEventLogger: eventLoggers.native } : {}),
-      continuationRequests,
-      onUsageLimits: (report) =>
-        usagePermit.withPermits(1)(
-          Effect.gen(function* () {
-            const previous = yield* Ref.get(latestUsage);
-            if (previous && Date.parse(report.checkedAt) < Date.parse(previous.checkedAt)) return;
-            yield* Ref.set(latestUsage, report);
-            yield* snapshot.applyUsageLimits({ ...report, complete: true });
+      driver: DRIVER_KIND,
+      getCapabilities: () => Effect.succeed(MuseHarnessCapabilities),
+      planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
+      loadModule: () => import("./adapter.ts"),
+      create: ({ makeMuseAdapter }) =>
+        makeMuseAdapter({
+          instanceId,
+          settings: effectiveConfig,
+          environment: processEnvironment,
+          modelCatalog,
+          ...(eventLoggers.native ? { nativeEventLogger: eventLoggers.native } : {}),
+          continuationRequests,
+          onUsageLimits: (report) =>
+            usagePermit.withPermits(1)(
+              Effect.gen(function* () {
+                const previous = yield* Ref.get(latestUsage);
+                if (previous && Date.parse(report.checkedAt) < Date.parse(previous.checkedAt))
+                  return;
+                yield* Ref.set(latestUsage, report);
+                yield* snapshot.applyUsageLimits({ ...report, complete: true });
+              }),
+            ),
+        }),
+    });
+    const textGeneration = yield* makeLazyHarnessTextGeneration({
+      driver: DRIVER_KIND,
+      load: Effect.promise(() => import("./textGeneration.ts")).pipe(
+        Effect.flatMap(({ makeMuseTextGeneration }) =>
+          makeMuseTextGeneration(effectiveConfig, {
+            environment: processEnvironment,
+            modelCatalog,
           }),
         ),
-    });
-    const textGeneration = yield* makeMuseTextGeneration(effectiveConfig, {
-      environment: processEnvironment,
-      modelCatalog,
+      ),
     });
     return {
       instanceId,
@@ -230,7 +250,7 @@ export const MuseDriver: HarnessDriver<
       displayName,
       accentColor,
       enabled,
-      snapshot: { ...snapshot, resolveMaintenance, refreshUsage: Effect.void },
+      snapshot: { ...snapshot, resolveMaintenance, refreshUsage: () => Effect.void },
       orchestrationAdapter,
       textGeneration,
     } satisfies HarnessInstance;

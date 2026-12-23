@@ -5,6 +5,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { vi } from "@effect/vitest";
 import {
+  EnvironmentId,
   ProjectId,
   HarnessDriverKind,
   HarnessInstanceId,
@@ -19,8 +20,7 @@ import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
-import { layerNoTaskFolders } from "../orchestration-v2/HarnessTurnStartService.testkit.ts";
-import type * as TaskFolders from "../workspace/TaskFolders.ts";
+import * as TaskFolders from "../workspace/TaskFolders.ts";
 import { layerRestoredWorktreeSetups } from "../workspace/restoreMissingWorktree.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
@@ -28,14 +28,14 @@ import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as HarnessRegistryMock from "../harness/testUtils/harnessRegistryMock.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
-import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as HarnessAdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
 import * as WorkAdmission from "./ProjectWorkRunAdmission.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
-import * as HarnessReplayHarness from "../orchestration-v2/testkit/HarnessReplayHarness.ts";
+import * as HarnessReplayHarness from "../../testkit/HarnessReplayHarness.ts";
 import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 
 export const projectId = ProjectId.make("project:launch-test");
@@ -60,10 +60,10 @@ const project = {
 const adapter = {
   instanceId: modelSelection.instanceId,
   driver: HarnessDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(CodexHarnessCapabilities),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("provider execution is disabled in launch tests"),
-} as HarnessAdapter.HarnessAdapterV2["Service"];
+} as HarnessAdapter.HarnessAdapter["Service"];
 
 export interface HarnessOptions {
   readonly closeAndDrain?: TerminalManager.TerminalManager["Service"]["closeAndDrain"];
@@ -81,9 +81,14 @@ export function makeHarness(options: HarnessOptions) {
   const layerOrchestrator = HarnessReplayHarness.layerWithRegistry(
     { name: "thread-launch" },
     layerRegistry,
-    { databaseLayer: layerDatabase, runEffectWorker: false },
+    {
+      databaseLayer: layerDatabase,
+      runEffectWorker: false,
+      environmentId: EnvironmentId.make("dispatch-environment"),
+    },
   );
-  const layerServerSettings = ServerSettings.layerTest();
+  // A chosen assignment title would name a static branch without asking the model.
+  const layerServerSettings = ServerSettings.layerTest({ branchNamingMode: "semantic" });
   const layerReceipts = CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase));
   const layerThreadManagement = ThreadManagement.layer.pipe(
     Layer.provide(layerOrchestrator),
@@ -164,21 +169,26 @@ export function makeHarness(options: HarnessOptions) {
       isScratchProject: () => Effect.succeed(false),
       folderForThread: () => Effect.succeedNone,
     }),
-    options.taskFolders ?? layerNoTaskFolders,
+    options.taskFolders ??
+      Layer.mock(TaskFolders.TaskFolders)({
+        plan: () => Effect.succeed(null),
+        find: () => Effect.succeed(null),
+      }),
     layerRestoredWorktreeSetups,
   );
   const layerLaunch = ThreadLaunch.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
-        layerExternalServices,
         layerThreadManagement,
         layerOrchestrator,
+        // After the orchestrator, which brings its own text generation.
+        layerExternalServices,
         layerReceipts,
         ProjectionStore.layer.pipe(
           Layer.provide(Layer.merge(layerDatabase, NodeCrypto.layerDigest)),
         ),
         WorkAdmission.layer.pipe(Layer.provide(layerDatabase)),
-        IdAllocator.layer,
+        IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
         NodeServices.layer,
       ),
     ),

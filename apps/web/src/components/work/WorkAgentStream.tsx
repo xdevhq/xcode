@@ -71,12 +71,12 @@ function Step({ line }: { readonly line: WorkLiveLine }) {
   const running = line.tone === "running";
   const verbs: Record<WorkLiveLine["kind"], string | null> = {
     said: null,
-    edited: running ? gt("Editing") : gt("Edited"),
-    ran: running ? gt("Running") : gt("Ran"),
-    searched: running ? gt("Searching") : gt("Searched"),
+    edited: running ? gt`Editing` : gt`Edited`,
+    ran: running ? gt`Running` : gt`Ran`,
+    searched: running ? gt`Searching` : gt`Searched`,
     used: null,
-    asked: gt("Asked"),
-    failed: gt("Failed"),
+    asked: gt`Asked`,
+    failed: gt`Failed`,
   };
   return (
     <p
@@ -97,7 +97,7 @@ function Step({ line }: { readonly line: WorkLiveLine }) {
         {line.text}
       </span>
       {line.tone === "failed" ? (
-        <span className="shrink-0 text-destructive-foreground">{gt("failed")}</span>
+        <span className="shrink-0 text-destructive-foreground">{gt`failed`}</span>
       ) : line.additions !== undefined || line.deletions !== undefined ? (
         <DiffStatLabel
           additions={line.additions ?? 0}

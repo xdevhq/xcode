@@ -52,12 +52,12 @@ export function ExternalNotificationsSettings() {
   const connected =
     environment?.connection.phase === "connected" && environment.serverConfig !== null;
   return (
-    <SettingsSection id="notifications" title={gt("Notifications")}>
+    <SettingsSection id="notifications" title={gt`Notifications`}>
       {environment === null || !connected ? (
         <SettingsRow
           {...searchableSetting("external-notifications")}
-          title={gt("External notifications")}
-          description={gt("Connect an environment to set where it sends notifications.")}
+          title={gt`External notifications`}
+          description={gt`Connect an environment to set where it sends notifications.`}
         />
       ) : (
         <DestinationsEditor
@@ -93,13 +93,11 @@ function DestinationsEditor({
       canSave={canSave}
       canTest={canTest}
       searchId="external-notifications"
-      title={gt("External notifications")}
+      title={gt`External notifications`}
       description={
         supportsWebhookOptions
-          ? gt(
-              "Choose where this environment sends notifications and which events each destination receives.",
-            )
-          : gt("Home Assistant")
+          ? gt`Choose where this environment sends notifications and which events each destination receives.`
+          : gt`Home Assistant`
       }
       onSave={async (current, snapshot) => {
         const result = await runAtomCommand(
@@ -189,37 +187,37 @@ export function DestinationListEditor({
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
   const adapterLabels = {
-    "home-assistant": gt("Home Assistant"),
-    "generic-webhook": gt("Generic webhook"),
+    "home-assistant": gt`Home Assistant`,
+    "generic-webhook": gt`Generic webhook`,
   };
   const eventLabels = {
-    completion: gt("Completed"),
-    failure: gt("Failed"),
-    cancelled: gt("Cancelled"),
-    update: gt("Updated"),
-    unknown: gt("Unknown outcome"),
-    "needs-input": gt("Needs input"),
-    "needs-approval": gt("Needs approval"),
-    "work-attention": gt("Project work needs attention"),
+    completion: gt`Completed`,
+    failure: gt`Failed`,
+    cancelled: gt`Cancelled`,
+    update: gt`Updated`,
+    unknown: gt`Unknown outcome`,
+    "needs-input": gt`Needs input`,
+    "needs-approval": gt`Needs approval`,
+    "work-attention": gt`Project work needs attention`,
   };
   const messages = {
-    "too-many": gt("Keep at most 16 destinations."),
-    "empty-name": gt("Give each destination a name."),
-    "long-name": gt("Use at most 128 characters for each destination name."),
-    "invalid-url": gt("Enter a full HTTP or HTTPS webhook URL."),
-    new: gt("Save this destination before testing it."),
-    dirty: gt("Save your changes before testing."),
-    "missing-url": gt("Add a webhook URL and save before testing."),
-    delivered: gt("Test notification delivered."),
-    unconfigured: gt("No webhook URL is saved for this destination."),
-    "malformed-url": gt("The saved webhook URL is invalid. Replace it and save."),
-    transport: gt("The server could not confirm delivery to the webhook."),
-    timeout: gt("The webhook timed out. Delivery is unknown."),
-    "http-status": gt("The webhook returned an error status."),
-    failed: gt("The test notification failed."),
-    unauthorized: gt("This connection lacks permission for that action."),
-    offline: gt("The environment is offline. Reconnect to save or test."),
-    "command-failed": gt("The action could not be confirmed. Check the destination and try again."),
+    "too-many": gt`Keep at most 16 destinations.`,
+    "empty-name": gt`Give each destination a name.`,
+    "long-name": gt`Use at most 128 characters for each destination name.`,
+    "invalid-url": gt`Enter a full HTTP or HTTPS webhook URL.`,
+    new: gt`Save this destination before testing it.`,
+    dirty: gt`Save your changes before testing.`,
+    "missing-url": gt`Add a webhook URL and save before testing.`,
+    delivered: gt`Test notification delivered.`,
+    unconfigured: gt`No webhook URL is saved for this destination.`,
+    "malformed-url": gt`The saved webhook URL is invalid. Replace it and save.`,
+    transport: gt`The server could not confirm delivery to the webhook.`,
+    timeout: gt`The webhook timed out. Delivery is unknown.`,
+    "http-status": gt`The webhook returned an error status.`,
+    failed: gt`The test notification failed.`,
+    unauthorized: gt`This connection lacks permission for that action.`,
+    offline: gt`The environment is offline. Reconnect to save or test.`,
+    "command-failed": gt`The action could not be confirmed. Check the destination and try again.`,
   };
   const loading = notifications === null;
   const stored = notifications ?? undefined;
@@ -279,11 +277,11 @@ export function DestinationListEditor({
             variant="outline"
             disabled={loading || !canSave || current.length >= MAX_DESTINATIONS || locked}
             onClick={() =>
-              edit([...current, newDestinationDraft(randomUUID(), gt("New destination"))])
+              edit([...current, newDestinationDraft(randomUUID(), gt`New destination`)])
             }
           >
             <PlusIcon />
-            {gt("Add destination")}
+            {gt`Add destination`}
           </Button>
         }
       />
@@ -299,8 +297,8 @@ export function DestinationListEditor({
             title={
               <Input
                 size="sm"
-                aria-label={gt("Destination name")}
-                placeholder={gt("Destination name")}
+                aria-label={gt`Destination name`}
+                placeholder={gt`Destination name`}
                 maxLength={128}
                 value={draft.name}
                 disabled={locked}
@@ -327,7 +325,7 @@ export function DestinationListEditor({
                     disabled={locked}
                     onCheckedChange={(enabled) => update(draft.id, { enabled })}
                   />
-                  {gt("Enabled")}
+                  {gt`Enabled`}
                 </label>
                 <Button
                   size="xs"
@@ -335,12 +333,12 @@ export function DestinationListEditor({
                   disabled={testBlocked !== null || !canTest || locked}
                   onClick={() => void test(draft.id)}
                 >
-                  {pending === draft.id ? gt("Sending…") : gt("Send test")}
+                  {pending === draft.id ? gt`Sending…` : gt`Send test`}
                 </Button>
                 <Button
                   size="icon-sm"
                   variant="ghost-destructive"
-                  aria-label={gt("Remove destination")}
+                  aria-label={gt`Remove destination`}
                   disabled={locked}
                   onClick={() => edit(current.filter((entry) => entry.id !== draft.id))}
                 >
@@ -353,7 +351,7 @@ export function DestinationListEditor({
               {supportsWebhookOptions ? (
                 <>
                   <div className="space-y-1">
-                    <div className="text-xs font-medium text-muted-foreground">{gt("Adapter")}</div>
+                    <div className="text-xs font-medium text-muted-foreground">{gt`Adapter`}</div>
                     <Select
                       value={draft.kind}
                       disabled={locked}
@@ -361,7 +359,7 @@ export function DestinationListEditor({
                         if (kind !== null) update(draft.id, { kind });
                       }}
                     >
-                      <SelectTrigger size="sm" aria-label={gt("Adapter")}>
+                      <SelectTrigger size="sm" aria-label={gt`Adapter`}>
                         <SelectValue>{adapterLabels[draft.kind]}</SelectValue>
                       </SelectTrigger>
                       <SelectPopup>
@@ -379,11 +377,11 @@ export function DestinationListEditor({
                       <PopoverTrigger
                         render={<Button size="sm" variant="outline" disabled={locked} />}
                       >
-                        {gt("Events ({count})", { count: selectedEvents.length })}
+                        {gt`Events (${{ count: selectedEvents.length }})`}
                         <ChevronDownIcon />
                       </PopoverTrigger>
                       <PopoverPopup width="sm" align="start" padding="compact">
-                        <PopoverTitle className="mb-1">{gt("Notification events")}</PopoverTitle>
+                        <PopoverTitle className="mb-1">{gt`Notification events`}</PopoverTitle>
                         {DEFAULT_EXTERNAL_NOTIFICATION_EVENTS.map((event) => (
                           <label key={event} className="flex min-h-8 items-center gap-2 text-sm">
                             <Checkbox
@@ -406,8 +404,8 @@ export function DestinationListEditor({
                 </>
               ) : null}
               <CredentialField
-                label={gt("Webhook URL")}
-                clearLabel={gt("Clear webhook URL")}
+                label={gt`Webhook URL`}
+                clearLabel={gt`Clear webhook URL`}
                 credential={draft.url}
                 disabled={locked}
                 onChange={(url) => update(draft.id, { url })}
@@ -415,8 +413,8 @@ export function DestinationListEditor({
               />
               {supportsWebhookOptions && draft.kind === "generic-webhook" ? (
                 <CredentialField
-                  label={gt("Signing key (optional)")}
-                  clearLabel={gt("Clear signing key")}
+                  label={gt`Signing key (optional)`}
+                  clearLabel={gt`Clear signing key`}
                   credential={draft.signingKey}
                   disabled={locked}
                   onChange={(signingKey) => update(draft.id, { signingKey })}
@@ -429,16 +427,16 @@ export function DestinationListEditor({
       })}
       {dirty || message?.id === "save" ? (
         <SettingsRow
-          title={dirty ? gt("Unsaved changes") : gt("Notifications")}
+          title={dirty ? gt`Unsaved changes` : gt`Notifications`}
           description={
             message?.id === "save" ? (
               <span role={message.ok ? "status" : "alert"}>
-                {message.text === "saved" ? gt("Saved.") : messages[message.text]}
+                {message.text === "saved" ? gt`Saved.` : messages[message.text]}
               </span>
             ) : error !== null ? (
               messages[error]
             ) : canSave ? (
-              gt("Save your changes before testing.")
+              gt`Save your changes before testing.`
             ) : (
               messages.unauthorized
             )
@@ -447,14 +445,14 @@ export function DestinationListEditor({
             dirty ? (
               <div className="flex gap-2">
                 <Button size="xs" variant="ghost" disabled={locked} onClick={() => edit(null)}>
-                  {gt("Discard")}
+                  {gt`Discard`}
                 </Button>
                 <Button
                   size="xs"
                   disabled={error !== null || !canSave || locked}
                   onClick={() => void save()}
                 >
-                  {pending === "save" ? gt("Saving…") : gt("Save")}
+                  {pending === "save" ? gt`Saving…` : gt`Save`}
                 </Button>
               </div>
             ) : null
@@ -493,9 +491,9 @@ function CredentialField({
           value={credential.kind === "replace" ? credential.value : ""}
           placeholder={
             credential.kind === "stored"
-              ? gt("Stored. Enter a new value to replace it.")
+              ? gt`Stored. Enter a new value to replace it.`
               : credential.kind === "clear"
-                ? gt("Cleared on save")
+                ? gt`Cleared on save`
                 : undefined
           }
           disabled={disabled}

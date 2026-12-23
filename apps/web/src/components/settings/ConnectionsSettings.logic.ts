@@ -1,17 +1,14 @@
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
 import * as DateTime from "effect/DateTime";
 import type { TimestampFormat } from "@xcode/contracts/settings";
-import { msg } from "gt-react";
+import { mSource, msg, plural, part as gtPart } from "gt-react";
 
 import { resolveDesktopPairingUrl } from "./pairingUrls";
+import { isLocalLoopbackHost, isWildcardHost } from "@xcode/shared/hostClassification";
 import { getPairingTokenFromUrl, setPairingTokenOnUrl } from "@xcode/shared/remote";
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import { formatDateTimeTimestamp } from "../../timestampFormat";
-import {
-  isLoopbackHostname,
-  type ServerClientSessionRecord,
-  type ServerPairingLinkRecord,
-} from "~/environments/primary";
+import type { ServerClientSessionRecord, ServerPairingLinkRecord } from "~/environments/primary";
 import {
   type AdvertisedEndpoint,
   type AuthClientSession,
@@ -69,7 +66,7 @@ export function isQrShareableEndpoint(endpoint: AdvertisedEndpoint): boolean {
  * means unchecked. */
 export function missingTailscaleEndpointDescription(
   state: Pick<DesktopServerExposureState, "mode" | "tailscaleServeEnabled"> | null,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   return state && state.mode !== "network-accessible" && !state.tailscaleServeEnabled
     ? resolve(msg("Turn on Network access to detect Tailscale."))
@@ -106,12 +103,12 @@ export function isWslSettingsRowVisible(input: {
  */
 export function resolveLocalVersionStatusLabel(
   state: DesktopUpdateState | null,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   if (!state) return resolve(msg("Up to date"));
   if (state.status === "downloading") {
     return state.availableVersion
-      ? resolve(msg("Downloading update {version}", { version: state.availableVersion }))
+      ? resolve(msg`Downloading update ${{ version: state.availableVersion }}`)
       : resolve(msg("Downloading update"));
   }
   const action = resolveDesktopUpdateButtonAction(state);
@@ -122,13 +119,18 @@ export function resolveLocalVersionStatusLabel(
   ) {
     const version = getDesktopUpdateDownloadedVersion(state);
     return version
-      ? resolve(msg("Update {version} downloaded", { version }))
+      ? resolve(msg`Update ${{ version }} downloaded`)
       : resolve(msg("Update downloaded"));
   }
-  if (action === "download") {
+  if (action === "download" || state.status === "manual") {
     return state.availableVersion
-      ? resolve(msg("Update {version} available", { version: state.availableVersion }))
+      ? resolve(msg`Update ${{ version: state.availableVersion }} available`)
       : resolve(msg("Update available"));
+  }
+  if (state.status === "error") {
+    return state.errorContext === "check"
+      ? resolve(msg("Could not check for updates"))
+      : resolve(msg("Update failed"));
   }
   return resolve(msg("Up to date"));
 }
@@ -176,20 +178,30 @@ export function formatAccessTimestamp(value: string, timestampFormat: TimestampF
   return formatDateTimeTimestamp(value, timestampFormat) || value;
 }
 
+function decodeSshUriUsername(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export function parseManualDesktopSshTarget(
   input: {
     readonly host: string;
     readonly username: string;
     readonly port: string;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): DesktopSshEnvironmentTarget {
   const rawHost = input.host.trim();
   if (rawHost.length === 0) {
     throw new Error(resolve(msg("SSH host or alias is required.")));
   }
 
-  let hostname = rawHost;
+  // `ssh` also accepts its URI form, ssh://[user@]host[:port][/], with a percent-encoded user.
+  const sshUri = /^ssh:\/\/(.*?)\/?$/iu.exec(rawHost);
+  let hostname = sshUri ? sshUri[1]! : rawHost;
   let username = input.username.trim() || null;
   let port: number | null = null;
 
@@ -198,7 +210,7 @@ export function parseManualDesktopSshTarget(
     const inlineUsername = hostname.slice(0, atIndex).trim();
     hostname = hostname.slice(atIndex + 1).trim();
     if (!username && inlineUsername.length > 0) {
-      username = inlineUsername;
+      username = sshUri ? decodeSshUriUsername(inlineUsername) : inlineUsername;
     }
   }
 
@@ -265,7 +277,7 @@ export function parseRemotePairingFields(
     readonly host: string;
     readonly pairingCode: string;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): {
   readonly host: string;
   readonly pairingCode: string;
@@ -286,11 +298,11 @@ export function parseRemotePairingFields(
 
 export function formatDesktopSshConnectionError(
   error: unknown,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   const fallback = resolve(msg("Failed to connect SSH host."));
   const rawMessage =
-    error instanceof Error ? (thrownErrorMessage(error, m) ?? error.message) : fallback;
+    error instanceof Error ? (thrownErrorMessage(error, resolve) ?? error.message) : fallback;
   const withoutIpcPrefix = rawMessage.replace(
     /^Error invoking remote method 'desktop:ensure-ssh-environment':\s*/u,
     "",
@@ -300,27 +312,42 @@ export function formatDesktopSshConnectionError(
 }
 
 export function sortDesktopPairingLinks(links: ReadonlyArray<ServerPairingLinkRecord>) {
-  return [...links].toSorted(
-    (left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime(),
-  );
+  if (links.length < 2) return [...links];
+  return links
+    .map((link) => ({ link, time: Date.parse(link.createdAt) }))
+    .sort((left, right) => right.time - left.time)
+    .map(({ link }) => link);
 }
 
 export function summarizeAuthorizedClients(
-  sessions: ReadonlyArray<ServerClientSessionRecord>,
-  links: ReadonlyArray<ServerPairingLinkRecord>,
-  resolve: MessageResolver = m,
-): string {
+  access: {
+    readonly sessions: ReadonlyArray<ServerClientSessionRecord>;
+    readonly links: ReadonlyArray<ServerPairingLinkRecord>;
+  } | null,
+  isLoading: boolean,
+  resolve: MessageResolver = mSource,
+): string | null {
+  if (access === null) return isLoading ? resolve(msg("Loading…")) : null;
+  const { sessions, links } = access;
   const parts = [
     resolve(
-      msg("{count, plural, one {{count} client} other {{count} clients}}", {
-        count: sessions.length,
-      }),
+      msg`${plural(
+        { count: sessions.length },
+        {
+          one: gtPart`${{ count: sessions.length }} client`,
+          other: gtPart`${{ count: sessions.length }} clients`,
+        },
+      )}`,
     ),
     links.length > 0
       ? resolve(
-          msg("{count, plural, one {{count} pairing link} other {{count} pairing links}}", {
-            count: links.length,
-          }),
+          msg`${plural(
+            { count: links.length },
+            {
+              one: gtPart`${{ count: links.length }} pairing link`,
+              other: gtPart`${{ count: links.length }} pairing links`,
+            },
+          )}`,
         )
       : null,
   ];
@@ -328,15 +355,16 @@ export function summarizeAuthorizedClients(
 }
 
 export function sortDesktopClientSessions(sessions: ReadonlyArray<ServerClientSessionRecord>) {
-  return [...sessions].toSorted((left, right) => {
-    if (left.current !== right.current) {
-      return left.current ? -1 : 1;
-    }
-    if (left.connected !== right.connected) {
-      return left.connected ? -1 : 1;
-    }
-    return new Date(right.issuedAt).getTime() - new Date(left.issuedAt).getTime();
-  });
+  if (sessions.length < 2) return [...sessions];
+  return sessions
+    .map((session) => ({ session, time: Date.parse(session.issuedAt) }))
+    .sort(
+      (left, right) =>
+        Number(right.session.current) - Number(left.session.current) ||
+        Number(right.session.connected) - Number(left.session.connected) ||
+        right.time - left.time,
+    )
+    .map(({ session }) => session);
 }
 
 export function toDesktopPairingLinkRecord(pairingLink: AuthPairingLink): ServerPairingLinkRecord {
@@ -435,15 +463,23 @@ export function resolveCurrentOriginPairingUrl(
 ): string | null {
   const url = new URL("/pair", currentHref);
   // The packaged desktop window loads from xcodeapp://app, which no other device can open.
-  if ((url.protocol !== "http:" && url.protocol !== "https:") || isLoopbackHostname(url.hostname)) {
+  if (
+    (url.protocol !== "http:" && url.protocol !== "https:") ||
+    isLocalLoopbackHost(url.hostname) ||
+    isWildcardHost(url.hostname)
+  ) {
     return null;
   }
+  // Every `.localhost` name resolves to loopback (RFC 6761), so it names the scanning device.
+  if (/(?:^|\.)localhost\.?$/u.test(url.hostname)) return null;
+  // WHATWG URL serializes IPv4-mapped IPv6 loopback (127.0.0.0/8) and wildcard (0.0.0.0) in hex.
+  if (/^\[::ffff:(?:7f[\da-f]{2}:|0:0\]$)/u.test(url.hostname)) return null;
   return setPairingTokenOnUrl(url, credential).toString();
 }
 
 export function endpointShareHint(
   endpoint: AdvertisedEndpoint,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   switch (endpoint.reachability) {
     case "lan":

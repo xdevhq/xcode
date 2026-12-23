@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Disposable service account keys.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Disposable service account keys.
 import * as NodeCrypto from "node:crypto";
 
 import { assert, it } from "@effect/vitest";

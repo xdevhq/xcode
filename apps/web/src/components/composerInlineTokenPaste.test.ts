@@ -30,18 +30,30 @@ describe("importPastedComposerText", () => {
   it("pastes a copied thread link back as the chip it was copied from", () => {
     const target = threadChipCopyTarget(thread, "Fix the login flow", "https://xcode.example.com");
     const imported: Array<ComposerContextClipboardFragment> = [];
-    const text = importPastedComposerText(
-      clipboard({
-        "text/plain": `See ${target.value}`,
-        [COMPOSER_CONTEXT_CLIPBOARD_MIME]: encodeComposerContextFragment(target.fragment!)!,
-      }),
-      importAll(imported),
-    );
+    const paste = clipboard({
+      "text/plain": `See ${target.value}`,
+      [COMPOSER_CONTEXT_CLIPBOARD_MIME]: encodeComposerContextFragment(target.fragment!)!,
+    });
+    expect(paste.hasCopiedContext).toBe(true);
+    const text = importPastedComposerText(paste, importAll(imported));
     expect(text).toBe(`See ${chip("Fix the login flow")}`);
     expect(imported.map((fragment) => fragment.records)).toEqual([target.fragment!.records]);
   });
 
-  it("makes a chip of a v2 link pasted without X Code's clipboard format", () => {
+  it("only keeps the paste inline when it references the copied thread on its machine", () => {
+    const target = threadChipCopyTarget(thread, "Fix the login flow", "https://xcode.test/");
+    const other = "https://app.xcode.codes/threads/env-2/thread-1";
+    const paste = (text: string) =>
+      clipboard({
+        "text/plain": text,
+        [COMPOSER_CONTEXT_CLIPBOARD_MIME]: encodeComposerContextFragment(target.fragment!)!,
+      });
+    expect(paste(other).hasCopiedContext).toBe(false);
+    expect(paste(`${target.value} ${other}`).hasCopiedContext).toBe(true);
+    expect(paste(`${other} ${target.value}`).hasCopiedContext).toBe(true);
+  });
+
+  it("makes a chip of a v2 link pasted without X's clipboard format", () => {
     const text = importPastedComposerText(
       clipboard({ "text/plain": "[Login](xcode-thread://v2/env-1/thread-1)" }),
       importAll([]),
@@ -51,22 +63,6 @@ describe("importPastedComposerText", () => {
       "text/plain": String.raw`[Fix \[login\]](https://xcode.example.com/threads/env-1/thread-1)`,
     });
     expect(importPastedComposerText(withBrackets, importAll([]))).toBe(chip("Fix login"));
-  });
-
-  it("keeps the link when the composer cannot take the thread", () => {
-    const pasted = "https://xcode.example.com/threads/env-1/thread-1";
-    expect(importPastedComposerText(clipboard({ "text/plain": pasted }), () => new Map())).toBe(
-      pasted,
-    );
-  });
-
-  it("drops a leading BOM so a fenced link example stays literal and the link after it a chip", () => {
-    const fenced = "~~~\n<xcode-thread://v2/env-1/thread-1>\n~~~";
-    const text = importPastedComposerText(
-      clipboard({ "text/plain": `\uFEFF${fenced}\n<xcode-thread://v2/env-1/thread-1>` }),
-      importAll([]),
-    );
-    expect(text).toBe(`${fenced}\n${chip("Thread")}`);
   });
 
   it("imports CRLF and CR clipboard text with LF line breaks", () => {

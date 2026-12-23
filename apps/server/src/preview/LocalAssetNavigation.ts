@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The Node HTTP file response provides a lazy Node readable.
+// oxlint-disable effecttsgo/node-builtin-import -- The Node HTTP file response provides a lazy Node readable.
 import type { PreviewAssetWidgetKind } from "@xcode/contracts";
 import * as NodeStream from "node:stream";
 import * as EffectNodeStream from "@effect/platform-node/NodeStream";

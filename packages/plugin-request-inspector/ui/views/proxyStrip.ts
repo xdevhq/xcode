@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off globalDate:off - Runs inside a sandboxed plugin frame, outside any Effect runtime.
+// oxlint-disable effecttsgo/global-timers -- Runs inside a sandboxed plugin frame, outside any Effect runtime.
 import { CALLER_LINK_LABELS, proxyEnvText, proxyFailureText, proxyUrlOf } from "../app/proxies.ts";
 import type { App, CallerLink, ProxyView } from "../app/state.ts";
 import { fill, h, isRecord, timeLabel } from "../dom.ts";

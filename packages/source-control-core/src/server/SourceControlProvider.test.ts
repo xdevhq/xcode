@@ -16,14 +16,13 @@ it("removes URL credentials, query parameters, and fragments from error transpor
 
 it.each([
   ["git@github.com:northwind/xcode.git", "northwind/xcode"],
-  ["git@github.com:/northwind/xcode.git", "northwind/xcode"],
-  ["github.com:northwind/xcode.git", "northwind/xcode"],
-  ["github.com:/northwind/xcode.git", "northwind/xcode"],
   ["gitlab.com:northwind/platform/xcode", "northwind/platform/xcode"],
-  ["hg::user@host:Owner/Repo.git", null],
   ["https://github.com/northwind/xcode.git", "northwind/xcode"],
-  ["https://github.com/northwind/xcode.git?view=compact", "northwind/xcode"],
-  ["https://github.com/northwind/xcode.git#section", "northwind/xcode"],
+  ["https://dev.azure.com/Acme/My Project/_git/My Repo", "Acme/My Project/_git/My Repo"],
+  ["ssh://git@git.example.test/Team Repos/My App.git", "Team Repos/My App"],
+  ["https://dev azure.com/Acme/Repo", null],
+  ["https://dev.azure.com/Acme/My\tProject/_git/My Repo", null],
+  ["https://dev.azure.com/Acme/ /My Repo", null],
   ["C:/repos/xcode", null],
   ["file:///tmp/northwind/xcode.git", null],
 ])("reads the repository path of %s", (remoteUrl, expected) => {

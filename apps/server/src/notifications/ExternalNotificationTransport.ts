@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - Undici needs a Node DNS lookup for the socket.
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import {
   sendExternalNotification,

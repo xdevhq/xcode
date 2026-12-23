@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Alias suffixes are pure, synchronous hashes of server ids.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Alias suffixes are pure, synchronous hashes of server ids.
 import * as NodeCrypto from "node:crypto";
 import type { McpServerId } from "@xcode/contracts";
 

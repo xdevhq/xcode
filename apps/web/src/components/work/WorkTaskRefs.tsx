@@ -42,10 +42,10 @@ export function WorkTaskLink({
         {known
           ? task.title
           : view.status === "loading"
-            ? gt("Loading task…")
+            ? gt`Loading task…`
             : view.error
-              ? gt("Task unavailable")
-              : gt("Task {id}", { id: taskId.slice(0, 8) })}
+              ? gt`Task unavailable`
+              : gt`Task ${{ id: taskId.slice(0, 8) }}`}
       </span>
       {known ? <WorkStatus state={task.state} /> : null}
     </button>

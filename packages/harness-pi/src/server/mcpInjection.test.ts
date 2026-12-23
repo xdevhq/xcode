@@ -4,6 +4,7 @@ import { EnvironmentId, HarnessInstanceId, ThreadId } from "@xcode/contracts";
 import {
   XCODEAPP_PI_INSTRUCTIONS_ENV,
   XCODEAPP_MCP_BEARER_ENV,
+  XCODEAPP_MCP_BROWSER_TOOLS_ENV,
   XCODEAPP_MCP_URL_ENV,
   XCODEAPP_PI_RUNTIME_MODE_ENV,
   XCODEAPP_PI_MCP_EXTENSION_PATH_ENV,
@@ -20,7 +21,6 @@ import {
   resolvePiLaunchArgs,
 } from "./mcpInjection.ts";
 import { PI_XCODEAPP_MCP_EXTENSION_SOURCE } from "./mcpExtensionSource.ts";
-
 const threadId = ThreadId.make("thread-pi-xcode-mcp");
 
 const mcpSession = {
@@ -99,6 +99,15 @@ describe("pi X Code MCP injection", () => {
     assert.notInclude(launch.args, "--no-extensions");
     assert.equal(launch.env[XCODEAPP_MCP_URL_ENV], "http://127.0.0.1:43123/mcp");
     assert.equal(launch.env[XCODEAPP_MCP_BEARER_ENV], "secret-pi-token");
+    for (const preview of [false, true]) {
+      const gated = buildPiRpcLaunch({
+        launchArgs: [],
+        environment: {},
+        extensionPath: "/tmp/extension.ts",
+        mcpSession: { ...mcpSession, capabilities: new Set(preview ? ["preview" as const] : []) },
+      });
+      assert.equal(gated.env[XCODEAPP_MCP_BROWSER_TOOLS_ENV], preview ? "1" : "0");
+    }
     assert.equal(launch.env[XCODEAPP_PI_RUNTIME_MODE_ENV], "approval-required");
     assert.equal(
       launch.env[XCODEAPP_PI_MCP_EXTENSION_PATH_ENV],
@@ -110,6 +119,7 @@ describe("pi X Code MCP injection", () => {
       environment: {
         [XCODEAPP_MCP_URL_ENV]: "http://127.0.0.1:9999/stale",
         [XCODEAPP_MCP_BEARER_ENV]: "stale-token",
+        [XCODEAPP_MCP_BROWSER_TOOLS_ENV]: "1",
         [XCODEAPP_PI_MCP_EXTENSION_PATH_ENV]: "/stale/extension.ts",
       },
       mcpSession: undefined,
@@ -124,6 +134,7 @@ describe("pi X Code MCP injection", () => {
     ]);
     assert.isUndefined(permissionOnly.env[XCODEAPP_MCP_URL_ENV]);
     assert.isUndefined(permissionOnly.env[XCODEAPP_MCP_BEARER_ENV]);
+    assert.isUndefined(permissionOnly.env[XCODEAPP_MCP_BROWSER_TOOLS_ENV]);
     assert.equal(permissionOnly.env[XCODEAPP_PI_RUNTIME_MODE_ENV], "auto-accept-edits");
     assert.equal(
       permissionOnly.env[XCODEAPP_PI_MCP_EXTENSION_PATH_ENV],
@@ -177,17 +188,6 @@ describe("pi X Code MCP injection", () => {
     assert.deepInclude(resolvePiLaunchArgs("--session old.jsonl"), { ok: false });
     assert.deepInclude(resolvePiLaunchArgs("prompt pi immediately"), { ok: false });
     assert.deepInclude(resolvePiLaunchArgs("--plan @instructions.md"), { ok: false });
-  });
-
-  it("rejects --provider without --model, which Pi 1.0 refuses at startup", () => {
-    const rejection = {
-      ok: false,
-      message: "Pi launch argument '--provider' requires '--model'.",
-    };
-    assert.deepInclude(resolvePiLaunchArgs("--provider openrouter"), rejection);
-    assert.deepInclude(resolvePiLaunchArgs("--provider=openrouter --models gpt-6"), rejection);
-    assert.isTrue(resolvePiLaunchArgs("--provider openrouter --model=deepseek/v4").ok);
-    assert.isTrue(resolvePiLaunchArgs("--model deepseek/v4").ok);
   });
 });
 

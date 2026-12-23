@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off - Runs inside a sandboxed plugin frame, outside any Effect runtime.
+// oxlint-disable effecttsgo/global-timers -- Runs inside a sandboxed plugin frame, outside any Effect runtime.
 import { MISSING_DETAILS } from "../../backend/refusals.ts";
 import { requestOrigin } from "../../backend/origin.ts";
 import type { ViewDefinition } from "../app/nav.ts";

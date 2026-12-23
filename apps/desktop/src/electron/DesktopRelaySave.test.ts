@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Exercise atomic saves against real temporary files.
+// oxlint-disable effecttsgo/node-builtin-import -- Exercise atomic saves against real temporary files.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";

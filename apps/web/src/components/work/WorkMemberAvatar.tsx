@@ -119,7 +119,7 @@ export function WorkMemberName({ member }: { member: WorkMemberView | undefined 
   return (
     <span className="inline-flex min-w-0 items-center gap-2 text-sm font-medium">
       {member ? <WorkMemberAvatar member={member} /> : null}
-      <span className="truncate">{member?.name ?? gt("A team member")}</span>
+      <span className="truncate">{member?.name ?? gt`A team member`}</span>
     </span>
   );
 }

@@ -145,7 +145,7 @@ export function routineScheduleLabel(schedule: ScheduledTaskUpsertSchedule | nul
   if (schedule === null) return "No schedule";
   if (schedule.type === "webhook") return "When its webhook is called";
   if (schedule.type === "once") {
-    // @effect-diagnostics-next-line globalDate:off
+    // oxlint-disable-next-line effecttsgo/global-date -- Runs outside an Effect runtime.
     const runAt = new Date(schedule.runAt);
     return Number.isNaN(runAt.getTime())
       ? "Once"

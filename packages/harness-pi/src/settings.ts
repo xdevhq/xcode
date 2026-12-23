@@ -3,7 +3,6 @@ import {
   CustomModelSetting,
   makeBinaryPathSetting,
   makeHarnessSettingsSchema,
-  TrimmedString,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -21,7 +20,7 @@ export const PiSettings = makeHarnessSettingsSchema(
         harnessSettingsForm: { placeholder: "pi", clearWhenEmpty: "omit" },
       }),
     ),
-    launchArgs: TrimmedString.pipe(
+    launchArgs: Schema.String.pipe(
       Schema.withDecodingDefault(Effect.succeed("")),
       Schema.annotateKey({
         title: "Launch arguments",

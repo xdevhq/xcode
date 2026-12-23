@@ -3,6 +3,7 @@ import type { ServerHarnessSkill } from "@xcode/contracts";
 import {
   dedupeHarnessSkillsByName,
   isHarnessSkillUserInvocable,
+  harnessSkillSearchText,
 } from "@xcode/client-runtime/harnessSkills";
 import {
   insertRankedSearchResult,
@@ -10,12 +11,13 @@ import {
   scoreQueryMatch,
 } from "@xcode/shared/searchRanking";
 
-export function scoreHarnessSkill(skill: ServerHarnessSkill, query: string): number | null {
-  const normalizedName = skill.name.toLowerCase();
-  const normalizedLabel = formatHarnessSkillDisplayName(skill).toLowerCase();
-  const normalizedShortDescription = skill.shortDescription?.toLowerCase() ?? "";
-  const normalizedDescription = skill.description?.toLowerCase() ?? "";
-  const normalizedScope = skill.scope?.toLowerCase() ?? "";
+export function scoreHarnessSkill(skill: ServerHarnessSkill, rawQuery: string): number | null {
+  const query = harnessSkillSearchText(rawQuery);
+  const normalizedName = harnessSkillSearchText(skill.name);
+  const normalizedLabel = harnessSkillSearchText(formatHarnessSkillDisplayName(skill));
+  const normalizedShortDescription = harnessSkillSearchText(skill.shortDescription);
+  const normalizedDescription = harnessSkillSearchText(skill.description);
+  const normalizedScope = harnessSkillSearchText(skill.scope);
 
   const scores = [
     scoreQueryMatch({

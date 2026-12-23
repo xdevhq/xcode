@@ -1,4 +1,3 @@
-// @effect-diagnostics globalTimers:off - Runs inside a sandboxed plugin frame, outside any Effect runtime.
 import type { PluginRequestErrorReason, PluginSubscriptionEvent } from "@xcode/contracts";
 
 // The oldest bridge this SDK speaks; a plugin's manifest `hostApi` says what it needs.
@@ -92,7 +91,7 @@ export interface XcodePluginClient {
   readonly listChatTargets: (query?: string) => Promise<PluginChatTargets>;
 }
 
-// @effect-diagnostics-next-line extendsNativeError:off - plugin UI code catches this outside any Effect runtime.
+// oxlint-disable-next-line effecttsgo/extends-native-error -- plugin UI code catches this outside any Effect runtime.
 export class XcodePluginError extends Error {
   readonly code: number;
   /** Set when the host refused with a PluginRequestError. */

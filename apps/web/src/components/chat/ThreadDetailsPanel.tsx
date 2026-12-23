@@ -30,7 +30,7 @@ import {
   type ReactNode,
 } from "react";
 import { useClientSettings } from "../../hooks/useSettings";
-import { useProject, useServerConfigs } from "../../state/entities";
+import { useProject } from "../../state/entities";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { useEnvironmentQuery } from "../../state/query";
 import { vcsEnvironment } from "../../state/vcs";
@@ -66,6 +66,11 @@ import {
   THREAD_DETAILS_ITEMS,
   type ThreadDetailsBlockId,
 } from "./threadDetailsItems";
+import { useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
+import { serverEnvironment } from "../../state/server";
+import { ThreadDetailsThreadIssueRows } from "./ThreadDetailsIssueRows";
+
 import {
   THREAD_DETAILS_PANEL_ICON_CLASS,
   THREAD_DETAILS_PANEL_LABEL_CLASS,
@@ -93,6 +98,7 @@ export interface ThreadDetailsPanelProps extends Pick<
   workspaceMutationId: string | null;
   isGitRepo: boolean;
   envLocked: boolean;
+  machineLocked?: boolean;
   onEnvModeChange: (mode: EnvMode) => void;
   envMode: EnvMode;
   activeThreadBranchOverride?: string | null;
@@ -166,6 +172,13 @@ function VersionControlSummary(props: {
   );
 }
 
+const scratchWorkspaceRootAtomFamily = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get): string | null | undefined => {
+    const config = get(serverEnvironment.configValueAtom(environmentId));
+    return config == null ? undefined : (config.scratchWorkspaceRoot ?? null);
+  }).pipe(Atom.withLabel(`web-scratch-workspace-root:${environmentId}`)),
+);
+
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const serverThread = props.isServerThread && !props.draftId;
   const visible = useClientSettings(resolveThreadDetailsVisibility);
@@ -173,7 +186,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
   const activeThreadRef = { environmentId: props.environmentId, threadId: props.threadId };
   const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
-  const serverConfig = useServerConfigs().get(props.environmentId);
+  const scratchWorkspaceRoot = useAtomValue(scratchWorkspaceRootAtomFamily(props.environmentId));
   const tracksFolders = (project?.trackedFolders?.length ?? 0) > 0;
   // A worktree thread reaches tracked repositories only through its own task folder.
   const taskFolderQuery = useEnvironmentQuery(
@@ -192,13 +205,13 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   // Until the config and project load, a No project thread looks like any other folder.
   const offersGit =
     props.gitCwd !== null &&
-    serverConfig !== undefined &&
+    scratchWorkspaceRoot !== undefined &&
     project !== null &&
-    !isScratchProject(project, serverConfig.scratchWorkspaceRoot);
+    !isScratchProject(project, scratchWorkspaceRoot);
   // Version Control rows, so the section renders only when one of them does.
   const showVersionControl = {
     branch: offersGit && folderIsRepo && visible.branch,
-    // Without a branch selector, linked pull requests still need somewhere to show.
+    // Without a branch selector, linked pull requests and issues still need somewhere to show.
     pullRequests: !(offersGit && folderIsRepo) && visible.branch,
     // A plain folder that tracks repositories is not asked to become one itself.
     git:
@@ -209,7 +222,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         ? visible.gitActions || visible.changes
         : visible.gitActions && !tracksFolders && taskFolder === null),
     // Also for a project that tracks nothing: a thread can change a submodule.
-    repositories: offersGit && visible.gitActions,
+    repositories: offersGit && visible.repositories,
   };
   const branchToolbarProps = {
     showGitControls: folderIsRepo,
@@ -230,8 +243,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       ? { onActiveThreadBranchOverrideChange: props.onActiveThreadBranchOverrideChange }
       : {}),
     envLocked: props.envLocked,
+    machineLocked: props.machineLocked ?? props.envLocked,
     forceNewWorktree: props.forceNewWorktree ?? false,
     onComposerFocusRequest: props.onComposerFocusRequest,
+    composerTarget: props.composerDraftTarget,
     ...(props.onCheckoutPullRequestRequest
       ? { onCheckoutPullRequestRequest: props.onCheckoutPullRequestRequest }
       : {}),
@@ -253,7 +268,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               // Popups the card opens bubble here through React; they, fields, links, and selected text
               // keep their own menus.
               const target = event.target;
-              const selection = window.getSelection();
+              const selection = event.currentTarget.ownerDocument.getSelection();
               if (
                 !(target instanceof Element) ||
                 !event.currentTarget.contains(target) ||
@@ -320,6 +335,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           );
         const blocks: Record<ThreadDetailsBlockId, ReactNode> = {
           environment: null,
+          workspace: null,
           openIn: null,
           scripts: null,
           branch:
@@ -334,11 +350,14 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                   />
                 ) : null}
                 {showVersionControl.pullRequests ? (
-                  <ThreadDetailsThreadPrRows
-                    threadRef={activeThreadRef}
-                    project={project}
-                    composerTarget={props.composerDraftTarget}
-                  />
+                  <>
+                    <ThreadDetailsThreadPrRows
+                      threadRef={activeThreadRef}
+                      project={project}
+                      composerTarget={props.composerDraftTarget}
+                    />
+                    <ThreadDetailsThreadIssueRows threadRef={activeThreadRef} />
+                  </>
                 ) : null}
               </>
             ) : null,
@@ -467,8 +486,9 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                   />
                 }
               />
-              {/* Shown only when no section above has content, so an emptied card can be refilled. */}
-              <div className="p-2 group-has-[[data-thread-details-block]:not(:empty)]/details-items:hidden">
+              {/* Shown only when no section above has content, so an emptied card can be refilled.
+                  `:not(:empty)` instead of `>*` makes WebKit restyle the page for each added icon. */}
+              <div className="p-2 group-has-[[data-thread-details-block]>*]/details-items:hidden">
                 <ThreadDetailsControl
                   size="xs"
                   variant="ghost"

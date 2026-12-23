@@ -13,10 +13,10 @@ import {
   squashAtomCommandFailure,
 } from "@xcode/client-runtime/state/runtime";
 import { isLoopbackHost } from "@xcode/shared/preview";
-import { T, useGT, Var } from "gt-react";
-import { m } from "~/i18n/messages";
+import { useMessages, T, useGT, Var } from "gt-react";
+
 import { ChevronDownIcon, ChevronUpIcon, GlobeIcon } from "lucide-react";
-import { type MouseEvent, useState } from "react";
+import { memo, type MouseEvent, useState } from "react";
 
 import {
   resolveExternalServerUrl,
@@ -24,7 +24,7 @@ import {
 } from "../../browser/browserTargetResolver";
 import { readLocalApi } from "../../localApi";
 import { isMacPlatform } from "../../lib/utils";
-import { useEnvironment } from "../../state/environments";
+import { readEnvironment } from "../../state/environments";
 import {
   canForwardPorts,
   findPortForward,
@@ -34,6 +34,7 @@ import {
   useForwardLocality,
   usePortForwards,
 } from "../../state/portForwards";
+import { environmentPresentations } from "../../state/presentation";
 import { previewEnvironment } from "../../state/preview";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -52,29 +53,39 @@ interface ThreadServerRowsProps {
   readonly servers: ReadonlyArray<DiscoveredLocalServer>;
 }
 
-/** Local servers the thread's terminals and agent started, as rows for Processes. */
-export function ThreadServerRows(props: ThreadServerRowsProps) {
+/**
+ * Local servers the thread's terminals and agent started, as rows for Processes. Memoized: the
+ * details card builds this element inside a render prop, so each server config push re-creates it.
+ */
+export const ThreadServerRows = memo(function ThreadServerRows(props: ThreadServerRowsProps) {
   return (
     <TooltipProvider>
       <ThreadServerRowList key={`${props.environmentId}:${props.threadId}`} {...props} />
     </TooltipProvider>
   );
-}
+});
 
 function ThreadServerRowList(props: ThreadServerRowsProps) {
+  const m = useMessages();
   const gt = useGT();
   const { servers } = props;
   const canOpen = useEnvironmentScope(props.environmentId, AuthPreviewOperateScope);
   const canStop = useAtomValue(
     previewEnvironment.stopLocalServer.permissionAtom(props.environmentId),
   );
-  const environment = useEnvironment(props.environmentId);
-  const supportsStop = environment?.serverConfig?.environment.capabilities.localServerStop === true;
+  const presentationAtom = environmentPresentations.presentationAtom(props.environmentId);
+  const supportsStop = useAtomValue(
+    presentationAtom,
+    (presentation) => presentation?.serverConfig?.environment.capabilities.localServerStop === true,
+  );
+  const canForwardEnv = useAtomValue(
+    presentationAtom,
+    (presentation) =>
+      presentation?.connection.phase === "connected" && canForwardPorts(presentation),
+  );
   const forwards = usePortForwards();
   const forwardable =
-    useEnvironmentScope(props.environmentId, AuthTerminalOperateScope) &&
-    environment?.connection.phase === "connected" &&
-    canForwardPorts(environment);
+    useEnvironmentScope(props.environmentId, AuthTerminalOperateScope) && canForwardEnv;
   const locality = useForwardLocality(forwardable ? props.environmentId : null);
   const canForward = locality === "remote";
   const openPreview = useAtomCommand(previewEnvironment.open, { reportFailure: false });
@@ -105,10 +116,10 @@ function ThreadServerRowList(props: ThreadServerRowsProps) {
       // Starting a forward runs the probe; only a confirmed local environment opens directly.
       const forwarding = forwardable && locality !== "local";
       const url = forwarding
-        ? await forwardPort(props.environmentId, server.port).then(
+        ? await forwardPort(props.environmentId, server.port, m).then(
             (forward) => forwardedUrl(forward, server.url),
             (error: unknown) => {
-              reportFailure(gt("Could not forward port {port}", { port: server.port }), error);
+              reportFailure(gt`Could not forward port ${{ port: server.port }}`, error);
               return null;
             },
           )
@@ -118,28 +129,25 @@ function ThreadServerRowList(props: ThreadServerRowsProps) {
       if (
         !forwarding &&
         locality !== "local" &&
-        tunnelsEnvironmentLoopback(environment?.entry.target) &&
+        tunnelsEnvironmentLoopback(readEnvironment(props.environmentId)?.entry.target) &&
         isLoopbackHost(new URL(url).hostname)
       ) {
         reportFailure(
-          gt("Unable to open in browser"),
+          gt`Unable to open in browser`,
           new Error(
-            gt(
-              "localhost:{port} runs on another machine, and port forwarding isn't available for it right now.",
-              { port: server.port },
-            ),
+            gt`localhost:${{ port: server.port }} runs on another machine, and port forwarding isn't available for it right now.`,
           ),
         );
         return;
       }
       await readLocalApi()
         ?.shell.openExternal(url)
-        .catch((error: unknown) => reportFailure(gt("Unable to open in browser"), error));
+        .catch((error: unknown) => reportFailure(gt`Unable to open in browser`, error));
       return;
     }
     const result = await openDiscoveredPort({ threadRef, port: server, openPreview });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      reportFailure(gt("Unable to open preview"), squashAtomCommandFailure(result));
+      reportFailure(gt`Unable to open preview`, squashAtomCommandFailure(result));
     }
   };
 
@@ -150,7 +158,7 @@ function ThreadServerRowList(props: ThreadServerRowsProps) {
       input: { pid: server.pid, port: server.port },
     });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      reportFailure(gt("Could not stop server"), squashAtomCommandFailure(result));
+      reportFailure(gt`Could not stop server`, squashAtomCommandFailure(result));
     }
   };
 
@@ -158,11 +166,10 @@ function ThreadServerRowList(props: ThreadServerRowsProps) {
     await (
       forwarded
         ? stopPortForward(props.environmentId, server.port)
-        : forwardPort(props.environmentId, server.port)
+        : forwardPort(props.environmentId, server.port, m)
     ).then(
       () => undefined,
-      (error: unknown) =>
-        reportFailure(gt("Could not forward port {port}", { port: server.port }), error),
+      (error: unknown) => reportFailure(gt`Could not forward port ${{ port: server.port }}`, error),
     );
   };
 
@@ -177,20 +184,17 @@ function ThreadServerRowList(props: ThreadServerRowsProps) {
         detail={[
           // First, so the narrow panel truncates the less useful parts.
           forward
-            ? gt("Forwarded to :{port}", {
-                $context: "a remote dev server reachable on this machine's port",
-                port: forward.localPort,
-              })
+            ? gt({
+                context: "a remote dev server reachable on this machine's port",
+              })`Forwarded to :${{ port: forward.localPort }}`
             : null,
-          gt("Server", { $context: "kind of a running process" }),
+          gt({ context: "kind of a running process" })`Server`,
           server.processName,
         ]
           .filter(Boolean)
           .join(" · ")}
         open={{
-          tooltip: gt("Open in the browser panel. {externalClickLabel} for your browser.", {
-            externalClickLabel,
-          }),
+          tooltip: gt`Open in the browser panel. ${{ externalClickLabel }} for your browser.`,
           disabled: !canOpen,
           onOpen: (event) => void open(server, event),
         }}
@@ -199,13 +203,11 @@ function ThreadServerRowList(props: ThreadServerRowsProps) {
               forward: {
                 active: forward !== undefined,
                 label: forward
-                  ? gt("Stop forwarding localhost:{port}", { port: server.port })
-                  : gt("Forward localhost:{port} to this machine", { port: server.port }),
+                  ? gt`Stop forwarding localhost:${{ port: server.port }}`
+                  : gt`Forward localhost:${{ port: server.port }} to this machine`,
                 tooltip: forward
-                  ? gt("Forwarded to localhost:{localPort} on this machine. Click to stop.", {
-                      localPort: forward.localPort,
-                    })
-                  : gt("Forward to this machine, for any app here"),
+                  ? gt`Forwarded to localhost:${{ localPort: forward.localPort }} on this machine. Click to stop.`
+                  : gt`Forward to this machine, for any app here`,
                 onAction: () => toggleForward(server, forward !== undefined),
               },
             }
@@ -213,8 +215,8 @@ function ThreadServerRowList(props: ThreadServerRowsProps) {
         {...(canStop && supportsStop && server.pid !== null
           ? {
               stop: {
-                label: gt("Stop localhost:{port}", { port: server.port }),
-                tooltip: gt("Stop server"),
+                label: gt`Stop localhost:${{ port: server.port }}`,
+                tooltip: gt`Stop server`,
                 onAction: () => stop(server),
               },
             }

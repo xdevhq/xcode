@@ -1,4 +1,5 @@
 import { openRelayMediaDownload, RELAY_MEDIA_DOWNLOAD_MS } from "@xcode/shared/relayMediaDownload";
+import { translatableError } from "@xcode/client-runtime/errors";
 import type { EnvironmentId } from "@xcode/contracts";
 
 import { verifyPreviewIssuer } from "../../browser/readVerifiedPreviewAsset";
@@ -15,8 +16,7 @@ import {
   supportsMediaDownloadStorage,
 } from "./mediaDownloadStorage";
 import { writeMediaDownload } from "./mediaDownloadStream";
-import { msg } from "gt-react";
-import { m } from "../../i18n/messages";
+import { getMessages, msg } from "gt-react";
 
 const MAX_FILE_BYTES = 16 * 1024 ** 3;
 const MAX_BUFFER_BYTES = 256 * 1024 ** 2;
@@ -56,27 +56,28 @@ export async function saveAdmittedMedia(
 ): Promise<PreparedMediaDownload | undefined> {
   cancel.throwIfAborted();
   if (window.top !== window)
-    throw new Error(m(msg("Open X Code in its own tab to save this video.")));
+    throw translatableError(msg("Open X Code in its own tab to save this video."));
   const url = await verifyPreviewIssuer(environmentId, issuedUrl);
   cancel.throwIfAborted();
   url.hash = "";
   if (requiresDesktopRelayTransport(url.href)) {
     const relay = window.desktopBridge?.relayTransport;
     if (!relay?.saveMedia)
-      throw new Error(m(msg("This desktop app cannot save verified relay videos.")));
+      throw translatableError(msg("This desktop app cannot save verified relay videos."));
     await relay.saveMedia(url.href, name);
     return;
   }
 
   const binding = { environmentId, httpsOrigin: url.origin };
   const admission = assertHostedRelayAdmission(binding);
-  if (!admission) throw new Error(m(msg("The verified download connection is unavailable.")));
+  if (!admission) throw translatableError(msg("The verified download connection is unavailable."));
   const assertCurrentAdmission = () => {
     if (assertHostedRelayAdmission(binding) !== admission) {
-      throw new Error(m(msg("The verified download connection is unavailable.")));
+      throw translatableError(msg("The verified download connection is unavailable."));
     }
   };
-  if (savingInTab) throw new Error(m(msg("Finish the current download before starting another.")));
+  if (savingInTab)
+    throw translatableError(msg("Finish the current download before starting another."));
 
   const lifetime = new AbortController();
   const activity = AbortSignal.any([cancel, admission, lifetime.signal]);
@@ -95,6 +96,8 @@ export async function saveAdmittedMedia(
       : storedDownload
         ? OPFS_MAX_DOWNLOAD_BYTES
         : MAX_BUFFER_BYTES;
+    const m = await getMessages();
+    transfer.throwIfAborted();
     const tooLarge = destination
       ? m(msg("This file exceeds the download size limit."))
       : storedDownload
@@ -109,7 +112,9 @@ export async function saveAdmittedMedia(
         assertCurrentAdmission();
         return fetchHostedRelayResource(url, { headers, signal }).catch(() => {
           signal.throwIfAborted();
-          throw new Error(m(msg("Unable to download the file from the verified environment.")));
+          throw translatableError(
+            msg("Unable to download the file from the verified environment."),
+          );
         });
       },
       { signal: transfer, maxBytes, tooLarge },
@@ -142,7 +147,7 @@ export async function saveAdmittedMedia(
           transfer,
           tooLarge,
         );
-        if (!temporary) throw new Error(m(msg("The browser could not prepare the download.")));
+        if (!temporary) throw translatableError(msg("The browser could not prepare the download."));
         const file = await temporary.file.getFile();
         transfer.throwIfAborted();
         const stored = offerStoredMediaDownload(file, name, temporary.remove, activity);
@@ -164,9 +169,10 @@ export async function saveAdmittedMedia(
         // A native write can still hold the file lock after cancellation.
         void temporary?.remove();
         if (error instanceof DOMException && error.name === "QuotaExceededError") {
-          throw new Error(m(msg("There is not enough browser storage to prepare this download.")), {
-            cause: error,
-          });
+          throw Object.assign(
+            translatableError(msg("There is not enough browser storage to prepare this download.")),
+            { cause: error },
+          );
         }
         throw error;
       }

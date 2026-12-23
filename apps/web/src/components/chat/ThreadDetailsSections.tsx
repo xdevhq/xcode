@@ -1,13 +1,12 @@
+import { readRightPanelSheetLayout } from "~/hooks/useRightPanelSheetLayout";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import {
   isProjectTerminalRunning,
   projectTerminalStatusLabel,
 } from "@xcode/client-runtime/project-terminal-view";
-import {
-  formatContextWindowTokens,
-  type ContextWindowSnapshot,
-} from "@xcode/client-runtime/state/context-window";
+import type { ContextWindowSnapshot } from "@xcode/client-runtime/state/context-window";
 import type { ThreadStructure } from "@xcode/client-runtime/state/models";
 import {
   type AtomCommandResult,
@@ -34,6 +33,8 @@ import {
   TerminalSquareIcon,
 } from "lucide-react";
 
+import { useFormattingLocale } from "~/i18n/I18nProvider";
+import { formatContextWindowTokens } from "~/lib/contextWindow";
 import { revealThreadTerminal } from "~/lib/revealThreadTerminal";
 import { confirmTerminalClose } from "~/lib/terminalCloseConfirm";
 import { cn } from "~/lib/utils";
@@ -72,6 +73,7 @@ export interface ThreadDetailsContextProps {
 export function ThreadDetailsContextSection(
   props: ThreadDetailsContextProps & { readonly separated?: boolean },
 ) {
+  const locale = useFormattingLocale();
   const usage = props.snapshot;
   const percentage = Math.max(0, Math.min(100, usage?.usedPercentage ?? 0));
   const breakdown = usage
@@ -104,12 +106,12 @@ export function ThreadDetailsContextSection(
                   label={`Context window: ${Math.round(percentage)}% used`}
                 />
                 <span>
-                  {formatContextWindowTokens(usage.usedTokens)}/
-                  {formatContextWindowTokens(usage.maxTokens ?? null)}
+                  {formatContextWindowTokens(usage.usedTokens, locale)}/
+                  {formatContextWindowTokens(usage.maxTokens ?? null, locale)}
                 </span>
               </>
             ) : (
-              `${formatContextWindowTokens(usage.usedTokens)} tokens`
+              `${formatContextWindowTokens(usage.usedTokens, locale)} tokens`
             )}
           </ThreadDetailsSummary>
         ) : null
@@ -130,11 +132,11 @@ export function ThreadDetailsContextSection(
                 <span className="font-semibold text-foreground">
                   {usage.maxTokens !== null
                     ? `${Math.round(percentage)}%`
-                    : formatContextWindowTokens(usage.usedTokens)}
+                    : formatContextWindowTokens(usage.usedTokens, locale)}
                 </span>
                 <span className="text-muted-foreground">
                   {usage.maxTokens !== null
-                    ? `${formatContextWindowTokens(usage.usedTokens)} / ${formatContextWindowTokens(usage.maxTokens ?? null)}`
+                    ? `${formatContextWindowTokens(usage.usedTokens, locale)} / ${formatContextWindowTokens(usage.maxTokens ?? null, locale)}`
                     : "tokens used"}
                 </span>
               </div>
@@ -166,7 +168,7 @@ export function ThreadDetailsContextSection(
                   <div key={entry.label} className="min-w-0">
                     <dt className="truncate text-muted-foreground">{entry.label}</dt>
                     <dd className="m-0 font-medium text-foreground/85">
-                      {formatContextWindowTokens(entry.value)}
+                      {formatContextWindowTokens(entry.value, locale)}
                     </dd>
                   </div>
                 ))}
@@ -314,6 +316,7 @@ export function ThreadDetailsProcessesSection(props: {
   /** The "Servers" item in "Choose what to show". */
   readonly showServers: boolean;
 }) {
+  const view = useOwnerWindow();
   const navigate = useNavigate();
   const terminals = useKnownTerminalSessions({
     environmentId: props.environmentId,
@@ -427,6 +430,7 @@ export function ThreadDetailsProcessesSection(props: {
                   revealThreadTerminal(
                     { environmentId: props.environmentId, threadId: props.threadId },
                     terminalId,
+                    { sheetLayout: readRightPanelSheetLayout(view) },
                   ),
               }}
               {...(busy && canInterruptTerminal
@@ -452,7 +456,7 @@ export function ThreadDetailsProcessesSection(props: {
                       label: `Delete ${label}`,
                       tooltip: "Delete terminal",
                       onAction: async () => {
-                        if (!(await confirmTerminalClose([label]))) return;
+                        if (!(await confirmTerminalClose([label], view))) return;
                         const result = await closeTerminal({
                           environmentId: props.environmentId,
                           input: { threadId: props.threadId, terminalId, deleteHistory: true },

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The fixture keeps real TLS request bodies open.
+// oxlint-disable effecttsgo/node-builtin-import -- The fixture keeps real TLS request bodies open.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";

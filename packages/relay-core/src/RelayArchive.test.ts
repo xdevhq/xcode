@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Each archive test edits real files in a disposable directory.
+// oxlint-disable effecttsgo/node-builtin-import -- Each archive test edits real files in a disposable directory.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

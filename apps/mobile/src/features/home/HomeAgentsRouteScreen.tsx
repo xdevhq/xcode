@@ -1,8 +1,10 @@
+import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
 import { use, useMemo, useState } from "react";
 import { Platform } from "react-native";
 
 import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
+import { threadListEnvironmentsAtom } from "../../state/presentation";
 import { steadyNavigationThreadShellsAtom } from "../../state/threads";
 import { useLaunchingThreads } from "../../state/use-pending-new-tasks";
 import { useWorkspaceState } from "../../state/workspace";
@@ -54,7 +56,11 @@ export function HomeAgentsRouteScreen(props: {
     selectDetail({ name: "Thread", params });
   };
   const agentNavigation = useAgentNavigation(openThread);
-  const environments = homeListFilterEnvironments(workspaceEnvironments);
+  const machines = useAtomValue(
+    threadListEnvironmentsAtom,
+    (state) => state.machineByEnvironmentId,
+  );
+  const environments = homeListFilterEnvironments(workspaceEnvironments, machines);
   const availableEnvironmentIds = useMemo(
     () => new Set(environments.map((environment) => environment.environmentId)),
     [environments],

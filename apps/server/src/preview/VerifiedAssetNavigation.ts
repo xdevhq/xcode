@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The signed request requires per-connection TLS identity checks.
+// oxlint-disable effecttsgo/node-builtin-import -- The signed request requires per-connection TLS identity checks.
 import * as NodeCrypto from "node:crypto";
 import * as NodeHttps from "node:https";
 import * as NodeTls from "node:tls";

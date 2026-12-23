@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The forwarding service owns Node's tunnel and exchange lifetimes.
+// oxlint-disable effecttsgo/node-builtin-import -- The forwarding service owns Node's tunnel and exchange lifetimes.
 import * as NodeEvents from "node:events";
 import type * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
@@ -234,9 +234,12 @@ const make = Effect.fn("RelayForwarding.make")(function* (
   const listeners = new Set<() => Promise<void>>();
   let closed = false;
   yield* Effect.addFinalizer(() =>
-    Effect.promise(async () => {
+    Effect.suspend(() => {
       closed = true;
-      await Promise.all([...listeners].map((stop) => stop()));
+      return Effect.forEach([...listeners], (stop) => Effect.promise(stop), {
+        concurrency: "unbounded",
+        discard: true,
+      });
     }),
   );
 
@@ -275,7 +278,7 @@ const make = Effect.fn("RelayForwarding.make")(function* (
               }),
             catch: () => new RelayForwardingUnavailableError({ reason: "listener" }),
           });
-          // @effect-diagnostics-next-line abortControllerInEffect:off -- Grant revocation must synchronously withdraw TCP admission.
+          // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- Grant revocation must synchronously withdraw TCP admission.
           const controller = new AbortController();
           const entry = { edge, signal: controller.signal };
           const stopped = Promise.withResolvers<void>();
@@ -338,7 +341,7 @@ const make = Effect.fn("RelayForwarding.make")(function* (
       Effect.gen(function* () {
         const scope = yield* Scope.fork(parent);
         return yield* restore(acquire.pipe(Scope.provide(scope))).pipe(
-          Effect.onExit((exit) => (Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void)),
+          Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
         );
       }),
     );

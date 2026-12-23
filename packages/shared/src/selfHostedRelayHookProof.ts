@@ -24,7 +24,7 @@ const strict = { onExcessProperty: "error" } as const;
 
 export class InvalidSelfHostedRelayHookProof extends Schema.TaggedError<InvalidSelfHostedRelayHookProof>()(
   "InvalidSelfHostedRelayHookProof",
-  {},
+  { cause: Schema.optional(Schema.Defect()) },
 ) {
   override get message(): string {
     return "Invalid self-hosted relay hook proof.";
@@ -104,13 +104,13 @@ export const signSelfHostedRelayHookDelivery = Effect.fn("selfHostedRelayHook.si
         headersSha256: yield* headerDigest(digest, input.headers),
       },
       strict,
-    ).pipe(Effect.mapError(() => new InvalidSelfHostedRelayHookProof()));
+    ).pipe(Effect.mapError((cause) => new InvalidSelfHostedRelayHookProof({ cause })));
     const token = yield* signRelayJwt({
       privateKey: input.privateKey,
       typ: SELF_HOSTED_RELAY_HOOK_PROOF_TYP,
       payload,
     }).pipe(Effect.mapError((cause) => new SelfHostedRelayHookSigningUnavailable({ cause })));
-    if (token.length > maxProofLength) return yield* new InvalidSelfHostedRelayHookProof();
+    if (token.length > maxProofLength) return yield* new InvalidSelfHostedRelayHookProof({});
     return token;
   },
 );
@@ -123,7 +123,7 @@ export const verifySelfHostedRelayHookDelivery = Effect.fn("selfHostedRelayHook.
       readonly token: string;
     },
   ) {
-    if (input.token.length > maxProofLength) return yield* new InvalidSelfHostedRelayHookProof();
+    if (input.token.length > maxProofLength) return yield* new InvalidSelfHostedRelayHookProof({});
 
     const claims = yield* verifyRelayJwt(Schema.JsonObject, {
       token: input.token,
@@ -137,18 +137,18 @@ export const verifySelfHostedRelayHookDelivery = Effect.fn("selfHostedRelayHook.
         JoseError.isJoseError(cause.cause) &&
         (cause.cause.reason._tag === "InvalidKey" || cause.cause.reason._tag === "CryptoFailed")
           ? new SelfHostedRelayHookVerificationUnavailable({ cause })
-          : new InvalidSelfHostedRelayHookProof(),
+          : new InvalidSelfHostedRelayHookProof({}),
       ),
     );
     // The signer emits compact JSON. A round trip rejects duplicate claim keys lost by JSON.parse.
     const encodedClaims = yield* encodeClaims(claims).pipe(
-      Effect.mapError(() => new InvalidSelfHostedRelayHookProof()),
+      Effect.mapError((cause) => new InvalidSelfHostedRelayHookProof({ cause })),
     );
     if (input.token.split(".")[1] !== Base64Url.encode(encodedClaims)) {
-      return yield* new InvalidSelfHostedRelayHookProof();
+      return yield* new InvalidSelfHostedRelayHookProof({});
     }
     const proof = yield* decodeProof(claims, strict).pipe(
-      Effect.mapError(() => new InvalidSelfHostedRelayHookProof()),
+      Effect.mapError((cause) => new InvalidSelfHostedRelayHookProof({ cause })),
     );
     if (
       proof.exp !== proof.iat + proofLifetimeSeconds ||
@@ -158,14 +158,14 @@ export const verifySelfHostedRelayHookDelivery = Effect.fn("selfHostedRelayHook.
       proof.method !== input.method ||
       proof.rawTarget !== input.rawTarget
     ) {
-      return yield* new InvalidSelfHostedRelayHookProof();
+      return yield* new InvalidSelfHostedRelayHookProof({});
     }
 
     const entries: Array<readonly [string, string]> = [];
     for (const name of proof.headerNames) {
       const value = input.headers[name];
       if (value === undefined || !Object.hasOwn(input.headers, name)) {
-        return yield* new InvalidSelfHostedRelayHookProof();
+        return yield* new InvalidSelfHostedRelayHookProof({});
       }
       entries.push([name, value]);
     }
@@ -175,7 +175,7 @@ export const verifySelfHostedRelayHookDelivery = Effect.fn("selfHostedRelayHook.
       proof.bodySha256 !== (yield* digest.digestHex(Digest.sha256, input.body)) ||
       proof.headersSha256 !== (yield* headerDigest(digest, headers))
     ) {
-      return yield* new InvalidSelfHostedRelayHookProof();
+      return yield* new InvalidSelfHostedRelayHookProof({});
     }
     return {
       relayIssuer: proof.iss,

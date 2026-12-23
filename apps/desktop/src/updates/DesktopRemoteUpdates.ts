@@ -18,6 +18,7 @@ import * as DesktopTelemetryPublisher from "../telemetry/DesktopTelemetryPublish
 import * as DesktopUpdates from "./DesktopUpdates.ts";
 import {
   nextRemoteDesktopUpdateStep,
+  offersNotAppliedVersion,
   normalizeRemoteUpdateReason,
   type RemoteDesktopUpdateAttempts,
 } from "./remoteUpdateFlow.ts";
@@ -159,15 +160,18 @@ export const listen: Effect.Effect<
         if (!shouldStart) return;
 
         const now = yield* Clock.currentTimeMillis;
+        // One snapshot decides both clearing and reuse, so a replacement download landing between
+        // two reads cannot report a stale preparation as busy.
+        const state = yield* updates.getState;
         const prepared = yield* Ref.modify(preparedUpdateRef, (current) =>
           Option.isSome(current) &&
           current.value.status === "prepared" &&
-          current.value.expiresAt <= now
+          (current.value.expiresAt <= now ||
+            current.value.downloadedVersion !== state.downloadedVersion)
             ? ([Option.none<typeof current.value>(), Option.none()] as const)
             : ([current, current] as const),
         );
         if (Option.isSome(prepared) && prepared.value.status !== "failed") {
-          const state = yield* updates.getState;
           if (
             prepared.value.status === "prepared" &&
             state.downloadedVersion === prepared.value.downloadedVersion
@@ -195,10 +199,10 @@ export const listen: Effect.Effect<
         const disabledReason = Option.getOrNull(yield* updates.disabledReason);
         let attempts: RemoteDesktopUpdateAttempts = { checks: 0, downloads: 0 };
         // State events can precede reservation release; re-enqueue refused actions so they retry after release.
-        const retries = yield* Queue.unbounded<DesktopUpdateState>();
-        const retryLater = (state: DesktopUpdateState) =>
+        const retries = yield* Queue.unbounded<void>();
+        const retryLater = () =>
           Effect.sleep(ACTION_RETRY_DELAY).pipe(
-            Effect.andThen(Queue.offer(retries, state)),
+            Effect.andThen(Queue.offer(retries, undefined)),
             Effect.asVoid,
             Effect.forkScoped,
           );
@@ -207,6 +211,11 @@ export const listen: Effect.Effect<
           state: DesktopUpdateState,
         ): Effect.fn.Return<boolean, never, Scope.Scope> {
           const next = nextRemoteDesktopUpdateStep(state, attempts, disabledReason);
+          // A retry can run during a feed check, or before the download releases its reservation.
+          if (next.action === "install" && (yield* updates.isActionActive)) {
+            yield* retryLater();
+            return false;
+          }
           switch (next.action) {
             case "wait":
               return false;
@@ -214,9 +223,14 @@ export const listen: Effect.Effect<
               attempts = { ...attempts, checks: attempts.checks + 1 };
               yield* updates.check("remote-update").pipe(
                 Effect.flatMap((result) => {
-                  if (result.checked) return Effect.void;
+                  // A feed still offering the failed version emits no state change to step on.
+                  if (result.checked) {
+                    return offersNotAppliedVersion(result.state)
+                      ? Queue.offer(retries, undefined).pipe(Effect.asVoid)
+                      : Effect.void;
+                  }
                   attempts = { ...attempts, checks: attempts.checks - 1 };
-                  return retryLater(state);
+                  return retryLater();
                 }),
                 Effect.forkScoped,
               );
@@ -227,19 +241,12 @@ export const listen: Effect.Effect<
                 Effect.flatMap((result) => {
                   if (result.accepted) return Effect.void;
                   attempts = { ...attempts, downloads: attempts.downloads - 1 };
-                  return retryLater(state);
+                  return retryLater();
                 }),
                 Effect.forkScoped,
               );
               return false;
             case "install": {
-              // The download event fires before its action releases the
-              // updater reservation. Wait until the prepared install can
-              // be committed by the client in a separate RPC.
-              if (yield* updates.isActionActive) {
-                yield* retryLater(state);
-                return false;
-              }
               if (state.downloadedVersion === null) {
                 yield* publishReport(
                   state,
@@ -251,16 +258,25 @@ export const listen: Effect.Effect<
                 );
                 return true;
               }
-              yield* Ref.set(
-                preparedUpdateRef,
-                Option.some({
-                  requestId: request.requestId,
-                  downloadedVersion: state.downloadedVersion,
-                  status: "prepared",
-                  expiresAt:
-                    (yield* Clock.currentTimeMillis) + Duration.toMillis(PREPARED_UPDATE_TTL),
-                }),
+              const downloadedVersion = state.downloadedVersion;
+              const expiresAt =
+                (yield* Clock.currentTimeMillis) + Duration.toMillis(PREPARED_UPDATE_TTL);
+              // Check cancellation inside Ref.modify so a cancel completing before raceFirst
+              // subscribes or before this write cannot leave a stale prepared entry.
+              const prepared = yield* Ref.modify(preparedUpdateRef, (current) =>
+                Deferred.isDoneUnsafe(cancellation)
+                  ? ([false, current] as const)
+                  : ([
+                      true,
+                      Option.some({
+                        requestId: request.requestId,
+                        downloadedVersion,
+                        status: "prepared" as const,
+                        expiresAt,
+                      }),
+                    ] as const),
               );
+              if (!prepared) return true;
               yield* publishReport(state, { outcome: "ready-to-install" }, request.requestId);
               yield* logInfo("remote update prepared", { requestId: request.requestId });
               return true;
@@ -288,7 +304,7 @@ export const listen: Effect.Effect<
           Effect.gen(function* () {
             if (yield* step(latest)) return;
             yield* Stream.merge(changes, Stream.fromQueue(retries)).pipe(
-              Stream.mapEffect(step),
+              Stream.mapEffect(() => updates.getState.pipe(Effect.flatMap(step))),
               Stream.takeUntil((done) => done),
               Stream.runDrain,
             );

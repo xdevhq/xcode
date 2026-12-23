@@ -40,45 +40,28 @@ export const HarnessSessionRuntime = Schema.Struct({
 });
 export type HarnessSessionRuntime = typeof HarnessSessionRuntime.Type;
 
-export const GetHarnessSessionRuntimeInput = Schema.Struct({ threadId: ThreadId });
-export type GetHarnessSessionRuntimeInput = typeof GetHarnessSessionRuntimeInput.Type;
-
-export const DeleteHarnessSessionRuntimeInput = Schema.Struct({ threadId: ThreadId });
-export type DeleteHarnessSessionRuntimeInput = typeof DeleteHarnessSessionRuntimeInput.Type;
-
 export const RecordImportedTranscriptInput = Schema.Struct({
   threadId: ThreadId,
   source: AgentSessionImportSource,
 });
 export type RecordImportedTranscriptInput = typeof RecordImportedTranscriptInput.Type;
 
-export interface HarnessSessionRuntimeUpsertOptions {
-  readonly onConflict?: "update" | "ignore";
-}
-
 export class HarnessSessionRuntimeRepository extends Context.Service<
   HarnessSessionRuntimeRepository,
   {
+    /** Keeps the row a thread already has. */
     readonly upsert: (
       runtime: HarnessSessionRuntime,
-      options?: HarnessSessionRuntimeUpsertOptions,
     ) => Effect.Effect<void, HarnessSessionRuntimeRepositoryError>;
 
     readonly recordImportedTranscript: (
       input: RecordImportedTranscriptInput,
     ) => Effect.Effect<void, HarnessSessionRuntimeRepositoryError>;
 
-    readonly getByThreadId: (
-      input: GetHarnessSessionRuntimeInput,
-    ) => Effect.Effect<Option.Option<HarnessSessionRuntime>, HarnessSessionRuntimeRepositoryError>;
-
-    readonly list: (options?: {
-      readonly excludeStopped?: boolean;
-    }) => Effect.Effect<ReadonlyArray<HarnessSessionRuntime>, HarnessSessionRuntimeRepositoryError>;
-
-    readonly deleteByThreadId: (
-      input: DeleteHarnessSessionRuntimeInput,
-    ) => Effect.Effect<void, HarnessSessionRuntimeRepositoryError>;
+    readonly list: () => Effect.Effect<
+      ReadonlyArray<HarnessSessionRuntime>,
+      HarnessSessionRuntimeRepositoryError
+    >;
   }
 >()("xcode/persistence/HarnessSessionRuntime/HarnessSessionRuntimeRepository") {}
 
@@ -102,12 +85,6 @@ const HarnessSessionRuntimeRawDbRowSchema = Schema.Struct({
 });
 
 const decodeRuntimeRow = Schema.decodeUnknownEffect(HarnessSessionRuntimeDbRowSchema);
-
-const GetRuntimeRequestSchema = Schema.Struct({
-  threadId: ThreadId,
-});
-
-const DeleteRuntimeRequestSchema = GetRuntimeRequestSchema;
 
 const RecordImportedTranscriptRequestSchema = RecordImportedTranscriptInput.mapFields(
   Struct.assign({ source: Schema.fromJsonString(AgentSessionImportSource) }),
@@ -133,68 +110,6 @@ export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
 
   // Runtime payloads may be stale; only recordImportedTranscript can change source records.
-  const upsertRuntimeRow = SqlSchema.void({
-    Request: HarnessSessionRuntimeDbRowSchema,
-    execute: (runtime) =>
-      sql`
-        INSERT INTO harness_session_runtime (
-          thread_id,
-          provider_name,
-          harness_instance_id,
-          adapter_key,
-          runtime_mode,
-          status,
-          last_seen_at,
-          resume_cursor_json,
-          runtime_payload_json
-        )
-        VALUES (
-          ${runtime.threadId},
-          ${runtime.harnessName},
-          ${runtime.harnessInstanceId},
-          ${runtime.adapterKey},
-          ${runtime.runtimeMode},
-          ${runtime.status},
-          ${runtime.lastSeenAt},
-          ${runtime.resumeCursor},
-          CASE
-            WHEN json_type(${runtime.runtimePayload}) = 'object'
-            THEN json_remove(${runtime.runtimePayload}, '$.importedTranscripts')
-            ELSE ${runtime.runtimePayload}
-          END
-        )
-        ON CONFLICT (thread_id)
-        DO UPDATE SET
-          provider_name = excluded.provider_name,
-          harness_instance_id = excluded.harness_instance_id,
-          adapter_key = excluded.adapter_key,
-          runtime_mode = excluded.runtime_mode,
-          status = excluded.status,
-          last_seen_at = excluded.last_seen_at,
-          resume_cursor_json = excluded.resume_cursor_json,
-          runtime_payload_json = CASE
-            WHEN json_type(
-              CASE
-                WHEN json_valid(harness_session_runtime.runtime_payload_json)
-                THEN harness_session_runtime.runtime_payload_json
-                ELSE '{}'
-              END,
-              '$.importedTranscripts'
-            ) IS NOT NULL
-            THEN json_set(
-              CASE
-                WHEN json_type(excluded.runtime_payload_json) = 'object'
-                THEN excluded.runtime_payload_json
-                ELSE '{}'
-              END,
-              '$.importedTranscripts',
-              json_extract(harness_session_runtime.runtime_payload_json, '$.importedTranscripts')
-            )
-            ELSE excluded.runtime_payload_json
-          END
-      `,
-  });
-
   const insertRuntimeRow = SqlSchema.void({
     Request: HarnessSessionRuntimeDbRowSchema,
     execute: (runtime) =>
@@ -276,30 +191,10 @@ export const make = Effect.gen(function* () {
       `,
   });
 
-  const getRuntimeRowByThreadId = SqlSchema.findOneOption({
-    Request: GetRuntimeRequestSchema,
-    Result: HarnessSessionRuntimeRawDbRowSchema,
-    execute: ({ threadId }) =>
-      sql`
-        SELECT
-          thread_id AS "threadId",
-          provider_name AS "harnessName",
-          harness_instance_id AS "harnessInstanceId",
-          adapter_key AS "adapterKey",
-          runtime_mode AS "runtimeMode",
-          status,
-          last_seen_at AS "lastSeenAt",
-          resume_cursor_json AS "resumeCursor",
-          runtime_payload_json AS "runtimePayload"
-        FROM harness_session_runtime
-        WHERE thread_id = ${threadId}
-      `,
-  });
-
   const listRuntimeRows = SqlSchema.findAll({
-    Request: Schema.Struct({ excludeStopped: Schema.Boolean }),
+    Request: Schema.Void,
     Result: HarnessSessionRuntimeRawDbRowSchema,
-    execute: ({ excludeStopped }) =>
+    execute: () =>
       sql`
         SELECT
           thread_id AS "threadId",
@@ -312,22 +207,12 @@ export const make = Effect.gen(function* () {
           resume_cursor_json AS "resumeCursor",
           runtime_payload_json AS "runtimePayload"
         FROM harness_session_runtime
-        ${excludeStopped ? sql`WHERE status != 'stopped'` : sql``}
         ORDER BY last_seen_at ASC, thread_id ASC
       `,
   });
 
-  const deleteRuntimeByThreadId = SqlSchema.void({
-    Request: DeleteRuntimeRequestSchema,
-    execute: ({ threadId }) =>
-      sql`
-        DELETE FROM harness_session_runtime
-        WHERE thread_id = ${threadId}
-      `,
-  });
-
-  const upsert: HarnessSessionRuntimeRepository["Service"]["upsert"] = (runtime, options) =>
-    (options?.onConflict === "ignore" ? insertRuntimeRow(runtime) : upsertRuntimeRow(runtime)).pipe(
+  const upsert: HarnessSessionRuntimeRepository["Service"]["upsert"] = (runtime) =>
+    insertRuntimeRow(runtime).pipe(
       Effect.mapError(
         toPersistenceSqlOrDecodeError(
           "HarnessSessionRuntimeRepository.upsert:query",
@@ -349,36 +234,8 @@ export const make = Effect.gen(function* () {
         ),
       );
 
-  const getByThreadId: HarnessSessionRuntimeRepository["Service"]["getByThreadId"] = (input) =>
-    getRuntimeRowByThreadId(input).pipe(
-      NodeSqliteClient.readOnly,
-      Effect.mapError(
-        toPersistenceSqlOrDecodeError(
-          "HarnessSessionRuntimeRepository.getByThreadId:query",
-          "HarnessSessionRuntimeRepository.getByThreadId:decodeRow",
-          { threadId: input.threadId },
-        ),
-      ),
-      Effect.flatMap((runtimeRowOption) =>
-        Option.match(runtimeRowOption, {
-          onNone: () => Effect.succeedNone,
-          onSome: (row) =>
-            decodeRuntimeRow(row).pipe(
-              Effect.mapError((cause) =>
-                PersistenceDecodeError.fromSchemaError(
-                  "HarnessSessionRuntimeRepository.getByThreadId:decodeRow",
-                  cause,
-                  { threadId: input.threadId },
-                ),
-              ),
-              Effect.asSome,
-            ),
-        }),
-      ),
-    );
-
-  const list: HarnessSessionRuntimeRepository["Service"]["list"] = (options) =>
-    listRuntimeRows({ excludeStopped: options?.excludeStopped === true }).pipe(
+  const list: HarnessSessionRuntimeRepository["Service"]["list"] = () =>
+    listRuntimeRows(undefined).pipe(
       NodeSqliteClient.readOnly,
       Effect.mapError(
         toPersistenceSqlOrDecodeError(
@@ -410,26 +267,10 @@ export const make = Effect.gen(function* () {
       ),
     );
 
-  const deleteByThreadId: HarnessSessionRuntimeRepository["Service"]["deleteByThreadId"] = (
-    input,
-  ) =>
-    deleteRuntimeByThreadId(input).pipe(
-      Effect.mapError(
-        (cause) =>
-          new PersistenceSqlError({
-            operation: "HarnessSessionRuntimeRepository.deleteByThreadId:query",
-            correlation: { threadId: input.threadId },
-            cause,
-          }),
-      ),
-    );
-
   return {
     upsert,
     recordImportedTranscript,
-    getByThreadId,
     list,
-    deleteByThreadId,
   } satisfies HarnessSessionRuntimeRepository["Service"];
 });
 

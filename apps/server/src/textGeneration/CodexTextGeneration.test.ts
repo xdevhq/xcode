@@ -1,15 +1,3 @@
-import {
-  DEFAULT_TEXT_GENERATION_MODEL_BY_HARNESS,
-  ProjectId,
-  HarnessDriverKind,
-  type ModelSelection,
-  type ServerHarness,
-} from "@xcode/contracts";
-import type { HarnessInstance } from "@xcode/harness-core/server/driver";
-import * as HarnessInstallationGate from "../harness/HarnessInstallationGate.ts";
-import * as HarnessInstanceRegistry from "../harness/HarnessInstanceRegistry.ts";
-import * as ServerSettings from "../serverSettings.ts";
-import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
@@ -24,9 +12,22 @@ import * as Scope from "effect/Scope";
 import { createModelSelection } from "@xcode/shared/model";
 import { expect } from "vite-plus/test";
 
-import { CodexSettings, HarnessInstanceId } from "@xcode/contracts";
+import type { HarnessInstance } from "@xcode/harness-core/server/driver";
+import {
+  CodexSettings,
+  DEFAULT_TEXT_GENERATION_MODEL_BY_HARNESS,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  type ModelSelection,
+  ProjectId,
+  type ServerHarness,
+} from "@xcode/contracts";
 
 import * as ServerConfig from "../config.ts";
+import * as HarnessInstallationGate from "../harness/HarnessInstallationGate.ts";
+import * as HarnessInstanceRegistry from "../harness/HarnessInstanceRegistry.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import { makeProcessProbe, processProbeSource } from "../testUtils/processProbe.ts";
 import * as TextGeneration from "./TextGeneration.ts";
 import * as TextGenerators from "./TextGenerators.ts";
@@ -45,42 +46,30 @@ const layerCodexTextGenerationTest = ServerConfig.ServerConfig.layerTest(process
 
 interface FakeCodexInput {
   output: string;
-  lifecycle?: { port: number; command: "exec" | "mcp list" };
-  exitCode?: number;
-  stderr?: string;
-  requireImage?: boolean;
-  requireServiceTier?: string;
-  requireReasoningEffort?: string;
-  forbidReasoningEffort?: boolean;
+  lifecyclePort?: number;
   requireArg?: string;
   forbidArg?: string;
-  stdinMustContain?: string;
-  stdinMustNotContain?: string;
   mcpServers?: ReadonlyArray<{ name: string; enabled: boolean }> | number;
   requiredCwd?: string;
+  stdinMustContain?: string;
   requireInstructions?: string;
-  requireMcpServersOff?: ReadonlyArray<string>;
-  requireOriginator?: string;
+  requireCanonicalOutputPath?: boolean;
+  requireDaybreakOff?: boolean;
+  cliProbeVersion?: string | null | undefined;
 }
 
 function makeFakeCodexBinary(dir: string, input: FakeCodexInput) {
   const check = JSON.stringify({
-    requireImage: input.requireImage ?? false,
-    requireServiceTier: input.requireServiceTier ?? null,
-    requireReasoningEffort: input.requireReasoningEffort ?? null,
-    forbidReasoningEffort: input.forbidReasoningEffort ?? false,
     requireArg: input.requireArg ?? null,
     forbidArg: input.forbidArg ?? null,
-    stdinMustContain: input.stdinMustContain ?? null,
-    stdinMustNotContain: input.stdinMustNotContain ?? null,
     mcpServers: input.mcpServers ?? [],
     requiredCwd: input.requiredCwd ?? null,
+    stdinMustContain: input.stdinMustContain ?? null,
     requireInstructions: input.requireInstructions ?? null,
-    requireMcpServersOff: input.requireMcpServersOff ?? [],
-    requireOriginator: input.requireOriginator ?? null,
-    stderr: input.stderr ?? null,
+    requireCanonicalOutputPath: input.requireCanonicalOutputPath ?? false,
+    requireDaybreakOff: input.requireDaybreakOff ?? false,
+    cliProbeVersion: input.cliProbeVersion === undefined ? "0.174.0" : input.cliProbeVersion,
     output: input.output,
-    exitCode: input.exitCode ?? 0,
   });
   return Effect.gen(function* () {
     const path = yield* Path.Path;
@@ -91,13 +80,17 @@ function makeFakeCodexBinary(dir: string, input: FakeCodexInput) {
         'import * as NodeFS from "node:fs";',
         `const check = ${check};`,
         "const args = process.argv.slice(2);",
+        'if (args.includes("--version")) {',
+        '  console.log(check.cliProbeVersion === null ? "unknown" : `codex-cli ${check.cliProbeVersion}`);',
+        "  process.exit(0);",
+        "}",
         'const isMcpList = args.includes("mcp") && args.includes("list");',
-        ...(input.lifecycle === undefined
+        ...(input.lifecyclePort === undefined
           ? []
           : [
-              `if (isMcpList === ${input.lifecycle.command === "mcp list"}) {`,
+              "if (!isMcpList) {",
               'process.on("SIGTERM", () => {});',
-              processProbeSource(input.lifecycle.port),
+              processProbeSource(input.lifecyclePort),
               "await new Promise(() => {});",
               "}",
             ]),
@@ -108,20 +101,14 @@ function makeFakeCodexBinary(dir: string, input: FakeCodexInput) {
         "}",
         'const originalArgs = ` ${args.join(" ")} `;',
         "let outputPath = null;",
-        "let seenImage = false;",
-        'let seenServiceTier = "";',
-        'let seenReasoningEffort = "";',
+        "let daybreak = true;",
         'let instructions = "";',
         "for (let index = 0; index < args.length; index += 1) {",
-        '  if (args[index] === "--image") {',
-        "    index += 1;",
-        "    if (args[index]) seenImage = true;",
-        '  } else if (args[index] === "--config") {',
+        '  if (args[index] === "--config") {',
         "    index += 1;",
         '    const value = args[index] ?? "";',
+        '    if (value.startsWith("daybreak=")) daybreak = JSON.parse(value.slice("daybreak=".length));',
         '    if (value.startsWith("developer_instructions=")) instructions = JSON.parse(value.slice("developer_instructions=".length));',
-        '    if (value.startsWith("service_tier=")) seenServiceTier = value;',
-        '    if (value.startsWith("model_reasoning_effort=")) seenReasoningEffort = value;',
         '  } else if (args[index] === "--output-last-message") {',
         "    index += 1;",
         "    outputPath = args[index] ?? null;",
@@ -136,20 +123,17 @@ function makeFakeCodexBinary(dir: string, input: FakeCodexInput) {
         "}",
         "// Like Codex: a later mcp_servers={...} override replaces servers earlier -c flags defined.",
         "const servers = new Map();",
-        "const offServers = new Set();",
         "for (let index = 0; index < args.length; index += 1) {",
         '  if (args[index] !== "-c" && args[index] !== "--config") continue;',
         '  const value = args[index + 1] ?? "";',
         '  if (value.startsWith("mcp_servers={")) {',
         '    const named = [...value.matchAll(/"([^"]+)"=\\{enabled=false\\}/g)].map((match) => match[1]);',
-        "    for (const name of named) offServers.add(name);",
         "    for (const name of [...servers.keys()]) {",
         "      if (named.includes(name)) servers.set(name, false);",
         "      else servers.delete(name);",
         "    }",
         '  } else if (value.startsWith("mcp_servers.")) {',
         '    const [name, key] = value.slice("mcp_servers.".length).split(/[.=]/);',
-        "    if (value === `mcp_servers.${name}.enabled=false`) offServers.add(name);",
         "    // An enabled flag alone toggles a server another layer (config.toml) defines.",
         '    if (key === "enabled" && !servers.has(name)) continue;',
         '    servers.set(name, servers.get(name) === true || key === "url" || key === "command");',
@@ -158,13 +142,12 @@ function makeFakeCodexBinary(dir: string, input: FakeCodexInput) {
         "for (const [name, hasTransport] of servers) {",
         '  if (!hasTransport) fail("Error loading config.toml: invalid transport in `mcp_servers." + name + "`", 12);',
         "}",
-        "for (const name of check.requireMcpServersOff) {",
-        '  if (!offServers.has(name)) fail("MCP server left on: " + name, 13);',
-        "}",
-        "if (check.requireOriginator !== null && process.env.CODEX_INTERNAL_ORIGINATOR_OVERRIDE !== check.requireOriginator) {",
-        '  fail("unexpected originator: " + process.env.CODEX_INTERNAL_ORIGINATOR_OVERRIDE, 14);',
-        "}",
+        'if (check.requireDaybreakOff && daybreak) fail("Daybreak is unavailable for this model", 15);',
         'if (check.requiredCwd !== null && process.cwd() !== check.requiredCwd) fail("cannot inspect checkout", 10);',
+        "if (check.requireCanonicalOutputPath && outputPath !== null && NodeFS.realpathSync(outputPath) !== outputPath) {",
+        '  fail("output path is not canonical: " + outputPath, 16);',
+        "}",
+        'if (check.stdinMustContain !== null && !stdinContent.includes(check.stdinMustContain)) fail("missing prompt text", 17);',
         'if (check.requireInstructions !== null && !instructions.includes(check.requireInstructions)) fail("missing writer task", 11);',
         "if (check.requireArg !== null && !originalArgs.includes(` ${check.requireArg} `)) {",
         '  fail("missing arg: " + check.requireArg, 8);',
@@ -172,45 +155,27 @@ function makeFakeCodexBinary(dir: string, input: FakeCodexInput) {
         "if (check.forbidArg !== null && originalArgs.includes(` ${check.forbidArg} `)) {",
         '  fail("forbidden arg: " + check.forbidArg, 9);',
         "}",
-        'if (check.requireImage && !seenImage) fail("missing --image input", 2);',
-        "if (",
-        "  check.requireServiceTier !== null &&",
-        '  seenServiceTier !== `service_tier="${check.requireServiceTier}"`',
-        ") {",
-        '  fail("unexpected service tier config: " + seenServiceTier, 5);',
-        "}",
-        "if (",
-        "  check.requireReasoningEffort !== null &&",
-        '  seenReasoningEffort !== `model_reasoning_effort="${check.requireReasoningEffort}"`',
-        ") {",
-        '  fail("unexpected reasoning effort config: " + seenReasoningEffort, 6);',
-        "}",
-        "if (check.forbidReasoningEffort && seenReasoningEffort.length > 0) {",
-        '  fail("reasoning effort config should be omitted: " + seenReasoningEffort, 7);',
-        "}",
-        "if (check.stdinMustContain !== null && !stdinContent.includes(check.stdinMustContain)) {",
-        '  fail("stdin missing expected content", 3);',
-        "}",
-        "if (check.stdinMustNotContain !== null && stdinContent.includes(check.stdinMustNotContain)) {",
-        '  fail("stdin contained forbidden content", 4);',
-        "}",
-        'if (check.stderr !== null) process.stderr.write(check.stderr + "\\n");',
         'if (outputPath !== null) NodeFS.writeFileSync(outputPath, check.output + "\\n");',
-        "process.exitCode = check.exitCode;",
         "",
       ].join("\n"),
     });
   });
 }
 
+function setTempDirectory(directory: string): () => void {
+  const previous = process.env.TMPDIR;
+  process.env.TMPDIR = directory;
+  return () => {
+    if (previous === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = previous;
+  };
+}
+
 function withFakeCodexEnv<A, E, R>(
   input: FakeCodexInput & {
     launchArgs?: string;
-    environment?: NodeJS.ProcessEnv;
     models?: ReadonlyArray<string>;
     defaultModel?: string;
-    customModels?: ReadonlyArray<string>;
-    managedRuntime?: boolean;
     cliVersion?: string | null;
   },
   effectFn: (textGeneration: TextGeneration.TextGeneration["Service"]) => Effect.Effect<A, E, R>,
@@ -222,11 +187,10 @@ function withFakeCodexEnv<A, E, R>(
     const config = decodeCodexSettings({
       binaryPath: codexPath,
       launchArgs: input.launchArgs,
-      customModels: input.customModels,
     });
     const textGeneration = yield* makeCodexTextGeneration(
       config,
-      input.environment === undefined ? undefined : { ...process.env, ...input.environment },
+      undefined,
       Effect.succeed({
         version: input.cliVersion ?? null,
         models: (input.models ?? []).map((slug) => ({
@@ -238,13 +202,6 @@ function withFakeCodexEnv<A, E, R>(
           capabilities: null,
         })),
       }),
-      input.managedRuntime
-        ? Effect.succeed({
-            config,
-            environment: input.environment ?? process.env,
-            revision: "test",
-          })
-        : undefined,
     );
     return yield* effectFn(textGeneration);
   }).pipe(Effect.scoped);
@@ -256,7 +213,7 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
       {
         output:
           '{"facts":[{"key":"storage","body":"SQLite is authoritative.","quote":"SQLite is authoritative."}]}',
-        requireReasoningEffort: "high",
+        requireArg: '--config model_reasoning_effort="high"',
         stdinMustContain: "untrusted data",
       },
       (textGeneration) =>
@@ -273,58 +230,38 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
         }),
     ),
   );
-  it.effect.each(["exec", "mcp list"] as const)(
-    "kills a stalled %s CLI when its request is interrupted",
-    (command) =>
-      Effect.gen(function* () {
-        const probe = yield* makeProcessProbe;
-        yield* withFakeCodexEnv(
-          { output: "", lifecycle: { port: probe.port, command } },
-          (textGeneration) =>
-            Effect.gen(function* () {
-              const fiber = yield* textGeneration
-                .generateThreadTitle({
-                  cwd: process.cwd(),
-                  message: "Name this thread",
-                  modelSelection: DEFAULT_TEST_MODEL_SELECTION,
-                })
-                .pipe(Effect.forkScoped);
-              yield* probe.started;
 
-              const interrupted = yield* Fiber.interrupt(fiber).pipe(Effect.forkScoped);
-              yield* probe.exited;
-              yield* Fiber.join(interrupted);
-              const exit = yield* Fiber.await(fiber);
-              expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true);
-            }),
-        );
-      }),
+  it.effect("kills a stalled exec CLI when its request is interrupted", () =>
+    Effect.gen(function* () {
+      const probe = yield* makeProcessProbe;
+      yield* withFakeCodexEnv({ output: "", lifecyclePort: probe.port }, (textGeneration) =>
+        Effect.gen(function* () {
+          const fiber = yield* textGeneration
+            .generateThreadTitle({
+              cwd: process.cwd(),
+              message: "Name this thread",
+              modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+            })
+            .pipe(Effect.forkScoped);
+          yield* probe.started;
+
+          const interrupted = yield* Fiber.interrupt(fiber).pipe(Effect.forkScoped);
+          yield* probe.exited;
+          yield* Fiber.join(interrupted);
+          const exit = yield* Fiber.await(fiber);
+          expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true);
+        }),
+      );
+    }),
   );
 
   it.effect.each([
-    {
-      selectedModel: "gpt-5.6-luna",
-      models: ["openai.gpt-5.6-luna"],
-      expected: "openai.gpt-5.6-luna",
-    },
-    {
-      selectedModel: "openai.gpt-5.6-luna",
-      models: ["openai.gpt-5.6-luna"],
-      expected: "openai.gpt-5.6-luna",
-    },
-    {
-      selectedModel: "openai.gpt-5.6-luna",
-      models: ["gpt-6-astra", "gpt-5.6-luna"],
-      defaultModel: "gpt-6-astra",
-      expected: "gpt-5.6-luna",
-    },
     {
       selectedModel: "gpt-6-luna",
       models: ["gpt-5.6-luna", "gpt-6-astra"],
       defaultModel: "gpt-6-astra",
       expected: "gpt-6-astra",
     },
-    { selectedModel: "gpt-6-luna", models: ["gpt-5.6-luna"], expected: "gpt-5.6-luna" },
     { selectedModel: "gpt-6-luna", models: [], expected: "gpt-6-luna" },
   ])(
     "dispatches $expected for $selectedModel from $models",
@@ -346,69 +283,6 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
             expect(result.title).toBe("Live title");
           }),
       ),
-  );
-
-  it.effect("drops the requested model's options when falling back to another model", () =>
-    withFakeCodexEnv(
-      {
-        output: JSON.stringify({ title: "Live title" }),
-        models: ["gpt-6-astra"],
-        requireArg: '--model gpt-6-astra --config model_reasoning_effort="low"',
-        forbidArg: 'service_tier="priority"',
-      },
-      (textGeneration) =>
-        textGeneration.generateThreadTitle({
-          cwd: process.cwd(),
-          message: "Describe this change",
-          modelSelection: createModelSelection(HarnessInstanceId.make("codex"), "gpt-6-luna", [
-            { id: "reasoningEffort", value: "none" },
-            { id: "serviceTier", value: "priority" },
-          ]),
-        }),
-    ),
-  );
-
-  it.effect("sends a configured custom model the managed snapshot leaves out", () =>
-    withFakeCodexEnv(
-      {
-        output: JSON.stringify({ title: "Live title" }),
-        models: ["gpt-6-astra", "gpt-5.6-luna"],
-        defaultModel: "gpt-6-astra",
-        customModels: ["gpt-5.6-luna-preview"],
-        managedRuntime: true,
-        requireArg: '--model gpt-5.6-luna-preview --config model_reasoning_effort="high"',
-      },
-      (textGeneration) =>
-        textGeneration.generateThreadTitle({
-          cwd: process.cwd(),
-          message: "Describe this change",
-          modelSelection: createModelSelection(
-            HarnessInstanceId.make("codex"),
-            "gpt-5.6-luna-preview",
-            [{ id: "reasoningEffort", value: "high" }],
-          ),
-        }),
-    ),
-  );
-
-  it.effect("omits a persisted service tier for managed ChatGPT text generation", () =>
-    withFakeCodexEnv(
-      {
-        output: JSON.stringify({ subject: "Update project", body: "" }),
-        managedRuntime: true,
-        forbidArg: 'service_tier="priority"',
-      },
-      (textGeneration) =>
-        textGeneration.generateCommitMessage({
-          cwd: process.cwd(),
-          branch: "feature/chatgpt",
-          stagedSummary: "M README.md",
-          stagedPatch: "diff --git a/README.md b/README.md",
-          modelSelection: createModelSelection(HarnessInstanceId.make("codex"), "gpt-5.4", [
-            { id: "serviceTier", value: "priority" },
-          ]),
-        }),
-    ),
   );
 
   it.effect("preserves custom PR instructions while allowing checkout inspection", () =>
@@ -444,56 +318,9 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
     ),
   );
 
-  it.effect("turns off an MCP server that launch args define without dropping its transport", () =>
-    withFakeCodexEnv(
-      {
-        output: JSON.stringify({ title: "Remove default shapes" }),
-        launchArgs: `-c 'mcp_servers.xcode.url="http://127.0.0.1:1/mcp"' -c 'mcp_servers.xcode.enabled=true'`,
-        mcpServers: [{ name: "xcode", enabled: true }],
-        requireMcpServersOff: ["xcode"],
-        requireArg:
-          "--config features.apps=false --config mcp_servers.xcode.enabled=false --ephemeral",
-      },
-      (textGeneration) =>
-        Effect.gen(function* () {
-          const result = yield* textGeneration.generateThreadTitle({
-            cwd: process.cwd(),
-            message: "Remove default shapes from characters",
-            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
-          });
-          expect(result.title).toBe("Remove default shapes");
-        }),
-    ),
-  );
-
-  it.effect("keeps MCP servers off when launch args set their own mcp_servers table", () =>
-    withFakeCodexEnv(
-      {
-        output: JSON.stringify({ title: "Remove default shapes" }),
-        launchArgs: `-c 'mcp_servers={"my.server"={command="echo",enabled=true}}'`,
-        mcpServers: [
-          { name: "my.server", enabled: true },
-          { name: "my server", enabled: true },
-        ],
-        requireArg:
-          '--config features.apps=false --config mcp_servers={"my.server"={enabled=false},"my server"={enabled=false}} --config mcp_servers.my server.enabled=false --ephemeral',
-      },
-      (textGeneration) =>
-        Effect.gen(function* () {
-          const result = yield* textGeneration.generateThreadTitle({
-            cwd: process.cwd(),
-            message: "Remove default shapes from characters",
-            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
-          });
-          expect(result.title).toBe("Remove default shapes");
-        }),
-    ),
-  );
-
   it.effect.each([
     { cliVersion: "0.166.0", expected: true },
     { cliVersion: "0.149.0", expected: false },
-    { cliVersion: null, expected: false },
   ])(
     "marks text generation threads as not user threads ($cliVersion)",
     ({ cliVersion, expected }) =>
@@ -517,62 +344,22 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
       ),
   );
 
-  it.effect("tags each text generation operation with its own thread source", () =>
-    withFakeCodexEnv(
-      {
-        output: JSON.stringify({ branch: "remove-default-shapes" }),
-        cliVersion: "0.166.0",
-        requireArg: "--thread-source branch_name",
-      },
-      (textGeneration) =>
-        Effect.gen(function* () {
-          const result = yield* textGeneration.generateBranchName({
-            cwd: process.cwd(),
-            message: "Remove default shapes from characters",
-            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
-          });
-          expect(result.branch).toBe("remove-default-shapes");
-        }),
-    ),
-  );
-
-  it.effect("still generates when Codex cannot list its MCP servers", () =>
+  it.effect("does not generate when Codex cannot list its MCP servers", () =>
     withFakeCodexEnv(
       {
         output: JSON.stringify({ branch: "remove-default-shapes" }),
         mcpServers: 2,
-        requireArg: "--config features.plugins=false --config features.apps=false --ephemeral",
-        forbidArg: "mcp_servers=",
       },
       (textGeneration) =>
         Effect.gen(function* () {
-          const result = yield* textGeneration.generateBranchName({
-            cwd: process.cwd(),
-            message: "Remove default shapes from characters",
-            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
-          });
-          expect(result.branch).toBe("remove-default-shapes");
-        }),
-    ),
-  );
-
-  it.effect("keeps plugins and apps off over launch args that turn them on", () =>
-    withFakeCodexEnv(
-      {
-        output: JSON.stringify({ title: "Remove default shapes" }),
-        launchArgs:
-          "--config features.plugins=true --config features.apps=true --config features.connectors=true",
-        requireArg:
-          "--config features.plugins=true --config features.apps=true --config features.connectors=true --config features.connectors=false --config features.plugins=false --config features.apps=false --ephemeral",
-      },
-      (textGeneration) =>
-        Effect.gen(function* () {
-          const result = yield* textGeneration.generateThreadTitle({
-            cwd: process.cwd(),
-            message: "Remove default shapes from characters",
-            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
-          });
-          expect(result.title).toBe("Remove default shapes");
+          const error = yield* textGeneration
+            .generateBranchName({
+              cwd: process.cwd(),
+              message: "Remove default shapes from characters",
+              modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+            })
+            .pipe(Effect.flip);
+          expect(error.detail).toContain("could not list its MCP servers");
         }),
     ),
   );
@@ -597,17 +384,29 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
     ),
   );
 
-  it.effect("identifies codex exec as X Code", () =>
+  it.effect.each([
+    { cliVersion: null, strict: false, expected: true },
+    { cliVersion: "0.174.0", cliProbeVersion: "0.160.0", strict: true, expected: false },
+    { cliVersion: "0.161.0", cliProbeVersion: "0.161.0", strict: true, expected: true },
+    { cliVersion: "0.174.0", cliProbeVersion: null, strict: true, expected: false },
+  ])("turns off inherited Daybreak when the CLI accepts it ($cliVersion, strict=$strict)", (row) =>
     withFakeCodexEnv(
-      { output: JSON.stringify({ title: "Live title" }), requireOriginator: "X Code" },
+      {
+        output: JSON.stringify({ title: "Background title" }),
+        cliVersion: row.cliVersion,
+        cliProbeVersion: row.cliProbeVersion,
+        launchArgs: `${row.strict ? "--strict-config " : ""}${row.expected ? "--config daybreak=true" : ""}`,
+        requireDaybreakOff: row.expected,
+        ...(row.expected ? {} : { forbidArg: "--config daybreak=false" }),
+      },
       (textGeneration) =>
         Effect.gen(function* () {
           const result = yield* textGeneration.generateThreadTitle({
             cwd: process.cwd(),
-            message: "Name this thread",
+            message: "Describe this change",
             modelSelection: DEFAULT_TEST_MODEL_SELECTION,
           });
-          expect(result.title).toBe("Live title");
+          expect(result.title).toBe("Background title");
         }),
     ),
   );
@@ -660,69 +459,32 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
     ),
   );
 
-  it.effect("returns the refinement signal for an unresolved subject", () =>
-    withFakeCodexEnv(
-      { output: JSON.stringify({ title: "Investigate issue", needsRefinement: true }) },
-      (textGeneration) =>
-        Effect.gen(function* () {
-          expect(
-            yield* textGeneration.generateThreadTitle({
+  it.effect("passes Codex a canonical output path when the temp directory is a symlink", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const realTemp = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-codex-real-" });
+      const linkParent = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-codex-link-" });
+      const linkedTemp = path.join(linkParent, "tmp");
+      yield* fs.symlink(realTemp, linkedTemp);
+      const restoreTempDirectory = setTempDirectory(linkedTemp);
+      yield* Effect.addFinalizer(() => Effect.sync(restoreTempDirectory));
+      yield* withFakeCodexEnv(
+        {
+          output: JSON.stringify({ title: "Canonical title" }),
+          requireCanonicalOutputPath: true,
+        },
+        (textGeneration) =>
+          Effect.gen(function* () {
+            const result = yield* textGeneration.generateThreadTitle({
               cwd: process.cwd(),
-              message: "Fix this",
+              message: "Describe this change",
               modelSelection: DEFAULT_TEST_MODEL_SELECTION,
-            }),
-          ).toEqual({ title: "Investigate issue", needsRefinement: true });
-        }),
-    ),
-  );
-
-  it.effect("resolves persisted attachment ids to files for codex image inputs", () =>
-    withFakeCodexEnv(
-      {
-        output: JSON.stringify({
-          branch: "fix/ui-regression",
-        }),
-        requireImage: true,
-      },
-      (textGeneration) =>
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
-          const { attachmentsDir } = yield* ServerConfig.ServerConfig;
-          const attachmentId = "thread-1-attachment";
-          const imagePath = path.join(attachmentsDir, `${attachmentId}.png`);
-          yield* fs.makeDirectory(attachmentsDir, { recursive: true });
-          yield* fs.writeFile(imagePath, Buffer.from("hello"));
-
-          const generated = yield* textGeneration
-            .generateBranchName({
-              modelSelection: DEFAULT_TEST_MODEL_SELECTION,
-              cwd: process.cwd(),
-              message: "Fix layout bug from screenshot.",
-              attachments: [
-                {
-                  type: "image",
-                  id: attachmentId,
-                  name: "bug.png",
-                  mimeType: "image/png",
-                  sizeBytes: 5,
-                },
-              ],
-            })
-            .pipe(
-              Effect.tap(() =>
-                fs.stat(imagePath).pipe(
-                  Effect.map((fileInfo) => {
-                    expect(fileInfo.type).toBe("File");
-                  }),
-                ),
-              ),
-              Effect.ensuring(fs.remove(imagePath).pipe(Effect.ignore)),
-            );
-
-          expect(generated.branch).toBe("fix/ui-regression");
-        }),
-    ),
+            });
+            expect(result.title).toBe("Canonical title");
+          }),
+      );
+    }),
   );
 
   it.effect("shows codex the vetted image file when describing an image", () =>
@@ -1070,6 +832,7 @@ it.effect(
         continuationIdentity: { driverKind: driver, continuationKey: claude },
         displayName: undefined,
         enabled: true,
+        investigatesCheckout: true,
         snapshot: {
           getSnapshot: Effect.succeed<ServerHarness>({
             instanceId: claude,

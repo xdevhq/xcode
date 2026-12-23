@@ -66,6 +66,8 @@ export interface HarnessInstance {
   readonly snapshotForCwd?: (
     cwd: string,
   ) => Effect.Effect<HarnessWorkspaceSnapshot, HarnessDriverError>;
+  /** `snapshotForCwd` can return `workspaceModels`. Without it, model lookups skip the scan. */
+  readonly listsWorkspaceModels?: boolean;
   /**
    * Modes this instance offers that cannot run in `cwd`. Must stay cheap: clients ask whenever a
    * mode picker opens, so read configuration and never start the provider.
@@ -80,14 +82,20 @@ export interface HarnessInstance {
   readonly workspaceRescans?: Stream.Stream<string>;
   readonly refreshModels?: () => Effect.Effect<void, HarnessDriverError>;
   readonly invalidateCaches?: Effect.Effect<void>;
+  /** Stops idle processes X keeps running from the binary an update is about to replace. */
+  readonly beforeUpdate?: Effect.Effect<void>;
   /** Moves a long-lived service onto a newly updated binary before its version is read back. */
   readonly afterUpdate?: Effect.Effect<void, HarnessDriverError>;
   readonly consumeResetCredit?: (
     creditId: string | undefined,
   ) => Effect.Effect<HarnessConsumeResetCreditOutcome, HarnessDriverError>;
-  readonly orchestrationAdapter: HarnessAdapter.HarnessAdapterV2["Service"];
+  readonly orchestrationAdapter: HarnessAdapter.HarnessAdapter["Service"];
   readonly textGeneration: HarnessTextGeneration;
+  /** Its text generation can investigate a checkout read-only, which review guides need. */
+  readonly investigatesCheckout?: boolean;
   readonly auth?: HarnessAuthController;
+  /** When the login's allowance is narrower than the session credential binding. */
+  readonly usageLimitKey?: string;
   readonly acpSessionManagement?: {
     readonly listSessions: (input: {
       readonly cwd: string;

@@ -5,17 +5,25 @@ import {
   OrchestrationV2HarnessCapabilities,
   type OrchestrationV2GoalCommand,
   type OrchestrationV2HarnessGoalStatus,
+  type ModelSelection,
   type OrchestrationV2Run,
   OrchestrationV2ThreadProjection,
   HarnessInstanceId,
+  type RunId,
   ThreadId,
 } from "@xcode/contracts";
 import { isSlashCommand } from "@xcode/shared/composerTrigger";
+import { modelSelectionsEqual } from "@xcode/shared/model";
 import { latestExecutedRun } from "@xcode/shared/orchestrationV2ThreadError";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+
+export const CanRememberProjectApproval = Context.Reference<boolean>(
+  "xcode/orchestration-v2/CanRememberProjectApproval",
+  { defaultValue: () => false },
+);
 
 export const SteeringExecutionPolicyV2 = Schema.Literals(["active_steering", "interrupt_restart"]);
 export type SteeringExecutionPolicyV2 = typeof SteeringExecutionPolicyV2.Type;
@@ -188,7 +196,7 @@ export function harnessSwitchWaitsForTurn(
 }
 
 export function harnessTurnCapabilities(
-  projection: OrchestrationV2ThreadProjection,
+  projection: Pick<OrchestrationV2ThreadProjection, "harnessThreads" | "harnessSessions">,
   run: OrchestrationV2Run,
 ) {
   const harnessThread = projection.harnessThreads.find(
@@ -201,6 +209,40 @@ export function harnessTurnCapabilities(
           (candidate) => candidate.id === harnessThread.harnessSessionId,
         );
   return harnessSession?.capabilities.turns;
+}
+
+/**
+ * Whether a scheduled task's automatic send may join the target turn right now. It joins only a
+ * turn that takes it as is: never one that waits on a request, compacts, would restart or
+ * interrupt tools for it (attachments included), would switch model, or runs while the user
+ * holds the queue.
+ */
+export function unattendedSteerAllowed(
+  projection: Pick<
+    OrchestrationV2ThreadProjection,
+    "runs" | "messages" | "harnessTurns" | "harnessThreads" | "harnessSessions" | "runtimeRequests"
+  >,
+  targetRunId: RunId,
+  modelSelection: ModelSelection,
+  hasAttachments: boolean,
+): boolean {
+  const target = projection.runs.find((run) => run.id === targetRunId);
+  if (target?.status !== "running") return false;
+  const targetMessage = projection.messages.find((message) => message.id === target.userMessageId);
+  const turns = harnessTurnCapabilities(projection, target);
+  return (
+    targetMessage !== undefined &&
+    !isNativeMaintenanceCommand(targetMessage) &&
+    projection.harnessTurns.some(
+      (turn) => turn.runAttemptId === target.activeAttemptId && turn.status === "running",
+    ) &&
+    !projection.runtimeRequests.some((request) => request.status === "pending") &&
+    !projection.runs.some((run) => run.status === "queued" && run.queueHeld === true) &&
+    turns?.supportsActiveSteering === true &&
+    turns.activeSteeringInterruptsTools !== true &&
+    !(hasAttachments && turns.activeSteeringAcceptsAttachments === false) &&
+    modelSelectionsEqual(target.modelSelection, modelSelection)
+  );
 }
 
 function resolveDeliveryIntent(

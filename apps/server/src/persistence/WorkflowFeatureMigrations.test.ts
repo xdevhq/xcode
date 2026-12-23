@@ -35,6 +35,8 @@ const fixture: WorkflowFeatureMigration = {
 };
 const manifest = [...workflowFeatureMigrations, fixture];
 const memory = NodeSqliteClient.layer({ filename: ":memory:" });
+// The event store reads its tables while its layer builds.
+const migratedMemory = Layer.effectDiscard(runMigrations()).pipe(Layer.provideMerge(memory));
 
 it.effect(
   "production fresh boot initializes the main ledger before the independent feature ledger",
@@ -328,7 +330,7 @@ it.effect(
         { effect_id: "synthetic-future", status: "pending" },
         { effect_id: "synthetic-running", status: "running" },
       ]);
-    }).pipe(Effect.provide(preservationSeedLayer.pipe(Layer.provideMerge(memory)))),
+    }).pipe(Effect.provide(preservationSeedLayer.pipe(Layer.provideMerge(migratedMemory)))),
 );
 
 it.effect(
@@ -412,7 +414,7 @@ it.effect(
         yield* runWorkflowFeatureMigrations(workflowFeatureMigrations.slice(0, 6)),
         [],
       );
-    }).pipe(Effect.provide(preservationSeedLayer.pipe(Layer.provideMerge(memory)))),
+    }).pipe(Effect.provide(preservationSeedLayer.pipe(Layer.provideMerge(migratedMemory)))),
 );
 
 it.effect("interrupted P6 upgrade leaves the populated P5 ledger and schema intact", () =>
@@ -599,5 +601,5 @@ it.effect(
         yield* runWorkflowFeatureMigrations(workflowFeatureMigrations.slice(0, 7)),
         [],
       );
-    }).pipe(Effect.provide(preservationSeedLayer.pipe(Layer.provideMerge(memory)))),
+    }).pipe(Effect.provide(preservationSeedLayer.pipe(Layer.provideMerge(migratedMemory)))),
 );

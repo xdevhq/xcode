@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off
 import * as NodeAssert from "node:assert/strict";
 import { constrainNativeSettings, importNative } from "../server/runtimeLauncher.ts";
 import { registerApprovalUI } from "../server/runtimePolicyHooks.ts";

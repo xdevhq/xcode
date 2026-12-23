@@ -944,7 +944,7 @@ const make = Effect.fn("ProjectMcpOAuth.make")(function* (config: ProjectMcpOAut
       );
       return {
         authorizationUrl: canonicalAuthorizationUrl,
-        // @effect-diagnostics-next-line globalDateInEffect:off
+        // oxlint-disable-next-line effecttsgo/global-date-in-effect -- Runs outside an Effect runtime.
         expiresAt: new Date(now() + STATE_TTL_MS).toISOString(),
       };
     }).pipe(

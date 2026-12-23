@@ -3,10 +3,11 @@ import type { EnvironmentId, HarnessInstanceId } from "@xcode/contracts";
 import { T, useGT, useMessages } from "gt-react";
 
 import { useEnvironmentQuery } from "../../state/query";
-import { EMPTY_SERVER_HARNESSES, serverEnvironment } from "../../state/server";
+import { harnessesIgnoringCheckedAtAtom, serverEnvironment } from "../../state/server";
 import { Button } from "../ui/button";
 import { WizardFooter, WizardPanel } from "../ui/wizard";
 import { HarnessAuthenticationSection } from "./HarnessAuthenticationSection";
+import { HarnessSetupSection } from "./HarnessSetupSection";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingsRow } from "./settingsLayout";
 
@@ -22,9 +23,9 @@ export function HarnessWizardAuthenticationStep({
   readonly onFinish: () => void;
 }) {
   const gt = useGT();
-  const harnesses =
-    useAtomValue(serverEnvironment.harnessesValueAtom(environmentId)) ?? EMPTY_SERVER_HARNESSES;
-  const harness = harnesses.find((candidate) => candidate.instanceId === instanceId);
+  const harness = useAtomValue(harnessesIgnoringCheckedAtAtom(environmentId), (harnesses) =>
+    harnesses.find((candidate) => candidate.instanceId === instanceId),
+  );
   const query = useEnvironmentQuery(
     serverEnvironment.harnessAuthState({ environmentId, input: { instanceId } }),
     useMessages(),
@@ -42,7 +43,19 @@ export function HarnessWizardAuthenticationStep({
     <>
       <WizardPanel className="min-h-72">
         <SettingsGroup variant="plain">
-          {harness && (canAuthenticate || signedIn) ? (
+          {harness?.setup?.canInstall ? (
+            // Installs the provider's CLI first when it is missing, then signs in.
+            <HarnessSetupSection
+              environmentId={environmentId}
+              environmentLabel={environmentLabel}
+              instanceId={instanceId}
+              harness={harness}
+              enabled={harness.enabled}
+              readOnly={false}
+              onEnable={() => undefined}
+              displayName={harness.displayName ?? harness.driver}
+            />
+          ) : harness && (canAuthenticate || signedIn) ? (
             <HarnessAuthenticationSection
               environmentId={environmentId}
               environmentLabel={environmentLabel}
@@ -59,13 +72,13 @@ export function HarnessWizardAuthenticationStep({
             />
           ) : (
             <SettingsRow
-              title={gt("Account")}
+              title={gt`Account`}
               description={
                 isDiscovering
-                  ? gt("Discovering sign-in methods…")
+                  ? gt`Discovering sign-in methods…`
                   : (query.error ??
                     auth?.message ??
-                    gt("No in-app sign-in advertised. Follow the harness's docs to finish setup."))
+                    gt`No in-app sign-in advertised. Follow the provider's docs to finish setup.`)
               }
               control={
                 isDiscovering ? (
@@ -95,7 +108,7 @@ export function HarnessWizardAuthenticationStep({
           disabled={active}
           onClick={onFinish}
         >
-          {signedIn ? gt("Done") : gt("Skip for now")}
+          {signedIn ? gt`Done` : gt`Skip for now`}
         </Button>
       </WizardFooter>
     </>

@@ -10,7 +10,7 @@ import { useEffect, useRef } from "react";
 
 import type { FileTreeRowBadge } from "~/components/files/FileBrowserPanel";
 import type { MessageResolver } from "~/i18n/messages";
-import { useThreadShells } from "~/state/entities";
+import { useQuietThreadShells } from "~/state/entities";
 import { projectAgentChanges } from "~/state/projects";
 import { useEnvironmentQuery } from "~/state/query";
 import { vcsEnvironment } from "~/state/vcs";
@@ -109,11 +109,11 @@ export function agentRowBadges(
       path,
       {
         text: entry.editing
-          ? resolve(msg("editing", { $context: "badge: an agent is changing this file now" }))
+          ? resolve(msg({ context: "badge: an agent is changing this file now" })`editing`)
           : entry.titles.length > 1
-            ? resolve(msg("{count} agents", { count: entry.titles.length }))
-            : resolve(msg("agent", { $context: "badge: an agent changed this file" })),
-        title: resolve(msg("Changed by {threads}", { threads: entry.titles.join(", ") })),
+            ? resolve(msg`${{ count: entry.titles.length }} agents`)
+            : resolve(msg({ context: "badge: an agent changed this file" })`agent`),
+        title: resolve(msg`Changed by ${{ threads: entry.titles.join(", ") }}`),
         color: "var(--primary)",
       },
     ]),
@@ -125,7 +125,7 @@ export function agentRowBadges(
  * polling: those are the moments its checkpoints change.
  */
 function useProjectRunKey(environmentId: EnvironmentId, projectId: ProjectId): string {
-  const shells = useThreadShells();
+  const shells = useQuietThreadShells();
   return shells
     .filter(
       (shell) =>

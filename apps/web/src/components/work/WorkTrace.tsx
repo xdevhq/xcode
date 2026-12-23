@@ -8,7 +8,7 @@ import type {
 } from "@xcode/contracts";
 import { CheckIcon, ChevronRightIcon, EllipsisIcon, MinusIcon } from "lucide-react";
 import { Fragment, useState } from "react";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { saveBlob } from "../../lib/saveBlob";
@@ -101,31 +101,31 @@ function traceTask(row: ProjectWorkTraceRow) {
 function useTraceCopy() {
   const gt = useGT();
   const stage: Record<Stage, string> = {
-    spec: gt("Spec"),
-    approval: gt("Approval"),
-    criteria: gt("Criteria"),
-    work: gt("Work", { $context: "Trace stage: the work done on a task" }),
-    tests: gt("Proof"),
-    review: gt("Review"),
-    done: gt("Done"),
+    spec: gt`Spec`,
+    approval: gt`Approval`,
+    criteria: gt`Criteria`,
+    work: gt({ context: "Trace stage: the work done on a task" })`Work`,
+    tests: gt`Proof`,
+    review: gt`Review`,
+    done: gt`Done`,
   };
   const gap: Record<Gap, { note: string; action: string }> = {
-    failed: { note: gt("Last attempt failed"), action: gt("Resolve") },
-    blocked: { note: gt("Waiting on a blocker"), action: gt("Unblock") },
+    failed: { note: gt`Last attempt failed`, action: gt`Resolve` },
+    blocked: { note: gt`Waiting on a blocker`, action: gt`Unblock` },
     "started-unspecified": {
-      note: gt("Work started without a specification"),
-      action: gt("Write spec"),
+      note: gt`Work started without a specification`,
+      action: gt`Write spec`,
     },
-    unspecified: { note: gt("No specification yet"), action: gt("Write spec") },
-    unapproved: { note: gt("Specification not approved"), action: gt("Review spec") },
-    unmet: { note: gt("Required criteria unmet"), action: gt("Check criteria") },
-    unverified: { note: gt("Done without evidence"), action: gt("Add proof") },
+    unspecified: { note: gt`No specification yet`, action: gt`Write spec` },
+    unapproved: { note: gt`Specification not approved`, action: gt`Review spec` },
+    unmet: { note: gt`Required criteria unmet`, action: gt`Check criteria` },
+    unverified: { note: gt`Done without evidence`, action: gt`Add proof` },
   };
   const cell: Record<Cell, string> = {
-    done: gt("Done"),
-    active: gt("In progress"),
-    gap: gt("Gap"),
-    none: gt("Not yet"),
+    done: gt`Done`,
+    active: gt`In progress`,
+    gap: gt`Gap`,
+    none: gt`Not yet`,
   };
   return { stage, gap, cell };
 }
@@ -183,10 +183,10 @@ export function WorkTrace({
                 </span>
               </T>
             }
-            detail={gt("· every task traced from its specification to the proof that it works")}
+            detail={gt`· every task traced from its specification to the proof that it works`}
             actions={
               <ToggleGroup
-                aria-label={gt("Trace filter")}
+                aria-label={gt`Trace filter`}
                 value={[filter]}
                 onValueChange={(next) => {
                   if (next[0] === "all" || next[0] === "gaps") {
@@ -211,7 +211,7 @@ export function WorkTrace({
           />
           {trace === null ? null : trace.rows.length === 0 ? (
             <WorkMeta className="py-2">
-              {filter === "gaps" ? gt("No gaps. Every task is traced.") : gt("No tasks yet.")}
+              {filter === "gaps" ? gt`No gaps. Every task is traced.` : gt`No tasks yet.`}
             </WorkMeta>
           ) : (
             <>
@@ -264,8 +264,8 @@ export function WorkTrace({
         {gapped.length > 0 ? (
           <section className="flex min-w-0 flex-col gap-2">
             <WorkPaneHeading
-              title={gt("Close the gaps")}
-              detail={gt("each gap opens in its task, so nothing slips through quietly")}
+              title={gt`Close the gaps`}
+              detail={gt`each gap opens in its task, so nothing slips through quietly`}
             />
             <ul className="flex min-w-0 flex-col divide-y divide-border/60 border-y border-border/60">
               {gapped.slice(0, GAP_LIST).map(({ row, gap }) => (
@@ -286,10 +286,7 @@ export function WorkTrace({
             </ul>
             {gapped.length > GAP_LIST ? (
               <WorkMeta>
-                {gt(
-                  "{count, plural, one {{count} more gap on this page.} other {{count} more gaps on this page.}}",
-                  { count: gapped.length - GAP_LIST },
-                )}
+                {gt`${plural({ count: gapped.length - GAP_LIST }, { one: part`${{ count: gapped.length - GAP_LIST }} more gap on this page.`, other: part`${{ count: gapped.length - GAP_LIST }} more gaps on this page.` })}`}
               </WorkMeta>
             ) : null}
           </section>
@@ -421,35 +418,31 @@ function TraceChain({
   const satisfied = row.criteria.met + row.criteria.waived;
   const otherEvidence = row.evidence - row.tests - row.reviews;
   const values: Record<Stage, { value: string; detail: string | null }> = {
-    spec: { value: row.specified ? gt("Written") : gt("Missing"), detail: null },
+    spec: { value: row.specified ? gt`Written` : gt`Missing`, detail: null },
     approval: {
-      value: row.approved ? gt("Approved") : row.specified ? gt("Waiting") : gt("Missing"),
+      value: row.approved ? gt`Approved` : row.specified ? gt`Waiting` : gt`Missing`,
       detail: null,
     },
     criteria: {
       value:
         row.criteria.total === 0
-          ? gt("None")
-          : gt("{met} of {required} met", { met: satisfied, required: row.criteria.required }),
+          ? gt`None`
+          : gt`${{ met: satisfied }} of ${{ required: row.criteria.required }} met`,
       detail:
         row.criteria.total > row.criteria.required
-          ? gt("{count} optional", { count: row.criteria.total - row.criteria.required })
+          ? gt`${{ count: row.criteria.total - row.criteria.required }} optional`
           : null,
     },
     work: {
-      value: gt("{count, plural, one {{count} attempt} other {{count} attempts}}", {
-        count: row.attempts,
-      }),
-      detail: row.failedAttempts > 0 ? gt("{count} failed", { count: row.failedAttempts }) : null,
+      value: gt`${plural({ count: row.attempts }, { one: part`${{ count: row.attempts }} attempt`, other: part`${{ count: row.attempts }} attempts` })}`,
+      detail: row.failedAttempts > 0 ? gt`${{ count: row.failedAttempts }} failed` : null,
     },
     tests: {
-      value: gt("{count, plural, one {{count} test} other {{count} tests}}", { count: row.tests }),
-      detail: otherEvidence > 0 ? gt("{count} other evidence", { count: otherEvidence }) : null,
+      value: gt`${plural({ count: row.tests }, { one: part`${{ count: row.tests }} test`, other: part`${{ count: row.tests }} tests` })}`,
+      detail: otherEvidence > 0 ? gt`${{ count: otherEvidence }} other evidence` : null,
     },
     review: {
-      value: gt("{count, plural, one {{count} review} other {{count} reviews}}", {
-        count: row.reviews,
-      }),
+      value: gt`${plural({ count: row.reviews }, { one: part`${{ count: row.reviews }} review`, other: part`${{ count: row.reviews }} reviews` })}`,
       detail: null,
     },
     done: { value: m(workStateLabel(row.state)), detail: null },
@@ -474,9 +467,7 @@ function TraceChain({
           </button>
         }
         detail={
-          mission
-            ? gt("{mission} · from specification to done", { mission })
-            : gt("from specification to done")
+          mission ? gt`${{ mission }} · from specification to done` : gt`from specification to done`
         }
         actions={
           <Button size="xs" variant="outline" onClick={() => copyToClipboard(evidence, undefined)}>
@@ -554,8 +545,8 @@ function WorkAuditLog({
   return (
     <aside className="flex w-full min-w-0 shrink-0 flex-col gap-3 border-t border-border/60 px-5 py-5 @5xl/work:w-96 @5xl/work:overflow-y-auto @5xl/work:border-t-0 @5xl/work:border-l">
       <WorkPaneHeading
-        title={gt("Audit log")}
-        detail={gt("append-only")}
+        title={gt`Audit log`}
+        detail={gt`append-only`}
         actions={
           <Button
             size="xs"
@@ -575,7 +566,7 @@ function WorkAuditLog({
         }
       />
       <ToggleGroup
-        aria-label={gt("Audit log filter")}
+        aria-label={gt`Audit log filter`}
         variant="default"
         value={[taskId === null ? "all" : "task"]}
         onValueChange={(next) => {

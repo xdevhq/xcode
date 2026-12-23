@@ -7,8 +7,8 @@ import {
   StarIcon,
   XIcon,
 } from "lucide-react";
-import { msg, T, useGT, useMessages } from "gt-react";
-import { memo, useEffect, useRef, useState } from "react";
+import { msg, T, useGT, useMessages, plural, part } from "gt-react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import {
   HarnessDriverKind,
   type HarnessInstanceId,
@@ -18,6 +18,7 @@ import {
 import { isReasoningControl } from "@xcode/client-runtime/model-traits";
 import { type CustomModelDefinition, normalizeCustomModelSlug } from "@xcode/shared/model";
 import { enabledModelMentions } from "@xcode/shared/serverSettings";
+import { foldSearchText } from "@xcode/shared/path";
 
 import { useStableCallback } from "../../hooks/useStableCallback";
 import type { MessageResolver } from "../../i18n/messages";
@@ -160,6 +161,7 @@ export function HarnessModelsSection({
   const addAttemptRef = useRef(0);
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const errorId = useId();
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
   const editAttemptRef = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -204,13 +206,13 @@ export function HarnessModelsSection({
   ).length;
   const flagMissingReasoning = models.some(hasReasoningControl);
   const showFilter = models.length > FILTER_THRESHOLD;
-  const normalizedFilter = filter.trim().toLowerCase();
+  const normalizedFilter = foldSearchText(filter.trim());
   const isFiltering = showFilter && normalizedFilter.length > 0;
   const visibleModels = isFiltering
     ? displayModels.filter(
         (model) =>
-          model.name.toLowerCase().includes(normalizedFilter) ||
-          model.slug.toLowerCase().includes(normalizedFilter),
+          foldSearchText(model.name).includes(normalizedFilter) ||
+          foldSearchText(model.slug).includes(normalizedFilter),
       )
     : displayModels;
 
@@ -236,21 +238,19 @@ export function HarnessModelsSection({
     if (!canManageCustomModels || driverKind === "antigravity" || isSaving) return;
     const normalized = normalizeCustomModelSlug(input);
     if (!normalized) {
-      setError(gt("Enter a model slug."));
+      setError(gt`Enter a model slug.`);
       return;
     }
     if (models.some((model) => !model.isCustom && model.slug === normalized)) {
-      setError(gt("That model is already built in."));
+      setError(gt`That model is already built in.`);
       return;
     }
     if (normalized.length > MAX_CUSTOM_MODEL_LENGTH) {
-      setError(
-        gt("Model slugs must be {max} characters or less.", { max: MAX_CUSTOM_MODEL_LENGTH }),
-      );
+      setError(gt`Model slugs must be ${{ max: MAX_CUSTOM_MODEL_LENGTH }} characters or less.`);
       return;
     }
     if (customModels.some((entry) => entry.slug === normalized)) {
-      setError(gt("That custom model is already saved."));
+      setError(gt`That custom model is already saved.`);
       return;
     }
 
@@ -390,11 +390,11 @@ export function HarnessModelsSection({
               event.stopPropagation();
               setFilter("");
             }}
-            placeholder={gt("Filter models")}
+            placeholder={gt`Filter models`}
             size="sm"
             className="w-56 max-w-full"
             spellCheck={false}
-            aria-label={gt("Filter models")}
+            aria-label={gt`Filter models`}
           />
         ) : null}
         <div className="flex items-center gap-2">
@@ -411,30 +411,43 @@ export function HarnessModelsSection({
                 );
               }}
             >
-              {allBuiltInModelsHidden ? gt("Enable all") : gt("Disable all")}
+              {allBuiltInModelsHidden ? gt`Enable all` : gt`Disable all`}
             </Button>
           ) : null}
           <span className="text-xs text-muted-foreground">
-            {gt("{count, plural, one {{count} model} other {{count} models}}", {
-              count: models.length,
-            })}
+            {gt`${plural(
+              { count: models.length },
+              {
+                one: part`${{ count: models.length }} model`,
+                other: part`${{ count: models.length }} models`,
+              },
+            )}`}
             {favoriteCount > 0
-              ? ` · ${gt("{count, plural, one {{count} favorite} other {{count} favorites}}", {
-                  count: favoriteCount,
-                })}`
+              ? ` · ${gt`${plural(
+                  { count: favoriteCount },
+                  {
+                    one: part`${{ count: favoriteCount }} favorite`,
+                    other: part`${{ count: favoriteCount }} favorites`,
+                  },
+                )}`}`
               : ""}
             {hiddenCount > 0
-              ? ` · ${gt("{count, plural, other {{count} hidden}}", { count: hiddenCount })}`
+              ? ` · ${gt`${plural(
+                  { count: hiddenCount },
+                  {
+                    other: part`${{ count: hiddenCount }} hidden`,
+                  },
+                )}`}`
               : ""}
           </span>
         </div>
         {driverKind !== "antigravity" && !isAdding ? (
           <Button
             type="button"
-            size="xs"
+            size="xs-multiline"
             variant="ghost-muted"
             // The ghost padding would inset the label from the column edge the toggles align to.
-            className="-me-2 ml-auto"
+            className="-me-2 ml-auto max-w-full"
             onClick={() => setIsAdding(true)}
           >
             <PlusIcon className="size-3" />
@@ -448,7 +461,7 @@ export function HarnessModelsSection({
       >
         {visibleModels.length === 0 ? (
           <p className="px-2 py-2 text-xs text-muted-foreground">
-            {isFiltering ? gt("No models match.") : gt("No models reported for this harness yet.")}
+            {isFiltering ? gt`No models match.` : gt`No models reported for this provider yet.`}
           </p>
         ) : null}
         {visibleModels.map((model, index) => {
@@ -462,13 +475,13 @@ export function HarnessModelsSection({
           return (
             <div key={`${instanceId}:${model.slug}:group`}>
               {startsGroup && favoriteCount > 0 && group === "favorite"
-                ? groupLabel(gt("Favorites"), index === 0)
+                ? groupLabel(gt`Favorites`, index === 0)
                 : null}
               {startsGroup && favoriteCount > 0 && group === "visible"
-                ? groupLabel(gt("All", { $context: "group of all visible models" }), index === 0)
+                ? groupLabel(gt({ context: "group of all visible models" })`All`, index === 0)
                 : null}
               {startsGroup && group === "hidden"
-                ? groupLabel(gt("Hidden from picker"), index === 0)
+                ? groupLabel(gt`Hidden from picker`, index === 0)
                 : null}
               {renderRow(model)}
               {editingEntry ? (
@@ -497,6 +510,9 @@ export function HarnessModelsSection({
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           <Input
             id={`harness-instance-${instanceId}-custom-model`}
+            aria-label={gt`Model ID`}
+            aria-invalid={error !== null}
+            aria-describedby={error ? errorId : undefined}
             size="sm"
             autoFocus
             readOnly={isSaving}
@@ -522,7 +538,7 @@ export function HarnessModelsSection({
           />
           <div className="flex shrink-0 gap-2">
             <Button size="sm" variant="outline" disabled={isSaving} onClick={handleAdd}>
-              {gt("Add", { $context: "verb, adds a custom model" })}
+              {gt({ context: "verb, adds a custom model" })`Add`}
             </Button>
             <Button size="sm" variant="ghost" onClick={cancelAdd}>
               <T>Cancel</T>
@@ -532,7 +548,9 @@ export function HarnessModelsSection({
       ) : null}
 
       {driverKind !== "antigravity" && error ? (
-        <p className="mt-2 text-xs text-destructive">{error}</p>
+        <p id={errorId} role="alert" className="mt-2 text-xs text-destructive">
+          {error}
+        </p>
       ) : null}
     </div>
   );
@@ -578,10 +596,10 @@ const HarnessModelRow = memo(function HarnessModelRow({
   const capLabels = describeModelCapabilities(model, flagMissingReasoning, m);
   const nameClassName = cn("text-xs", isHidden ? "text-muted-foreground" : "text-foreground/90");
   const pickerTooltip = model.isCustom
-    ? gt("Custom models are always shown in the picker")
+    ? gt`Custom models are always shown in the picker`
     : isHidden
-      ? gt("Hidden from picker")
-      : gt("Shown in picker");
+      ? gt`Hidden from picker`
+      : gt`Shown in picker`;
 
   return (
     <div
@@ -601,12 +619,12 @@ const HarnessModelRow = memo(function HarnessModelRow({
               onClick={() => onToggleFavorite(model.slug)}
               aria-label={
                 isFavorite
-                  ? gt("Remove {name} from favorites", { name: model.name })
-                  : gt("Add {name} to favorites", { name: model.name })
+                  ? gt`Remove ${{ name: model.name }} from favorites`
+                  : gt`Add ${{ name: model.name }} to favorites`
               }
             />
           }
-          label={isFavorite ? gt("Remove from favorites") : gt("Add to favorites")}
+          label={isFavorite ? gt`Remove from favorites` : gt`Add to favorites`}
         >
           <StarIcon className={cn("size-3", isFavorite && "fill-current text-warning")} />
         </SharedTooltipTrigger>
@@ -617,11 +635,11 @@ const HarnessModelRow = memo(function HarnessModelRow({
               variant="ghost-muted"
               disabled={!canWritePreferences}
               aria-pressed={isMentionEnabled}
-              aria-label={gt("Show {name} in @ mentions", { name: model.name })}
+              aria-label={gt`Show ${{ name: model.name }} in @ mentions`}
               onClick={() => onSetModelMention(model.slug, !isMentionEnabled)}
             />
           }
-          label={gt("Show in @ mentions")}
+          label={gt`Show in @ mentions`}
         >
           <AtSignIcon className={cn("size-3", isMentionEnabled && "text-primary")} />
         </SharedTooltipTrigger>
@@ -633,7 +651,7 @@ const HarnessModelRow = memo(function HarnessModelRow({
           }
           label={
             <>
-              <div>{model.name}</div>
+              <div dir="auto">{model.name}</div>
               {model.name !== model.slug ? (
                 <code className="font-mono text-2xs text-muted-foreground">{model.slug}</code>
               ) : null}
@@ -641,7 +659,9 @@ const HarnessModelRow = memo(function HarnessModelRow({
           }
           align="start"
         >
-          <span className={cn(nameClassName, "max-w-full shrink-0 truncate")}>{model.name}</span>
+          <span dir="auto" className={cn(nameClassName, "max-w-full shrink-0 truncate")}>
+            {model.name}
+          </span>
           {model.name !== model.slug ? (
             <code className="truncate font-mono text-2xs text-muted-foreground/70">
               {model.slug}
@@ -650,7 +670,7 @@ const HarnessModelRow = memo(function HarnessModelRow({
         </SharedTooltipTrigger>
         {model.isCustom ? (
           <span className="shrink-0 text-2xs text-muted-foreground/70">
-            {gt("custom", { $context: "badge, user-added model" })}
+            {gt({ context: "badge, user-added model" })`custom`}
           </span>
         ) : null}
       </span>
@@ -669,7 +689,7 @@ const HarnessModelRow = memo(function HarnessModelRow({
                   variant="ghost-muted"
                   disabled={!canWritePreferences || !canMoveUp}
                   onClick={() => onMove(model.slug, -1)}
-                  aria-label={gt("Move {name} up", { name: model.name })}
+                  aria-label={gt`Move ${{ name: model.name }} up`}
                 />
               }
               label={
@@ -687,7 +707,7 @@ const HarnessModelRow = memo(function HarnessModelRow({
                   variant="ghost-muted"
                   disabled={!canWritePreferences || !canMoveDown}
                   onClick={() => onMove(model.slug, 1)}
-                  aria-label={gt("Move {name} down", { name: model.name })}
+                  aria-label={gt`Move ${{ name: model.name }} down`}
                 />
               }
               label={
@@ -708,7 +728,7 @@ const HarnessModelRow = memo(function HarnessModelRow({
                   size="icon-micro"
                   variant="ghost-muted"
                   disabled={!canManageCustomModels}
-                  aria-label={gt("Edit {name}", { name: model.slug })}
+                  aria-label={gt`Edit ${{ name: model.slug }}`}
                   onClick={() => onToggleEdit(model.slug)}
                 />
               }
@@ -726,7 +746,7 @@ const HarnessModelRow = memo(function HarnessModelRow({
                   size="icon-micro"
                   variant="ghost-muted"
                   disabled={!canManageCustomModels}
-                  aria-label={gt("Remove {name}", { name: model.slug })}
+                  aria-label={gt`Remove ${{ name: model.slug }}`}
                   onClick={() => onRemove(model.slug)}
                 />
               }
@@ -751,7 +771,7 @@ const HarnessModelRow = memo(function HarnessModelRow({
           checked={!isHidden}
           disabled={!canWritePreferences || model.isCustom}
           onCheckedChange={(checked) => onSetHidden(model.slug, !checked)}
-          aria-label={gt("Show {name} in the model picker", { name: model.name })}
+          aria-label={gt`Show ${{ name: model.name }} in the model picker`}
         />
       </SharedTooltipTrigger>
     </div>

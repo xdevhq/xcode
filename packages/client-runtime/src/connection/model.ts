@@ -79,7 +79,12 @@ export const ConnectionHop = Schema.Literals(["device", "relay", "server"]);
 export type ConnectionHop = typeof ConnectionHop.Type;
 
 /** A cause the client can name beyond the hop and reason. */
-export const ConnectionFailureCause = Schema.Literals(["hosted_relay_admission_required"]);
+export const ConnectionFailureCause = Schema.Literals([
+  "hosted_relay_admission_required",
+  "session_expired",
+  "session_revoked",
+  "missing_credential",
+]);
 export type ConnectionFailureCause = typeof ConnectionFailureCause.Type;
 
 /**
@@ -167,6 +172,11 @@ export interface SupervisorConnectionState {
   readonly retryAt: number | null;
   /** While connected: saved routes whose host refused this device's credential on the way. */
   readonly refusedRouteIds: ReadonlyArray<string>;
+  /**
+   * Counts returns of the app from the background after which the live socket answered its
+   * probe, so it had delivered every earlier update. Missing until the first.
+   */
+  readonly confirmedResumes?: number;
 }
 
 export const NO_REFUSED_ROUTES: ReadonlyArray<string> = Object.freeze([]);

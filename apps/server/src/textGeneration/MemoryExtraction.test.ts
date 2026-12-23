@@ -11,6 +11,7 @@ import type { HarnessInstance } from "@xcode/harness-core/server/driver";
 import type { MemoryExtractionInput } from "@xcode/harness-core/server/textGeneration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { HttpClient } from "effect/http";
 import * as Schema from "effect/Schema";
 import * as HarnessInstallationGate from "../harness/HarnessInstallationGate.ts";
 import * as Registry from "../harness/HarnessInstanceRegistry.ts";
@@ -62,11 +63,15 @@ const service = (instances: readonly HarnessInstance[]) =>
           getInstance: (id) =>
             Effect.succeed(instances.find((instance) => instance.instanceId === id)),
         }),
-        Layer.mock(Hosts.SourceControlProviderRegistry)({ resolveLink: () => undefined }),
+        Layer.mock(Hosts.SourceControlProviderRegistry)({ resolveLink: () => Effect.undefined }),
         HarnessInstallationGate.layer,
         ServerSettings.layerTest(),
         NodeServices.layer,
         NodeCrypto.layer,
+        Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make(() => Effect.die("unused")),
+        ),
       ),
     ),
   );

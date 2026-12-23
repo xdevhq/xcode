@@ -31,6 +31,17 @@ const make = Effect.gen(function* () {
   const projects = yield* ProjectStoreV2;
   const identities = yield* RepositoryIdentityResolver;
   const api = yield* GitHubIssueApi.GitHubIssueApi;
+  const resolveIdentity = (cwd: string) =>
+    identities.resolve(cwd, { refresh: true }).pipe(
+      Effect.mapError(
+        (cause) =>
+          new PullRequestOperationError({
+            operation: "issues.search",
+            detail: "The project repository could not be read.",
+            cause,
+          }),
+      ),
+    );
   const search = Effect.fn("IssueSearchService.search")(function* (raw: IssueSearchInput) {
     const input = yield* decodeInput(raw).pipe(
       Effect.mapError(
@@ -59,7 +70,7 @@ const make = Effect.gen(function* () {
         reason: "not-found",
       });
     const cwd = project.value.workspaceRoot;
-    const identity = yield* identities.resolve(cwd, { refresh: true });
+    const identity = yield* resolveIdentity(cwd);
     const match = identity?.canonicalKey.match(/^([^/]+)\/([^/]+\/[^/]+)$/u);
     if (identity?.provider !== "github" || !match)
       return yield* new PullRequestUnavailableError({ reason: "harness-unsupported" });
@@ -108,7 +119,7 @@ const make = Effect.gen(function* () {
           }),
       ),
     );
-    const refreshed = yield* identities.resolve(cwd, { refresh: true });
+    const refreshed = yield* resolveIdentity(cwd);
     if (
       Option.isNone(current) ||
       current.value.deletedAt !== null ||

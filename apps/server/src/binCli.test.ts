@@ -1,21 +1,77 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Exercises the CLI's real stdout and stderr through a subprocess and an HTTP fixture.
+// oxlint-disable effecttsgo/node-builtin-import -- Exercises the CLI's real stdout and stderr through a subprocess and an HTTP fixture.
 import * as NodeHttp from "node:http";
 import * as NodeURL from "node:url";
 
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
+import * as NetService from "@xcode/shared/Net";
 import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Stream from "effect/Stream";
+import type { Command } from "effect/cli";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Layer from "effect/Layer";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Stream from "effect/Stream";
+import * as TestConsole from "effect/testing/TestConsole";
 
+import { makeCli, runCliWith } from "./binCli.ts";
 import { migrationManifest, runMigrations } from "./persistence/Migrations.ts";
 import {
   makePersistedServerRuntimeState,
   persistServerRuntimeState,
 } from "./serverRuntimeState.ts";
+
+const CliTestLayer = Layer.mergeAll(
+  NodeServices.layer,
+  NodeCrypto.layer,
+  NetService.layer,
+  FetchHttpClient.layer,
+);
+
+it.effect("root help stubs describe each subcommand like the subcommand itself", () =>
+  Effect.gen(function* () {
+    const describe = (cli: Command.Command.Any) =>
+      cli.subcommands
+        .flatMap((group) => group.commands)
+        .map(({ name, description, shortDescription }) => ({
+          name,
+          description,
+          shortDescription,
+        }));
+    const stubs = describe(yield* makeCli({ args: [] }));
+    const loaded = describe(yield* makeCli());
+    assert.deepStrictEqual(stubs, loaded);
+  }),
+);
+
+it.effect("makeCli eagerly loads real subcommands for --wizard=true", () =>
+  Effect.gen(function* () {
+    const cli = yield* makeCli({ args: ["--wizard=true"] });
+    const serviceSubcommand = cli.subcommands
+      .flatMap((group) => group.commands)
+      .find((command) => command.name === "service");
+    assert.isDefined(serviceSubcommand);
+    const nestedNames = serviceSubcommand.subcommands.flatMap((group) =>
+      group.commands.map((command) => command.name),
+    );
+    assert.include(nestedNames, "status");
+    assert.include(nestedNames, "install");
+  }),
+);
+
+it.effect("runCliWith renders full subcommand help for `xcode-cli --help true service`", () =>
+  Effect.gen(function* () {
+    yield* runCliWith(["--help", "true", "service"], { version: "0.0.0" });
+    const output = (yield* TestConsole.logLines).map(String).join("\n");
+
+    assert.include(output, "xcode-cli service");
+    assert.include(output, "install");
+    assert.include(output, "status");
+  }).pipe(Effect.provide(Layer.merge(CliTestLayer, Layer.fresh(TestConsole.layer)))),
+);
 
 it.live("keeps migration logs out of JSON thread output", () =>
   Effect.gen(function* () {

@@ -8,7 +8,7 @@ import {
   sameTerminalAuthority,
   type CapturedTerminalAuthority,
 } from "./ProjectTerminalAuthority.ts";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Stable completion receipt IDs must survive process restarts.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Stable completion receipt IDs must survive process restarts.
 import * as NodeCrypto from "node:crypto";
 import {
   OrchestratorMcpFailure,

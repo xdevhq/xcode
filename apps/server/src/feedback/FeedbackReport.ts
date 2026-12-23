@@ -50,10 +50,16 @@ export const FeedbackReport = Schema.Struct({
   trace: Schema.NullOr(FeedbackTrace),
 });
 
-/** What `xcode_feedback` answers: the report, with only the size of what its trace attached. */
+export const automaticFeedbackNote = (sent: boolean) =>
+  sent
+    ? "Queued metadata for delivery, including kind and subject. The report text (expected, actual, workaround), threadId, id and createdAt stayed local. No conversation was sent."
+    : "Saved locally. Nothing was sent.";
+
+/** The local report and delivery status for automatic feedback. */
 export const FeedbackSubmitResult = Schema.Struct({
   ...reportFields,
   ...storedFields,
+  note: Schema.optionalKey(Schema.String),
   trace: Schema.NullOr(FeedbackTrace.mapFields(Struct.omit(["entries"]))),
 });
 
@@ -68,7 +74,7 @@ export const FeedbackAwaitingApproval = Schema.Struct({
 export type FeedbackAwaitingApproval = typeof FeedbackAwaitingApproval.Type;
 
 export const FEEDBACK_OFF_MESSAGE =
-  "Agent feedback is off. Turn it on in X Code under Settings > Labs, then try again.";
+  "Agent feedback is off. Turn it on in X Code under Settings > Maintenance, then try again.";
 
 export class FeedbackOffError extends Schema.TaggedError<FeedbackOffError>()(
   "FeedbackOffError",
@@ -129,8 +135,8 @@ export class FeedbackStorageError extends Schema.TaggedError<FeedbackStorageErro
 /** The MCP client label `xcode-cli feedback` signs in with, so its reports count as `cli`. */
 export const FEEDBACK_CLI_CLIENT_LABEL = "xcode-cli feedback cli";
 
-/** Listed `xcode-cli` command paths a report may name. A CLI test keeps this in step with binCli. */
-export const XCODEAPP_CLI_COMMANDS: ReadonlyArray<string> = [
+/** Listed `xcode-cli` command paths a report may name. */
+const XCODEAPP_CLI_COMMANDS: ReadonlyArray<string> = [
   "xcode-cli",
   "xcode-cli help",
   "xcode-cli serve",
@@ -146,11 +152,15 @@ export const XCODEAPP_CLI_COMMANDS: ReadonlyArray<string> = [
   "xcode-cli auth session list",
   "xcode-cli auth session revoke",
   "xcode-cli environment",
+  "xcode-cli environment name",
   "xcode-cli environment link",
   "xcode-cli environment list",
   "xcode-cli environment lookup",
   "xcode-cli environment unlink",
+  "xcode-cli mcp",
+  "xcode-cli mcp url",
   "xcode-cli browser",
+  "xcode-cli browser open",
   "xcode-cli browser setup",
   "xcode-cli project",
   "xcode-cli project add",
@@ -161,6 +171,11 @@ export const XCODEAPP_CLI_COMMANDS: ReadonlyArray<string> = [
   "xcode-cli thread start",
   "xcode-cli thread send",
   "xcode-cli thread show",
+  "xcode-cli thread configure",
+  "xcode-cli usage",
+  "xcode-cli usage limits",
+  "xcode-cli usage tokens",
+  "xcode-cli usage cost",
   "xcode-cli feedback",
   "xcode-cli feedback list",
   "xcode-cli workflow",
@@ -200,6 +215,7 @@ export const XCODEAPP_CLI_COMMANDS: ReadonlyArray<string> = [
   "xcode-cli policy check",
   "xcode-cli policy templates",
   "xcode-cli policy settings",
+  "xcode-cli policy sign",
   "xcode-cli triage",
   "xcode-cli relay",
   "xcode-cli relay bootstrap-owner",
@@ -224,15 +240,14 @@ export const XCODEAPP_CLI_COMMANDS: ReadonlyArray<string> = [
 export type FeedbackInput = typeof FeedbackInput.Type;
 export type FeedbackReport = typeof FeedbackReport.Type;
 
-export const FEEDBACK_SUBJECT_MESSAGE =
-  "Set subject to the exact X Code tool name, the xcode-cli command, or `general`.";
-
 // The shared resolver knows the presented tools; the prefix covers the rest, such as these.
 // Codex also registers `xcode-direct` for X Code tools it keeps out of Code Mode.
-const XCODEAPP_PREFIX = /^(?:mcp__xcode(?:[-_]direct)?__|xcode(?:[-_]direct)?[.:/])/iu;
+const XCODEAPP_PREFIX = /^(?:mcp[-_]{1,2})?xcode(?:[-_]direct)?(?:_{1,2}|[.:/])/iu;
 
 /** The bare name of a registered X Code tool however a provider prefixed it, else undefined. */
 export const resolveXcodeToolName = (name: string, toolNames: ReadonlyArray<string>) => {
+  // Most tools are named `xcode_…`, which reads like the prefix.
+  if (toolNames.includes(name)) return name;
   const tool = resolveXcodeMcpToolId(name) ?? name.replace(XCODEAPP_PREFIX, "");
   if (toolNames.includes(tool)) return tool;
   // OpenCode 2 prefixes tools with `xcode-<thread>_`, underscores and all: the longest name wins.
@@ -242,9 +257,13 @@ export const resolveXcodeToolName = (name: string, toolNames: ReadonlyArray<stri
     .toSorted((a, b) => b.length - a.length)[0];
 };
 
-/** The stored subject, or undefined when the value names no X Code tool, `xcode-cli` command, or `general`. */
+/**
+ * The stored subject: an X Code tool, an `xcode-cli` command, or `general` for anything else. An agent names
+ * what it had trouble with, such as a bundled CLI; refusing that loses the report, and storing it
+ * would send its free text.
+ */
 export const resolveFeedbackSubject = (value: string, toolNames: ReadonlyArray<string>) => {
   const subject = value.trim();
-  if (subject === "general" || XCODEAPP_CLI_COMMANDS.includes(subject)) return subject;
-  return resolveXcodeToolName(subject, toolNames);
+  if (XCODEAPP_CLI_COMMANDS.includes(subject)) return subject;
+  return resolveXcodeToolName(subject, toolNames) ?? "general";
 };

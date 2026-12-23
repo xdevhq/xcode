@@ -1,5 +1,5 @@
-import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { mSource, msg, type Msg } from "gt-i18n";
+import type { M } from "gt-i18n";
 import { type MarkedText, markedTextEnglish } from "../errors/translatable.ts";
 import {
   EnvironmentId,
@@ -48,6 +48,7 @@ export type VcsActionOperation = typeof VcsActionOperation.Type;
 
 export interface VcsActionState {
   readonly isRunning: boolean;
+  readonly cancel?: (() => void) | undefined;
   readonly operation: VcsActionOperation | null;
   readonly actionId: string | null;
   readonly action: GitStackedAction | null;
@@ -83,6 +84,7 @@ export interface RunVcsStackedActionInput {
   readonly reviewedPush?: GitRunStackedActionInput["reviewedPush"];
   readonly commitMessage?: string;
   readonly featureBranch?: boolean;
+  readonly expectedBranch?: string;
   readonly filePaths?: ReadonlyArray<string>;
   readonly threadId?: ThreadId;
   readonly projectId?: ProjectId;
@@ -103,9 +105,7 @@ export class VcsActionUnavailableError extends Schema.TaggedError<VcsActionUnava
 
   get i18nMessage(): MarkedText {
     return [
-      msg("Source control operation ''{operation}'' is unavailable.", {
-        operation: this.operation.replaceAll("_", " "),
-      }),
+      msg`Source control operation '${{ operation: this.operation.replaceAll("_", " ") }}' is unavailable.`,
     ];
   }
 }
@@ -129,13 +129,8 @@ export class VcsActionRemoteFailureError extends Schema.TaggedError<VcsActionRem
   get i18nMessage(): MarkedText {
     return [
       this.phase === null
-        ? msg("Source control action ''{action}'' failed during execution.", {
-            action: this.action,
-          })
-        : msg("Source control action ''{action}'' failed during {phase}.", {
-            action: this.action,
-            phase: this.phase,
-          }),
+        ? msg`Source control action '${{ action: this.action }}' failed during execution.`
+        : msg`Source control action '${{ action: this.action }}' failed during ${{ phase: this.phase }}.`,
     ];
   }
 }
@@ -156,9 +151,7 @@ export class VcsActionMissingTerminalEventError extends Schema.TaggedError<VcsAc
 
   get i18nMessage(): MarkedText {
     return [
-      msg("Source control action ''{action}'' ended without a terminal result.", {
-        action: this.action,
-      }),
+      msg`Source control action '${{ action: this.action }}' ended without a terminal result.`,
     ];
   }
 }
@@ -220,7 +213,7 @@ function getVcsActionTargetKey(target: VcsActionTarget): string | null {
   return JSON.stringify([target.environmentId, target.cwd]);
 }
 
-export function parseVcsActionTargetKey(key: string): ResolvedVcsActionTarget {
+function parseVcsActionTargetKey(key: string): ResolvedVcsActionTarget {
   try {
     const [environmentId, cwd] = decodeVcsActionTargetKey(JSON.parse(key));
     return { environmentId, cwd };
@@ -258,8 +251,8 @@ export function beginVcsActionState(
 const RUN_ACTION_LABEL = msg("Running source control action");
 const ACTION_FAILED_ERROR = msg("Source control action failed.");
 
-function hookRunningText(hookName: string): string {
-  return msg("Running {hook}...", { hook: hookName });
+function hookRunningText(hookName: string): string | Msg {
+  return msg`Running ${{ hook: hookName }}...`;
 }
 
 /**
@@ -269,7 +262,7 @@ function hookRunningText(hookName: string): string {
  */
 export function vcsActionLabelText(
   state: Pick<VcsActionState, "currentLabel" | "hookName">,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mSource,
 ): string | null {
   const label = state.currentLabel;
   if (label === RUN_ACTION_LABEL) return resolve(RUN_ACTION_LABEL);
@@ -282,7 +275,7 @@ export function vcsActionLabelText(
 /** @public The action's error in the active language; messages from the server stay as they are. */
 export function vcsActionErrorText(
   state: Pick<VcsActionState, "error">,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mSource,
 ): string | null {
   return state.error === ACTION_FAILED_ERROR ? resolve(ACTION_FAILED_ERROR) : state.error;
 }
@@ -308,7 +301,7 @@ export function createVcsActionTransportId(
   return `${targetKey.length}:${targetKey}${actionId}`;
 }
 
-export function normalizeVcsActionProgressEvent(
+function normalizeVcsActionProgressEvent(
   target: ResolvedVcsActionTarget,
   transportActionId: string,
   actionId: string,
@@ -351,6 +344,10 @@ export function consumeVcsActionProgress<E, R>(
         }
         return input.onProgress(normalized);
       }),
+      // A finished action's result stands even if the connection drops before the closing reply.
+      Effect.catchCause((cause) =>
+        terminalEvent?.kind === "action_finished" ? Effect.void : Effect.failCause(cause),
+      ),
       Effect.flatMap(() => {
         if (terminalEvent?.kind === "action_finished") {
           return Effect.succeed(terminalEvent.result);
@@ -457,22 +454,15 @@ export function applyVcsActionProgressEvent(
         error: null,
       };
     case "action_finished":
-      return {
-        ...current,
-        isRunning: true,
-        actionId: event.actionId,
-        action: event.action,
-        operation: "run_change_request",
-        error: null,
-      };
     case "action_failed":
       return {
         ...current,
+        cancel: undefined,
         isRunning: true,
         actionId: event.actionId,
         action: event.action,
         operation: "run_change_request",
-        error: event.message,
+        error: event.kind === "action_failed" ? event.message : null,
       };
   }
 }
@@ -521,14 +511,16 @@ export function createVcsActionManager<R, E>(
           });
         }
         const transportActionId = createVcsActionTransportId(target, input.actionId);
-        registry.set(
-          stateAtom,
-          beginVcsActionState({
+        const fiber = yield* Effect.fiber;
+        const canCancel = input.action === "push" || input.action === "commit_push";
+        registry.set(stateAtom, {
+          ...beginVcsActionState({
             operation: "run_change_request",
             label: RUN_ACTION_LABEL,
             actionId: input.actionId,
           }),
-        );
+          cancel: canCancel ? () => fiber.interruptUnsafe() : undefined,
+        });
 
         const rpcInput: GitRunStackedActionInput = {
           actionId: transportActionId,
@@ -537,6 +529,7 @@ export function createVcsActionManager<R, E>(
           ...(input.reviewedPush !== undefined ? { reviewedPush: input.reviewedPush } : {}),
           ...(input.commitMessage ? { commitMessage: input.commitMessage } : {}),
           ...(input.featureBranch ? { featureBranch: true } : {}),
+          ...(input.expectedBranch !== undefined ? { expectedBranch: input.expectedBranch } : {}),
           ...(input.filePaths?.length ? { filePaths: [...input.filePaths] } : {}),
           ...(input.threadId !== undefined ? { threadId: input.threadId } : {}),
           ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),

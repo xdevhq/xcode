@@ -94,8 +94,10 @@ it.effect("serves a writer's multipart upload to readers with its digest", () =>
   const bucket = memoryBucket();
   const bindings = {
     CLIENTS: bucket,
-    developerKeys: JSON.stringify({ morgan: tokenDigest }),
-    readerKeys: JSON.stringify({ "ci-reader": tokenDigest }),
+    credentials: {
+      get: async (key: string) =>
+        key === "writer/morgan" || key === "reader/ci-reader" ? tokenDigest : null,
+    },
     readLimit: { limit: async () => ({ success: true }) },
     storeLimit: { limit: async () => ({ success: true }) },
     storage: memoryStorage(),

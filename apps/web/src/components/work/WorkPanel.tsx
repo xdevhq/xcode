@@ -50,7 +50,7 @@ export function WorkPanel({
   const gt = useGT();
   const project = useProject(scopeProjectRef(environmentId, projectId));
   const writer = useWorkWriter(environmentId);
-  if (project === null) return <WorkEmpty title={gt("Project not found")} />;
+  if (project === null) return <WorkEmpty title={gt`Project not found`} />;
 
   // The project's own checkout, not the thread's worktree, identifies its Work.
   const scope: ProjectWorkScope = { environmentId, projectId, checkoutPath: project.workspaceRoot };

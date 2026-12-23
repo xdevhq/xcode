@@ -1,8 +1,9 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Canonical path checks precede every test filesystem operation.
+// oxlint-disable effecttsgo/node-builtin-import -- Canonical path checks precede every test filesystem operation.
 import * as NodePath from "node:path";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as PlatformError from "effect/PlatformError";
 import * as Stream from "effect/Stream";
 import * as Predicate from "effect/Predicate";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -71,6 +72,7 @@ export const layerFixtureFilesystem = (
         "makeDirectory",
         "open",
         "readDirectory",
+        "readDirectoryEntries",
         "readFile",
         "readFileString",
         "readLink",
@@ -91,6 +93,17 @@ export const layerFixtureFilesystem = (
           const value: unknown = Reflect.get(target, key, receiver);
           if (typeof key !== "string" || !Predicate.isFunction(value)) return value;
           return (...args: unknown[]) => {
+            // Host resource readings are optional. The fixture reports them missing, not denied.
+            const [first] = args;
+            if (typeof first === "string" && /^\/(?:proc|sys)\//u.test(first))
+              return Effect.fail(
+                PlatformError.systemError({
+                  _tag: "NotFound",
+                  module: "FileSystem",
+                  method: key,
+                  pathOrDescriptor: first,
+                }),
+              );
             const invoke = () => {
               if (key === "makeTempDirectory" || key === "makeTempDirectoryScoped") {
                 const options = args[0];
@@ -119,7 +132,7 @@ export const layerFixtureFilesystem = (
                     );
               }
               const indexes = twoPaths.has(key) ? [0, 1] : singlePath.has(key) ? [0] : undefined;
-              if (!indexes) throw new Error("Unsupported fixture filesystem operation");
+              if (!indexes) throw new Error(`Unsupported fixture filesystem operation ${key}`);
               const mapped = [...args];
               for (const index of indexes) {
                 const input = args[index];
@@ -166,7 +179,7 @@ export const layerFixtureFilesystem = (
             return Effect.suspend(() => {
               const effect: unknown = invoke();
               if (!Effect.isEffect(effect)) throw new Error("Unsupported filesystem effect");
-              // @effect-diagnostics-next-line anyUnknownInErrorContext:off -- Proxy preserves each FileSystem method's typed platform errors and Scope requirements.
+              // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- Proxy preserves each FileSystem method's typed platform errors and Scope requirements.
               return effect;
             });
           };

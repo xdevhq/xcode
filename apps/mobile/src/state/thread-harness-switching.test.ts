@@ -35,36 +35,4 @@ describe("threadAllowsHarnessSwitch", () => {
       }),
     ).toBe(false);
   });
-
-  it("allows an imported thread to hand off before opening a provider session", () => {
-    expect(
-      threadAllowsHarnessSwitch({
-        thread: startedThread,
-        projection: {
-          thread: { id: "thread", activeHarnessThreadId: null, historyOrigin: "v1_import" },
-          runs: [],
-          harnessThreads: [],
-          harnessSessions: [],
-        } as unknown as OrchestrationV2ThreadProjection,
-      }),
-    ).toBe(true);
-  });
-
-  it("keeps a preparing turn bound before its provider session appears", () => {
-    expect(
-      threadAllowsHarnessSwitch({
-        thread: startedThread,
-        projection: {
-          thread: { id: "thread", activeHarnessThreadId: null, historyOrigin: "v1_import" },
-          runs: [{ status: "preparing", harnessThreadId: "harness-thread" }],
-          harnessThreads: [],
-          harnessSessions: [],
-        } as unknown as OrchestrationV2ThreadProjection,
-      }),
-    ).toBe(false);
-  });
-
-  it("keeps a started thread bound until its projection resolves a session", () => {
-    expect(threadAllowsHarnessSwitch({ thread: startedThread, projection: null })).toBe(false);
-  });
 });

@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off - Shared by the plugin frame and the builtin-only backend, outside any Effect runtime.
+// oxlint-disable effecttsgo/global-date -- Shared by the plugin frame and the builtin-only backend, outside any Effect runtime.
 import { parseCookieHeader, parseSetCookie, shellQuote } from "./headerFormats.ts";
 import {
   type BodyInput,

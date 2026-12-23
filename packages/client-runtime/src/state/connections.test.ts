@@ -98,50 +98,32 @@ describe("environment catalog atoms", () => {
       ).not.toBe(first);
     }),
   );
-
-  it.effect("changes when a replaced supervisor's first session reuses an old generation", () =>
-    Effect.gen(function* () {
-      const { generation, generationAfter } = yield* makeCatalogHarness();
-      const first = generation();
-      yield* generationAfter(
-        connectionState({ phase: "backoff", generation: 1, lastFailure, retryAt: 1 }),
-      );
-      // Re-pairing or editing a route installs a new supervisor, whose counter starts over.
-      yield* generationAfter(connectionState({ phase: "available", generation: 0 }));
-      expect(
-        yield* generationAfter(
-          connectionState({ phase: "connected", attempt: 1, generation: 1 }),
-          newSession(),
-        ),
-      ).not.toBe(first);
-    }),
-  );
 });
 
 describe("waitForEnvironmentConnection", () => {
   it.each([
-    { name: "already connected", start: "connected", then: undefined, settles: true },
-    { name: "connected later", start: "connecting", then: "connected", settles: true },
+    { name: "already connected", start: "connected", later: undefined, settles: true },
+    { name: "connected later", start: "connecting", later: "connected", settles: true },
     {
       name: "offline, so a request fails at once",
       start: "offline",
-      then: undefined,
+      later: undefined,
       settles: true,
     },
-    { name: "blocked", start: "blocked", then: undefined, settles: true },
+    { name: "blocked", start: "blocked", later: undefined, settles: true },
     // A supervisor state, unlike the atom's placeholder: the environment is not trying to connect.
-    { name: "available but not connecting", start: "available", then: undefined, settles: true },
+    { name: "available but not connecting", start: "available", later: undefined, settles: true },
     {
       name: "its next retry is after the deadline",
       start: "backoff",
       retryAt: 60_000,
-      then: undefined,
+      later: undefined,
       settles: true,
     },
     {
       name: "still connecting when the wait runs out",
       start: "backoff",
-      then: undefined,
+      later: undefined,
       settles: false,
     },
   ] as const)("resolves when $name", async (row) => {
@@ -158,7 +140,7 @@ describe("waitForEnvironmentConnection", () => {
       });
       await Promise.resolve();
       expect(resolved).toBe(row.start !== "connecting" && row.settles);
-      if (row.then !== undefined) registry.set(atom, state(row.then));
+      if (row.later !== undefined) registry.set(atom, state(row.later));
       if (!row.settles) await vi.advanceTimersByTimeAsync(10_000);
       await waited;
       expect(resolved).toBe(true);

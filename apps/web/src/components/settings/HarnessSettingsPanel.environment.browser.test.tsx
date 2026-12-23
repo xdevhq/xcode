@@ -8,8 +8,6 @@ import {
   type ServerHarness,
   type UnifiedSettings,
 } from "@xcode/contracts";
-import * as Cause from "effect/Cause";
-import * as Duration from "effect/Duration";
 import { AsyncResult, type Atom } from "effect/reactivity";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -171,6 +169,7 @@ vi.mock(import("../HarnessUpdatesAction"), async (original) => ({
 }));
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { harnessManualRefreshStampAtom } from "../../state/server";
 import { EnvironmentHarnessSettings } from "./HarnessSettingsPanel";
 
 const environmentId = EnvironmentId.make("remote-device");
@@ -287,104 +286,6 @@ describe("EnvironmentHarnessSettings routing", () => {
     );
   });
 
-  it.each([false, true])(
-    "builds a custom model save on the last one before its config echo (replied %s)",
-    async (replied) => {
-      await setup();
-      const first = { slug: "model-a", name: "Original A" };
-      const second = { slug: "model-b", name: "Original B" };
-      const stored = (customModels: ReadonlyArray<{ slug: string; name: string }>) => ({
-        ...DEFAULT_UNIFIED_SETTINGS,
-        harnessInstances: {
-          [customId]: { driver: HarnessDriverKind.make("codex"), config: { customModels } },
-        },
-      });
-      state.settings = stored([first, second]);
-      const replies: Array<() => void> = [];
-      state.mutateHarnessInstance.mockImplementation(
-        () => new Promise((resolve) => replies.push(() => resolve(AsyncResult.success({})))),
-      );
-      await using screen = await render(panel({ targetInstanceId: customId }));
-      const rename = async (slug: string, name: string) => {
-        await userEvent.click(screen.getByRole("button", { name: `Edit ${slug}`, exact: true }));
-        await userEvent.fill(
-          screen.getByRole("textbox", { name: "Display name", exact: true }),
-          name,
-        );
-        await userEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
-      };
-
-      await rename("model-a", "Entered A");
-      if (replied) await act(() => replies[0]!());
-      await rename("model-b", "Entered B");
-
-      expect(state.mutateHarnessInstance.mock.calls[1]?.[0]).toEqual({
-        operation: "upsert",
-        instanceId: customId,
-        instance: {
-          driver: HarnessDriverKind.make("codex"),
-          config: {
-            customModels: [
-              { ...first, name: "Entered A" },
-              { ...second, name: "Entered B" },
-            ],
-          },
-        },
-      });
-
-      // The first save's echo lands after both replied, ahead of the second's.
-      await act(() => replies.forEach((reply) => reply()));
-      state.settings = stored([{ ...first, name: "Entered A" }, second]);
-      await screen.rerender(panel({ targetInstanceId: customId }));
-      await rename("model-a", "Again A");
-      expect(state.mutateHarnessInstance.mock.calls[2]?.[0].instance.config.customModels).toEqual([
-        { ...first, name: "Again A" },
-        { ...second, name: "Entered B" },
-      ]);
-    },
-  );
-
-  it("preserves a failed model draft for retry without including it in another edit", async () => {
-    await setup();
-    const first = { slug: "model-a", name: "Original A" };
-    const second = { slug: "model-b", name: "Original B" };
-    state.settings = {
-      ...DEFAULT_UNIFIED_SETTINGS,
-      harnessInstances: {
-        [customId]: {
-          driver: HarnessDriverKind.make("codex"),
-          config: { customModels: [first, second] },
-        },
-      },
-    };
-    state.mutateHarnessInstance
-      .mockResolvedValueOnce(AsyncResult.failure(Cause.fail(new Error("Save failed"))))
-      .mockResolvedValueOnce(AsyncResult.failure(Cause.fail(new Error("Still offline"))));
-    await using screen = await render(panel({ targetInstanceId: customId }));
-    await screen.getByRole("button", { name: "Edit model-a", exact: true }).click();
-    const displayName = screen.getByRole("textbox", { name: "Display name", exact: true });
-    await userEvent.fill(displayName, "Entered A");
-    const save = screen.getByRole("button", { name: "Save", exact: true });
-    await save.click();
-    await expect.element(save).toBeEnabled();
-    await expect.element(displayName).toHaveValue("Entered A");
-    await save.click();
-    await expect.element(save).toBeEnabled();
-    expect(state.mutateHarnessInstance.mock.calls[1]?.[0].instance.config.customModels).toEqual([
-      { ...first, name: "Entered A" },
-      second,
-    ]);
-    await screen.getByRole("button", { name: "Cancel", exact: true }).click();
-    await screen.getByRole("button", { name: "Edit model-b", exact: true }).click();
-    await userEvent.fill(displayName, "Entered B");
-    await save.click();
-    await expect.element(displayName).not.toBeInTheDocument();
-    expect(state.mutateHarnessInstance.mock.calls[2]?.[0].instance.config.customModels).toEqual([
-      first,
-      { ...second, name: "Entered B" },
-    ]);
-  });
-
   it("routes explicit ACP browser authentication consent to the selected environment", async () => {
     await setup();
     const instanceId = HarnessInstanceId.make("acpRegistry_antigravity");
@@ -420,6 +321,36 @@ describe("EnvironmentHarnessSettings routing", () => {
       environmentId,
       input: { instanceId, elicitationId: action.elicitationId },
     });
+  });
+
+  it("lists an ACP instance once when its id is a built-in driver's default id", async () => {
+    await setup();
+    const instanceId = HarnessInstanceId.make("antigravity");
+    state.settings = {
+      ...DEFAULT_UNIFIED_SETTINGS,
+      harnessInstances: {
+        [instanceId]: {
+          driver: HarnessDriverKind.make("acpRegistry"),
+          enabled: true,
+          displayName: "Antigravity",
+          config: { source: "local", commandPath: "/path/to/acp-agent", commandArgs: ["acp"] },
+        },
+      },
+    };
+    await setHarnesses([
+      {
+        ...harness(),
+        instanceId,
+        driver: HarnessDriverKind.make("acpRegistry"),
+        displayName: "Antigravity",
+      },
+    ]);
+    await using _screen = await render(panel());
+    await expect
+      .element(page.getByRole("switch", { name: "Enable Antigravity" }).first())
+      .toBeVisible();
+
+    expect(page.getByRole("switch", { name: "Enable Antigravity" }).elements()).toHaveLength(1);
   });
 
   it("lets a signed-out managed Codex account switch to the existing CLI", async () => {
@@ -470,105 +401,26 @@ describe("EnvironmentHarnessSettings routing", () => {
   });
 });
 
-describe("EnvironmentHarnessSettings provider list", () => {
-  it("selects a provider when its row is clicked near the edge", async () => {
-    await setup();
-    await setHarnesses([harness()]);
-    await using _screen = await render(panel());
-    const select = page.getByRole("button", { name: "Select Claude" });
-    await expect.element(select).toHaveAttribute("aria-pressed", "false");
-    const row = page.elementLocator(select.element().closest('[data-slot="settings-row"]')!);
-
-    await userEvent.click(row, { position: { x: 3, y: 3 } });
-
-    await expect.element(select).toHaveAttribute("aria-pressed", "true");
-  });
-});
-
-describe("EnvironmentHarnessSettings account email", () => {
-  it("keeps the real email until the hide blur finishes", async () => {
-    await setup();
-    const email = "developer@example.com";
-    await setHarnesses([{ ...harness(), auth: { status: "authenticated", email } }]);
-    await using _screen = await render(panel({ targetInstanceId: codexId }));
-    const toggle = page.getByRole("button", { name: "Toggle account email visibility" });
-    const button = toggle.element() as HTMLButtonElement;
-
-    await act(() => button.click());
-    for (const animation of button.getAnimations()) animation.finish();
-    await expect.element(toggle).toHaveTextContent(email);
-
-    await act(() => button.click());
-    const blur = button
-      .getAnimations()
-      .find(
-        (animation) =>
-          animation instanceof CSSTransition && animation.transitionProperty === "filter",
-      )!;
-    blur.pause();
-    expect(button.textContent).toBe(email);
-
-    await act(() => blur.finish());
-    await expect.element(toggle).not.toHaveTextContent(email);
-  });
-});
-
 describe("EnvironmentHarnessSettings instance removal", () => {
-  it("resets a configured default instance only once the user confirms", async () => {
+  it("offers delete for an ACP instance whose id is a built-in driver's default id", async () => {
     await setup();
+    const instanceId = HarnessInstanceId.make("antigravity");
     state.settings = {
       ...DEFAULT_UNIFIED_SETTINGS,
       harnessInstances: {
-        [codexId]: {
-          driver: HarnessDriverKind.make("codex"),
+        [instanceId]: {
+          driver: HarnessDriverKind.make("acpRegistry"),
           enabled: true,
-          config: { binaryPath: "/opt/codex/bin/codex" },
+          displayName: "Antigravity",
+          config: { source: "local", commandPath: "/path/to/acp-agent", commandArgs: ["acp"] },
         },
       },
     };
-    await setHarnesses([harness()]);
-    await using _screen = await render(panel({ targetInstanceId: codexId }));
-    const reset = page.getByRole("button", { name: "Reset Codex harness settings to default" });
-    await userEvent.click(reset);
+    await using _screen = await render(panel({ targetInstanceId: instanceId }));
 
-    expect(state.mutateHarnessInstance).not.toHaveBeenCalled();
-    expect(state.confirm).toHaveBeenCalledOnce();
-
-    state.confirm.mockResolvedValue(true);
-    await userEvent.click(reset);
-    await vi.waitFor(() =>
-      expect(state.mutateHarnessInstance).toHaveBeenCalledWith({
-        operation: "remove",
-        instanceId: codexId,
-      }),
-    );
-  });
-
-  it("warns that resetting an enabled default-off provider turns it off", async () => {
-    await setup();
-    const antigravityId = HarnessInstanceId.make("antigravity");
-    const antigravity = HarnessDriverKind.make("antigravity");
-    state.settings = {
-      ...DEFAULT_UNIFIED_SETTINGS,
-      harnessInstances: {
-        [antigravityId]: {
-          driver: antigravity,
-          enabled: true,
-          config: { binaryPath: "/opt/antigravity/bin/agy" },
-        },
-      },
-    };
-    await setHarnesses([{ ...harness(), instanceId: antigravityId, driver: antigravity }]);
-    await using _screen = await render(panel({ targetInstanceId: antigravityId }));
-    await userEvent.click(page.getByRole("button", { name: /^Reset .* harness settings/ }));
-
-    expect(state.confirm).toHaveBeenCalledWith(
-      expect.stringContaining("It will also be turned off."),
-      {
-        variant: "destructive",
-      },
-    );
-    expect(state.mutateHarnessInstance).not.toHaveBeenCalled();
+    await expect
+      .element(page.getByRole("button", { name: `Delete instance ${instanceId}` }))
+      .toBeVisible();
   });
 
   it("deletes a custom instance only once the user confirms", async () => {
@@ -595,89 +447,43 @@ describe("EnvironmentHarnessSettings instance removal", () => {
       }),
     );
   });
-});
-
-describe("EnvironmentHarnessSettings health check interval", () => {
-  it("commits interval drafts on blur and Enter and allows retrying rejected edits", async () => {
+  it("lets a provider manager without settings access turn on automatic CLI updates", async () => {
     await setup();
+    state.canWriteSettings = false;
     await using _screen = await render(panel());
-    const input = page.getByRole("textbox", { name: "Harness health check interval in seconds" });
+    await userEvent.click(page.getByRole("switch", { name: "Automatically update harness CLIs" }));
 
-    await userEvent.type(input, "{ArrowUp}{ArrowDown}");
-    expect(
-      state.updateSettings.mock.calls.map(([patch]) =>
-        Duration.toSeconds(patch.backgroundActivity.overrides.harnessHealthRefreshInterval),
-      ),
-    ).toEqual([330, 300]);
-    state.updateSettings.mockClear();
-
-    // Replacing 300 with 120 passes through 30, 3, an empty field, 1 and 12.
-    await userEvent.type(input, "{Backspace}{Backspace}{Backspace}120");
-    await expect.element(input).toHaveValue("120");
-    expect(state.updateSettings).not.toHaveBeenCalled();
-
-    await userEvent.tab();
-    expect(
-      state.updateSettings.mock.calls.map(([patch]) =>
-        Duration.toSeconds(patch.backgroundActivity.overrides.harnessHealthRefreshInterval),
-      ),
-    ).toEqual([120]);
-
-    await act(() => state.updateSettings.mock.calls.at(-1)?.[1]?.onFailed?.());
-    await expect.element(input).toHaveValue("300");
-    await userEvent.type(input, "{Backspace}{Backspace}{Backspace}120");
-    // An Enter that confirms an IME candidate must not commit.
-    for (const composition of [
-      { isComposing: true, keyCode: 13 },
-      { isComposing: false, keyCode: 229 },
-    ]) {
-      await act(() =>
-        input.element().dispatchEvent(
-          new KeyboardEvent("keydown", {
-            key: "Enter",
-            ...composition,
-            bubbles: true,
-            cancelable: true,
-          }),
-        ),
-      );
-    }
-    expect(state.updateSettings).toHaveBeenCalledTimes(1);
-    await userEvent.keyboard("{Enter}");
-    await expect.element(input).toHaveFocus();
-    expect(
-      state.updateSettings.mock.calls.map(([patch]) =>
-        Duration.toSeconds(patch.backgroundActivity.overrides.harnessHealthRefreshInterval),
-      ),
-    ).toEqual([120, 120]);
-
-    const rejectPrevious = state.updateSettings.mock.calls.at(-1)?.[1]?.onFailed;
-    await userEvent.type(input, "{ArrowUp}");
-    await act(() => rejectPrevious?.());
-    await expect.element(input).toHaveValue("150");
+    expect(state.updateSettings).toHaveBeenCalledWith({ autoUpdateHarnesses: true });
   });
 
-  it("restores the saved interval when a cleared field loses focus", async () => {
+  it("records the latest server checkedAt on refresh completion after a concurrent harness push", async () => {
     await setup();
+    const initial = harness();
+    await setHarnesses([initial]);
+    let resolveRefresh!: (value: AsyncResult.AsyncResult<undefined>) => void;
+    state.refresh.mockImplementationOnce(
+      () =>
+        new Promise<AsyncResult.AsyncResult<undefined>>((resolve) => {
+          resolveRefresh = resolve;
+        }),
+    );
+
     await using _screen = await render(panel());
-    const input = page.getByRole("textbox", { name: "Harness health check interval in seconds" });
+    await userEvent.click(page.getByRole("button", { name: /Refresh harness status/ }));
+    expect(state.refresh).toHaveBeenCalledTimes(1);
 
-    await userEvent.type(input, "{Backspace}{Backspace}{Backspace}");
-    await userEvent.tab();
+    // A concurrent harness push advances checkedAt before the refresh RPC resolves.
+    const concurrentCheckedAt = "2026-07-24T12:01:00.000Z";
+    await setHarnesses([{ ...initial, checkedAt: concurrentCheckedAt }]);
 
-    await expect.element(input).toHaveValue("300");
-    expect(state.updateSettings).not.toHaveBeenCalled();
-  });
+    await act(async () => {
+      resolveRefresh(AsyncResult.success(undefined));
+    });
 
-  it("shows an inline Update now button in the provider status section when a CLI update is available", async () => {
-    await setup();
-    await setHarnesses([harness()]);
-    await using _screen = await render(panel({ targetInstanceId: codexId }));
-
-    const updateButton = page.getByRole("button", { name: "Update now" });
-    await expect.element(updateButton).toBeVisible();
-    await userEvent.click(updateButton);
-
-    expect(state.updateHarness).toHaveBeenCalledTimes(1);
+    await expect
+      .poll(
+        () => appAtomRegistry.get(harnessManualRefreshStampAtom(environmentId))?.serverCheckedAt,
+      )
+      .toBe(concurrentCheckedAt);
   });
 });

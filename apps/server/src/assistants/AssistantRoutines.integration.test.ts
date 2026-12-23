@@ -30,6 +30,7 @@ import * as Path from "effect/Path";
 import * as Tracer from "effect/Tracer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as BackgroundCompactions from "../orchestration-v2/BackgroundCompactionService.ts";
 import * as Config from "../config.ts";
 import * as Environment from "../environment/ServerEnvironment.ts";
 import * as Persistence from "../persistence/Sqlite.ts";
@@ -78,7 +79,7 @@ import * as HarnessSwitch from "../orchestration-v2/HarnessSwitchService.ts";
 import * as RuntimePolicy from "../orchestration-v2/RuntimePolicy.ts";
 import * as ThreadFork from "../orchestration-v2/ThreadForkService.ts";
 import * as NativeSessions from "../orchestration-v2/HarnessSessionManager.ts";
-import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import { configuration, environmentId } from "./AssistantTestHelpers.ts";
 const decodeAdmission = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
@@ -133,6 +134,7 @@ const testLayer = Layer.mergeAll(
 ).pipe(
   Layer.provideMerge(Repository.layer),
   Layer.provideMerge(database),
+  Layer.provideMerge(BackgroundCompactions.layer),
   Layer.provideMerge(platform),
 );
 
@@ -259,7 +261,7 @@ const adapters = AdapterRegistry.layerFromAdapters([
   {
     instanceId: configuration.modelSelection.instanceId,
     driver: HarnessDriverKind.make("codex"),
-    getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
+    getCapabilities: () => Effect.succeed(CodexHarnessCapabilities),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: () => Effect.die("Continuation only commits V2 effects."),
   },
@@ -1123,7 +1125,7 @@ it.live(
             status: "running",
             cwd: workspaceRoot,
             model: home.modelSelection.model,
-            capabilities: CodexHarnessCapabilitiesV2,
+            capabilities: CodexHarnessCapabilities,
             createdAt: now,
             updatedAt: now,
             lastError: null,

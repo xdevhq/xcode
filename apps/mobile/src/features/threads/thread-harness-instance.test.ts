@@ -1,22 +1,10 @@
-import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/shell";
-import {
-  EnvironmentId,
-  ProjectId,
-  HarnessInstanceId,
-  ThreadId,
-  type ServerConfig,
-} from "@xcode/contracts";
+import { EnvironmentId, ThreadId, type ServerConfig } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { Atom, AtomRegistry } from "effect/reactivity";
 
 import { computeThreadMoveAvailability, createThreadMovePlanner } from "./threadOrder";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import { createThreadListEnvironmentsAtom } from "../../state/thread-list-environments";
-
-import {
-  createThreadRowHarnessInstanceResolver,
-  resolveThreadHarnessInstance,
-} from "./thread-harness-instance";
 
 function makeConfig(
   harnesses: ReadonlyArray<{
@@ -32,144 +20,6 @@ function makeConfig(
     settings: {},
   } as unknown as ServerConfig;
 }
-
-function makeThread(environmentId: EnvironmentId, instanceId: string): EnvironmentThreadShell {
-  return {
-    environmentId,
-    id: ThreadId.make("thread-1"),
-    projectId: ProjectId.make("project-1"),
-    title: "Thread",
-    modelSelection: { instanceId: HarnessInstanceId.make(instanceId), model: "gpt-5.4" },
-    runtimeMode: "full-access",
-    interactionMode: "default",
-    branch: null,
-    worktreePath: null,
-    latestRun: null,
-    createdAt: "2026-06-01T00:00:00.000Z",
-    updatedAt: "2026-06-01T00:00:00.000Z",
-    archivedAt: null,
-    settledOverride: null,
-    settledAt: null,
-    runtime: null,
-    latestUserMessageAt: null,
-    hasPendingApprovals: false,
-    hasPendingUserInput: false,
-    hasActionableProposedPlan: false,
-  } as unknown as EnvironmentThreadShell;
-}
-
-describe("resolveThreadHarnessInstance", () => {
-  it("resolves two environments with the same default instance id independently", () => {
-    const environmentA = EnvironmentId.make("environment-a");
-    const environmentB = EnvironmentId.make("environment-b");
-    const serverConfigs = new Map<EnvironmentId, ServerConfig>([
-      [
-        environmentA,
-        makeConfig([{ instanceId: "codex", driver: "codex", accentColor: "#ff8800" }]),
-      ],
-      [environmentB, makeConfig([{ instanceId: "codex", driver: "codex" }])],
-    ]);
-
-    const threadA = makeThread(environmentA, "codex");
-    const threadB = makeThread(environmentB, "codex");
-
-    expect(
-      resolveThreadHarnessInstance(serverConfigs.get(environmentA)?.harnesses, threadA)
-        ?.accentColor,
-    ).toBe("#ff8800");
-    expect(
-      resolveThreadHarnessInstance(serverConfigs.get(environmentB)?.harnesses, threadB)
-        ?.accentColor,
-    ).toBeUndefined();
-  });
-
-  it("uses the current runtime owner after a provider handoff", () => {
-    const environmentId = EnvironmentId.make("environment-a");
-    const serverConfigs = new Map<EnvironmentId, ServerConfig>([
-      [
-        environmentId,
-        makeConfig([
-          { instanceId: "claudeAgent", driver: "claudeAgent" },
-          { instanceId: "codex", driver: "codex", displayName: "Codex" },
-          { instanceId: "codex_work", driver: "codex", displayName: "Codex" },
-        ]),
-      ],
-    ]);
-    const thread = {
-      ...makeThread(environmentId, "claudeAgent"),
-      runtime: {
-        status: "running" as const,
-        activeRunId: null,
-        harnessInstanceId: HarnessInstanceId.make("codex_work"),
-        harnessName: "Codex",
-        lastError: null,
-        updatedAt: "2026-06-01T00:01:00.000Z",
-      },
-    };
-
-    expect(
-      resolveThreadHarnessInstance(serverConfigs.get(environmentId)?.harnesses, thread),
-    ).toMatchObject({
-      driverKind: "codex",
-      displayName: "Codex Work",
-      showBadge: true,
-    });
-  });
-});
-
-describe("createThreadRowHarnessInstanceResolver", () => {
-  it("updates thread badges through the environment projection when a sibling is disabled and re-enabled", () => {
-    const environmentId = EnvironmentId.make("environment-a");
-    const personal = makeThread(environmentId, "codex");
-    const work = makeThread(environmentId, "codex_work");
-    const config = makeConfig([
-      { instanceId: "codex", driver: "codex" },
-      { instanceId: "codex_work", driver: "codex" },
-    ]);
-    const configs = Atom.make<ReadonlyMap<EnvironmentId, ServerConfig>>(
-      new Map([[environmentId, config]]),
-    );
-    const environments = createThreadListEnvironmentsAtom(configs, Atom.make([environmentId]));
-    const registry = AtomRegistry.make();
-    registry.mount(environments);
-    try {
-      const before = createThreadRowHarnessInstanceResolver(
-        registry.get(environments).harnessesByEnvironmentId,
-      );
-      expect(before(personal)?.showBadge).toBe(true);
-      expect(before(work)?.showBadge).toBe(true);
-
-      registry.set(
-        configs,
-        new Map([
-          [
-            environmentId,
-            {
-              ...config,
-              harnesses: config.harnesses.map((harness) =>
-                harness.instanceId === "codex_work" ? { ...harness, enabled: false } : harness,
-              ),
-            },
-          ],
-        ]),
-      );
-      const disabled = createThreadRowHarnessInstanceResolver(
-        registry.get(environments).harnessesByEnvironmentId,
-      );
-      expect(disabled(personal)?.showBadge).toBe(false);
-      expect(disabled(work)?.showBadge).toBe(true);
-
-      registry.set(configs, new Map([[environmentId, config]]));
-      const restored = createThreadRowHarnessInstanceResolver(
-        registry.get(environments).harnessesByEnvironmentId,
-      );
-      expect(restored(personal)?.showBadge).toBe(true);
-      expect(restored(work)?.showBadge).toBe(true);
-    } finally {
-      registry.dispose();
-    }
-  });
-});
 
 describe("thread list reorder availability", () => {
   it.each(["active", "pinned"] as const)(

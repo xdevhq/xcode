@@ -20,7 +20,8 @@ it.effect("a relay dev database that ran WebhookRelayReceipts as 99 gets main's 
 
     const executed = yield* runMigrations();
     assert.deepStrictEqual(executed[0], [99, "BackgroundRecoveryIndexes"]);
-    assert.deepStrictEqual(executed.at(-1), [123, "WebhookRelayReceipts"]);
+    const [lastId, lastName] = migrationManifest.at(-1)!;
+    assert.deepStrictEqual(executed.at(-1), [lastId, lastName]);
     const history = yield* sql<{ readonly migration_id: number; readonly name: string }>`
       SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id`;
     assert.deepStrictEqual(

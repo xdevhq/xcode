@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Runs outside an Effect runtime.
 import * as NodeCrypto from "node:crypto";
 
 import { assert, describe, it } from "@effect/vitest";
@@ -1302,9 +1302,9 @@ describe("ManagedSkillRepository", () => {
         const repository = yield* ManagedSkillRepository.ManagedSkillRepository;
         const config = yield* ServerConfig.ServerConfig;
         const fs = yield* FileSystem.FileSystem;
-        yield* fs.makeDirectory(`${`${config.stateDir}/skills`}/.manual`);
+        yield* fs.makeDirectory(`${config.stateDir}/skills/.manual`);
         yield* fs.makeDirectory(
-          `${`${config.stateDir}/skills`}/.deploy.tmp-123e4567-e89b-12d3-a456-426614174000`,
+          `${config.stateDir}/skills/.deploy.tmp-123e4567-e89b-12d3-a456-426614174000`,
         );
         const names = (yield* repository.listGlobal()).map((entry) => entry.directoryName);
         assert.include(names, ".manual");
@@ -1321,8 +1321,8 @@ describe("ManagedSkillRepository", () => {
           expectedRevision: 0,
           content: content("valid-peer", "body"),
         });
-        yield* fs.symlink("missing-target", `${`${config.stateDir}/skills`}/dangling`);
-        yield* fs.writeFileString(`${`${config.stateDir}/skills`}/special-peer`, "not a directory");
+        yield* fs.symlink("missing-target", `${config.stateDir}/skills/dangling`);
+        yield* fs.writeFileString(`${config.stateDir}/skills/special-peer`, "not a directory");
         const entries = yield* repository.listGlobal();
         assert.equal(
           entries.find((entry) => entry.manifest?.id === valid.manifest.id)?.validity,

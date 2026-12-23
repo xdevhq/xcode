@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Only the prepared disposable fixture receives launch material.
+// oxlint-disable effecttsgo/node-builtin-import -- Only the prepared disposable fixture receives launch material.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import {

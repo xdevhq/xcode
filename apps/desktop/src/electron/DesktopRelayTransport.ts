@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The relay must verify its own TLS socket before handing it to HTTP or WebSocket.
+// oxlint-disable effecttsgo/node-builtin-import -- The relay must verify its own TLS socket before handing it to HTTP or WebSocket.
 import * as NodeCrypto from "node:crypto";
 import type * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";

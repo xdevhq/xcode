@@ -4,6 +4,8 @@ X Code clients and servers can run on different machines and must share a compat
 
 ## Update everything at once
 
+On a machine that is always on (up about 22 hours a day for two of the last three days), the desktop app and the X Code background service download updates for their current track in advance. On other machines, such as laptops and new installs, updates download when you choose to update. Preparing an update leaves the app and server running. Choose when to install it, since restarting can interrupt work. The desktop app also waits for you when Windows or NetworkManager marks the connection as metered.
+
 Click the **Update** button at the bottom of the sidebar (web or desktop) to update outdated harnesses, behind servers, and the desktop app in one step.
 
 - Hover to preview what will update; click while running to view per-machine progress or retry failures.
@@ -32,6 +34,8 @@ Each server checks npm/Homebrew/pnpm using its own local registry and proxy sett
 
 Open **Settings → Harnesses** and click **Update now** on individual harnesses or **Update all** across connected environments. Running chats keep using their current CLI until they end; new sessions and model catalogs refresh automatically. (Harness update checks in **Settings → Maintenance** must be enabled to fetch model catalog updates.)
 
+Turn on **Automatically update harness CLIs** in **Settings → Harnesses → Advanced** to install compatible updates per environment when no agent is working or waiting for your approval. A new release is installed once it has been out for a day, and a failed update is retried once a day later (requires harness update checks).
+
 ## Mobile updates
 
 - Update connected environments and harnesses from **Settings → Environments** on mobile.
@@ -41,5 +45,9 @@ Open **Settings → Harnesses** and click **Update now** on individual harnesses
 
 - **Version mismatch**: Update whichever side (app or server) the connection notice names.
 - **Failed update**: Retry once; confirm you updated the host machine (not just the client) and that only one server owns the X Code home directory.
+- **Update refused: run the command from the refusal on the server machine**: A background service last started by an older version may roll an update back when its database upgrade takes long. After an earlier timeout, or with a large database, the server refuses the update from the app and keeps running. Update on the host once instead, in a terminal outside X Code, since stopping the service closes X Code's terminals. It has no time limit but makes no backup, and the server is down until the upgrade ends. On Linux:
+  1. Stop the service: `systemctl --user stop xcode`.
+  2. Copy the database file that the message names, with any `-wal` and `-shm` files beside it. For the default X Code home: `mkdir -m 700 ~/xcode-backup && cp ~/.xcode/userdata/statev2.sqlite* ~/xcode-backup/`. Versions before 0.1.0 use `state.sqlite` instead of `statev2.sqlite`.
+  3. Run the command from the message (`xcode-cli update --yes --base-dir <X home>`). It returns right away and the service finishes the upgrade; follow "Upgrading database (N of M)" in `userdata/logs/boot-service.log` in that X home. If the upgrade is interrupted, finished steps are kept and only the interrupted one starts over. Later updates can run from the app again, however long the database upgrade takes.
 - **macOS Alpha → Beta**: Open `/Applications/X Code (Beta).app` manually and re-pin it to the Dock.
-- **Desktop won't start**: Use the recovery window's **Update** button, install the linked last-working version, or **Copy details** for a bug report.
+- **Desktop won't start?** If the recovery window reports an incompatible migration history, use the build that last wrote to the database or install a compatible update. Select **Update** if available or **Copy details** for a bug report.

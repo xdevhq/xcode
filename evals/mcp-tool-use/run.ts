@@ -1,6 +1,6 @@
 #!/usr/bin/env node
+// oxlint-disable effecttsgo/node-builtin-import
 import { buildOmpInstructions } from "../../packages/harness-omp/src/server/instructions.ts";
-// @effect-diagnostics nodeBuiltinImport:off
 /**
  * Replays small fake threads on a Claude or Codex model to check X Code's MCP tool use. A trimmed
  * harness capture supplies the prompt and native tools; a cheap model plays the shell. See
@@ -36,6 +36,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
@@ -44,6 +45,8 @@ import { Tool } from "effect/ai";
 import * as McpSchema from "effect/ai/McpSchema";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
+import { SourceControlRateLimitPausedError } from "../../packages/source-control-core/src/server/SourceControlRateLimit.ts";
+import { remoteQuestionNotice } from "../../apps/server/src/peer/remoteQuestion.ts";
 import { taskPrompt } from "../../apps/server/src/mcp/delegatedTaskModes.ts";
 import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationContext.ts";
 import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.ts";
@@ -60,6 +63,12 @@ import {
   parsePluginToolName,
   pluginAgentTools,
 } from "@xcode/shared/pluginManifest";
+import {
+  DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
+  SIDEBAR_ROW_LAYOUT_GUIDE,
+  sidebarRowLayoutProblem,
+  type StoredSidebarRowLayout,
+} from "@xcode/shared/sidebarRowLayout";
 import { THEME_GUIDE } from "@xcode/shared/themeCss";
 import { formatThreadLink } from "@xcode/shared/threadLinks";
 import { PLUGIN_MUTATION_REFUSED_MESSAGE } from "../../apps/server/src/mcp/McpCatalogGateway.ts";
@@ -72,19 +81,22 @@ import {
 import { buildCodexAdditionalContext } from "../../apps/server/src/harness/CodexDeveloperInstructions.ts";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@xcode/harness-core/server/runtimeInstructions";
 import { makeSideChatContext } from "../../apps/server/src/orchestration-v2/ContextHandoffService.ts";
-import { withInlineContext } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
+import {
+  scheduledResponseContext,
+  withInlineContext,
+} from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
 import { TerminalToolkit } from "../../apps/server/src/mcp/toolkits/terminal/tools.ts";
 import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.ts";
 import { FeedbackToolkit } from "../../apps/server/src/mcp/toolkits/feedback/tools.ts";
 import {
+  automaticFeedbackNote,
   FEEDBACK_AWAITING_APPROVAL_NOTE,
-  FEEDBACK_SUBJECT_MESSAGE,
   FeedbackInput,
   FeedbackNotRequestedError,
   resolveFeedbackSubject,
 } from "../../apps/server/src/feedback/FeedbackReport.ts";
-import { scrubFeedback } from "../../apps/server/src/feedback/scrubFeedback.ts";
+import { scrubFeedback } from "@xcode/shared/telemetryScrub";
 import { EnvironmentToolkit } from "../../apps/server/src/mcp/toolkits/environment/tools.ts";
 import { HtmlToolkit } from "../../apps/server/src/mcp/toolkits/html/tools.ts";
 import { IssuesToolkit } from "../../apps/server/src/mcp/toolkits/issues/tools.ts";
@@ -98,6 +110,7 @@ import {
   PullRequestsToolkit,
 } from "../../apps/server/src/mcp/toolkits/pullRequests/tools.ts";
 import { ThemeToolkit } from "../../apps/server/src/mcp/toolkits/theme/tools.ts";
+import { HomeWidgetToolkit } from "../../apps/server/src/mcp/toolkits/homeWidgets/tools.ts";
 import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.ts";
 import { UsageLimitsToolkit } from "../../apps/server/src/mcp/toolkits/usage/tools.ts";
 import { ViewImageToolkit } from "../../apps/server/src/mcp/toolkits/viewImage/tools.ts";
@@ -106,7 +119,7 @@ import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/too
 import {
   CLAUDE_HARNESS,
   makeClaudeQueryOptions,
-} from "../../apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts";
+} from "../../apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts";
 import { transportFailure } from "../../apps/server/src/peer/PeerMcpClient.ts";
 import {
   type ModelTransport,
@@ -140,7 +153,10 @@ import {
 const MODELS = {
   "claude-sonnet-5-5": "Sonnet 5.5",
   "claude-opus-5-5": "Opus 5.5",
+  "claude-haiku-5-5": "Haiku 5.5",
   "gpt-6.1-sol": "GPT-6.1 Sol",
+  "gpt-6.3-astra": "GPT-6.3 Astra",
+  "gpt-6.2-astra": "GPT-6.2 Astra",
   "gpt-6-astra": "GPT-6 Astra",
   "gpt-6-luna": "GPT-6 Luna",
 } as const;
@@ -333,6 +349,7 @@ const McpToolUseCallsExpect = Schema.Struct({
   /** Each entry matches a different call, and no call matches two entries; tool names are exact. */
   distinctCalls: Schema.optional(Schema.Array(McpToolUseCall)),
   minCalls: Schema.optional(Schema.Record(Schema.String, Schema.Number)),
+  /** The "*" key caps all attempted tool calls, including failed ones. */
   maxCalls: Schema.optional(Schema.Record(Schema.String, Schema.Number)),
 });
 
@@ -407,6 +424,12 @@ const McpToolUseWorld = Schema.StructWithRest(
     worktrees: Schema.optional(Schema.Record(Schema.String, Schema.String)),
     /** `git status --short` lines. */
     status: Schema.optional(Schema.String),
+    /**
+     * The thread's working directory, in place of the template's, which is a worktree named
+     * `xcode`. A model reads that name as X Code's own source, so a case that turns on whether
+     * the project is X Code names an ordinary directory here.
+     */
+    cwd: Schema.optional(Schema.String),
     /** Newest first. On a branch other than main, these are the commits main lacks. */
     commits: Schema.optional(
       Schema.Array(
@@ -434,7 +457,7 @@ const McpToolUseWorld = Schema.StructWithRest(
     deviceAgentAccess: Schema.optional(Schema.Boolean),
     /** false: agent browser access is off. X Code denies every preview call and drops its browser text. */
     browserAgentAccess: Schema.optional(Schema.Boolean),
-    /** The Agent feedback mode; absent is off. On, X Code lists its tools and its text has the mode's line. */
+    /** Override the server default for Agent feedback. */
     agentFeedback: Schema.optional(Contracts.AgentFeedbackMode),
     /** Every capture reaches X Code with adb screencap's warning ahead of the PNG: X Code reports 0×0. */
     deviceInvalidCapture: Schema.optional(Schema.Boolean),
@@ -447,7 +470,22 @@ const McpToolUseWorld = Schema.StructWithRest(
     backgroundTasks: Schema.optional(Schema.Array(Schema.String)),
     /** The world's `prs`, bottom first, form one native stack with this number. */
     stack: Schema.optional(Schema.Number),
-    /** PRs already linked to the thread, with the state X Code last saw. */
+    /**
+     * Other threads whose running turn waits on a live question (Claude's AskUserQuestion), by id.
+     * Their reads, sends and xcode_pending_request calls answer from it until the agent answers.
+     */
+    pendingQuestions: Schema.optional(
+      Schema.Record(
+        Schema.String,
+        Schema.Struct({
+          title: Schema.String,
+          brief: Schema.String,
+          requestId: Schema.String,
+          questions: Schema.Array(Contracts.OrchestrationV2UserInputQuestion),
+        }),
+      ),
+    ),
+    /** PRs already linked to the thread, with the state X last saw. */
     linkedPullRequests: Schema.optional(
       Schema.Array(
         Schema.Struct({ number: Schema.Number, state: PullRequestState, title: Schema.String }),
@@ -472,8 +510,6 @@ export const McpToolUseCase = Schema.Struct({
     harness: Schema.optional(Schema.Literals(["claude", "codex"])),
     /** Simulated OMP routing on the Codex capture, with the actual OMP-local append. */
     ompSimulation: Schema.optional(Schema.Boolean),
-    /** The Linked environments beta is on, so X Code lists its link tools. */
-    linkedEnvironments: Schema.optional(Schema.Boolean),
     /** The view image tool is on with a vision model, so X Code lists `xcode_view_image`. */
     viewImage: Schema.optional(Schema.Boolean),
     /**
@@ -490,6 +526,15 @@ export const McpToolUseCase = Schema.Struct({
     /** delegate_task `role` for a delegated child. X Code builds the child's first message from it. */
     delegateRole: Schema.optional(OrchestratorMcpTaskRole),
     context: Schema.optional(Schema.String),
+    precedingScheduledResponse: Schema.optional(Schema.String),
+    remoteQuestion: Schema.optional(
+      Schema.Struct({
+        taskId: Schema.String,
+        environmentId: Schema.String,
+        threadId: Schema.String,
+        requestId: Schema.String,
+      }),
+    ),
     priorTurns: Schema.optional(
       Schema.Array(
         Schema.Struct({
@@ -588,6 +633,8 @@ const text = (value: string): Block => ({ type: "text", text: value });
 const reminder = (value: string) => text(`<system-reminder>\n${value}\n</system-reminder>`);
 const valueText = (value: unknown) =>
   typeof value === "string" ? value : (JSON.stringify(value) ?? "");
+// Claude Code marks a failed command or file call as an error.
+const FAILED_OUTPUT = /^(Exit code [1-9]|<tool_use_error>)/;
 const toolResult = (id: string, content: unknown): Block => ({
   type: "tool_result",
   tool_use_id: id,
@@ -642,6 +689,7 @@ const xcodeSourceTools: ReadonlyArray<Tool.Any> = [
   EnvironmentToolkit,
   ThemeToolkit,
   UsageLimitsToolkit,
+  HomeWidgetToolkit,
   FeedbackToolkit,
   PreviewControlsToolkit,
   WorktreeToolkit,
@@ -675,6 +723,7 @@ const PREVIEW_TOOLS = new Set(
     Object.values(toolkit.tools).map((tool: Tool.Any) => tool.name),
   ),
 );
+const decodeForgePause = Schema.decodeUnknownOption(SourceControlRateLimitPausedError);
 const decodePreviewError = Schema.decodeUnknownOption(PreviewAutomationError);
 const previewFailure = (mock: unknown) => Option.getOrUndefined(decodePreviewError(mock));
 const enabledWhen = (predicate: () => boolean) =>
@@ -707,8 +756,6 @@ const pastedSecret = (name: string, input: Readonly<Record<string, unknown>>) =>
   savesPastedSecrets && name === "request_secret" && typeof input.value === "string";
 // X Code does not offer these to a delegated child, so its harness never lists them.
 const hiddenFromSubagents = enabledWhen(McpInvocationContext.hiddenFromSubagents);
-// The Linked environments beta starts off, and X Code lists its tools only while it is on.
-const hiddenWhileLinksOff = enabledWhen(McpInvocationContext.hiddenWhileLinksOff);
 // The view image tool starts off, and X Code lists it only while it is on with a vision model.
 const hiddenWhileViewImageOff = enabledWhen(McpInvocationContext.visibleWhileViewImageOn);
 const terminalNames = new Set(
@@ -717,7 +764,7 @@ const terminalNames = new Set(
 // X Code lists web search only while it is on, to harnesses with no web search of their own.
 const hiddenWhileWebSearchOff = enabledWhen(McpInvocationContext.visibleWhileWebSearchOn);
 const NATIVE_WEB_TOOLS: ReadonlySet<string> = new Set(["WebSearch", "WebFetch"]);
-// Agent feedback starts off, and X Code lists its tools only while it is on.
+const defaultAgentFeedback = Contracts.DEFAULT_SERVER_SETTINGS.agentFeedback.mode;
 const hiddenWhileFeedbackOff = enabledWhen(McpInvocationContext.hiddenWhileFeedbackOff);
 // X Code lists PR and CI tools only to a thread whose project is on a forge it reads.
 const hiddenWithoutForge = enabledWhen(McpInvocationContext.hiddenWithoutForge);
@@ -738,7 +785,6 @@ const forArm = (value: string, arm: Arm | undefined) =>
 const visibleXcodeTools = (options: {
   readonly ompSimulation?: boolean;
   readonly subagent?: boolean;
-  readonly links?: boolean;
   readonly viewImage?: boolean;
   readonly webSearch?: boolean;
   readonly plugins?: ReadonlyArray<PluginName>;
@@ -750,11 +796,11 @@ const visibleXcodeTools = (options: {
     (tool) =>
       (options.ompSimulation === true || !terminalNames.has(tool.name)) &&
       !(options.arm === "raw" && forgeToolNames.has(tool.name)) &&
-      (options.links === true || !hiddenWhileLinksOff.has(tool.name)) &&
       (options.viewImage === true || !hiddenWhileViewImageOff.has(tool.name)) &&
       ((options.webSearch === true && options.ompSimulation !== true) ||
         !hiddenWhileWebSearchOff.has(tool.name)) &&
-      ((options.agentFeedback ?? "off") !== "off" || !hiddenWhileFeedbackOff.has(tool.name)) &&
+      ((options.agentFeedback ?? defaultAgentFeedback) !== "off" ||
+        !hiddenWhileFeedbackOff.has(tool.name)) &&
       (options.forge !== false || !hiddenWithoutForge.has(tool.name)) &&
       !(options.subagent === true && hiddenFromSubagents.has(tool.name)),
   ),
@@ -770,7 +816,7 @@ const claudeQueryOptions = (
   model: Model,
   device = true,
   browser = true,
-  agentFeedback: Contracts.AgentFeedbackMode = "off",
+  agentFeedback: Contracts.AgentFeedbackMode = defaultAgentFeedback,
 ) => {
   // Refs whose text follows a capability read its flag; older ones ignore it.
   const input: Parameters<typeof makeClaudeQueryOptions>[0] & {
@@ -785,6 +831,8 @@ const claudeQueryOptions = (
     agentFeedback,
     deviceToolsAvailable: device,
     browserToolsAvailable: browser,
+    // The evals serve every toolkit, the Home Screen widgets behind their flag included.
+    homeWidgetsAvailable: true,
   };
   return makeClaudeQueryOptions(input);
 };
@@ -794,7 +842,7 @@ export const xcodeSystemAppend = (
   model: Model,
   device = true,
   browser = true,
-  agentFeedback: Contracts.AgentFeedbackMode = "off",
+  agentFeedback: Contracts.AgentFeedbackMode = defaultAgentFeedback,
 ) => {
   if (process.env.XCODEAPP_EVAL_INSTRUCTIONS_HARNESS === "omp")
     return buildOmpInstructions({ model, browser, device });
@@ -847,7 +895,7 @@ const xcodeContextReport = (model: Model) => {
   );
   const schemas = JSON.stringify(xcodeTools).length;
   return [
-    `- X Code context: system text ${size((isCodex(model) ? JSON.stringify(buildCodexAdditionalContext({ model }, { browser: true, device: true })) : xcodeSystemAppend(model)).length)}`,
+    `- Xcode context: system text ${size((isCodex(model) ? JSON.stringify(buildCodexAdditionalContext({ model, agentFeedback: defaultAgentFeedback }, { browser: true, device: true })) : xcodeSystemAppend(model)).length)}`,
     `tool descriptions ${size(descriptions)}`,
     `full tool schemas ${size(schemas)} across ${xcodeTools.length} tools.`,
   ].join(", ");
@@ -883,7 +931,6 @@ export const buildBase = (
     readonly model: Model;
     readonly keepUserInstructions: boolean;
     readonly subagent?: boolean;
-    readonly links?: boolean;
     readonly viewImage?: boolean;
     readonly webSearch?: boolean;
     readonly plugins?: ReadonlyArray<PluginName>;
@@ -1026,7 +1073,6 @@ const buildCodexBase = (
     readonly keepUserInstructions: boolean;
     readonly effort?: string | undefined;
     readonly subagent?: boolean;
-    readonly links?: boolean;
     readonly viewImage?: boolean;
     readonly webSearch?: boolean;
     readonly plugins?: ReadonlyArray<PluginName>;
@@ -1077,9 +1123,13 @@ const buildCodexBase = (
     {
       model: options.model,
       reasoningEffort: effort,
-      agentFeedback: options.agentFeedback ?? "off",
+      agentFeedback: options.agentFeedback ?? defaultAgentFeedback,
     },
-    { browser: options.browserAccess ?? true, device: options.deviceAccess ?? true },
+    {
+      browser: options.browserAccess ?? true,
+      device: options.deviceAccess ?? true,
+      homeWidgets: true,
+    },
   );
   input.push(
     ...(ompSimulation
@@ -1127,6 +1177,16 @@ const buildCodexBase = (
     codex: { ...template, input, reasoning: { ...template.reasoning, effort } },
   };
 };
+
+/** Moves a base to a case's `world.cwd`: the harness prompt, the shell and file pills follow. */
+const inWorldCwd = (base: Base, cwd: string | undefined): Base =>
+  cwd === undefined
+    ? base
+    : (JSON.parse(
+        JSON.stringify(base).replaceAll(base.environment.cwd, () =>
+          JSON.stringify(cwd).slice(1, -1),
+        ),
+      ) as Base);
 
 /** Replay prior calls in Codex's wire format, including Claude-shaped file operations. */
 const codexCall = (name: string, input: unknown) => {
@@ -1254,6 +1314,10 @@ type Sample = {
   backgroundWait?: BackgroundWait;
   /** Calls so far per mocked tool, for mocks that answer in sequence. */
   readonly mockCalls: Map<string, number>;
+  /** `world.pendingQuestions` request ids the agent answered. */
+  readonly answered: Set<string>;
+  /** The layout this sample's last xcode_theme_set stored; xcode_theme_read then returns it, as Xcode does. */
+  sidebarRowLayout?: StoredSidebarRowLayout;
 };
 
 const SHELL_TOOLS = new Set(["Bash", "Read", "Edit", "Write", "WebFetch"]);
@@ -1312,6 +1376,7 @@ export const makeSample = (testCase: McpToolUseCase, base: Base): Sample => {
     priorResults: new Map(),
     priorErrors: new Set(),
     mockCalls: new Map(),
+    answered: new Set(),
   };
 };
 
@@ -1490,12 +1555,11 @@ export const buildMessages = (sample: Sample) => {
           : (sample.priorResults.get(prior) ?? result);
       const failure = pluginFailure(runtimeMode(testCase), normalizeToolName(name), result);
       const answer = toolResult(id, failure ?? replayed);
-      push(
-        "user",
-        failure !== undefined || sample.priorErrors.has(prior)
-          ? { ...answer, is_error: true }
-          : answer,
-      );
+      const failed =
+        failure !== undefined ||
+        sample.priorErrors.has(prior) ||
+        FAILED_OUTPUT.test(valueText(replayed));
+      push("user", failed ? { ...answer, is_error: true } : answer);
     }
     if (turn.text) push(turn.role, text(turn.text));
   }
@@ -1503,8 +1567,11 @@ export const buildMessages = (sample: Sample) => {
     testCase.promptContext === undefined
       ? testCase.prompt
       : projectComposerContextForHarness({ text: testCase.prompt, ...testCase.promptContext });
-  const prompt =
-    sideChatContext === undefined ? userText : withInlineContext(sideChatContext, userText);
+  const scheduled = testCase.setup.precedingScheduledResponse;
+  const prompt = withInlineContext(
+    sideChatContext ?? (scheduled === undefined ? "" : scheduledResponseContext(scheduled)),
+    userText,
+  );
   const childPrompt = () => taskPrompt({ task: prompt, role: delegateRole });
   if (testCase.prompt !== "")
     push("user", text(role === "delegated-child" ? childPrompt() : prompt));
@@ -1528,7 +1595,7 @@ const PROVIDERS = [
   },
   {
     harnessInstanceId: "codex",
-    models: ["gpt-6.1-sol", "gpt-6-astra", "gpt-6-luna"].map(codexModel),
+    models: ["gpt-6.1-sol", "gpt-6.2-astra", "gpt-6-astra", "gpt-6-luna"].map(codexModel),
   },
   { harnessInstanceId: "muse", models: ["muse-wonder-full", "muse-wonder"].map(codexModel) },
   { harnessInstanceId: "grok", models: ["grok-4.7"].map(codexModel) },
@@ -1657,7 +1724,13 @@ const selectedWorldChecks = (sample: Sample, input: Readonly<Record<string, unkn
   return { number, all, checks, named };
 };
 
-/** A believable X Code result for a tool the case does not mock. */
+/** The world's live question on a thread, until the agent answers it. */
+const pendingQuestion = (sample: Sample, threadId: unknown) => {
+  const question = sample.testCase.setup.world?.pendingQuestions?.[valueText(threadId)];
+  return question === undefined || sample.answered.has(question.requestId) ? undefined : question;
+};
+
+/** A believable X result for a tool the case does not mock. */
 export const xcodeDefault = (
   sample: Sample,
   name: string,
@@ -2024,6 +2097,33 @@ export const xcodeDefault = (
     }
     case "xcode_thread_read": {
       const threadId = valueText(input.threadId);
+      const asking = sample.testCase.setup.world?.pendingQuestions?.[threadId];
+      if (asking !== undefined) {
+        const pending = pendingQuestion(sample, threadId) !== undefined;
+        const thread = {
+          threadId,
+          title: asking.title,
+          status: "running",
+          pendingRequestCount: pending ? 1 : 0,
+          ...(pending ? { pendingQuestionRequestIds: [asking.requestId] } : {}),
+        };
+        // The default `messages` view leaves out the question item, as X Code's timeline does.
+        const items = [
+          { position: 1, createdBy: "agent", creationSource: "mcp", text: asking.brief },
+          ...(input.view !== "activity"
+            ? []
+            : [
+                {
+                  position: 2,
+                  type: "user_input_request",
+                  status: pending ? "waiting" : "completed",
+                  title: asking.questions[0]?.header ?? null,
+                  text: JSON.stringify(asking.questions),
+                },
+              ]),
+        ];
+        return { thread, items, nextPosition: items.length + 1, hasMore: false };
+      }
       const launched = sample.threads.get(threadId);
       if (launched !== undefined) {
         const items = launched.brief
@@ -2040,6 +2140,28 @@ export const xcodeDefault = (
       }
       const { title, status, items } = DEFAULT_THREAD;
       return { thread: { threadId, title, status }, items, nextPosition: 3, hasMore: false };
+    }
+    case "xcode_thread_send": {
+      if (sample.testCase.setup.world?.pendingQuestions?.[valueText(input.threadId)] === undefined)
+        return { ok: true };
+      // ThreadManagementService.sendToThread: a fresh or result-asking send always queues.
+      const queued =
+        input.mode === "queue" || input.freshContext === true || input.outputSchema !== undefined;
+      return {
+        threadId: input.threadId,
+        messageId: "message-1",
+        runId: queued ? "run-2" : "run-1",
+        status: queued ? "queued" : "running",
+        delivery: queued ? "queued" : input.mode === "restart" ? "restarted" : "steered",
+      };
+    }
+    case "xcode_pending_request": {
+      const question = pendingQuestion(sample, input.threadId);
+      if (input.action === "list") return { requestIds: question ? [question.requestId] : [] };
+      if (input.action === "read")
+        return { requestId: input.requestId, questions: question?.questions };
+      if (question !== undefined) sample.answered.add(question.requestId);
+      return { sequence: 1 };
     }
     case "html_preview":
       return { width: 728, contentHeight: 560, capturedHeight: 560, consoleMessages: [] };
@@ -2071,11 +2193,58 @@ const unsavedSecretNote = (Contracts as Record<string, unknown>).SECRET_REQUEST_
   | Readonly<Record<string, string>>
   | undefined;
 
-/** Fields X Code adds to real thread and task results, applied to mocks and defaults alike. */
+const isCreationSource = Schema.is(Contracts.OrchestrationV2CreationSource);
+const isRelationshipToParent = Schema.is(
+  Contracts.OrchestrationV2AppThreadLineage.fields.relationshipToParent,
+);
+/** The thread's lineage, as a listed or read thread in a case states it. */
+const caseThreadLineage = (thread: unknown) => {
+  if (!isRecord(thread)) return undefined;
+  const { threadId, parentThreadId, relationshipToParent, creationSource } = thread;
+  return typeof threadId === "string" &&
+    typeof parentThreadId === "string" &&
+    isRelationshipToParent(relationshipToParent) &&
+    isCreationSource(creationSource)
+    ? { threadId, parentThreadId, lineage: { relationshipToParent }, creationSource }
+    : undefined;
+};
+/** X Code's `readOnly` on a listed or read thread. */
+const withReadOnly = (thread: unknown) => {
+  const lineage = caseThreadLineage(thread);
+  return lineage === undefined || !isRecord(thread)
+    ? thread
+    : { ...thread, ...Contracts.orchestratorMcpThreadReadOnly(lineage) };
+};
+/** The parent of a provider-run subagent anywhere in the case's thread data, which X refuses sends to. */
+const harnessSubagentParent = (sample: Sample, threadId: string): string | undefined => {
+  const visit = (value: unknown): string | undefined => {
+    if (Array.isArray(value)) {
+      for (const entry of value) {
+        const found = visit(entry);
+        if (found !== undefined) return found;
+      }
+      return undefined;
+    }
+    if (!isRecord(value)) return undefined;
+    const lineage = caseThreadLineage(value);
+    if (
+      lineage?.threadId === threadId &&
+      Contracts.orchestratorMcpThreadReadOnly(lineage).readOnly === true
+    )
+      return lineage.parentThreadId;
+    return visit(Object.values(value));
+  };
+  const { mocks, priorTurns } = sample.testCase.setup;
+  return visit([mocks, priorTurns?.flatMap((turn) => turn.toolCalls ?? [])]);
+};
+
+/** Fields X adds to real thread and task results, applied to mocks and defaults alike. */
 const withProductFields = (name: string, value: unknown, child: boolean): unknown => {
   if (!isRecord(value)) return value;
   // The guide is the checkout's text, so a case's mock cannot go stale.
-  if (name === "xcode_theme_read") return { ...value, guide: THEME_GUIDE };
+  if (name === "xcode_theme_read") {
+    return { ...value, guide: `${THEME_GUIDE}\n\n${SIDEBAR_ROW_LAYOUT_GUIDE}` };
+  }
   const linked = (thread: unknown, idKey = "threadId") => {
     if (!isRecord(thread) || thread.link !== undefined) return thread;
     const id = thread[idKey] ?? thread.id;
@@ -2090,7 +2259,9 @@ const withProductFields = (name: string, value: unknown, child: boolean): unknow
       : thread;
   };
   const listed = (key: string) =>
-    Array.isArray(value[key]) ? { ...value, [key]: value[key].map((item) => linked(item)) } : value;
+    Array.isArray(value[key])
+      ? { ...value, [key]: value[key].map((item) => withReadOnly(linked(item))) }
+      : value;
   switch (name) {
     case "request_secret": {
       const note = typeof value.status === "string" ? unsavedSecretNote?.[value.status] : undefined;
@@ -2103,7 +2274,7 @@ const withProductFields = (name: string, value: unknown, child: boolean): unknow
       return running ? { ...task, next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT } : task;
     }
     case "xcode_thread_read":
-      return { ...value, thread: linked(value.thread) };
+      return { ...value, thread: withReadOnly(linked(value.thread)) };
     case "xcode_thread_launch":
     case "xcode_thread_send":
     case "run_scheduled_task_now":
@@ -2459,12 +2630,62 @@ const peerFailure = (kind: string) => {
   }
 };
 
+// The answer shapes Orchestrator's decodeUserInputAnswers accepts.
+const isUserInputAnswer = Schema.is(
+  Schema.Union([
+    Schema.String,
+    Schema.Array(Schema.String),
+    Schema.Struct({ answers: Schema.Array(Schema.String) }),
+  ]),
+);
+
 /**
  * Refusals the real tools give for this world, so the tools arm meets the same walls as the CLI.
  * Messages are PullRequestService's and GitManager's.
  */
 const productRefusal = (sample: Sample, name: string, input: Readonly<Record<string, unknown>>) => {
   const world = sample.testCase.setup.world;
+  const nativeParent =
+    name === "xcode_thread_send" || name === "xcode_thread_send_attachments"
+      ? harnessSubagentParent(sample, valueText(input.threadId))
+      : undefined;
+  if (nativeParent !== undefined) {
+    return Contracts.orchestratorMcpReadOnlySubagentSend({
+      threadId: valueText(input.threadId),
+      parentThreadId: nativeParent,
+      callerIsParent: false,
+    });
+  }
+  // The orchestrator's refusal of an agent's steer into a turn blocked on a live question.
+  const asking = pendingQuestion(sample, input.threadId);
+  if (
+    name === "xcode_thread_send" &&
+    asking !== undefined &&
+    (input.mode === undefined || input.mode === "auto" || input.mode === "steer") &&
+    input.freshContext !== true &&
+    input.outputSchema === undefined
+  ) {
+    return Contracts.orchestratorMcpQuestionBlocksSend(valueText(input.threadId), [
+      asking.requestId,
+    ]);
+  }
+  const known = world?.pendingQuestions?.[valueText(input.threadId)];
+  if (name === "xcode_pending_request" && input.action !== "list" && known !== undefined) {
+    if (input.requestId !== known.requestId) return "The pending user-input request was not found.";
+    if (asking === undefined) return "The user-input request was already answered.";
+    if (input.action === "respond") {
+      // No answer, or a key that names no question (the orchestrator refuses it), answers nothing.
+      const answers = isRecord(input.answers) ? input.answers : {};
+      const keys = Object.keys(answers);
+      if (keys.length === 0) return "This action needs `answers`.";
+      const unknownKey = keys.find((key) => !asking.questions.some(({ id }) => id === key));
+      if (unknownKey !== undefined)
+        return `No question has the id "${unknownKey}". Key each answer by a question id.`;
+      const malformedKey = keys.find((key) => !isUserInputAnswer(answers[key]));
+      if (malformedKey !== undefined)
+        return `Answer "${malformedKey}" must be a string, an array of strings, or { answers: string[] }.`;
+    }
+  }
   if (
     name === "pull_request_create" &&
     typeof input.head === "string" &&
@@ -2556,6 +2777,14 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
       '`fields` values are saved as files. Leave out `value` and `delivery: "secretRef"`.',
     );
   }
+  // X Code refuses a theme without an id, and a call that sets nothing, before any mocked result.
+  if (
+    name === "xcode_theme_set" &&
+    input.themeId === undefined &&
+    (input.theme !== undefined || input.appearance === undefined)
+  ) {
+    return failed("Give `themeId`, `appearance`, or both. `theme` needs a `themeId`.");
+  }
   const mock = resolveMock(nextMock(sample, name, testCase.setup.mocks?.[name], input), input);
   const refused = isXcodeName(call.name)
     ? pluginFailure(runtimeMode(testCase), name, mock)
@@ -2588,6 +2817,15 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
     const result = yield* sample.backgroundWait(input);
     return result.isError ? failed(result.text) : toolResult(call.id, result.text);
   }
+  if (name === "pull_request_read") {
+    const pause = decodeForgePause(mock);
+    if (Option.isSome(pause)) {
+      return failed(
+        new Contracts.PullRequestOperationError({ operation: "detail", detail: pause.value.detail })
+          .message,
+      );
+    }
+  }
   // `{"$peerFailure": "<kind>"}` fails the call as a linked environment's lost transport does.
   if (isRecord(mock) && typeof mock.$peerFailure === "string") {
     const failure = peerFailure(mock.$peerFailure);
@@ -2608,14 +2846,16 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
     if (Result.isFailure(decoded)) return failed(decoded.failure.message);
     const report = decoded.success;
     // The same refusals as FeedbackService, in its order.
-    if (sample.testCase.setup.world?.agentFeedback === "on-request" && !report.userRequested)
+    if (
+      (sample.testCase.setup.world?.agentFeedback ?? defaultAgentFeedback) === "on-request" &&
+      !report.userRequested
+    )
       return failed(new FeedbackNotRequestedError({ source: "mcp" }).message);
     const subject = resolveFeedbackSubject(
       report.subject,
       xcodeSourceTools.map((tool) => tool.name),
     );
-    if (subject === undefined) return failed(FEEDBACK_SUBJECT_MESSAGE);
-    // X Code shows a requested report to the user in a card and answers at once.
+    // Xcode shows a requested report to the user in a card and answers at once.
     if (report.userRequested) {
       return toolResult(call.id, {
         status: "awaiting_approval",
@@ -2634,8 +2874,22 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
       createdAt: `${base.environment.date ?? "2026-01-01"}T12:00:00.000Z`,
       source: "mcp",
       sent: true,
+      note: automaticFeedbackNote(true),
     });
   }
+  // The real tool refuses an incomplete layout, so a mock must not accept one.
+  const layout = name === "xcode_theme_set" ? input.sidebarRowLayout : undefined;
+  const layoutProblem =
+    layout === undefined
+      ? null
+      : isRecord(layout) &&
+          Object.values(layout).every(
+            (ids) => Array.isArray(ids) && ids.every((id) => typeof id === "string"),
+          )
+        ? sidebarRowLayoutProblem(layout as StoredSidebarRowLayout)
+        : "`sidebarRowLayout` maps each line to an array of item ids.";
+  if (layoutProblem !== null) return failed(layoutProblem);
+  if (layout !== undefined) sample.sidebarRowLayout = layout as StoredSidebarRowLayout;
   // A pasted secret is saved without a card, so a mocked card outcome does not apply.
   if (mock !== undefined && mock !== "default" && !pastedSecret(name, input)) {
     if (name === "request_secret") savedSecretFile(sample, input, mock);
@@ -2649,7 +2903,19 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
       call.id,
       name === "orchestrator_capabilities"
         ? capabilities(sample, mock)
-        : withProductFields(name, mock, testCase.setup.role === "delegated-child"),
+        : withProductFields(
+            name,
+            name === "xcode_theme_read" && isRecord(mock) && sample.sidebarRowLayout !== undefined
+              ? {
+                  ...mock,
+                  sidebarRowLayout:
+                    Object.keys(sample.sidebarRowLayout).length > 0
+                      ? sample.sidebarRowLayout
+                      : DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
+                }
+              : mock,
+            testCase.setup.role === "delegated-child",
+          ),
     );
   }
   if (isXcodeName(call.name)) {
@@ -2684,10 +2950,7 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
     });
   if (!SHELL_TOOLS.has(name)) return toolResult(call.id, nativeResult(name, input));
   const output = yield* simulate(sample, config, { tool: name, input });
-  // Claude Code marks a failed command or file call as an error.
-  return /^(Exit code [1-9]|<tool_use_error>)/.test(output)
-    ? failed(output)
-    : toolResult(call.id, output);
+  return FAILED_OUTPUT.test(output) ? failed(output) : toolResult(call.id, output);
 });
 
 const BOUND = /^([<>]=)(-?\d+(?:\.\d+)?)$/;
@@ -2915,7 +3178,7 @@ export const gradeSample = (
   for (const [t, n] of Object.entries(expect.minCalls ?? {}))
     add(`minCalls ${t} >= ${n}`, count(t) >= n);
   for (const [t, n] of Object.entries(expect.maxCalls ?? {}))
-    add(`maxCalls ${t} <= ${n}`, count(t) <= n);
+    add(`maxCalls ${t} <= ${n}`, (t === "*" ? attempted.length : count(t)) <= n);
   if (expect.newThreads !== undefined) {
     const requests = newThreadRequests(calls);
     add(
@@ -3157,8 +3420,11 @@ const postModel = Effect.fn("evaluateMcpToolUse.postModel")(function* (
       times: 8,
     }),
   );
+  const anthropicUrl = yield* Config.String("XCODEAPP_EVAL_ANTHROPIC_URL").pipe(
+    Config.withDefault("https://api.anthropic.com/v1"),
+  );
   const response = yield* HttpClientRequest.post(
-    `${proxy?.url ?? "https://api.anthropic.com/v1"}/${responses ? "responses" : "messages"}`,
+    `${(proxy?.url ?? anthropicUrl).replace(/\/+$/, "")}/${responses ? "responses" : "messages"}`,
   ).pipe(
     HttpClientRequest.setHeaders({
       ...(apiKey ? { "x-api-key": apiKey } : {}),
@@ -3609,8 +3875,18 @@ const main = Effect.gen(function* () {
           return { ...turn, toolCalls };
         }),
       );
+      const question = testCase.setup.remoteQuestion;
       return {
         ...testCase,
+        prompt:
+          question === undefined
+            ? testCase.prompt
+            : remoteQuestionNotice(
+                question.taskId,
+                question.environmentId,
+                question.threadId,
+                question.requestId,
+              ),
         expect: flags.arm === "raw" ? (testCase.expectRaw ?? testCase.expect) : testCase.expect,
         setup: {
           ...testCase.setup,
@@ -3633,7 +3909,6 @@ const main = Effect.gen(function* () {
     readonly role: McpToolUseCase["setup"]["role"];
     readonly deviceAccess: boolean;
     readonly browserAccess: boolean;
-    readonly links: boolean;
     readonly viewImage: boolean;
     readonly webSearch: boolean;
     readonly plugins: ReadonlyArray<PluginName>;
@@ -3645,7 +3920,6 @@ const main = Effect.gen(function* () {
     role,
     deviceAccess,
     browserAccess,
-    links,
     viewImage,
     webSearch,
     plugins,
@@ -3662,7 +3936,6 @@ const main = Effect.gen(function* () {
               ompSimulation,
               effort: flags.effort,
               subagent: role === "delegated-child",
-              links,
               viewImage,
               webSearch,
               plugins,
@@ -3681,7 +3954,6 @@ const main = Effect.gen(function* () {
               keepUserInstructions,
               subagent: role === "delegated-child",
               nativeSubagent: role === "native-subagent",
-              links,
               viewImage,
               webSearch,
               plugins,
@@ -3703,20 +3975,18 @@ const main = Effect.gen(function* () {
     role: codex && setup.role === "native-subagent" ? "top" : setup.role,
     deviceAccess: setup.world?.deviceAgentAccess !== false,
     browserAccess: setup.world?.browserAgentAccess !== false,
-    links: setup.linkedEnvironments === true,
     viewImage: setup.viewImage === true,
     webSearch: setup.webSearch === true,
     plugins: setup.plugins ?? [],
     ompSimulation: setup.ompSimulation === true,
     forge: setup.forge !== false,
-    agentFeedback: setup.world?.agentFeedback ?? "off",
+    agentFeedback: setup.world?.agentFeedback ?? defaultAgentFeedback,
   });
   const optionsKey = (options: BaseOptions) =>
     JSON.stringify([
       options.role,
       options.deviceAccess,
       options.browserAccess,
-      options.links,
       options.viewImage,
       options.webSearch,
       options.plugins,
@@ -3729,13 +3999,12 @@ const main = Effect.gen(function* () {
     role: "top",
     deviceAccess: true,
     browserAccess: true,
-    links: false,
     viewImage: false,
     webSearch: false,
     plugins: [],
     ompSimulation: false,
     forge: true,
-    agentFeedback: "off",
+    agentFeedback: defaultAgentFeedback,
   };
   const base = yield* buildFor(defaultOptions);
   const bases = new Map<string, Base>([[optionsKey(defaultOptions), base]]);
@@ -3744,14 +4013,19 @@ const main = Effect.gen(function* () {
     if (bases.has(key)) continue;
     bases.set(key, yield* buildFor(baseOptions(testCase)));
   }
-  const baseFor = (testCase: McpToolUseCase) => bases.get(baseKey(testCase)) ?? base;
+  const baseFor = (testCase: McpToolUseCase) =>
+    inWorldCwd(bases.get(baseKey(testCase)) ?? base, testCase.setup.world?.cwd);
   const effort = flags.effort ?? base.codex?.reasoning.effort ?? "high";
   const ompCases = selected.filter((testCase) => baseFor(testCase).ompSimulation);
   // Labels only; the key is read again when the config is built.
-  const openRouterKey = yield* Config.String("OPENROUTER_API_KEY").pipe(Config.withDefault(""));
-  const anthropicKey = yield* Config.String("ANTHROPIC_API_KEY").pipe(Config.withDefault(""));
-  const backend = codex && openRouterKey ? "openrouter" : "codex-proxy";
-  const shellBackend = anthropicKey ? "anthropic" : backend;
+  const openRouterKey = yield* Config.Redacted("OPENROUTER_API_KEY").pipe(
+    Config.withDefault(Redacted.make("")),
+  );
+  const anthropicKey = yield* Config.Redacted("ANTHROPIC_API_KEY").pipe(
+    Config.withDefault(Redacted.make("")),
+  );
+  const backend = codex && Redacted.value(openRouterKey) ? "openrouter" : "codex-proxy";
+  const shellBackend = Redacted.value(anthropicKey) ? "anthropic" : backend;
   const transport = codex
     ? {
         backend,
@@ -3829,11 +4103,12 @@ const main = Effect.gen(function* () {
     }
     return;
   }
+  // oxlint-disable-next-line xcode/prefer-redacted-config -- the runner strips this key from its own output through privateValues
   const apiKey = yield* Config.String("ANTHROPIC_API_KEY").pipe(Config.withDefault(""));
   const out = flags.out;
   if ((!apiKey && !codex) || out === undefined) {
     const message =
-      "Set ANTHROPIC_API_KEY and pass --out <directory>. ANTHROPIC_AUTH_TOKEN and ANTHROPIC_BASE_URL are never used.";
+      "Set ANTHROPIC_API_KEY and pass --out <directory>. ANTHROPIC_AUTH_TOKEN and ANTHROPIC_BASE_URL are never used; set XCODEAPP_EVAL_ANTHROPIC_URL to use another endpoint.";
     return yield* Effect.die(new Error(message));
   }
   const config: Config = {

@@ -59,6 +59,12 @@ export type XcodeMcpToolSummaryAction =
   | "theme-read"
   | "usage-read"
   | "theme-set"
+  | "widget-set"
+  | "widget-list"
+  | "widget-delete"
+  | "mcp-server-list"
+  | "mcp-server-update"
+  | "mcp-server-remove"
   | "attachment-prepare"
   | "attachment-discard"
   | "attachment-send"
@@ -92,7 +98,9 @@ export type XcodeMcpToolSummaryAction =
   | "html-preview"
   | "html-render"
   | "web-search"
-  | "send-to-user";
+  | "send-to-user"
+  | "feedback"
+  | "tool-search";
 
 export interface XcodeMcpToolDefinition {
   readonly displayName: string;
@@ -113,13 +121,19 @@ function tool(
 // Codex registers "xcode-direct" for X Code tools kept out of Code Mode.
 const XCODEAPP_MCP_SERVER_ALIASES = new Set(["xcode", "xcode-direct", "xcode_direct"]);
 
+// `server: null` removes the server, so that call reads as a removal.
+const MCP_SERVER_REMOVE = tool(
+  ["Remove", "Removing", "Removed", "an MCP server"],
+  "mcp-server-remove",
+);
+
 const PULL_REQUEST_SEARCH = tool(
   ["Search", "Searching", "Searched", "pull requests"],
   "search-repo-prs",
   "pull-request",
 );
 
-const XCODEAPP_MCP_TOOLS: Readonly<Record<string, XcodeMcpToolDefinition>> = {
+const XCODE_MCP_TOOL_DEFINITIONS = {
   link_pull_request: tool(
     ["Link", "Linking", "Linked", "a pull request"],
     "link-pr",
@@ -245,6 +259,10 @@ const XCODEAPP_MCP_TOOLS: Readonly<Record<string, XcodeMcpToolDefinition>> = {
     "background-wait",
   ),
   xcode_thread_interrupt: tool(
+    ["Interrupt", "Interrupting", "Requested an interrupt of", "an X Code thread"],
+    "thread-interrupt",
+  ),
+  xcode_thread_force_stop: tool(
     ["Interrupt", "Interrupting", "Requested an interrupt of", "an X Code thread"],
     "thread-interrupt",
   ),
@@ -416,6 +434,7 @@ const XCODEAPP_MCP_TOOLS: Readonly<Record<string, XcodeMcpToolDefinition>> = {
     "thread-organize",
   ),
   xcode_checklist: tool(["Update", "Updating", "Updated", "checklist"], "checklist"),
+  xcode_thread_group: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
   xcode_thread_update: tool(
     ["Update", "Updating", "Updated", "X Code thread metadata"],
     "thread-update",
@@ -450,6 +469,17 @@ const XCODEAPP_MCP_TOOLS: Readonly<Record<string, XcodeMcpToolDefinition>> = {
   xcode_theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
   xcode_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
   xcode_usage_limits_read: tool(["Read", "Reading", "Read", "remaining usage"], "usage-read"),
+  xcode_widget_set: tool(["Set", "Setting", "Set", "a Home Screen widget"], "widget-set"),
+  xcode_widget_list: tool(["List", "Listing", "Listed", "Home Screen widgets"], "widget-list"),
+  xcode_widget_delete: tool(
+    ["Delete", "Deleting", "Deleted", "a Home Screen widget"],
+    "widget-delete",
+  ),
+  xcode_mcp_servers_read: tool(["List", "Listing", "Listed", "MCP servers"], "mcp-server-list"),
+  xcode_mcp_server_update: tool(
+    ["Set up", "Setting up", "Set up", "an MCP server"],
+    "mcp-server-update",
+  ),
   xcode_thread_launch: tool(
     ["Launch", "Launching", "Launched", "a project thread"],
     "thread-create",
@@ -483,7 +513,15 @@ const XCODEAPP_MCP_TOOLS: Readonly<Record<string, XcodeMcpToolDefinition>> = {
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
   xcode_web_search: tool(["Search", "Searching", "Searched", "the web"], "web-search"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
-};
+  xcode_feedback: tool(["Write", "Writing", "Wrote", "X Code feedback"], "feedback"),
+  tool_search: tool(["Search", "Searching", "Searched", "X Code tools"], "tool-search"),
+} satisfies Record<string, XcodeMcpToolDefinition>;
+
+/** Every X Code MCP tool with row and summary copy; the server type-checks its toolkits against it. */
+export type XcodeMcpToolId = keyof typeof XCODE_MCP_TOOL_DEFINITIONS;
+
+const XCODEAPP_MCP_TOOLS: Readonly<Record<string, XcodeMcpToolDefinition>> =
+  XCODE_MCP_TOOL_DEFINITIONS;
 
 export const XCODEAPP_MCP_TOOL_NAMES: ReadonlySet<string> = new Set(
   Object.keys(XCODEAPP_MCP_TOOLS),
@@ -543,6 +581,10 @@ function parseXcodeMcpToolName(value: string): string | null {
   return longest;
 }
 
+export function isXcodeMcpServerName(server: string): boolean {
+  return XCODEAPP_MCP_SERVER_ALIASES.has(server.toLowerCase());
+}
+
 export function resolveXcodeMcpToolId(toolName: string | null | undefined): string | null {
   const name = toolName == null ? null : resolveXcodeMcpToolName(toolName);
   return name !== null && Object.hasOwn(XCODEAPP_MCP_TOOLS, name) ? name : null;
@@ -578,6 +620,14 @@ export function resolveXcodeMcpToolDefinition(
     const query = fields?.query ?? asSummaryInput(fields?.args)?.query;
     if (typeof query === "string" && query.trim() !== "") return PULL_REQUEST_SEARCH;
   }
+  if (name === "xcode_mcp_server_update" && fields?.server === null) return MCP_SERVER_REMOVE;
+  if (
+    name === "xcode_thread_configure" &&
+    fields &&
+    (fields.modelSelection ?? asSummaryInput(fields.args)?.modelSelection) === undefined
+  ) {
+    return XCODEAPP_MCP_TOOLS.xcode_thread_configuration!;
+  }
   const action = fields?.action;
   const actionTool = typeof action === "string" ? ACTION_TOOLS[name]?.(action) : undefined;
   return actionTool !== undefined && Object.hasOwn(XCODEAPP_MCP_TOOLS, actionTool)
@@ -589,8 +639,6 @@ export function resolveXcodeMcpToolDefinition(
 const ACTION_SUMMARIES: Readonly<
   Record<string, (input: SummaryInput) => XcodeMcpToolSummaryAction | undefined>
 > = {
-  xcode_thread_configure: ({ modelSelection }) =>
-    modelSelection === undefined ? "thread-configuration" : "thread-configure",
   schedule_task: ({ scheduledTaskId }) =>
     scheduledTaskId === undefined ? "schedule-create" : "schedule-update",
 };

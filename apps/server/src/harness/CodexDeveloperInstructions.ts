@@ -1,5 +1,5 @@
 import type { AgentFeedbackMode } from "@xcode/contracts";
-import type { V2TurnStartParams__AdditionalContextEntry } from "effect-codex-app-server/schema";
+import type { V2AdditionalContextEntry } from "effect-codex-app-server/schema";
 import { buildRuntimeInstructions } from "@xcode/harness-core/server/runtimeInstructions";
 
 import {
@@ -15,6 +15,7 @@ export interface XCodeToolAvailability {
   readonly browser: boolean;
   readonly device: boolean;
   readonly nativeSubagents?: boolean;
+  readonly homeWidgets?: boolean;
 }
 
 const normalizeAvailability = (
@@ -42,13 +43,16 @@ export interface CodexRuntimeInfo {
 export function buildCodexAdditionalContext(
   runtime: CodexRuntimeInfo,
   toolsAvailable: boolean | XCodeToolAvailability = true,
-): Record<string, V2TurnStartParams__AdditionalContextEntry> {
+): Record<string, V2AdditionalContextEntry> {
   const availability = normalizeAvailability(toolsAvailable);
   const tools = toolInstructions(availability);
   // Split values to fit per-entry caps; number keys because Codex emits them in key order.
   return {
     ...Object.fromEntries(
-      xcodeCodeOrchestrationSections(availability.nativeSubagents).map((section, index) => [
+      xcodeCodeOrchestrationSections(availability.nativeSubagents, {
+        themeRouting: true,
+        widgetRouting: availability.homeWidgets === true,
+      }).map((section, index) => [
         `xcode_orchestration_${String(index + 1).padStart(2, "0")}`,
         { kind: "application" as const, value: section },
       ]),

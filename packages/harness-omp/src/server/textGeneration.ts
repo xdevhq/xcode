@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Runs outside an Effect runtime.
 import * as NodeCrypto from "node:crypto";
 import { TextGenerationError } from "@xcode/contracts";
 import * as Effect from "effect/Effect";

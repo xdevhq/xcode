@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off -- Electron's callback-owned port releases its native idle timer on close.
+// oxlint-disable effecttsgo/global-timers -- Electron's callback-owned port releases its native idle timer on close.
 import type { DesktopRelayEvent } from "@xcode/contracts";
 import type { MessagePortMain } from "electron";
 import {

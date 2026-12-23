@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - The transport test observes requests on a real socket.
+// oxlint-disable effecttsgo/node-builtin-import -- The transport test observes requests on a real socket.
 import { expect, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";

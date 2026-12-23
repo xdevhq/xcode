@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off
+// oxlint-disable effecttsgo/global-timers -- Runs outside an Effect runtime.
 import type { XcodeHostSignal } from "@xcode/contracts";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import * as PtyAdapter from "@xcode/shared/PtyAdapter";

@@ -1,7 +1,6 @@
 import { HarnessDriverKind, TextGenerationError } from "@xcode/contracts";
 import { KiroSettings } from "../settings.ts";
 import * as HostProcess from "@xcode/shared/HostProcess";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -24,7 +23,10 @@ import {
   type HarnessSnapshotSettings,
 } from "@xcode/harness-core/server/snapshotSettings";
 import type { HarnessTextGeneration } from "@xcode/harness-core/server/textGeneration";
-import { type KiroAdapterV2DriverEnv, makeKiroAdapterV2Driver } from "./adapter.ts";
+import { makeLazyHarnessAdapter } from "@xcode/harness-core/server/lazyAdapter";
+import { acpSelectionTransition } from "@xcode/harness-core/server/selectionTransition";
+import type { KiroAdapterDriverEnv } from "./adapter.ts";
+import { KiroHarnessCapabilities } from "./constants.ts";
 import {
   buildInitialKiroHarnessSnapshot,
   checkKiroHarnessStatus,
@@ -62,9 +64,8 @@ const unsupportedTextGeneration: HarnessTextGeneration = (() => {
 })();
 
 export type KiroDriverEnv =
-  | KiroAdapterV2DriverEnv
+  | KiroAdapterDriverEnv
   | ChildProcessSpawner.ChildProcessSpawner
-  | SecureRandom.SecureRandom
   | HarnessHost.HarnessHost;
 
 export const KiroDriver: HarnessDriver<KiroSettings, KiroDriverEnv> = {
@@ -84,7 +85,6 @@ export const KiroDriver: HarnessDriver<KiroSettings, KiroDriverEnv> = {
     config,
   }) {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const crypto = yield* SecureRandom.SecureRandom;
     const processEnv = yield* mergeHarnessInstanceEnvironment(
       environment,
       yield* HostProcess.Environment,
@@ -116,7 +116,6 @@ export const KiroDriver: HarnessDriver<KiroSettings, KiroDriverEnv> = {
       checkHarness: checkKiroHarnessStatus(effectiveConfig, processEnv).pipe(
         Effect.map(stampIdentity),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-        Effect.provideService(SecureRandom.SecureRandom, crypto),
       ),
     }).pipe(
       Effect.mapError(
@@ -132,28 +131,24 @@ export const KiroDriver: HarnessDriver<KiroSettings, KiroDriverEnv> = {
     );
 
     // "Kiro default" selects the default the snapshot read from Kiro's model list.
-    const orchestrationAdapter = yield* makeKiroAdapterV2Driver(
-      snapshot.getSnapshot.pipe(Effect.map((current) => kiroDefaultModelId(current.models))),
-    )
-      .create({
-        instanceId,
-        displayName,
-        accentColor,
-        environment,
-        enabled,
-        config: effectiveConfig,
-      })
-      .pipe(
-        Effect.mapError(
-          (cause) =>
-            new HarnessDriverError({
-              driver: DRIVER_KIND,
-              instanceId,
-              detail: "Failed to build Kiro orchestration adapter.",
-              cause,
-            }),
-        ),
-      );
+    const orchestrationAdapter = yield* makeLazyHarnessAdapter({
+      instanceId,
+      driver: DRIVER_KIND,
+      getCapabilities: () => Effect.succeed(KiroHarnessCapabilities),
+      planSelectionTransition: (transition) => Effect.succeed(acpSelectionTransition(transition)),
+      loadModule: () => import("./adapter.ts"),
+      create: ({ makeKiroAdapterDriver }) =>
+        makeKiroAdapterDriver(
+          snapshot.getSnapshot.pipe(Effect.map((current) => kiroDefaultModelId(current.models))),
+        ).create({
+          instanceId,
+          displayName,
+          accentColor,
+          environment,
+          enabled,
+          config: effectiveConfig,
+        }),
+    });
 
     return {
       instanceId,

@@ -77,7 +77,7 @@ export function WorkNotice({ view, subject: about }: { view: WorkReadView; subje
     return (
       <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
         <Spinner className="size-3.5" />
-        {gt("Loading {subject}…", { subject })}
+        {gt`Loading ${{ subject }}…`}
       </p>
     );
   if (view.status === "disconnected")
@@ -89,11 +89,8 @@ export function WorkNotice({ view, subject: about }: { view: WorkReadView; subje
         </AlertTitle>
         <AlertDescription>
           {hasValue
-            ? gt(
-                "Showing the last loaded {subject}. Changes are off until this environment reconnects.",
-                { subject },
-              )
-            : gt("Reconnect this environment to load {subject}.", { subject })}
+            ? gt`Showing the last loaded ${{ subject }}. Changes are off until this environment reconnects.`
+            : gt`Reconnect this environment to load ${{ subject }}.`}
         </AlertDescription>
       </Alert>
     );
@@ -101,7 +98,7 @@ export function WorkNotice({ view, subject: about }: { view: WorkReadView; subje
     return (
       <Alert variant="error">
         <TriangleAlertIcon />
-        <AlertTitle>{gt("Couldn't load {subject}", { subject })}</AlertTitle>
+        <AlertTitle>{gt`Couldn't load ${{ subject }}`}</AlertTitle>
         <AlertDescription>{view.error}</AlertDescription>
         <RetryAction onRetry={view.retry} />
       </Alert>
@@ -112,10 +109,7 @@ export function WorkNotice({ view, subject: about }: { view: WorkReadView; subje
         <InfoIcon />
         <AlertDescription>
           {view.error ??
-            gt("{status}. Showing the last loaded {subject}.", {
-              status: m(view.label ?? msg("Work may be stale")),
-              subject,
-            })}
+            gt`${{ status: m(view.label ?? msg("Work may be stale")) }}. Showing the last loaded ${{ subject }}.`}
         </AlertDescription>
         {view.error !== null ? <RetryAction onRetry={view.retry} /> : null}
       </Alert>
@@ -140,11 +134,8 @@ export function WorkRecordsNotice({
         <CloudOffIcon />
         <AlertDescription>
           {set.complete
-            ? gt(
-                "Showing the last loaded {subject}. Changes are off until this environment reconnects.",
-                { subject },
-              )
-            : gt("Reconnect this environment to load {subject}.", { subject })}
+            ? gt`Showing the last loaded ${{ subject }}. Changes are off until this environment reconnects.`
+            : gt`Reconnect this environment to load ${{ subject }}.`}
         </AlertDescription>
       </Alert>
     );
@@ -153,10 +144,7 @@ export function WorkRecordsNotice({
       <Alert variant="warning" role="status">
         <TriangleAlertIcon />
         <AlertDescription>
-          {gt(
-            "There are more {subject} than Work can check at once. Nothing is inferred from a partial list, so changes that depend on them stay off.",
-            { subject },
-          )}
+          {gt`There are more ${{ subject }} than Work can check at once. Nothing is inferred from a partial list, so changes that depend on them stay off.`}
         </AlertDescription>
       </Alert>
     );
@@ -166,8 +154,8 @@ export function WorkRecordsNotice({
         <TriangleAlertIcon />
         <AlertDescription>
           {set.complete
-            ? gt("Couldn't load all {subject}. Showing the last complete set.", { subject })
-            : gt("Couldn't load all {subject}. Changes that depend on them are off.", { subject })}
+            ? gt`Couldn't load all ${{ subject }}. Showing the last complete set.`
+            : gt`Couldn't load all ${{ subject }}. Changes that depend on them are off.`}
         </AlertDescription>
         <RetryAction onRetry={set.retry} />
       </Alert>
@@ -176,14 +164,14 @@ export function WorkRecordsNotice({
     return (
       <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
         <Spinner className="size-3.5" />
-        {gt("Loading {subject}…", { subject })}
+        {gt`Loading ${{ subject }}…`}
       </p>
     );
   if (set.status !== "ready")
     return (
       <Alert variant="info" role="status">
         <InfoIcon />
-        <AlertDescription>{gt("Checking for newer {subject}.", { subject })}</AlertDescription>
+        <AlertDescription>{gt`Checking for newer ${{ subject }}.`}</AlertDescription>
       </Alert>
     );
   return null;
@@ -205,7 +193,7 @@ export function WorkPager({
     <WorkRow className="flex-row items-center justify-between gap-2 py-2">
       <WorkMeta className="tabular-nums">
         {window.to < window.from
-          ? gt("No more {noun}", { noun: m(PAGER_NOUNS[noun]) })
+          ? gt`No more ${{ noun: m(PAGER_NOUNS[noun]) }}`
           : `${m(PAGER_NOUNS[noun])} ${window.from}–${window.to}`}
       </WorkMeta>
       <div className="flex gap-1.5">

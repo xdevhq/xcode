@@ -1,3 +1,4 @@
+import { foldSearchText } from "@xcode/shared/path";
 import { rankModelPickerSearch, type ModelPickerSearchableModel } from "./modelSearch.ts";
 import type { HarnessOptionDescriptor } from "@xcode/contracts";
 import { isReasoningSelect, selectableHarnessOptionChoices } from "./modelTraits.ts";
@@ -6,7 +7,7 @@ const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/gu, "\
 
 /** Mentions can't contain spaces, so `:`, `/` and `-` split words, as in `@gpt:traex`. */
 function mentionSearchQueries(query: string): ReadonlyArray<string> {
-  const spaced = query.replace(/[:/]+/gu, " ").trim();
+  const spaced = foldSearchText(query).replace(/[:/]+/gu, " ").trim();
   const unhyphenated = spaced.replace(/-+/gu, " ").trim();
   // One letter would fill the menu with models and push files out of it.
   if (unhyphenated.replace(/\s+/gu, "").length < 2) return [];
@@ -27,20 +28,19 @@ export function rankComposerModelMentions<T>(
   for (const words of queries) {
     // Every word must start a word of the model's names. Fuzzy hits would push files out of the `@` menu.
     const tokens = words
-      .toLowerCase()
       .split(/\s+/u)
-      .map((token) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRegExp(token)}`, "u"));
+      .map((token) => new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}])${escapeRegExp(token)}`, "u"));
     const literal = searchable.filter(({ model }) => {
-      const haystack = [
-        model.name,
-        model.slug,
-        model.shortName,
-        model.provider,
-        model.driverKind,
-        model.harnessDisplayName,
-      ]
-        .join(" ")
-        .toLowerCase();
+      const haystack = foldSearchText(
+        [
+          model.name,
+          model.slug,
+          model.shortName,
+          model.provider,
+          model.driverKind,
+          model.harnessDisplayName,
+        ].join(" "),
+      );
       return tokens.every((token) => token.test(haystack));
     });
     for (const match of rankModelPickerSearch(literal, words, ({ model }) => model)) {
@@ -86,27 +86,17 @@ const MODEL_EFFORT_PATTERN = / \(effort: ([^\s=)]+)=([^\s)]+)\)/uy;
 const SENTENCE_PUNCTUATION = ".;:!?";
 const CLOSING_BRACKETS: Readonly<Record<string, string>> = { ")": "(", "]": "[" };
 
-function countOf(text: string, char: string): number {
-  return text.split(char).length - 1;
-}
-
 // Slugs like `foo(bar)` or `GPT-6.1-Sol[1m]` keep balanced brackets; prose wrapping them does not.
 function trimModelSlug(slug: string): string {
   let end = slug.length;
-  const unmatched = new Map<string, number>();
-  while (end > 0) {
-    const last = slug[end - 1]!;
-    if (SENTENCE_PUNCTUATION.includes(last)) {
-      end -= 1;
-      continue;
-    }
-    const opening = CLOSING_BRACKETS[last];
-    if (opening === undefined) break;
-    const excess = unmatched.get(last) ?? countOf(slug, last) - countOf(slug, opening);
-    if (excess <= 0) break;
-    unmatched.set(last, excess - 1);
-    end -= 1;
+  const open: string[] = [];
+  for (let index = 0; index < end; index += 1) {
+    const char = slug[index]!;
+    const opening = CLOSING_BRACKETS[char];
+    if (char === "(" || char === "[") open.push(char);
+    else if (opening !== undefined && open.pop() !== opening) end = index;
   }
+  while (end > 0 && SENTENCE_PUNCTUATION.includes(slug[end - 1]!)) end -= 1;
   return slug.slice(0, end);
 }
 
@@ -146,4 +136,20 @@ export function collectComposerModelMentions(
     });
   }
   return occurrences;
+}
+
+/** Writes each model mention as its label, for one-line plain text; an unknown model stays raw. */
+export function composerModelMentionsToPlainText(
+  text: string,
+  labelFor: (source: string, mention: ComposerModelMentionOccurrence) => string | undefined,
+): string {
+  let result = "";
+  let cursor = 0;
+  for (const mention of collectComposerModelMentions(text)) {
+    const label = labelFor(mention.source, mention);
+    if (label === undefined) continue;
+    result += text.slice(cursor, mention.start) + label;
+    cursor = mention.end;
+  }
+  return result + text.slice(cursor);
 }

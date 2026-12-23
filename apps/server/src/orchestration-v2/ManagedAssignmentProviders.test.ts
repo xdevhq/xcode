@@ -31,12 +31,12 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as EffectWorker from "./EffectWorker.ts";
-import { seedOwnedThreadWork } from "./testkit/OwnedRunTestkit.ts";
+import { seedOwnedThreadWork } from "../../testkit/OwnedRunTestkit.ts";
 import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
-import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
-import { layerWithRegistry } from "./testkit/HarnessReplayHarness.ts";
-import { runOrchestratorV2Scenario } from "./testkit/OrchestratorScenario.ts";
+import { layerWithRegistry } from "../../testkit/HarnessReplayHarness.ts";
+import { runOrchestratorV2Scenario } from "../../testkit/OrchestratorScenario.ts";
 import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
 
 const harnesses = [
@@ -53,15 +53,15 @@ const harnesses = [
 ] as const;
 
 const fallbackCapabilities: OrchestrationV2HarnessCapabilities = {
-  ...CodexHarnessCapabilitiesV2,
+  ...CodexHarnessCapabilities,
   instructionDelivery: { mode: "unsupported", supportsSessionReplacement: false },
   tools: {
-    ...CodexHarnessCapabilitiesV2.tools,
+    ...CodexHarnessCapabilities.tools,
     supportsMcpTools: false,
     supportsDynamicToolCallbacks: false,
   },
   context: {
-    ...CodexHarnessCapabilitiesV2.context,
+    ...CodexHarnessCapabilities.context,
     acceptsSystemContext: false,
     acceptsDeveloperContext: false,
     acceptsSyntheticUserContext: false,
@@ -70,7 +70,7 @@ const fallbackCapabilities: OrchestrationV2HarnessCapabilities = {
 
 function makeFallbackAdapter(
   driverName: string,
-  captured: Ref.Ref<ReadonlyArray<HarnessAdapter.HarnessAdapterV2TurnInput>>,
+  captured: Ref.Ref<ReadonlyArray<HarnessAdapter.HarnessAdapterTurnInput>>,
   options?: {
     readonly capabilities: OrchestrationV2HarnessCapabilities;
     readonly acknowledge: boolean;
@@ -81,14 +81,14 @@ function makeFallbackAdapter(
   const instanceId = HarnessInstanceId.make(driverName);
   const unused = () => Effect.die("Unexpected native operation in fallback chat");
   const capabilities = options?.capabilities ?? fallbackCapabilities;
-  return HarnessAdapter.HarnessAdapterV2.of({
+  return HarnessAdapter.HarnessAdapter.of({
     driver,
     instanceId,
     getCapabilities: () => Effect.succeed(capabilities),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: (input) =>
       Effect.gen(function* () {
-        const events = yield* PubSub.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
+        const events = yield* PubSub.unbounded<HarnessAdapter.HarnessAdapterEvent>();
         const now = yield* DateTime.now;
         return {
           driver,
@@ -182,7 +182,7 @@ function makeFallbackAdapter(
           readThreadSnapshot: unused,
           rollbackThread: unused,
           forkThread: unused,
-        } satisfies HarnessAdapter.HarnessAdapterV2SessionRuntime;
+        } satisfies HarnessAdapter.HarnessAdapterSessionRuntime;
       }),
   });
 }
@@ -192,7 +192,7 @@ it.effect.each(harnesses)(
   (harness) =>
     Effect.gen(function* () {
       const cwd = yield* checkpointWorkspace(`managed-fallback-${harness}`);
-      const captured = yield* Ref.make<ReadonlyArray<HarnessAdapter.HarnessAdapterV2TurnInput>>([]);
+      const captured = yield* Ref.make<ReadonlyArray<HarnessAdapter.HarnessAdapterTurnInput>>([]);
       const adapter = makeFallbackAdapter(harness, captured);
       const instanceId = HarnessInstanceId.make(harness);
       const modelSelection = { instanceId, model: "test-model" };
@@ -288,7 +288,7 @@ it.effect.each([false, true])(
   "keeps exact historical receipts without changing a successor runtime=%s",
   (replaceRuntime) =>
     Effect.gen(function* () {
-      const captured = yield* Ref.make<ReadonlyArray<HarnessAdapter.HarnessAdapterV2TurnInput>>([]);
+      const captured = yield* Ref.make<ReadonlyArray<HarnessAdapter.HarnessAdapterTurnInput>>([]);
       const adapter = makeFallbackAdapter("test-receipts", captured);
       const cwd = yield* checkpointWorkspace("instruction-receipts");
       const database = SqlitePersistence.layerMemory;
@@ -313,7 +313,7 @@ it.effect.each([false, true])(
           Layer.mergeAll(
             services,
             database,
-            IdAllocator.layer,
+            IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
             ProjectionStore.layer.pipe(
               Layer.provide(Layer.merge(database, NodeCrypto.layerDigest)),
             ),
@@ -369,7 +369,7 @@ it.effect.each([false, true])(
         const sessionBefore = (yield* store.getThreadRecords(threadId, ["harnessSessions"]))
           .harnessSessions[0]!;
         const target = (
-          turn: HarnessAdapter.HarnessAdapterV2TurnInput,
+          turn: HarnessAdapter.HarnessAdapterTurnInput,
           snapshot: OrchestrationV2InstructionSnapshot,
         ): InstructionDelivery.InstructionTarget => ({
           threadId,
@@ -553,7 +553,7 @@ it("requires replacement even when only resource selection or epoch changes on a
   ]) {
     assert.equal(
       InstructionDelivery.instructionDeliveryDecision({
-        capabilities: CodexHarnessCapabilitiesV2,
+        capabilities: CodexHarnessCapabilities,
         previousSnapshot: revisionA,
         requestedSnapshot,
         sessionHasOtherThreads: false,
@@ -568,7 +568,7 @@ it.effect.each([true, false])(
   (acknowledge) =>
     Effect.gen(function* () {
       const cwd = yield* checkpointWorkspace(`managed-native-${acknowledge}`);
-      const captured = yield* Ref.make<ReadonlyArray<HarnessAdapter.HarnessAdapterV2TurnInput>>([]);
+      const captured = yield* Ref.make<ReadonlyArray<HarnessAdapter.HarnessAdapterTurnInput>>([]);
       const getterReads = yield* Ref.make(0);
       const adapter = makeFallbackAdapter("managed-native", captured, {
         capabilities: {
@@ -682,7 +682,7 @@ it.effect.each([true, false])(
               Layer.mergeAll(
                 services,
                 database,
-                IdAllocator.layer,
+                IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
                 ProjectionStore.layer.pipe(
                   Layer.provide(Layer.merge(database, NodeCrypto.layerDigest)),
                 ),

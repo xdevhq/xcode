@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Each relay uses a disposable home directory.
+// oxlint-disable effecttsgo/node-builtin-import -- Each relay uses a disposable home directory.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -232,7 +232,7 @@ it.effect("links through a pairing link and the relay refuses what its grant doe
     const link = (managementOrigin: string, credential = pairing.credential) =>
       formatSelfHostedRelayPairingLink({ managementOrigin, relayId: owner.relayId, credential });
 
-    for (const rejected of ["not a link", `${link(origin)}`.replace("127.0.0.1", "192.168.1.20")]) {
+    for (const rejected of ["not a link", link(origin).replace("127.0.0.1", "192.168.1.20")]) {
       assert.equal((yield* Effect.flip(linkTo(rejected))).reason, "invalid_link");
     }
     yield* linkTo(link(origin));

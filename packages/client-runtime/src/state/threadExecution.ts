@@ -5,6 +5,7 @@ import {
   latestUnheldRun,
   threadErrorSummary,
   usageLimitRunPresentedAsLatest,
+  usageLimitNoticeResetAt,
 } from "@xcode/shared/orchestrationV2ThreadError";
 import {
   isOrchestrationV2WorkActive,
@@ -25,12 +26,14 @@ import {
   type OrchestrationV2LimitRecovery,
   type OrchestrationV2ThreadProjection,
   orchestrationV2RunWorkStartedAt,
+  WORKSPACE_MISSING_ERROR_CODE,
   type RunId,
   type ThreadId,
 } from "@xcode/contracts";
 import {
   backgroundWorkHoldsCompletion,
   derivePendingBackgroundWork,
+  isPullRequestWatchTask,
 } from "@xcode/shared/orchestrationV2PendingBackgroundWork";
 import {
   DEFAULT_VARIANT_CHOICE_ID,
@@ -46,6 +49,7 @@ import * as DateTime from "effect/DateTime";
 
 import {
   threadRuntimeIsActive,
+  type EnvironmentThreadShell,
   type ThreadRunSummary,
   type ThreadRuntimeSummary,
   type ThreadStructure,
@@ -54,9 +58,9 @@ import {
 } from "./models.ts";
 import { commandDisplayText } from "../work-log/commandLabel.ts";
 import { formatSubagentDisplayTitle } from "./subagentDisplay.ts";
-import { mFallback, msg } from "gt-i18n";
+import { mSource, msg, plural, part, type Msg } from "gt-i18n";
 import { markedTextEnglish } from "../errors/translatable.ts";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 const ACTIVITY_RUN_STATUSES = new Set(["preparing", "starting", "running", "waiting"]);
 const INTERRUPTIBLE_RUN_STATUSES = new Set(["preparing", "starting", "running"]);
@@ -136,35 +140,40 @@ function latestMatchingRun(
 function harnessStartingPhase(phase: string | undefined, harness: string) {
   switch (phase) {
     case "plugins":
-      return msg("Loading {provider} plugins", { provider: harness });
+      return msg`Loading ${{ provider: harness }} plugins`;
     case "mcp":
-      return msg("Starting {provider} MCP servers", { provider: harness });
+      return msg`Starting ${{ provider: harness }} MCP servers`;
     case "hooks":
-      return msg("Loading {provider} hooks", { provider: harness });
+      return msg`Loading ${{ provider: harness }} hooks`;
     case "skills":
-      return msg("Loading {provider} rules and skills", { provider: harness });
+      return msg`Loading ${{ provider: harness }} rules and skills`;
     case "resume":
-      return msg("Resuming {provider} session", { provider: harness });
+      return msg`Resuming ${{ provider: harness }} session`;
     case "connecting":
-      return msg("Connecting to {provider}", { provider: harness });
+      return msg`Connecting to ${{ provider: harness }}`;
     default:
-      return msg("Starting {provider}", { provider: harness });
+      return msg`Starting ${{ provider: harness }}`;
   }
 }
 
 /** The instances a client knows, so a run names its provider before the provider session exists. */
-export type HarnessDrivers = ReadonlyArray<Pick<ServerHarness, "instanceId" | "driver">>;
+export type HarnessDrivers = ReadonlyArray<
+  Pick<ServerHarness, "instanceId" | "driver" | "displayName">
+>;
 
 /** A provider that has not produced output yet: its logo, and the step it reports. */
 export function presentHarnessStarting(input: {
   readonly instanceId: HarnessInstanceId;
   readonly driver: HarnessDriverKind | undefined;
+  readonly displayName?: string | undefined;
   readonly phase?: string | undefined;
 }): Pick<ThreadRunSummary, "harnessStartingLabel" | "harnessStartingLabelMsg" | "harnessStarting"> {
-  const name = input.driver === undefined ? undefined : HARNESS_DISPLAY_NAMES[input.driver];
+  const name =
+    input.displayName?.trim() ||
+    (input.driver === undefined ? undefined : HARNESS_DISPLAY_NAMES[input.driver]);
   const label =
     name === undefined
-      ? msg("Starting", { $context: "a provider is launching" })
+      ? msg({ context: "a provider is launching" })`Starting`
       : harnessStartingPhase(input.phase, name);
   return {
     harnessStartingLabel: markedTextEnglish([label]),
@@ -192,11 +201,11 @@ function harnessStarting(
   phase: string | undefined,
   harnesses: HarnessDrivers | undefined,
 ) {
+  const provider = harnesses?.find((candidate) => candidate.instanceId === run.harnessInstanceId);
   return presentHarnessStarting({
     instanceId: run.harnessInstanceId,
-    driver:
-      session?.driver ??
-      harnesses?.find((harness) => harness.instanceId === run.harnessInstanceId)?.driver,
+    driver: session?.driver ?? provider?.driver,
+    displayName: provider?.displayName,
     phase,
   });
 }
@@ -328,6 +337,7 @@ export const REASONING_EFFORT_OPTION_IDS: ReadonlyArray<string> = [
   "reasoning_effort",
   "thinking_level",
   "thought_level",
+  "thinking",
 ];
 
 export function formatModelSelectionEffort(
@@ -381,11 +391,11 @@ export function formatSubagentEffort(input: {
   if (harness.models.some((model) => model.slug === modelSlug)) {
     return formatModelSelectionEffort({ ...selection, model: modelSlug }, harness.models);
   }
-  return readSelectedEffortValue(selection);
+  return formatSelectedEffort(selection);
 }
 
-/** The raw saved effort, preferring the option the model marks as its reasoning control. */
-export function readSelectedEffortValue(
+/** Show only an explicit effort. Keep its saved value when the catalog has no label for it. */
+export function formatSelectedEffort(
   selection: ModelSelection | undefined,
   descriptors: ReadonlyArray<HarnessOptionDescriptor> = [],
 ): string | null {
@@ -395,11 +405,15 @@ export function readSelectedEffortValue(
     ),
     ...REASONING_EFFORT_OPTION_IDS,
   ];
-  return (
-    ids
-      .map((id) => getModelSelectionStringOptionValue(selection, id))
-      .find((value) => value && value !== DEFAULT_VARIANT_CHOICE_ID) ?? null
-  );
+  for (const id of ids) {
+    const value = getModelSelectionStringOptionValue(selection, id);
+    if (!value || value === DEFAULT_VARIANT_CHOICE_ID) continue;
+    const descriptor = descriptors.find((candidate) => candidate.id === id);
+    return descriptor?.type === "select"
+      ? (descriptor.options.find((option) => option.id === value)?.label ?? value)
+      : value;
+  }
+  return null;
 }
 
 const SUBAGENT_STATUS_LABELS: Record<OrchestrationV2ExecutionNode["status"], string> = {
@@ -417,7 +431,7 @@ const SUBAGENT_STATUS_LABELS: Record<OrchestrationV2ExecutionNode["status"], str
 export function formatHarnessSubagentStatus(
   status: HarnessSubagentStatus | null,
   nowMs: number,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mSource,
 ): string {
   if (status === null) return resolve(msg("Starting"));
   const label = resolve(SUBAGENT_STATUS_LABELS[status.status]);
@@ -435,8 +449,8 @@ export function formatHarnessSubagentStatus(
     resolve,
   );
   return live
-    ? resolve(msg("{label} {elapsed}", { label, elapsed }))
-    : resolve(msg("{label} in {elapsed}", { label, elapsed }));
+    ? resolve(msg`${{ label }} ${{ elapsed }}`)
+    : resolve(msg`${{ label }} in ${{ elapsed }}`);
 }
 
 /** The run a manual continuation resumes; the server holds the queue until it does. */
@@ -448,11 +462,13 @@ export function deriveResumableRunId(
   runtime: Pick<ThreadStructureRuntime, "lastErrorClass"> | null,
 ): RunId | null {
   const run = latestExecutedRun(projection.runs);
+  const failure = latestRootHarnessFailure(run, projection.turnItems);
   const resumable =
     run?.status === "interrupted" ||
     (run?.status === "failed" &&
-      runtime?.lastErrorClass === "usage_limit" &&
-      latestRootHarnessFailure(run, projection.turnItems)?.class === "usage_limit");
+      ((runtime?.lastErrorClass === "usage_limit" && failure?.class === "usage_limit") ||
+        // The provider never saw the message; once the folder is restored or moved, resend it.
+        failure?.code === WORKSPACE_MISSING_ERROR_CODE));
   if (!resumable) return null;
   // Without native resume the server can only resend a message the provider never received.
   if (
@@ -504,13 +520,16 @@ export function deriveThreadRuntime(
 export function deriveThreadStructureRuntime(
   projection: ThreadStructure,
 ): ThreadStructureRuntime | null {
-  const latestRun = deriveLatestThreadRun(projection);
   const harnessSession = projection.harnessSessions.findLast(
     (session) => session.harnessInstanceId === projection.thread.harnessInstanceId,
   );
-  const usageLimitedRun = presentedUsageLimitRun(projection);
-  const latestRunProjection = presentedLatestRun(projection);
-  const activityRun = deriveThreadActivityRun(projection);
+  const sessionError = harnessSession?.lastError ?? null;
+  const usageLimitedRun = usageLimitRunPresentedAsLatest(
+    projection.runs,
+    projection.turnItems,
+    sessionError,
+  );
+  const latestRunProjection = usageLimitedRun ?? latestUnheldRun(projection.runs);
   const liveActivityRun = latestMatchingRun(projection, (run) =>
     ACTIVITY_RUN_STATUSES.has(run.status),
   );
@@ -525,17 +544,17 @@ export function deriveThreadStructureRuntime(
     }),
   );
   // A pull request watch can hold a thread that never ran.
-  if (latestRun === null && !backgroundWorkHoldsRun) return null;
+  if (latestRunProjection === null && !backgroundWorkHoldsRun) return null;
   const activeRunId =
     latestMatchingRun(projection, (run) => INTERRUPTIBLE_RUN_STATUSES.has(run.status))?.id ?? null;
   const failureItem = latestRootHarnessFailureItem(latestRunProjection, projection.turnItems);
-  const sessionError = harnessSession?.lastError ?? null;
+  const activityStatus = (liveActivityRun ?? latestRunProjection)?.status ?? "idle";
   return {
     status: usageLimitedRun
       ? "failed"
       : backgroundWorkHoldsRun && latestRunProjection?.status !== "failed"
         ? "idle"
-        : (activityRun?.status ?? "idle"),
+        : activityStatus,
     activeRunId,
     activityStartedAt:
       liveActivityRun === null
@@ -602,10 +621,11 @@ export function deriveUsageLimitNoticeRows(
   projection: ThreadStructure,
 ): UsageLimitNoticeRows | null {
   const runtime = deriveThreadStructureRuntime(projection);
-  const run = presentedLatestRun(projection);
-  if (runtime?.status !== "failed" || runtime.lastErrorClass !== "usage_limit" || run === null) {
+  if (runtime?.status !== "failed" || runtime.lastErrorClass !== "usage_limit") {
     return null;
   }
+  const run = presentedLatestRun(projection);
+  if (run === null) return null;
   const failure = latestRootHarnessFailure(run, projection.turnItems);
   const itemIds = new Set<ThreadStructureTurnItem["id"]>();
   let failedHarnessTurnId: ThreadStructureTurnItem["harnessTurnId"] = null;
@@ -677,6 +697,35 @@ export function limitRecoveryOwnsSnooze(input: {
   );
 }
 
+export function threadLimitNoticeResetAt(thread: EnvironmentThreadShell, nowMs: number) {
+  return usageLimitNoticeResetAt({
+    runId: thread.latestRun?.runId,
+    resetAt: thread.runtime?.usageLimitResetAt,
+    stoppedAtMs: Date.parse(
+      thread.latestRun?.completedAt ?? thread.latestRun?.requestedAt ?? thread.updatedAt,
+    ),
+    recovery: thread.limitRecovery,
+    snoozedUntilMs: thread.snoozedUntil ? Date.parse(thread.snoozedUntil) : null,
+    nowMs,
+  });
+}
+
+export function threadLimitRecoveryOwnsSnooze(
+  thread: EnvironmentThreadShell,
+  nowMs: number,
+): boolean {
+  return (
+    thread.runtime?.status === "failed" &&
+    thread.runtime.lastErrorClass === "usage_limit" &&
+    limitRecoveryOwnsSnooze({
+      runId: thread.latestRun?.runId,
+      resetAt: threadLimitNoticeResetAt(thread, nowMs),
+      recovery: thread.limitRecovery,
+      snoozedUntil: thread.snoozedUntil,
+    })
+  );
+}
+
 export function threadRuntimeHasInterruptibleRun(
   runtime: ThreadStructureRuntime | null | undefined,
 ): boolean {
@@ -691,27 +740,59 @@ type BackgroundWorkKind = OrchestrationV2PendingBackgroundTask["kind"];
 
 const BACKGROUND_WORK_KINDS: Record<
   BackgroundWorkKind,
-  { readonly order: number; readonly singular: string; readonly count: string }
+  {
+    readonly order: number;
+    readonly singular: string;
+    readonly count: (values: { count: number }) => string | Msg;
+  }
 > = {
   subagent: {
     order: 0,
     singular: msg("subagent"),
-    count: msg("{count, plural, one {{count} subagent} other {{count} subagents}}"),
+    count: ({ count }: { count: number }) =>
+      msg`${plural(
+        { count },
+        {
+          one: part`${{ count }} subagent`,
+          other: part`${{ count }} subagents`,
+        },
+      )}`,
   },
   command: {
     order: 1,
     singular: msg("command"),
-    count: msg("{count, plural, one {{count} command} other {{count} commands}}"),
+    count: ({ count }: { count: number }) =>
+      msg`${plural(
+        { count },
+        {
+          one: part`${{ count }} command`,
+          other: part`${{ count }} commands`,
+        },
+      )}`,
   },
   monitor: {
     order: 2,
     singular: msg("monitor"),
-    count: msg("{count, plural, one {{count} monitor} other {{count} monitors}}"),
+    count: ({ count }: { count: number }) =>
+      msg`${plural(
+        { count },
+        {
+          one: part`${{ count }} monitor`,
+          other: part`${{ count }} monitors`,
+        },
+      )}`,
   },
   background_task: {
     order: 3,
     singular: msg("background task"),
-    count: msg("{count, plural, one {{count} background task} other {{count} background tasks}}"),
+    count: ({ count }: { count: number }) =>
+      msg`${plural(
+        { count },
+        {
+          one: part`${{ count }} background task`,
+          other: part`${{ count }} background tasks`,
+        },
+      )}`,
   },
 };
 
@@ -769,6 +850,8 @@ export interface PendingBackgroundWorkItem {
   readonly kind: BackgroundWorkKind;
   readonly label: string;
   readonly childThreadId: ThreadId | undefined;
+  /** Only the user can finish it, such as unlocking a phone; listed first. */
+  readonly needsUserAction: boolean;
 }
 
 export interface PendingBackgroundWorkPresentation {
@@ -777,11 +860,48 @@ export interface PendingBackgroundWorkPresentation {
   readonly waiting: boolean;
 }
 
-function joinWithAnd(parts: ReadonlyArray<string>, resolve: MFunctionType): string {
+function joinWithAnd(parts: ReadonlyArray<string>, resolve: M): string {
   if (parts.length <= 1) return parts.join("");
-  return resolve(
-    msg("{items} and {last}", { items: parts.slice(0, -1).join(", "), last: parts.at(-1)! }),
-  );
+  const items = parts
+    .slice(0, -1)
+    .reduceRight((rest, first) =>
+      resolve(
+        msg({ context: "an item followed by the rest of a list" })`${{ first }}, ${{ rest }}`,
+      ),
+    );
+  return resolve(msg`${{ items }} and ${{ last: parts.at(-1)! }}`);
+}
+
+export function compactBackgroundWorkLabels<Label>(
+  items: ReadonlyArray<{
+    readonly taskId: string;
+    readonly kind: BackgroundWorkKind;
+    readonly label: Label;
+  }>,
+  resolve: M = mSource,
+) {
+  if (items.length < 2) return items;
+
+  const watches = new Map<string, string>();
+  for (const item of items) {
+    if (item.kind !== "monitor" || !isPullRequestWatchTask(item)) continue;
+    const reference = /#\d+$/u.exec(item.taskId)?.[0];
+    if (reference !== undefined) watches.set(item.taskId, reference);
+  }
+  if (watches.size < 2) return items;
+
+  const numbers = [...watches.values()];
+  const references =
+    new Set(numbers).size === numbers.length
+      ? numbers
+      : [...watches.keys()].map((taskId) => taskId.slice(taskId.indexOf(":") + 1));
+  const list = joinWithAnd(references, resolve);
+  const label = resolve(msg`Watching pull requests ${{ references: list }}`);
+  const first = watches.keys().next().value;
+  return items.flatMap<{ readonly taskId: string; readonly label: Label | string }>((item) => {
+    if (item.taskId === first) return [{ taskId: item.taskId, label }];
+    return watches.has(item.taskId) ? [] : [item];
+  });
 }
 
 // The Claude adapter forces a stuck query closed after 10 seconds.
@@ -804,9 +924,60 @@ export function isBackgroundWorkStopPending(
   return request.retryAt === null || tasks.some((task) => request.taskIds.includes(task.taskId));
 }
 
+// Excludes `waiting`: that is post-terminal checkpoint drain, so its agent turn is over.
+const LIVE_RUN_STATUSES = new Set(["queued", "preparing", "starting", "running"]);
+
+/**
+ * Background work the provider still runs after an earlier run ended. It
+ * stays listed while a later run is live; that live run's own items are its
+ * foreground work, so they never count as background. The provider roster is
+ * not run-tied, so it drops entries naming a live run's item by native id.
+ */
+export function deriveThreadPendingBackgroundTasks(
+  projection: ThreadStructure | null,
+  shell: Pick<EnvironmentThreadShell, "pendingBackgroundTasks" | "runtime"> | null = null,
+) {
+  // The shell tracks work outside the history window but suppresses the roster during a live run.
+  if (shell !== null && shell.runtime?.activeRunId == null && shell.runtime?.status !== "queued") {
+    return shell.pendingBackgroundTasks;
+  }
+  if (projection === null) return [];
+  const sessionError =
+    projection.harnessSessions.findLast(
+      (session) => session.harnessInstanceId === projection.thread.harnessInstanceId,
+    )?.lastError ?? null;
+  const liveRunIds = new Set(
+    projection.runs.filter((run) => LIVE_RUN_STATUSES.has(run.status)).map((run) => run.id),
+  );
+  const foregroundTaskIds = new Set<string>();
+  for (const item of projection.turnItems) {
+    if (item.runId === null || !liveRunIds.has(item.runId)) continue;
+    if (item.nativeItemRef?.nativeId) foregroundTaskIds.add(item.nativeItemRef.nativeId);
+  }
+  const latestRun =
+    usageLimitRunPresentedAsLatest(projection.runs, projection.turnItems, sessionError) ??
+    latestUnheldRun(projection.runs.filter((run) => !liveRunIds.has(run.id)));
+  return derivePendingBackgroundWork({
+    latestRun,
+    harnessThreads: projection.harnessThreads.map((thread) => ({
+      ...thread,
+      pendingBackgroundTasks: thread.pendingBackgroundTasks?.filter(
+        (task) => !foregroundTaskIds.has(task.taskId),
+      ),
+    })),
+    turnItems: projection.turnItems.filter(
+      (item) => item.runId === null || !liveRunIds.has(item.runId),
+    ),
+    activeHarnessThreadId: projection.thread.activeHarnessThreadId,
+    hasActiveRun: false,
+    runs: projection.runs,
+    pullRequests: projection.thread.pullRequests,
+  });
+}
+
 export function presentPendingBackgroundWork(
   tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mSource,
 ): PendingBackgroundWorkPresentation | null {
   if (tasks.length === 0) return null;
   const waiting = backgroundWorkHoldsCompletion(tasks);
@@ -829,11 +1000,13 @@ export function presentPendingBackgroundWork(
             ? resolve(BACKGROUND_WORK_KINDS[task.kind].singular)
             : label,
         childThreadId: task.kind === "subagent" ? task.childThreadId : undefined,
+        needsUserAction: task.needsUserAction === true,
       };
     })
     // `map` returned a new array; Hermes has no `toSorted`.
     .sort(
       (left, right) =>
+        Number(right.needsUserAction) - Number(left.needsUserAction) ||
         BACKGROUND_WORK_KINDS[left.kind].order - BACKGROUND_WORK_KINDS[right.kind].order,
     );
   const [only] = items;
@@ -842,31 +1015,59 @@ export function presentPendingBackgroundWork(
     const named = only.label !== noun;
     const title = named
       ? waiting
-        ? resolve(msg("Waiting · {label}", { label: only.label }))
-        : resolve(msg("Running · {label}", { label: only.label }))
+        ? resolve(msg`Waiting · ${{ label: only.label }}`)
+        : resolve(msg`Running · ${{ label: only.label }}`)
       : backgroundWorkSingleTitle(only.kind, waiting, resolve);
     return { title, items, waiting };
   }
   const counts = new Map<BackgroundWorkKind, number>();
   for (const item of items) counts.set(item.kind, (counts.get(item.kind) ?? 0) + 1);
   const groups = joinWithAnd(
-    Array.from(counts, ([kind, count]) => resolve(BACKGROUND_WORK_KINDS[kind].count, { count })),
+    Array.from(counts, ([kind, count]) => resolve(BACKGROUND_WORK_KINDS[kind].count({ count }))),
     resolve,
   );
   return {
-    title: waiting
-      ? resolve(msg("Waiting on {groups}", { groups }))
-      : resolve(msg("Running {groups}", { groups })),
+    title: waiting ? resolve(msg`Waiting on ${{ groups }}`) : resolve(msg`Running ${{ groups }}`),
     items,
     waiting,
   };
 }
 
-function backgroundWorkSingleTitle(
-  kind: BackgroundWorkKind,
-  waiting: boolean,
-  resolve: MFunctionType,
-): string {
+/**
+ * Awaited work only the user can finish, such as unlocking a phone, apart from the thread's own
+ * background work. The thread reads as Input because of `userAction`, so it is shown on its own.
+ */
+export function splitPendingBackgroundWork(
+  tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
+  resolve: M = mSource,
+) {
+  const forUser = presentPendingBackgroundWork(
+    tasks.filter((task) => task.needsUserAction === true),
+    resolve,
+  );
+  return {
+    userAction:
+      forUser === null
+        ? null
+        : {
+            ...forUser,
+            title: resolve(
+              msg`Waiting on you · ${{
+                tasks: joinWithAnd(
+                  forUser.items.map((item) => item.label),
+                  resolve,
+                ),
+              }}`,
+            ),
+          },
+    background: presentPendingBackgroundWork(
+      tasks.filter((task) => task.needsUserAction !== true),
+      resolve,
+    ),
+  };
+}
+
+function backgroundWorkSingleTitle(kind: BackgroundWorkKind, waiting: boolean, resolve: M): string {
   switch (kind) {
     case "subagent":
       return waiting ? resolve(msg("Waiting on a subagent")) : resolve(msg("Running a subagent"));
@@ -885,7 +1086,29 @@ export interface HarnessGoalPresentation {
   readonly title: string;
   readonly objective: string;
   readonly usage: string | null;
-  readonly canResume: boolean;
+}
+
+/**
+ * The goal controls to offer. The server rejects every Antigravity goal control and Claude
+ * resume. Resume would stop unrelated work, so it waits for the thread to go idle.
+ */
+export function harnessGoalControls(input: {
+  readonly goal: OrchestrationV2HarnessGoal;
+  /** The thread's provider driver; unset until its provider is known. */
+  readonly driver: HarnessDriverKind | null | undefined;
+  readonly busy: boolean;
+}) {
+  const { driver, goal } = input;
+  const canClear = driver !== "antigravity";
+  return {
+    canClear,
+    canResume:
+      canClear &&
+      driver !== "claudeAgent" &&
+      !input.busy &&
+      goal.status !== "active" &&
+      goal.status !== "complete",
+  };
 }
 
 const HARNESS_GOAL_TITLES: Record<OrchestrationV2HarnessGoal["status"], string> = {
@@ -897,28 +1120,34 @@ const HARNESS_GOAL_TITLES: Record<OrchestrationV2HarnessGoal["status"], string> 
   complete: msg("Goal complete"),
 };
 
-function formatGoalTokens(tokens: number): string {
+const goalMillionFormats = new Map<string | undefined, Intl.NumberFormat>();
+
+function formatGoalTokens(tokens: number, locale: string | undefined): string {
   if (tokens < 1_000) return `${tokens}`;
   const thousands = Math.round(tokens / 1_000);
   if (thousands < 1_000) return `${thousands}k`;
-  return `${(tokens / 1_000_000).toFixed(1).replace(/\.0$/, "")}m`;
+  let format = goalMillionFormats.get(locale);
+  if (!format) {
+    format = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, useGrouping: false });
+    goalMillionFormats.set(locale, format);
+  }
+  return `${format.format(tokens / 1_000_000)}m`;
 }
 
+/** `locale` is the app's formatting locale; `undefined` follows the host's, like `Intl`. */
 export function presentHarnessGoal(
   goal: OrchestrationV2HarnessGoal,
   working: boolean,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mSource,
+  locale: string | undefined,
 ): HarnessGoalPresentation {
   const usage: Array<string> = [];
   if (goal.tokensUsed !== undefined && goal.tokensUsed > 0) {
     usage.push(
       goal.tokenBudget == null
-        ? resolve(msg("{used} tokens", { used: formatGoalTokens(goal.tokensUsed) }))
+        ? resolve(msg`${{ used: formatGoalTokens(goal.tokensUsed, locale) }} tokens`)
         : resolve(
-            msg("{used} / {budget} tokens", {
-              used: formatGoalTokens(goal.tokensUsed),
-              budget: formatGoalTokens(goal.tokenBudget),
-            }),
+            msg`${{ used: formatGoalTokens(goal.tokensUsed, locale) }} / ${{ budget: formatGoalTokens(goal.tokenBudget, locale) }} tokens`,
           ),
     );
   }
@@ -928,7 +1157,13 @@ export function presentHarnessGoal(
   if (goal.checks !== undefined && goal.checks > 0) {
     usage.push(
       resolve(
-        msg("{count, plural, one {{count} check} other {{count} checks}}", { count: goal.checks }),
+        msg`${plural(
+          { count: goal.checks },
+          {
+            one: part`${{ count: goal.checks }} check`,
+            other: part`${{ count: goal.checks }} checks`,
+          },
+        )}`,
       ),
     );
   }
@@ -939,7 +1174,6 @@ export function presentHarnessGoal(
         : resolve(HARNESS_GOAL_TITLES[goal.status]),
     objective: goal.objective,
     usage: usage.length === 0 ? null : usage.join(" · "),
-    canResume: goal.status !== "active" && goal.status !== "complete",
   };
 }
 

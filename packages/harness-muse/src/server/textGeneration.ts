@@ -28,6 +28,7 @@ import {
   generatedThreadTitle,
   imagesUnsupported,
   investigationUnsupported,
+  timeoutResponse,
   TranscriptionPostProcessingOutput,
   webSearchUnsupported,
 } from "@xcode/harness-core/server/textGenerationOperations";
@@ -378,7 +379,9 @@ export const makeMuseTextGeneration = Effect.fn("makeMuseTextGeneration")(functi
       operation: "generateBranchName",
       ...buildBranchNamePrompt(input),
       modelSelection: input.modelSelection,
-    });
+    }).pipe(
+      timeoutResponse({ operation: "generateBranchName", responseTimeout: input.responseTimeout }),
+    );
     return { branch: sanitizeBranchFragment(generated.branch) };
   });
   const generateThreadTitle: HarnessTextGeneration["generateThreadTitle"] = Effect.fn(

@@ -1,3 +1,4 @@
+import { useMessages } from "gt-react";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { sourceControlRepositoryKey } from "@xcode/client-runtime/state/source-control-workspace";
 import {
@@ -52,7 +53,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { useGitStackedAction } from "~/state/sourceControlActions";
 import { sourceControlWorkspaceEnvironment } from "~/state/sourceControlWorkspace";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { formatRelativeTimeLabel } from "@xcode/client-runtime/relative-time";
 
 import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
 import GitActionsControl from "../GitActionsControl";
@@ -735,6 +736,7 @@ function IndexGroup(props: {
 }
 
 function HistoryView(props: { readonly environmentId: EnvironmentId; readonly rootPath: string }) {
+  const messages = useMessages();
   const { environmentId, rootPath } = props;
   const registry = useContext(RegistryContext);
   const key = sourceControlRepositoryKey({ environmentId, rootPath });
@@ -793,7 +795,7 @@ function HistoryView(props: { readonly environmentId: EnvironmentId; readonly ro
                     {commit.author}
                   </span>
                   <span className="shrink-0 text-xs text-muted-foreground">
-                    {formatRelativeTimeLabel(commit.authoredAt)}
+                    {formatRelativeTimeLabel(commit.authoredAt, messages)}
                   </span>
                   <span className="shrink-0 font-mono text-xs text-muted-foreground">
                     {commit.sha.slice(0, 7)}

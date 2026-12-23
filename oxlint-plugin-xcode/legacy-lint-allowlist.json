@@ -1,0 +1,64 @@
+{
+  "effecttsgo/effect-fn-opportunity": [
+    "apps/server/src/testUtils/upgradeControlledHarnesses.ts",
+    "apps/server/src/testUtils/upgradeFixtureServices.ts",
+    "apps/server/src/testUtils/upgradeValidationRuntime.ts"
+  ],
+  "effecttsgo/flat-map-map-to-zip-with": [
+    "apps/server/src/managedTextResources/ManagedTextResourceCatalogService.ts",
+    "apps/server/src/orchestration-v2/ThreadHistoryService.ts"
+  ],
+  "effecttsgo/for-loop-push-to-for-each": ["apps/server/src/skills/SkillPackage.ts"],
+  "effecttsgo/layer-merge-all-with-dependencies": ["apps/server/testkit/ScheduledTaskHarness.ts"],
+  "effecttsgo/multiple-effect-provide": [
+    "apps/server/src/orchestration-v2/FoundationPersistence.test.ts"
+  ],
+  "effecttsgo/nested-effect-gen-yield": [
+    "apps/server/src/mcp/ProjectMcpProxyRegistry.ts",
+    "apps/server/src/projectWork/ProjectTeamDispatch.ts",
+    "apps/server/src/relay/RelayProofEnvironment.test.ts",
+    "apps/server/src/workspace/WorkspaceFileSystem.ts"
+  ],
+  "effecttsgo/on-exit-failure-to-on-error": ["apps/server/src/skills/ManagedSkillRepository.ts"],
+  "effecttsgo/promise-all-in-effect": [
+    "apps/server/src/mcp/ProjectMcpConnection.test.ts",
+    "apps/server/src/relay/RelayTunnelProof.test.ts",
+    "apps/server/src/relay/SelfHostedRelayApplication.test.ts",
+    "apps/server/src/relay/SelfHostedRelayConnector.test.ts",
+    "apps/server/src/relay/SelfHostedRelayIngress.test.ts",
+    "apps/server/src/terminal/HostPtyAdapter.ts",
+    "apps/server/src/testUtils/upgradeFixtureNative.ts"
+  ],
+  "require-yield": [
+    "apps/server/src/assistants/AssistantAdmission.integration.test.ts",
+    "apps/server/src/assistants/AssistantRoutines.integration.test.ts"
+  ],
+  "typescript/no-unsafe-enum-comparison": ["apps/server/src/mcp/ProjectMcpConnection.ts"],
+  "xcode/no-manual-effect-runtime-in-tests": [
+    "apps/server/src/resourceTelemetry/ResourceTelemetry.test.ts"
+  ],
+  "xcode/no-unbounded-retry": ["apps/server/src/relay/SelfHostedRelayConnector.ts"],
+  "xcode/require-error-cause": [
+    "apps/server/src/assistants/AssistantActivity.ts",
+    "apps/server/src/checkpointing/CheckpointStore.ts",
+    "apps/server/src/host/HostConnection.ts",
+    "apps/server/src/mcp/McpCatalogGateway.ts",
+    "apps/server/src/mcp/ProjectMcpProxyRegistry.ts",
+    "apps/server/src/mcp/ViewImageMcpService.ts",
+    "apps/server/src/mcp/WebSearchMcpService.ts",
+    "apps/server/src/peer/PeerRelayDirectory.ts",
+    "apps/server/src/projectWork/ProjectIssueBindingGateway.test.ts",
+    "apps/server/src/projectWork/ProjectIssueBindingGateway.ts",
+    "apps/server/src/projectWork/ProjectIssueRepositoryState.ts",
+    "apps/server/src/projectWork/ProjectIssueSyncWorker.ts",
+    "apps/server/src/projectWork/ProjectWorkGateway.ts",
+    "apps/server/src/projectWork/memory/ProjectMemoryProcessing.test.ts",
+    "apps/server/src/projectWork/memory/ProjectMemoryQuery.ts",
+    "apps/server/src/relay/SelfHostedRelayAdmin.ts",
+    "apps/server/src/relay/SelfHostedRelayConnector.ts",
+    "apps/server/src/relay/SelfHostedRelayForwardingConfig.ts",
+    "apps/server/src/skills/SkillDeploymentRpc.ts",
+    "apps/server/src/terminal/ProjectTerminalService.ts",
+    "apps/server/src/testUtils/upgradeFixtureNative.ts"
+  ]
+}

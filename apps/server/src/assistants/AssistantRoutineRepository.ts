@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Queued admission compares the retained exact prompt digest without I/O.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Queued admission compares the retained exact prompt digest without I/O.
 import * as NodeCrypto from "node:crypto";
 import {
   AssistantConfigurationRevision,

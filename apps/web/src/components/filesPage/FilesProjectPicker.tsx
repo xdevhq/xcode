@@ -6,7 +6,7 @@ import { ChevronDownIcon, FilePlusIcon, FolderPlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { type FilesPageProjectRef, filesPageProjectKey, useFilesPageStore } from "~/filesPageStore";
-import { useProjects, useThreadShells } from "~/state/entities";
+import { useProjects, useQuietThreadShells } from "~/state/entities";
 import { useEnvironmentScope } from "~/state/session";
 
 import { ProjectFavicon } from "../ProjectFavicon";
@@ -30,7 +30,7 @@ function resolveProject(
   return find(selected) ?? find(fallback) ?? projects[0] ?? null;
 }
 
-type ThreadShell = ReturnType<typeof useThreadShells>[number];
+type ThreadShell = ReturnType<typeof useQuietThreadShells>[number];
 
 const sameThread = (shell: ThreadShell, ref: ScopedThreadRef | null | undefined) =>
   ref != null && shell.environmentId === ref.environmentId && shell.id === ref.threadId;
@@ -41,7 +41,7 @@ const sameThread = (shell: ThreadShell, ref: ScopedThreadRef | null | undefined)
  */
 export function useFilesPageProject() {
   const projects = useProjects().filter((project) => !project.archivedAt);
-  const shells = useThreadShells();
+  const shells = useQuietThreadShells();
   // The thread shown before Files opened, read once since Files itself is not a thread page.
   const [lastThreadRef] = useState(() => getLastServerThreadRef());
   const lastShell = shells.find((shell) => sameThread(shell, lastThreadRef)) ?? null;
@@ -93,7 +93,7 @@ export function FilesProjectPicker() {
           <button
             type="button"
             className="flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/70 data-popup-open:bg-sidebar-row-hover"
-            aria-label={gt("Files project: {project}", { project: project.title })}
+            aria-label={gt`Files project: ${{ project: project.title }}`}
           />
         }
       >
@@ -132,13 +132,13 @@ export function FilesCreateButtons() {
   return (
     <>
       <SidebarHeaderIconButton
-        label={gt("New file")}
+        label={gt`New file`}
         onClick={() => filesTreeHandle.current?.create("file")}
       >
         <FilePlusIcon />
       </SidebarHeaderIconButton>
       <SidebarHeaderIconButton
-        label={gt("New folder")}
+        label={gt`New folder`}
         onClick={() => filesTreeHandle.current?.create("directory")}
       >
         <FolderPlusIcon />
@@ -171,7 +171,7 @@ export function FilesChatThreadPicker(props: {
             <button
               type="button"
               className="flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 font-medium text-foreground outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/70 data-popup-open:bg-accent"
-              aria-label={gt("Chat thread: {thread}", { thread: props.current.title })}
+              aria-label={gt`Chat thread: ${{ thread: props.current.title }}`}
             />
           }
         >

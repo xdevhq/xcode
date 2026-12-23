@@ -1,13 +1,16 @@
-import { AcpRegistryDriver, type AcpRegistryDriverEnv } from "@xcode/harness-acp-registry/server";
+import {
+  AcpRegistryDriver,
+  type AcpRegistryDriverEnv,
+} from "@xcode/harness-acp-registry/server/driver";
 import { AntigravityDriver, type AntigravityDriverEnv } from "./Drivers/AntigravityDriver.ts";
 import { ClaudeDriver, type ClaudeDriverEnv } from "./Drivers/ClaudeDriver.ts";
 import { CodexDriver, type CodexDriverEnv } from "./Drivers/CodexDriver.ts";
 import { CursorDriver, type CursorDriverEnv } from "@xcode/harness-cursor/server";
 import { FxDriver, type FxDriverEnv } from "@xcode/harness-fx/server";
-import { OpenCodeDriver, type OpenCodeDriverEnv } from "@xcode/harness-opencode/server";
-import { MuseDriver, type MuseDriverEnv } from "@xcode/harness-muse/server";
 import { OmpDriver, type OmpAdapterV2DriverEnv } from "@xcode/harness-omp/server";
-import { PiDriver, type PiDriverEnv } from "@xcode/harness-pi/server";
+import { OpenCodeDriver, type OpenCodeDriverEnv } from "@xcode/harness-opencode/server/driver";
+import { MuseDriver, type MuseDriverEnv } from "@xcode/harness-muse/server/driver";
+import { PiDriver, type PiDriverEnv } from "@xcode/harness-pi/server/driver";
 import type { AnyHarnessDriver, HarnessUsageReaderEnv } from "@xcode/harness-core/server/driver";
 import { KiroDriver, type KiroDriverEnv } from "@xcode/harness-kiro/server";
 

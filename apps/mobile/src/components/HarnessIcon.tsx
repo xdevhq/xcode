@@ -5,13 +5,20 @@ import {
   normalizeHarnessAccentColor,
   harnessAccentForegroundColor,
   harnessInstanceInitials,
+  harnessInstanceTabMetrics,
 } from "@xcode/client-runtime/state/harness-instance-display";
 import { useId, useState } from "react";
+
+export { harnessInstanceNameLabel } from "@xcode/client-runtime/state/thread-harness-instance";
 import { resolveOfficialAcpRegistryIconUrl } from "@xcode/contracts";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { AppText as Text } from "./ui/AppText";
-import { cn } from "../lib/cn";
-import { getHarnessClient, openRouterIcon, xaiIcon } from "@xcode/client-runtime/harness-clients";
+import {
+  elevenLabsIcon,
+  getHarnessClient,
+  openRouterIcon,
+  xaiIcon,
+} from "@xcode/client-runtime/harness-clients";
 
 type HarnessIconProps = {
   readonly harness: string | null | undefined;
@@ -102,9 +109,11 @@ export function HarnessIcon(props: HarnessIconProps) {
   const packageIcon =
     props.harness === "openrouter"
       ? openRouterIcon
-      : props.harness === "xai"
+      : props.harness === "xai" || props.harness === "grok"
         ? xaiIcon
-        : getHarnessClient(props.harness)?.icon;
+        : props.harness === "elevenlabs"
+          ? elevenLabsIcon
+          : getHarnessClient(props.harness)?.icon;
   if (packageIcon) {
     const themeFill = (fill: { readonly light: string; readonly dark: string }) =>
       isDarkMode ? fill.dark : fill.light;
@@ -157,20 +166,6 @@ export function HarnessIcon(props: HarnessIconProps) {
   );
 }
 
-/** Local ACP agents share one fallback glyph, so a badge alone cannot tell instances apart. */
-export function harnessInstanceNameLabel(props: {
-  readonly harness: string | null | undefined;
-  readonly iconUrl?: string | null | undefined;
-  readonly displayName: string;
-  readonly showBadge: boolean;
-}): string | null {
-  return props.showBadge &&
-    props.harness === "acpRegistry" &&
-    resolveOfficialAcpRegistryIconUrl(props.iconUrl) === null
-    ? props.displayName
-    : null;
-}
-
 export function HarnessInstanceIcon(props: {
   readonly iconUrl?: string | null;
   readonly harness: string | null | undefined;
@@ -178,53 +173,73 @@ export function HarnessInstanceIcon(props: {
   readonly displayName: string;
   readonly accentColor?: string;
   readonly showBadge?: boolean;
+  readonly badgeText?: string;
   readonly surfaceColor?: string;
+  /** "corner" keeps the logo centered in a fixed slot; the tab then hangs outside it. */
+  readonly badgePlacement?: "inline" | "corner";
   readonly surfaceClassName?: string;
 }) {
+  const { themeAppearance } = useAppearancePreferences();
+  const isDarkMode = themeAppearance === "dark";
+  const size = props.size ?? 16;
   const accentColor = normalizeHarnessAccentColor(props.accentColor);
+  const tab = harnessInstanceTabMetrics(size);
+  const corner = props.badgePlacement === "corner";
+  const badge = props.showBadge ? (
+    <View
+      className={props.surfaceColor ? undefined : (props.surfaceClassName ?? "border-screen")}
+      style={{
+        height: tab.height + tab.ring * 2,
+        ...(corner
+          ? { width: tab.cornerWidth + tab.ring * 2 }
+          : { paddingHorizontal: tab.paddingHorizontal }),
+        borderRadius: tab.borderRadius + tab.ring,
+        borderWidth: tab.ring,
+        ...(props.surfaceColor ? { borderColor: props.surfaceColor } : {}),
+        backgroundColor: accentColor ?? (isDarkMode ? "#454545" : "#e4e4e7"),
+        alignItems: "center",
+        justifyContent: "center",
+        ...(corner ? {} : { marginLeft: -tab.overlap, marginBottom: -tab.drop }),
+      }}
+    >
+      <Text
+        numberOfLines={1}
+        style={{
+          fontSize: tab.fontSize,
+          fontWeight: "700",
+          lineHeight: tab.height,
+          letterSpacing: 0.3,
+          color: accentColor
+            ? harnessAccentForegroundColor(accentColor)
+            : isDarkMode
+              ? "#ffffff"
+              : "#171717",
+        }}
+      >
+        {props.badgeText ?? harnessInstanceInitials(props.displayName)}
+      </Text>
+    </View>
+  ) : null;
   return (
-    <View style={{ position: "relative" }}>
-      <View style={{ opacity: 0.6 }}>
-        <HarnessIcon iconUrl={props.iconUrl} harness={props.harness} size={props.size} />
-      </View>
-      {props.showBadge ? (
-        // An absolute badge alone is capped at icon width and clips initials.
+    <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
+      <HarnessIcon iconUrl={props.iconUrl} harness={props.harness} size={size} />
+      {corner && badge ? (
+        // An absolute view is capped at the logo width, so a wider anchor holds the tab.
         <View
           pointerEvents="none"
-          style={{ position: "absolute", right: -3, bottom: -3, width: 32, alignItems: "flex-end" }}
+          style={{
+            position: "absolute",
+            left: size - tab.overlap,
+            bottom: -tab.drop,
+            width: 40,
+            alignItems: "flex-start",
+          }}
         >
-          <View
-            className={cn(
-              !accentColor && "bg-card",
-              !props.surfaceColor && (props.surfaceClassName ?? "border-screen"),
-            )}
-            style={{
-              height: 12,
-              minWidth: 12,
-              paddingHorizontal: 2,
-              borderRadius: 999,
-              borderWidth: 1,
-              ...(props.surfaceColor ? { borderColor: props.surfaceColor } : {}),
-              // An undefined inline key still overrides the className color when styles merge.
-              ...(accentColor ? { backgroundColor: accentColor } : {}),
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Text
-              className={accentColor ? undefined : "text-foreground-muted"}
-              style={{
-                fontSize: 7,
-                fontWeight: "600",
-                lineHeight: 9,
-                ...(accentColor ? { color: harnessAccentForegroundColor(accentColor) } : {}),
-              }}
-            >
-              {harnessInstanceInitials(props.displayName)}
-            </Text>
-          </View>
+          {badge}
         </View>
-      ) : null}
+      ) : (
+        badge
+      )}
     </View>
   );
 }

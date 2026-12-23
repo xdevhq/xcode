@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off - Runs inside a sandboxed plugin frame, outside any Effect runtime.
+// oxlint-disable effecttsgo/global-timers -- Runs inside a sandboxed plugin frame, outside any Effect runtime.
 import type { PluginSubscriptionEvent } from "@xcode/contracts";
 import type { XcodePluginClient } from "@xcode/plugin-sdk/ui";
 

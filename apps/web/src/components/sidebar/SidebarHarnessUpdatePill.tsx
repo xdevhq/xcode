@@ -6,7 +6,10 @@ import { CircleCheckIcon, DownloadIcon, TriangleAlertIcon, XIcon } from "lucide-
 import { T, useGT, useMessages } from "gt-react";
 import { useEffect, useEffectEvent, useState, type CSSProperties } from "react";
 
-import { primaryServerHarnessesAtom } from "../../state/server";
+import {
+  primaryServerHarnessesAtom,
+  primaryServerHarnessesIgnoringCheckedAtAtom,
+} from "../../state/server";
 import {
   getHarnessUpdateSidebarPillView,
   type HarnessUpdateSidebarPillView,
@@ -47,13 +50,18 @@ export function SidebarHarnessUpdatePill() {
   const gt = useGT();
   const messages = useMessages();
   const navigate = useNavigate();
-  const harnesses = useAtomValue(primaryServerHarnessesAtom);
   const [dismissedKeys, setDismissedKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [renderedView, setRenderedView] = useState<HarnessUpdateSidebarPillView | null>(null);
   const [pendingView, setPendingView] = useState<HarnessUpdateSidebarPillView | null>(null);
   const [exitingKey, setExitingKey] = useState<string | null>(null);
   const [dismissAfterExitKeys, setDismissAfterExitKeys] = useState<ReadonlyArray<string>>([]);
   const [visibleAfterIso, setVisibleAfterIso] = useState<string | undefined>();
+  // Read live check times once to seed the visibility cutoff, then ignore check-time-only pushes.
+  const harnesses = useAtomValue(
+    visibleAfterIso === undefined
+      ? primaryServerHarnessesAtom
+      : primaryServerHarnessesIgnoringCheckedAtAtom,
+  );
   const effectiveVisibleAfterIso = visibleAfterIso ?? latestHarnessCheckedAt(harnesses);
   const view = getHarnessUpdateSidebarPillView(
     harnesses,
@@ -200,7 +208,7 @@ export function SidebarHarnessUpdatePill() {
           render={
             <button
               type="button"
-              aria-label={gt("Dismiss harness update notice")}
+              aria-label={gt`Dismiss harness update notice`}
               className="relative z-[1] mr-1 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md opacity-70 outline-none hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               onClick={() => startExit(displayedView.key, null, displayedView.dismissKeys)}
             >

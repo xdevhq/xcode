@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Fixture digest is a pure synchronous value.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Fixture digest is a pure synchronous value.
 import * as NodeCrypto from "node:crypto";
 import { assert, it } from "@effect/vitest";
 import { CommandId, MessageId, RunId, ScheduledTaskId } from "@xcode/contracts";

@@ -50,7 +50,7 @@ export function FilesEditorTabs(props: FilesEditorTabsProps) {
   return (
     <div
       role="tablist"
-      aria-label={gt("Open files")}
+      aria-label={gt`Open files`}
       className="flex min-w-0 flex-1 items-stretch overflow-x-auto bg-background [scrollbar-width:none]"
     >
       {entries.map((entry) => {
@@ -98,8 +98,8 @@ export function FilesEditorTabs(props: FilesEditorTabsProps) {
               <span className="shrink-0 text-2xs text-muted-foreground/80">{hint}</span>
             )}
             <PanelTabCloseButton
-              label={gt("Close {name}", { name })}
-              {...(saving ? { tooltip: gt("Saving…") } : {})}
+              label={gt`Close ${{ name }}`}
+              {...(saving ? { tooltip: gt`Saving…` } : {})}
               onClick={() => props.onClose(entry.path)}
             >
               {saving ? (

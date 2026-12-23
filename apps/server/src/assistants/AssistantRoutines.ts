@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Stable routine IDs are pure hashes of retained command identity.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Stable routine IDs are pure hashes of retained command identity.
 import * as NodeCrypto from "node:crypto";
 import {
   CommandId,

@@ -61,7 +61,7 @@ function SelfHostedRelayNotifications(props: {
     (AsyncResult.isSuccess(preferencesResult)
       ? preferencesResult.value.selfHostedRelayPush
       : undefined) ?? DEFAULT_SELF_HOSTED_RELAY_PUSH_PREFERENCES;
-  const unavailable = gt("Unavailable in this app build");
+  const unavailable = gt`Unavailable in this app build`;
 
   const save = async (next: SelfHostedRelayPushPreferences, requestPermission = false) => {
     if (requestPermission) {
@@ -85,27 +85,25 @@ function SelfHostedRelayNotifications(props: {
   };
 
   const alertRows: ReadonlyArray<{ readonly event: AlertEvent; readonly label: string }> = [
-    { event: "approval", label: gt("Approval requests") },
-    { event: "input", label: gt("Input requests") },
-    { event: "completion", label: gt("Completed tasks") },
-    { event: "failure", label: gt("Failed tasks") },
+    { event: "approval", label: gt`Approval requests` },
+    { event: "input", label: gt`Input requests` },
+    { event: "completion", label: gt`Completed tasks` },
+    { event: "failure", label: gt`Failed tasks` },
   ];
 
   return (
     <>
       <SettingsSection
-        title={gt("Self-hosted relay")}
+        title={gt`Self-hosted relay`}
         {...(pushAvailable
           ? {}
           : {
-              footer: gt(
-                "This app build can't receive push notifications or Live Activities. Install a build signed with a push-enabled Apple team to turn them on.",
-              ),
+              footer: gt`This app build can't receive push notifications or Live Activities. Install a build signed with a push-enabled Apple team to turn them on.`,
             })}
       >
         <SettingsSwitchRow
           icon="bell.badge"
-          label={gt("Alerts")}
+          label={gt`Alerts`}
           disabled={!pushAvailable}
           {...(pushAvailable ? {} : { subtitle: unavailable })}
           value={pushAvailable && preferences.alerts.enabled}
@@ -124,12 +122,12 @@ function SelfHostedRelayNotifications(props: {
         ))}
         <SettingsSwitchRow
           icon="bolt.circle"
-          label={Platform.OS === "android" ? gt("Ongoing notification") : gt("Live Activities")}
+          label={Platform.OS === "android" ? gt`Ongoing notification` : gt`Live Activities`}
           disabled={!liveActivitiesAvailable}
           {...(!pushAvailable
             ? { subtitle: unavailable }
             : !liveActivitiesAvailable
-              ? { subtitle: gt("Requires iOS 18 or later") }
+              ? { subtitle: gt`Requires iOS 18 or later` }
               : {})}
           value={liveActivitiesAvailable && preferences.ongoingActivity}
           onValueChange={(ongoingActivity) =>
@@ -142,16 +140,16 @@ function SelfHostedRelayNotifications(props: {
       </SettingsSection>
       {pushAvailable ? (
         <SettingsSection
-          title={gt("Activity scope")}
-          footer={gt("Choose which environments this device gets alerts and activity for.")}
+          title={gt`Activity scope`}
+          footer={gt`Choose which environments this device gets alerts and activity for.`}
         >
           <ListChoiceRow
-            label={gt("All environments")}
+            label={gt`All environments`}
             selected={scope.kind === "all"}
             onPress={() => void save({ ...preferences, environments: { kind: "all" } })}
           />
           <ListChoiceRow
-            label={gt("Selected environments")}
+            label={gt`Selected environments`}
             selected={scope.kind === "selected"}
             onPress={() =>
               void save({
@@ -165,7 +163,7 @@ function SelfHostedRelayNotifications(props: {
                 <SettingsSwitchRow
                   key={environment.environmentId}
                   label={environment.environmentName}
-                  {...(environment.connected ? {} : { subtitle: gt("Offline") })}
+                  {...(environment.connected ? {} : { subtitle: gt`Offline` })}
                   value={selectedIds.includes(environment.environmentId)}
                   onValueChange={(included) => setEnvironment(environment.environmentId, included)}
                 />

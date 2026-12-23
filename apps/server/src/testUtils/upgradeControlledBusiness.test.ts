@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Only synthetic SQL and caller-owned temporary fixtures are used.
+// oxlint-disable effecttsgo/node-builtin-import -- Only synthetic SQL and caller-owned temporary fixtures are used.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

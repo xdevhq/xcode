@@ -22,16 +22,11 @@ export class HarnessAdapterDriverCreateError extends Schema.TaggedError<HarnessA
 }
 
 export interface HarnessAdapterDriver<Config, R = never> {
-  readonly driverKind: HarnessDriverKind;
-  readonly configSchema: Schema.Codec<Config, unknown>;
-  readonly defaultConfig: () => Config;
   readonly create: (
     input: HarnessDriverCreateInput<Config>,
   ) => Effect.Effect<
-    HarnessAdapter.HarnessAdapterV2["Service"],
+    HarnessAdapter.HarnessAdapter["Service"],
     HarnessAdapterDriverCreateError,
     R | Scope.Scope
   >;
 }
-
-export type AnyHarnessAdapterDriver<R = never> = HarnessAdapterDriver<any, R>;

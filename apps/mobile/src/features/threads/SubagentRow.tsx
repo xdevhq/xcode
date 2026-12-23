@@ -4,21 +4,26 @@ import {
   resolveHarnessInstanceDisplayName,
   shouldShowInstanceBadge,
 } from "@xcode/client-runtime/state/harness-instance-display";
-import {
-  resolveSubagentMetadata,
-  subagentCardDetail,
-} from "@xcode/client-runtime/state/subagent-display";
+import { resolveSubagentMetadata } from "@xcode/client-runtime/state/subagent-display";
 import { formatSubagentEffort } from "@xcode/client-runtime/state/thread-execution";
-import type { EnvironmentId, OrchestrationV2Subagent } from "@xcode/contracts";
+import type {
+  EnvironmentId,
+  OrchestrationProjectShell,
+  OrchestrationV2Subagent,
+  OrchestrationV2ThreadShell,
+  ProjectId,
+  HarnessInstanceId,
+  ServerConfig,
+} from "@xcode/contracts";
 import { msg, T, useMessages, Var } from "gt-react-native";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { HarnessIcon, HarnessInstanceIcon } from "../../components/HarnessIcon";
 import { cn } from "../../lib/cn";
-import { useEnvironmentServerConfig, useProject, useThreadShell } from "../../state/entities";
+import { useEnvironmentServerConfig, useProject, useQuietThreadShell } from "../../state/entities";
 import { SUBAGENT_TONE_TEXT_CLASS, SubagentStatusDot } from "./SubagentStatusDot";
 import { resolveSubagentRowPresentation, subagentEffortText } from "./threadAgentsPresentation";
 
@@ -28,7 +33,6 @@ type SubagentRowSubagent = Pick<
   | "childThreadId"
   | "model"
   | "modelSelection"
-  | "driver"
   | "harnessInstanceId"
   | "title"
   | "prompt"
@@ -36,7 +40,9 @@ type SubagentRowSubagent = Pick<
   | "progress"
   | "result"
   | "remoteChild"
->;
+> & {
+  readonly driver?: OrchestrationV2Subagent["driver"] | undefined;
+};
 
 export function SubagentRow(props: {
   readonly environmentId: EnvironmentId;
@@ -51,7 +57,7 @@ export function SubagentRow(props: {
     props.canOpenRemote,
     messages,
   );
-  const detail = subagentCardDetail(presentation.detail);
+  const detail = presentation.detail;
   return (
     <View className="flex-row gap-3">
       <View className="h-5 justify-center">
@@ -115,11 +121,25 @@ function SubagentMetadata(props: {
   readonly environmentId: EnvironmentId;
   readonly subagent: SubagentRowSubagent;
 }) {
-  const { environmentId, subagent } = props;
-  const messages = useMessages();
-  // A task in a linked environment runs a provider instance of that environment.
-  const config = useEnvironmentServerConfig(subagent.remoteChild?.environmentId ?? environmentId);
-  const harnesses = (config?.harnesses ?? []).map((candidate) => {
+  return (
+    <View className="min-w-0 flex-row items-center gap-1.5">
+      <SubagentMetadataSegments {...props} />
+    </View>
+  );
+}
+
+export interface SubagentHarnessLookup {
+  readonly byInstanceId: ReadonlyMap<
+    HarnessInstanceId,
+    {
+      readonly harness: ReturnType<typeof normalizeServerHarnesses>[number];
+      readonly showBadge: boolean;
+    }
+  >;
+}
+
+function normalizeServerHarnesses(config: ServerConfig | null | undefined) {
+  return (config?.harnesses ?? []).map((candidate) => {
     const rawConfig = config?.settings.harnessInstances[candidate.instanceId]?.config;
     const instanceConfig =
       rawConfig !== null && typeof rawConfig === "object"
@@ -133,21 +153,191 @@ function SubagentMetadata(props: {
       acpRegistryAgentId: typeof agentId === "string" ? agentId.trim() || undefined : undefined,
     };
   });
+}
+
+/** Precomputes normalized harness entries and instance badge flags once per server config. */
+export function buildSubagentHarnessLookup(
+  config: ServerConfig | null | undefined,
+): SubagentHarnessLookup {
+  const harnesses = normalizeServerHarnesses(config);
+  const byInstanceId = new Map<
+    HarnessInstanceId,
+    { readonly harness: (typeof harnesses)[number]; readonly showBadge: boolean }
+  >();
+  for (const harness of harnesses) {
+    byInstanceId.set(harness.instanceId, {
+      harness,
+      showBadge: shouldShowInstanceBadge(harness, harnesses),
+    });
+  }
+  return { byInstanceId };
+}
+
+export function resolveSubagentHarnessFromLookup(
+  lookup: SubagentHarnessLookup,
+  subagent: Pick<SubagentRowSubagent, "harnessInstanceId" | "remoteChild" | "driver">,
+) {
+  const entry = lookup.byInstanceId.get(subagent.harnessInstanceId);
+  return {
+    harness: entry?.harness,
+    showBadge: entry?.showBadge ?? false,
+    driver:
+      entry?.harness.driver ?? (subagent.remoteChild === undefined ? subagent.driver : undefined),
+  };
+}
+
+/**
+ * The harness instance a subagent runs on. A task in a linked environment runs a harness
+ * instance of that environment, and its own driver is only a "remote" label.
+ */
+export function useSubagentHarness(
+  environmentId: EnvironmentId,
+  subagent: Pick<SubagentRowSubagent, "harnessInstanceId" | "remoteChild" | "driver">,
+) {
+  const config = useEnvironmentServerConfig(subagent.remoteChild?.environmentId ?? environmentId);
+  const harnesses = normalizeServerHarnesses(config);
   const harness = harnesses.find(
     (candidate) => candidate.instanceId === subagent.harnessInstanceId,
   );
-  const showBadge = harness !== undefined && shouldShowInstanceBadge(harness, harnesses);
-  // A remote task's own driver is only a "remote" label.
-  const driver =
-    harness?.driver ?? (subagent.remoteChild === undefined ? subagent.driver : undefined);
-  const parent = useThreadShell(scopeThreadRef(environmentId, subagent.threadId))?.source;
-  const child = useThreadShell(
+  return {
+    harness,
+    showBadge: harness !== undefined && shouldShowInstanceBadge(harness, harnesses),
+    driver: harness?.driver ?? (subagent.remoteChild === undefined ? subagent.driver : undefined),
+  };
+}
+
+export type SubagentHarness = ReturnType<typeof useSubagentHarness>;
+
+export function SubagentHarnessMark(props: {
+  readonly harness: SubagentHarness;
+  readonly size: number;
+}) {
+  const { harness, showBadge, driver } = props.harness;
+  return showBadge && harness ? (
+    <HarnessInstanceIcon
+      harness={harness.driver}
+      iconUrl={harness.iconUrl}
+      size={props.size}
+      displayName={resolveHarnessInstanceDisplayName(harness)}
+      accentColor={harness.accentColor}
+      showBadge
+    />
+  ) : driver === undefined ? (
+    <SymbolView name="robot" size={props.size - 1} tintColorClassName="accent-icon-muted" />
+  ) : (
+    <HarnessIcon harness={driver} iconUrl={harness?.iconUrl} size={props.size} />
+  );
+}
+
+/** The provider's icon, then its name and the given labels as one truncating line. */
+export function SubagentHarnessSegment(props: {
+  readonly harness: SubagentHarness;
+  readonly labels: ReadonlyArray<string>;
+}) {
+  const { harness } = props.harness;
+  const name = harness ? resolveHarnessInstanceDisplayName(harness) : null;
+  return (
+    <View className="min-w-0 shrink flex-row items-center gap-1.5">
+      <SubagentHarnessMark harness={props.harness} size={12} />
+      <Text className="min-w-0 shrink text-xs text-foreground-muted" numberOfLines={1}>
+        {[...(name === null ? [] : [name]), ...props.labels].join(" · ")}
+      </Text>
+    </View>
+  );
+}
+
+export interface HoistedSubagentMetadataContext {
+  readonly harnessLookup: SubagentHarnessLookup;
+  readonly parentShell: OrchestrationV2ThreadShell | null;
+  readonly childShell: OrchestrationV2ThreadShell | null;
+  readonly projectsById: ReadonlyMap<ProjectId, OrchestrationProjectShell>;
+}
+
+/** Provider, model and workspace, as segments of a metadata line the caller lays out. */
+export function SubagentMetadataSegments(props: {
+  readonly environmentId: EnvironmentId;
+  readonly subagent: SubagentRowSubagent;
+  readonly hoisted?: HoistedSubagentMetadataContext;
+}) {
+  const { hoisted, subagent } = props;
+  if (hoisted === undefined) return <SubscribedSubagentMetadataSegments {...props} />;
+  const shells = {
+    parent: hoisted.parentShell ?? undefined,
+    child: hoisted.childShell ?? undefined,
+    parentProject: hoisted.parentShell
+      ? (hoisted.projectsById.get(hoisted.parentShell.projectId) ?? null)
+      : null,
+    childProject: hoisted.childShell
+      ? (hoisted.projectsById.get(hoisted.childShell.projectId) ?? null)
+      : null,
+  };
+  // A linked environment's task runs a harness of that environment, outside the screen's lookup.
+  return subagent.remoteChild === undefined ? (
+    <ResolvedSubagentMetadataSegments
+      subagent={subagent}
+      subagentHarness={resolveSubagentHarnessFromLookup(hoisted.harnessLookup, subagent)}
+      {...shells}
+    />
+  ) : (
+    <RemoteSubagentMetadataSegments
+      environmentId={props.environmentId}
+      subagent={subagent}
+      {...shells}
+    />
+  );
+}
+
+function RemoteSubagentMetadataSegments(
+  props: Omit<ComponentProps<typeof ResolvedSubagentMetadataSegments>, "subagentHarness"> & {
+    readonly environmentId: EnvironmentId;
+  },
+) {
+  const { environmentId, ...rest } = props;
+  return (
+    <ResolvedSubagentMetadataSegments
+      {...rest}
+      subagentHarness={useSubagentHarness(environmentId, props.subagent)}
+    />
+  );
+}
+
+function SubscribedSubagentMetadataSegments(props: {
+  readonly environmentId: EnvironmentId;
+  readonly subagent: SubagentRowSubagent;
+}) {
+  const { environmentId, subagent } = props;
+  const subagentHarness = useSubagentHarness(environmentId, subagent);
+  const parent = useQuietThreadShell(scopeThreadRef(environmentId, subagent.threadId))?.source;
+  const child = useQuietThreadShell(
     subagent.childThreadId === null ? null : scopeThreadRef(environmentId, subagent.childThreadId),
   )?.source;
   const parentProject = useProject(
     parent ? scopeProjectRef(environmentId, parent.projectId) : null,
   );
   const childProject = useProject(child ? scopeProjectRef(environmentId, child.projectId) : null);
+  return (
+    <ResolvedSubagentMetadataSegments
+      subagent={subagent}
+      subagentHarness={subagentHarness}
+      parent={parent}
+      child={child}
+      parentProject={parentProject}
+      childProject={childProject}
+    />
+  );
+}
+
+function ResolvedSubagentMetadataSegments(props: {
+  readonly subagent: SubagentRowSubagent;
+  readonly subagentHarness: SubagentHarness;
+  readonly parent: OrchestrationV2ThreadShell | undefined;
+  readonly child: OrchestrationV2ThreadShell | undefined;
+  readonly parentProject: OrchestrationProjectShell | null;
+  readonly childProject: OrchestrationProjectShell | null;
+}) {
+  const { subagent, subagentHarness, parent, child, parentProject, childProject } = props;
+  const messages = useMessages();
+  const { harness } = subagentHarness;
   const selection = subagent.modelSelection;
   const { modelLabel, modelSlug, workspace } = resolveSubagentMetadata(
     {
@@ -161,28 +351,14 @@ function SubagentMetadata(props: {
     },
     messages,
   );
-  const branchLabel = messages(msg("Branch", { $context: "field label" }));
+  const branchLabel = messages(msg({ context: "field label" })`Branch`);
   const effort = formatSubagentEffort({ modelSlug, modelSelection: selection, harness });
   return (
-    <View className="min-w-0 flex-row items-center gap-1.5">
-      {showBadge ? (
-        <HarnessInstanceIcon
-          harness={harness.driver}
-          iconUrl={harness.iconUrl}
-          size={12}
-          displayName={resolveHarnessInstanceDisplayName(harness)}
-          accentColor={harness.accentColor}
-          showBadge
-        />
-      ) : driver === undefined ? (
-        <SymbolView name="robot" size={11} tintColorClassName="accent-icon-muted" />
-      ) : (
-        <HarnessIcon harness={driver} iconUrl={harness?.iconUrl} size={12} />
-      )}
-      <Text className="min-w-0 shrink text-xs text-foreground-muted" numberOfLines={1}>
-        {harness ? `${resolveHarnessInstanceDisplayName(harness)} · ` : ""}
-        {modelLabel} · {effort ?? subagentEffortText(subagent, messages)}
-      </Text>
+    <>
+      <SubagentHarnessSegment
+        harness={subagentHarness}
+        labels={[modelLabel, effort ?? subagentEffortText(subagent, messages)]}
+      />
       {workspace.map(({ label, value }) => (
         // Preserve the label against flattening without making it a separate accessibility stop.
         <View
@@ -202,6 +378,6 @@ function SubagentMetadata(props: {
           </Text>
         </View>
       ))}
-    </View>
+    </>
   );
 }

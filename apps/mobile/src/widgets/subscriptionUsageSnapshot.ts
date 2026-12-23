@@ -7,9 +7,9 @@ import {
   type LimitPoolWindow,
   type LimitPresentations,
 } from "@xcode/shared/usageLimits";
-import { msg } from "gt-react-native";
+import { type M, mSource, msg, plural, part } from "gt-react-native";
 
-import { m, type MessageResolver } from "../i18n/messages";
+import type { MessageResolver } from "../i18n/messages";
 
 import { harnessColors } from "../features/usage/harnessColors";
 import type { WidgetTheme } from "./widgetTheme";
@@ -75,7 +75,7 @@ export const WIDGET_REFRESH_INTERVAL = 5 * 60_000;
 export function createWidgetRefresher<Id>(refresh: (id: Id) => Promise<unknown>) {
   const attempted = new Map<Id, number>();
   const pending = new Set<Id>();
-  return async (connected: readonly Id[], now: number) => {
+  const run = async (connected: readonly Id[], now: number) => {
     await Promise.allSettled(
       connected.map(async (id) => {
         if (pending.has(id) || now - (attempted.get(id) ?? -Infinity) < WIDGET_REFRESH_INTERVAL)
@@ -90,6 +90,11 @@ export function createWidgetRefresher<Id>(refresh: (id: Id) => Promise<unknown>)
       }),
     );
   };
+  return Object.assign(run, {
+    resetCooldown: () => {
+      attempted.clear();
+    },
+  });
 }
 
 // Widget snapshots must not persist account emails.
@@ -97,7 +102,7 @@ function accountName(account: LimitAccount, resolve: MessageResolver) {
   if (account.displayName && !account.displayName.includes("@")) return account.displayName;
   const email = account.email ?? account.displayName;
   if (!email?.includes("@"))
-    return resolve(msg("Account", { $context: "an unnamed provider account" }));
+    return resolve(msg({ context: "an unnamed provider account" })`Account`);
   const [local = "", domain = ""] = email.split("@");
   return `${local[0] ?? ""}${domain[0] ?? ""}`.toUpperCase();
 }
@@ -167,42 +172,33 @@ function subscriptionUsageText(
   maxHiddenWindows: number,
 ): SubscriptionUsageText {
   return {
-    refresh: resolve(msg("Open {app} to refresh", { app: "X Code" })),
+    refresh: resolve(msg`Open ${{ app: "X Code" }} to refresh`),
     noSessionLimit: resolve(msg("No session limit reported")),
     noWeeklyLimit: resolve(msg("No weekly limit reported")),
     subscriptionRemaining: resolve(msg("Subscription remaining")),
-    percentLeft: resolve(msg("{remaining}% left", { remaining: "{remaining}" })),
+    percentLeft: resolve(msg`${{ remaining: "{remaining}" }}% left`),
     windowPercentLeft: resolve(
-      msg("{window} · {remaining}% left", { window: "{window}", remaining: "{remaining}" }),
+      msg`${{ window: "{window}" }} · ${{ remaining: "{remaining}" }}% left`,
     ),
-    left: resolve(msg("left", { $context: "follows a bold percentage, as in 40% left" })),
-    notApplicable: resolve(msg("N/A", { $context: "no usage limit for the chosen period" })),
-    openApp: resolve(msg("Open {app}", { app: "X Code" })),
+    left: resolve(msg({ context: "follows a bold percentage, as in 40% left" })`left`),
+    notApplicable: resolve(msg({ context: "no usage limit for the chosen period" })`N/A`),
+    openApp: resolve(msg`Open ${{ app: "X Code" }}`),
     noLimits: resolve(msg("No subscription limits available.")),
-    asOf: resolve(msg("As of {time}", { time: "{time}" })),
-    tapToConnect: resolve(msg("Tap to connect in {app}", { app: "X Code" })),
+    asOf: resolve(msg`As of ${{ time: "{time}" }}`),
+    tapToConnect: resolve(msg`Tap to connect in ${{ app: "X Code" }}`),
     harnessAccessibility: resolve(
       // oxlint-disable-next-line xcode/no-untranslated-copy -- placeholders the widget fills in
-      msg("{provider}. {detail}.", { provider: "{provider}", detail: "{detail}" }),
+      msg`${{ harness: "{harness}" }}. ${{ detail: "{detail}" }}.`,
     ),
     windowAccessibility: resolve(
-      msg("{provider}, {window}, {remaining} percent remaining. {reset}. {detail}.", {
-        provider: "{provider}",
-        window: "{window}",
-        remaining: "{remaining}",
-        reset: "{reset}",
-        // oxlint-disable-next-line xcode/no-untranslated-copy -- placeholders the widget fills in
-        detail: "{detail}",
-      }),
+      // oxlint-disable-next-line xcode/no-untranslated-copy -- placeholders the widget fills in
+      msg`${{ harness: "{harness}" }}, ${{ window: "{window}" }}, ${{ remaining: "{remaining}" }} percent remaining. ${{ reset: "{reset}" }}. ${{ detail: "{detail}" }}.`,
     ),
     moreInApp: Object.fromEntries(
       Array.from({ length: maxHiddenWindows }, (_, index) => [
         String(index + 1),
         resolve(
-          msg("{count, plural, one {{count} more in {app}} other {{count} more in {app}}}", {
-            count: index + 1,
-            app: "X Code",
-          }),
+          msg`${plural({ count: index + 1 }, { one: part`${{ count: index + 1 }} more in ${{ app: "X Code" }}`, other: part`${{ count: index + 1 }} more in ${{ app: "X Code" }}` })}`,
         ),
       ]),
     ),
@@ -266,15 +262,16 @@ function subscriptionUsageProps(
           name,
           colors,
           detail: !fresh
-            ? resolve(msg("Open {app} to refresh", { app: "X Code" }))
+            ? resolve(msg`Open ${{ app: "X Code" }} to refresh`)
             : pool.accounts.length > 1
               ? resolve(
-                  msg(
-                    "{count, plural, one {{count} account · pooled} other {{count} accounts · pooled}}",
+                  msg`${plural(
+                    { count: pool.accounts.length },
                     {
-                      count: pool.accounts.length,
+                      one: part`${{ count: pool.accounts.length }} account · pooled`,
+                      other: part`${{ count: pool.accounts.length }} accounts · pooled`,
                     },
-                  ),
+                  )}`,
                 )
               : resolve(msg("Subscription remaining")),
           expiresAt: fresh ? expiresAt : 0,
@@ -286,8 +283,8 @@ function subscriptionUsageProps(
                 remaining: Math.round(window.remainingPercent),
                 reset: window.resets[0]
                   ? isUpcoming(window.resets[0])
-                    ? resolve(msg("Next reset {time}", { time: resetTime(window.resets[0].at) }))
-                    : resolve(msg("Reset {time}", { time: resetTime(window.resets[0].at) }))
+                    ? resolve(msg`Next reset ${{ time: resetTime(window.resets[0].at) }}`)
+                    : resolve(msg`Reset ${{ time: resetTime(window.resets[0].at) }}`)
                   : resolve(msg("Reset time unavailable")),
                 accounts: widgetAccounts(window, resolve),
               }))
@@ -301,7 +298,7 @@ export function buildSubscriptionUsageSnapshot(
   presentations: LimitPresentations,
   url: string,
   maxWindowsPerHarness = 6,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): SubscriptionUsageSnapshot {
   const configuredDrivers = new Set(
     [...presentations.values()].flatMap((presentation) =>
@@ -334,7 +331,7 @@ export function buildSubscriptionUsageSnapshot(
   };
 }
 
-export function subscriptionUsageTimeline(snapshot: SubscriptionUsageSnapshot, now: number) {
+export function subscriptionUsageTimeline(snapshot: SubscriptionUsageSnapshot, now: number, m: M) {
   const deadlines = [...new Set(snapshot.harnesses.map((p) => p.expiresAt))]
     .filter((deadline) => deadline > now)
     .sort((a, b) => a - b);
@@ -346,7 +343,7 @@ export function subscriptionUsageTimeline(snapshot: SubscriptionUsageSnapshot, n
         harness.windows.length > 0 && harness.expiresAt <= date
           ? {
               ...harness,
-              detail: snapshot.text?.refresh ?? m(msg("Open {app} to refresh", { app: "X Code" })),
+              detail: snapshot.text?.refresh ?? m(msg`Open ${{ app: "X Code" }} to refresh`),
               windows: [],
               totalWindows: 0,
             }

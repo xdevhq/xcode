@@ -1,7 +1,6 @@
 import { ProjectAgentChangesThread, RunId, ThreadId } from "@xcode/contracts";
+import { mSource } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
-
-import { m } from "~/i18n/messages";
 
 import { agentRowBadges, gitFilesForWorkspace, workspaceRelativePath } from "./filesPageChanges";
 
@@ -51,7 +50,7 @@ describe("agentRowBadges", () => {
   it("counts threads per file and marks files being edited now", () => {
     const badges = agentRowBadges(
       [thread("One", ["a.ts", "b.ts"], ["b.ts"]), thread("Two", ["a.ts"])],
-      m,
+      mSource,
     );
     expect(badges.get("a.ts")?.text).toBe("2 agents");
     expect(badges.get("a.ts")?.title).toBe("Changed by One, Two");

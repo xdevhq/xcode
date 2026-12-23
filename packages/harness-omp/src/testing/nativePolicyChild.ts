@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Runs outside an Effect runtime.
 import { registerApprovalUI } from "../server/runtimePolicyHooks.ts";
 import { createPolicyEpoch } from "../server/policy.ts";
 import * as NodeAssert from "node:assert/strict";

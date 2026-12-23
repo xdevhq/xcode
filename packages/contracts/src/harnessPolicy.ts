@@ -73,6 +73,7 @@ export const HarnessApprovalOption = Schema.Struct({
   decision: HarnessApprovalDecision,
   label: TrimmedNonEmptyString,
   warning: Schema.optional(TrimmedNonEmptyString),
+  scope: Schema.optionalKey(Schema.Literal("project")),
 });
 export type HarnessApprovalOption = typeof HarnessApprovalOption.Type;
 

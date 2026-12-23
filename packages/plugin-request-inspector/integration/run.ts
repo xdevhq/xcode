@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - A test launcher, outside any Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- A test launcher, outside any Effect runtime.
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";

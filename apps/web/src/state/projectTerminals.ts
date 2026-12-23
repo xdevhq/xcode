@@ -1,3 +1,4 @@
+import { useMessages } from "gt-react";
 import { RegistryContext } from "@effect/atom-react";
 import {
   applyProjectTerminalMetadataEvent,
@@ -29,13 +30,15 @@ export function useStreamEvents<A, E>(
   const registry = useContext(RegistryContext);
   const handleValue = useEffectEvent(onValue);
   const handleError = useEffectEvent(onError);
+  const messages = useMessages();
+  const readMessages = useEffectEvent(() => messages);
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- subscribes to the stream atom in the registry while mounted
   useEffect(() => {
     if (atom === null) return;
     let last: unknown = undefined;
     const unsubscribe = registry.subscribe(atom, (result) => {
       if (result._tag === "Failure") {
-        handleError(formatEnvironmentQueryError(result.cause));
+        handleError(formatEnvironmentQueryError(result.cause, readMessages()));
         return;
       }
       const value = Option.getOrUndefined(AsyncResult.value(result));

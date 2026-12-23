@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The fixture keeps real HTTP request bodies open.
+// oxlint-disable effecttsgo/node-builtin-import -- The fixture keeps real HTTP request bodies open.
 import * as NodeHttp from "node:http";
 import * as NodeReadline from "node:readline";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";

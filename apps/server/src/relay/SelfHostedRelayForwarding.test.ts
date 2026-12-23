@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The integration fixtures own disposable SQLite state and TLS sockets.
+// oxlint-disable effecttsgo/node-builtin-import -- The integration fixtures own disposable SQLite state and TLS sockets.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
@@ -712,7 +712,7 @@ it.effect("owns cancellation and interruption while relay admission is pending",
                 socket.destroy();
               }),
             );
-            // @effect-diagnostics-next-line abortControllerInEffect:off -- The HTTP caller cancels independently of the forwarding fiber.
+            // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- The HTTP caller cancels independently of the forwarding fiber.
             const controller = new AbortController();
             const attempt = yield* forwarding
               .forward("credential", environmentA, {

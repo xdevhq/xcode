@@ -34,7 +34,7 @@ export function UsageMeterRow(props: {
             : "text-sm tabular-nums text-foreground-muted"
         }
       >
-        {low ? gt("{amount} · Low balance", { amount: value }) : value}
+        {low ? gt`${{ amount: value }} · Low balance` : value}
       </Text>
     </View>
   );

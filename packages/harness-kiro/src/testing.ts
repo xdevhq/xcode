@@ -1,12 +1,8 @@
-export { KIRO_HARNESS, makeKiroAdapterV2, type KiroAdapterV2Options } from "./server/adapter.ts";
+export { KIRO_HARNESS, makeKiroAdapter, type KiroAdapterOptions } from "./server/adapter.ts";
 export {
   kiroApprovalOptions,
   kiroAutopilotValue,
   kiroPermissionDisposition,
   makeKiroAcpRuntime,
 } from "./server/acpSupport.ts";
-export {
-  checkKiroHarnessStatus,
-  kiroAgentDescriptor,
-  kiroDefaultModelId,
-} from "./server/status.ts";
+export { checkKiroHarnessStatus } from "./server/status.ts";

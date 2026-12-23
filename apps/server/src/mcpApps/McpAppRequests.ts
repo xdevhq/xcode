@@ -48,10 +48,10 @@ export class McpAppRequests extends Context.Service<
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const utf8 = new TextEncoder();
 
-const readOnlyHint = (tool: HarnessAdapter.HarnessAdapterV2McpTool) =>
+const readOnlyHint = (tool: HarnessAdapter.HarnessAdapterMcpTool) =>
   Predicate.isObject(tool.annotations) && tool.annotations.readOnlyHint === true;
 
-const toolTitle = (tool: HarnessAdapter.HarnessAdapterV2McpTool) =>
+const toolTitle = (tool: HarnessAdapter.HarnessAdapterMcpTool) =>
   Predicate.isObject(tool.annotations) && typeof tool.annotations.title === "string"
     ? tool.annotations.title
     : undefined;
@@ -64,7 +64,7 @@ const make = Effect.gen(function* () {
 
   const fail = (threadId: ThreadId, reason: McpAppRequestError["reason"], cause?: unknown) =>
     new McpAppRequestError({ threadId, reason, ...(cause === undefined ? {} : { cause }) });
-  const adapterFailure = (threadId: ThreadId) => (cause: HarnessAdapter.HarnessAdapterV2Error) =>
+  const adapterFailure = (threadId: ThreadId) => (cause: HarnessAdapter.HarnessAdapterError) =>
     fail(
       threadId,
       cause._tag === "HarnessAdapterSessionStoppedError" ? "session-stopped" : "request-failed",
@@ -106,7 +106,7 @@ const make = Effect.gen(function* () {
         .pipe(Effect.mapError((cause) => fail(input.threadId, "request-failed", cause))),
     );
     if (runtime === undefined) return yield* fail(input.threadId, "session-stopped");
-    const mcpApps: HarnessAdapter.HarnessAdapterV2McpApps | undefined = runtime.mcpApps;
+    const mcpApps: HarnessAdapter.HarnessAdapterMcpApps | undefined = runtime.mcpApps;
     if (mcpApps === undefined) return yield* fail(input.threadId, "harness-unsupported");
     return { app, harnessThread, mcpApps };
   });

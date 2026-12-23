@@ -3,8 +3,8 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { developerIdentity } from "./developerAuth.ts";
 import * as FreeTier from "./FreeTier.ts";
+import { type CredentialStore, developerIdentity } from "./developerAuth.ts";
 
 export const routePrefix = "/projects/xcode/native-clients/";
 
@@ -17,8 +17,7 @@ export class Bindings extends Context.Service<
   Bindings,
   {
     readonly CLIENTS: Cloudflare.R2Bucket;
-    readonly developerKeys: string;
-    readonly readerKeys: string;
+    readonly credentials: CredentialStore;
     readonly readLimit: Cloudflare.RateLimit;
     readonly storeLimit: Cloudflare.RateLimit;
     readonly storage: FreeTier.NativeStorage;
@@ -100,14 +99,14 @@ const make = Effect.gen(function* () {
       if (!request.headers.has("authorization"))
         return yield* new NativeClientsError({ status: 401, reason: "missing_identity" });
 
-      const developer = yield* developerIdentity(request, bindings.developerKeys);
+      const developer = yield* developerIdentity(request, bindings.credentials, "writer");
       const writing = operation !== "download";
       if (writing) {
         if (typeof developer !== "string")
           return yield* new NativeClientsError({ status: 403, reason: "write_denied" });
       } else if (
         typeof developer !== "string" &&
-        typeof (yield* developerIdentity(request, bindings.readerKeys)) !== "string"
+        typeof (yield* developerIdentity(request, bindings.credentials, "reader")) !== "string"
       ) {
         return yield* new NativeClientsError({ status: 403, reason: "read_denied" });
       }
@@ -181,7 +180,9 @@ const make = Effect.gen(function* () {
       if (length === null || !(Number(length) <= 64 * 1024))
         return yield* new NativeClientsError({ status: 413, reason: "parts_too_large" });
       const body = yield* decodeComplete(yield* r2(() => request.text())).pipe(
-        Effect.mapError(() => new NativeClientsError({ status: 400, reason: "invalid_parts" })),
+        Effect.mapError(
+          (cause) => new NativeClientsError({ status: 400, reason: "invalid_parts", cause }),
+        ),
       );
       if (body.parts.some(({ partNumber }) => partNumber > FreeTier.nativeMaxParts))
         return yield* new NativeClientsError({ status: 413, reason: "client_too_large" });

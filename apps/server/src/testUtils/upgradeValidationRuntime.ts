@@ -1,5 +1,7 @@
+import * as DelegateLaunches from "../orchestration-v2/DelegateLaunches.ts";
+import * as BackgroundCompactions from "../orchestration-v2/BackgroundCompactionService.ts";
 import * as ProjectWorkRunAdmission from "../projectWork/ProjectWorkRunAdmission.ts";
-// @effect-diagnostics nodeBuiltinImport:off -- Test-only filesystem access is restricted to disposable roots.
+// oxlint-disable effecttsgo/node-builtin-import -- Test-only filesystem access is restricted to disposable roots.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as Context from "effect/Context";
@@ -145,6 +147,8 @@ function makeUpgradeValidationRuntime(
           }),
         ).pipe(Layer.provide(migrations))
       : migrations;
+  // Each event store records its own start, so it is built before the copy turns read-only.
+  const eventStore = EventStore.layer.pipe(Layer.provide(migratedDatabase));
   const database = Layer.effect(
     SqlClient.SqlClient,
     Effect.gen(function* () {
@@ -163,7 +167,7 @@ function makeUpgradeValidationRuntime(
         },
       });
     }),
-  ).pipe(Layer.provide(migratedDatabase));
+  ).pipe(Layer.provide(Layer.merge(eventStore, migratedDatabase)));
   const filesystem = layerFixtureFilesystem(snapshot, mode).pipe(Layer.provide(NodeServices.layer));
   const environment = Layer.mergeAll(
     filesystem,
@@ -188,7 +192,7 @@ function makeUpgradeValidationRuntime(
         )
       : EffectOutbox.layer;
   const stores = Layer.mergeAll(
-    EventStore.layer,
+    eventStore,
     ProjectionStore.layer.pipe(Layer.provide(NodePlatformCrypto.layerDigest)),
     projectOverlay,
     CommandReceiptStore.layer,
@@ -206,6 +210,9 @@ function makeUpgradeValidationRuntime(
       HarnessRegistry.HarnessRegistry,
       HarnessRegistry.HarnessRegistry.of({
         getHarnesses: Effect.succeed([]),
+        preloadAdapter: () => Effect.void,
+        prepareUpdate: () => Effect.void,
+        rescanWorkspace: () => Effect.void,
         refresh: Effect.fn("HarnessRegistry.HarnessRegistry.refresh")(() => Effect.succeed([])),
         refreshInstance: Effect.fn("HarnessRegistry.HarnessRegistry.refreshInstance")(() =>
           Effect.succeed([]),
@@ -280,6 +287,12 @@ function makeUpgradeValidationRuntime(
   );
   const fixtureServices = layerFixtureServicesForMode(mode).pipe(
     Layer.provide(admission),
+    Layer.provide(
+      Layer.merge(
+        BackgroundCompactions.layer,
+        DelegateLaunches.layer.pipe(Layer.provide(registries)),
+      ),
+    ),
     Layer.provideMerge(sink),
     Layer.provideMerge(environment),
   );

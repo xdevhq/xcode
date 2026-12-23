@@ -1,5 +1,6 @@
 import { issuedMobileTransferUrl } from "./verifiedAssetUrl";
 import { requestVerifiedRoute } from "../native/verifiedNetwork";
+import { ConnectionTransientError } from "@xcode/client-runtime/connection";
 import {
   isAssetAttachmentNotFoundFailure,
   runAttachmentUploadCycle,
@@ -7,7 +8,7 @@ import {
 } from "@xcode/client-runtime/state/attachments";
 import { runAtomCommand, squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
 import { msg } from "gt-react-native";
-import { m } from "../i18n/messages";
+import { translatableDetail, translatableError } from "@xcode/client-runtime/errors";
 import type {
   ChatFileAttachment,
   ChatImageAttachment,
@@ -129,7 +130,7 @@ function supportedImageWireMimeType(
     (type) => type === attachment.mimeType.toLowerCase() || type === inferred,
   );
   if (!mimeType) {
-    throw new Error(m(msg("Unsupported image type for ''{name}''.", { name: attachment.name })));
+    throw translatableError(msg`Unsupported image type for '${{ name: attachment.name }}'.`);
   }
   return mimeType;
 }
@@ -196,6 +197,9 @@ async function composerImageAttachmentDataUrl(
   }
 }
 
+const UPLOAD_STALL_CHECK_MS = 10_000;
+const RETRYABLE_UPLOAD_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+
 async function uploadFileBytes(
   environmentId: EnvironmentId,
   attachment: DraftComposerAttachment,
@@ -204,11 +208,12 @@ async function uploadFileBytes(
   verificationRequired: true | undefined,
   setPossiblyDispatched: (dispatched: boolean) => void,
   onProgress?: (progress: number) => void,
+  onTransportFailure?: () => void,
 ): Promise<void> {
-  const { File, Paths, UploadType } = await import("expo-file-system");
+  const { File, FileMode, Paths, UploadType } = await import("expo-file-system");
   if (signal.aborted) throw new Error("Upload cancelled.");
   if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) {
-    throw new Error(m(msg("This connection cannot upload attachments.")));
+    throw translatableError(msg("This connection cannot upload attachments."));
   }
   const fileUri = attachment.fileUri;
   const inlineDataUrl = attachment.type === "image" ? attachment.dataUrl : undefined;
@@ -228,51 +233,84 @@ async function uploadFileBytes(
     }
     const headers = { "Content-Type": composerAttachmentWireMimeType(attachment) };
     signal.throwIfAborted();
-    // The bridge can dispatch before it settles this promise.
-    setPossiblyDispatched(true);
-    const verified = await requestVerifiedRoute(url, {
-      method: "POST",
-      headers,
-      signal,
-      uploadFile: file.uri,
-      ...(verificationRequired ? { requireVerified: true } : {}),
-      ...(onProgress ? { onProgress } : {}),
-    });
-    if (verified === null) {
-      setPossiblyDispatched(false);
-      signal.throwIfAborted();
-      if (verificationRequired) throw new Error(m(msg("The upload route could not be verified.")));
+    // Native uploads to an origin that stopped accepting connections can hang without rejecting.
+    let stallTimer: ReturnType<typeof setTimeout> | undefined;
+    const armStallCheck = () => {
+      clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => {
+        onTransportFailure?.();
+        armStallCheck();
+      }, UPLOAD_STALL_CHECK_MS);
+    };
+    armStallCheck();
+    let ordinaryRoute = false;
+    let result: { readonly status: number };
+    try {
+      // The bridge can dispatch before it settles this promise.
       setPossiblyDispatched(true);
-    }
-    const result =
-      verified ??
-      (await file.upload(url, {
-        httpMethod: "POST",
-        uploadType: UploadType.BINARY_CONTENT,
+      const verified = await requestVerifiedRoute(url, {
+        method: "POST",
         headers,
         signal,
-        ...(onProgress
-          ? {
-              // Native events carry Int64 counts, which expo-modules-jsi delivers as BigInt despite the `number` type.
-              onProgress: ({ bytesSent, totalBytes }) => {
-                const total = Number(totalBytes);
-                if (total > 0) onProgress(Number(bytesSent) / total);
-              },
-            }
-          : {}),
-      }));
+        uploadFile: file.uri,
+        ...(verificationRequired ? { requireVerified: true } : {}),
+        onProgress: (progress) => {
+          armStallCheck();
+          onProgress?.(progress);
+        },
+      });
+      if (verified === null) {
+        setPossiblyDispatched(false);
+        signal.throwIfAborted();
+        if (verificationRequired) {
+          throw translatableError(msg("The upload route could not be verified."));
+        }
+        setPossiblyDispatched(true);
+        ordinaryRoute = true;
+      }
+      result =
+        verified ??
+        (await file.upload(url, {
+          httpMethod: "POST",
+          uploadType: UploadType.BINARY_CONTENT,
+          headers,
+          signal,
+          // Native events carry Int64 counts, which expo-modules-jsi delivers as BigInt despite the `number` type.
+          onProgress: ({ bytesSent, totalBytes }) => {
+            armStallCheck();
+            const total = Number(totalBytes);
+            if (total > 0) onProgress?.(Number(bytesSent) / total);
+          },
+        }));
+    } catch (cause) {
+      if (!ordinaryRoute || signal.aborted || !file.exists) throw cause;
+      // A file that exists but cannot be read fails the same way on every attempt.
+      try {
+        file.open(FileMode.ReadOnly).close();
+      } catch {
+        throw cause;
+      }
+      onTransportFailure?.();
+      // Expo reports network failures in localized text. Keep the send at the head of the outbox.
+      throw new ConnectionTransientError({
+        reason: "transport",
+        detail: cause instanceof Error ? cause.message : String(cause),
+      });
+    } finally {
+      clearTimeout(stallTimer);
+    }
     if (result.status < 200 || result.status >= 300) {
       if (result.status !== 410 && result.status < 500) {
         setPossiblyDispatched(false);
       }
-      throw new Error(
-        m(
-          msg("Upload failed for ''{name}'' ({status}).", {
-            name: attachment.name,
-            status: String(result.status),
-          }),
-        ),
-      );
+      const detail = msg`Upload failed for '${{ name: attachment.name }}' (${{ status: String(result.status) }}).`;
+      if (RETRYABLE_UPLOAD_STATUSES.has(result.status)) {
+        throw new ConnectionTransientError({
+          reason: "remote-unavailable",
+          ...translatableDetail(detail),
+        });
+      }
+      throw translatableError(detail);
     }
   } finally {
     if (fileUri === undefined && file.exists) file.delete();
@@ -281,18 +319,14 @@ async function uploadFileBytes(
 
 function requireUploadAccess(environmentId: EnvironmentId): void {
   if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) {
-    throw new Error(m(msg("This connection cannot upload attachments.")));
+    throw translatableError(msg("This connection cannot upload attachments."));
   }
 }
 
 export function mobileAttachmentUploadOutcomeUnknown(attachment: DraftComposerAttachment) {
   return attachmentUploadError(
-    new Error(
-      m(
-        msg("Upload outcome unknown for ''{name}''. Remove the attachment to continue.", {
-          name: attachment.name,
-        }),
-      ),
+    translatableError(
+      msg`Upload outcome unknown for '${{ name: attachment.name }}'. Remove the attachment to continue.`,
     ),
   );
 }
@@ -333,7 +367,9 @@ export const uploadComposerAttachment = Effect.fn("uploadComposerAttachment")(fu
       appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(environmentId)),
     )
   ) {
-    return yield* attachmentUploadError(new Error(m(msg("The environment is not connected."))));
+    return yield* attachmentUploadError(
+      translatableError(msg("The environment is not connected.")),
+    );
   }
   let possiblyDispatched = false;
   let preparing = false;
@@ -382,6 +418,12 @@ export const uploadComposerAttachment = Effect.fn("uploadComposerAttachment")(fu
     }
     return unknown;
   });
+  const checkHttpOrigin = () => {
+    void runAtomCommand(appAtomRegistry, attachmentEnvironment.checkHttpOrigin, environmentId, {
+      reportFailure: false,
+      reportDefect: false,
+    });
+  };
   const result = yield* runAttachmentUploadCycle({
     registry: appAtomRegistry,
     createUploadUrl: attachmentEnvironment.createUploadUrl,
@@ -422,6 +464,7 @@ export const uploadComposerAttachment = Effect.fn("uploadComposerAttachment")(fu
                 possiblyDispatched = dispatched;
               },
               onProgress,
+              checkHttpOrigin,
             ),
           catch: attachmentUploadError,
         }).pipe(
@@ -445,10 +488,10 @@ export const uploadComposerAttachment = Effect.fn("uploadComposerAttachment")(fu
   return yield* attachmentUploadError(
     result.step === "resolve-url" &&
       !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
-      ? new Error(m(msg("This connection cannot upload attachments.")))
+      ? translatableError(msg("This connection cannot upload attachments."))
       : result.error instanceof Error
         ? result.error
-        : new Error(m(msg("Upload failed for ''{name}''.", { name: attachment.name }))),
+        : translatableError(msg`Upload failed for '${{ name: attachment.name }}'.`),
   );
 });
 
@@ -495,17 +538,20 @@ export const prepareTurnAttachments = Effect.fn("prepareTurnAttachments")(functi
     try: () => requireUploadAccess(environmentId),
     catch: attachmentUploadError,
   });
-  const uploadedAttachments: UploadedMobileAttachment[] = [];
-  const pendingAttachmentIds: string[] = [];
-  for (const attachment of input.attachments) {
-    if (attachment.type === "image" && !input.supportsImageUploads) {
-      uploadedAttachments.push(...(yield* inlineImages([attachment])));
-      continue;
-    }
-    const uploadedId = yield* input.uploadAttachment(attachment);
-    pendingAttachmentIds.push(uploadedId);
-    uploadedAttachments.push(uploadedReference(attachment, uploadedId));
-  }
+  const upload = (
+    attachment: DraftComposerAttachment,
+  ): Effect.Effect<ReadonlyArray<UploadedMobileAttachment>, AttachmentUploadError> =>
+    attachment.type === "image" && !input.supportsImageUploads
+      ? inlineImages([attachment])
+      : Effect.map(input.uploadAttachment(attachment), (id) => [uploadedReference(attachment, id)]);
+  // Joined all at once: an upload that ends while the send waits for another one is let go, and
+  // a send that joined it only then would send its bytes again.
+  const uploadedAttachments = (yield* Effect.forEach(input.attachments, upload, {
+    concurrency: "unbounded",
+  })).flat();
+  const pendingAttachmentIds = uploadedAttachments.flatMap((uploaded) =>
+    "dataUrl" in uploaded ? [] : [uploaded.id],
+  );
 
   const draftAttachments = withUploadedMobileAttachmentReferences({
     environmentId,

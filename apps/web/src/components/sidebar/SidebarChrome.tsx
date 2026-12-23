@@ -15,12 +15,15 @@ import { listPluginPanelTargets } from "@xcode/client-runtime/plugins/commands";
 
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
+import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
+import { isHomeDraftOpen } from "../../homeDraft";
 import { shortcutLabelForCommand } from "../../keybindings";
 import {
   navigateHistory,
   useCanNavigateHistory,
   type HistoryDirection,
 } from "../../navigationHistory";
+import { hasMcpFailuresAtom } from "../../state/presentation";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
@@ -94,11 +97,11 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
       )}
     >
       {backdropVariant ? <SidebarStageBackdrop /> : null}
-      <div className="relative top-[calc(var(--workspace-controls-top)-env(safe-area-inset-top))] z-10 ml-[calc(var(--workspace-controls-left)+1px-env(safe-area-inset-left))] flex shrink-0 items-center md:hidden">
+      <div className="relative top-[calc(var(--workspace-controls-top)-env(safe-area-inset-top))] z-10 ml-[calc(var(--workspace-controls-left)-env(safe-area-inset-left))] flex shrink-0 items-center md:hidden">
         <SidebarTrigger
           variant={backdropVariant ? "media-navigation" : "ghost"}
           className="relative top-auto translate-y-0"
-          aria-label={gt("Toggle main sidebar")}
+          aria-label={gt`Toggle main sidebar`}
         />
       </div>
       <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
@@ -163,7 +166,7 @@ function HistoryNavigationButton({
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const enabled = useCanNavigateHistory(direction);
   const gt = useGT();
-  const label = direction === "back" ? gt("Go back") : gt("Go forward");
+  const label = direction === "back" ? gt`Go back` : gt`Go forward`;
   const shortcutLabel = shortcutLabelForCommand(
     keybindings,
     direction === "back" ? "navigation.back" : "navigation.forward",
@@ -199,13 +202,20 @@ function HistoryNavigationButton({
 
 function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
   const gt = useGT();
+  const router = useRouter();
   return (
     <Link
-      aria-label={gt("X Code home")}
+      aria-label={gt`X Code home`}
       className={cn(
         "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
         onBackdrop ? "text-white" : "text-foreground",
       )}
+      onClick={(event) => {
+        // Modified clicks open another tab or window.
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        // Home would replace itself with this same draft, leaving a duplicate Back stop.
+        if (isHomeDraftOpen(router)) event.preventDefault();
+      }}
       to="/"
     >
       <SidebarBrandMark onBackdrop={onBackdrop} />
@@ -272,8 +282,8 @@ function SidebarWorkItem(props: { readonly onClick: () => void }) {
       icon={<ListTodoIcon />}
       label={
         keys.length > 0
-          ? gt("Work, {count} waiting on you", { count: keys.length })
-          : gt("Work", { $context: "sidebar entry for project Work" })
+          ? gt`Work, ${{ count: keys.length }} waiting on you`
+          : gt({ context: "sidebar entry for project Work" })`Work`
       }
       {...(keys.length > 0
         ? {
@@ -300,9 +310,9 @@ function SidebarPluginsItem(props: { readonly onNavigate: () => void }) {
       <Menu>
         <SharedTooltipTrigger
           render={
-            <MenuTrigger render={<SidebarMenuButton aria-label={gt("Plugins")} size="icon" />} />
+            <MenuTrigger render={<SidebarMenuButton aria-label={gt`Plugins`} size="icon" />} />
           }
-          label={gt("Plugins")}
+          label={gt`Plugins`}
         >
           <PuzzleIcon />
         </SharedTooltipTrigger>
@@ -334,7 +344,7 @@ function SidebarPluginsItem(props: { readonly onNavigate: () => void }) {
             }}
           >
             <MenuItemLabel>
-              {scopes.length > 0 ? gt("Manage plugins") : gt("Install a plugin")}
+              {scopes.length > 0 ? gt`Manage plugins` : gt`Install a plugin`}
             </MenuItemLabel>
           </MenuItem>
         </MenuPopup>
@@ -356,8 +366,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu(props: {
   const isOnUtilityPage = useLocation({
     select: (location) => location.pathname !== "/files" && isSidebarUtilityPage(location.pathname),
   });
+  const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
+  const [hiddenEntries] = useHiddenNavigationEntries();
   const closeMobileSidebar = () => {
     if (isMobile) {
       setOpenMobile(false);
@@ -399,7 +411,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu(props: {
   };
 
   return (
-    <SidebarMenu className="flex-row items-center">
+    // Keep room for undo and updates at the minimum sidebar width.
+    <SidebarMenu className="flex-row items-center @max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-6">
       {isOnUtilityPage ? (
         <SidebarMenuItem className="min-w-0 flex-1">
           <SidebarMenuButton onClick={handleBackClick}>
@@ -412,21 +425,31 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu(props: {
       ) : (
         <>
           <SidebarUtilityItem
-            icon={<SettingsIcon />}
-            label={gt("Settings")}
+            icon={
+              <>
+                <SettingsIcon />
+                {hasMcpFailures ? (
+                  <span
+                    aria-hidden
+                    className="absolute right-1 top-1 size-2 rounded-full bg-warning ring-2 ring-sidebar"
+                  />
+                ) : null}
+              </>
+            }
+            label={gt`Settings`}
             onClick={handleSettingsClick}
           />
-          {showProjectTools && pullRequestsSupported ? (
+          {showProjectTools && pullRequestsSupported && !hiddenEntries.includes("pullRequests") ? (
             <SidebarUtilityItem
               icon={<PullRequestGlyph.pullRequest />}
-              label={gt("Pull requests")}
+              label={gt`Pull requests`}
               onClick={handlePullRequestsClick}
             />
           ) : null}
-          {issuesSupported ? (
+          {issuesSupported && !hiddenEntries.includes("issues") ? (
             <SidebarUtilityItem
               icon={<IssueGlyph.issue />}
-              label={gt("Issues", { $context: "sidebar link to the list of issues" })}
+              label={gt({ context: "sidebar link to the list of issues" })`Issues`}
               onClick={handleIssuesClick}
             />
           ) : null}
@@ -434,14 +457,14 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu(props: {
           {showProjectTools ? (
             <SidebarUtilityItem
               icon={<FolderOpenIcon />}
-              label={gt("Files", { $context: "sidebar entry for the Files page" })}
+              label={gt({ context: "sidebar entry for the Files page" })`Files`}
               onClick={handleFilesClick}
             />
           ) : null}
-          {showUsage ? (
+          {showUsage && !hiddenEntries.includes("usage") ? (
             <SidebarUtilityItem
               icon={<ChartNoAxesColumnIcon />}
-              label={gt("Usage")}
+              label={gt`Usage`}
               onClick={handleUsageClick}
             />
           ) : null}
@@ -450,25 +473,29 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu(props: {
       )}
       <SidebarThreadUndoNotice />
       <SidebarUpdatePill />
+      <SidebarHostPressureWarning />
     </SidebarMenu>
   );
 });
 
 export const SidebarChromeFooter = memo(function SidebarChromeFooter({
+  isElectron,
   view,
 }: {
+  isElectron: boolean;
   /** Projects keeps pull requests and work; agents keeps usage. Absent shows everything. */
   view?: SidebarView;
 }) {
   return (
-    <SidebarFooter>
+    <SidebarFooter className="@container">
       {/* Half the footer's gap: the icon buttons below already have space above their icons. */}
       <div className="-mb-1 flex flex-col gap-2 empty:hidden">
-        <SidebarHostPressureWarning />
         <SidebarHarnessUpdatePill />
         <SidebarUpdateArchitectureWarning />
       </div>
-      <SidebarUtilityMenu view={view} />
+      <div className={cn(isElectron && "drag-region")}>
+        <SidebarUtilityMenu view={view} />
+      </div>
     </SidebarFooter>
   );
 });

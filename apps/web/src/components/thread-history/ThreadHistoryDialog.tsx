@@ -1,3 +1,4 @@
+import { useMessages } from "gt-react";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import {
@@ -104,6 +105,7 @@ function ThreadHistoryDialog(props: {
   readonly onClose: () => void;
 }) {
   const { environmentId, threadId } = props.target;
+  const messages = useMessages();
   const connection = useHistoryConnection(environmentId);
   const [owner] = useState(createHistorySelectionOwner);
   const [cursors, setCursors] = useState<ReadonlyArray<string | undefined>>([undefined]);
@@ -199,7 +201,7 @@ function ThreadHistoryDialog(props: {
               ))}
               {failure && failure._tag === "Failure" ? (
                 <p className="text-destructive-foreground text-xs">
-                  {formatEnvironmentQueryError(failure.cause)}
+                  {formatEnvironmentQueryError(failure.cause, messages)}
                 </p>
               ) : null}
               {older ? (
@@ -309,6 +311,7 @@ function formatTimestamp(value: string) {
 }
 
 function useArchiveDetail(selected: HistorySelection) {
+  const messages = useMessages();
   const [cursors, setCursors] = useState<ReadonlyArray<number | undefined>>([undefined]);
   const pagesAtom = Atom.make((get) =>
     cursors.map((after) =>
@@ -345,7 +348,9 @@ function useArchiveDetail(selected: HistorySelection) {
     capabilities,
     loading: pages.some((page) => page.waiting),
     error:
-      failure && failure._tag === "Failure" ? formatEnvironmentQueryError(failure.cause) : null,
+      failure && failure._tag === "Failure"
+        ? formatEnvironmentQueryError(failure.cause, messages)
+        : null,
     loadMore:
       last?.next != null
         ? () => {

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Fresh ephemeral credentials never leave the fixture manifest.
+// oxlint-disable effecttsgo/node-builtin-import -- Fresh ephemeral credentials never leave the fixture manifest.
 import * as NodeCrypto from "node:crypto";
 import * as NodePath from "node:path";
 import * as PlatformNodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -195,6 +195,9 @@ export function controlledUpgradeApplicationLayer(
     Layer.mock(Analytics.AnalyticsService)({
       record: () => Effect.succeed(true),
       recordOwners: () => Effect.void,
+      watchOwners: () => Effect.void,
+      status: Effect.succeed({ effectiveTier: "off", configuredTier: "off" }),
+      statusChanges: Stream.never,
     }),
     Layer.succeed(ServerStartup.ServerRuntimeStartup, {
       awaitCommandReady: Effect.void,
@@ -206,9 +209,14 @@ export function controlledUpgradeApplicationLayer(
     ServerLifecycleEvents.layer,
     Layer.mock(ExternalLauncher.ExternalLauncher)({
       resolveAvailableEditors: () => Effect.succeed([]),
+      resolveSettledAvailableEditors: () => Effect.succeed([]),
       resolveFileManagerRevealKind: () => Effect.as(Effect.void, undefined),
+      resolveSettledFileManagerRevealKind: () => Effect.as(Effect.void, undefined),
     }),
-    Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({ resolveTargets: () => Effect.succeed([]) }),
+    Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({
+      resolveTargets: () => Effect.succeed([]),
+      resolveSettledTargets: () => Effect.succeed([]),
+    }),
     Layer.mock(DirectEndpoints.DirectEndpoints)({
       resolve: () => Effect.succeed([]),
       resolveAvailable: () => Effect.succeed([]),
@@ -241,7 +249,7 @@ export function controlledUpgradeApplicationLayer(
       ),
     ),
     // Proxied source-control media needs a forge; the fixture has none to reach.
-    Layer.succeed(BuiltInDrivers.SourceControlDrivers, []),
+    Layer.succeed(BuiltInDrivers.SourceControlDrivers, BuiltInDrivers.fromInstances([])),
     Layer.mock(OwnerDeadline.OwnerDeadlineControl)({}),
     Layer.mock(Cleanup.ResourceCleanupService)({}),
     // The fixture runs no plugin workers and serves no plugin panels.
@@ -312,7 +320,9 @@ export function controlledUpgradeApplicationLayer(
     (effect) =>
       effect.pipe(
         Effect.tapCause((cause) => {
-          const missing = Cause.pretty(cause).match(/Service not found: [A-Za-z0-9_/@.-]+/g);
+          const missing = Cause.pretty(cause).match(
+            /(?:Service not found: [\w/@.-]+|[\w/]+: Unimplemented method "\w+")/g,
+          );
           return missing
             ? Effect.logError("Controlled fixture is missing services", missing)
             : Effect.void;

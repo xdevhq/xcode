@@ -11,9 +11,9 @@ import {
 } from "@xcode/contracts";
 import { getHarnessClient } from "@xcode/client-runtime/harness-clients";
 import { sourceControlClients } from "@xcode/client-runtime/source-control-clients";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 import { deriveHarnessSettingsFields, type SettingsFormDefinition } from "./HarnessSettingsForm";
 
@@ -37,7 +37,7 @@ interface SecretProviderUse {
 export function secretProviderUses(
   settings: SecretUseSettings,
   providerId: string,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ReadonlyArray<SecretProviderUse> {
   const uses = (
     definition: SettingsFormDefinition,
@@ -119,9 +119,7 @@ export function secretProviderUses(
         ? [
             {
               id: `voice:${provider}`,
-              label: resolve(
-                msg("Voice · {provider}", { provider: CLOUD_SPEECH_LABELS[provider] }),
-              ),
+              label: resolve(msg`Voice · ${{ provider: CLOUD_SPEECH_LABELS[provider] }}`),
             },
           ]
         : [];

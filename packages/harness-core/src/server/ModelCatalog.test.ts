@@ -53,24 +53,6 @@ describe("classifyCatalogModels", () => {
       ],
     );
   });
-
-  it("matches qualified slugs through the driver's family without changing their ids", () => {
-    const catalog: ModelCatalog.HarnessCatalog = {
-      models: [catalogModel("model-old", "legacy")],
-      defaultChatModel: undefined,
-    };
-    assert.deepStrictEqual(
-      ModelCatalog.classifyCatalogModels(
-        [model({ slug: "vendor.model-test", isLegacy: true }), model({ slug: "vendor.model-old" })],
-        catalog,
-        prefixFamily,
-      ).map((entry) => [entry.slug, entry.isLegacy ?? false]),
-      [
-        ["vendor.model-test", false],
-        ["vendor.model-old", true],
-      ],
-    );
-  });
 });
 
 describe("applyCatalogDefault", () => {

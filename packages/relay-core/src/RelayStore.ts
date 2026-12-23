@@ -1,8 +1,8 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Generate the local SQLite identity with the Node CSPRNG.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Generate the local SQLite identity with the Node CSPRNG.
 import * as NodeCrypto from "node:crypto";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Check file links and sync opened directory descriptors.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Check file links and sync opened directory descriptors.
 import * as NodeFSP from "node:fs/promises";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Path handling stays within the Node SQLite filesystem boundary.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Path handling stays within the Node SQLite filesystem boundary.
 import * as NodePath from "node:path";
 
 import { SelfHostedRelayId } from "@xcode/contracts/selfHostedRelay";

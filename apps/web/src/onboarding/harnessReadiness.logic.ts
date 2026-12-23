@@ -1,3 +1,4 @@
+import { isHarnessCheckPending } from "@xcode/client-runtime/state/harness-instance-display";
 import {
   ClaudeSettings,
   CodexSettings,
@@ -23,7 +24,7 @@ function quoteHarnessBinary(
   ) {
     return binaryPath;
   }
-  if (platform === "windows") return `& '${binaryPath.replaceAll("'", "''")}'`;
+  if (platform === "windows") return `& '${binaryPath.replace(/['\u2018-\u201b]/g, "$&$&")}'`;
   if (platform === "darwin" || platform === "linux") {
     if (binaryPath.startsWith("~/") || binaryPath.startsWith("~\\")) {
       return `~/'${binaryPath.slice(2).replaceAll("'", `'"'"'`)}'`;
@@ -36,39 +37,19 @@ function quoteHarnessBinary(
 export function getOnboardingHarnessState(harness: ServerHarness | undefined) {
   if (harness === undefined) return "checking";
   if (!harness.enabled || harness.status === "disabled") return "disabled";
-  if (!harness.installed && harness.status === "warning" && harness.auth.status === "unknown")
-    return "checking";
+  if (isHarnessCheckPending(harness)) return "checking";
   if (!harness.installed) return "install";
   if (harness.auth.status === "unauthenticated") return "signIn";
   if (harness.status === "ready") return "ready";
   return "attention";
 }
 
-// These need no Node/npm and install where provider maintenance recognizes native binaries.
-const NATIVE_INSTALL_COMMANDS = {
-  claudeAgent: {
-    windows: "irm https://claude.ai/install.ps1 | iex",
-    posix: "curl -fsSL https://claude.ai/install.sh | bash",
-  },
-  codex: {
-    windows: "irm https://chatgpt.com/codex/install.ps1 | iex",
-    posix: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
-  },
-} as const;
-
-export function resolveOnboardingHarnessInstallCommand(
-  driver: keyof typeof NATIVE_INSTALL_COMMANDS,
-  platform: ExecutionEnvironmentPlatformOs,
-): string {
-  const commands = NATIVE_INSTALL_COMMANDS[driver];
-  return platform === "windows" ? commands.windows : commands.posix;
-}
-
+/** The terminal sign-in command for Claude Code and Codex; other agents have none. */
 export function resolveOnboardingHarnessLoginCommand(
   harness: ServerHarness,
   settings: ServerSettings,
   platform: ExecutionEnvironmentPlatformOs,
-): string {
+): string | null {
   const instance = settings.harnessInstances[harness.instanceId];
 
   if (harness.driver === "claudeAgent") {
@@ -83,5 +64,5 @@ export function resolveOnboardingHarnessLoginCommand(
     return `${quoteHarnessBinary(binaryPath, "codex", platform)} login`;
   }
 
-  return harness.driver;
+  return null;
 }

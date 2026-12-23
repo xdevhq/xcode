@@ -1,4 +1,7 @@
 import * as Effect from "effect/Effect";
+import * as AgentSourceControlEnvironment from "../sourceControl/AgentSourceControlEnvironment.ts";
+import * as DelegateLaunches from "../orchestration-v2/DelegateLaunches.ts";
+import * as BackgroundCompactions from "../orchestration-v2/BackgroundCompactionService.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as Layer from "effect/Layer";
 import * as McpAppContext from "../mcpApps/McpAppModelContext.ts";
@@ -96,10 +99,14 @@ export function layerControlledBusiness(snapshot: UpgradeSnapshot) {
   const boundaries = Layer.mergeAll(
     PreviewAgentActivity.layer,
     HarnessInstallationGate.layer,
+    BackgroundCompactions.layer,
+    DelegateLaunches.layer,
+    ThreadViewers.layer,
+    AgentSourceControlEnvironment.layerNone,
     Layer.succeed(HostProcess.Environment, {}),
     Layer.mock(SourceControl.SourceControlProviderRegistry)({
       discover: Effect.succeed([]),
-      resolveLink: () => undefined,
+      resolveLink: () => Effect.undefined,
     }),
     Layer.mock(TextGeneration.TextGeneration)({
       extractMemoryFacts: (input) => {
@@ -128,7 +135,7 @@ export function layerControlledBusiness(snapshot: UpgradeSnapshot) {
     }),
     WorktreeSetupTracker.layer,
     // Forge reads and pull-request actions stay outside the fixture.
-    Layer.mock(PullRequestService.PullRequestService)({}),
+    Layer.mock(PullRequestService.PullRequestService)({ pollsChecks: () => false }),
     CloneTracker.layer.pipe(
       Layer.provide(Layer.mock(SourceRepositories.SourceControlRepositoryService)({})),
     ),
@@ -162,10 +169,7 @@ export function layerControlledBusiness(snapshot: UpgradeSnapshot) {
     Layer.provideMerge(resources),
   );
   const admission = AssistantAdmission.layer.pipe(Layer.provideMerge(workAdmission));
-  const sink = Layer.fresh(EventSink.layerWithAdmission).pipe(
-    Layer.provide(ThreadViewers.layer),
-    Layer.provideMerge(admission),
-  );
+  const sink = Layer.fresh(EventSink.layerWithAdmission).pipe(Layer.provideMerge(admission));
   const commands = ThreadCommandExecutor.layer.pipe(Layer.provideMerge(sink));
   const legacy = LegacyV1ThreadImporter.layer.pipe(Layer.provideMerge(commands));
   const enrichment = ProjectEnrichment.layer.pipe(Layer.provideMerge(legacy));
@@ -234,9 +238,7 @@ export function layerControlledBusiness(snapshot: UpgradeSnapshot) {
   const mcp = Layer.mergeAll(McpHarnessSessions.layer, McpSessionRegistryTestkit.layer).pipe(
     Layer.provideMerge(ingest),
   );
-  const sessions = HarnessSessionManager.layerWithOptions({ configureMcp: false }).pipe(
-    Layer.provideMerge(mcp),
-  );
+  const sessions = HarnessSessionManager.layer.pipe(Layer.provideMerge(mcp));
   const auth = HarnessAuth.layer.pipe(Layer.provideMerge(sessions));
   const apps = McpAppContext.layerEmpty.pipe(Layer.provideMerge(auth));
   const execution = RunExecutionService.layer.pipe(Layer.provideMerge(apps));

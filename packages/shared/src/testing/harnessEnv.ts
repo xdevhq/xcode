@@ -5,10 +5,16 @@
 const HARNESS_ENV_PREFIXES = ["ANTHROPIC_", "CLAUDE_", "CODEX_", "OPENAI_", "XCODEAPP_"];
 
 const KEPT_ENV = new Set([
-  // CI sets these so the transfer budget integration test writes its report for the job summary.
+  // CI sets these so the transfer budget and wire benchmark tests write reports for the job summary.
   "XCODEAPP_TRANSFER_BUDGET_REPORT_PATH",
   "XCODEAPP_TRANSFER_BUDGET_RESULT_PATH",
   "XCODEAPP_TRANSFER_BUDGET_SCENARIOS_PATH",
+  "XCODEAPP_WIRE_BENCHMARK_REPORT_PATH",
+  "XCODEAPP_WIRE_BENCHMARK_RESULT_PATH",
+  "XCODEAPP_CLIENT_WIRE_BENCHMARK_REPORT_PATH",
+  "XCODEAPP_CLIENT_WIRE_BENCHMARK_RESULT_PATH",
+  // The mobile test projects set this to pick the platform branch.
+  "XCODEAPP_MOBILE_TEST_PLATFORM",
   // Opt-in: points the HtmlRender tests at a headless browser, which they skip without.
   "XCODEAPP_TEST_HEADLESS_SHELL",
 ]);

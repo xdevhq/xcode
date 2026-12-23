@@ -29,10 +29,16 @@ describe("web runtime relay telemetry policy", () => {
       exports: true,
     },
     {
-      // The desktop host reads the login shell after the renderer has started.
-      surface: "desktop enabled once the login shell is read",
-      desktopBridge: { getRelayTelemetryEnabled: answers(null, true) },
-      exports: true,
+      surface: "desktop enabled while this device's level is still loading",
+      desktopBridge: { getRelayTelemetryEnabled: () => true },
+      tier: null,
+      exports: false,
+    },
+    {
+      surface: "desktop enabled with this device at Off",
+      desktopBridge: { getRelayTelemetryEnabled: () => true },
+      tier: "off" as const,
+      exports: false,
     },
     {
       surface: "desktop opt-out found in the login shell",
@@ -50,12 +56,6 @@ describe("web runtime relay telemetry policy", () => {
       server: false,
       exports: false,
     },
-    {
-      surface: "browser whose server allows it",
-      desktopBridge: undefined,
-      server: true,
-      exports: true,
-    },
   ])("applies $surface before the first relay span", async (surface) => {
     const { desktopBridge, exports } = surface;
     vi.resetModules();
@@ -71,9 +71,10 @@ describe("web runtime relay telemetry policy", () => {
     // Re-import after setting runtime policy: static initialization creates the exporter layer.
     const { runtime: freshRuntime } = await import("./runtime");
     const { setDelegate } = await import("../observability/clientTracer");
-    if ("server" in surface) {
-      (await import("../observability/relayTracingConfig")).setServerRelayTelemetry(surface.server);
-    }
+    const relayTracingConfig = await import("../observability/relayTracingConfig");
+    if ("server" in surface) relayTracingConfig.setServerRelayTelemetry(surface.server);
+    // Relay traces also need this device's own telemetry level.
+    relayTracingConfig.setClientTelemetryTier("tier" in surface ? surface.tier : "minimal");
     const userSpans: Array<string> = [];
 
     try {

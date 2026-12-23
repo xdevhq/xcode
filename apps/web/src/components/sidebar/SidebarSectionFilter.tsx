@@ -4,10 +4,10 @@ import { Button } from "../ui/button";
 import { Menu, MenuCheckboxItem, MenuPopup, MenuTrigger } from "../ui/menu";
 
 export const SIDEBAR_SECTION_LABELS = {
-  working: msg("Working", { $context: "sidebar section" }),
-  saved: msg("Saved", { $context: "sidebar section for pinned threads" }),
-  settled: msg("Settled", { $context: "sidebar section" }),
-  archived: msg("Archived", { $context: "sidebar section" }),
+  working: msg({ context: "sidebar section" })`Working`,
+  saved: msg({ context: "sidebar section for pinned threads" })`Saved`,
+  settled: msg({ context: "sidebar section" })`Settled`,
+  archived: msg({ context: "sidebar section" })`Archived`,
 };
 const SECTION_ORDER = ["working", "saved", "settled", "archived"] as const;
 export type SidebarSectionVisibility = Record<keyof typeof SIDEBAR_SECTION_LABELS, boolean>;
@@ -27,7 +27,7 @@ export function SidebarSectionFilter({
         <MenuTrigger
           render={<Button type="button" variant="ghost" size="compact" className="w-full" />}
         >
-          <span className="flex-1 text-start">{gt("Show sections")}</span>
+          <span className="flex-1 text-start">{gt`Show sections`}</span>
           <ChevronRightIcon aria-hidden className="rtl:rotate-180" />
         </MenuTrigger>
         <MenuPopup

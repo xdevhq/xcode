@@ -1,6 +1,6 @@
 import type { AgentMessage, InteractionUpdate, RunResult, SteerAckOutcome } from "@cursor/sdk";
 import * as HarnessEventLoggers from "@xcode/harness-core/server/HarnessEventLoggers";
-import { AgentScope } from "@xcode/shared/AgentScope";
+import { trackAgentProcess, AgentScope } from "@xcode/shared/AgentScope";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
@@ -210,6 +210,8 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
           Effect.mapError((cause) => toRunnerError("worker.spawn", cause)),
         );
 
+        yield* trackAgentProcess(agentScope, workerScope, handle.pid, "cursor");
+        if (wrapped.unit !== undefined) yield* agentScope.hold(wrapped.unit, handle.pid);
         if (launch.registerProcess !== undefined) {
           const unregister = yield* Effect.try({
             try: () => launch.registerProcess!(handle.pid),
@@ -411,18 +413,14 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
                         shellId: id,
                       }),
                       "shell.stop",
-                    ).pipe(
-                      Effect.ignore,
-                      Effect.ensuring(
-                        Effect.sync(() => {
-                          if (pendingShellStops.get(key) === stopFiber) {
-                            pendingShellStops.delete(key);
-                          }
-                        }),
-                      ),
-                    ),
+                    ).pipe(Effect.ignore),
                   );
                   pendingShellStops.set(key, stopFiber);
+                  stopFiber.addObserver(() => {
+                    if (pendingShellStops.get(key) === stopFiber) {
+                      pendingShellStops.delete(key);
+                    }
+                  });
                 };
                 Queue.offerUnsafe(sessionState.queue, {
                   type: "started",

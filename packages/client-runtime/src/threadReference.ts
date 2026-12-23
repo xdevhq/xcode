@@ -7,8 +7,8 @@ import { threadContextRecord } from "@xcode/shared/composerContextReferences";
 import { threadUrl } from "@xcode/shared/threadLinks";
 
 import { resolveThreadCurrentPullRequestLink } from "./threadPullRequests.ts";
-import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { mSource, msg } from "gt-i18n";
+import type { M } from "gt-i18n";
 
 export interface ThreadReferenceCopyTarget {
   readonly kind: "pull-request" | "thread";
@@ -31,7 +31,7 @@ export function threadChipCopyTarget(
   threadRef: ScopedThreadRef,
   title: string,
   origin: string,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mSource,
 ): ThreadReferenceCopyTarget {
   const record = threadContextRecord(threadRef, title);
   return {
@@ -56,7 +56,7 @@ export function resolveThreadReferenceCopyTarget(
     /** The copying client's location; see `threadUrl`. */
     readonly origin: string;
   },
-  resolve: MFunctionType = mFallback,
+  resolve: M = mSource,
 ): ThreadReferenceCopyTarget | null {
   if (input.openPanelPullRequestUrl === null) return null;
   const pullRequestUrl =

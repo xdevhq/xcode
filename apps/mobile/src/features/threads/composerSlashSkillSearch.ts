@@ -1,10 +1,11 @@
 import type { ServerHarnessSkill } from "@xcode/contracts";
+import { harnessSkillSearchText } from "@xcode/client-runtime/harnessSkills";
 import { scoreQueryMatch } from "@xcode/shared/searchRanking";
 
 /** Lower is better; `null` when the skill does not match. */
 export function scoreSlashSkillQuery(skill: ServerHarnessSkill, query: string): number | null {
   if (!skill.enabled) return null;
-  const normalizedQuery = query.toLowerCase();
+  const normalizedQuery = harnessSkillSearchText(query);
   const skillQuery =
     normalizedQuery === "skill"
       ? ""
@@ -14,24 +15,26 @@ export function scoreSlashSkillQuery(skill: ServerHarnessSkill, query: string): 
   if (!skillQuery) return 0;
   const scores = [
     scoreQueryMatch({
-      value: skill.name.toLowerCase(),
+      value: harnessSkillSearchText(skill.name),
       query: skillQuery,
       exactBase: 0,
       prefixBase: 2,
       boundaryBase: 4,
       includesBase: 6,
+      fuzzyBase: 100,
       boundaryMarkers: ["-", "_", "/"],
     }),
     scoreQueryMatch({
-      value: skill.displayName?.toLowerCase() ?? "",
+      value: harnessSkillSearchText(skill.displayName),
       query: skillQuery,
       exactBase: 1,
       prefixBase: 3,
       boundaryBase: 5,
       includesBase: 7,
+      fuzzyBase: 110,
     }),
     scoreQueryMatch({
-      value: skill.shortDescription?.toLowerCase() ?? "",
+      value: harnessSkillSearchText(skill.shortDescription),
       query: skillQuery,
       exactBase: 20,
       prefixBase: 22,
@@ -39,7 +42,7 @@ export function scoreSlashSkillQuery(skill: ServerHarnessSkill, query: string): 
       includesBase: 26,
     }),
     scoreQueryMatch({
-      value: skill.description?.toLowerCase() ?? "",
+      value: harnessSkillSearchText(skill.description),
       query: skillQuery,
       exactBase: 30,
       prefixBase: 32,

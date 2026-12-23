@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Open credential files without blocking on a substituted FIFO.
+// oxlint-disable effecttsgo/node-builtin-import -- Open credential files without blocking on a substituted FIFO.
 import * as NodeFS from "node:fs";
 import * as NodeCrypto from "node:crypto";
 import * as NodeTls from "node:tls";

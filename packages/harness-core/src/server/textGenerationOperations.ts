@@ -1,3 +1,4 @@
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -28,6 +29,11 @@ import {
 
 export const TranscriptionPostProcessingOutput = Schema.Struct({ transcription: Schema.String });
 
+// Only for runners that decode JSON from plain text: with an enforced schema, also asking for
+// a JSON object makes some models put a JSON string inside the "transcription" field.
+const TRANSCRIPTION_JSON_REPLY_INSTRUCTION =
+  'Return only a JSON object with a single "transcription" string containing the cleaned transcript. This response format overrides any output-format instructions above. Do not include Markdown fences or commentary.';
+
 export type Operation = keyof HarnessTextGeneration;
 
 export interface Request<S extends Schema.Top> {
@@ -43,6 +49,8 @@ export interface Request<S extends Schema.Top> {
     | undefined;
   /** Allow only the provider's native web search tools; only runners built with `searchesWeb` get it. */
   readonly webSearch?: { readonly timeoutMs: number } | undefined;
+  /** Bounds the model's answer; a runner that times it itself excludes its provider's startup. */
+  readonly responseTimeout?: `${number} ${Duration.Unit}` | undefined;
   /** Investigate cwd with read-only tools across turns; fail if the runner cannot guarantee read-only access. */
   readonly investigate?:
     | {
@@ -80,6 +88,26 @@ export const withoutInvestigation =
     request.investigate
       ? Effect.fail(investigationUnsupported(request.operation, harness))
       : run(request);
+
+export const timeoutResponse =
+  (request: Pick<Request<Schema.Top>, "operation" | "responseTimeout">) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E | TextGenerationError, R> => {
+    const duration = request.responseTimeout;
+    return duration === undefined
+      ? effect
+      : effect.pipe(
+          Effect.timeoutOrElse({
+            duration,
+            orElse: () =>
+              Effect.fail(
+                new TextGenerationError({
+                  operation: request.operation,
+                  detail: `Timed out after ${duration}.`,
+                }),
+              ),
+          }),
+        );
+  };
 
 export const decodeJsonReply = <S extends Schema.Top>(
   request: Pick<Request<S>, "operation" | "outputSchema">,
@@ -131,9 +159,19 @@ export const generatedThreadTitle = (raw: string) => {
 
 export function fromRunner(
   name: string,
-  run: Runner,
-  options?: { readonly viewsImages?: boolean; readonly searchesWeb?: boolean },
+  runner: Runner,
+  options?: {
+    readonly viewsImages?: boolean;
+    readonly searchesWeb?: boolean;
+    readonly timesResponse?: boolean;
+    /** The runner makes the model reply in `outputSchema`, so prompts need not ask for JSON. */
+    readonly enforcesOutputSchema?: boolean;
+  },
 ): HarnessTextGeneration {
+  const run: Runner = options?.timesResponse
+    ? runner
+    : (request) => runner(request).pipe(timeoutResponse(request));
+
   const extractMemoryFacts: HarnessTextGeneration["extractMemoryFacts"] = Effect.fn(
     `${name}.extractMemoryFacts`,
   )(function* (input) {
@@ -146,6 +184,7 @@ export function fromRunner(
     const source = yield* encodeMemorySource({ sourceText: input.sourceText }).pipe(
       Effect.mapError(
         () =>
+          // oxlint-disable-next-line xcode/require-error-cause -- the original error can quote private source text
           new TextGenerationError({
             operation: "extractMemoryFacts",
             detail: "Invalid memory extraction source.",
@@ -169,6 +208,7 @@ export function fromRunner(
     }).pipe(
       Effect.mapError(
         () =>
+          // oxlint-disable-next-line xcode/require-error-cause -- the original error can quote private source text
           new TextGenerationError({
             operation: "extractMemoryFacts",
             detail: "Memory extraction failed or returned invalid structured output.",
@@ -179,6 +219,7 @@ export function fromRunner(
     return yield* decodeMemoryExtraction(generated).pipe(
       Effect.mapError(
         () =>
+          // oxlint-disable-next-line xcode/require-error-cause -- the original error can quote private source text
           new TextGenerationError({
             operation: "extractMemoryFacts",
             detail: `${name} returned invalid memory extraction output.`,
@@ -240,6 +281,7 @@ export function fromRunner(
       cwd: input.cwd,
       modelSelection: input.modelSelection,
       attachments: input.attachments,
+      responseTimeout: input.responseTimeout,
       ...buildBranchNamePrompt({
         message: input.message,
         attachments: input.attachments,
@@ -278,7 +320,9 @@ export function fromRunner(
       return yield* run({
         operation: "generateTranscriptionPostProcessing",
         cwd: input.cwd,
-        prompt: input.prompt,
+        prompt: options?.enforcesOutputSchema
+          ? input.prompt
+          : `${input.prompt}\n\n${TRANSCRIPTION_JSON_REPLY_INSTRUCTION}`,
         outputSchema: TranscriptionPostProcessingOutput,
         modelSelection: input.modelSelection,
       });

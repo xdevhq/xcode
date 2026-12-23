@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - Plugin backends bundle to one builtin-only CommonJS file with no Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- Plugin backends bundle to one builtin-only CommonJS file with no Effect runtime.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
@@ -115,7 +115,7 @@ type WorkerErrorReason = Extract<
   "unknown-operation" | "operation-failed" | "too-large"
 >;
 
-// @effect-diagnostics-next-line extendsNativeError:off - plugin backends catch this outside any Effect runtime.
+// oxlint-disable-next-line effecttsgo/extends-native-error -- plugin backends catch this outside any Effect runtime.
 class WorkerError extends Error {
   readonly code: number;
   readonly reason: WorkerErrorReason | undefined;

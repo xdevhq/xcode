@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Stage the native download beside the destination and publish it with one rename.
+// oxlint-disable effecttsgo/node-builtin-import -- Stage the native download beside the destination and publish it with one rename.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeStreamPromises from "node:stream/promises";

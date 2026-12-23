@@ -1,11 +1,16 @@
-import { EnvironmentId, type ServerSelfUpdateCapability } from "@xcode/contracts";
+import {
+  EnvironmentId,
+  HarnessDriverKind,
+  type ServerSelfUpdateCapability,
+} from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  collectRestartingMachines,
   collectServerUpdateTargets,
   describeUpdateCapsule,
-  describeUpdateEverything,
+  finishMachineHarnesses,
+  machineHarnessFailure,
+  resolveUpdateRunMachineStatus,
   resolveRestoredRetry,
   runUpdateEverything,
   type UpdateEverythingMachine,
@@ -157,172 +162,130 @@ describe("collectServerUpdateTargets", () => {
   });
 });
 
-describe("collectRestartingMachines", () => {
-  it("lists updated servers, and this app's servers only when it installs", () => {
-    const withContinuation = (
-      id: string,
-      overrides: Partial<UpdateEverythingMachine> = {},
-      enabled = false,
-    ) => {
-      const base = machine(id, "0.0.40", "boot-service", overrides);
-      return {
-        ...base,
-        serverConfig: {
-          environment: base.serverConfig!.environment,
-          settings: { continueThreadsAfterServerUpdate: enabled },
-        },
-      };
-    };
-    const machines = [
-      withContinuation("this-app", { hostedByThisApp: true }, true),
-      withContinuation("alvin", {}, true),
-      withContinuation("opted-out", {}, false),
-      machine("old", "0.0.40", "boot-service"),
-      withContinuation("providers-only"),
-    ];
-    const servers = ["alvin", "opted-out", "old"].map((id) => ({
-      environmentId: EnvironmentId.make(id),
-    }));
-
-    expect(collectRestartingMachines(machines, servers, true)).toEqual([
-      { environmentId: "this-app", continuesThreads: true },
-      { environmentId: "alvin", continuesThreads: true },
-      { environmentId: "opted-out", continuesThreads: false },
-      { environmentId: "old", continuesThreads: false },
-    ]);
-    expect(
-      collectRestartingMachines(machines, servers, false).map((entry) => entry.environmentId),
-    ).toEqual(["alvin", "opted-out", "old"]);
-  });
-});
-
 describe("runUpdateEverything", () => {
+  const machineA = EnvironmentId.make("machine-a");
+  const machineB = EnvironmentId.make("machine-b");
+  const machineC = EnvironmentId.make("machine-c");
+
   it("still updates remote machines when the local download fails", async () => {
     const calls: string[] = [];
     const result = await runUpdateEverything({
-      downloadLocal: async () => false,
+      prepareLocal: async () => null,
+      harnessMachineIds: [machineA],
+      // Never reports the machine: finishing updateHarnesses must still release its server.
       updateHarnesses: async () => {
         calls.push("harnesses");
       },
-      updateServers: async () => {
+      servers: [{ environmentId: machineA }],
+      updateServer: async () => {
         calls.push("servers");
+        return "updated";
       },
     });
 
     expect(calls).toEqual(["harnesses", "servers"]);
-    expect(result.localReady).toBe(false);
+    expect(result.localVersion).toBeNull();
+    expect(await Promise.all(result.servers)).toEqual(["updated"]);
   });
 
-  it("stages servers while providers install and updates each once its own stage settles", async () => {
-    const calls: string[] = [];
-    const [slow, fast] = [EnvironmentId.make("slow"), EnvironmentId.make("fast")];
-    let finishHarnesses = () => {};
-    let failSlowStage = () => {};
-    const harnesses = new Promise<void>((resolve) => (finishHarnesses = resolve));
+  it("starts each server once its own machine's harnesses and staged download finish", async () => {
+    const harnessesA = Promise.withResolvers<void>();
+    const harnessesB = Promise.withResolvers<void>();
+    const harnessesBReported = Promise.withResolvers<void>();
+    const stageB = Promise.withResolvers<void>();
+    const serverStarted = new Map(
+      [machineA, machineB, machineC].map((id) => [id, Promise.withResolvers<void>()] as const),
+    );
+    const started: EnvironmentId[] = [];
+    let settled = false;
+
     const run = runUpdateEverything({
-      updateHarnesses: () => {
-        calls.push("harnesses");
-        return harnesses.then(() => {
-          calls.push("providers done");
-        });
-      },
-      stageServers: () => {
-        calls.push("stage");
-        return new Map([
-          [slow, new Promise((_, reject) => (failSlowStage = () => reject(new Error("failed"))))],
-          [fast, Promise.resolve()],
-        ]);
-      },
-      updateServers: (staged) => {
-        calls.push("servers");
-        return Promise.all(
-          [slow, fast].map(async (id) => {
-            await staged.get(id);
-            calls.push(`server ${id}`);
-            if (id === fast) failSlowStage();
+      prepareLocal: async () => "0.2.0",
+      harnessMachineIds: [machineA, machineB],
+      updateHarnesses: async (onMachineFinished) => {
+        await Promise.all([
+          harnessesA.promise.then(() => onMachineFinished(machineA)),
+          harnessesB.promise.then(() => {
+            onMachineFinished(machineB);
+            harnessesBReported.resolve();
           }),
-        );
+        ]);
+        return "harnesses";
       },
-    });
-    finishHarnesses();
-    await run;
-
-    expect(calls).toEqual([
-      "stage",
-      "harnesses",
-      "providers done",
-      "servers",
-      "server fast",
-      "server slow",
-    ]);
-  });
-});
-
-describe("describeUpdateEverything", () => {
-  it("gives each machine one row with its X Code and provider updates", () => {
-    const id = EnvironmentId.make;
-    const { rows } = describeUpdateEverything({
-      localVersion: "1.1.0",
-      localMachines: [
-        { environmentId: id("local"), label: "Mainbook" },
-        { environmentId: id("wsl"), label: "Mainbook WSL" },
-      ],
+      stageServers: () => new Map([[machineB, stageB.promise]]),
       servers: [
-        {
-          environmentId: id("npm"),
-          serverLabel: "bb-1",
-          selfUpdate: "respawn",
-          targetVersion: "1.1.0",
-        },
+        { environmentId: machineA },
+        { environmentId: machineB },
+        { environmentId: machineC },
       ],
-      harnessMachines: [
-        { environmentId: id("npm"), label: "bb-1", harnesses: ["Codex", "Claude"] },
-        { environmentId: id("local"), label: "Mainbook", harnesses: ["Codex"] },
-        { environmentId: id("manual"), label: "alvin", harnesses: ["Claude"] },
-      ],
-      skipped: [
-        { environmentId: id("manual"), label: "alvin", reason: "needs a manual update" },
-        { environmentId: id("offline"), label: "RileyRoom", reason: "not connected" },
-      ],
+      updateServer: async ({ environmentId }) => {
+        started.push(environmentId);
+        serverStarted.get(environmentId)!.resolve();
+        return environmentId;
+      },
+    }).then((outcome) => {
+      settled = true;
+      return outcome;
     });
 
-    expect(
-      rows.map(({ label, app, skipped, harnesses }) => [label, app, skipped, harnesses]),
-    ).toEqual([
-      ["Mainbook", "this-app", null, ["Codex"]],
-      ["Mainbook WSL", "this-app", null, []],
-      ["bb-1", "server", null, ["Codex", "Claude"]],
-      ["alvin", null, "needs a manual update", ["Claude"]],
-      ["RileyRoom", null, "not connected", []],
-    ]);
+    await serverStarted.get(machineC)!.promise;
+    harnessesB.resolve();
+    await harnessesBReported.promise;
+    expect(started).toEqual([machineC]);
+
+    stageB.reject(new Error("stage failed"));
+    await serverStarted.get(machineB)!.promise;
+    expect(started).toEqual([machineC, machineB]);
+    expect(settled).toBe(false);
+
+    harnessesA.resolve();
+    const outcome = await run;
+    expect(started).toEqual([machineC, machineB, machineA]);
+    expect(outcome.localVersion).toBe("0.2.0");
+    expect(await Promise.all(outcome.servers)).toEqual([machineA, machineB, machineC]);
   });
-});
 
-describe("describeUpdateCapsule", () => {
-  it("offers a retry for a failed server update", () => {
-    const failed = {
-      machine: {
-        environmentId: EnvironmentId.make("remote"),
-        label: "remote",
-        updatesHarnesses: false,
-        server: {
-          environmentId: EnvironmentId.make("remote"),
-          serverLabel: "remote",
-          selfUpdate: "boot-service" as const,
-          targetVersion: "0.1.3",
-        },
-        handedOffVersion: null,
-        startedAt: 0,
-        result: "failed" as const,
-        failure: "offline",
-        harnessFailure: null,
+  it("skips gated servers and waits for started ones when provider updates fail", async () => {
+    const startedB = Promise.withResolvers<void>();
+    const finishB = Promise.withResolvers<void>();
+    const failHarnesses = Promise.withResolvers<void>();
+    const started: EnvironmentId[] = [];
+    let bDone = false;
+
+    const run = runUpdateEverything({
+      prepareLocal: async () => null,
+      harnessMachineIds: [machineA],
+      updateHarnesses: async () => {
+        await failHarnesses.promise;
+        throw new Error("harnesses failed");
       },
-      status: "failed" as const,
-      restoredRetry: null,
-    };
-    const run = { localVersion: null, phase: "servers" as const, restartAt: null, machines: [] };
+      servers: [{ environmentId: machineA }, { environmentId: machineB }],
+      updateServer: async ({ environmentId }) => {
+        started.push(environmentId);
+        startedB.resolve();
+        await finishB.promise;
+        bDone = true;
+        return environmentId;
+      },
+    }).then(
+      () => null,
+      (error: unknown) => ({ error, bDone }),
+    );
 
-    expect(describeUpdateCapsule(run, [failed], null, 0).action).toBe("retry");
+    await startedB.promise;
+    failHarnesses.resolve();
+    // A macrotask turn lets a fail-fast rejection settle before B finishes.
+    await new Promise<void>((resolve) => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => {
+        channel.port1.close();
+        resolve();
+      };
+      channel.port2.postMessage(undefined);
+    });
+    finishB.resolve();
+    expect(await run).toMatchObject({ error: new Error("harnesses failed"), bDone: true });
+    expect(started).toEqual([machineB]);
   });
 });
 
@@ -353,18 +316,55 @@ describe("resolveRestoredRetry", () => {
       desktopAppUpdate: false,
       targetVersion: "0.1.12",
     });
-    const run = { localVersion: null, phase: "servers" as const, restartAt: null, machines: [] };
+    const run = { localVersion: null, phase: "updating" as const, restartAt: null, machines: [] };
     const view = { machine: restored("remote"), status: "failed" as const, restoredRetry: retry };
     expect(describeUpdateCapsule(run, [view], null, 0).action).toBe("retry");
     expect(describeUpdateCapsule(run, [{ ...view, restoredRetry: null }], null, 0).action).toBe(
       "dismiss",
     );
   });
+});
 
-  it("marks a server already on the target and offers nothing for one that is gone", () => {
-    expect(
-      resolveRestoredRetry(restored("remote"), [machine("remote", "0.1.12", "boot-service")]),
-    ).toBe("current");
-    expect(resolveRestoredRetry(restored("remote"), [])).toBeNull();
+it("settles provider-only rows independently and keeps pending server work visible", () => {
+  const row: UpdateRunMachine = {
+    environmentId: EnvironmentId.make("fast"),
+    label: "Fast",
+    updatesHarnesses: true,
+    server: null,
+    handedOffVersion: null,
+    startedAt: 0,
+    result: null,
+    failure: null,
+    harnessFailure: null,
+  };
+  expect(resolveUpdateRunMachineStatus(row, { status: "idle" })).toBe("harnesses");
+  expect(finishMachineHarnesses(row, null)).toMatchObject({
+    result: "done",
+    updatesHarnesses: false,
+  });
+  const failure = machineHarnessFailure([
+    { status: "failed", line: "offline" },
+    { status: "updated", driver: HarnessDriverKind.make("codex"), message: null },
+    { status: "interrupted" },
+  ]);
+  expect(machineHarnessFailure([{ status: "interrupted" }])).toBe("Harness update interrupted");
+  expect(finishMachineHarnesses(row, failure)).toMatchObject({
+    result: "failed",
+    failure: "offline",
+  });
+  const server = {
+    environmentId: row.environmentId,
+    serverLabel: row.label,
+    selfUpdate: "boot-service" as const,
+    desktopAppUpdate: false,
+    targetVersion: "0.1.12",
+  };
+  const pending = finishMachineHarnesses({ ...row, server }, failure);
+  expect(resolveUpdateRunMachineStatus(pending, { status: "idle" })).toBe("waiting");
+  expect(pending).toMatchObject({
+    result: null,
+    updatesHarnesses: false,
+    harnessFailure: "offline",
+    server,
   });
 });

@@ -21,7 +21,7 @@ clients read declared capabilities, never harness names.
   ACP agent deviates from or lacks part of the spec, let orchestration degrade through capabilities
   rather than special-casing it here. Dedicated ACP flavors (over `packages/harness-acp`) are
   reserved for first-party drivers that need behavior outside the ACP spec; native
-  `HarnessAdapterV2` adapters are only for non-ACP protocols.
+  `HarnessAdapter` adapters are only for non-ACP protocols.
 - **Package boundaries.** Harnesses live in `packages/harness-<name>` (see
   [Pi](../../packages/harness-pi) as reference). Server code imports only
   `@xcode/harness-core/server/*`, contracts, and shared, reaching host capabilities through
@@ -91,7 +91,11 @@ in tests.
 
 Prove adapter behavior with replay fixtures recorded from the real harness and replayed through the
 real orchestrator, adapter, and projections. Hand-written protocol frames guess at wire behavior; use
-unit tests for pure logic and failure paths a real harness cannot trigger on demand.
+unit tests for pure logic and failure paths a real provider cannot trigger on demand. Drive new
+adapter tests through `@xcode/harness-testing/adapterHarness`, wire every `HarnessAdapter`
+into `@xcode/harness-testing/adapterContract` for shared lifecycle and fault conformance, and
+reuse `@xcode/harness-acp/testing` (`makeAcpContractDriver`, `AcpScript`) across ACP flavors
+instead of copying runtime stubs or JSON-RPC frame builders.
 
 Traps that have broken multiple adapters:
 
@@ -105,7 +109,9 @@ Traps that have broken multiple adapters:
 - **Work outliving a turn.** Background tasks, subagents, and harness-initiated continuations can
   report after X Code's turn settles. Route subagent updates by subagent (not active run), request
   continuations when needed, and report pending background work so idle cleanup does not kill the
-  session.
+  session. A detached server the agent started, such as a dev server or a database, also ends with the
+  harness process, and no provider reports it. Check for a listening one before any optional
+  process replacement.
 - **Terminal settlement.** Every terminal path (completion, Stop, harness error, process exit) must
   settle open tool calls, subagents, and pending requests.
 - **Usage limits.** Classify quota/rate-limit errors as `usage_limit` (with reset time when

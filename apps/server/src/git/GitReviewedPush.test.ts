@@ -98,6 +98,10 @@ it.live.each([0, 1])(
           return ChildProcessSpawner.makeHandle({
             pid: ChildProcessSpawner.ProcessId(1),
             exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(pushExit)),
+            exitStatus: Effect.succeed({
+              _tag: "Exited" as const,
+              code: ChildProcessSpawner.ExitCode(pushExit),
+            }),
             isRunning: Effect.succeed(false),
             kill: () => Effect.void,
             unref: Effect.succeed(Effect.void),
@@ -190,7 +194,7 @@ it.live.each([0, 1])(
         .runStackedAction(decodeInput({ cwd, actionId: "ordinary-external", action: "push" }))
         .pipe(Effect.result);
       assert.equal(ordinary._tag, pushExit === 0 ? "Success" : "Failure");
-      assert.include(pushes[1]!, "HEAD:refs/heads/external");
+      assert.include(pushes[1]!, "refs/heads/external:refs/heads/external");
       const externalCommit = external.fingerprint.headCommit;
       if (externalCommit === null) throw new Error("Expected the external branch commit");
       yield* run(["update-ref", "refs/heads/main", externalCommit]);

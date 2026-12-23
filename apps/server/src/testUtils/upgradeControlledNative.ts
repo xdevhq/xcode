@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Test-only native execution requires disposable realpath claims.
+// oxlint-disable effecttsgo/node-builtin-import -- Test-only native execution requires disposable realpath claims.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as Context from "effect/Context";
@@ -234,12 +234,10 @@ export function layerControlledProcessRunner(snapshot: UpgradeSnapshot) {
           const cwd = command.options.cwd;
           assertPreparedUpgradeSnapshot(snapshot);
           // Only Git's fixed version probe may execute outside a claimed project.
-          if (
-            !(
-              cwd === NodePath.join(snapshot.fixtureRoot, "runtime") &&
-              exact(command.args, ["--version"])
-            )
-          ) {
+          if (!(
+            cwd === NodePath.join(snapshot.fixtureRoot, "runtime") &&
+            exact(command.args, ["--version"])
+          )) {
             if (
               !NodePath.isAbsolute(cwd) ||
               roots.mapOwnedPath(cwd) !== cwd ||

@@ -30,8 +30,13 @@ import {
 } from "~/rightPanelStore";
 
 import { resolveBrowserDefaults } from "./browserDefaults";
-import { msg } from "gt-react";
-import { m } from "~/i18n/messages";
+import { getMessages, msg } from "gt-react";
+import {
+  MarkedText,
+  markedTextEnglish,
+  messageFromError,
+  translatableMessage,
+} from "@xcode/client-runtime/errors";
 
 import { isRelayDocumentPath } from "./filePreviewOpenMode";
 import {
@@ -42,7 +47,7 @@ import {
 
 export class BrowserPreviewUnavailableError extends Schema.TaggedError<BrowserPreviewUnavailableError>()(
   "BrowserPreviewUnavailableError",
-  { message: Schema.String },
+  { message: Schema.String, i18nMessage: Schema.optionalKey(MarkedText) },
 ) {}
 
 export class BrowserSettingsReadError extends Schema.TaggedError<BrowserSettingsReadError>()(
@@ -50,7 +55,11 @@ export class BrowserSettingsReadError extends Schema.TaggedError<BrowserSettings
   { cause: Schema.Defect() },
 ) {
   override get message(): string {
-    return m(msg("Saved browser settings could not be loaded."));
+    return markedTextEnglish(this.i18nMessage);
+  }
+
+  get i18nMessage(): MarkedText {
+    return [msg("Saved browser settings could not be loaded.")];
   }
 }
 
@@ -163,7 +172,9 @@ export async function openFileInPreview<AssetError, PreviewError>(input: {
     return AsyncResult.failure(
       Cause.fail(
         new BrowserPreviewUnavailableError({
-          message: m(msg("The environment did not issue a preview URL for the admitted route.")),
+          ...translatableMessage(
+            msg("The environment did not issue a preview URL for the admitted route."),
+          ),
         }),
       ),
     );
@@ -201,7 +212,9 @@ export async function openFileInPreview<AssetError, PreviewError>(input: {
             return AsyncResult.failure(
               Cause.fail(
                 new BrowserPreviewUnavailableError({
-                  message: m(msg("The server browser did not accept the verified preview.")),
+                  ...translatableMessage(
+                    msg("The server browser did not accept the verified preview."),
+                  ),
                 }),
               ),
             );
@@ -218,8 +231,9 @@ export async function openFileInPreview<AssetError, PreviewError>(input: {
       return AsyncResult.failure(
         Cause.fail(
           new BrowserPreviewUnavailableError({
-            message:
-              error instanceof Error ? error.message : "Unable to read the verified preview.",
+            ...(error instanceof Error
+              ? messageFromError(error)
+              : translatableMessage(msg("Unable to read the verified preview."))),
           }),
         ),
       );
@@ -229,7 +243,9 @@ export async function openFileInPreview<AssetError, PreviewError>(input: {
     return AsyncResult.failure(
       Cause.fail(
         new BrowserPreviewUnavailableError({
-          message: m(msg("The integrated browser is unavailable in this runtime.")),
+          message: (await getMessages())(
+            msg("The integrated browser is unavailable in this runtime."),
+          ),
         }),
       ),
     );

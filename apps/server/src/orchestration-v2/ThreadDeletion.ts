@@ -18,7 +18,14 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
   readonly command: Extract<OrchestrationV2Command, { readonly type: "thread.delete" }>;
   readonly projection: Pick<
     OrchestrationV2ThreadProjection,
-    "thread" | "runs" | "attempts" | "nodes" | "runtimeRequests" | "subagents" | "harnessSessions"
+    | "thread"
+    | "runs"
+    | "attempts"
+    | "nodes"
+    | "harnessTurns"
+    | "runtimeRequests"
+    | "subagents"
+    | "harnessSessions"
   >;
   readonly attachmentIds: ReadonlyArray<string>;
   readonly now: DateTime.Utc;
@@ -108,6 +115,33 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
       harnessInstanceId: run.harnessInstanceId,
       occurredAt: now,
       payload: { ...node, status: "cancelled", completedAt: now },
+    });
+  }
+  const activeRunByAttemptId = new Map(
+    projection.attempts.flatMap((attempt) => {
+      const run = activeRunById.get(attempt.runId);
+      return run === undefined ? [] : [[attempt.id, run] as const];
+    }),
+  );
+  for (const harnessTurn of projection.harnessTurns) {
+    const run =
+      harnessTurn.runAttemptId === null
+        ? undefined
+        : activeRunByAttemptId.get(harnessTurn.runAttemptId);
+    if (
+      run === undefined ||
+      (harnessTurn.status !== "pending" && harnessTurn.status !== "running")
+    ) {
+      continue;
+    }
+    yield* emitEvent({
+      type: "harness-turn.updated",
+      threadId: command.threadId,
+      runId: run.id,
+      nodeId: harnessTurn.nodeId,
+      harnessInstanceId: run.harnessInstanceId,
+      occurredAt: now,
+      payload: { ...harnessTurn, status: "cancelled", completedAt: now },
     });
   }
   for (const request of projection.runtimeRequests.filter(

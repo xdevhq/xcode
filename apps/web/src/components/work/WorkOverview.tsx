@@ -6,7 +6,7 @@ import {
 import type { WorkMissionProgress } from "@xcode/client-runtime/project-work-team";
 import { ProjectWorkAttentionRead, type ProjectWorkTaskId } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, plural, part } from "gt-react";
 import { useId, useState } from "react";
 
 import { WorkStatus, WorkStatusGlyph } from "./WorkStatus";
@@ -117,7 +117,7 @@ export function WorkOverview({
                 aria-controls={briefId}
                 onClick={() => setBriefOpen(!briefOpen)}
               >
-                {briefOpen ? gt("Hide the project brief") : gt("Read the project brief")}
+                {briefOpen ? gt`Hide the project brief` : gt`Read the project brief`}
               </Button>
               {briefOpen ? (
                 <p
@@ -148,14 +148,12 @@ export function WorkOverview({
           <WorkPager pager={attention} noun="Decisions" />
         </WorkSupervision>
         <WorkInbox scope={scope} writer={writer} onOpenTask={onOpenTask} />
-        <section aria-label={gt("Missions")} className="flex min-w-0 flex-col gap-2">
+        <section aria-label={gt`Missions`} className="flex min-w-0 flex-col gap-2">
           <WorkPaneHeading
-            title={gt("Missions")}
+            title={gt`Missions`}
             detail={
               missionItems.length > 0
-                ? gt("{count} active", {
-                    count: missionItems.filter((mission) => mission.status === "active").length,
-                  })
+                ? gt`${{ count: missionItems.filter((mission) => mission.status === "active").length }} active`
                 : undefined
             }
             actions={
@@ -170,8 +168,8 @@ export function WorkOverview({
           {missionItems.length === 0 && missions.view.page !== null ? (
             <WorkMeta>
               {missions.offset === 0
-                ? gt("No missions yet. New missions come from refining an issue in Intake.")
-                : gt("No more missions.")}
+                ? gt`No missions yet. New missions come from refining an issue in Intake.`
+                : gt`No more missions.`}
             </WorkMeta>
           ) : null}
           {missionItems.length > 0 ? (
@@ -192,7 +190,7 @@ export function WorkOverview({
         <WorkRecentActivity scope={scope} onOpenTask={onOpenTask} onOpenAudit={onOpenAudit} />
       </div>
       <aside
-        aria-label={gt("Project status")}
+        aria-label={gt`Project status`}
         className="flex w-full min-w-0 shrink-0 flex-col gap-6 border-t border-border/60 px-6 py-6 *:not-first:border-t *:not-first:border-border/60 *:not-first:pt-6 @5xl/work:w-96 @5xl/work:overflow-y-auto @5xl/work:border-t-0 @5xl/work:border-l"
       >
         <WorkTeamRail scope={scope} onManage={onOpenTeam} onOpenTask={onOpenTask} />
@@ -247,9 +245,7 @@ function MissionRow({
           disabled={required.length === 0}
           onClick={() => setOpen(!open)}
         >
-          {gt("{count, plural, one {{count} required task} other {{count} required tasks}}", {
-            count: required.length,
-          })}
+          {gt`${plural({ count: required.length }, { one: part`${{ count: required.length }} required task`, other: part`${{ count: required.length }} required tasks` })}`}
         </Button>
       </div>
       {open ? (
@@ -260,11 +256,7 @@ function MissionRow({
           {required.length > REQUIRED_TASK_WINDOW ? (
             <div className="flex items-center justify-between gap-2 px-2">
               <WorkMeta className="tabular-nums">
-                {gt("{from}–{to} of {total}", {
-                  from: window.from,
-                  to: window.to,
-                  total: required.length,
-                })}
+                {gt`${{ from: window.from }}–${{ to: window.to }} of ${{ total: required.length }}`}
               </WorkMeta>
               <div className="flex gap-1.5">
                 <Button

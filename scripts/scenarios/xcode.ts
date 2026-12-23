@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 // `test` for web scenarios: e2e's web test plus `xcode`, which seeds state and opens the signed-in
 // app. `xcode-mobile.ts` is the same for the iOS app.
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -5,6 +6,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import { test as base, type Cookie } from "@e2e-dev/web";
 import {
+  type ClientSettings,
   CommandId,
   EnvironmentHttpApi,
   ORCHESTRATION_PROTOCOL_VERSION,
@@ -66,7 +68,10 @@ export interface Xcode extends XcodeState {
    * Opens the app, signed in, at a path or on a thread `xcode.thread` returned. Opening the thread
    * by its link is the reliable way to reach it: a sidebar row covers its own title text.
    */
-  readonly open: (target?: string | XcodeThread) => Promise<void>;
+  readonly open: (
+    target?: string | XcodeThread,
+    settings?: Partial<ClientSettings>,
+  ) => Promise<void>;
 }
 
 /** e2e's fixtures are promise functions; this is the one place an Effect becomes a promise. */
@@ -208,7 +213,21 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
       cli(["thread", ...args, "--wait", "--json"], [0, 2]);
     const [first = "Start", ...rest] = input.messages;
     const replay = ["--harness", "devReplay", "--model", input.model ?? "multi-turn"];
-    const started = yield* turn(["start", input.project, first, "--title", input.title, ...replay]);
+    // Until its first ACP probe finishes, the replay harness advertises only a placeholder model.
+    const started = yield* turn([
+      "start",
+      input.project,
+      first,
+      "--title",
+      input.title,
+      ...replay,
+    ]).pipe(
+      Effect.retry({
+        schedule: Schedule.spaced("250 millis"),
+        times: 40,
+        while: (error) => error.message.includes("is not advertised by harness devReplay"),
+      }),
+    );
     const { threadId } = yield* decodeLaunched(started.stdout);
     for (const message of rest) yield* turn(["send", threadId, message]);
     return { threadId } satisfies XcodeThread;
@@ -334,7 +353,13 @@ export const test = base.extend<{ xcode: Xcode }>({
     await use({
       ...state,
       trackProject,
-      open: async (target = "/") => {
+      open: async (target = "/", settings) => {
+        if (settings) {
+          await browser.addInitScript(
+            (value) => localStorage.setItem("xcode:client-settings:v1", value),
+            JSON.stringify(settings),
+          );
+        }
         const baseUrl = app.baseUrl ?? "";
         await browser.setCookies(await runPromise(signIn(baseUrl)));
         await app.open(

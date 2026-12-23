@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Electron's verifier needs synchronous X.509 key extraction.
+// oxlint-disable effecttsgo/node-builtin-import -- Electron's verifier needs synchronous X.509 key extraction.
 import * as NodeCrypto from "node:crypto";
 import type { VerifiedRouteBinding } from "@xcode/contracts";
 import { RELAY_ADMISSION_PATH } from "@xcode/contracts/relay";

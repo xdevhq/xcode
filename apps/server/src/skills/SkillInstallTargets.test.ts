@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Runs outside an Effect runtime.
 import * as NodeFSP from "node:fs/promises";
 import { describe, expect, it } from "@effect/vitest";
 import { HarnessDriverKind } from "@xcode/contracts";

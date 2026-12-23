@@ -1,13 +1,15 @@
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
+import { promptLinkSourceControl } from "@xcode/client-runtime/prompt-links";
+import { sourceControlClients } from "@xcode/client-runtime/source-control-clients";
 import type { EnvironmentProject } from "@xcode/client-runtime/state/shell";
 import {
   isAttachmentOnlyBootstrapPrompt,
   replaceComposerContextReferences,
 } from "@xcode/shared/composerContextReferences";
 import { type ModelSelection, repositoryGroupingKeyOf, type ServerHarness } from "@xcode/contracts";
+import { trimMessageText } from "@xcode/shared/model";
 import {
   buildNewThreadLink,
-  parsePromptLinkRepository,
   PROMPT_LINK_MAX_PROMPT_LENGTH,
   type PromptLinkRepository,
   sanitizeLinkedPrompt,
@@ -18,8 +20,7 @@ import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { draftModelSelectionApplies } from "~/lib/chatThreadActions";
 
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { msg } from "gt-react";
-import { m } from "~/i18n/messages";
+import { getMessages, msg } from "gt-react";
 
 /** A link to a prompt where this client runs (see `appLinkBase`), or null when it cannot fit. */
 export function promptLinkFor(
@@ -30,7 +31,7 @@ export function promptLinkFor(
     readonly model: string | null;
   },
 ): string | null {
-  const trimmed = isAttachmentOnlyBootstrapPrompt(prompt) ? "" : prompt.trim();
+  const trimmed = isAttachmentOnlyBootstrapPrompt(prompt) ? "" : trimMessageText(prompt);
   if (trimmed.length > PROMPT_LINK_MAX_PROMPT_LENGTH) return null;
   if (sanitizeLinkedPrompt(trimmed).text.length === 0) return null;
   return buildNewThreadLink({ prompt: trimmed, ...context, origin: window.location.href });
@@ -41,10 +42,8 @@ export function promptLinkRepositoryOf(
 ): PromptLinkRepository | null {
   const identity = project?.repositoryIdentity;
   if (identity == null) return null;
-  const key = repositoryGroupingKeyOf(identity);
-  return key.startsWith("github.com/")
-    ? parsePromptLinkRepository(key.slice("github.com/".length))
-    : null;
+  const key = sourceControlClients.canonicalRepositoryKey(repositoryGroupingKeyOf(identity));
+  return promptLinkSourceControl.repository(`https://${key}`);
 }
 
 export function composerPromptLink(input: {
@@ -76,6 +75,7 @@ export function composerPromptLink(input: {
 }
 
 export async function copyPromptLink(link: string): Promise<void> {
+  const m = await getMessages();
   try {
     await writeTextToClipboard(link);
   } catch (error) {

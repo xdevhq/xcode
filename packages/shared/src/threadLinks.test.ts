@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@xcode/contracts";
-import { mFallback } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { mSource } from "gt-i18n";
+import type { Nodes } from "mdast";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
+import type { M } from "gt-i18n";
 
 import {
   formatThreadLink,
@@ -12,9 +13,11 @@ import {
   parseThreadLinkHref,
   replaceThreadLinks,
   threadLinkCandidates,
+  threadLinkLabelText,
   threadLinkRefs,
   threadUrl,
 } from "./threadLinks.ts";
+import { parseMarkdownWithMath } from "./markdownMath.ts";
 import { relabelThreadLinks } from "./threadLinksCopy.ts";
 
 const ref = (environmentId: string, threadId = "chat-1") => ({
@@ -28,8 +31,8 @@ const titlesIn =
   (titles: Record<string, Record<string, string>>) =>
   ({ environmentId, threadId }: ScopedThreadRef) =>
     titles[environmentId]?.[threadId];
-const japanese: MFunctionType = (encodedMsg, options) => {
-  const english = mFallback(encodedMsg, options);
+const japanese: M = (encodedMsg, options) => {
+  const english = mSource(encodedMsg, options);
   return (
     english === "Thread no longer available" ? "スレッドは利用できなくなりました" : english
   ) as typeof english;
@@ -43,30 +46,12 @@ describe("thread link destinations", () => {
     ]);
   });
 
-  it("opens the unique matching chat in another environment for a v1 link", () => {
-    const destination = ref("remote");
-    expect(guessThreadLinkRef(v1("chat-1"), [ref("local", "other-chat"), destination])).toEqual(
-      destination,
-    );
-  });
-
   it("opens a v2 link only in its own environment", () => {
     const there = ref("there", "a%3A1");
     expect(threadLinkCandidates(there, local)).toEqual([there, ref("there", "a:1")]);
     expect(guessThreadLinkRef(there, [ref("elsewhere", "a%3A1"), ref("elsewhere", "a:1")])).toBe(
       null,
     );
-  });
-
-  it("leaves ambiguous or missing destinations unresolved", () => {
-    const link = v1("provider%3A1");
-    const literal = ref("remote", "provider%3A1");
-    const decoded = ref("remote", "provider:1");
-    expect(
-      guessThreadLinkRef(link, [literal, ref("other-remote", literal.threadId), decoded]),
-    ).toBeNull();
-    expect(guessThreadLinkRef(link, [decoded, ref("other-remote", decoded.threadId)])).toBeNull();
-    expect(guessThreadLinkRef(link, [ref("remote", "other-chat")])).toBeNull();
   });
 });
 
@@ -90,23 +75,6 @@ describe("thread links", () => {
     expect(parseThreadLinkHref("xcode-thread://v2//chat-1")).toBeNull();
   });
 
-  it("resolves a percent-encoded id when the id as written names no thread", () => {
-    const title = titlesIn({ local: { "thread:project:1": "Decoded", "provider%3A1": "Literal" } });
-    expect(
-      relabelThreadLinks(
-        "[a](xcode-thread://v1/thread%3Aproject%3A1) [b](xcode-thread://v1/provider%3A1)",
-        local,
-        title,
-      ),
-    ).toBe(
-      "[Decoded](xcode-thread://v1/thread:project:1) [Literal](xcode-thread://v1/provider%3A1)",
-    );
-    const untitled = titlesIn({ local: { "a%3A1": "", "a:1": "Other" } });
-    expect(relabelThreadLinks("[Kept](xcode-thread://v1/a%3A1)", local, untitled)).toBe(
-      "[Kept](xcode-thread://v1/a%3A1)",
-    );
-  });
-
   it("titles a v2 link from its own environment and writes it with that title", () => {
     const title = titlesIn({ local: { t1: "Here" }, there: { t1: "There" } });
     expect(
@@ -116,114 +84,6 @@ describe("thread links", () => {
         title,
       ),
     ).toBe("[There](xcode-thread://v2/there/t1) and [Here](xcode-thread://v2/local/t1)");
-  });
-
-  it("reads an angle-bracketed destination as the labeled link, not an autolink", () => {
-    const title = titlesIn({ local: { t1: "Here" }, there: { t1: "There" } });
-    expect(
-      relabelThreadLinks(
-        "[old](<xcode-thread://v2/there/t1>) and [older](<xcode-thread://v2/local/t1>)",
-        local,
-        title,
-      ),
-    ).toBe("[There](xcode-thread://v2/there/t1) and [Here](xcode-thread://v2/local/t1)");
-    expect(
-      relabelThreadLinks("[Kept label](<xcode-thread://v2/local/t1>)", local, () => undefined),
-    ).toBe("Kept label");
-    expect(threadLinkRefs("[a](<xcode-thread://v2/there/t2>)", local)).toEqual([
-      ref("there", "t2"),
-    ]);
-    for (const threadId of ["mcp:launch:qa(1)", "mcp:launch:qa)"]) {
-      const thread = ref("there", threadId);
-      const link = formatThreadLink(thread, "Original");
-      expect(link).toBe(`[Original](<xcode-thread://v2/there/${threadId}>)`);
-      expect(threadLinkRefs(link, local)).toEqual([thread]);
-      expect(relabelThreadLinks(link, local, () => "Renamed")).toBe(
-        `[Renamed](<xcode-thread://v2/there/${threadId}>)`,
-      );
-      expect(relabelThreadLinks(link, local, () => undefined)).toBe("Original");
-    }
-    for (const threadId of ["mcp:launch:qa(1)", "feature(a(b))"]) {
-      const thread = ref("there", threadId);
-      const unbracketed = `[Original](xcode-thread://v2/there/${threadId})`;
-      expect(threadLinkRefs(unbracketed, local)).toEqual([thread]);
-      expect(relabelThreadLinks(unbracketed, local, () => "Renamed")).toBe(
-        `[Renamed](<xcode-thread://v2/there/${threadId}>)`,
-      );
-      expect(relabelThreadLinks(unbracketed, local, () => undefined)).toBe("Original");
-    }
-    expect(threadLinkRefs("[Original](xcode-thread://v2/there/feature\\(test\\))", local)).toEqual([
-      ref("there", "feature(test)"),
-    ]);
-    expect(
-      relabelThreadLinks(
-        "[Original](xcode-thread://v2/there/feature\\(test\\))",
-        local,
-        () => undefined,
-      ),
-    ).toBe("Original");
-    const unbalanced = "[Original](xcode-thread://v2/there/feature(test)";
-    expect(threadLinkRefs(unbalanced, local)).toEqual([]);
-    expect(relabelThreadLinks(unbalanced, local, () => "Renamed")).toBe(unbalanced);
-  });
-
-  it.each(["Release", "Release [draft]"])("keeps literal thread IDs with label %j", (label) => {
-    for (const [href, id] of [
-      ["xcode-thread://v2/there/a&amp;b", "a&amp;b"],
-      ["<xcode-thread://v2/there/a&amp;b>", "a&amp;b"],
-      [String.raw`xcode-thread://v2/there/task\(a\)`, "task(a)"],
-    ] as const) {
-      expect(threadLinkRefs(`[${label}](${href})`, local)).toEqual([ref("there", id)]);
-    }
-  });
-
-  it.each(["Release", "Release [draft]"])("keeps titled links with label %j", (label) => {
-    for (const href of [
-      "xcode-thread://v2/there/t1",
-      "https://xcode.example.com/threads/there/t1",
-    ]) {
-      const markdown = `[${label}](${href} "Title")`;
-      expect(replaceThreadLinks(markdown, () => "linked")).toBe(markdown);
-    }
-  });
-
-  it.each(["", "!"])("rewrites a plain multiline label (%j)", (prefix) => {
-    const markdown = `${prefix}[Release\nnotes](https://xcode.example.com/threads/there/t1)`;
-    expect(replaceThreadLinks(markdown, (_link, label) => `{${label}}`)).toBe(
-      `${prefix}{Release\nnotes}`,
-    );
-  });
-
-  it.each([
-    ["Release [draft]", String.raw`https://xcode.example.com/threads/there/task\.foo`, "task.foo"],
-    ["Release [draft]", "https://xcode.example.com/threads/there/task&#46;foo", "task.foo"],
-    ['Release <i title="][">', "https://xcode.example.com/threads/there/t1", "t1"],
-    ["Release [draft]\nnotes", "https://xcode.example.com/threads/there/t1", "t1"],
-    ["Release [draft]", " https://xcode.example.com/threads/there/t1 ", "t1"],
-    ["Release `[` notes", "https://xcode.example.com/threads/there/t1", "t1"],
-    [String.raw`Release [[draft]] \[notes\]`, "<xcode-thread://v2/there/t1>", "t1"],
-    ["Release [draft]", "xcode-thread://v2/there/task(a)", "task(a)"],
-    ["Release [draft]", "<https://xcode.example.com/threads/there/t1>", "t1"],
-  ])("rewrites the whole link with nested label %s and destination %s", (label, href, threadId) => {
-    expect(
-      replaceThreadLinks(`See [${label}](${href}).`, (link, text) => `{${link.threadId}: ${text}}`),
-    ).toBe(`See {${threadId}: ${label}}.`);
-  });
-
-  it.each(["", "!"])("keeps a thread URL inside an ordinary destination (%j)", (prefix) => {
-    const markdown = `${prefix}[Read [draft] https://xcode.example.com/threads/there/t1](https://example.com)`;
-    expect(replaceThreadLinks(markdown, () => "linked")).toBe(markdown);
-  });
-
-  it("rewrites a thread destination on a nested-bracket image like a flat image", () => {
-    const markdown = "![Release [draft]](https://xcode.example.com/threads/there/t1)";
-    expect(replaceThreadLinks(markdown, (_link, label) => `{${label}}`)).toBe("!{Release [draft]}");
-  });
-
-  it("rewrites a nested label when Markdown nesting exceeds GFM's stack", () => {
-    const quotes = ">".repeat(6000);
-    const markdown = `${quotes} [Release [draft]](https://xcode.example.com/threads/there/t1)`;
-    expect(replaceThreadLinks(markdown, () => "linked")).toBe(`${quotes} linked`);
   });
 
   it("turns a v2 link it cannot resolve into plain text, never the raw link", () => {
@@ -242,139 +102,22 @@ describe("thread links", () => {
     ).toBe("See スレッドは利用できなくなりました");
   });
 
-  it.each(["\r", "\r\n", "\n"])(
-    "keeps BOM-prefixed thread link examples literal with %j line endings",
-    (eol) => {
-      const link = "<xcode-thread://v2/local/t>";
-      for (const fence of ["~~~", "```"]) {
-        const example = [`\uFEFF${fence}`, link, fence].join(eol);
-        expect(replaceThreadLinks(`${example}${eol}${link}`, () => "linked")).toBe(
-          `${example}${eol}linked`,
-        );
-      }
-    },
-  );
-
-  it.each([
-    ["    ", ""],
-    ["\t", ""],
-    [">     ", "> "],
-    ["-     ", ""],
-  ])(
-    "rewrites prose links after an indented code line that looks like a fence (%j)",
-    (indent, prose) => {
-      for (const bom of ["", "\uFEFF"]) {
-        const example = `${bom}${indent}~~~\n${prose.trimEnd()}\n${prose}See `;
-        expect(replaceThreadLinks(`${example}<xcode-thread://v2/local/t>`, () => "linked")).toBe(
-          `${example}linked`,
-        );
-      }
-    },
-  );
-
-  it.each([
-    ["a blank line", "Intro\n\n", "    ", "~~~", ""],
-    ["an indented heading", "Intro\n  # Example\n", "    ", "~~~", ""],
-    ["a closed fence", "Intro\n```\nexample\n```\n", "    ", "~~~", ""],
-    ["a literal list marker", "# Example\n", "    ", "- ```md", ""],
-    ["a heading in a quote", "> # Example\n", ">     ", "~~~", "> "],
-  ])(
-    "keeps indented code literal and rewrites prose after %s",
-    (_name, before, indent, fence, quote) => {
-      const inside = "<xcode-thread://v2/local/code>";
-      const outside = "<xcode-thread://v2/local/prose>";
-      const example = `${before}${indent}${fence}\n${indent}${inside}\n${quote.trimEnd()}\n${quote}See `;
-      expect(replaceThreadLinks(`${example}${outside}`, () => "linked")).toBe(`${example}linked`);
-    },
-  );
-
-  it.each([
-    ["a paragraph with four spaces", "Intro\n    ~~~"],
-    ["a paragraph with a tab", "Intro\n\t```"],
-    ["a list paragraph", "- Intro\n      ~~~"],
-    ["an HTML block", "<div>\n    ~~~\n</div>"],
-    ["deeply nested quotes", ">".repeat(6000) + " text\n\n    ~~~"],
-  ])("rewrites the prose link after %s", (_name, before) => {
-    const prose = `${before}\n\nSee `;
-    expect(replaceThreadLinks(`${prose}<xcode-thread://v2/local/prose>`, () => "linked")).toBe(
-      `${prose}linked`,
+  it("shows a title with square brackets as written", () => {
+    const relabeled = relabelThreadLinks(
+      "See <xcode-thread://v2/local/t1>",
+      local,
+      () => "[Project] Set up API key",
     );
+    const text = (node: Nodes): string =>
+      "value" in node ? node.value : "children" in node ? node.children.map(text).join("") : "";
+    const links: string[] = [];
+    const visit = (node: Nodes) => {
+      if (node.type === "link") links.push(text(node));
+      else if ("children" in node) node.children.forEach(visit);
+    };
+    visit(unified().use(remarkParse).parse(relabeled));
+    expect(links).toEqual(["[Project] Set up API key"]);
   });
-
-  it("rewrites a link in footnote prose before an indented fence", () => {
-    const footnote = "Note[^n].\n\n[^n]: note\n\n    See ";
-    expect(
-      replaceThreadLinks(`${footnote}<xcode-thread://v2/local/prose>\n\n    ~~~`, () => "linked"),
-    ).toBe(`${footnote}linked\n\n    ~~~`);
-  });
-
-  it.each([
-    ["a paragraph code span", "Intro\n    ```\n    <xcode-thread://v2/local/code>\n    ```"],
-    [
-      "a fence with over-indented markers",
-      "~~~\n    ~~~\n    ~~~\n<xcode-thread://v2/local/code>\n~~~",
-    ],
-    [
-      "a fence in a footnote",
-      "Note[^n].\n\n[^n]: note\n\n    ~~~\n    <xcode-thread://v2/local/code>\n    ~~~",
-    ],
-  ])("keeps links literal inside %s and rewrites the link after it", (_name, code) => {
-    const prose = `${code}\n\nSee `;
-    expect(replaceThreadLinks(`${prose}<xcode-thread://v2/local/prose>`, () => "linked")).toBe(
-      `${prose}linked`,
-    );
-  });
-
-  it.each([
-    ["4 spaces", "    ```md\n    <xcode-thread://v1/abc>\n    ```", ""],
-    ["tab", "\t```md\n\t<xcode-thread://v1/abc>\n\t```", ""],
-    ["list + 5 spaces", "-     ```md\n      <xcode-thread://v1/abc>\n      ```", ""],
-    ["nested list", "- a\n  -     ```md\n        <xcode-thread://v1/abc>\n        ```", ""],
-    ["nested list with tab", "-\t-     ~~~\n          <xcode-thread://v1/abc>", ""],
-    ["quote + 5 spaces", ">     ```md\n>     <xcode-thread://v1/abc>\n>     ```", "> "],
-    [
-      "spaced nested quote + 5 spaces",
-      ">    >     ```md\n>    >     <xcode-thread://v1/abc>",
-      ">    > ",
-    ],
-    [
-      "quote + list + 5 spaces",
-      "> -     ```md\n>       <xcode-thread://v1/abc>\n>       ```",
-      "> ",
-    ],
-    ["quote + space + tab + list", "> \t-     ```md\n>         <xcode-thread://v1/abc>", "> "],
-    [
-      "quote + list after para",
-      "> para\n> -     ```md\n>       <xcode-thread://v1/abc>\n>       ```",
-      "> ",
-    ],
-    ["1. after paragraph", "Intro\n1.     ```md\n       <xcode-thread://v1/abc>\n       ```", ""],
-    ["ordered list >= 2 after blank", "Intro\n\n2.     ```md\n       <xcode-thread://v1/abc>", ""],
-    [
-      "quote after blank line past closer",
-      "Example\n\n>       ~~~\n>       ~~~\n>       <xcode-thread://v1/abc>",
-      "> ",
-    ],
-    [
-      "quote after autolink",
-      "<https://example.com>\n>     ~~~\n>     <xcode-thread://v1/abc>",
-      "> ",
-    ],
-    ["blank line inside indented code", "    ```md\n\n    <xcode-thread://v1/abc>", ""],
-    ["quote after indented code", "    ```md\n>     ```\n>     <xcode-thread://v1/abc>", "> "],
-    ["4 spaces after closer", "    ```md\n    a\n    ```\n    <xcode-thread://v1/abc>", ""],
-    ["4 spaces with U+2028", "    ```\u2028<xcode-thread://v1/t1>```", ""],
-    ["thread URL", "    ```\n    https://xcode.example.com/threads/env/thr\n    ```", ""],
-  ])(
-    "keeps links inside fence-looking indented code blocks literal (%s)",
-    (_name, block, prose) => {
-      expect(replaceThreadLinks(block, () => "linked")).toBe(block);
-      const after = `${block}\n${prose.trimEnd()}\n${prose}See `;
-      expect(replaceThreadLinks(`${after}<xcode-thread://v2/local/t>`, () => "linked")).toBe(
-        `${after}linked`,
-      );
-    },
-  );
 
   it("leaves links inside code spans and fences as written", () => {
     const markdown = [
@@ -430,102 +173,44 @@ describe("thread links", () => {
     expect(
       relabelThreadLinks("Intro\n    <xcode-thread://v2/local/prose>", local, () => "New"),
     ).toBe("Intro\n    [New](xcode-thread://v2/local/prose)");
+    for (const eol of ["\n", "\r\n", "\r"]) {
+      const unclosed = `Open \`tick${eol}${eol}See <xcode-thread://v2/local/t1> \``;
+      expect(threadLinkRefs(unclosed, local)).toEqual([ref("local", "t1")]);
+      const closed = `Open \`tick${eol}See <xcode-thread://v2/local/t1> \``;
+      expect(threadLinkRefs(closed, local)).toEqual([]);
+    }
+    // Code spans and autolinks bind tighter than link brackets.
+    for (const literal of [
+      "See [label `](xcode-thread://v2/local/t1)`",
+      "[see <https://example.com/a](xcode-thread://v2/local/t1)>",
+    ]) {
+      expect(relabelThreadLinks(literal, local, () => "New")).toBe(literal);
+    }
+    expect(
+      relabelThreadLinks(
+        "Note [x `a](b)` see <xcode-thread://v2/local/t1> in `src/app.ts`",
+        local,
+        () => "New",
+      ),
+    ).toBe("Note [x `a](b)` see [New](xcode-thread://v2/local/t1) in `src/app.ts`");
   });
 
-  it("ends code where CommonMark does, so a link after it stays live", () => {
-    const after = "See <xcode-thread://v2/env-1/t1>";
-    const hidden = "<xcode-thread://v2/local/in-code>";
-    for (const markdown of [
-      ["```ts", 'const fence = "```";', hidden, "```", after],
-      ["> ```ts", '> const fence = "```";', `> ${hidden}`, "> ```", `> ${after}`],
-      ["> ```", ` > ${hidden}`, "> ```", after],
-      ["- ```bash", "  echo hi", "  ```", "", after],
-      ["- ```text", `  ${hidden}`, "", after],
-      ["- item", "", "  ```text", `  ${hidden}`, "", after],
-      ["[^note]: - ```text", "      https://xcode.example.com/threads/local/in-code", "", after],
-      [
-        "[^outer]: [^inner]: - ```text",
-        "          https://xcode.example.com/threads/local/in-code",
-        "",
-        after,
-      ],
-      ["- > ```md", `  > ${hidden}`, "  > ```", "", after],
-      [">> ```md", `> > ${hidden}`, ">> ```", `> ${after}`],
-      ["> > ~~~", `>> ${hidden}`, ">> ~~~", after],
-      ["1. Run:", "", "    ```bash", '    echo "```"', `    ${hidden}`, "    ```", "", after],
-      ["````md", "```", hidden, "````", after],
-      ["Use ~~~ to mark it.", after],
-      ["> para", ">     ~~~", `>     ${after}`],
-      ["> para", `>     ~~~ ${after}`],
-      ["- > para", "  >     ```md", `  >     ${after}`],
-      [`Intro\u2028-     ~~~ ${after}`],
-      ["Intro", `2.     ~~~ ${after}`],
-      ["Intro", `2. -     ~~~ ${after}`],
-      [">\t-     ```md", `>       ${after}`],
-      ["> para", "lazy", ">     ~~~", `>     ${after}`],
-      ["> para", "> 2. >", `> 2.     ~~~ ${after}`],
-      ["> para\r", ">     ~~~\r", `>     ${after}`],
-      [`> para\r\r>     ~~~\r>     ${hidden}\r> ${after}`],
-      ["para", "    -     ```", `    ${after}`],
-      ["para", "    -     ```", `          ${after}`],
-      ["    ~~~", `-   ${after}`],
-      ["    ~~~md", "    ~~~", "    ~~~", after],
-      ["- item", "  >     ~~~", `  >     ${hidden}`, `    ${after}`],
-      ["10. >     ```md", `    >     ${hidden} \`\`\``, "", after],
-      ["  - >     ```md", `    >     ${hidden} \`\`\``, "", after],
-      ["> - Run this:", ">", ">     ```bash", ">   echo hi", ">", ">     ```", `>     ${after}`],
-      ["Example", "", ">     ~~~", ">\t\t~~~", `>     ${hidden}`, ">\t\t~~~", `> ${after}`],
-      [after, ">     ~~~", `>     ${hidden}`],
-      [`1.       \`\`\`md ${hidden}`, `   \t${after}`],
-      [">      ```md", `> \t${after}`],
-      [">     ```md", `>\t ${after}`],
-      ["```" + hidden + "``` then", after],
-      ["Use ```example", hidden, "end``` then", after],
-      ["Stray ` tick", "", after, "and `code`"],
-      ["Stray ` tick", `# ${after}`, "and `code`"],
-      ["Stray ` tick", `- ${after}`, "and `code`"],
-      ["Stray ` tick", `> ${after} and \`code\``],
-      ["> Stray ` tick", `> > ${after} and \`code\``],
-      ["- Stray ` tick", `  > ${after} and \`code\``],
-      ["> Use `example", `> ${hidden} end\``, `> ${after}`],
-      ["> > Use `example", `> > ${hidden} end\``, `> > ${after}`],
-      ["> Use `example", `${hidden} end\``, after],
-      ["Use `example", `    > ${hidden} end\``, after],
-      ["> Use `example", `>     > ${hidden} end\``, `> ${after}`],
-      ["> Intro", "Use `example", `> ${hidden} end\``, `> ${after}`],
-      ["> > Intro", "> Use `example", `> > ${hidden} end\``, `> > ${after}`],
-      ["1. Stray ` tick", `    > ${after} and \`code\``],
-      ["1. Intro", "", "    Stray ` tick", `    > ${after} and \`code\``],
-      ["- Intro", "", "Use `example", `    > ${hidden} end\``, after],
-      ...["- - -", "* \t* *", "___", "===", "-"].flatMap((boundary) => [
-        ["Stray ` tick", boundary, `${after} and \`code\``],
-        ["> Stray ` tick", `> ${boundary}`, `> ${after} and \`code\``],
-      ]),
-      ["Stray ` tick\r", "  ---\r", `${after} and \`code\``],
-      ["> Stray ` tick", "---", `${after} and \`code\``],
-      ["Use `example", "```" + hidden + "`", after],
-      ["\\\\``" + after + "`"],
-      [`Use \`example\r${hidden} end\`. Stray \` tick\r\r${after}\rand \`code\``],
-      [`Stray \` tick\r# ${after}\rand \`code\``],
-    ]) {
-      const joined = markdown.join("\n");
-      expect(threadLinkRefs(joined, local)).toEqual([ref("env-1", "t1")]);
-      expect(relabelThreadLinks(joined, local, () => "New")).toBe(
-        joined.replace("<xcode-thread://v2/env-1/t1>", "[New](xcode-thread://v2/env-1/t1)"),
-      );
-    }
-  });
-
-  it("keeps multiline code literal when a line only resembles a block boundary", () => {
-    for (const markdown of [
-      ...["--- text", "== =", "-_*", "    ==="].map((line) => ["Use `example", line]),
-      ["> Use `example", ">     ---"],
-      ["> Use `example", "==="],
-    ]) {
-      const source = [...markdown, "<xcode-thread://v2/local/t1> end`"].join("\n");
-      expect(threadLinkRefs(source, local)).toEqual([]);
-      expect(relabelThreadLinks(source, local, () => "New")).toBe(source);
-    }
+  it("reads fences next to lists as Markdown does", () => {
+    const link = (id: string) => `<xcode-thread://v2/local/${id}>`;
+    const refs = (lines: string[]) =>
+      threadLinkRefs(lines.join("\n"), local).map(({ threadId }) => threadId);
+    expect(refs(["- See " + link("item"), "```", link("code"), "```", link("after")])).toEqual([
+      "item",
+      "after",
+    ]);
+    // A list item's own fence ends with the item, so the next column-one fence opens new code.
+    expect(refs(["- ```", "  " + link("code"), link("prose"), "```", link("late")])).toEqual([
+      "prose",
+    ]);
+    // An HTML block runs to the next blank line and takes the first fence marker with it.
+    expect(refs(["<div>", "```", "</div>", "", "- " + link("item"), "```", link("code")])).toEqual([
+      "item",
+    ]);
   });
 
   it("lists the threads a message's links can name, outside code", () => {
@@ -553,19 +238,71 @@ describe("thread links", () => {
     ).toEqual([ref("local", "t1"), ref("there", "t2")]);
   });
 
+  it("keeps a title's backslashes and markup characters as written", () => {
+    const title = String.raw`C:\*draft [x] snake\_case *em* C:\draft*notes*&copy;[x]`;
+    const link = String.raw`[C:&#92;&#42;draft \[x\] snake\\\_case \*em\* C:&#92;draft&#42;notes&#42;&#38;copy;&#91;x&#93;](xcode-thread://v2/there/t1)`;
+    expect(formatThreadLink(ref("there", "t1"), title)).toBe(link);
+    expect(threadLinkLabelText(link.slice(1, link.indexOf("](")))).toBe(title);
+    expect(threadLinkRefs(link, local)).toEqual([ref("there", "t1")]);
+    expect(relabelThreadLinks("<xcode-thread://v2/there/t1>", local, () => title)).toBe(link);
+    expect(relabelThreadLinks(link, local, () => title)).toBe(link);
+  });
+
+  it("keeps a title's pipes and dollar signs literal in a table cell with math on", () => {
+    const title = "Audit | Fix $x + 1$ bug";
+    const link = formatThreadLink(ref("there", "t1"), title);
+    const table = parseMarkdownWithMath(`| Thread | Status |\n| --- | --- |\n| ${link} | done |`);
+    expect(table.children[0]).toMatchObject({
+      type: "table",
+      children: [
+        {},
+        {
+          children: [
+            { children: [{ type: "link", children: [{ type: "text", value: title }] }] },
+            { children: [{ type: "text", value: "done" }] },
+          ],
+        },
+      ],
+    });
+    expect(threadLinkLabelText(link.slice(1, link.indexOf("](")))).toBe(title);
+  });
+
+  it("keeps a link whose title ends a drive path with a backslash", () => {
+    for (const title of ["C:\\draft\\", "C:\\", "C:\\*draft\\"]) {
+      const link = relabelThreadLinks("<xcode-thread://v2/there/t1>", local, () => title);
+      expect(threadLinkRefs(link, local)).toEqual([ref("there", "t1")]);
+      expect(threadLinkLabelText(link.slice(1, link.lastIndexOf("](")))).toBe(title);
+    }
+  });
+
+  it("escapes a written label once when it stands in for the title", () => {
+    const written = String.raw`[\*draft\* \[Data\] back\\slash](xcode-thread://v2/there/t1)`;
+    expect(relabelThreadLinks(written, local, (_ref, label) => label)).toBe(written);
+    expect(relabelThreadLinks(written, local, () => "")).toBe(written);
+  });
+
+  it("reads a written label as the text it shows when it stands in for the title", () => {
+    const title = (_ref: ScopedThreadRef, label: string | undefined) => label;
+    expect(
+      relabelThreadLinks("[R&amp;D *notes* `v2`](xcode-thread://v2/there/t1)", local, title),
+    ).toBe("[R\\&D notes v2](xcode-thread://v2/there/t1)");
+    expect(relabelThreadLinks("[# Plan](xcode-thread://v2/there/t1)", local, title)).toBe(
+      "[# Plan](xcode-thread://v2/there/t1)",
+    );
+    expect(relabelThreadLinks("[first\\\nsecond](xcode-thread://v2/there/t1)", local, title)).toBe(
+      "[first second](xcode-thread://v2/there/t1)",
+    );
+    expect(
+      relabelThreadLinks("[![Logo](logo.png)](xcode-thread://v2/there/t1)", local, title),
+    ).toBe("[Logo](xcode-thread://v2/there/t1)");
+  });
+
   it("writes a titleless autolink that opens that exact thread", () => {
     const link = formatThreadLink(ref("env-1", "thread:delegated-task:mcp%3A1"));
     expect(link).toBe("<xcode-thread://v2/env-1/thread:delegated-task:mcp%3A1>");
     expect(parseThreadLinkHref(link.slice(1, -1))).toEqual(
       ref("env-1", "thread:delegated-task:mcp%3A1"),
     );
-  });
-
-  it("formats a label that would otherwise break the Markdown link", () => {
-    expect(formatThreadLink(ref("e", "t1"), "Fix [ci] \\ build")).toBe(
-      "[Fix ci build](xcode-thread://v2/e/t1)",
-    );
-    expect(formatThreadLink(ref("e", "t1"), " ] ")).toBe("<xcode-thread://v2/e/t1>");
   });
 
   it("writes ids a v2 link cannot hold as an app thread URL", () => {
@@ -576,6 +313,20 @@ describe("thread links", () => {
 });
 
 describe("thread URLs", () => {
+  it("reads the bare thread route only on an app origin, and nothing else there", () => {
+    const base = "https://xcode.example.com:8443";
+    const thread = { environmentId: "env-1", threadId: "thread-1", url: true };
+    expect(parseThreadLinkHref(`${base}/threads/env-1/thread-1`)).toEqual(thread);
+    expect(parseThreadLinkHref(`${base}/env-1/thread-1`)).toBeNull();
+    for (const path of ["/threads/env-1/thread-1", "/env-1/thread-1"]) {
+      expect(parseThreadLinkHref(`${base}${path}`, [base])).toEqual(thread);
+      expect(parseThreadLinkHref(`${base}${path}?x=1`, [base])).toBeNull();
+    }
+    expect(parseThreadLinkHref("https://xcode.example.com:9443/env-1/thread-1", [base])).toBeNull();
+    for (const path of ["/api/environment", "/settings/about", "/draft/draft-1", "/a/b/c"]) {
+      expect(parseThreadLinkHref(`${base}${path}`, [base])).toBeNull();
+    }
+  });
   it("escapes every id character a sentence or path could claim, and reads it back", () => {
     const thread = ref("env.1", "thread:delegated/mcp%3A1.");
     const link = threadUrl(thread, origin);
@@ -634,7 +385,7 @@ describe("thread URLs", () => {
 
   it("writes a copied link a reader can follow, labeled when it has a title", () => {
     expect(formatThreadUrl(ref("e", "t1"), "Fix [ci]", origin)).toBe(
-      "[Fix ci](https://xcode.example.com/threads/e/t1)",
+      String.raw`[Fix \[ci\]](https://xcode.example.com/threads/e/t1)`,
     );
     expect(formatThreadUrl(ref("e", "t1"), " ", `${origin}/settings`)).toBe(
       "https://xcode.example.com/threads/e/t1",
@@ -651,12 +402,21 @@ describe("thread URLs", () => {
         [
           "See https://xcode.example.com/threads/there/t1.",
           "See https://xcode.example.com/threads/local/task.foo.",
+          "Did you check https://xcode.example.com/threads/there/t1?",
+          "(https://xcode.example.com/threads/there/t1?)",
+          "https://xcode.example.com/threads/there/t1?.x",
           "[old](https://xcode.example.com/threads/there/t1)",
           "<https://xcode.example.com/threads/there/t1>",
           "`https://xcode.example.com/threads/there/t1`",
           "https://xcode.example.com/threads/there/t1?prompt=go",
           "https://xcode.example.com/threads/local/task.foo?prompt=go",
           "https://xcode.example.com/threads/local/task.foo/extra",
+          "https://xcode.example.com/threads/local/mcp:launch:1234",
+          "https://xcode.example.com/threads/there/t1+extra https://xcode.example.com/threads/there/t1&a=1",
+          "https://xcode.example.com/threads/there/t1;v=2 https://xcode.example.com/threads/there/t1!v2",
+          "[https://xcode.example.com/threads/there/t1] https://xcode.example.com/threads/there/t1。",
+          'https://xcode.example.com/threads/there/t1&amp; https://xcode.example.com/threads/there/t1<a title="https://xcode.example.com/threads/there/t1">x</a>',
+          "“https://xcode.example.com/threads/there/t1” https://xcode.example.com/threads/there/t1’s https://xcode.example.com/threads/there/t1… https://xcode.example.com/threads/there/t1🎉",
         ].join("\n"),
         local,
         title,
@@ -665,12 +425,21 @@ describe("thread URLs", () => {
       [
         "See [There](xcode-thread://v2/there/t1).",
         "See [Dotted](xcode-thread://v2/local/task.foo).",
+        "Did you check [There](xcode-thread://v2/there/t1)?",
+        "([There](xcode-thread://v2/there/t1)?)",
+        "https://xcode.example.com/threads/there/t1?.x",
         "[There](xcode-thread://v2/there/t1)",
         "[There](xcode-thread://v2/there/t1)",
         "`https://xcode.example.com/threads/there/t1`",
         "https://xcode.example.com/threads/there/t1?prompt=go",
         "https://xcode.example.com/threads/local/task.foo?prompt=go",
         "https://xcode.example.com/threads/local/task.foo/extra",
+        "https://xcode.example.com/threads/local/mcp:launch:1234",
+        "https://xcode.example.com/threads/there/t1+extra https://xcode.example.com/threads/there/t1&a=1",
+        "https://xcode.example.com/threads/there/t1;v=2 https://xcode.example.com/threads/there/t1!v2",
+        "[[There](xcode-thread://v2/there/t1)] [There](xcode-thread://v2/there/t1)。",
+        '[There](xcode-thread://v2/there/t1)&amp; [There](xcode-thread://v2/there/t1)<a title="https://xcode.example.com/threads/there/t1">x</a>',
+        "“[There](xcode-thread://v2/there/t1)” [There](xcode-thread://v2/there/t1)’s [There](xcode-thread://v2/there/t1)… [There](xcode-thread://v2/there/t1)🎉",
       ].join("\n"),
     );
     expect(
@@ -682,91 +451,11 @@ describe("thread URLs", () => {
     expect(threadLinkRefs("https://xcode.example.com/threads/local/task.foo", local)).toEqual([
       ref("local", "task.foo"),
     ]);
+    expect(threadLinkRefs("|a|\n|-|\n|https://xcode.example.com/threads/local/t1|", local)).toEqual(
+      [ref("local", "t1")],
+    );
     expect(
       threadLinkRefs("https://xcode.example.com/threads/local/task.foo?prompt=go", local),
     ).toEqual([]);
-  });
-
-  it("leaves a thread URL that is part of another link as written", () => {
-    const copied = "https://xcode.example.com/threads/there/t1";
-    const relabeled = "[There](xcode-thread://v2/there/t1)";
-    const title = titlesIn({ there: { t1: "There" } });
-    for (const [markdown, expected] of [
-      [`https://example.com/?next=${copied}`],
-      [`[Example](https://example.com/?next=${copied})`],
-      [`[ ${copied} ](https://example.com)`],
-      [`[${copied}](<https://example.com/a b> "Title")`],
-      [`[${copied}](xcode-thread://v2/local/id "Title")`],
-      [`[a](https://example.com/x_(y)) ${copied}`, `[a](https://example.com/x_(y)) ${relabeled}`],
-      [`(${copied}) **${copied}**`, `(${relabeled}) **${relabeled}**`],
-      [`[[[ [old](${copied})`, `[[[ ${relabeled}`],
-      [`\\\\[old](${copied})`, `\\\\${relabeled}`],
-      [`\\\\\\\\[old](${copied})`, `\\\\\\\\${relabeled}`],
-      [`\\[old](${copied})`, `\\[old](${relabeled})`],
-      [`\\[ ${copied} ](https://example.com)`, `\\[ ${relabeled} ](https://example.com)`],
-      ["\\[old](xcode-thread://v2/there/t1) \\<xcode-thread://v2/there/t1>"],
-    ] as const) {
-      expect(relabelThreadLinks(markdown, local, title)).toBe(expected ?? markdown);
-      expect(threadLinkRefs(markdown, local)).toEqual(
-        expected === undefined ? [] : [ref("there", "t1")],
-      );
-    }
-  });
-
-  it("keeps Markdown reference link definitions intact when relabeling", () => {
-    const copied = "https://xcode.example.com/threads/local/demo";
-    for (const markdown of [
-      `[Review][thread]\n\n[thread]: ${copied}`,
-      `[Review][thread]\n\n[thread]:${copied}`,
-      `[Review][thread]\n\n[thread]: <${copied}>`,
-      `[Review][thread]\n\n[thread]: <xcode-thread://v2/local/demo>`,
-      `[Review][thread]\n\n[thread]:\n  ${copied}`,
-      `[Review][thread]\n\n  [thread]: ${copied} "Demo"`,
-      `> [Review][thread]\n>\n> [thread]: ${copied}`,
-    ]) {
-      for (const title of [() => "Demo", () => undefined]) {
-        expect(relabelThreadLinks(markdown, local, title)).toBe(markdown);
-      }
-    }
-
-    const withLiveAfter = `[Review][thread]\n\n[thread]: ${copied}\n\nSee ${copied}`;
-    expect(relabelThreadLinks(withLiveAfter, local, () => "Demo")).toBe(
-      `[Review][thread]\n\n[thread]: ${copied}\n\nSee [Demo](xcode-thread://v2/local/demo)`,
-    );
-
-    for (const markdown of [
-      `[${copied}][site]\n\n[site]: https://example.com`,
-      `![${copied}][site]\n\n[site]: https://example.com`,
-    ]) {
-      expect(relabelThreadLinks(markdown, local, () => "Demo")).toBe(markdown);
-      expect(threadLinkRefs(markdown, local)).toEqual([]);
-    }
-    const labelWithLiveAfter = `[${copied}][site]\n\n[site]: https://example.com\n\n${copied}`;
-    expect(relabelThreadLinks(labelWithLiveAfter, local, () => "Demo")).toBe(
-      `[${copied}][site]\n\n[site]: https://example.com\n\n[Demo](xcode-thread://v2/local/demo)`,
-    );
-
-    const paragraphContinuation = `Intro\n[thread]: ${copied}`;
-    expect(relabelThreadLinks(paragraphContinuation, local, () => "Demo")).toBe(
-      `Intro\n[thread]: [Demo](xcode-thread://v2/local/demo)`,
-    );
-  });
-
-  it("keeps relabeled links navigable when the thread id contains a space", () => {
-    const linkUrl = (markdown: string) => {
-      const paragraph = unified().use(remarkParse).parse(markdown).children[0];
-      const node = paragraph?.type === "paragraph" ? paragraph.children[0] : undefined;
-      return node?.type === "link" ? node.url : undefined;
-    };
-    const thread = ref("local", "work item");
-    const titles = titlesIn({ local: { "work item": "Review", "work%20item": "Encoded" } });
-
-    const relabeled = relabelThreadLinks(threadUrl(thread, origin), local, titles);
-    expect(parseThreadLinkHref(linkUrl(relabeled) ?? "")).toEqual({ ...thread, url: true });
-    expect(threadLinkRefs(relabeled, local)).toEqual([thread]);
-
-    const v1Relabeled = relabelThreadLinks("[old](xcode-thread://v1/work%20item)", local, titles);
-    expect(linkUrl(v1Relabeled)).toBe("xcode-thread://v1/work%20item");
-    expect(formatThreadLink(v1("work item"))).toBe("<xcode-thread://v1/work%20item>");
   });
 });

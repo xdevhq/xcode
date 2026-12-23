@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Per-connection TLS verification needs raw HTTPS options.
+// oxlint-disable effecttsgo/node-builtin-import -- Per-connection TLS verification needs raw HTTPS options.
 import * as NodeHttps from "node:https";
 import { expect, it } from "vite-plus/test";
 import {

@@ -5,7 +5,7 @@ import {
   type EnvironmentId,
   type ScopedThreadRef,
 } from "@xcode/contracts";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, plural, part } from "gt-react";
 import { ArchiveIcon, ArchiveRestoreIcon, ChevronDownIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
@@ -61,8 +61,8 @@ function ArchivedRow({
       </SidebarMenuButton>
       {canRestore ? (
         <SidebarHeaderIconButton
-          label={gt("Unarchive {title}", { title })}
-          tooltip={gt("Unarchive")}
+          label={gt`Unarchive ${{ title }}`}
+          tooltip={gt`Unarchive`}
           disabled={restoring}
           onClick={async () => {
             setRestoring(true);
@@ -151,14 +151,12 @@ export function SidebarArchivedShelf({
               onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
             >
               <ChevronDownIcon aria-hidden />
-              {gt("{count, plural, one {Show {count} more} other {Show {count} more}}", {
-                count: Math.min(threads.length - visibleCount, PAGE_SIZE),
-              })}
+              {gt`${plural({ count: Math.min(threads.length - visibleCount, PAGE_SIZE) }, { one: part`Show ${{ count: Math.min(threads.length - visibleCount, PAGE_SIZE) }} more`, other: part`Show ${{ count: Math.min(threads.length - visibleCount, PAGE_SIZE) }} more` })}`}
             </SidebarMenuButton>
           ) : null}
           {threads.length === 0 && error === null ? (
             <p role="status" className="px-2.5 py-1 text-xs text-sidebar-muted-foreground">
-              {isLoading ? gt("Loading") : gt("No archived threads")}
+              {isLoading ? gt`Loading` : gt`No archived threads`}
             </p>
           ) : null}
         </>

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Isolate the production SQLite writer in a disposable home.
+// oxlint-disable effecttsgo/node-builtin-import -- Isolate the production SQLite writer in a disposable home.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

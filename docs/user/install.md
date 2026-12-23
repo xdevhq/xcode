@@ -48,7 +48,7 @@ node apps/server/dist/bin.mjs
 
 Download the installer for your platform from [GitHub Releases](https://github.com/xdevhq/xcode/releases). On Debian / Ubuntu, install the `.deb` with `sudo apt install ./X-Code-*.deb`.
 
-- **Linux AppImage**: `chmod +x ./X-Code-*.AppImage && ./X-Code-*.AppImage` (x86_64 and ARM64). `.deb` self-updates with a password prompt.
+- **Linux AppImage**: Make the file executable and run it directly (`chmod +x ./X-Code-*.AppImage && ./X-Code-*.AppImage`; x86_64 and ARM64). Extracted copies cannot update themselves. If you already extracted the app, point your shortcut to the original AppImage. On Ubuntu or Debian, you can also install the `.deb`, which asks for your password when it installs an update.
 
 ### The `xcode-cli` command
 
@@ -58,7 +58,7 @@ The desktop app bundles `xcode-cli` and sets it up on first launch (manage anyti
 
 ### Windows Subsystem for Linux
 
-Select a WSL distro in **Settings → Sharing & access** to run agents and projects inside WSL (install harness CLIs inside that distro). X Code manages its own server runtime inside WSL automatically.
+Select a WSL distro in **Settings → Sharing & access** to run agents and projects inside WSL (install harness CLIs inside that distro). X Code manages its own server runtime inside WSL automatically. With **WSL only** on, the `xcode-cli` command installs inside that distro, where it uses the same server and data as the app.
 
 ## Mobile app
 
@@ -70,19 +70,19 @@ There is no store listing; build the app from source (see the [mobile README](ht
 
 Open **Settings → Harnesses** (web or desktop), select the environment, and enable the harnesses you use. Installation and sign-in always happen on the **environment's machine**.
 
-| Harness          | Install and authenticate                                                                                                 | Guide                                     |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
-| **Codex**        | Connect with ChatGPT in Settings, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`. | [Codex](./harnesses-codex.md)             |
-| **Claude**       | Install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`.                               | [Claude](./harnesses-claude.md)           |
-| **Grok Build**   | Enable Grok Build and sign in in Settings, or set `CURSOR_API_KEY`.                                                      | [Grok Build](./harnesses-grok.md)         |
-| **Antigravity**  | Install managed runtime and sign in with Google in Settings.                                                             | [Antigravity](./harnesses-antigravity.md) |
-| **OpenCode**     | Install [OpenCode](https://opencode.ai) and run `opencode auth login`.                                                   | [OpenCode](./harnesses-opencode.md)       |
-| **Kiro**         | Install [Kiro CLI](https://kiro.dev/docs/cli/) and run `kiro-cli login`.                                                 | [Kiro](./harnesses-kiro.md)               |
-| **OMP**          | Install the supported OMP package and Bun runtime on the server, then authenticate.                                      | [OMP](./harnesses-omp.md#set-up-omp)      |
-| **Pi**           | Install [Pi](./harnesses-pi.md) (Node.js 22.19+) and run `pi` → `/login`.                                                | [Pi](./harnesses-pi.md)                   |
-| **Muse Code**    | Install [Muse Code](https://dev.meta.ai/docs/muse-code) and run `muse login`.                                            | [Muse Code](./harnesses-muse.md)          |
-| **fx**           | Install [fx](https://fx.sh) and run `fx login`.                                                                          | [fx](./harnesses-fx.md)                   |
-| **ACP Registry** | Add GitHub Copilot and other agents in **Settings → Harnesses → Add harness → Show more**.                               | [ACP](./harnesses-acp.md)                 |
+| Harness          | Install and authenticate                                                                                                                | Guide                                     |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| **Codex**        | **Set up** on the Welcome page installs [Codex CLI](https://developers.openai.com/codex/cli) and signs in, or run `codex login`.        | [Codex](./harnesses-codex.md)             |
+| **Claude**       | **Set up** on the Welcome page installs [Claude Code](https://claude.com/product/claude-code) and signs in, or run `claude auth login`. | [Claude](./harnesses-claude.md)           |
+| **Grok Build**   | Enable Grok Build and sign in in Settings, or set `CURSOR_API_KEY`.                                                                     | [Grok Build](./harnesses-grok.md)         |
+| **Antigravity**  | **Set up** on the Welcome page installs Google's CLI (or the managed runtime) and signs in with Google.                                 | [Antigravity](./harnesses-antigravity.md) |
+| **OpenCode**     | Install [OpenCode](https://opencode.ai) and run `opencode auth login`.                                                                  | [OpenCode](./harnesses-opencode.md)       |
+| **Kiro**         | Install [Kiro CLI](https://kiro.dev/docs/cli/) and run `kiro-cli login`.                                                                | [Kiro](./harnesses-kiro.md)               |
+| **OMP**          | Install the supported OMP package and Bun runtime on the server, then authenticate.                                                     | [OMP](./harnesses-omp.md#set-up-omp)      |
+| **Pi**           | Install [Pi](./harnesses-pi.md) (Node.js 22.19+) and run `pi` → `/login`.                                                               | [Pi](./harnesses-pi.md)                   |
+| **Muse Code**    | Install [Muse Code](https://dev.meta.ai/docs/muse-code) and run `muse login`.                                                           | [Muse Code](./harnesses-muse.md)          |
+| **fx**           | Install [fx](https://fx.sh) and run `fx login`.                                                                                         | [fx](./harnesses-fx.md)                   |
+| **ACP Registry** | Add GitHub Copilot and other agents in **Settings → Harnesses → Add harness → Show more**.                                              | [ACP](./harnesses-acp.md)                 |
 
 - **Binary path**: If a CLI isn't on the server's `PATH` (common with version managers), set **Binary path** in the harness's settings.
 - **Updates**: Click **Update now** on outdated harness cards (supports Homebrew, mise `latest`, npm/pnpm/Yarn/Bun/Volta/Vite+, or the CLI's own updater; update Nix, Chocolatey, or pinned mise installs manually).

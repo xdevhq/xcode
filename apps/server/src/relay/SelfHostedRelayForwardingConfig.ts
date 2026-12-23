@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Provisioning validates TLS material with the same parsers as the Node listeners.
+// oxlint-disable effecttsgo/node-builtin-import -- Provisioning validates TLS material with the same parsers as the Node listeners.
 import * as NodeCrypto from "node:crypto";
 import * as NodeNet from "node:net";
 import * as NodeTls from "node:tls";

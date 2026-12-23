@@ -28,14 +28,14 @@ import { environmentAtomList } from "./environmentAtomList";
 import { primaryEnvironmentIdAtom, localEnvironmentIdAtom } from "./primaryEnvironment";
 import { environmentSession } from "./session";
 import { reuseHarnessesIgnoringCheckedAt } from "./serverHarnesses.logic";
+import {
+  reuseHarnessUpdateCandidates,
+  type HarnessUpdateCandidate,
+} from "../components/HarnessUpdateLaunchNotification.logic";
 
-// Subscribe to every environment's themes; primary can change without reconnecting or updating the subscription.
 export const serverEnvironment = createServerEnvironmentAtoms(connectionAtomRuntime, {
   initialConfigValueAtom: environmentSession.initialConfigValueAtom,
-  environmentThemes: true,
-  usageLimitSources: true,
-  hostPressure: true,
-  usageLimitsCommand: true,
+  omitRefreshedHarnesses: true,
 });
 export const environmentUpdateStatesAtom = environmentAtomList(
   "web-environment-update-states",
@@ -75,7 +75,8 @@ const primaryServerStateAtom = Atom.make((get): PrimaryServerState => {
 
   return {
     config: get(serverEnvironment.configValueAtom(environmentId)),
-    latestEvent: configProjection?.latestEvent ?? null,
+    // A cached snapshot can carry keybinding issues the user fixed while the app was closed.
+    latestEvent: configProjection?.source === "live" ? configProjection.latestEvent : null,
     welcome,
   };
 }).pipe(Atom.withLabel("web-primary-server-state"));
@@ -84,13 +85,41 @@ export const primaryServerConfigAtom = Atom.make(
   (get): ServerConfig | null => get(primaryServerStateAtom).config,
 ).pipe(Atom.withLabel("web-primary-server-config"));
 
-// The config cache can outlive the session and predate an opt-out.
-export const primaryRelayTracingAllowedAtom = Atom.make((get): boolean | null => {
+// The config cache can outlive the session and predate an opt-out, so nothing is allowed until
+// this session has its own config. From then on the server's current permission counts, so a
+// host that goes from Off to Minimal resumes tracing without a reload.
+const primaryRelayTracingSessionAtom = Atom.make((get) => {
   const environmentId = get(primaryEnvironmentIdAtom);
-  const config =
+  const initial =
     environmentId === null ? null : get(environmentSession.initialConfigValueAtom(environmentId));
-  return config === null ? null : config.observability.relayTracingAllowed !== false;
-}).pipe(Atom.withLabel("web-primary-relay-tracing-allowed"));
+  // Only the observability part counts: other parts of the config change without a new session.
+  const live = get(primaryServerConfigAtom)?.observability ?? null;
+  const previous = Option.getOrNull(
+    get.self<{
+      readonly initial: ServerConfig | null;
+      readonly staleLive: ServerConfig["observability"] | null;
+      readonly allowed: boolean | null;
+    }>(),
+  );
+  if (initial === null) return { initial, staleLive: live, allowed: null };
+  // A new session starts from its own config. The live config it finds can be the last value of
+  // the session before, so it counts only after it changes.
+  if (previous?.initial !== initial) {
+    return {
+      initial,
+      staleLive: live,
+      // A live Off counts at once, also when it may be the last value of the session before.
+      allowed:
+        initial.observability.relayTracingAllowed !== false && live?.relayTracingAllowed !== false,
+    };
+  }
+  if (live === null || live === previous.staleLive) return previous;
+  return { initial, staleLive: null, allowed: live.relayTracingAllowed !== false };
+}).pipe(Atom.withLabel("web-primary-relay-tracing-session"));
+
+export const primaryRelayTracingAllowedAtom = Atom.make(
+  (get): boolean | null => get(primaryRelayTracingSessionAtom).allowed,
+).pipe(Atom.withLabel("web-primary-relay-tracing-allowed"));
 
 export const primaryServerConfigEventAtom = Atom.make(
   (get): ServerConfigStreamEvent | null => get(primaryServerStateAtom).latestEvent,
@@ -125,6 +154,7 @@ export const primaryServerHarnessesAtom = Atom.make(
 /** Without a primary, global shortcuts follow unscoped Settings. */
 export function createShortcutKeybindingsAtom(input: {
   readonly primaryEnvironmentIdAtom: Atom.Atom<EnvironmentId | null>;
+  readonly localEnvironmentIdAtom: Atom.Atom<EnvironmentId | null>;
   readonly primaryConfigAtom: Atom.Atom<ServerConfig | null>;
   readonly environmentsAtom: Atom.Atom<
     ReadonlyMap<EnvironmentId, Pick<EnvironmentPresentation, "connection" | "serverConfig">>
@@ -136,8 +166,14 @@ export function createShortcutKeybindingsAtom(input: {
       // A primary stays authoritative while its config loads.
       return get(input.primaryConfigAtom)?.keybindings ?? null;
     }
-    const environments = [...get(input.environmentsAtom).values()];
-    return environments.find(isConnectedWithConfig)?.serverConfig?.keybindings ?? null;
+    const environments = get(input.environmentsAtom);
+    const localEnvironmentId = get(input.localEnvironmentIdAtom);
+    const local = localEnvironmentId === null ? undefined : environments.get(localEnvironmentId);
+    const source =
+      local !== undefined && isConnectedWithConfig(local)
+        ? local
+        : [...environments.values()].find(isConnectedWithConfig);
+    return source?.serverConfig?.keybindings ?? null;
   });
   return Atom.make((get): ServerConfig["keybindings"] =>
     mergeWithDefaultKeybindings(get(customAtom) ?? []),
@@ -169,6 +205,7 @@ const environmentConnectionsAtom = Atom.make((get) => {
 
 export const primaryServerKeybindingsAtom = createShortcutKeybindingsAtom({
   primaryEnvironmentIdAtom,
+  localEnvironmentIdAtom,
   primaryConfigAtom: primaryServerConfigAtom,
   environmentsAtom: environmentConnectionsAtom,
 }).pipe(Atom.withLabel("web-primary-server-keybindings"));
@@ -200,11 +237,121 @@ export const themeServerSettingsAtom = Atom.make(
   (get): ServerSettings => get(themeServerConfigAtom)?.settings ?? DEFAULT_SERVER_SETTINGS,
 ).pipe(Atom.withLabel("web-theme-server-settings"));
 
+function sameHarnessMaps(
+  left: ReadonlyMap<EnvironmentId, ReadonlyArray<ServerHarness>>,
+  right: ReadonlyMap<EnvironmentId, ReadonlyArray<ServerHarness>>,
+): boolean {
+  if (left.size !== right.size) return false;
+  for (const [environmentId, harnesses] of left) {
+    if (right.get(environmentId) !== harnesses) return false;
+  }
+  return true;
+}
+
+export const environmentHarnessesIgnoringCheckedAtAtom = Atom.family(
+  (environmentId: EnvironmentId) =>
+    Atom.make((get): ReadonlyArray<ServerHarness> | null => {
+      const harnesses = get(serverEnvironment.harnessesValueAtom(environmentId));
+      if (harnesses === null) return null;
+      return reuseHarnessesIgnoringCheckedAt(
+        Option.getOrNull(get.self<ReadonlyArray<ServerHarness> | null>()),
+        harnesses,
+      );
+    }).pipe(Atom.withLabel(`web-environment-harnesses-ignoring-checked-at:${environmentId}`)),
+);
+
 export const harnessesIgnoringCheckedAtAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make((get): ReadonlyArray<ServerHarness> =>
-    reuseHarnessesIgnoringCheckedAt(
-      Option.getOrNull(get.self<ReadonlyArray<ServerHarness>>()),
+  Atom.make(
+    (get): ReadonlyArray<ServerHarness> =>
+      get(environmentHarnessesIgnoringCheckedAtAtom(environmentId)) ?? EMPTY_SERVER_HARNESSES,
+  ).pipe(Atom.withLabel(`web-harnesses-ignoring-checked-at:${environmentId}`)),
+);
+
+export const primaryServerHarnessesIgnoringCheckedAtAtom = Atom.make(
+  (get): ReadonlyArray<ServerHarness> => {
+    const environmentId = get(primaryEnvironmentIdAtom);
+    return environmentId === null
+      ? EMPTY_SERVER_HARNESSES
+      : get(harnessesIgnoringCheckedAtAtom(environmentId));
+  },
+).pipe(Atom.withLabel("web-primary-server-harnesses-ignoring-checked-at"));
+
+const environmentHarnessUpdateCandidatesAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get): ReadonlyArray<HarnessUpdateCandidate> =>
+    reuseHarnessUpdateCandidates(
+      Option.getOrNull(get.self<ReadonlyArray<HarnessUpdateCandidate>>()),
       get(serverEnvironment.harnessesValueAtom(environmentId)) ?? EMPTY_SERVER_HARNESSES,
     ),
-  ).pipe(Atom.withLabel(`web-harnesses-ignoring-checked-at:${environmentId}`)),
+  ).pipe(Atom.withLabel(`web-harness-update-candidates:${environmentId}`)),
+);
+
+export const harnessUpdateCandidatesByEnvironmentAtom = Atom.make((get) => {
+  const next = new Map<EnvironmentId, ReadonlyArray<HarnessUpdateCandidate>>();
+  for (const environmentId of get(environmentCatalog.catalogValueAtom).entries.keys()) {
+    next.set(environmentId, get(environmentHarnessUpdateCandidatesAtom(environmentId)));
+  }
+  const previous = Option.getOrNull(
+    get.self<ReadonlyMap<EnvironmentId, ReadonlyArray<HarnessUpdateCandidate>>>(),
+  );
+  return previous !== null && sameHarnessMaps(previous, next) ? previous : next;
+}).pipe(Atom.withLabel("web-harness-update-candidates-by-environment"));
+
+export const harnessesByEnvironmentIgnoringCheckedAtAtom = Atom.make((get) => {
+  const next = new Map<EnvironmentId, ReadonlyArray<ServerHarness>>();
+  for (const environmentId of get(environmentCatalog.catalogValueAtom).entries.keys()) {
+    const harnesses = get(environmentHarnessesIgnoringCheckedAtAtom(environmentId));
+    if (harnesses !== null) {
+      next.set(environmentId, harnesses);
+    }
+  }
+  const previous = Option.getOrNull(
+    get.self<ReadonlyMap<EnvironmentId, ReadonlyArray<ServerHarness>>>(),
+  );
+  return previous !== null && sameHarnessMaps(previous, next) ? previous : next;
+}).pipe(Atom.withLabel("web-harnesses-by-environment-ignoring-checked-at"));
+
+export function latestHarnessCheckedAt(
+  harnesses: ReadonlyArray<Pick<ServerHarness, "checkedAt">>,
+): string | null {
+  if (harnesses.length === 0) return null;
+  return harnesses.reduce(
+    (latest, harness) => (harness.checkedAt > latest ? harness.checkedAt : latest),
+    harnesses[0]!.checkedAt,
+  );
+}
+
+export const harnessManualRefreshStampAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make<{
+    readonly refreshedAt: string;
+    readonly serverCheckedAt: string | null;
+  } | null>(null).pipe(
+    Atom.keepAlive,
+    Atom.withLabel(`web-harness-manual-refresh-stamp:${environmentId}`),
+  ),
+);
+
+export function createHarnessLastCheckedAtAtom(
+  harnessesAtom: Atom.Atom<ReadonlyArray<Pick<ServerHarness, "checkedAt">> | null>,
+  manualRefreshStampAtom: Atom.Atom<{
+    readonly refreshedAt: string;
+    readonly serverCheckedAt: string | null;
+  } | null>,
+) {
+  return Atom.make((get): string | null => {
+    const serverCheckedAt = latestHarnessCheckedAt(get(harnessesAtom) ?? EMPTY_SERVER_HARNESSES);
+    if (serverCheckedAt === null) return null;
+    const manualRefresh = get(manualRefreshStampAtom);
+    return manualRefresh !== null &&
+      manualRefresh.serverCheckedAt === serverCheckedAt &&
+      manualRefresh.refreshedAt > serverCheckedAt
+      ? manualRefresh.refreshedAt
+      : serverCheckedAt;
+  });
+}
+
+export const harnessLastCheckedAtAtom = Atom.family((environmentId: EnvironmentId) =>
+  createHarnessLastCheckedAtAtom(
+    serverEnvironment.harnessesValueAtom(environmentId),
+    harnessManualRefreshStampAtom(environmentId),
+  ).pipe(Atom.withLabel(`web-harness-last-checked-at:${environmentId}`)),
 );

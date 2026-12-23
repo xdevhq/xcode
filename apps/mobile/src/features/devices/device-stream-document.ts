@@ -1,5 +1,6 @@
 import { verifiedViewerCsp } from "../../lib/verifiedViewerScope";
 import type { DeviceHubAccess } from "@xcode/client-runtime/device/hub-access";
+import { isMarked } from "@xcode/client-runtime/errors";
 import type { DevicePlatform } from "@xcode/contracts";
 import type { PlatformOSType } from "react-native";
 
@@ -71,13 +72,12 @@ export function deviceStreamMessage(data: string) {
       (message.status === "connecting" ||
         message.status === "streaming" ||
         message.status === "error") &&
-      (!("detail" in message) || typeof message.detail === "string")
+      (!("detail" in message) || isMarked(message.detail))
     ) {
       return {
         type: message.type,
         status: message.status,
-        detail:
-          "detail" in message && typeof message.detail === "string" ? message.detail : undefined,
+        detail: "detail" in message && isMarked(message.detail) ? message.detail : undefined,
       } as const;
     }
   } catch {}

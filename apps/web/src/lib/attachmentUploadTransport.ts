@@ -1,3 +1,8 @@
+import {
+  type MarkedText,
+  markedTextEnglish,
+  translatableError,
+} from "@xcode/client-runtime/errors";
 import type { EnvironmentId } from "@xcode/contracts";
 import {
   RELAY_ADMISSION_ACTIVE,
@@ -20,7 +25,6 @@ import {
   readOperatorBrowserBinding,
   verifiedRoutePolicy,
 } from "../connection/verifiedRoute";
-import { m } from "../i18n/messages";
 
 const UPLOAD_TIMEOUT_MS = 5 * 60_000;
 const ADMISSION_INTERVAL_MS = 2_000;
@@ -30,10 +34,16 @@ class AttachmentUploadOutcomeUnknown extends Schema.TaggedError<
   AttachmentUploadOutcomeUnknown,
   { readonly brand: unique symbol }
 >()("AttachmentUploadOutcomeUnknown", { retired: Schema.Boolean }) {
+  get i18nMessage(): MarkedText {
+    return [
+      this.retired
+        ? msg("Upload outcome unknown because the relay route was retired.")
+        : msg("The server did not confirm whether the upload finished."),
+    ];
+  }
+
   override get message() {
-    return this.retired
-      ? m(msg("Upload outcome unknown because the relay route was retired."))
-      : m(msg("The server did not confirm whether the upload finished."));
+    return markedTextEnglish(this.i18nMessage);
   }
 }
 
@@ -66,6 +76,7 @@ export async function uploadAttachmentBytes(input: {
   readonly mimeType: string;
   readonly signal: AbortSignal;
   readonly onProgress: (progress: number) => void;
+  readonly onTransportFailure: () => void;
 }): Promise<void> {
   const url = new URL(input.url);
   const operatorBound = isOperatorBoundBrowserRoute(url);
@@ -92,7 +103,7 @@ export async function uploadAttachmentBytes(input: {
         url.password ||
         !/^\/api\/attachments\/upload\/[^/]+$/u.test(url.pathname)))
   ) {
-    throw new Error(m(msg("The upload issuer does not match the installed route policy.")));
+    throw translatableError(msg("The upload issuer does not match the installed route policy."));
   }
   if (binding?.transportRole === "relay") assertHostedRelayAdmission(binding);
   const verifiedFetch = operatorBound || desktopRelay;
@@ -119,7 +130,7 @@ export async function uploadAttachmentBytes(input: {
       transferAbort?.abort();
       xhr?.abort();
     };
-    const cancel = () => abortTransfer(new Error(m(msg("Upload cancelled"))));
+    const cancel = () => abortTransfer(translatableError(msg("Upload cancelled")));
     const finishAfterInterruption = async (error: Error) => {
       if (settled || checkingOutcome) return;
       if (admission === null) return finish(error);
@@ -145,12 +156,12 @@ export async function uploadAttachmentBytes(input: {
     };
 
     if (input.signal.aborted) {
-      finish(new Error(m(msg("Upload cancelled"))));
+      finish(translatableError(msg("Upload cancelled")));
       return;
     }
     const onResponse = (status: number) => {
       if (status >= 200 && status < 300) return finish();
-      const error = new Error(m(msg("Upload rejected ({status})", { status })));
+      const error = translatableError(msg`Upload rejected (${{ status }})`);
       if (status === 410 || status >= 500) {
         void finishAfterInterruption(error);
       } else {
@@ -162,26 +173,32 @@ export async function uploadAttachmentBytes(input: {
       xhr.open("POST", input.url, true);
       xhr.timeout = UPLOAD_TIMEOUT_MS;
       xhr.setRequestHeader("Content-Type", input.mimeType);
+      const startedAt = performance.now();
       xhr.upload.addEventListener("progress", (event) => {
+        // `timeout` counts from the start of the request. Moving it forward with each progress
+        // event lets a large file take as long as it needs and still ends one that stops moving.
+        xhr.timeout = Math.ceil(performance.now() - startedAt) + UPLOAD_TIMEOUT_MS;
         if (!settled && event.lengthComputable && event.total > 0) {
           input.onProgress(event.loaded / event.total);
         }
       });
       xhr.addEventListener("load", () => onResponse(xhr.status));
-      xhr.addEventListener(
-        "error",
-        () => void finishAfterInterruption(new Error(m(msg("Upload failed")))),
-      );
-      xhr.addEventListener(
-        "timeout",
-        () => void finishAfterInterruption(new Error(m(msg("Upload timed out")))),
-      );
-      xhr.addEventListener("abort", () => finish(new Error(m(msg("Upload cancelled")))));
+      xhr.addEventListener("error", () => {
+        input.onTransportFailure();
+        void finishAfterInterruption(translatableError(msg("Upload failed")));
+      });
+      xhr.addEventListener("timeout", () => {
+        input.onTransportFailure();
+        void finishAfterInterruption(translatableError(msg("Upload timed out")));
+      });
+      xhr.addEventListener("abort", () => finish(translatableError(msg("Upload cancelled"))));
       try {
         xhr.send(input.file);
       } catch (error) {
         finish(
-          error instanceof Error ? error : new Error(m(msg("Upload failed")), { cause: error }),
+          error instanceof Error
+            ? error
+            : Object.assign(translatableError(msg("Upload failed")), { cause: error }),
         );
       }
     } else if (transferAbort !== null) {
@@ -197,7 +214,10 @@ export async function uploadAttachmentBytes(input: {
         signal: AbortSignal.any([transferAbort.signal, AbortSignal.timeout(UPLOAD_TIMEOUT_MS)]),
       }).then(
         (response) => onResponse(response.status),
-        () => void finishAfterInterruption(new Error(m(msg("Upload failed")))),
+        () => {
+          input.onTransportFailure();
+          void finishAfterInterruption(translatableError(msg("Upload failed")));
+        },
       );
     }
 

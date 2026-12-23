@@ -1,5 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
-// @effect-diagnostics globalTimers:off
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- The helper is a raw Node process with callback streams.
 // Callback-based like the PTY interface it serves: terminal writes stay synchronous.
 import type * as NodeStream from "node:stream";
 

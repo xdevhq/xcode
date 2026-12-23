@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- This test-only registry admits only canonical disposable roots.
+// oxlint-disable effecttsgo/node-builtin-import -- This test-only registry admits only canonical disposable roots.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import {

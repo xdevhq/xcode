@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The pure policy needs synchronous content hashing without runtime services.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The pure policy needs synchronous content hashing without runtime services.
 import * as NodeCrypto from "node:crypto";
 import {
   canonicalProjectWorkPayload,

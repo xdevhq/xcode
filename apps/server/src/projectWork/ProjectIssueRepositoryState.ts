@@ -110,7 +110,9 @@ export const makeIssueProjectGuard = Effect.gen(function* () {
     projectId: ProjectId,
   ) {
     const row = yield* project(projectId);
-    const identity = yield* identities.resolve(row.workspaceRoot, { refresh: true });
+    const identity = yield* identities
+      .resolve(row.workspaceRoot, { refresh: true })
+      .pipe(Effect.mapError(() => new IssueBindingGatewayError({ reason: "unavailable" })));
     const match = identity?.canonicalKey.match(/^([^/]+)\/([^/]+\/[^/]+)$/u);
     if (
       identity === null ||

@@ -4,9 +4,9 @@ import { expect, it } from "@effect/vitest";
 import { developerIdentity } from "./developerAuth.ts";
 
 const token = "fixture-token-012345678901234567890123456789";
-const keys = JSON.stringify({
-  morgan: "210eb3d2c67a7207923e1999751300a87a2dd22839b258b80c3d805a6fe64984",
-});
+const digest = "210eb3d2c67a7207923e1999751300a87a2dd22839b258b80c3d805a6fe64984";
+const keys = { get: async (key: string) => (key === "writer/morgan" ? digest : null) };
+const empty = { get: async () => null };
 const request = (credentials: string) =>
   new Request("https://cache.example/projects/xcode/store", {
     headers: { authorization: `Basic ${btoa(credentials)}` },
@@ -16,22 +16,24 @@ it.effect(
   "accepts the registered developer and rejects wrong, revoked, or malformed credentials",
   () =>
     Effect.gen(function* () {
-      expect(yield* developerIdentity(request(`morgan:${token}`), keys)).toBe("morgan");
-      expect(yield* developerIdentity(request(`riley:${token}`), keys)).toBeNull();
-      expect(yield* developerIdentity(request(`morgan:${token}wrong`), keys)).toBeNull();
-      expect(yield* developerIdentity(request(`morgan:${token}`), "{}")).toBeNull();
-      expect(yield* developerIdentity(request(`morgan:${token}`), undefined)).toBeNull();
-      expect(yield* developerIdentity(request("malformed"), keys)).toBeNull();
-      expect(yield* developerIdentity(request(`constructor:${token}`), keys)).toBeNull();
+      expect(yield* developerIdentity(request(`morgan:${token}`), keys, "writer")).toBe("morgan");
+      expect(yield* developerIdentity(request(`riley:${token}`), keys, "writer")).toBeNull();
+      expect(yield* developerIdentity(request(`morgan:${token}wrong`), keys, "writer")).toBeNull();
+      expect(yield* developerIdentity(request(`morgan:${token}`), empty, "writer")).toBeNull();
+      expect(yield* developerIdentity(request(`morgan:${token}`), keys, "reader")).toBeNull();
+      expect(yield* developerIdentity(request("malformed"), keys, "writer")).toBeNull();
+      expect(yield* developerIdentity(request(`constructor:${token}`), keys, "writer")).toBeNull();
     }),
 );
 
 it.effect("leaves anonymous reads and GitHub OIDC authorization to the upstream Worker", () =>
   Effect.gen(function* () {
-    expect(yield* developerIdentity(new Request("https://cache.example"), keys)).toBeUndefined();
+    expect(
+      yield* developerIdentity(new Request("https://cache.example"), keys, "writer"),
+    ).toBeUndefined();
     const oidc = new Request("https://cache.example", {
       headers: { authorization: "Bearer github-oidc-token" },
     });
-    expect(yield* developerIdentity(oidc, keys)).toBeUndefined();
+    expect(yield* developerIdentity(oidc, keys, "writer")).toBeUndefined();
   }),
 );

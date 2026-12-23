@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The TLS fixture uses Node's real socket and certificate store.
+// oxlint-disable effecttsgo/node-builtin-import -- The TLS fixture uses Node's real socket and certificate store.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttps from "node:https";

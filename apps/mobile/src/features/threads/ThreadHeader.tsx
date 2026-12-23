@@ -1,8 +1,32 @@
 import { useNavigation } from "@react-navigation/native";
-import { EnvironmentId, ThreadId } from "@xcode/contracts";
-import { useState } from "react";
-import { Platform } from "react-native";
 import { useGT, useMessages } from "gt-react-native";
+import { useAtomValue } from "@effect/atom-react";
+import { useState } from "react";
+import { Platform, View } from "react-native";
+import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/shell";
+import {
+  threadTitleSnoozes,
+  threadTitleActions,
+  threadTitleDeadline,
+} from "@xcode/client-runtime/state/thread-list";
+import { AuthOrchestrationOperateScope, EnvironmentId, ThreadId } from "@xcode/contracts";
+import * as Cause from "effect/Cause";
+import { AsyncResult } from "effect/reactivity";
+
+import * as Dialog from "../../components/ui/Dialog";
+import { serverEnvironment } from "../../state/server";
+import { shellEnvironment } from "../../state/shell";
+import {
+  readEnvironmentScope,
+  useEnvironmentScope,
+  useEnvironmentScopeDenied,
+} from "../../state/session";
+import { useNowAfter } from "../../lib/clock";
+import { useThreadListActions } from "../home/useThreadListActions";
+import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
+import { useThreadListNow } from "./use-thread-list-now";
+import { useAtomCommand } from "../../state/use-atom-command";
+
 import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
 import { ScreenHeaderButton } from "../../components/ui/ScreenHeaderButton";
@@ -25,12 +49,16 @@ import { useThreadSelection } from "../../state/use-thread-selection";
 import { useCanShareWithGuest } from "./useCanShareWithGuest";
 
 export function ThreadHeader(props: {
+  readonly thread?: EnvironmentThreadShell;
   readonly title: string;
   readonly subtitle: string;
+  readonly subtitleAccent?: boolean;
   readonly gitControls: ThreadGitControlsProps;
+  readonly activityMenu?: AppBarMenu | null;
   readonly onReturnToThread?: () => void;
   readonly draft?: boolean;
   readonly hasThreadCwd: boolean;
+  readonly cwd: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
 }) {
@@ -40,7 +68,7 @@ export function ThreadHeader(props: {
   const navigation = useNavigation();
   const environmentId = EnvironmentId.make(String(props.gitControls.environmentId));
   const threadId = ThreadId.make(String(props.gitControls.threadId));
-  const { layout, toggleAuxiliaryPane, startNewTask } = useAdaptiveWorkspaceLayout();
+  const { layout, toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
   const gitPanelItems = useThreadGitPanelItems(props.gitControls);
@@ -50,6 +78,69 @@ export function ThreadHeader(props: {
   // Phones move Files, Terminal and History into the tools panel; columns keep the inspector.
   const compact = !layout.usesSplitView;
   const canShareWithGuest = useCanShareWithGuest(props.draft ? null : environmentId);
+  const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const denied = useEnvironmentScopeDenied(environmentId, AuthOrchestrationOperateScope);
+  const thread = !denied && serverConfig ? props.thread : undefined;
+  const triage = useThreadListActions();
+  const [customFor, setCustomFor] = useState<string | null>(null);
+  const listNow = useThreadListNow(thread ? [thread] : []);
+  const gateNow = useNowAfter(threadTitleDeadline(thread ?? null));
+  const now = new Date(Math.max(Date.parse(listNow), gateNow)).toISOString();
+  const menu = thread && threadTitleActions(thread, now);
+  const snoozeKey = thread && menu?.snooze ? `${environmentId}:${thread.id}` : null;
+  if (customFor !== null && customFor !== snoozeKey) setCustomFor(null);
+  const titleMenu: AppBarMenuItem[] = [];
+  if (thread && menu && serverConfig) {
+    const pin = menu.pin;
+    titleMenu.push({
+      id: pin,
+      ...(pin === "pinThread"
+        ? { title: gt({ context: "verb, thread action" })`Pin`, icon: "pin" }
+        : { title: gt({ context: "verb, thread action" })`Unpin`, icon: "pin.slash" }),
+      onPress: () => void triage[pin](thread),
+    });
+    if (snoozeKey) {
+      const date = new Date(now);
+      const choices = threadTitleSnoozes(date, serverConfig.settings.snoozePresets, m);
+      titleMenu.push({
+        id: `${snoozeKey}:${date.toDateString()}`,
+        title: gt`Snooze until`,
+        icon: "clock",
+        items: [
+          ...choices.map(({ pick, ...item }) => ({
+            ...item,
+            onPress: () => {
+              const until = pick();
+              if (until) void triage.snoozeThread(thread, until);
+              else
+                Dialog.alert(
+                  gt`Could not snooze thread`,
+                  gt`That snooze time has passed. Choose another time.`,
+                );
+            },
+          })),
+          {
+            id: "custom",
+            title: gt({ context: "custom snooze time" })`Custom…`,
+            onPress: () => setCustomFor(snoozeKey),
+          },
+        ],
+      });
+    }
+    const id = menu.primary;
+    const action =
+      id === "unsnoozeThread"
+        ? { title: gt`Wake thread`, icon: "clock" }
+        : id === "unsettleThread"
+          ? {
+              title: gt({ context: "verb, thread action" })`Un-settle`,
+              icon: "arrow.uturn.backward",
+            }
+          : { title: gt({ context: "verb, thread action" })`Settle`, icon: "checkmark" };
+    titleMenu.push({ id, ...action, onPress: () => void triage[id](thread) });
+  }
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
   const openHistory = () => navigation.navigate("ThreadHistory", { environmentId, threadId });
   const agentAction: AppBarAction | null =
@@ -61,7 +152,7 @@ export function ThreadHeader(props: {
           onPress: agentLink.open,
         };
   const toolsAction: AppBarAction = {
-    accessibilityLabel: gt("Open tools"),
+    accessibilityLabel: gt`Open tools`,
     icon: "sidebar.right",
     separateBackground: false,
     onPress: () => setToolsOpen(true),
@@ -71,7 +162,7 @@ export function ThreadHeader(props: {
   const detailsAction: AppBarAction | null = props.draft
     ? null
     : {
-        accessibilityLabel: gt("Thread details"),
+        accessibilityLabel: gt`Thread details`,
         icon: "info.circle",
         separateBackground: false,
         onPress: () => navigation.navigate("ThreadLiveDetails", { environmentId, threadId }),
@@ -86,7 +177,7 @@ export function ThreadHeader(props: {
         ...(props.hasThreadCwd
           ? [
               {
-                accessibilityLabel: filesVisible ? gt("Close files") : gt("Open files"),
+                accessibilityLabel: filesVisible ? gt`Close files` : gt`Open files`,
                 icon: "folder",
                 selected: filesVisible,
                 disabled: !props.gitControls.canOpenFiles,
@@ -96,13 +187,37 @@ export function ThreadHeader(props: {
             ]
           : []),
         ...(agentAction === null ? [] : [agentAction]),
-        { accessibilityLabel: gt("Thread history"), icon: "clock", onPress: openHistory },
+        { accessibilityLabel: gt`Thread history`, icon: "clock", onPress: openHistory },
       ];
+  if (props.cwd && serverConfig?.availableEditors.includes("devin")) {
+    actions.push({
+      accessibilityLabel: gt`Open in ${{ editor: "Devin" }}`,
+      icon: "desktopcomputer",
+      subtitle: serverConfig.environment.label,
+      overflowOnly: true,
+      disabled: !canOperate,
+      onPress: async () => {
+        if (!props.cwd || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
+          return;
+        const result = await openInEditor({
+          environmentId,
+          input: { cwd: props.cwd, editor: "devin" },
+        });
+        if (AsyncResult.isFailure(result)) {
+          Dialog.alert(gt`Open in ${{ editor: "Devin" }}`, String(Cause.squash(result.cause)));
+        }
+      },
+    });
+  }
   // Phones list Git in the tools panel; the header slot opens the thread details instead.
-  const menus = [
-    compact ? null : gitMenu,
-    compact ? null : threadTerminalMenu(props.gitControls, m),
-  ].filter((menu): menu is AppBarMenu => menu !== null);
+  const headerGitMenu = compact ? null : gitMenu;
+  const threadMenu =
+    headerGitMenu && props.activityMenu
+      ? { ...headerGitMenu, items: [...props.activityMenu.items, ...headerGitMenu.items] }
+      : (headerGitMenu ?? props.activityMenu);
+  const menus = [threadMenu, compact ? null : threadTerminalMenu(props.gitControls, m)].filter(
+    (menu): menu is AppBarMenu => menu != null,
+  );
 
   const runTool = (action: ThreadToolAction) => {
     const controls = props.gitControls;
@@ -129,17 +244,18 @@ export function ThreadHeader(props: {
     else openHistory();
   };
 
-  return (
+  const bar = (
     <>
       <AppBar
         title={props.title}
+        titleMenu={{ items: titleMenu, paneWidth: panes.contentPaneWidth }}
         subtitle={props.subtitle}
+        subtitleAccent={props.subtitleAccent}
         onBackToList={goBack}
-        onCompose={props.draft ? undefined : startNewTask}
         backInSplitView={
           props.onReturnToThread
             ? {
-                accessibilityLabel: gt("Return to chat"),
+                accessibilityLabel: gt`Return to chat`,
                 icon: "chevron.left",
                 onPress: props.onReturnToThread,
               }
@@ -150,7 +266,7 @@ export function ThreadHeader(props: {
         trailing={
           compact && !toolsFirst ? (
             <ScreenHeaderButton
-              accessibilityLabel={gt("Open tools")}
+              accessibilityLabel={gt`Open tools`}
               icon="sidebar.right"
               separateBackground={false}
               onPress={() => setToolsOpen(true)}
@@ -179,6 +295,18 @@ export function ThreadHeader(props: {
           onClosed={() => setToolsOpen(false)}
         />
       ) : null}
+    </>
+  );
+  if (!thread || !customFor || customFor !== snoozeKey) return bar;
+  return (
+    <>
+      {bar}
+      <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: 1 }}>
+        <CustomSnoozeSheet
+          onClose={() => setCustomFor(null)}
+          onSnooze={(until) => void triage.snoozeThread(thread, until)}
+        />
+      </View>
     </>
   );
 }

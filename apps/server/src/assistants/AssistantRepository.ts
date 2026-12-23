@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Stable IDs and command fingerprints are pure synchronous values.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Stable IDs and command fingerprints are pure synchronous values.
 import * as NodeCrypto from "node:crypto";
 import {
   AssistantId,

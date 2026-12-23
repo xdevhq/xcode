@@ -1,7 +1,56 @@
-import type { OrchestrationV2SearchThreadInput, RunId } from "@xcode/contracts";
+import type {
+  OrchestrationV2SearchThreadInput,
+  HarnessInstanceId,
+  RunId,
+  ThreadId,
+} from "@xcode/contracts";
 
 export type ThreadFindStart = NonNullable<OrchestrationV2SearchThreadInput["start"]>;
 export type ThreadFindPositionReader = (query: string) => ThreadFindStart | undefined;
+
+export function buildThreadFindInput({
+  threadId,
+  query,
+  theme,
+  start,
+  offset,
+  skills,
+  serverSkills,
+  harnessInstanceId,
+  noneSelectedLabel,
+}: {
+  readonly threadId: ThreadId;
+  readonly query: string;
+  readonly theme: "dark" | "light";
+  readonly start: ThreadFindStart | undefined;
+  readonly offset: number;
+  readonly skills: readonly {
+    readonly name: string;
+    readonly displayName?: string | undefined;
+  }[];
+  readonly serverSkills: boolean;
+  readonly harnessInstanceId?: HarnessInstanceId | null | undefined;
+  readonly noneSelectedLabel: string;
+}): OrchestrationV2SearchThreadInput {
+  return {
+    threadId,
+    query,
+    theme,
+    noneSelectedLabel,
+    ...(start ? { start } : {}),
+    ...(offset !== 0 ? { offset } : {}),
+    ...(serverSkills
+      ? harnessInstanceId
+        ? { harnessInstanceId }
+        : {}
+      : {
+          skills: skills.map(({ name, displayName }) => ({
+            name,
+            ...(displayName === undefined ? {} : { displayName }),
+          })),
+        }),
+  };
+}
 
 export interface ThreadFindMatch {
   readonly entryId: string;

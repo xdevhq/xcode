@@ -6,7 +6,13 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
-import type { OtlpEndpointSource } from "@xcode/contracts";
+import {
+  DEFAULT_TELEMETRY_TIER,
+  isTelemetryTier,
+  type OtlpEndpointSource,
+  type ServerTelemetryStatus,
+  type TelemetryTier,
+} from "@xcode/contracts";
 
 import { OtlpHeadersFromString, OtlpProtocol, type SignalExport } from "./observability.ts";
 
@@ -91,6 +97,7 @@ const resourceAttributes = Config.Record(
   Schema.StringFromUriComponent,
   Schema.StringFromUriComponent,
   RESOURCE_ATTRIBUTES,
+  { trim: true },
 ).pipe(
   Config.map((value): ResourceAttributes => ({ value })),
   Config.orElse(() =>
@@ -335,26 +342,66 @@ const CI_VARIABLES = [
   "APPVEYOR",
 ] as const;
 
-/** CI runs are not installs, so telemetry is off there unless `XCODEAPP_TELEMETRY_ENABLED` says otherwise. */
-export const isCiEnvironment = (env: Readonly<Record<string, string | undefined>>) =>
+/** CI runs are not installs, so telemetry is off there unless a X Code variable says otherwise. */
+const isCiEnvironment = (env: Readonly<Record<string, string | undefined>>) =>
   CI_VARIABLES.some((name) => {
     const value = env[name]?.trim().toLowerCase();
     return value !== undefined && value !== "" && value !== "false" && value !== "0";
   });
 
-/** The cross-tool `DO_NOT_TRACK=1` convention turns off product analytics and relay tracing. */
-export const isDoNotTrackSet = (env: Readonly<Record<string, string | undefined>>) =>
-  XCODEAPP_TRUE.includes(env.DO_NOT_TRACK?.trim().toLowerCase() ?? "");
+/**
+ * The tier a host runs at and what locks it. Precedence: managed policy, `DO_NOT_TRACK`,
+ * `XCODEAPP_TELEMETRY_ENABLED=false`, `XCODEAPP_TELEMETRY_TIER`, `XCODEAPP_TELEMETRY_ENABLED=true`,
+ * CI detection, then the saved choice. An opt-out always wins over an opt-in.
+ */
+export function resolveTelemetryStatus(input: {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  /** The saved choice. Pass `off` when it exists but cannot be read. */
+  readonly configuredTier?: TelemetryTier | undefined;
+  /** Set when a managed policy denies telemetry; the organization's name, which can be empty. */
+  readonly deniedByPolicy?: string | undefined;
+}): ServerTelemetryStatus {
+  const configuredTier = input.configuredTier ?? DEFAULT_TELEMETRY_TIER;
+  const read = (name: string) => input.env[name]?.trim().toLowerCase() ?? "";
+  const locked = (
+    effectiveTier: TelemetryTier,
+    lockDetail: string,
+    lockedBy: ServerTelemetryStatus["lockedBy"] = "environment",
+  ): ServerTelemetryStatus => ({
+    effectiveTier,
+    configuredTier,
+    lockedBy,
+    ...(lockDetail === "" ? {} : { lockDetail }),
+  });
 
-export const isRelayTracingEnabled = (env: Readonly<Record<string, string | undefined>>) =>
-  Config.all({
-    ...sdkFlags,
-    telemetry: flag("XCODEAPP_TELEMETRY_ENABLED", XCODEAPP_TRUE, XCODEAPP_FALSE, String),
-  }).pipe(
+  if (input.deniedByPolicy !== undefined) {
+    return locked("off", input.deniedByPolicy.trim(), "managed_policy");
+  }
+  if (XCODEAPP_TRUE.includes(read("DO_NOT_TRACK"))) return locked("off", "DO_NOT_TRACK");
+  const enabled = read("XCODEAPP_TELEMETRY_ENABLED");
+  if (XCODEAPP_FALSE.includes(enabled)) return locked("off", "XCODEAPP_TELEMETRY_ENABLED");
+  const tier = read("XCODEAPP_TELEMETRY_TIER");
+  // A value we cannot read may be an opt-out, so it never turns telemetry on.
+  if (tier !== "") return locked(isTelemetryTier(tier) ? tier : "off", "XCODEAPP_TELEMETRY_TIER");
+  if (XCODEAPP_TRUE.includes(enabled)) {
+    return locked(
+      configuredTier === "off" ? "minimal" : configuredTier,
+      "XCODEAPP_TELEMETRY_ENABLED",
+    );
+  }
+  if (isCiEnvironment(input.env)) return locked("off", "CI");
+  return { effectiveTier: configuredTier, configuredTier };
+}
+
+/** Relay traces follow the telemetry tier, and the OTel SDK kill switches also stop them. */
+export const isRelayTracingEnabled = (
+  env: Readonly<Record<string, string | undefined>>,
+  telemetry?: Omit<Parameters<typeof resolveTelemetryStatus>[0], "env">,
+) =>
+  Config.all(sdkFlags).pipe(
     Effect.map(
-      ({ telemetry, xcode, spec }) =>
-        (telemetry.value ?? !isCiEnvironment(env)) &&
-        !isDoNotTrackSet(env) &&
+      ({ xcode, spec }) =>
+        resolveTelemetryStatus({ env, ...telemetry }).effectiveTier !== "off" &&
         !(xcode.value ?? spec.value ?? false),
     ),
     Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
@@ -404,7 +451,9 @@ export const resolveSignalEndpoint = (
       // the desktop's own.
       const url = blankAsUnset(fallback.bootstrapUrl) ?? settingsUrl;
       if (url === undefined) return undefined;
-      return { url, export: xcode.export, source: url === settingsUrl ? "settings" : "bootstrap" };
+      if (url !== settingsUrl) return { url, export: xcode.export, source: "bootstrap" };
+      // A saved endpoint is not the operator's, so it does not get their XCODEAPP_OTLP_HEADERS.
+      return { url, export: { ...xcode.export, headers: undefined }, source: "settings" };
     },
   });
 };

@@ -70,15 +70,21 @@ export const hydrateCachedHarness = (input: {
 
   if (
     !input.fallbackHarness.enabled ||
-    input.cachedHarness.enabled !== input.fallbackHarness.enabled
+    input.cachedHarness.enabled !== input.fallbackHarness.enabled ||
+    input.cachedHarness.auth.subscriptionSharing !== input.fallbackHarness.auth.subscriptionSharing
   ) {
     return input.fallbackHarness;
   }
 
   const { message: _fallbackMessage, ...fallbackWithoutMessage } = input.fallbackHarness;
+  const models = mergeHarnessModels(input.fallbackHarness.models, input.cachedHarness.models);
   const hydratedHarness: ServerHarness = {
     ...fallbackWithoutMessage,
-    models: mergeHarnessModels(input.fallbackHarness.models, input.cachedHarness.models),
+    models: input.fallbackHarness.auth.subscriptionSharing
+      ? models.map((model) =>
+          model.supportsAudioInput ? { ...model, supportsAudioInput: false } : model,
+        )
+      : models,
     installed: input.cachedHarness.installed,
     version: input.cachedHarness.version,
     status: input.cachedHarness.status,
@@ -86,6 +92,9 @@ export const hydrateCachedHarness = (input: {
     checkedAt: input.cachedHarness.checkedAt,
     slashCommands: input.cachedHarness.slashCommands,
     skills: input.cachedHarness.skills,
+    // Not from a probe of this run. An older build can have saved it without an endpoint marker,
+    // so analytics does not trust its model names. The first probe replaces it.
+    modelsIncomplete: true,
   };
 
   return input.cachedHarness.message

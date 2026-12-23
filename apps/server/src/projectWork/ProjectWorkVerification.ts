@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- A durable execution claim needs an opaque server-generated identity.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- A durable execution claim needs an opaque server-generated identity.
 import * as NodeCrypto from "node:crypto";
 import { canonicalProjectWorkPayload, ProjectVerificationJobManifest } from "@xcode/contracts";
 import * as Context from "effect/Context";

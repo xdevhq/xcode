@@ -15,7 +15,6 @@ import {
   canCommitPendingModel,
   favoriteCatalogModels,
   pendingModelAfterPress,
-  visibleCatalogModels,
 } from "./thread-settings-sheet-state";
 
 function modelOption(
@@ -24,6 +23,7 @@ function modelOption(
 ): ModelOption {
   return {
     key: `codex:${model}`,
+    slug: model,
     label: model,
     subtitle: "",
     harnessKey: "codex",
@@ -74,21 +74,17 @@ afterEach(() => {
 });
 
 describe("thread settings sheet state", () => {
-  it("preserves in-progress edits when the staged model is pressed again", () => {
-    rememberModelOptions("codex", "gpt-next", [{ id: "effort", value: "medium" }]);
-    const pending = modelOption("gpt-next", [{ id: "effort", value: "high" }]);
-
+  it("excludes a retired selection from the visible favorites", () => {
+    const retired = { ...modelOption("old"), isRetired: true };
     expect(
-      pendingModelAfterPress({
-        current: pending,
-        pressed: modelOption("gpt-next"),
-        pressedIsApplied: false,
-        restoreSelection: withRememberedModelOptions,
-      })?.selection.options,
-    ).toEqual([{ id: "effort", value: "high" }]);
+      favoriteCatalogModels(
+        [{ harnessKey: "codex", harnessLabel: "Codex", models: [retired, modelOption("new")] }],
+        new Set([retired.key]),
+      ),
+    ).toEqual([]);
   });
 
-  it("previews remembered options before Save when switching models", () => {
+  it("restores remembered options when switching models", () => {
     const remembered = [
       { id: "effort", value: "high" },
       { id: "serviceTier", value: "priority" },
@@ -97,7 +93,6 @@ describe("thread settings sheet state", () => {
     const pressed = modelOption("gpt-other");
 
     const pending = pendingModelAfterPress({
-      current: modelOption("gpt-next"),
       pressed,
       pressedIsApplied: false,
       restoreSelection: withRememberedModelOptions,
@@ -114,41 +109,7 @@ describe("thread settings sheet state", () => {
     expect(pending?.selection).toEqual(withRememberedModelOptions(pressed.selection));
   });
 
-  it("keeps catalog defaults for scheduled-task picks even when options are remembered", () => {
-    rememberModelOptions("codex", "gpt-other", [
-      { id: "effort", value: "high" },
-      { id: "serviceTier", value: "priority" },
-    ]);
-    const pressed = modelOption("gpt-other");
-
-    const pending = pendingModelAfterPress({
-      current: modelOption("gpt-next"),
-      pressed,
-      pressedIsApplied: false,
-    });
-
-    expect(pending?.selection).toEqual(pressed.selection);
-    const preview = getHarnessOptionDescriptors({
-      caps: pressed.capabilities!,
-      selections: pending?.selection.options,
-    });
-    expect(preview.map(({ id, currentValue }) => ({ id, value: currentValue }))).toEqual([
-      { id: "effort", value: "medium" },
-      { id: "serviceTier", value: "default" },
-    ]);
-  });
-
-  // regression: #16816 sync model favorites and visibility across clients
-  it("cannot select a hidden model exposed only for visibility management", () => {
-    const pending = modelOption("gpt-next");
-    expect(
-      canCommitPendingModel(pending, [
-        { harnessKey: "codex", harnessLabel: "Codex", models: [{ ...pending, isHidden: true }] },
-      ]),
-    ).toBe(false);
-  });
-
-  it("cannot save a staged model after sign-out removes it from the catalog", () => {
+  it("cannot select a model after sign-out removes it from the catalog", () => {
     const pending = modelOption("gemini-native");
     const group = { harnessKey: "codex", harnessLabel: "Codex", models: [pending] };
 
@@ -162,69 +123,5 @@ describe("thread settings sheet state", () => {
         },
       ]),
     ).toBe(false);
-  });
-
-  it("finds legacy models by search without enabling Show legacy models", () => {
-    const current = modelOption("gpt-next");
-    const legacy = { ...modelOption("claude-opus-4-8"), label: "Claude Opus 4.8", isLegacy: true };
-    const visible = (query: string) =>
-      visibleCatalogModels({
-        models: [current, legacy],
-        harnessLabel: "Codex",
-        query,
-        favoriteKeys: new Set(),
-        favoritesOnly: false,
-        showLegacy: false,
-        isDisplayed: () => false,
-      }).map((model) => model.label);
-
-    expect(visible("")).toEqual(["gpt-next"]);
-    expect(visible("   ")).toEqual(["gpt-next"]);
-    expect(visible("Claude Opus 4.8")).toEqual(["Claude Opus 4.8"]);
-  });
-
-  it("collects favorites across providers in catalog order", () => {
-    const codexFav = modelOption("gpt-6.2-sol");
-    const codexOther = modelOption("gpt-6-luna");
-    const unavailableFav: ModelOption = {
-      ...modelOption("grok-build"),
-      key: "fx:grok-build",
-      subtitle: "Grok subscription",
-      harnessKey: "fx",
-      harnessLabel: "fx",
-      harnessDriver: "fx",
-      selection: { instanceId: HarnessInstanceId.make("fx"), model: "grok-build" },
-    };
-    const claudeFav: ModelOption = {
-      ...modelOption("claude-opus-5-5"),
-      key: "claude:claude-opus-5-5",
-      label: "Claude Opus 5.5",
-      harnessKey: "claude",
-      harnessLabel: "Claude",
-      harnessDriver: "claudeAgent",
-      isLegacy: true,
-      selection: {
-        instanceId: HarnessInstanceId.make("claude"),
-        model: "claude-opus-5-5",
-        options: [],
-      },
-    };
-    const harnessGroups = [
-      { harnessKey: "codex", harnessLabel: "Codex", models: [codexOther, codexFav] },
-      { harnessKey: "claude", harnessLabel: "Claude", models: [claudeFav] },
-      {
-        harnessKey: "fx",
-        harnessLabel: "fx",
-        models: [unavailableFav],
-        providers: [{ name: "Grok subscription", unavailableReason: "Signed out." }],
-      },
-    ];
-    const favoriteKeys = new Set([codexFav.key, claudeFav.key, unavailableFav.key]);
-
-    expect(favoriteCatalogModels(harnessGroups, favoriteKeys).map((model) => model.key)).toEqual([
-      codexFav.key,
-      claudeFav.key,
-    ]);
-    expect(favoriteCatalogModels(harnessGroups, new Set())).toEqual([]);
   });
 });

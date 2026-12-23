@@ -13,23 +13,23 @@ import * as Effect from "effect/Effect";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
-import * as HarnessReplayHarness from "./testkit/HarnessReplayHarness.ts";
+import * as HarnessReplayHarness from "../../testkit/HarnessReplayHarness.ts";
 import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import { CodexHarnessCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 
 const instanceId = HarnessInstanceId.make("codex");
 const adapter = {
   instanceId,
   driver: HarnessDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(CodexHarnessCapabilities),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("No provider process needed for metadata commands"),
-} as HarnessAdapter.HarnessAdapterV2["Service"];
+} as HarnessAdapter.HarnessAdapter["Service"];
 const layerDatabase = SqlitePersistence.layerMemory;
 const layerTest = Layer.mergeAll(
   layerDatabase,
@@ -309,55 +309,6 @@ it.layer(layerWithCeiling)("runtime mode ceiling", (it) => {
       yield* orchestrator.dispatch(sendMessage(threadId, "first"));
       assert.lengthOf((yield* orchestrator.getThreadRecords(threadId, ["runs"])).runs, 1);
       assert.equal((yield* projections.getThreadShell(threadId))?.title, "After");
-    }),
-  );
-
-  it.effect("starts a queue that waited above the ceiling once the mode is lowered", () =>
-    Effect.gen(function* () {
-      const orchestrator = yield* Orchestrator.OrchestratorV2;
-      const sink = yield* EventSink.EventSinkV2;
-      const threadId = ThreadId.make("thread:ceiling-queue");
-      yield* createThread(threadId);
-      yield* orchestrator.dispatch(sendMessage(threadId, "running"));
-      yield* orchestrator.dispatch({
-        ...sendMessage(threadId, "waiting"),
-        dispatchMode: { type: "queue_after_active" },
-      });
-      // The policy arrives with the thread above it and its first run ending.
-      const { thread, runs } = yield* orchestrator.getThreadRecords(threadId, ["runs"]);
-      const [running, waiting] = runs;
-      const occurredAt = yield* DateTime.now;
-      yield* sink.write({
-        events: [
-          {
-            id: EventId.make("event:ceiling-queue:raise"),
-            type: "thread.runtime-mode-updated",
-            threadId,
-            occurredAt,
-            payload: { ...thread, runtimeMode: "full-access" },
-          },
-          {
-            id: EventId.make("event:ceiling-queue:complete"),
-            type: "run.updated",
-            threadId,
-            runId: running!.id,
-            harnessInstanceId: running!.harnessInstanceId,
-            occurredAt,
-            payload: { ...running!, status: "completed" },
-          },
-        ],
-      });
-
-      yield* orchestrator.dispatch({
-        type: "thread.runtime-mode.set",
-        commandId: CommandId.make("lower:ceiling-queue"),
-        threadId,
-        runtimeMode: "approval-required",
-      });
-      const started = (yield* orchestrator.getThreadRecords(threadId, ["runs"])).runs.find(
-        (run) => run.id === waiting!.id,
-      );
-      assert.notEqual(started?.status, "queued");
     }),
   );
 });

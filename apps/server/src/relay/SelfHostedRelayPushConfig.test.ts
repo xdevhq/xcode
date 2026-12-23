@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Disposable provider signing keys.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Disposable provider signing keys.
 import * as NodeCrypto from "node:crypto";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";

@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import * as Schema from "effect/Schema";
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, plural, part } from "gt-react";
 
 import { cn, randomUUID } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -480,15 +480,15 @@ function BoardCanvas({
     readonly label: string;
     readonly icon: typeof CircleIcon;
   }> = [
-    { id: "select", label: gt("Select and move"), icon: MousePointer2Icon },
-    { id: "note", label: gt("Sticky note"), icon: StickyNoteIcon },
-    { id: "step", label: gt("Step"), icon: RectangleHorizontalIcon },
-    { id: "choice", label: gt("Decision"), icon: DiamondIcon },
-    { id: "terminal", label: gt("Start or end"), icon: CircleIcon },
-    { id: "table", label: gt("Table"), icon: TableIcon },
-    { id: "text", label: gt("Text"), icon: TypeIcon },
-    { id: "frame", label: gt("Section"), icon: FrameIcon },
-    { id: "link", label: gt("Connect two items"), icon: SplineIcon },
+    { id: "select", label: gt`Select and move`, icon: MousePointer2Icon },
+    { id: "note", label: gt`Sticky note`, icon: StickyNoteIcon },
+    { id: "step", label: gt`Step`, icon: RectangleHorizontalIcon },
+    { id: "choice", label: gt`Decision`, icon: DiamondIcon },
+    { id: "terminal", label: gt`Start or end`, icon: CircleIcon },
+    { id: "table", label: gt`Table`, icon: TableIcon },
+    { id: "text", label: gt`Text`, icon: TypeIcon },
+    { id: "frame", label: gt`Section`, icon: FrameIcon },
+    { id: "link", label: gt`Connect two items`, icon: SplineIcon },
   ];
 
   return (
@@ -518,8 +518,8 @@ function BoardCanvas({
           return () => element.removeEventListener("wheel", onWheel);
         }}
         role="application"
-        aria-label={gt("Project board")}
-        aria-roledescription={gt("whiteboard")}
+        aria-label={gt`Project board`}
+        aria-roledescription={gt`whiteboard`}
         tabIndex={0}
         className={cn(
           "relative min-h-0 min-w-0 flex-1 touch-none overflow-hidden outline-none select-none",
@@ -669,7 +669,7 @@ function BoardCanvas({
 
       <div
         role="toolbar"
-        aria-label={gt("Board tools")}
+        aria-label={gt`Board tools`}
         aria-orientation="vertical"
         className="absolute top-1/2 left-3 flex -translate-y-1/2 flex-col gap-0.5 rounded-xl border border-border/70 bg-popover p-1 shadow-md"
       >
@@ -703,17 +703,14 @@ function BoardCanvas({
           <T>Board</T>
         </span>
         <WorkMeta>
-          {gt(
-            "{items, plural, one {{items} item} other {{items} items}} · {links, plural, one {{links} link} other {{links} links}}",
-            { items: items.length, links: shown.links.length },
-          )}
+          {gt`${plural({ items: items.length }, { one: part`${{ items: items.length }} item`, other: part`${{ items: items.length }} items` })} · ${plural({ links: shown.links.length }, { one: part`${{ links: shown.links.length }} link`, other: part`${{ links: shown.links.length }} links` })}`}
         </WorkMeta>
         {tool === "link" ? (
           <WorkMeta className="text-foreground">
-            {linkFrom === null ? gt("Click the first item") : gt("Now click the item it leads to")}
+            {linkFrom === null ? gt`Click the first item` : gt`Now click the item it leads to`}
           </WorkMeta>
         ) : tool !== "select" ? (
-          <WorkMeta className="text-foreground">{gt("Click the board to place it")}</WorkMeta>
+          <WorkMeta className="text-foreground">{gt`Click the board to place it`}</WorkMeta>
         ) : null}
       </div>
 
@@ -721,7 +718,7 @@ function BoardCanvas({
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label={gt("Zoom out")}
+          aria-label={gt`Zoom out`}
           onClick={() => zoomBy(1 / 1.2)}
         >
           <MinusIcon />
@@ -729,22 +726,17 @@ function BoardCanvas({
         <span className="w-12 text-center text-xs tabular-nums">
           {Math.round(camera.zoom * 100)}%
         </span>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={gt("Zoom in")}
-          onClick={() => zoomBy(1.2)}
-        >
+        <Button size="icon-sm" variant="ghost" aria-label={gt`Zoom in`} onClick={() => zoomBy(1.2)}>
           <PlusIcon />
         </Button>
-        <Button size="icon-sm" variant="ghost" aria-label={gt("Fit to screen")} onClick={fit}>
+        <Button size="icon-sm" variant="ghost" aria-label={gt`Fit to screen`} onClick={fit}>
           <MaximizeIcon />
         </Button>
       </div>
 
       <aside
         ref={details}
-        aria-label={gt("Board details")}
+        aria-label={gt`Board details`}
         className="absolute top-3 right-3 bottom-3 flex w-80 flex-col gap-5 overflow-y-auto rounded-xl border border-border/70 bg-popover p-4 shadow-md max-md:hidden"
       >
         {selectedItem ? (
@@ -767,9 +759,9 @@ function BoardCanvas({
           />
         ) : (
           <>
-            <section aria-label={gt("Tasks on this board")} className="flex min-w-0 flex-col gap-2">
+            <section aria-label={gt`Tasks on this board`} className="flex min-w-0 flex-col gap-2">
               <WorkPaneHeading
-                title={gt("Tasks on this board")}
+                title={gt`Tasks on this board`}
                 detail={linkedTasks.length > 0 ? String(linkedTasks.length) : undefined}
                 level={3}
               />
@@ -791,7 +783,7 @@ function BoardCanvas({
                       >
                         <WorkStatusGlyph state={task?.state ?? "unknown"} />
                         <span className="min-w-0 flex-1 truncate">
-                          {task?.title ?? (item.text || gt("Task"))}
+                          {task?.title ?? (item.text || gt`Task`)}
                         </span>
                         {task ? (
                           <WorkMeta className="shrink-0">{m(workStateLabel(task.state))}</WorkMeta>
@@ -803,11 +795,11 @@ function BoardCanvas({
               )}
             </section>
             <section
-              aria-label={gt("Agents")}
+              aria-label={gt`Agents`}
               className="flex min-w-0 flex-col gap-2 border-t border-border/60 pt-4"
             >
               <WorkPaneHeading
-                title={gt("Agents")}
+                title={gt`Agents`}
                 detail={roster.length > 0 ? String(roster.length) : undefined}
                 level={3}
               />
@@ -879,7 +871,7 @@ function BoardItem({
     item.kind === "table" ? (
       <div className="flex min-w-0 flex-col font-mono text-xs">
         <div className="truncate border-b border-border/60 px-2.5 py-1.5 font-semibold">
-          {lines[0] || gt("Table")}
+          {lines[0] || gt`Table`}
         </div>
         {lines.slice(1).map((line, index) => (
           // oxlint-disable-next-line react/no-array-index-key -- rows are plain lines of one text field
@@ -890,7 +882,7 @@ function BoardItem({
       </div>
     ) : item.kind === "frame" ? (
       <div className="flex min-w-0 flex-col gap-0.5 p-4">
-        <span className="truncate text-lg font-semibold">{lines[0] || gt("Section")}</span>
+        <span className="truncate text-lg font-semibold">{lines[0] || gt`Section`}</span>
         {lines.length > 1 ? (
           <span className="truncate text-xs text-muted-foreground">{lines.slice(1).join(" ")}</span>
         ) : null}
@@ -949,7 +941,7 @@ function BoardItem({
         {editing ? (
           <textarea
             autoFocus
-            aria-label={gt("Item text")}
+            aria-label={gt`Item text`}
             defaultValue={item.text}
             maxLength={2000}
             className="absolute inset-0 resize-none rounded-[inherit] bg-transparent p-2 text-sm outline-none"
@@ -1001,20 +993,20 @@ function ItemInspector({
   const [text, setText] = useState(item.text);
   const editable = toEditable(item);
   const kindLabels: Record<string, string> = {
-    note: gt("Sticky note"),
-    step: gt("Step"),
-    choice: gt("Decision"),
-    terminal: gt("Start or end"),
-    table: gt("Table"),
-    text: gt("Text"),
-    frame: gt("Section"),
+    note: gt`Sticky note`,
+    step: gt`Step`,
+    choice: gt`Decision`,
+    terminal: gt`Start or end`,
+    table: gt`Table`,
+    text: gt`Text`,
+    frame: gt`Section`,
   };
   const taskItems = {
-    none: gt("No task"),
+    none: gt`No task`,
     ...Object.fromEntries(tasks.map((task) => [task.taskId, task.title])),
   };
   return (
-    <section aria-label={gt("Selected item")} className="flex min-w-0 flex-col gap-4">
+    <section aria-label={gt`Selected item`} className="flex min-w-0 flex-col gap-4">
       <WorkPaneHeading
         title={kindLabels[item.kind] ?? item.kind}
         level={3}
@@ -1022,7 +1014,7 @@ function ItemInspector({
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label={gt("Delete item")}
+            aria-label={gt`Delete item`}
             disabled={blocked !== null}
             onClick={onRemove}
           >
@@ -1031,14 +1023,12 @@ function ItemInspector({
         }
       />
       <Textarea
-        aria-label={gt("Item text")}
+        aria-label={gt`Item text`}
         size="sm"
         maxLength={2000}
         value={text}
         disabled={blocked !== null}
-        placeholder={
-          item.kind === "table" ? gt("Title, then one row per line") : gt("Write something")
-        }
+        placeholder={item.kind === "table" ? gt`Title, then one row per line` : gt`Write something`}
         onChange={(event) => setText(event.target.value)}
         onBlur={() => text !== item.text && onChange({ ...editable, text })}
       />
@@ -1046,7 +1036,7 @@ function ItemInspector({
         <WorkMeta>
           <T>Color</T>
         </WorkMeta>
-        <div role="radiogroup" aria-label={gt("Color")} className="flex flex-wrap gap-1.5">
+        <div role="radiogroup" aria-label={gt`Color`} className="flex flex-wrap gap-1.5">
           {COLORS.map((color) => (
             <button
               key={color}
@@ -1080,7 +1070,7 @@ function ItemInspector({
             onChange(value === "none" ? rest : { ...rest, taskId: ProjectWorkTaskId.make(value) });
           }}
         >
-          <SelectTrigger aria-label={gt("Linked task")}>
+          <SelectTrigger aria-label={gt`Linked task`}>
             <SelectValue />
           </SelectTrigger>
           <SelectPopup>
@@ -1122,15 +1112,15 @@ function LinkInspector({
   const gt = useGT();
   const [label, setLabel] = useState(link.label ?? "");
   return (
-    <section aria-label={gt("Selected link")} className="flex min-w-0 flex-col gap-4">
+    <section aria-label={gt`Selected link`} className="flex min-w-0 flex-col gap-4">
       <WorkPaneHeading
-        title={gt("Link")}
+        title={gt`Link`}
         level={3}
         actions={
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label={gt("Delete link")}
+            aria-label={gt`Delete link`}
             disabled={blocked !== null}
             onClick={onRemove}
           >
@@ -1139,11 +1129,11 @@ function LinkInspector({
         }
       />
       <Input
-        aria-label={gt("Link label")}
+        aria-label={gt`Link label`}
         maxLength={200}
         value={label}
         disabled={blocked !== null}
-        placeholder={gt("Label, like yes or no")}
+        placeholder={gt`Label, like yes or no`}
         onChange={(event) => setLabel(event.target.value)}
         onBlur={() => {
           const trimmed = label.trim();

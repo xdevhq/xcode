@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The peer OAuth proof derives a PKCE challenge and TLS pin.
+// oxlint-disable effecttsgo/node-builtin-import -- The peer OAuth proof derives a PKCE challenge and TLS pin.
 import * as NodeCrypto from "node:crypto";
 import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";

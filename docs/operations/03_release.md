@@ -18,6 +18,8 @@ The release needs no secrets. Everything below is optional and only adds polish:
 
 ## Invariants
 
+- **Managed policy fixtures:** `apps/server/src/policy/fixtures/v*.json` are frozen policy snapshots from shipped releases—never edit or delete their keys on schema changes. On each stable release, copy `apps/server/src/policy/fixtures/current.json` to `vX.Y.Z.json` and freeze any new Windows Group Policy names in `apps/server/src/policy/policyTemplates.test.ts`.
+
 - **CLI archives before clients notice:** desktop clients update connected servers from the release's CLI archives as soon as they see the release, so a release (or prerelease) goes public only after every asset is attached.
 - **Node pin:** `engines.node` in the root `package.json` must stay exact, because Node single-executable builds reject a mismatch. There is no macOS x64 CLI archive (unsupported there; the x64 desktop app is unaffected).
 - **Smoke fixture:** `scripts/fixtures/desktop-launch` is an intentionally old SQLite snapshot that proves forward migrations on packaged builds. Never regenerate it on schema changes.

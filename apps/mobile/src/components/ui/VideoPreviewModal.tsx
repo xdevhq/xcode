@@ -1,16 +1,16 @@
 import { errorDisplayMessage } from "@xcode/client-runtime/errors";
 import * as Dialog from "./Dialog";
 import { requireNativeModule } from "expo";
-import { msg } from "gt-react-native";
 import { useEffect, useEffectEvent, useId, useRef } from "react";
+import { useMessages, msg } from "gt-react-native";
 
 import { verificationRequiredFor } from "../../connection/verified-route";
 import type { AttachmentPreviewFile } from "../../lib/attachmentDownload";
-import { m } from "../../i18n/messages";
 import { loadLocalAttachmentPreview } from "../../lib/localAttachmentPreview";
 import { usePreviewPresentation, videoPreviewKey } from "../../lib/previewPresentation";
 import { downloadVerifiedLocalAsset } from "../../lib/useVerifiedLocalAsset";
 import { fullscreenVideoClosed, fullscreenVideoOpened } from "../../lib/videoAudioSession";
+import type { AttachPreviewFile } from "../../lib/mediaActionsSource";
 import {
   mediaVideoPreviewUri,
   type MediaVideoPreviewSource,
@@ -44,7 +44,11 @@ const NativeControls = requireNativeModule<{
 export function VideoPreviewModal(props: {
   readonly source: VideoPreviewSource | null;
   readonly onRequestClose: () => void;
+  /** Android only: iOS plays in AVKit, which has no app actions. */
+  readonly onAttachFile?: AttachPreviewFile | undefined;
 }) {
+  const m = useMessages();
+  const readMessages = useEffectEvent(() => m);
   const { source } = props;
   const sourceKey = source === null ? null : videoPreviewKey(source);
   usePreviewPresentation(sourceKey, props.onRequestClose);
@@ -126,7 +130,7 @@ export function VideoPreviewModal(props: {
         if (verificationRequiredFor(uri)) {
           file = await downloadVerifiedLocalAsset(uri, controller.signal);
           if (controller.signal.aborted) return;
-          if (file === null) throw new Error(m(msg("Could not load this video.")));
+          if (file === null) throw new Error(readMessages()(msg("Could not load this video.")));
           uri = file.uri;
         }
       }
@@ -166,16 +170,16 @@ export function VideoPreviewModal(props: {
         // AVKit gives no retry, so re-mint now; the minted URL may already be unusable.
         if (ready) reauthorize();
         Dialog.alert(
-          m(msg("Could not open video")),
+          readMessages()(msg("Could not open video")),
           ready
-            ? m(
+            ? readMessages()(
                 msg(
                   "This video couldn't be loaded or played. Check the connection, or touch and hold the video to save or share the original.",
                 ),
               )
             : error instanceof Error
-              ? (errorDisplayMessage(error, m) ?? error.message)
-              : m(msg("Could not load this video.")),
+              ? (errorDisplayMessage(error, readMessages()) ?? error.message)
+              : readMessages()(msg("Could not load this video.")),
         );
         onRequestClose();
       });

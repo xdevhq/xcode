@@ -147,7 +147,6 @@ export const updateBearerConnection = createRuntimeCommand(connectionAtomRuntime
   },
   execute: Effect.fn("mobile.connection.updateBearer")(function* (input: {
     readonly environmentId: EnvironmentId;
-    readonly label: string;
     readonly httpBaseUrl: string;
   }) {
     yield* Effect.tryPromise({ try: initializeVerifiedRoutes, catch: verificationError });

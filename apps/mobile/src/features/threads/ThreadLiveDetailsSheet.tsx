@@ -586,7 +586,7 @@ function SideChatsSection(props: {
   return (
     <LiveSection
       id="sideChats"
-      title={gt("Side chats")}
+      title={gt`Side chats`}
       onLayout={props.onLayout}
       summary={
         <StatusBadges
@@ -641,7 +641,7 @@ function SideChatRow(props: {
   const state = sideChatState(shell);
   const mark = SIDE_CHAT_MARKS[state];
   const label = messages(SIDE_CHAT_STATE_LABELS[state]);
-  const deleteLabel = gt("Delete side chat");
+  const deleteLabel = gt`Delete side chat`;
   const onDelete = () => props.onDelete(shell);
   return (
     <Menu
@@ -661,10 +661,7 @@ function SideChatRow(props: {
     >
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel={gt("Open side chat {title}, {state}", {
-          title: shell.title,
-          state: label,
-        })}
+        accessibilityLabel={gt`Open side chat ${{ title: shell.title }}, ${{ state: label }}`}
         accessibilityActions={[{ name: "delete", label: deleteLabel }]}
         onAccessibilityAction={(event) => {
           if (event.nativeEvent.actionName === "delete") onDelete();

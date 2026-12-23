@@ -329,7 +329,7 @@ describe("hosted relay admission", () => {
           presentConnectionState,
         } = connection;
         const dependencies = platform.layer.pipe(Layer.provideMerge(runtime.layer));
-        const remote = authorization.RemoteEnvironmentAuthorization.layer.pipe(
+        const remote = authorization.RemoteEnvironmentAuthorization.layerWithOptions().pipe(
           Layer.provideMerge(dependencies),
         );
         const descriptor = {

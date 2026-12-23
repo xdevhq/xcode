@@ -6,6 +6,7 @@ import type {
   RuntimeMode,
 } from "@xcode/contracts";
 import type { ClientSettings } from "@xcode/contracts/settings";
+import { useMessages } from "gt-react";
 
 import { useClientSettings, useEnvironmentSettings } from "../../hooks/useSettings";
 import { getCustomModelOptionsByInstance } from "../../modelSelection";
@@ -69,6 +70,7 @@ export function ModelSelectionPicker({
   readonly runtimeMode?: RuntimeMode;
   readonly onRuntimeModeChange?: (mode: RuntimeMode) => void;
 }) {
+  const m = useMessages();
   const choices = useModelSelectionChoices(environmentId, selection);
   const effortDisplay = useClientSettings(effortDisplaySetting);
   const entry =
@@ -117,7 +119,11 @@ export function ModelSelectionPicker({
             traits={traits}
             permissions={{
               runtimeMode: modes.mode,
-              runtimeModeOptions: modes.modes.map((mode) => ({ mode, ...runtimeModeConfig[mode] })),
+              runtimeModeOptions: modes.modes.map((mode) => ({
+                mode,
+                ...runtimeModeConfig[mode],
+                label: m(runtimeModeConfig[mode].label),
+              })),
               onRuntimeModeChange,
             }}
           />

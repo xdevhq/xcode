@@ -15,12 +15,12 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
-import * as HarnessReplayHarness from "./testkit/HarnessReplayHarness.ts";
+import * as HarnessReplayHarness from "../../testkit/HarnessReplayHarness.ts";
 import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import { CodexHarnessCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 
 const instanceId = HarnessInstanceId.make("codex");
 const modelSelection = { instanceId, model: "gpt-5.1-codex" };
@@ -29,11 +29,10 @@ let capabilityGate: Effect.Effect<void> | undefined;
 const adapter = {
   instanceId,
   driver: HarnessDriverKind.make("codex"),
-  getCapabilities: () =>
-    (capabilityGate ?? Effect.void).pipe(Effect.as(CodexHarnessCapabilitiesV2)),
+  getCapabilities: () => (capabilityGate ?? Effect.void).pipe(Effect.as(CodexHarnessCapabilities)),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("No provider process needed for metadata controls"),
-} as HarnessAdapter.HarnessAdapterV2["Service"];
+} as HarnessAdapter.HarnessAdapter["Service"];
 const layerDatabase = SqlitePersistence.layerMemory;
 const layerTest = Layer.mergeAll(
   layerDatabase,

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Runs outside an Effect runtime.
 import { readOmpEvalEnvelope, makeOmpEvalEnvelope } from "@xcode/shared/ompEval";
 import * as NodeUtil from "node:util";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -125,18 +125,17 @@ export const makeOmpAdapterV2 = Effect.fn("OmpAdapter.make")(function* (
     getCapabilities: () => Effect.succeed(OmpCapabilities),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
     openSession: Effect.fn("OmpAdapter.openSession")(function* (
-      input: Adapter.HarnessAdapterV2OpenSessionInput,
+      input: Adapter.HarnessAdapterOpenSessionInput,
     ) {
       const scope = yield* Effect.scope;
       const context = yield* Effect.context<never>();
       const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromiseWith(context)(effect);
-      const events = yield* Queue.bounded<
-        Adapter.HarnessAdapterV2Event,
-        Adapter.HarnessAdapterV2Error
-      >(1024);
+      const events = yield* Queue.bounded<Adapter.HarnessAdapterEvent, Adapter.HarnessAdapterError>(
+        1024,
+      );
       const semantic: NativeRecord[] = [];
       const lock = yield* Semaphore.make(1);
-      const emit = (event: Adapter.HarnessAdapterV2Event) =>
+      const emit = (event: Adapter.HarnessAdapterEvent) =>
         Queue.offer(events, event).pipe(Effect.asVoid);
       const instructions = input.instructionSnapshot
         ? freezeInstructionSnapshot(input.instructionSnapshot)
@@ -221,7 +220,7 @@ export const makeOmpAdapterV2 = Effect.fn("OmpAdapter.make")(function* (
       let thread: OrchestrationV2HarnessThread | undefined;
       let active:
         | {
-            input: Adapter.HarnessAdapterV2TurnInput;
+            input: Adapter.HarnessAdapterTurnInput;
             turn: OrchestrationV2HarnessTurn;
             promptId: string;
             ordinal: number;
@@ -564,12 +563,9 @@ export const makeOmpAdapterV2 = Effect.fn("OmpAdapter.make")(function* (
               }).pipe(Effect.ignore);
             const tokenUsage = enrich
               ? yield* connection.request({ type: "get_state" }, 5000).pipe(
-                  Effect.flatMap((state) =>
-                    connection
-                      .request({ type: "get_session_stats" }, 5000)
-                      .pipe(
-                        Effect.map((stats) => ompTokenUsage(state, stats, DateTime.formatIso(now))),
-                      ),
+                  Effect.zipWith(
+                    connection.request({ type: "get_session_stats" }, 5000),
+                    (state, stats) => ompTokenUsage(state, stats, DateTime.formatIso(now)),
                   ),
                   Effect.orElseSucceed(() => undefined),
                 )
@@ -1404,7 +1400,7 @@ export const makeOmpAdapterV2 = Effect.fn("OmpAdapter.make")(function* (
         }).pipe(Effect.ignore),
       );
       const ensure = Effect.fn("OmpAdapter.ensureThread")(function* (
-        value: Adapter.HarnessAdapterV2EnsureThreadInput,
+        value: Adapter.HarnessAdapterEnsureThreadInput,
       ) {
         if (thread) {
           if (thread.appThreadId !== value.threadId)
@@ -1474,7 +1470,7 @@ export const makeOmpAdapterV2 = Effect.fn("OmpAdapter.make")(function* (
         return thread;
       });
       const snapshot = Effect.fn("OmpAdapter.snapshot")(function* (
-        value: Adapter.HarnessAdapterV2ReadThreadSnapshotInput,
+        value: Adapter.HarnessAdapterReadThreadSnapshotInput,
       ) {
         if (value.harnessThread.nativeThreadRef?.nativeId !== nativeFile)
           return yield* protocol("OMP snapshot ownership differs");
@@ -1506,7 +1502,7 @@ export const makeOmpAdapterV2 = Effect.fn("OmpAdapter.make")(function* (
           harnessPayload: { entries: history.branch(), leafId: history.leafId },
         };
       });
-      const runtime: Adapter.HarnessAdapterV2SessionRuntime = {
+      const runtime: Adapter.HarnessAdapterSessionRuntime = {
         instanceId: options.instanceId,
         driver: OMP_DRIVER,
         harnessSessionId: input.harnessSessionId,
@@ -1829,5 +1825,5 @@ export const makeOmpAdapterV2 = Effect.fn("OmpAdapter.make")(function* (
       };
       return runtime;
     }),
-  } satisfies Adapter.HarnessAdapterV2["Service"];
+  } satisfies Adapter.HarnessAdapter["Service"];
 });

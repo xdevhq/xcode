@@ -1,3 +1,6 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- reuse keys need a synchronous SHA-256; Crypto.digest is effectful.
+import * as NodeCrypto from "node:crypto";
+
 import type { OrchestrationV2HistoricalMessage } from "@xcode/contracts";
 import {
   type AgentFeedbackMode,
@@ -35,10 +38,12 @@ import {
   RuntimeRequestId,
   RunAttemptId,
   RunId,
+  type ServerHarnessAuth,
   ThreadId,
   TurnItemId,
 } from "@xcode/contracts";
 import * as Context from "effect/Context";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
@@ -50,7 +55,7 @@ import type {
 } from "./selectionTransition.ts";
 
 /** The folders of a multi-folder thread besides `cwd`. Single-folder threads omit it. */
-export const HarnessAdapterV2RuntimeWorkspace = Schema.Struct({
+export const HarnessAdapterRuntimeWorkspace = Schema.Struct({
   folders: Schema.Array(
     Schema.Struct({
       name: Schema.String,
@@ -61,9 +66,9 @@ export const HarnessAdapterV2RuntimeWorkspace = Schema.Struct({
   /** Folder paths outside `cwd`. Adapters grant them as writable roots where the provider can. */
   extraRoots: Schema.Array(Schema.String),
 });
-export type HarnessAdapterV2RuntimeWorkspace = typeof HarnessAdapterV2RuntimeWorkspace.Type;
+export type HarnessAdapterRuntimeWorkspace = typeof HarnessAdapterRuntimeWorkspace.Type;
 
-export const HarnessAdapterV2RuntimePolicy = Schema.Struct({
+export const HarnessAdapterRuntimePolicy = Schema.Struct({
   runtimeMode: RuntimeMode,
   interactionMode: HarnessInteractionMode,
   cwd: Schema.NullOr(Schema.String),
@@ -74,11 +79,54 @@ export const HarnessAdapterV2RuntimePolicy = Schema.Struct({
    * it; adapters use it to refuse native mode choices a user makes beside X Code's own.
    */
   maxRuntimeMode: Schema.optional(RuntimeMode),
-  workspace: Schema.optional(HarnessAdapterV2RuntimeWorkspace),
+  workspace: Schema.optional(HarnessAdapterRuntimeWorkspace),
+  /**
+   * Variables the workspace adds to the agent's processes, such as `GH_TOKEN` for the GitHub
+   * login Settings chose for its repository. Secret until the adapter hands them to a process.
+   * A `Redacted` label names the account, so a renewed token is not taken for another login.
+   */
+  environment: Schema.optional(Schema.Record(Schema.String, Schema.Redacted(Schema.String))),
 });
-export type HarnessAdapterV2RuntimePolicy = typeof HarnessAdapterV2RuntimePolicy.Type;
+export type HarnessAdapterRuntimePolicy = typeof HarnessAdapterRuntimePolicy.Type;
 
-export const HarnessAdapterV2TurnMessage = Schema.Struct({
+/** The policy's workspace variables as plain values, for a process's environment. */
+export function runtimePolicyEnvironment(
+  policy: Pick<HarnessAdapterRuntimePolicy, "environment"> | null | undefined,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(policy?.environment ?? {}).map(([name, value]) => [name, Redacted.value(value)]),
+  );
+}
+
+const secretDigest = (value: Redacted.Redacted<string>) =>
+  NodeCrypto.createHash("sha256").update(Redacted.value(value)).digest("hex");
+
+/** Tells processes started with different workspace variables apart, without holding a secret. */
+export function runtimePolicyEnvironmentKey(
+  policy: Pick<HarnessAdapterRuntimePolicy, "environment"> | null | undefined,
+): string {
+  return JSON.stringify(
+    Object.entries(policy?.environment ?? {})
+      .toSorted(([left], [right]) => left.localeCompare(right))
+      .map(([name, value]) => [name, secretDigest(value)]),
+  );
+}
+
+/**
+ * Whose variables these are, by `Redacted` label: unchanged when an account's token is renewed.
+ * Without a label the account is unknown, so any other value counts as another account.
+ */
+export function runtimePolicyEnvironmentAccountKey(
+  policy: Pick<HarnessAdapterRuntimePolicy, "environment"> | null | undefined,
+): string {
+  return JSON.stringify(
+    Object.entries(policy?.environment ?? {})
+      .toSorted(([left], [right]) => left.localeCompare(right))
+      .map(([name, value]) => [name, value.label ?? secretDigest(value)]),
+  );
+}
+
+export const HarnessAdapterTurnMessage = Schema.Struct({
   messageId: MessageId,
   text: Schema.String,
   attachments: Schema.Array(ChatAttachment),
@@ -86,10 +134,12 @@ export const HarnessAdapterV2TurnMessage = Schema.Struct({
   creationSource: OrchestrationV2ConversationMessage.fields.creationSource,
   scheduledTaskId: OrchestrationV2ConversationMessage.fields.scheduledTaskId,
   senderThreadId: OrchestrationV2ConversationMessage.fields.senderThreadId,
+  /** Pending steers included in this prompt, in delivery order. */
+  carriedSteerMessageIds: Schema.optional(Schema.Array(MessageId)),
 });
-export type HarnessAdapterV2TurnMessage = typeof HarnessAdapterV2TurnMessage.Type;
+export type HarnessAdapterTurnMessage = typeof HarnessAdapterTurnMessage.Type;
 
-export const HarnessAdapterV2SessionStatus = Schema.Literals([
+export const HarnessAdapterSessionStatus = Schema.Literals([
   "starting",
   "ready",
   "running",
@@ -97,9 +147,9 @@ export const HarnessAdapterV2SessionStatus = Schema.Literals([
   "stopped",
   "error",
 ]);
-export type HarnessAdapterV2SessionStatus = typeof HarnessAdapterV2SessionStatus.Type;
+export type HarnessAdapterSessionStatus = typeof HarnessAdapterSessionStatus.Type;
 
-export const HarnessAdapterV2Event = Schema.Union([
+export const HarnessAdapterEvent = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("app_thread.created"),
     driver: HarnessDriverKind,
@@ -121,13 +171,14 @@ export const HarnessAdapterV2Event = Schema.Union([
     sessionScoped: Schema.optional(Schema.Boolean),
     retainedNativeTurnIds: Schema.optional(Schema.Array(Schema.String)),
   }),
-  /** The agent changed selected options itself, such as leaving plan mode once its plan ran. */
+  /** The agent changed its model or options itself: a refusal fallback, or leaving plan mode. */
   Schema.Struct({
     type: Schema.Literal("thread_model_selection.updated"),
     driver: HarnessDriverKind,
     threadId: ThreadId,
     instanceId: HarnessInstanceId,
     /** Applies only where the thread still holds `from`, so newer user picks win. */
+    modelChange: Schema.optional(Schema.Struct({ from: Schema.String, to: Schema.String })),
     changes: Schema.Array(
       Schema.Struct({ id: Schema.String, from: Schema.String, to: Schema.String }),
     ),
@@ -137,7 +188,7 @@ export const HarnessAdapterV2Event = Schema.Union([
     driver: HarnessDriverKind,
     threadId: Schema.optional(ThreadId),
     harnessTurn: OrchestrationV2HarnessTurn,
-    /** Questions the adapter keeps open after this turn ends; the rest of the turn's are dismissed. */
+    /** Questions and approvals the adapter keeps open after this turn ends. */
     retainedRuntimeRequestIds: Schema.optional(Schema.Array(RuntimeRequestId)),
   }),
   Schema.Struct({
@@ -149,6 +200,8 @@ export const HarnessAdapterV2Event = Schema.Union([
     type: Schema.Literal("subagent.updated"),
     driver: HarnessDriverKind,
     subagent: OrchestrationV2Subagent,
+    /** Persist a change seen after the run settled, when no run subscriber receives it. */
+    sessionScoped: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     type: Schema.Literal("message.updated"),
@@ -159,6 +212,10 @@ export const HarnessAdapterV2Event = Schema.Union([
     type: Schema.Literal("turn_item.updated"),
     driver: HarnessDriverKind,
     turnItem: OrchestrationV2TurnItem,
+    /** A transient 429 can still be a transport error without proof of exhausted quota. */
+    rateLimited: Schema.optional(Schema.Boolean),
+    /** Native children can retry against a different upstream than their parent. */
+    retryModel: Schema.optional(Schema.String),
     /** Persist recovered activity independently of a run subscription. */
     sessionScoped: Schema.optional(Schema.Boolean),
   }),
@@ -196,8 +253,10 @@ export const HarnessAdapterV2Event = Schema.Union([
     threadId: ThreadId,
     itemId: TurnItemId,
     chunk: Schema.String,
+    /** Replace any retained live tail before appending (e.g., cursor-zero shell recovery). */
+    replace: Schema.optional(Schema.Boolean),
   }),
-  /** Unpersisted predicted next prompt; arrives after the run's root terminal. */
+  /** Unpersisted predicted next prompt for the run; empty `text` withdraws it. */
   Schema.Struct({
     type: Schema.Literal("prompt_suggestion.updated"),
     driver: HarnessDriverKind,
@@ -216,6 +275,7 @@ export const HarnessAdapterV2Event = Schema.Union([
     driver: HarnessDriverKind,
     plan: OrchestrationV2PlanArtifact,
   }),
+  /** Ends a root turn. The server ends its stored provider turn too; no terminal harness_turn.updated is needed. */
   Schema.Struct({
     type: Schema.Literal("turn.terminal"),
     driver: HarnessDriverKind,
@@ -241,6 +301,15 @@ export const HarnessAdapterV2Event = Schema.Union([
     failureItemId: Schema.optional(TurnItemId),
     status: Schema.Literal("failed"),
     failure: OrchestrationV2HarnessFailure,
+    rateLimited: Schema.optional(Schema.Boolean),
+    modelCooldown: Schema.optional(
+      Schema.Struct({
+        resetAt: Schema.NullOr(Schema.String),
+        windowId: Schema.optional(Schema.String),
+        // Absent for a model-only limit, null for an account rejection with no reset time.
+        accountResetAt: Schema.optional(Schema.NullOr(Schema.String)),
+      }),
+    ),
     retry: Schema.optional(OrchestrationV2HarnessRetry),
     retryStartedAt: Schema.optional(Schema.DateTimeUtc),
     threadDisposition: Schema.Literals(["reusable", "broken"]),
@@ -251,7 +320,7 @@ export const HarnessAdapterV2Event = Schema.Union([
     retainedRuntimeRequestIds: Schema.optional(Schema.Array(RuntimeRequestId)),
   }),
 ]);
-export type HarnessAdapterV2Event = typeof HarnessAdapterV2Event.Type;
+export type HarnessAdapterEvent = typeof HarnessAdapterEvent.Type;
 
 export class HarnessAdapterCapabilitiesError extends Schema.TaggedError<HarnessAdapterCapabilitiesError>()(
   "HarnessAdapterCapabilitiesError",
@@ -543,7 +612,7 @@ export class HarnessAdapterSessionStoppedError extends Schema.TaggedError<Harnes
   }
 }
 
-export const HarnessAdapterV2Error = Schema.Union([
+export const HarnessAdapterError = Schema.Union([
   HarnessAdapterCapabilitiesError,
   HarnessAdapterOpenSessionError,
   HarnessAdapterCloseSessionError,
@@ -565,27 +634,31 @@ export const HarnessAdapterV2Error = Schema.Union([
   HarnessAdapterProtocolError,
   HarnessAdapterSessionStoppedError,
 ]);
-export type HarnessAdapterV2Error = typeof HarnessAdapterV2Error.Type;
+export type HarnessAdapterError = typeof HarnessAdapterError.Type;
 
-export interface HarnessAdapterV2OpenSessionInput {
+export interface HarnessAdapterOpenSessionInput {
   readonly instructionSnapshot?: OrchestrationV2InstructionSnapshot;
   readonly threadId: ThreadId;
   readonly harnessSessionId: HarnessSessionId;
   readonly modelSelection: ModelSelection;
-  readonly runtimePolicy: HarnessAdapterV2RuntimePolicy;
+  readonly runtimePolicy: HarnessAdapterRuntimePolicy;
+  /** Providers that negotiate suggestions at initialization need the opening turn's eligibility. */
+  readonly initialTurnAllowsPromptSuggestions?: boolean;
   /** Labs flag, read live: emit `prompt_suggestion.updated` after completed turns, where the provider can. */
   readonly promptSuggestions?: Effect.Effect<boolean>;
+  /** Labs flag, read live: compact a thread's context beside the turn, where the provider can. */
+  readonly backgroundCompaction?: Effect.Effect<boolean>;
   readonly resumeFromSession?: OrchestrationV2HarnessSession;
   readonly initialNativeThreadId?: string;
   readonly initialHarnessItemIdentityVersion?: 2;
 }
 
-export interface HarnessAdapterV2EnsureThreadInput {
+export interface HarnessAdapterEnsureThreadInput {
   readonly instructionSnapshot?: OrchestrationV2InstructionSnapshot;
   readonly threadId: ThreadId;
   readonly title?: string;
   readonly modelSelection: ModelSelection;
-  readonly runtimePolicy: HarnessAdapterV2RuntimePolicy;
+  readonly runtimePolicy: HarnessAdapterRuntimePolicy;
   readonly harnessSessionId?: HarnessSessionId;
   readonly existingHarnessThread?: OrchestrationV2HarnessThread;
   readonly forceNewNativeThread?: boolean;
@@ -597,7 +670,7 @@ export interface HarnessAdapterV2InstructionDelivery {
   readonly snapshot: OrchestrationV2InstructionSnapshot;
 }
 
-export interface HarnessAdapterV2TurnInput {
+export interface HarnessAdapterTurnInput {
   /** Persisted delivery for the latest accepted native turn, verified again against the provider checkpoint. */
   readonly previousInstructionDelivery?: Effect.Effect<
     HarnessAdapterV2InstructionDelivery | undefined
@@ -619,27 +692,29 @@ export interface HarnessAdapterV2TurnInput {
   readonly attemptId: RunAttemptId;
   readonly rootNodeId: NodeId;
   readonly harnessThread: OrchestrationV2HarnessThread;
-  readonly message: HarnessAdapterV2TurnMessage;
+  readonly message: HarnessAdapterTurnMessage;
   /** Leading characters of `message.text` that are inline handoff context, not the user's words. */
   readonly inlineContextLength?: number;
   readonly modelSelection: ModelSelection;
-  readonly runtimePolicy: HarnessAdapterV2RuntimePolicy;
+  readonly runtimePolicy: HarnessAdapterRuntimePolicy;
   readonly appContext?: ReadonlyArray<{
     readonly key: string;
     readonly text: string;
     /** ISO time the note was last set, so a resent note reads as earlier state, not news. */
     readonly updatedAt?: string;
   }>;
+  /** The highest stored turn ordinal of a provider thread in an app thread, or 0. */
+  readonly readLatestHarnessTurnOrdinal?: (input: {
+    readonly threadId: ThreadId;
+    readonly harnessThreadId: HarnessThreadId;
+  }) => Effect.Effect<number>;
 }
 
-export type HarnessAdapterV2ResumeTurnInput = Omit<
-  HarnessAdapterV2TurnInput,
-  "message" | "resume"
-> & {
+export type HarnessAdapterResumeTurnInput = Omit<HarnessAdapterTurnInput, "message" | "resume"> & {
   readonly messageId: MessageId;
 };
 
-export function resumeTurnInput(input: HarnessAdapterV2ResumeTurnInput): HarnessAdapterV2TurnInput {
+export function resumeTurnInput(input: HarnessAdapterResumeTurnInput): HarnessAdapterTurnInput {
   const { messageId, ...turn } = input;
   return {
     ...turn,
@@ -648,32 +723,37 @@ export function resumeTurnInput(input: HarnessAdapterV2ResumeTurnInput): Harness
   };
 }
 
-export interface HarnessAdapterV2SteerInput {
+export interface HarnessAdapterSteerInput {
   readonly threadId: ThreadId;
   readonly runId: RunId;
   readonly harnessThread: OrchestrationV2HarnessThread;
   readonly harnessTurnId: HarnessTurnId;
-  readonly message: HarnessAdapterV2TurnMessage;
+  readonly message: HarnessAdapterTurnMessage;
   /** The selection sent with the message when it differs from the running turn's. */
   readonly modelSelection?: ModelSelection;
   /** The thread's MCP app notes; the adapter sends those the agent has not seen yet. */
-  readonly appContext?: HarnessAdapterV2TurnInput["appContext"];
+  readonly appContext?: HarnessAdapterTurnInput["appContext"];
+  /**
+   * The orchestrator sends this steer again as a turn if the provider never reads it. Report one
+   * that could not be submitted as `cancelled`, and tell nobody to resend one dropped unread.
+   */
+  readonly requeuedIfUnread?: boolean;
 }
 
-export interface HarnessAdapterV2InterruptInput {
+export interface HarnessAdapterInterruptInput {
   readonly harnessThread: OrchestrationV2HarnessThread;
   readonly harnessTurnId: HarnessTurnId;
   readonly requestRuntimeRestart?: boolean;
 }
 
-export interface HarnessAdapterV2RuntimeRequestResponseInput {
+export interface HarnessAdapterRuntimeRequestResponseInput {
   readonly requestId: RuntimeRequestId;
   readonly decision?: HarnessApprovalDecision;
   readonly feedback?: string;
   readonly answers?: HarnessUserInputAnswers;
 }
 
-export interface HarnessAdapterV2ThreadSnapshot {
+export interface HarnessAdapterThreadSnapshot {
   readonly harnessThread: OrchestrationV2HarnessThread;
   readonly messages: ReadonlyArray<OrchestrationV2ConversationMessage>;
   /** Ids in `messages` that hold the agent's reasoning, not its reply. */
@@ -682,11 +762,11 @@ export interface HarnessAdapterV2ThreadSnapshot {
   readonly harnessPayload?: unknown;
 }
 
-export interface HarnessAdapterV2ReadThreadSnapshotInput {
+export interface HarnessAdapterReadThreadSnapshotInput {
   readonly harnessThread: OrchestrationV2HarnessThread;
 }
 
-export type HarnessAdapterV2RollbackTarget =
+export type HarnessAdapterRollbackTarget =
   | {
       readonly type: "thread_start";
       readonly checkpointId: CheckpointId;
@@ -700,33 +780,51 @@ export type HarnessAdapterV2RollbackTarget =
       readonly message?: Pick<OrchestrationV2ConversationMessage, "role" | "text" | "attachments">;
     };
 
-export interface HarnessAdapterV2RollbackThreadInput {
+export interface HarnessAdapterRollbackThreadInput {
   readonly harnessThread: OrchestrationV2HarnessThread;
-  readonly target: HarnessAdapterV2RollbackTarget;
+  readonly target: HarnessAdapterRollbackTarget;
   readonly harnessThreadTurns: ReadonlyArray<OrchestrationV2HarnessTurn>;
 }
 
-export interface HarnessAdapterV2ForkThreadInput {
+export interface HarnessAdapterForkThreadInput {
   readonly sourceHarnessThread: OrchestrationV2HarnessThread;
   readonly sourceHarnessTurns?: ReadonlyArray<OrchestrationV2HarnessTurn>;
   readonly harnessTurnId?: HarnessTurnId;
+  /** The message that started the run `harnessTurnId` belongs to. */
+  readonly message?: Pick<OrchestrationV2ConversationMessage, "role" | "text" | "attachments">;
   readonly targetThreadId: ThreadId;
   readonly ownerNodeId?: NodeId;
   readonly modelSelection?: ModelSelection;
-  readonly runtimePolicy?: HarnessAdapterV2RuntimePolicy;
+  readonly runtimePolicy?: HarnessAdapterRuntimePolicy;
 }
 
-export interface HarnessAdapterV2EventSubscription {
-  readonly events: Stream.Stream<HarnessAdapterV2Event, HarnessAdapterV2Error>;
+/** A native compaction run on a copy of a session while the session kept working. */
+export interface HarnessAdapterPreparedCompaction {
+  /** The native session holding the compacted copy. */
+  readonly nativeThreadId: string;
+  /** The native session it was copied from. */
+  readonly sourceNativeThreadId: string;
+  /** The last completed native item of the source the copy holds; what follows it is the tail. */
+  readonly cutPoint: string;
+  /** The copy's context size right after compaction, before the tail. Left out only by a provider that checks the fit itself at apply. */
+  readonly afterTokenCount?: number;
+  /** The source's context size at the cut, when the provider can tell; the tail is counted from it. */
+  readonly tokensAtCut?: number;
+  /** A harness that consumes its own copy can also release it without compacting. */
+  readonly isInstalled?: () => boolean;
+}
+
+export interface HarnessAdapterEventSubscription {
+  readonly events: Stream.Stream<HarnessAdapterEvent, HarnessAdapterError>;
   readonly close: Effect.Effect<void>;
 }
 
-export interface HarnessAdapterV2HistoricalContext {
+export interface HarnessAdapterHistoricalContext {
   readonly messages: ReadonlyArray<OrchestrationV2HistoricalMessage>;
   readonly context: string;
 }
 
-export interface HarnessAdapterV2McpTool {
+export interface HarnessAdapterMcpTool {
   readonly name: string;
   // Apps reject a `hostContext.toolInfo.tool` without one.
   readonly inputSchema: unknown;
@@ -734,29 +832,29 @@ export interface HarnessAdapterV2McpTool {
   readonly annotations?: unknown;
 }
 
-export interface HarnessAdapterV2McpCallToolResult {
+export interface HarnessAdapterMcpCallToolResult {
   readonly content: ReadonlyArray<unknown>;
   readonly structuredContent?: unknown;
   readonly isError?: boolean;
   readonly _meta?: unknown;
 }
 
-export interface HarnessAdapterV2McpApps {
+export interface HarnessAdapterMcpApps {
   readonly listTools: (input: {
     readonly harnessThread: OrchestrationV2HarnessThread;
     readonly server: string;
-  }) => Effect.Effect<ReadonlyArray<HarnessAdapterV2McpTool>, HarnessAdapterV2Error>;
+  }) => Effect.Effect<ReadonlyArray<HarnessAdapterMcpTool>, HarnessAdapterError>;
   readonly callTool: (input: {
     readonly harnessThread: OrchestrationV2HarnessThread;
     readonly server: string;
     readonly tool: string;
     readonly arguments: Record<string, unknown>;
-  }) => Effect.Effect<HarnessAdapterV2McpCallToolResult, HarnessAdapterV2Error>;
+  }) => Effect.Effect<HarnessAdapterMcpCallToolResult, HarnessAdapterError>;
   readonly readResource: (input: {
     readonly harnessThread: OrchestrationV2HarnessThread;
     readonly server: string;
     readonly uri: string;
-  }) => Effect.Effect<{ readonly contents: ReadonlyArray<unknown> }, HarnessAdapterV2Error>;
+  }) => Effect.Effect<{ readonly contents: ReadonlyArray<unknown> }, HarnessAdapterError>;
 }
 
 /**
@@ -764,38 +862,56 @@ export interface HarnessAdapterV2McpApps {
  * on; `complete` takes the address the browser was sent back to afterwards,
  * usually a localhost page that may sit on another machine, and finishes here.
  */
-export interface HarnessAdapterV2McpSignIn {
+export interface HarnessAdapterMcpSignIn {
   readonly start: (input: {
     readonly harnessThread: OrchestrationV2HarnessThread;
     readonly server: string;
   }) => Effect.Effect<
     { readonly authorizationUrl: string | null },
-    HarnessMcpSignInError | HarnessAdapterV2Error
+    HarnessMcpSignInError | HarnessAdapterError
   >;
   readonly complete: (input: {
     readonly harnessThread: OrchestrationV2HarnessThread;
     readonly server: string;
     readonly callbackUrl: string;
-  }) => Effect.Effect<void, HarnessMcpSignInError | HarnessAdapterV2Error>;
+  }) => Effect.Effect<void, HarnessMcpSignInError | HarnessAdapterError>;
+  /**
+   * Connects a server again in the live session, after X signed it in for the gateway. A
+   * provider without it reopens the session instead.
+   */
+  readonly reconnect?: (input: {
+    readonly harnessThread: OrchestrationV2HarnessThread;
+    readonly server: string;
+  }) => Effect.Effect<void, HarnessMcpSignInError | HarnessAdapterError>;
 }
 
-export type HarnessAdapterV2SubagentOutcome = {
+export type HarnessAdapterSubagentOutcome = {
   readonly status: "completed" | "failed" | "cancelled";
   readonly completedAt: NonNullable<OrchestrationV2Subagent["completedAt"]>;
   readonly result: OrchestrationV2Subagent["result"];
 };
 
-export interface HarnessAdapterV2SessionRuntime {
+export interface HarnessAdapterSessionRuntime {
   readonly instanceId: HarnessInstanceId;
   readonly driver: HarnessDriverKind;
   readonly harnessSessionId: HarnessSessionId;
   readonly harnessSession: OrchestrationV2HarnessSession;
   /** False keeps conversations alive when the provider cannot restore them after a restart. */
   readonly canResumeAfterRestart?: boolean;
-  readonly events: Stream.Stream<HarnessAdapterV2Event, HarnessAdapterV2Error>;
+  /** How long an idle session stays open, when the provider does useful work while idle. */
+  readonly idleTimeoutMs?: number;
+  /** A running session may outlive the login whose allowance it reports. */
+  readonly isUsageLoginCurrent?: (retryLogin?: ServerHarnessAuth) => boolean;
+  readonly events: Stream.Stream<HarnessAdapterEvent, HarnessAdapterError>;
+  /** Called with the original item after the event pump has persisted or forwarded its update. */
+  readonly onTurnItemDelivered?: (item: OrchestrationV2TurnItem) => void;
   /** Manager runtimes broadcast independent subscriptions; adapters may expose only a single-consumer stream. */
-  readonly subscribeEvents?: Effect.Effect<HarnessAdapterV2EventSubscription>;
+  readonly subscribeEvents?: (
+    accept?: (event: HarnessAdapterEvent) => boolean,
+  ) => Effect.Effect<HarnessAdapterEventSubscription>;
   readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
+  /** A command can still report its exit after its wait expires. Do not pin idle sessions for it. */
+  readonly hasRunningDetachedCommand?: Effect.Effect<boolean>;
   /** Root-subscription probe; replacement checks opt in to subagents owned by the live process. */
   readonly hasPendingBackgroundWorkForThread?: (
     harnessThread: OrchestrationV2HarnessThread,
@@ -807,6 +923,14 @@ export interface HarnessAdapterV2SessionRuntime {
    * must keep Waiting.
    */
   readonly backgroundTasksEndWithProcess?: true;
+  /**
+   * Whether a network change may now end an idle session before its timeout, or unload the idle
+   * thread of a shared one. Set it only if that closes the connection to the model, the agent can
+   * resume the conversation, and X sees the background work and dev servers it started.
+   */
+  readonly releaseOnNetworkChange?: Effect.Effect<boolean>;
+  /** A steering interrupt can leave session-owned work that an explicit Stop must end. */
+  readonly closeSessionOnStop?: true;
   readonly getModelContextWindow?: (
     modelSelection: ModelSelection,
     cwd?: string | null,
@@ -819,112 +943,191 @@ export interface HarnessAdapterV2SessionRuntime {
   readonly nativeTurnKept?: (input: {
     readonly harnessThread: OrchestrationV2HarnessThread;
     readonly nativeTurnId: string;
-  }) => Effect.Effect<boolean, HarnessAdapterV2Error>;
+  }) => Effect.Effect<boolean, HarnessAdapterError>;
   /** Excludes turn-scoped options from native thread load matching. */
   readonly normalizeThreadLoadModelSelection?: (selection: ModelSelection) => ModelSelection;
   readonly ensureThread: (
-    input: HarnessAdapterV2EnsureThreadInput,
-  ) => Effect.Effect<OrchestrationV2HarnessThread, HarnessAdapterV2Error>;
+    input: HarnessAdapterEnsureThreadInput,
+  ) => Effect.Effect<OrchestrationV2HarnessThread, HarnessAdapterError>;
   readonly resumeThread: (input: {
     readonly harnessThread: OrchestrationV2HarnessThread;
     readonly threadId?: ThreadId;
     readonly modelSelection?: ModelSelection;
-    readonly runtimePolicy?: HarnessAdapterV2RuntimePolicy;
+    readonly runtimePolicy?: HarnessAdapterRuntimePolicy;
     /** The native session is the only copy of the thread's imported history: fail when it is gone. */
     readonly importedNativeSession?: boolean;
-  }) => Effect.Effect<OrchestrationV2HarnessThread, HarnessAdapterV2Error>;
+    /** The run this load is for, when it continues a run a server restart cut off. */
+    readonly restartContinuationRunId?: RunId;
+  }) => Effect.Effect<OrchestrationV2HarnessThread, HarnessAdapterError>;
+  /**
+   * Stops what a restart load keeps running for `runId`, once that run ended for good before
+   * its turn started. A load for another run is left alone.
+   */
+  readonly endRestartLoad?: (input: {
+    readonly harnessThread: OrchestrationV2HarnessThread;
+    readonly runId: RunId;
+  }) => Effect.Effect<void>;
+  /**
+   * Hands the restart load of `runId` to `retryRunId`, the run that retries its failed start.
+   * A session that still has the thread loaded gets no second load to learn this from.
+   */
+  readonly retryRestartLoad?: (input: {
+    readonly harnessThread: OrchestrationV2HarnessThread;
+    readonly runId: RunId;
+    readonly retryRunId: RunId;
+  }) => Effect.Effect<void>;
   /** False means the native protocol explicitly does not support history injection. */
   readonly injectHistory?: (
-    input: HarnessAdapterV2HistoricalContext & {
+    input: HarnessAdapterHistoricalContext & {
       readonly harnessThread: OrchestrationV2HarnessThread;
     },
-  ) => Effect.Effect<boolean, HarnessAdapterV2Error>;
+  ) => Effect.Effect<boolean, HarnessAdapterError>;
   readonly getAppliedInstructions?: (input: {
     readonly harnessThread: OrchestrationV2HarnessThread;
-  }) => Effect.Effect<OrchestrationV2InstructionSnapshot | undefined, HarnessAdapterV2Error>;
+  }) => Effect.Effect<OrchestrationV2InstructionSnapshot | undefined, HarnessAdapterError>;
   readonly detachThreadPolicy?: "detach" | "interrupt";
-  readonly terminateSession?: Effect.Effect<void, HarnessAdapterV2Error>;
+  readonly terminateSession?: Effect.Effect<void, HarnessAdapterError>;
   readonly instructionRevisionReplaced?: true | undefined;
-  readonly startTurn: (
-    input: HarnessAdapterV2TurnInput,
-  ) => Effect.Effect<void, HarnessAdapterV2Error>;
+  readonly startTurn: (input: HarnessAdapterTurnInput) => Effect.Effect<void, HarnessAdapterError>;
   readonly resumeTurn?: (
-    input: HarnessAdapterV2ResumeTurnInput,
-  ) => Effect.Effect<void, HarnessAdapterV2Error>;
+    input: HarnessAdapterResumeTurnInput,
+  ) => Effect.Effect<void, HarnessAdapterError>;
   readonly compactThread?: (
-    input: HarnessAdapterV2TurnInput,
-  ) => Effect.Effect<void, HarnessAdapterV2Error>;
-  readonly steerTurn: (
-    input: HarnessAdapterV2SteerInput,
-  ) => Effect.Effect<void, HarnessAdapterV2Error>;
+    input: HarnessAdapterTurnInput,
+  ) => Effect.Effect<void, HarnessAdapterError>;
+  /** A pinned head means rewind on this provider. Others advance it after every turn. */
+  readonly compactionRequiresUnpinnedHead?: boolean;
+  /**
+   * Copies the native session at its latest completed point and runs the provider's own
+   * compaction on the copy, without touching the live session or its turn. Absent when the
+   * provider cannot, or compacts in the background by itself. Null means no usable cut yet;
+   * retry on later usage in this turn. The prepare scope owns cleanup on failure or interruption.
+   */
+  readonly prepareCompaction?: (input: {
+    readonly harnessThread: OrchestrationV2HarnessThread;
+    readonly modelSelection: ModelSelection;
+  }) => Effect.Effect<HarnessAdapterPreparedCompaction | null, HarnessAdapterError, Scope.Scope>;
+  /**
+   * Called only while no turn runs on the provider thread. Adds what the source session gained
+   * after the cut to the copy and returns the same provider thread on the copy, or null when the
+   * source moved on (its cut is gone, or work would be lost) and the caller compacts as before.
+   */
+  readonly applyPreparedCompaction?: (input: {
+    readonly harnessThread: OrchestrationV2HarnessThread;
+    readonly prepared: HarnessAdapterPreparedCompaction;
+    /** The selection the copy was prepared with. */
+    readonly modelSelection: ModelSelection;
+  }) => Effect.Effect<OrchestrationV2HarnessThread | null, HarnessAdapterError>;
+  /**
+   * Where the provider compacts this native session by itself, when it knows and token usage
+   * leaves `autoCompactThreshold` out. Only background compaction reads it.
+   */
+  readonly compactionThreshold?: (nativeThreadId: string) => Effect.Effect<number | undefined>;
+  /** Best effort removal of a copy that will not be applied. */
+  readonly discardPreparedCompaction?: (
+    prepared: HarnessAdapterPreparedCompaction,
+  ) => Effect.Effect<void>;
+  /**
+   * Compaction retains user input verbatim, so delegated results and other threads' messages
+   * arrive as references the agent reads with a tool.
+   */
+  readonly prefersMessageReferences?: boolean;
+  /** Whether the running provider can confirm which restart prompt it recorded. */
+  readonly supportsRestartSteerReceipts?: () => boolean;
+  /** Native steers stay pending from submission until this session reports a receipt. */
+  readonly reportsSteerAcceptance?: boolean;
+  readonly steerTurn: (input: HarnessAdapterSteerInput) => Effect.Effect<void, HarnessAdapterError>;
   /** Applies a thread's new selection to its running process where the provider can; otherwise it waits for the next turn. */
   readonly applyModelSelection?: (input: {
     readonly harnessThread: OrchestrationV2HarnessThread;
     readonly modelSelection: ModelSelection;
-  }) => Effect.Effect<void, HarnessAdapterV2Error>;
+  }) => Effect.Effect<void, HarnessAdapterError>;
   /** Renames the provider's native session while its process is running; otherwise the next turn does. */
   readonly applyThreadTitle?: (input: {
     readonly harnessThread: OrchestrationV2HarnessThread;
     readonly title: string;
-  }) => Effect.Effect<void, HarnessAdapterV2Error>;
+  }) => Effect.Effect<void, HarnessAdapterError>;
   readonly stopTask?: (input: {
     readonly harnessThread: OrchestrationV2HarnessThread;
     readonly taskId: string;
-  }) => Effect.Effect<void, HarnessAdapterV2Error>;
+  }) => Effect.Effect<void, HarnessAdapterError>;
   /** Stops one pending background task by its `taskId`; false when none is running. */
   readonly stopBackgroundTask?: (input: {
     readonly harnessThread: OrchestrationV2HarnessThread;
     readonly taskId: string;
-  }) => Effect.Effect<boolean, HarnessAdapterV2Error>;
+  }) => Effect.Effect<boolean, HarnessAdapterError>;
   /**
    * Marks or unmarks background tasks the agent will resume from, using the ids the agent saw.
-   * Ids not running on this provider thread come back unmatched and change nothing.
+   * Ids not running on this provider thread come back unmatched and change nothing. Each mark
+   * replaces the last, so `needsUserAction` is set only while `awaited` is, and a plain mark clears it.
    */
   readonly awaitBackgroundTasks?: (input: {
     readonly harnessThread: OrchestrationV2HarnessThread;
     readonly taskIds: ReadonlyArray<string>;
     readonly awaited: boolean;
-  }) => Effect.Effect<{ readonly matched: ReadonlyArray<string> }, HarnessAdapterV2Error>;
+    /** Only a person can end this work, so the thread asks for input instead of showing Working. */
+    readonly needsUserAction?: boolean;
+  }) => Effect.Effect<
+    {
+      readonly matched: ReadonlyArray<string>;
+      /** For analytics when nothing matched: whether this session ever listed one of the ids. */
+      readonly unmatchedKind?: "finished" | "never_listed";
+    },
+    HarnessAdapterError
+  >;
+  /**
+   * Set when an awaited task holds the provider turn open, so the run stays active and the
+   * thread cannot leave Working. Marks with `needsUserAction` are then refused.
+   */
+  readonly holdsTurnForBackgroundWait?: true;
   readonly interruptTurn: (
-    input: HarnessAdapterV2InterruptInput,
-  ) => Effect.Effect<void, HarnessAdapterV2Error>;
+    input: HarnessAdapterInterruptInput,
+  ) => Effect.Effect<void, HarnessAdapterError>;
   readonly stopSubagent?: (input: {
     readonly harnessThread: OrchestrationV2HarnessThread;
     readonly nativeTaskId: string;
     /** A delayed Stop must not interrupt a task resumed after this request. */
     readonly requestedAt?: NonNullable<OrchestrationV2Subagent["startedAt"]>;
-  }) => Effect.Effect<void | HarnessAdapterV2SubagentOutcome, HarnessAdapterV2Error>;
+  }) => Effect.Effect<void | HarnessAdapterSubagentOutcome, HarnessAdapterError>;
   readonly unloadThread?: (input: {
     readonly harnessThread: OrchestrationV2HarnessThread;
     /** Wait for native unload before another runtime takes over this thread. */
     readonly awaitClosed?: boolean;
     /** Also hide it from the provider's own clients where it can; resuming it must restore it. */
     readonly archive?: boolean;
-  }) => Effect.Effect<void, HarnessAdapterV2Error>;
+  }) => Effect.Effect<void, HarnessAdapterError>;
+  /** True while an archive by `unloadThread` holds, so the thread is unloaded and asking again is futile. */
+  readonly isThreadArchived?: (harnessThread: OrchestrationV2HarnessThread) => boolean;
   readonly respondToRuntimeRequest: (
-    input: HarnessAdapterV2RuntimeRequestResponseInput,
-  ) => Effect.Effect<void, HarnessAdapterV2Error>;
+    input: HarnessAdapterRuntimeRequestResponseInput,
+  ) => Effect.Effect<void, HarnessAdapterError>;
   readonly readThreadSnapshot: (
-    input: HarnessAdapterV2ReadThreadSnapshotInput,
-  ) => Effect.Effect<HarnessAdapterV2ThreadSnapshot, HarnessAdapterV2Error>;
+    input: HarnessAdapterReadThreadSnapshotInput,
+  ) => Effect.Effect<HarnessAdapterThreadSnapshot, HarnessAdapterError>;
   readonly uploadFeedback?: (input: {
     readonly harnessThread: OrchestrationV2HarnessThread;
     readonly reason?: string;
-  }) => Effect.Effect<{ readonly feedbackId: string }, HarnessAdapterV2Error>;
+  }) => Effect.Effect<{ readonly feedbackId: string }, HarnessAdapterError>;
   /** Absent means non-interactive apps with plain tool rows. */
-  readonly mcpApps?: HarnessAdapterV2McpApps;
+  readonly mcpApps?: HarnessAdapterMcpApps;
   /** Absent when the agent has no way to sign an MCP server in. */
-  readonly mcpSignIn?: HarnessAdapterV2McpSignIn;
+  readonly mcpSignIn?: HarnessAdapterMcpSignIn;
   readonly rollbackThread: (
-    input: HarnessAdapterV2RollbackThreadInput,
-  ) => Effect.Effect<HarnessAdapterV2ThreadSnapshot, HarnessAdapterV2Error>;
+    input: HarnessAdapterRollbackThreadInput,
+  ) => Effect.Effect<HarnessAdapterThreadSnapshot, HarnessAdapterError>;
   readonly forkThread: (
-    input: HarnessAdapterV2ForkThreadInput,
-  ) => Effect.Effect<OrchestrationV2HarnessThread, HarnessAdapterV2Error>;
+    input: HarnessAdapterForkThreadInput,
+  ) => Effect.Effect<OrchestrationV2HarnessThread, HarnessAdapterError>;
 }
 
-export class HarnessAdapterV2 extends Context.Service<
-  HarnessAdapterV2,
+export interface ViewedIdlePolicy {
+  readonly timeoutMs: number;
+  /** Completes when keeping this session warm would reuse stale state. */
+  readonly invalidated: Effect.Effect<void>;
+}
+
+export class HarnessAdapter extends Context.Service<
+  HarnessAdapter,
   {
     readonly instanceId: HarnessInstanceId;
     readonly driver: HarnessDriverKind;
@@ -933,15 +1136,39 @@ export class HarnessAdapterV2 extends Context.Service<
      * skips its own check, which only knows the version from the last status probe.
      */
     readonly checksVersionAtHandshake?: boolean;
+    /**
+     * Completes once the provider instance behind this adapter is torn down (settings change,
+     * disable, removal). Sessions it opened are dead from then on and must not be reused.
+     */
+    readonly retired?: Effect.Effect<void>;
+    /**
+     * Completes when a newer configuration of this instance takes new sessions. Sessions this
+     * adapter opened finish their running turn, then are released so the next turn uses the new one.
+     */
+    readonly superseded?: Effect.Effect<void>;
+    /** The running process loads helpers from the installation that an update replaces. */
+    readonly requiresInstallationWhileRunning?: boolean;
+    /** Start importing code in the background without constructing a session or running the CLI. */
+    readonly preload?: Effect.Effect<void>;
+    /** Captured before opening each shared runtime. */
+    readonly viewedIdlePolicy?: () => ViewedIdlePolicy;
     readonly getCapabilities: () => Effect.Effect<
       OrchestrationV2HarnessCapabilities,
-      HarnessAdapterV2Error
+      HarnessAdapterError
     >;
     readonly planSelectionTransition: (
       input: HarnessSelectionTransitionInput,
-    ) => Effect.Effect<HarnessSelectionTransitionPlan, HarnessAdapterV2Error>;
+    ) => Effect.Effect<HarnessSelectionTransitionPlan, HarnessAdapterError>;
+    /**
+     * True when `steerTurn` on the provider thread's running turn would decline this text, so
+     * promoting it can only run it next. Runs inside a command decision, so it must not do I/O.
+     */
+    readonly needsOwnTurn?: (input: {
+      readonly text: string;
+      readonly harnessThreadId: HarnessThreadId;
+    }) => Effect.Effect<boolean>;
     readonly openSession: (
-      input: HarnessAdapterV2OpenSessionInput,
-    ) => Effect.Effect<HarnessAdapterV2SessionRuntime, HarnessAdapterV2Error, Scope.Scope>;
+      input: HarnessAdapterOpenSessionInput,
+    ) => Effect.Effect<HarnessAdapterSessionRuntime, HarnessAdapterError, Scope.Scope>;
   }
->()("@xcode/harness-core/server/HarnessAdapter/HarnessAdapterV2") {}
+>()("@xcode/harness-core/server/HarnessAdapter") {}

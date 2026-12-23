@@ -16,7 +16,7 @@ export function SettingsNotificationsRouteScreen() {
       selfHostedRelayRegistration.getState,
     ).status !== "inactive";
   return (
-    <SettingsScreen title={gt("Notifications")}>
+    <SettingsScreen title={gt`Notifications`}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="gap-6 px-5 pt-4"
@@ -25,7 +25,7 @@ export function SettingsNotificationsRouteScreen() {
           <SelfHostedRelayNotificationsSection />
         ) : (
           <Text className="text-base text-foreground-muted">
-            {gt("Pair a relay in Settings → Relay to get agent notifications on this device.")}
+            {gt`Pair a relay in Settings → Relay to get agent notifications on this device.`}
           </Text>
         )}
         <ExternalNotificationsSection />

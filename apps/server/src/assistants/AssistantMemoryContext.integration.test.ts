@@ -66,7 +66,7 @@ import * as Sources from "./AssistantMemorySources.ts";
 import * as Resources from "./AssistantResources.ts";
 import { sourceTuple } from "../projectWork/memory/ProjectMemoryRepository.ts";
 import { instructionDeliveryDecision } from "../orchestration-v2/InstructionDelivery.ts";
-import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import { configuration, environmentId } from "./AssistantTestHelpers.ts";
 const decodeRetainedInstruction = Schema.decodeEffect(
   Schema.fromJsonString(Schema.Struct({ snapshot: OrchestrationV2InstructionSnapshot })),
@@ -668,7 +668,7 @@ it.live(
       );
       assert.equal(
         instructionDeliveryDecision({
-          capabilities: CodexHarnessCapabilitiesV2,
+          capabilities: CodexHarnessCapabilities,
           previousSnapshot: before,
           requestedSnapshot: after,
           sessionHasOtherThreads: false,
@@ -708,7 +708,7 @@ it.live(
 
       assert.equal(
         instructionDeliveryDecision({
-          capabilities: CodexHarnessCapabilitiesV2,
+          capabilities: CodexHarnessCapabilities,
           previousSnapshot: after,
           requestedSnapshot: forgotten,
           sessionHasOtherThreads: false,
@@ -839,7 +839,7 @@ it.live(
       );
       assert.equal(
         instructionDeliveryDecision({
-          capabilities: CodexHarnessCapabilitiesV2,
+          capabilities: CodexHarnessCapabilities,
           previousSnapshot: beforeInvalidation,
           requestedSnapshot: afterInvalidation,
           sessionHasOtherThreads: false,
@@ -897,7 +897,7 @@ it.live(
                 status: "running",
                 cwd: workspaceRoot,
                 model: home.modelSelection.model,
-                capabilities: CodexHarnessCapabilitiesV2,
+                capabilities: CodexHarnessCapabilities,
                 createdAt: now,
                 updatedAt: now,
                 lastError: null,

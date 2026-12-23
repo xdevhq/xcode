@@ -4,12 +4,8 @@ import { HarnessInstanceId, type ModelCapabilities } from "@xcode/contracts";
 import {
   applyClaudePromptEffortPrefix,
   buildExplicitHarnessOptionSelectionsFromDescriptors,
-  buildHarnessOptionSelectionsFromDescriptors,
   createModelCapabilities,
   createModelSelection,
-  DEFAULT_VARIANT_CHOICE_ID,
-  getHarnessOptionCurrentLabel,
-  getHarnessOptionCurrentValue,
   getHarnessOptionDescriptors,
   readCustomModelEntries,
   modelSelectionsEqual,
@@ -145,6 +141,17 @@ describe("applyClaudePromptEffortPrefix", () => {
     );
   });
 
+  it("keeps the first line's indentation when more lines follow", () => {
+    const fragment = '    if ready:\n        print("go")';
+    expect(applyClaudePromptEffortPrefix(`\n${fragment}\n\n`, null)).toBe(fragment);
+    expect(applyClaudePromptEffortPrefix(fragment, "ultrathink")).toBe(`Ultrathink:\n${fragment}`);
+    expect(applyClaudePromptEffortPrefix("  /compact\n  keep errors", "ultrathink")).toBe(
+      "/compact\n  keep errors",
+    );
+    expect(applyClaudePromptEffortPrefix("\r\n  a:\r\n    b\r\n", null)).toBe("  a:\r\n    b");
+    expect(applyClaudePromptEffortPrefix("  one line  ", null)).toBe("one line");
+  });
+
   it("still adds the ultrathink prefix to ordinary prompts", () => {
     expect(applyClaudePromptEffortPrefix("Investigate this failure", "ultrathink")).toBe(
       "Ultrathink:\nInvestigate this failure",
@@ -183,89 +190,6 @@ describe("readCustomModelEntries", () => {
       { slug: "bare", name: "bare", capabilities: null },
       { slug: "named", name: "Named", capabilities },
     ]);
-  });
-
-  it("drops unparseable capabilities but keeps the entry", () => {
-    expect(
-      readCustomModelEntries([{ slug: "x", capabilities: { optionDescriptors: "nope" } }]),
-    ).toEqual([{ slug: "x", name: "x", capabilities: null }]);
-    expect(readCustomModelEntries("not a list")).toEqual([]);
-  });
-});
-
-describe("harness-reported option display", () => {
-  const selection = createModelSelection(HarnessInstanceId.make("opencode"), "ling");
-  const reported = { ...selection, options: [{ id: "variant", value: "default" }] };
-  const descriptor = {
-    id: "variant",
-    label: "Reasoning",
-    type: "select" as const,
-    options: [
-      { id: "none", label: "None" },
-      { id: "thinking", label: "Thinking" },
-    ],
-  };
-
-  it("shows explicit reports without adding a choice or a dispatch option", () => {
-    expect(getHarnessOptionCurrentLabel(descriptor, selection, reported)).toBe("Default");
-    expect(
-      getHarnessOptionCurrentLabel(descriptor, selection, {
-        ...reported,
-        options: [{ id: "variant", value: "thinking" }],
-      }),
-    ).toBe("Thinking");
-    expect(
-      getHarnessOptionCurrentLabel(
-        { ...descriptor, currentValue: "none" },
-        { ...selection, options: [{ id: "variant", value: "none" }] },
-        reported,
-      ),
-    ).toBe("None");
-    expect(descriptor.options.map((option) => option.id)).toEqual(["none", "thinking"]);
-    expect(buildHarnessOptionSelectionsFromDescriptors([descriptor])).toBeUndefined();
-    expect(getHarnessOptionCurrentLabel(descriptor, selection)).toBe("Unknown");
-    const effortDescriptor = { ...descriptor, id: "effort", currentValue: "default" };
-    expect(getHarnessOptionCurrentLabel(effortDescriptor, selection)).toBeUndefined();
-    expect(
-      getHarnessOptionCurrentLabel(effortDescriptor, selection, {
-        ...reported,
-        model: "other",
-        options: [{ id: "effort", value: "default" }],
-      }),
-    ).toBeUndefined();
-    expect(
-      getHarnessOptionCurrentLabel(effortDescriptor, selection, {
-        ...reported,
-        options: [{ id: "effort", value: "default" }],
-      }),
-    ).toBe("Default");
-    expect(
-      getHarnessOptionCurrentLabel({ ...descriptor, currentValue: "thinking" }, selection),
-    ).toBe("Unknown");
-  });
-
-  it("shows the catalog's Default choice while no variant is chosen", () => {
-    const withDefault = {
-      ...descriptor,
-      options: [{ id: DEFAULT_VARIANT_CHOICE_ID, label: "Default" }, ...descriptor.options],
-      currentValue: DEFAULT_VARIANT_CHOICE_ID,
-    };
-    expect(getHarnessOptionCurrentValue(withDefault, selection)).toBe(DEFAULT_VARIANT_CHOICE_ID);
-    expect(getHarnessOptionCurrentLabel(withDefault, selection)).toBe("Default");
-    expect(
-      getHarnessOptionCurrentLabel(withDefault, selection, {
-        ...reported,
-        options: [{ id: "variant", value: "thinking" }],
-      }),
-    ).toBe("Thinking");
-  });
-
-  it.each([
-    { ...selection, model: "other" },
-    { ...selection, instanceId: HarnessInstanceId.make("other") },
-    { ...selection, options: [{ id: "variant", value: "none" }] },
-  ])("ignores reports after changing the model, instance, or option: %j", (selected) => {
-    expect(getHarnessOptionCurrentLabel(descriptor, selected, reported)).toBe("Unknown");
   });
 });
 

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
@@ -12,14 +12,12 @@ import {
   type HarnessSettingsFormSchemaAnnotation,
   type SecretReference,
 } from "@xcode/contracts";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { mSource, msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { PlusIcon, XIcon } from "lucide-react";
 
-import { m, type MessageResolver } from "../../i18n/messages";
-import { cn } from "../../lib/utils";
-import { Button } from "../ui/button";
+import type { MessageResolver } from "../../i18n/messages";
+import { Button, InlineButton } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
-import { Input } from "../ui/input";
 import { SecretInput } from "./SecretInput";
 import { SecretSourceInput, useSecretSources } from "./SecretSourceInput";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -37,6 +35,7 @@ export interface HarnessSettingsFieldModel {
   readonly control: HarnessSettingsFormControl;
   readonly label: string;
   readonly description?: string | undefined;
+  readonly descriptionLink?: HarnessSettingsFormAnnotation["descriptionLink"];
   readonly placeholder?: string | undefined;
   readonly clearWhenEmpty: "omit" | "persist";
   /** Kept in the server's secret store: a saved value arrives as `SECRET_REDACTED` and never shows. */
@@ -102,7 +101,7 @@ function fieldAcceptsString(
 
 // Field text authored in contracts and the provider and source-control packages, which the server
 // also imports. Keyed by that English; text not listed here shows as authored.
-const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
+const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
   ["Binary path", msg("Binary path")],
   ["CODEX_HOME path", msg("CODEX_HOME path")],
   ["Shadow home path", msg("Shadow home path")],
@@ -123,7 +122,7 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ["Access token", msg("Access token")],
   ["Atlassian account email", msg("Atlassian account email")],
   ["API token", msg("API token")],
-  ["Token", msg("Token", { $context: "settings field, an access token" })],
+  ["Token", msg({ context: "settings field, an access token" })`Token`],
   [
     "Path to the Codex binary used by this instance.",
     msg("Path to the Codex binary used by this instance."),
@@ -203,7 +202,6 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
     "Path to the fx binary. All fx instances on this machine share its fx login.",
     msg("Path to the fx binary. All fx instances on this machine share its fx login."),
   ],
-  ["Path to the Grok CLI binary.", msg("Path to the Grok CLI binary.")],
   ["Path to the Kiro CLI binary.", msg("Path to the Kiro CLI binary.")],
   [
     "Path to the Muse Code binary on this environment. Sign in with muse login on that host.",
@@ -231,11 +229,10 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
     msg("With an API token instead of an access token."),
   ],
   [
-    "Reaches every repository your Atlassian account can. Give it read and write access to repositories and pull requests, plus read:user:bitbucket and read:workspace:bitbucket.",
-    msg(
-      "Reaches every repository your Atlassian account can. Give it read and write access to repositories and pull requests, plus read:user:bitbucket and read:workspace:bitbucket.",
-    ),
+    "Reaches every repository your Atlassian account can.",
+    msg("Reaches every repository your Atlassian account can."),
   ],
+  ["Create an API token", msg("Create an API token")],
   [
     "A git.cafe token, used before CAFE_TOKEN and the cafe login, so GitCafe works without the CLI signed in.",
     msg(
@@ -244,12 +241,12 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ],
   ["e.g. --chrome", msg("e.g. --chrome")],
   ["e.g. 300000", msg("e.g. 300000")],
-  ["Optional", msg("Optional", { $context: "placeholder of an optional settings field" })],
-  ["Automatic", msg("Automatic", { $context: "placeholder, chosen automatically when empty" })],
+  ["Optional", msg({ context: "placeholder of an optional settings field" })`Optional`],
+  ["Automatic", msg({ context: "placeholder, chosen automatically when empty" })`Automatic`],
   ["Registry default", msg("Registry default")],
   ["When you return", msg("When you return")],
   ["Before the cache expires (beta)", msg("Before the cache expires (beta)")],
-  ["Never", msg("Never", { $context: "option, never compact idle threads" })],
+  ["Never", msg({ context: "option, never compact idle threads" })`Never`],
   ["Use default", msg("Use default")],
   ["Google account", msg("Google account")],
   ["Gemini API key", msg("Gemini API key")],
@@ -283,7 +280,7 @@ function hasConfiguredValue(config: unknown, key: string): boolean {
 export function deriveHarnessSettingsFields(
   definition: SettingsFormDefinition,
   value?: unknown,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ReadonlyArray<HarnessSettingsFieldModel> {
   const isLocalAcp =
     definition.driverKind === "acpRegistry" && readHarnessConfigString(value, "source") === "local";
@@ -347,6 +344,14 @@ export function deriveHarnessSettingsFields(
               ? { placeholder: packageFieldText(formAnnotation.placeholder, resolve) }
               : {}),
           clearWhenEmpty: formAnnotation.clearWhenEmpty ?? "omit",
+          ...(formAnnotation.descriptionLink
+            ? {
+                descriptionLink: {
+                  label: packageFieldText(formAnnotation.descriptionLink.label, resolve),
+                  href: formAnnotation.descriptionLink.href,
+                },
+              }
+            : {}),
           ...(isSecretSetting(fieldSchema) ? { secret: true } : {}),
           ...(acceptsSecretReference(fieldSchema) ? { acceptsSecretReference: true } : {}),
           ...(formAnnotation.control === "switch"
@@ -402,8 +407,25 @@ const makeCommandArgumentDraftRow = (value: string) => ({
   value,
 });
 
-const toCommandArgumentRows = (args: ReadonlyArray<string>) =>
-  args.map(makeCommandArgumentDraftRow);
+// A reseed keeps the id of the next unclaimed row with the same value, so another tab's edit
+// does not remount a row mid-typing and drop what it holds. A value that lost copies remounts:
+// nothing says which copy went, so a deleted row's unfinished edit must not land on a survivor.
+export function toCommandArgumentRows(
+  args: ReadonlyArray<string>,
+  previousRows: ReadonlyArray<{ readonly id: string; readonly value: string }> = [],
+) {
+  const count = (values: ReadonlyArray<string>, value: string) =>
+    values.filter((candidate) => candidate === value).length;
+  const previousValues = previousRows.map((row) => row.value);
+  const unclaimed = previousRows.filter(
+    (row) => count(previousValues, row.value) <= count(args, row.value),
+  );
+  return args.map((value) => {
+    const match = unclaimed.findIndex((row) => row.value === value);
+    const [previous] = match < 0 ? [] : unclaimed.splice(match, 1);
+    return previous === undefined ? makeCommandArgumentDraftRow(value) : { id: previous.id, value };
+  });
+}
 
 function commandArgumentsEqual(left: ReadonlyArray<string>, right: ReadonlyArray<string>) {
   return left.length === right.length && left.every((argument, index) => argument === right[index]);
@@ -429,7 +451,9 @@ function HarnessCommandArguments({
   const gt = useGT();
   const args = configuredCommandArgs(value);
   const [storedDraft, setDraft] = useState(() => seedRowsDraft(args, toCommandArgumentRows));
-  const draft = reconcileRowsDraft(storedDraft, args, commandArgumentsEqual, toCommandArgumentRows);
+  const draft = reconcileRowsDraft(storedDraft, args, commandArgumentsEqual, (incoming) =>
+    toCommandArgumentRows(incoming, storedDraft.rows),
+  );
   if (draft !== storedDraft) setDraft(draft);
   const rows = draft.rows;
 
@@ -443,8 +467,8 @@ function HarnessCommandArguments({
 
   return (
     <SettingsRow
-      title={gt("Arguments")}
-      description={gt("One literal argument per row, in launch order.")}
+      title={gt`Arguments`}
+      description={gt`One literal argument per row, in launch order.`}
       managed={managedReason}
       control={
         <Button
@@ -478,7 +502,7 @@ function HarnessCommandArguments({
                       ),
                     )
                   }
-                  aria-label={gt("Argument {number}", { number: index + 1 })}
+                  aria-label={gt`Argument ${{ number: index + 1 }}`}
                   spellCheck={false}
                 />
                 <Button
@@ -488,7 +512,7 @@ function HarnessCommandArguments({
                   onClick={() =>
                     updateArguments(rows.filter((current) => current.id !== argument.id))
                   }
-                  aria-label={gt("Remove argument {number}", { number: index + 1 })}
+                  aria-label={gt`Remove argument ${{ number: index + 1 }}`}
                 >
                   <XIcon />
                 </Button>
@@ -549,7 +573,6 @@ interface HarnessSettingsFormProps {
   readonly definition: SettingsFormDefinition;
   readonly value: unknown;
   readonly idPrefix: string;
-  readonly variant: "card" | "dialog" | "settings";
   readonly onChange: (nextConfig: Record<string, unknown> | undefined) => void;
   /** Config keys an administrator's policy pins, shown inert with the reason. */
   readonly managed?: { readonly keys: ReadonlySet<string>; readonly reason: string } | undefined;
@@ -603,7 +626,7 @@ function SecretSettingsControl({
           size="icon-sm"
           variant="ghost-destructive"
           onClick={() => onChange(nextHarnessConfigWithFieldValue(value, field, ""))}
-          aria-label={gt("Clear {field}", { field: field.label })}
+          aria-label={gt`Clear ${{ field: field.label }}`}
         >
           <XIcon className="size-3.5" />
         </Button>
@@ -666,32 +689,42 @@ function HarnessSettingsTextInput({
   readonly descriptionId: string | undefined;
   readonly onChange: HarnessSettingsFormProps["onChange"];
 }) {
-  const [rejected, setRejected] = useState<string | null>(null);
+  const persisted = readHarnessConfigString(value, field.key);
+  const [rejectedState, setRejectedState] = useState<{
+    readonly persisted: string;
+    readonly value: string;
+  } | null>(null);
+  const rejected =
+    rejectedState !== null && rejectedState.persisted === persisted ? rejectedState.value : null;
+  if (rejectedState !== null && rejected === null) {
+    setRejectedState(null);
+  }
   return (
     <div className="flex w-full min-w-0 flex-col gap-1 @min-[32rem]/settings-row:w-56">
       <DraftInput
+        dir="ltr"
         id={inputId}
         aria-describedby={descriptionId}
         size="sm"
         className="w-full max-w-full"
         type={field.control === "password" ? "password" : undefined}
         autoComplete={field.control === "password" ? "off" : undefined}
-        value={rejected ?? readHarnessConfigString(value, field.key)}
+        value={rejected ?? persisted}
         placeholder={field.placeholder}
         onCommit={(next) => {
           const clears = field.clearWhenEmpty === "omit" && next.trim().length === 0;
           if (!clears && field.accepts?.(next) === false) {
-            setRejected(next);
+            setRejectedState({ persisted, value: next });
             return;
           }
-          setRejected(null);
+          setRejectedState(null);
           onChange(nextHarnessConfigWithFieldValue(value, field, next));
         }}
         aria-invalid={rejected !== null || undefined}
         spellCheck={false}
       />
       {rejected !== null ? (
-        <p className="text-2xs text-destructive">
+        <p role="alert" className="text-2xs text-destructive">
           <T>Enter a valid value. It was not saved.</T>
         </p>
       ) : null}
@@ -699,21 +732,10 @@ function HarnessSettingsTextInput({
   );
 }
 
-function FieldFrame(props: {
-  readonly variant: HarnessSettingsFormProps["variant"];
-  readonly children: ReactNode;
-}) {
-  if (props.variant === "card") {
-    return <div>{props.children}</div>;
-  }
-  return <div className="grid gap-1.5">{props.children}</div>;
-}
-
 interface HarnessSettingsFieldRowProps {
   readonly field: HarnessSettingsFieldModel;
   readonly value: unknown;
   readonly idPrefix: string;
-  readonly variant: HarnessSettingsFormProps["variant"];
   readonly onChange: HarnessSettingsFormProps["onChange"];
   readonly managedReason?: string | undefined;
   readonly environmentId: EnvironmentId | undefined;
@@ -723,208 +745,119 @@ function HarnessSettingsFieldRow({
   field,
   value,
   idPrefix,
-  variant,
   onChange,
   managedReason,
   environmentId,
 }: HarnessSettingsFieldRowProps) {
   const gt = useGT();
   const inputId = `${idPrefix}-${field.key}`;
-  const descriptionClassName =
-    variant === "dialog"
-      ? "text-2xs text-muted-foreground"
-      : "mt-1 block text-xs text-muted-foreground";
-  const label = <span className="text-xs font-medium text-foreground">{field.label}</span>;
-  const description = field.description ? (
-    <span className={descriptionClassName}>{field.description}</span>
-  ) : null;
+  const descriptionContent =
+    field.description || field.descriptionLink ? (
+      <>
+        {field.description}
+        {field.descriptionLink ? (
+          <>
+            {" "}
+            <InlineButton
+              render={
+                <a href={field.descriptionLink.href} target="_blank" rel="noreferrer noopener" />
+              }
+            >
+              {field.descriptionLink.label}
+            </InlineButton>
+          </>
+        ) : null}
+      </>
+    ) : null;
 
-  if (variant === "settings") {
-    const descriptionId = field.description ? `${inputId}-description` : undefined;
-    const secretConfigured =
-      field.secret === true && readHarnessConfigString(value, field.key).length > 0;
-    const control =
-      field.control === "switch" ? (
-        <Switch
-          checked={readHarnessConfigBoolean(value, field.key, field.defaultBooleanValue)}
-          onCheckedChange={(checked) =>
-            onChange(nextHarnessConfigWithFieldValue(value, field, Boolean(checked)))
-          }
-          aria-label={field.label}
-          aria-describedby={descriptionId}
-        />
-      ) : field.control === "select" ? (
-        <HarnessSettingsSelect
-          field={field}
-          value={value}
-          inputId={inputId}
-          size="sm"
-          className="w-full max-w-full @min-[32rem]/settings-row:w-56"
-          onChange={onChange}
-        />
-      ) : field.control === "textarea" ? (
-        <Textarea
+  const descriptionId = descriptionContent ? `${inputId}-description` : undefined;
+  const secretConfigured =
+    field.secret === true && readHarnessConfigString(value, field.key).length > 0;
+  const control =
+    field.control === "switch" ? (
+      <Switch
+        checked={readHarnessConfigBoolean(value, field.key, field.defaultBooleanValue)}
+        onCheckedChange={(checked) =>
+          onChange(nextHarnessConfigWithFieldValue(value, field, Boolean(checked)))
+        }
+        aria-label={field.label}
+        aria-describedby={descriptionId}
+      />
+    ) : field.control === "select" ? (
+      <HarnessSettingsSelect
+        field={field}
+        value={value}
+        inputId={inputId}
+        size="sm"
+        className="w-full max-w-full @min-[32rem]/settings-row:w-56"
+        onChange={onChange}
+      />
+    ) : field.control === "textarea" ? (
+      <Textarea
+        dir="ltr"
+        id={inputId}
+        aria-describedby={descriptionId}
+        className="w-full max-w-full @min-[32rem]/settings-row:w-[min(24rem,50cqw)]"
+        value={readHarnessConfigString(value, field.key)}
+        onChange={(event) =>
+          onChange(nextHarnessConfigWithFieldValue(value, field, event.target.value))
+        }
+        placeholder={field.placeholder}
+        spellCheck={false}
+      />
+    ) : field.acceptsSecretReference && environmentId !== undefined ? (
+      <SecretSettingsControl
+        field={field}
+        value={value}
+        inputId={inputId}
+        descriptionId={descriptionId}
+        environmentId={environmentId}
+        onChange={onChange}
+      />
+    ) : field.secret ? (
+      <div className="flex w-full min-w-0 items-center gap-2 @min-[32rem]/settings-row:w-56">
+        <SecretInput
           id={inputId}
           aria-describedby={descriptionId}
-          className="w-full max-w-full @min-[32rem]/settings-row:w-[min(24rem,50cqw)]"
-          value={readHarnessConfigString(value, field.key)}
-          onChange={(event) =>
-            onChange(nextHarnessConfigWithFieldValue(value, field, event.target.value))
-          }
-          placeholder={field.placeholder}
-          spellCheck={false}
+          size="sm"
+          className="min-w-0 flex-1"
+          configured={secretConfigured}
+          value=""
+          onCommit={(next) => onChange(nextHarnessConfigWithFieldValue(value, field, next))}
         />
-      ) : field.acceptsSecretReference && environmentId !== undefined ? (
-        <SecretSettingsControl
-          field={field}
-          value={value}
-          inputId={inputId}
-          descriptionId={descriptionId}
-          environmentId={environmentId}
-          onChange={onChange}
-        />
-      ) : field.secret ? (
-        <div className="flex w-full min-w-0 items-center gap-2 @min-[32rem]/settings-row:w-56">
-          <SecretInput
-            id={inputId}
-            aria-describedby={descriptionId}
-            size="sm"
-            className="min-w-0 flex-1"
-            configured={secretConfigured}
-            value=""
-            onCommit={(next) => onChange(nextHarnessConfigWithFieldValue(value, field, next))}
-          />
-          {secretConfigured ? (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost-destructive"
-              onClick={() => onChange(nextHarnessConfigWithFieldValue(value, field, ""))}
-              aria-label={gt("Clear {field}", { field: field.label })}
-            >
-              <XIcon className="size-3.5" />
-            </Button>
-          ) : null}
-        </div>
-      ) : (
-        <HarnessSettingsTextInput
-          field={field}
-          value={value}
-          inputId={inputId}
-          descriptionId={descriptionId}
-          onChange={onChange}
-        />
-      );
-
-    return (
-      <SettingsRow
-        title={
-          field.control === "switch" ? field.label : <label htmlFor={inputId}>{field.label}</label>
-        }
-        description={
-          field.description ? <span id={descriptionId}>{field.description}</span> : undefined
-        }
-        control={control}
-        managed={managedReason}
+        {secretConfigured ? (
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost-destructive"
+            onClick={() => onChange(nextHarnessConfigWithFieldValue(value, field, ""))}
+            aria-label={gt`Clear ${{ field: field.label }}`}
+          >
+            <XIcon className="size-3.5" />
+          </Button>
+        ) : null}
+      </div>
+    ) : (
+      <HarnessSettingsTextInput
+        field={field}
+        value={value}
+        inputId={inputId}
+        descriptionId={descriptionId}
+        onChange={onChange}
       />
     );
-  }
 
-  if (field.control === "switch") {
-    return (
-      <FieldFrame variant={variant}>
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            {label}
-            {description}
-          </div>
-          <Switch
-            checked={readHarnessConfigBoolean(value, field.key, field.defaultBooleanValue)}
-            onCheckedChange={(checked) =>
-              onChange(nextHarnessConfigWithFieldValue(value, field, Boolean(checked)))
-            }
-            aria-label={field.label}
-          />
-        </div>
-      </FieldFrame>
-    );
-  }
-
-  if (field.control === "select") {
-    return (
-      <FieldFrame variant={variant}>
-        <label htmlFor={inputId} className={cn(variant === "card" && "block")}>
-          {label}
-          <HarnessSettingsSelect
-            field={field}
-            value={value}
-            inputId={inputId}
-            size="sm"
-            className={cn("w-full", variant === "card" && "mt-1.5")}
-            onChange={onChange}
-          />
-          {description}
-        </label>
-      </FieldFrame>
-    );
-  }
-
-  if (field.control === "textarea") {
-    return (
-      <FieldFrame variant={variant}>
-        <label htmlFor={inputId} className={cn(variant === "card" && "block")}>
-          {label}
-          <Textarea
-            id={inputId}
-            className={cn(variant === "card" && "mt-1.5")}
-            value={readHarnessConfigString(value, field.key)}
-            onChange={(event) =>
-              onChange(nextHarnessConfigWithFieldValue(value, field, event.target.value))
-            }
-            placeholder={field.placeholder}
-            spellCheck={false}
-          />
-          {description}
-        </label>
-      </FieldFrame>
-    );
-  }
-
-  const type = field.control === "password" ? "password" : undefined;
-  const BufferedInput = field.secret ? SecretInput : DraftInput;
-  const ControlledInput = field.secret ? SecretInput : Input;
   return (
-    <FieldFrame variant={variant}>
-      <label htmlFor={inputId} className={cn(variant === "card" && "block")}>
-        {label}
-        {variant === "card" ? (
-          <BufferedInput
-            id={inputId}
-            size="sm"
-            className="mt-1.5"
-            type={field.secret ? undefined : type}
-            autoComplete={!field.secret && field.control === "password" ? "off" : undefined}
-            value={readHarnessConfigString(value, field.key)}
-            onCommit={(next) => onChange(nextHarnessConfigWithFieldValue(value, field, next))}
-            placeholder={field.placeholder}
-            spellCheck={false}
-          />
-        ) : (
-          <ControlledInput
-            id={inputId}
-            type={field.secret ? undefined : type}
-            autoComplete={!field.secret && field.control === "password" ? "off" : undefined}
-            value={readHarnessConfigString(value, field.key)}
-            onChange={(event) =>
-              onChange(nextHarnessConfigWithFieldValue(value, field, event.target.value))
-            }
-            placeholder={field.placeholder}
-            spellCheck={false}
-          />
-        )}
-        {description}
-      </label>
-    </FieldFrame>
+    <SettingsRow
+      title={
+        field.control === "switch" ? field.label : <label htmlFor={inputId}>{field.label}</label>
+      }
+      description={
+        descriptionContent ? <span id={descriptionId}>{descriptionContent}</span> : undefined
+      }
+      control={control}
+      managed={managedReason}
+    />
   );
 }
 
@@ -932,7 +865,6 @@ export function HarnessSettingsForm({
   definition,
   value,
   idPrefix,
-  variant,
   onChange,
   managed,
   environmentId,
@@ -954,7 +886,6 @@ export function HarnessSettingsForm({
           field={field}
           value={value}
           idPrefix={idPrefix}
-          variant={variant}
           onChange={onChange}
           managedReason={managed?.keys.has(field.key) ? managed.reason : undefined}
           environmentId={environmentId}

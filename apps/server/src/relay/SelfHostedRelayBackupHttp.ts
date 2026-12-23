@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The archive file streams straight from disk to the response.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The archive file streams straight from disk to the response.
 import * as NodeFS from "node:fs";
 
 import * as NodeStream from "@effect/platform-node/NodeStream";

@@ -1,3 +1,4 @@
+import { loadHarnessModule } from "@xcode/harness-core/server/lazyAdapter";
 import {
   isHarnessNativeSubagentThread,
   OrchestrationV2GetNativeChildWorkError,
@@ -11,7 +12,6 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
 import * as ServerConfig from "../config.ts";
-import { readAntigravityChildWork } from "../harness/acp/AntigravityChildWork.ts";
 import { resolveAntigravityInstanceDirectories } from "../harness/antigravityAuthSupport.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
@@ -97,6 +97,9 @@ const make = Effect.gen(function* () {
         stateDir,
         subagent.harnessInstanceId,
       ).pipe(Effect.provideService(Digest.Digest, digest), Effect.provideService(Path.Path, path));
+      const { readAntigravityChildWork } = yield* loadHarnessModule(
+        () => import("../harness/acp/AntigravityChildWork.ts"),
+      );
       const children = yield* readAntigravityChildWork({
         profileDirectory: directories.profile,
         rootSessionId,

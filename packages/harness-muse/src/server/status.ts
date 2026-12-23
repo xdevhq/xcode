@@ -1,7 +1,7 @@
-import { resolveHarnessProbeTimeoutMs } from "@xcode/harness-core/server/snapshotProbe";
 import { ServerHarnessModel } from "@xcode/contracts";
 import { MuseSettings } from "../settings.ts";
 import { resolveSpawnCommand } from "@xcode/shared/shell";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -13,6 +13,7 @@ import { parseMuseVersion } from "./maintenance.ts";
 import {
   discoverMuseModels,
   museModelCapabilities,
+  resolveMuseProbeTimeoutMs,
   resolveMuseStartupTimeoutMs,
 } from "./modelCatalog.ts";
 import {
@@ -31,8 +32,8 @@ const MUSE_PRESENTATION = {
   displayName: "Muse Code",
   showInteractionModeToggle: false,
   reportsContextWindow: true,
-  // Muse has no accept-edits mode; map only :ask-me and :unrestricted.
-  supportedRuntimeModes: ["approval-required", "full-access"],
+  // Muse has no accept-edits mode.
+  supportedRuntimeModes: ["approval-required", "auto", "full-access"],
 } as const;
 
 const FALLBACK_CAPABILITIES = museModelCapabilities();
@@ -65,6 +66,7 @@ export const checkMuseHarnessStatus = Effect.fn("checkMuseHarnessStatus")(functi
   createHost: typeof createMuseSdkHost = createMuseSdkHost,
 ) {
   if (!settings.enabled) return yield* makePendingMuseHarness(settings);
+  const platform = yield* HostProcess.Platform;
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
   const museEnvironment = harnessProbeEnvironment(environment ?? makeMuseEnvironment());
   const snapshot = (probe: HarnessProbeResult, models: ReadonlyArray<ServerHarnessModel> = []) =>
@@ -94,7 +96,7 @@ export const checkMuseHarnessStatus = Effect.fn("checkMuseHarnessStatus")(functi
       }),
     );
   }).pipe(
-    Effect.timeoutOption(resolveHarnessProbeTimeoutMs("muse", DEFAULT_TIMEOUT_MS, museEnvironment)),
+    Effect.timeoutOption(resolveMuseProbeTimeoutMs(DEFAULT_TIMEOUT_MS, platform, museEnvironment)),
     Effect.result,
   );
 
@@ -138,7 +140,7 @@ export const checkMuseHarnessStatus = Effect.fn("checkMuseHarnessStatus")(functi
   const catalog = yield* discoverMuseModels(settings, museEnvironment, cwd, createHost).pipe(
     Effect.scoped,
     // Startup shares the override, so the catalog keeps its 4 seconds on top of it.
-    Effect.timeoutOption(resolveMuseStartupTimeoutMs(museEnvironment) + 4_000),
+    Effect.timeoutOption(resolveMuseStartupTimeoutMs(platform, museEnvironment) + 4_000),
     Effect.result,
   );
   if (Result.isFailure(catalog) || Option.isNone(catalog.success)) {

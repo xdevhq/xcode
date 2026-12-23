@@ -3,6 +3,7 @@ import { usesChatGptSharing } from "@xcode/shared/usageLimits";
 import { T, Var } from "gt-react";
 import { useState } from "react";
 import { environmentPresentations } from "../../state/presentation";
+import { harnessesByEnvironmentIgnoringCheckedAtAtom } from "../../state/server";
 import { OpenAI } from "../Icons";
 import { Button } from "../ui/button";
 import {
@@ -29,7 +30,7 @@ function readAcknowledgedProfiles(): string[] {
 
 export function ChatGptWelcomeCoordinator() {
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
-  const harnessesByEnvironment = useAtomValue(environmentPresentations.harnessesByEnvironmentAtom);
+  const harnessesByEnvironment = useAtomValue(harnessesByEnvironmentIgnoringCheckedAtAtom);
   const [acknowledged, setAcknowledged] = useState(readAcknowledgedProfiles);
   const profiles = [...presentations].flatMap(([environmentId, presentation]) =>
     presentation.connection.phase !== "connected"

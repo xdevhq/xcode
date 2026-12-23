@@ -13,6 +13,7 @@ import { Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
+import { RelativeTime } from "../../components/RelativeTime";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -23,20 +24,18 @@ import { RowPressable } from "../../components/ui/RowPressable";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { useContentTopInset } from "../../components/ui/useBarInset";
-import { useNowMinuteMs } from "../../lib/clock";
 import { cn } from "../../lib/cn";
 import { scopedThreadKey } from "../../lib/scopedEntities";
-import { relativeTime } from "../../lib/time";
 import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
 import type { WorkspaceEnvironment } from "../../state/workspaceModel";
 import { useAllAgents } from "../assistants/useAssistants";
 import { useWorkspaceTabs } from "../layout/workspace/WorkspaceTabsContext";
 import {
-  THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME,
-  THREAD_LIST_V2_ROW_DIVIDERS,
+  THREAD_LIST_ROW_CONTENT_CLASS_NAME,
+  THREAD_LIST_ROW_DIVIDERS,
   selectedThreadRowColors,
-} from "../threads/thread-list-v2-row-appearance";
+} from "../threads/thread-list-row-appearance";
 import { useSidebarRowThreadKey } from "../threads/useSidebarRowThreadKey";
 import { WorkAgentAvatar } from "../work/WorkAgentAvatar";
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
@@ -103,7 +102,6 @@ export function HomeAgentsList(props: {
   const contentTopInset = useContentTopInset();
   const { fabClearance } = useAndroidControlSizing();
   const { machineByEnvironmentId } = useAtomValue(threadListEnvironmentsAtom);
-  const nowMs = useNowMinuteMs();
 
   const shown = props.environments.filter(
     (environment) =>
@@ -162,7 +160,6 @@ export function HomeAgentsList(props: {
           }
           environmentMachine={machineByEnvironmentId.get(row.agent.environmentId)}
           selectedThreadKey={selectedThreadKey}
-          nowMs={nowMs}
           showTrailingDivider={index < rows.length - 1}
           onOpenThread={props.onOpenThread}
           onOpenAgent={props.onOpenAgent}
@@ -230,7 +227,6 @@ const HomeAgentRow = memo(function HomeAgentRow(props: {
   readonly environmentLabel: string | null;
   readonly environmentMachine: EnvironmentMachineKind | undefined;
   readonly selectedThreadKey: string | null;
-  readonly nowMs: number;
   readonly showTrailingDivider: boolean;
   readonly onOpenThread: (thread: {
     readonly environmentId: EnvironmentId;
@@ -299,9 +295,7 @@ const HomeAgentRow = memo(function HomeAgentRow(props: {
           interactionOpacity={appearance.interactionOpacity}
           onPress={() => props.onOpenAgent(agent)}
         >
-          <View
-            className={cn(THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME, "flex-row items-center gap-3")}
-          >
+          <View className={cn(THREAD_LIST_ROW_CONTENT_CLASS_NAME, "flex-row items-center gap-3")}>
             <WorkAgentAvatar name={agent.name} avatar={agent.avatar} size={AVATAR_SIZE} />
             <View className="min-w-0 flex-1 gap-0.5">
               <View className="flex-row items-baseline gap-2">
@@ -312,7 +306,11 @@ const HomeAgentRow = memo(function HomeAgentRow(props: {
                   {agent.name}
                 </Text>
                 <Text className={cn("text-xs", workStatus ? statusClassName : muted)}>
-                  {workStatus ? status.label : relativeTime(props.row.lastActivityAt, props.nowMs)}
+                  {workStatus ? (
+                    status.label
+                  ) : (
+                    <RelativeTime timestamp={props.row.lastActivityAt} />
+                  )}
                 </Text>
               </View>
               {subtitle ? (
@@ -339,7 +337,6 @@ const HomeAgentRow = memo(function HomeAgentRow(props: {
           chat={chat}
           pane={props.pane}
           selected={props.selectedThreadKey === scopedThreadKey(chat.environmentId, chat.id)}
-          nowMs={props.nowMs}
           onPress={() =>
             props.onOpenThread({ environmentId: chat.environmentId, threadId: chat.id })
           }
@@ -360,7 +357,7 @@ const HomeAgentRow = memo(function HomeAgentRow(props: {
           </Text>
         </Pressable>
       ) : null}
-      {!sidebarPane && THREAD_LIST_V2_ROW_DIVIDERS && props.showTrailingDivider ? (
+      {!sidebarPane && THREAD_LIST_ROW_DIVIDERS && props.showTrailingDivider ? (
         <View className="ml-5 h-px bg-border-subtle" />
       ) : null}
     </View>
@@ -371,7 +368,6 @@ function HomeAgentChatRow(props: {
   readonly chat: EnvironmentThreadShell;
   readonly pane: "screen" | "sidebar";
   readonly selected: boolean;
-  readonly nowMs: number;
   readonly onPress: () => void;
 }) {
   const appearance = rowAppearance(props.pane, props.selected);
@@ -409,7 +405,7 @@ function HomeAgentChatRow(props: {
           <Text className="text-xs font-xcode-medium text-adaptive-amber-700-300">Needs you</Text>
         ) : (
           <Text className={cn("text-xs", appearance.mutedForegroundClassName)}>
-            {relativeTime(props.chat.updatedAt, props.nowMs)}
+            <RelativeTime timestamp={props.chat.updatedAt} />
           </Text>
         )}
       </View>
@@ -427,7 +423,7 @@ function NewAgentRow(props: { readonly pane: "screen" | "sidebar"; readonly onPr
       interactionClassName={appearance.interactionClassName}
       onPress={props.onPress}
     >
-      <View className={cn(THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME, "flex-row items-center gap-3")}>
+      <View className={cn(THREAD_LIST_ROW_CONTENT_CLASS_NAME, "flex-row items-center gap-3")}>
         <View
           className="items-center justify-center"
           style={{ width: AVATAR_SIZE, height: AVATAR_SIZE }}

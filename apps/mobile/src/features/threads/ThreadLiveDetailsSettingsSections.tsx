@@ -118,12 +118,12 @@ export function ThreadUsageSection(props: {
         {quotas.windows.map(({ key, accountLabel, window }) => (
           <View key={key} className="flex-row justify-between gap-3">
             <Text textRole="footnote" className="shrink text-foreground-muted">
-              {gt("{window} · {account}", { window: window.label, account: accountLabel })}
+              {gt`${{ window: window.label }} · ${{ account: accountLabel }}`}
             </Text>
             <Text textRole="footnote" className="tabular-nums text-foreground-muted">
               {window.spend
                 ? formatSpendMeter(window.spend, m, locale)
-                : gt("{remaining}% left", { remaining: remainingPercent(window) })}
+                : gt`${{ remaining: remainingPercent(window) }}% left`}
               {window.resetsAt && Date.parse(window.resetsAt) > now
                 ? ` · ${formatDuration(Date.parse(window.resetsAt) - now, m)}`
                 : ""}

@@ -6,6 +6,7 @@ import {
 } from "@xcode/client-runtime/media-actions";
 import { mediaReferenceFileName, type MediaReference } from "@xcode/client-runtime/media-reference";
 import { resolveAssetUrl } from "@xcode/client-runtime/state/assets";
+import { previewFileMimeType } from "@xcode/client-runtime/state/attachments";
 import { settlePromise, squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
 import {
   AuthFilesystemReadScope,
@@ -17,7 +18,7 @@ import {
   type ContextMenuSource,
 } from "@xcode/contracts";
 import { AsyncResult } from "effect/reactivity";
-import { msg, useGT } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import { useRef, useState, type ReactElement } from "react";
 
 import { readAdmittedStaticAsset, requiresAdmittedAsset } from "../../assets/admittedAssetSource";
@@ -27,18 +28,21 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { assetEnvironment } from "../../state/assets";
 import { useEnvironmentQuery } from "../../state/query";
 import { environmentSession, readPreparedConnection } from "../../state/session";
-import { m } from "../../i18n/messages";
+
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { downloadMedia, readMediaPng } from "./mediaContent";
 import { READY_DOWNLOAD_MS } from "./mediaDownloadStorage";
 import { pickMediaDownload, saveAdmittedMedia } from "./saveAdmittedMedia";
+import { canCopyFiles, copyFileToClipboard } from "../files/useFileCopy";
+import { downloadMedia, readMediaBlob, readMediaPng } from "./mediaContent";
+import { focusedClipboard } from "../../threadPopoutStore";
 
 export interface MediaActionSource {
   readonly kind: "image" | "video";
   readonly name: string;
   readonly src: string | null;
+  readonly copyImageSrc?: string;
   readonly reference?: MediaReference;
   readonly asset?: { readonly environmentId: EnvironmentId; readonly resource: AssetResource };
   readonly onOpenFile?: () => void;
@@ -61,6 +65,7 @@ function canReadHostMedia(environmentId: EnvironmentId | null): boolean {
 }
 
 export function useMediaActions(source: MediaActionSource) {
+  const m = useMessages();
   const hostEnvironmentId =
     source.asset &&
     (source.asset.resource._tag === "workspace-file" || source.asset.resource._tag === "media-file")
@@ -141,17 +146,58 @@ export function useMediaActions(source: MediaActionSource) {
   };
   const copyImage = async () => {
     assertCanReadMedia();
-    if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
+    const desktop = typeof window === "undefined" ? undefined : window.desktopBridge;
+    if (desktop) {
+      const png = await readMediaPng(source.copyImageSrc ?? (await loadActionSource()));
+      await desktop.writeClipboardPng(new Uint8Array(await png.arrayBuffer()));
+      return;
+    }
+    if (!focusedClipboard()?.write || typeof ClipboardItem === "undefined") {
       throw new Error(
         m(msg("Image copying is unavailable. Use a secure browser connection or save the image.")),
       );
     }
     // Start the clipboard write in the user gesture; fetching/decoding may finish later.
-    await navigator.clipboard.write([
-      new ClipboardItem({ "image/png": loadActionSource().then(readMediaPng) }),
-    ]);
+    const png = source.copyImageSrc
+      ? readMediaPng(source.copyImageSrc)
+      : loadActionSource().then(readMediaPng);
+    await focusedClipboard().write([new ClipboardItem({ "image/png": png })]);
   };
-  return { save, copyImage, canReadMedia, assertCanReadMedia, admittedVideoBaseUrl };
+  const readAttachmentFile = async () => {
+    const loaded = await loadActionSource();
+    const blob = typeof loaded === "string" ? await readMediaBlob(loaded) : loaded;
+    const type = previewFileMimeType({
+      kind: source.kind,
+      reportedType: blob.type,
+      head: new Uint8Array(await blob.slice(0, 12).arrayBuffer()),
+    });
+    return new File([blob], mediaFileName(source), { type });
+  };
+  // The desktop process fetches the file, so bytes held only by this page (blob:, data:) or behind
+  // a relay that admits just this client cannot copy.
+  const canCopyFile = () => {
+    if (!canCopyFiles()) return false;
+    const url = source.asset
+      ? readPreparedConnection(source.asset.environmentId)?.httpBaseUrl
+      : source.src;
+    return url != null && /^https?:/i.test(url) && !requiresAdmittedAsset(url);
+  };
+  const copyFile = () =>
+    copyFileToClipboard(m, source.asset?.environmentId ?? null, async () => ({
+      path: source.reference?.kind === "file" ? source.reference.path : null,
+      url: (await resolveActionSource()).url,
+      name: mediaFileName(source),
+    }));
+  return {
+    save,
+    copyImage,
+    canCopyFile,
+    copyFile,
+    readAttachmentFile,
+    canReadMedia,
+    assertCanReadMedia,
+    admittedVideoBaseUrl,
+  };
 }
 
 export function MediaActions({
@@ -164,8 +210,16 @@ export function MediaActions({
   showTooltip?: boolean;
 }) {
   const gt = useGT();
-  const { save, copyImage, canReadMedia, assertCanReadMedia, admittedVideoBaseUrl } =
-    useMediaActions(source);
+  const m = useMessages();
+  const {
+    save,
+    copyImage,
+    canCopyFile,
+    copyFile,
+    canReadMedia,
+    assertCanReadMedia,
+    admittedVideoBaseUrl,
+  } = useMediaActions(source);
   const [tooltipOpen, setTooltipOpen] = useState(false);
   const menuOpen = useRef(false);
   const reference = source.reference;
@@ -173,27 +227,25 @@ export function MediaActions({
   const downloadErrorText = (error: unknown) => {
     switch (error instanceof Error ? error.message : "") {
       case "This file exceeds the download size limit.":
-        return gt("This file exceeds the download size limit.");
+        return gt`This file exceeds the download size limit.`;
       case "This browser can prepare downloads up to 4 GiB.":
-        return gt("This browser can prepare downloads up to 4 GiB.");
+        return gt`This browser can prepare downloads up to 4 GiB.`;
       case "This browser can save up to 256 MiB without a file picker or temporary download storage.":
-        return gt(
-          "This browser can save up to 256 MiB without a file picker or temporary download storage.",
-        );
+        return gt`This browser can save up to 256 MiB without a file picker or temporary download storage.`;
       case "There is not enough browser storage to prepare this download.":
-        return gt("There is not enough browser storage to prepare this download.");
+        return gt`There is not enough browser storage to prepare this download.`;
       case "Temporary download storage is full. Try again later.":
-        return gt("Temporary download storage is full. Try again later.");
+        return gt`Temporary download storage is full. Try again later.`;
       case "The prepared download expired. Choose Save again.":
-        return gt("The prepared download expired. Choose Save again.");
+        return gt`The prepared download expired. Choose Save again.`;
       case "Finish the current download before starting another.":
-        return gt("Finish the current download before starting another.");
+        return gt`Finish the current download before starting another.`;
       case "Open X Code in its own tab to save this video.":
-        return gt("Open X Code in its own tab to save this video.");
+        return gt`Open X Code in its own tab to save this video.`;
       case "This connection cannot read host files.":
-        return gt("This connection cannot read host files.");
+        return gt`This connection cannot read host files.`;
       default:
-        return thrownErrorMessage(error, m) ?? gt("The media action failed.");
+        return thrownErrorMessage(error, m) ?? gt`The media action failed.`;
     }
   };
 
@@ -209,7 +261,7 @@ export function MediaActions({
       const unavailable = !canReadMedia || (source.src === null && source.asset === undefined);
       const canCopyImage =
         typeof navigator !== "undefined" &&
-        Boolean(navigator.clipboard?.write) &&
+        Boolean(focusedClipboard()?.write) &&
         typeof ClipboardItem !== "undefined";
       const items: ContextMenuItem<MediaActionId>[] = [];
       if (reference?.kind === "file") {
@@ -236,6 +288,9 @@ export function MediaActions({
           label: m(msg("Copy image")),
           disabled: unavailable || !canCopyImage,
         });
+      }
+      if (canCopyFile()) {
+        items.push({ id: "copy-file", label: m(msg("Copy file")), disabled: unavailable });
       }
 
       const action = await api.contextMenu.show(items, position, menuSource);
@@ -284,6 +339,8 @@ export function MediaActions({
       } else if (action === "open-file") {
         assertCanReadMedia();
         source.onOpenFile?.();
+      } else if (action === "copy-file") {
+        void copyFile();
       } else if (action === "save" || action === "copy-image") {
         const cancel = new AbortController();
         const canCancel =
@@ -294,13 +351,13 @@ export function MediaActions({
             title:
               action === "save"
                 ? source.kind === "video"
-                  ? gt("Preparing video download…")
-                  : gt("Preparing image download…")
-                : gt("Copying image…"),
+                  ? gt`Preparing video download…`
+                  : gt`Preparing image download…`
+                : gt`Copying image…`,
             timeout: 0,
             ...(canCancel && {
               actionProps: {
-                children: gt("Cancel"),
+                children: gt`Cancel`,
                 onClick: () => {
                   cancel.abort();
                   toastManager.close(id);
@@ -320,10 +377,10 @@ export function MediaActions({
           toastManager.update(id, {
             ...stackedThreadToast({
               type: "info",
-              title: gt("Video ready to download"),
+              title: gt`Video ready to download`,
               timeout: READY_DOWNLOAD_MS,
               actionProps: {
-                children: gt("Download"),
+                children: gt`Download`,
                 onClick: () => {
                   try {
                     assertCanReadMedia();
@@ -392,7 +449,7 @@ export function MediaActions({
           void showMenu({ x: bounds.left, y: bounds.bottom }, "keyboard");
         }}
       />
-      <TooltipPopup variant="code">{tooltip}</TooltipPopup>
+      <TooltipPopup variant={reference?.kind === "file" ? "path" : "code"}>{tooltip}</TooltipPopup>
     </Tooltip>
   );
 }

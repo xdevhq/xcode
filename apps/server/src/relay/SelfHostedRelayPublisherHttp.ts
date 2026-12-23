@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The private control listener binds publisher lifetimes to HTTPS connections.
+// oxlint-disable effecttsgo/node-builtin-import -- The private control listener binds publisher lifetimes to HTTPS connections.
 import * as NodeEvents from "node:events";
 import type * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";

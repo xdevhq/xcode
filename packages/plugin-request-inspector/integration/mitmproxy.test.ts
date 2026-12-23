@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Real-mitmdump tests for the packed inspector.
+// oxlint-disable effecttsgo/node-builtin-import -- Real-mitmdump tests for the packed inspector.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -324,8 +324,8 @@ describe("request inspector with a real mitmdump", () => {
     await using inspector = await openPackedInspector();
     expect(listFiles(inspector.extractedDir)).toEqual([
       NodePath.join("backend", "index.cjs"),
-      "xcode-plugin.json",
       NodePath.join("ui", "inspector.html"),
+      "xcode-plugin.json",
     ]);
     // The panel is one inlined HTML file; keep it well under a megabyte so panels open fast.
     expect(

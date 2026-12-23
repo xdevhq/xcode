@@ -51,24 +51,20 @@ const writeRelay = (input: Parameters<typeof relayAdmin.write.run>[1]) =>
 function useProblemMessages(): Record<SelfHostedRelayAdminProblem, string> {
   const gt = useGT();
   return {
-    not_linked: gt("This environment is not linked to a relay."),
-    invalid_link: gt(
-      "That is not a relay pairing link. Use an https link, or an http link to this machine.",
-    ),
-    unreachable: gt("Could not reach the relay."),
-    invalid_credential: gt("The relay no longer accepts this environment's link. Link it again."),
-    access_denied: gt("The relay grant this environment holds does not allow that."),
-    invalid_request: gt("The relay rejected that request."),
-    unavailable: gt("The relay is unavailable right now."),
-    moving: gt("The relay is moving to another installation and refuses changes."),
-    conflict: gt("That conflicts with the relay's current state."),
-    partial: gt(
-      "Some changes were saved before the relay refused the rest. Check the list and try again.",
-    ),
-    storage: gt("This environment could not read or save its relay link."),
-    unauthorized: gt("This connection lacks relay permission for that action."),
-    offline: gt("The environment is offline."),
-    failed: gt("The action failed. Try again."),
+    not_linked: gt`This environment is not linked to a relay.`,
+    invalid_link: gt`That is not a relay pairing link. Use an https link, or an http link to this machine.`,
+    unreachable: gt`Could not reach the relay.`,
+    invalid_credential: gt`The relay no longer accepts this environment's link. Link it again.`,
+    access_denied: gt`The relay grant this environment holds does not allow that.`,
+    invalid_request: gt`The relay rejected that request.`,
+    unavailable: gt`The relay is unavailable right now.`,
+    moving: gt`The relay is moving to another installation and refuses changes.`,
+    conflict: gt`That conflicts with the relay's current state.`,
+    partial: gt`Some changes were saved before the relay refused the rest. Check the list and try again.`,
+    storage: gt`This environment could not read or save its relay link.`,
+    unauthorized: gt`This connection lacks relay permission for that action.`,
+    offline: gt`The environment is offline.`,
+    failed: gt`The action failed. Try again.`,
   };
 }
 
@@ -125,7 +121,7 @@ export function RelayAdministrationSection() {
   return (
     <>
       <SettingsSection
-        title={gt("Relay administration")}
+        title={gt`Relay administration`}
         {...(overview.failure === null
           ? {}
           : { footer: problems[selfHostedRelayAdminProblem(overview.failure)] })}
@@ -143,11 +139,11 @@ export function RelayAdministrationSection() {
         {environmentId === null ? (
           <ListRowLayout
             icon="info.circle"
-            label={gt("No environment")}
-            description={gt("Connect an environment to administer its relay.")}
+            label={gt`No environment`}
+            description={gt`Connect an environment to administer its relay.`}
           />
         ) : overview.failure !== null ? null : overview.data === null ? (
-          <ListRowLayout icon="server.rack" label={gt("Loading…")} />
+          <ListRowLayout icon="server.rack" label={gt`Loading…`} />
         ) : link === null ? (
           // Keyed so an armed unlink or an issued pairing never carries to another environment.
           <LinkRelayRows key={environmentId} environmentId={environmentId} />
@@ -182,8 +178,8 @@ function LinkRelayRows({ environmentId }: Scoped) {
     <>
       <View collapsable={false} className="h-13 flex-row items-center gap-3 px-4">
         <AppTextInput
-          accessibilityLabel={gt("Relay pairing link")}
-          placeholder={gt("Relay pairing link")}
+          accessibilityLabel={gt`Relay pairing link`}
+          placeholder={gt`Relay pairing link`}
           value={pairingLink}
           editable={canWrite && pending === null}
           onChangeText={setPairingLink}
@@ -194,15 +190,13 @@ function LinkRelayRows({ environmentId }: Scoped) {
       </View>
       <ListActionRow
         icon="link"
-        label={gt("Link relay")}
+        label={gt`Link relay`}
         {...(problem !== null
           ? { description: problems[problem] }
           : canWrite
             ? {}
             : {
-                description: gt(
-                  "This connection lacks permission to change which relay this environment uses.",
-                ),
+                description: gt`This connection lacks permission to change which relay this environment uses.`,
               })}
         loading={pending === "link"}
         disabled={!canWrite || pairingLink.trim() === ""}
@@ -235,45 +229,36 @@ function RelayStatusRows({
         icon="server.rack"
         label={new URL(link.managementOrigin).host}
         description={
-          link.health === "ok"
-            ? gt("Relay {relayId}", { relayId: link.relayId })
-            : problems[link.health]
+          link.health === "ok" ? gt`Relay ${{ relayId: link.relayId }}` : problems[link.health]
         }
       />
       {lifecycle !== undefined ? (
-        <ListRowLayout icon="info.circle" label={gt("Lifecycle")} description={lifecycle} />
+        <ListRowLayout icon="info.circle" label={gt`Lifecycle`} description={lifecycle} />
       ) : null}
       {link.push !== null ? (
         <ListRowLayout
           icon="iphone"
-          label={gt("Push delivery")}
-          description={gt("APNs {apns} · FCM {fcm}", {
-            apns: link.push.apns.configured ? gt("configured") : gt("not configured"),
-            fcm: link.push.fcm.configured ? gt("configured") : gt("not configured"),
-          })}
+          label={gt`Push delivery`}
+          description={gt`APNs ${{ apns: link.push.apns.configured ? gt`configured` : gt`not configured` }} · FCM ${{ fcm: link.push.fcm.configured ? gt`configured` : gt`not configured` }}`}
         />
       ) : null}
       {link.bootstrappedOwner ? (
         <ListRowLayout
           icon="info.circle"
-          label={gt("Owner")}
-          description={gt(
-            "This environment holds the owner of the relay it runs. The owner stays linked while the relay runs here.",
-          )}
+          label={gt`Owner`}
+          description={gt`This environment holds the owner of the relay it runs. The owner stays linked while the relay runs here.`}
         />
       ) : (
         <ListActionRow
           icon="slash.circle"
           tone="danger"
-          label={armed ? gt("Confirm unlink") : gt("Unlink")}
+          label={armed ? gt`Confirm unlink` : gt`Unlink`}
           {...(problem !== null
             ? { description: problems[problem] }
             : canWrite
               ? {}
               : {
-                  description: gt(
-                    "This connection lacks permission to change which relay this environment uses.",
-                  ),
+                  description: gt`This connection lacks permission to change which relay this environment uses.`,
                 })}
           loading={pending === "unlink"}
           disabled={!canWrite}
@@ -330,24 +315,24 @@ function EnvironmentsSection({ environmentId, grant, canWrite, environments }: S
   const [armed, setArmed] = useState<EnvironmentId | null>(null);
   return (
     <SettingsSection
-      title={gt("Enrolled environments")}
+      title={gt`Enrolled environments`}
       footer={
         problem === null
-          ? gt("Forwarding lets paired clients reach an environment through the relay.")
+          ? gt`Forwarding lets paired clients reach an environment through the relay.`
           : problems[problem]
       }
     >
       {!relayGrantAllows(grant, "status.read") ? (
         <ListRowLayout
           icon="desktopcomputer"
-          label={gt("Environments")}
-          description={gt("This environment's relay grant cannot read enrolled environments.")}
+          label={gt`Environments`}
+          description={gt`This environment's relay grant cannot read enrolled environments.`}
         />
       ) : environments.length === 0 ? (
         <ListRowLayout
           icon="desktopcomputer"
-          label={gt("No environments")}
-          description={gt("Environments appear here once they enroll with this relay.")}
+          label={gt`No environments`}
+          description={gt`Environments appear here once they enroll with this relay.`}
         />
       ) : (
         environments.map((enrolled) => (
@@ -358,7 +343,7 @@ function EnvironmentsSection({ environmentId, grant, canWrite, environments }: S
               description={enrolled.environmentId}
               accessory={
                 <ThemedSwitch
-                  accessibilityLabel={gt("Forwarding for {name}", { name: enrolled.name })}
+                  accessibilityLabel={gt`Forwarding for ${{ name: enrolled.name }}`}
                   value={enrolled.forwardingDisabled !== true}
                   disabled={!canExpose || pending !== null}
                   onValueChange={(enabled) =>
@@ -378,13 +363,11 @@ function EnvironmentsSection({ environmentId, grant, canWrite, environments }: S
             />
             <ListRowLayout
               icon="person.2"
-              label={gt("Guest access for {name}", { name: enrolled.name })}
-              description={gt(
-                "Allow anonymous guest links to reach this environment through the relay.",
-              )}
+              label={gt`Guest access for ${{ name: enrolled.name }}`}
+              description={gt`Allow anonymous guest links to reach this environment through the relay.`}
               accessory={
                 <ThemedSwitch
-                  accessibilityLabel={gt("Guest access for {name}", { name: enrolled.name })}
+                  accessibilityLabel={gt`Guest access for ${{ name: enrolled.name }}`}
                   value={enrolled.guestAccessEnabled === true}
                   disabled={!canExpose || pending !== null}
                   onValueChange={(enabled) =>
@@ -408,8 +391,8 @@ function EnvironmentsSection({ environmentId, grant, canWrite, environments }: S
                 tone="danger"
                 label={
                   armed === enrolled.environmentId
-                    ? gt("Confirm revoke {name}", { name: enrolled.name })
-                    : gt("Revoke {name}", { name: enrolled.name })
+                    ? gt`Confirm revoke ${{ name: enrolled.name }}`
+                    : gt`Revoke ${{ name: enrolled.name }}`
                 }
                 loading={pending === `revoke:${enrolled.environmentId}`}
                 disabled={pending !== null}
@@ -443,11 +426,11 @@ function AccessSection({ environmentId, grant, canAccess }: SectionProps) {
   const [issued, setIssued] = useState<SelfHostedRelayAdminIssuedPairing | null>(null);
   const [copied, setCopied] = useState(false);
   const kindLabels: Record<RelayPairingKind, string> = {
-    device: gt("Device (phone or browser)"),
-    client: gt("Client"),
-    administrator: gt("Administrator"),
-    reader: gt("Read-only administrator"),
-    environment: gt("Environment"),
+    device: gt`Device (phone or browser)`,
+    client: gt`Client`,
+    administrator: gt`Administrator`,
+    reader: gt`Read-only administrator`,
+    environment: gt`Environment`,
   };
   const all: SelfHostedRelayEnvironmentScope = { kind: "all" };
   const issue = async () => {
@@ -473,13 +456,13 @@ function AccessSection({ environmentId, grant, canAccess }: SectionProps) {
   const shared = issued?.link ?? issued?.credential;
   return (
     <SettingsSection
-      title={gt("Relay access")}
+      title={gt`Relay access`}
       footer={
         problem !== null
           ? problems[problem]
           : grants.failure !== null
             ? problems[selfHostedRelayAdminProblem(grants.failure)]
-            : gt("A new pairing is shown once and expires in an hour.")
+            : gt`A new pairing is shown once and expires in an hour.`
       }
     >
       {canIssue ? (
@@ -494,7 +477,7 @@ function AccessSection({ environmentId, grant, canAccess }: SectionProps) {
           ))}
           <ListActionRow
             icon="person.badge.plus"
-            label={gt("Issue pairing")}
+            label={gt`Issue pairing`}
             loading={pending === "issue"}
             disabled={pending !== null}
             onPress={() => void issue()}
@@ -504,7 +487,7 @@ function AccessSection({ environmentId, grant, canAccess }: SectionProps) {
       {shared !== undefined ? (
         <ListActionRow
           icon="doc.on.doc"
-          label={copied ? gt("Copied") : gt("Copy pairing link")}
+          label={copied ? gt`Copied` : gt`Copy pairing link`}
           description={shared}
           onPress={() =>
             void Clipboard.setStringAsync(shared).then(
@@ -521,10 +504,8 @@ function AccessSection({ environmentId, grant, canAccess }: SectionProps) {
             key={entry.grantId}
             icon="person.2"
             tone="danger"
-            label={gt("Revoke {name}", {
-              name: entry.label ?? `${entry.subject.kind} ${entry.grantId.slice(0, 8)}`,
-            })}
-            description={entry.state === "pending" ? gt("Waiting to be redeemed") : gt("Active")}
+            label={gt`Revoke ${{ name: entry.label ?? `${entry.subject.kind} ${entry.grantId.slice(0, 8)}` }}`}
+            description={entry.state === "pending" ? gt`Waiting to be redeemed` : gt`Active`}
             loading={pending === entry.grantId}
             disabled={!canAccess || pending !== null}
             onPress={() =>
@@ -557,7 +538,7 @@ function DevicesSection({ environmentId, grant, canWrite }: SectionProps) {
   const list = devices.data?.devices ?? [];
   return (
     <SettingsSection
-      title={gt("Relay devices")}
+      title={gt`Relay devices`}
       {...(problem !== null
         ? { footer: problems[problem] }
         : devices.failure !== null
@@ -567,21 +548,19 @@ function DevicesSection({ environmentId, grant, canWrite }: SectionProps) {
       {list.length === 0 ? (
         <ListRowLayout
           icon="iphone"
-          label={gt("No devices")}
-          description={gt("Devices appear here after they pair and register.")}
+          label={gt`No devices`}
+          description={gt`Devices appear here after they pair and register.`}
         />
       ) : (
         list.map((device) => {
           const label = device.registration?.label ?? device.deviceId;
-          const description = device.registration?.pushDeliverable
-            ? gt("Push ready")
-            : gt("No push");
+          const description = device.registration?.pushDeliverable ? gt`Push ready` : gt`No push`;
           return canManage ? (
             <ListActionRow
               key={device.deviceId}
               icon="iphone"
               tone="danger"
-              label={gt("Revoke {name}", { name: label })}
+              label={gt`Revoke ${{ name: label }}`}
               description={description}
               loading={pending === device.deviceId}
               disabled={pending !== null}
@@ -617,15 +596,15 @@ function HistorySection({ environmentId, grant }: SectionProps) {
   const entries = history.data?.entries ?? [];
   return (
     <SettingsSection
-      title={gt("Relay history")}
+      title={gt`Relay history`}
       footer={
         history.failure !== null
           ? problems[selfHostedRelayAdminProblem(history.failure)]
-          : gt("Identifiers and reason codes only, kept for seven days.")
+          : gt`Identifiers and reason codes only, kept for seven days.`
       }
     >
       {entries.length === 0 ? (
-        <ListRowLayout icon="list.number" label={gt("No history")} />
+        <ListRowLayout icon="list.number" label={gt`No history`} />
       ) : (
         entries.map((entry) => (
           <ListRowLayout

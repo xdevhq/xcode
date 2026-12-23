@@ -1,11 +1,11 @@
 import { reviewDigest } from "./ProjectTeamReviewState.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The isolated Git fixture uses synchronous filesystem and subprocess setup before the service runs.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The isolated Git fixture uses synchronous filesystem and subprocess setup before the service runs.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The isolated Git fixture uses synchronous filesystem and subprocess setup before the service runs.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The isolated Git fixture uses synchronous filesystem and subprocess setup before the service runs.
 import * as NodePath from "node:path";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The isolated Git fixture uses synchronous filesystem and subprocess setup before the service runs.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The isolated Git fixture uses synchronous filesystem and subprocess setup before the service runs.
 import * as NodeChildProcess from "node:child_process";
 import {
   EnvironmentId,

@@ -8,7 +8,7 @@ import type {
 } from "@xcode/contracts";
 import { XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, plural, part } from "gt-react";
 
 import { useDiffPanelStore } from "../../diffPanelStore";
 import { cn } from "../../lib/utils";
@@ -170,16 +170,13 @@ export function WorkHomeMonitor({
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1">
         {agents.length > AGENTS_SHOWN ? (
           <Button size="xs" variant="outline" onClick={() => setShowAll(!showAll)}>
-            {showAll ? gt("Show fewer") : gt("Show all {count}", { count: agents.length })}
+            {showAll ? gt`Show fewer` : gt`Show all ${{ count: agents.length }}`}
           </Button>
         ) : null}
         {without > 0 ? (
           <>
             <WorkMeta>
-              {gt(
-                "{count, plural, one {{count} more task has no agent running.} other {{count} more tasks have no agent running.}}",
-                { count: without },
-              )}
+              {gt`${plural({ count: without }, { one: part`${{ count: without }} more task has no agent running.`, other: part`${{ count: without }} more tasks have no agent running.` })}`}
             </WorkMeta>
             <Button size="xs" variant="ghost" onClick={onShowLive}>
               <T>See them in Live</T>
@@ -213,7 +210,7 @@ export function WorkHomeMonitor({
         />
         {others.length > 0 ? (
           <section
-            aria-label={gt("Other agents")}
+            aria-label={gt`Other agents`}
             className="hidden min-h-0 min-w-0 flex-[6] auto-rows-[minmax(14rem,1fr)] grid-cols-1 gap-3 overflow-y-auto @4xl/work:grid @6xl/work:grid-cols-2"
           >
             {others.map((agent) => (
@@ -238,7 +235,7 @@ export function WorkHomeMonitor({
         </WorkMeta>
       ) : (
         <section
-          aria-label={gt("Agents at work")}
+          aria-label={gt`Agents at work`}
           className={cn(
             "grid min-w-0 flex-1 auto-rows-[minmax(22rem,1fr)] gap-3",
             wallColumns(shown.length),
@@ -295,7 +292,7 @@ function AgentCard({
           autoFocus={focused}
           onClick={onPick}
         >
-          <span className="font-semibold">{agent.who ?? gt("Unassigned")}</span>{" "}
+          <span className="font-semibold">{agent.who ?? gt`Unassigned`}</span>{" "}
           <span className="text-muted-foreground">{agent.title}</span>
         </button>
         <WorkMeta className="max-w-1/3 shrink-0 truncate">{projectTitle}</WorkMeta>
@@ -381,7 +378,7 @@ function Stage({
       <header className="flex h-11 min-w-0 shrink-0 items-center gap-2 border-b border-border bg-card pr-2 pl-3">
         <WorkStatusGlyph state={agent.state} />
         <h2 className="min-w-0 flex-1 truncate text-sm">
-          <span className="font-semibold">{agent.who ?? gt("Unassigned")}</span>{" "}
+          <span className="font-semibold">{agent.who ?? gt`Unassigned`}</span>{" "}
           <span className="text-muted-foreground">
             {agent.title} · {projectTitle}
           </span>
@@ -410,14 +407,14 @@ function Stage({
                 autoFocus
                 size="icon-xs"
                 variant="ghost"
-                aria-label={gt("Back to all agents")}
+                aria-label={gt`Back to all agents`}
                 onClick={onClose}
               />
             }
           >
             <XIcon />
           </TooltipTrigger>
-          <TooltipPopup>{gt("Back to all agents")}</TooltipPopup>
+          <TooltipPopup>{gt`Back to all agents`}</TooltipPopup>
         </Tooltip>
       </header>
       {agent.waiting?.kind === "question" ? (

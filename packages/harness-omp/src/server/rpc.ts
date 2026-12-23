@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -637,7 +636,7 @@ export const makeOmpRpcConnection = Effect.fn("OmpRpc.makeConnection")(function*
   const scope = yield* Scope.fork(yield* Effect.scope);
   const connection = yield* buildConnection(options).pipe(
     Effect.provideService(Scope.Scope, scope),
-    Effect.onExit((result) => (Exit.isFailure(result) ? Scope.close(scope, result) : Effect.void)),
+    Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
   );
   return { ...connection, terminate: Scope.close(scope, Exit.void) };
 });

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Runs outside an Effect runtime.
 import * as NodeEvents from "node:events";
 import type * as NodeFS from "node:fs";
 import { assert, it } from "@effect/vitest";

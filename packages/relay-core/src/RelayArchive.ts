@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The archive codec streams files through Node's cipher, file and SQLite APIs.
+// oxlint-disable effecttsgo/node-builtin-import -- The archive codec streams files through Node's cipher, file and SQLite APIs.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";

@@ -1,13 +1,14 @@
-import type { EnvironmentId, ScopedThreadRef } from "@xcode/contracts";
+import type { AssetResource, EnvironmentId, ScopedThreadRef } from "@xcode/contracts";
 import {
   HTML_RENDER_COLUMN_WIDTH,
+  HTML_RENDER_FULLSCREEN_PARAM,
   htmlRenderFileName,
-  htmlRenderFrameHeight,
+  htmlRenderFitHeight,
   type HtmlRenderReference,
 } from "@xcode/shared/htmlRender";
 import { T, useGT, Var } from "gt-react";
 import { Maximize2Icon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ComponentProps, useEffect, useState } from "react";
 
 import { useAssetGrantRefresh } from "~/assets/assetUrls";
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
@@ -16,27 +17,56 @@ import {
   prepareVerifiedPreviewSource,
   verifyPreviewIssuer,
 } from "~/browser/readVerifiedPreviewAsset";
+import { useOpenAssetUrlState } from "~/assets/openAssetUrl";
 
 import { HtmlRenderDocument, OfflineHtmlFile } from "../files/BrowserDocumentFrame";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { HtmlRenderDialog, type HtmlRenderSource } from "./HtmlRenderDialog";
+import { readRenderHeights, rememberRenderHeight, renderHeightKey } from "./htmlRenderHeights";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const MIN_URL_LIFE_MS = 5 * 60_000;
-const MAX_MEASURED_CONTENT_HEIGHTS = 200;
 
-// The height each render's page last reported, so a remounted frame opens at it before its page loads.
-const measuredContentHeights = new Map<string, number>();
+function fullscreenSource(source: HtmlRenderSource): HtmlRenderSource {
+  // A hosted source is also the URL its original downloads from, so it stays as issued.
+  if ("file" in source || hostedAdmissionRequired(source.src)) return source;
+  const src = new URL(source.src, window.location.href);
+  src.searchParams.set(HTML_RENDER_FULLSCREEN_PARAM, "");
+  return { ...source, src: src.href };
+}
 
-function rememberContentHeight(attachmentId: string, height: number) {
-  measuredContentHeights.delete(attachmentId);
-  measuredContentHeights.set(attachmentId, height);
-  if (measuredContentHeights.size > MAX_MEASURED_CONTENT_HEIGHTS) {
-    const oldest = measuredContentHeights.keys().next().value;
-    if (oldest !== undefined) measuredContentHeights.delete(oldest);
+/** The full-screen page. One that a dropped connection left unfinished loads again afterwards. */
+function ExpandedHtmlRender(
+  props: Omit<ComponentProps<typeof HtmlRenderDialog>, "environmentId" | "onComplete"> & {
+    readonly environmentId: EnvironmentId;
+    readonly resource: AssetResource;
+  },
+) {
+  const { environmentId, resource, source, ...dialog } = props;
+  const { assetUrl, reconnects } = useOpenAssetUrlState(environmentId, resource);
+  const [page, setPage] = useState({ source, reconnects });
+  const [completeSource, setCompleteSource] = useState<HtmlRenderSource | null>(null);
+  // A learned route's URL must be verified again before it loads, so that page stays as it is.
+  if (
+    page.reconnects !== reconnects &&
+    page.source !== completeSource &&
+    "src" in page.source &&
+    !page.source.verified &&
+    assetUrl._tag === "Success" &&
+    !assetUrl.learnedRoute
+  ) {
+    setPage({ source: fullscreenSource({ src: assetUrl.url }), reconnects });
   }
+  return (
+    <HtmlRenderDialog
+      {...dialog}
+      environmentId={environmentId}
+      source={page.source}
+      onComplete={() => setCompleteSource(page.source)}
+    />
+  );
 }
 
 export function HtmlRenderFrame(props: {
@@ -54,11 +84,13 @@ export function HtmlRenderFrame(props: {
       if (entry) setWidth(entry.contentRect.width);
     });
   };
-  // Client fonts can exceed the server-measured height and cause nested scrolling.
-  const [contentHeight, setContentHeight] = useState(() =>
-    measuredContentHeights.get(attachmentId),
+  const [contentHeight, setContentHeight] = useState<number>();
+  const [remembered] = useState(readRenderHeights);
+  const height = htmlRenderFitHeight(
+    props.htmlRender,
+    width,
+    contentHeight ?? remembered.get(renderHeightKey(props.environmentId, attachmentId, width)),
   );
-  const height = htmlRenderFrameHeight(props.htmlRender, width, contentHeight);
   const fileName = htmlRenderFileName(title);
   const resource = {
     _tag: "attachment" as const,
@@ -135,9 +167,13 @@ export function HtmlRenderFrame(props: {
               environmentId={environmentId}
               className="block size-full"
               containScroll
-              onContentHeight={(height) => {
-                rememberContentHeight(attachmentId, height);
-                setContentHeight(height);
+              onContentHeight={(displayHeight, measured) => {
+                // Older published pages only send a height.
+                rememberRenderHeight(
+                  renderHeightKey(environmentId, attachmentId, measured.width ?? width),
+                  measured.height,
+                );
+                setContentHeight(displayHeight);
               }}
               onFullscreenChange={onFullscreenChange}
             />
@@ -146,7 +182,7 @@ export function HtmlRenderFrame(props: {
             <SharedTooltipTrigger
               render={
                 <Button
-                  aria-label={gt("Open full screen")}
+                  aria-label={gt`Open full screen`}
                   size="icon-xs"
                   variant="glass"
                   onClick={async () => {
@@ -157,12 +193,13 @@ export function HtmlRenderFrame(props: {
                         : await refresh()
                             .then((grant) => grant && prepareHtmlRenderSource(environmentId, grant))
                             .catch(() => null);
-                    if (expanded !== null) setExpandedSource(expanded);
-                    else
+                    if (expanded !== null) {
+                      setExpandedSource(fullscreenSource(expanded));
+                    } else
                       toastManager.add({
                         type: "error",
-                        title: gt("Page unavailable"),
-                        description: gt("Reconnect to the environment and try again."),
+                        title: gt`Page unavailable`,
+                        description: gt`Reconnect to the environment and try again.`,
                       });
                   }}
                 />
@@ -178,9 +215,10 @@ export function HtmlRenderFrame(props: {
             </SharedTooltipTrigger>
           </div>
           {expandedSource !== null ? (
-            <HtmlRenderDialog
-              source={expandedSource}
+            <ExpandedHtmlRender
               environmentId={environmentId}
+              resource={resource}
+              source={expandedSource}
               htmlRender={props.htmlRender}
               threadRef={props.threadRef}
               onClose={() => setExpandedSource(null)}

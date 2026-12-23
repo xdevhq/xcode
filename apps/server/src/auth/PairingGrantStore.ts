@@ -230,6 +230,10 @@ export class PairingGrantStore extends Context.Service<
     >;
     readonly streamChanges: Stream.Stream<BootstrapCredentialChange>;
     readonly revoke: (id: string) => Effect.Effect<boolean, BootstrapCredentialInternalError>;
+    /** Revokes unspent codes that only this proof key can redeem. */
+    readonly revokeBoundTo: (
+      proofKeyThumbprint: string,
+    ) => Effect.Effect<void, BootstrapCredentialInternalError>;
     readonly consume: (
       credential: string,
       input?: {
@@ -377,6 +381,20 @@ const make = Effect.gen(function* () {
       return revoked;
     },
   );
+
+  const revokeBoundTo: PairingGrantStore["Service"]["revokeBoundTo"] = Effect.fn(
+    "PairingGrantStore.revokeBoundTo",
+  )(function* (proofKeyThumbprint) {
+    const now = yield* DateTime.now;
+    const rows = yield* pairingLinks
+      .listActive({ now })
+      .pipe(Effect.mapError((cause) => new ActivePairingLinksLoadError({ cause })));
+    yield* Effect.forEach(
+      rows.filter((row) => row.proofKeyThumbprint === proofKeyThumbprint),
+      (row) => revoke(row.id),
+      { discard: true },
+    );
+  });
 
   const issueOneTimeToken: PairingGrantStore["Service"]["issueOneTimeToken"] = Effect.fn(
     "PairingGrantStore.issueOneTimeToken",
@@ -635,6 +653,7 @@ const make = Effect.gen(function* () {
       return Stream.fromPubSub(changesPubSub);
     },
     revoke,
+    revokeBoundTo,
     consume,
   });
 });

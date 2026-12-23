@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off - Runs inside a sandboxed plugin frame, outside any Effect runtime.
+// oxlint-disable effecttsgo/global-timers -- Runs inside a sandboxed plugin frame, outside any Effect runtime.
 import type { DecodeOp, DecodeResult, DecodeStep, KeyEncoding } from "../../backend/decode.ts";
 import type { ViewDefinition } from "../app/nav.ts";
 import { type App, type DecoderInput, explainCallFailure, jsonBytes } from "../app/state.ts";

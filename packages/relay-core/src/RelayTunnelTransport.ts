@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off -- This Node adapter owns raw TLS sockets and their deadlines.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- This Node adapter owns raw TLS sockets and their deadlines.
 import * as NodeCrypto from "node:crypto";
 import * as NodeHttp from "node:http";
 import * as NodeStream from "node:stream";

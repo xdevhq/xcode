@@ -445,6 +445,7 @@ const multiRepository = () => {
         branch: input.branch,
         laidOutByProject: false,
         repositoriesStartedFromOrigin: false,
+        skippedRepositories: [],
       }),
     find: () => Effect.succeed(null),
   });
@@ -1177,6 +1178,18 @@ it.effect("stopped branch naming is joined before drain and cannot mutate settle
       const dispatch = yield* Dispatch.ProjectTeamDispatch;
       yield* dispatch.dispatch(input, attribution);
       yield* Deferred.await(namingEntered);
+      // Naming starts before the checkout; stop once the thread owns the worktree.
+      yield* (yield* Threads.ThreadManagementService)
+        .streamStoredEventsFrom({
+          threadId: (yield* inspect).binding.threadId,
+          afterSequence: 0,
+        })
+        .pipe(
+          Stream.filterEffect(() =>
+            inspect.pipe(Effect.map(({ projection }) => projection.thread.worktreePath !== null)),
+          ),
+          Stream.runHead,
+        );
       const prepared = yield* inspect;
       assert.equal(prepared.projection.runs[0]?.status, "preparing");
       const runId = prepared.projection.runs[0]!.id;
@@ -1277,7 +1290,7 @@ it.effect(
         yield* dispatch.dispatch(input, attribution);
         const prepared = yield* awaitPreparation;
         yield* (yield* WorktreeSetupTracker.WorktreeSetupTracker)
-          .stream(prepared.binding.threadId)
+          .stream({ threadId: prepared.binding.threadId })
           .pipe(
             Stream.filter((snapshot) => snapshot?.phase === "done"),
             Stream.runHead,

@@ -64,23 +64,23 @@ export function WorkPage({
   const section = search.section;
   const header = (
     <WorkspacePageHeader electron={isElectron} className="border-b border-border/60">
-      <WorkspaceBreadcrumb ariaLabel={gt("Work breadcrumb")} className="min-w-0 shrink">
+      <WorkspaceBreadcrumb ariaLabel={gt`Work breadcrumb`} className="min-w-0 shrink">
         <WorkspaceBreadcrumbItem>
           <Link
             to="/work"
             className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            {gt("Work")}
+            {gt`Work`}
           </Link>
         </WorkspaceBreadcrumbItem>
         <WorkspaceBreadcrumbSeparator />
         <WorkspaceBreadcrumbItem current className="min-w-0">
-          <span className="truncate">{project?.title ?? gt("Project")}</span>
+          <span className="truncate">{project?.title ?? gt`Project`}</span>
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {project ? (
         <nav
-          aria-label={gt("Work sections")}
+          aria-label={gt`Work sections`}
           className={cn(
             "flex h-full min-w-0 flex-1 items-stretch overflow-x-auto ps-3",
             isElectron && "[-webkit-app-region:no-drag]",
@@ -110,7 +110,7 @@ export function WorkPage({
         <Badge variant={phase === "connected" ? "secondary" : "warning"} className="shrink-0">
           {phase === "connected"
             ? environment.label
-            : gt("{environment} · offline", { environment: environment.label })}
+            : gt`${{ environment: environment.label }} · offline`}
         </Badge>
       ) : null}
     </WorkspacePageHeader>
@@ -123,12 +123,10 @@ export function WorkPage({
           {header}
           <WorkspacePageContainer>
             <WorkEmpty
-              title={projectsReady ? gt("Project not found") : gt("Loading project…")}
+              title={projectsReady ? gt`Project not found` : gt`Loading project…`}
               {...(projectsReady
                 ? {
-                    detail: gt(
-                      "This project isn't on the selected environment, or it was removed.",
-                    ),
+                    detail: gt`This project isn't on the selected environment, or it was removed.`,
                   }
                 : {})}
             />

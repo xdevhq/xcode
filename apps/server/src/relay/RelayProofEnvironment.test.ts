@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The proof owns real HTTP and TLS listeners.
+// oxlint-disable effecttsgo/node-builtin-import -- The proof owns real HTTP and TLS listeners.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";

@@ -1,5 +1,6 @@
+import { isHarnessCheckPending } from "@xcode/client-runtime/state/harness-instance-display";
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
-import { m } from "~/i18n/messages";
+
 import {
   isAtomCommandInterrupted,
   settlePromise,
@@ -25,6 +26,8 @@ import { Button } from "../ui/button";
 import { SettingsRow } from "./settingsLayout";
 import { HarnessAuthenticationSection } from "./HarnessAuthenticationSection";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { textDirection } from "~/textDirection";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 
 interface HarnessSetupSectionProps {
   readonly environmentId: EnvironmentId;
@@ -36,6 +39,10 @@ interface HarnessSetupSectionProps {
   readonly enabled: boolean;
   readonly readOnly: boolean;
   readonly onEnable: () => void;
+  // The name the user sees, such as "Antigravity" or "Claude Code".
+  readonly displayName: string;
+  // Antigravity can also download a runtime X Code manages, next to a CLI on PATH.
+  readonly managedRuntime?: boolean;
 }
 
 export function readAntigravityAuthMethod(config: unknown): AntigravityAuthMethod {
@@ -48,39 +55,41 @@ export function readAntigravityAuthMethod(config: unknown): AntigravityAuthMetho
   );
 }
 
+/** Install and sign-in for a provider that reports it can install itself, as Antigravity does. */
 export function HarnessSetupSection(props: HarnessSetupSectionProps) {
   const gt = useGT();
+  const name = props.displayName;
   return (
     <section
-      aria-label={gt("Antigravity setup")}
+      aria-label={gt`${{ name }} setup`}
       className="@container/setup divide-y divide-border/50 text-xs [&_[data-slot=settings-row]]:rounded-none"
     >
       <SettingsRow
         className="@max-lg/setup:[&>div:first-child]:flex @max-lg/setup:[&>div:first-child]:items-stretch @max-lg/setup:[&>div:first-child]:gap-3"
-        title={gt("Environment")}
-        description={gt("Device that runs this harness.")}
+        title={gt`Environment`}
+        description={gt`Device that runs this harness.`}
         control={
           <div className="flex min-w-0 flex-col gap-2 sm:items-end">
-            <span className="text-muted-foreground [overflow-wrap:anywhere]">
+            <span
+              className="text-muted-foreground [overflow-wrap:anywhere]"
+              dir={textDirection(props.environmentLabel)}
+            >
               {props.environmentLabel}
             </span>
             {!props.enabled && !props.readOnly ? (
               <Button size="sm" variant="outline" onClick={props.onEnable}>
-                <T>Enable Antigravity</T>
+                {gt`Enable ${{ name }}`}
               </Button>
             ) : null}
           </div>
         }
       />
       {props.readOnly ? (
-        <SettingsRow
-          title={gt("Setup unavailable")}
-          description={gt("Harness setup is read-only.")}
-        />
+        <SettingsRow title={gt`Setup unavailable`} description={gt`Harness setup is read-only.`} />
       ) : props.harness?.setup === undefined ? (
         <SettingsRow
-          title={gt("Update required")}
-          description={gt("Update this environment to manage Antigravity.")}
+          title={gt`Update required`}
+          description={gt`Update this environment to manage ${{ name }}.`}
         />
       ) : (
         <HarnessSetupActions
@@ -92,6 +101,8 @@ export function HarnessSetupSection(props: HarnessSetupSectionProps) {
           binaryPath={props.binaryPath}
           authMethod={props.authMethod ?? "oauth-personal"}
           enabled={props.enabled}
+          name={name}
+          managedRuntime={props.managedRuntime ?? false}
         />
       )}
     </section>
@@ -105,14 +116,23 @@ function HarnessSetupActions({
   harness,
   enabled,
   binaryPath,
+  name,
+  managedRuntime,
 }: Pick<
   HarnessSetupSectionProps,
   "environmentId" | "environmentLabel" | "instanceId" | "enabled" | "binaryPath"
 > & {
   readonly harness: ServerHarness;
   readonly authMethod: AntigravityAuthMethod;
+  readonly name: string;
+  readonly managedRuntime: boolean;
 }) {
+  const m = useMessages();
   const gt = useGT();
+  const megabytes = new Intl.NumberFormat(useFormattingLocale(), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
   const target = { environmentId, input: { instanceId } };
   const authQuery = useEnvironmentQuery(serverEnvironment.harnessAuthState(target), useMessages());
   const installQuery = useEnvironmentQuery(
@@ -137,35 +157,31 @@ function HarnessSetupActions({
   const usesCustomBinary = Boolean(binaryPath?.trim());
   const installed =
     harness.installed || (!usesCustomBinary && installation?.installedVersion != null);
+  const checking = !installed && isHarnessCheckPending(harness);
   const queryError = authQuery.error ?? installQuery.error;
   const actionsDisabled = pendingLabel !== null || queryError !== null;
   const installationStatusMessage =
     installation === null
-      ? gt("Checking the Antigravity runtime.")
+      ? gt`Checking ${{ name }}.`
       : installation?.phase === "downloading"
         ? installation.totalBytes === null
-          ? gt("Downloading {downloaded} MB.", {
-              downloaded: (installation.downloadedBytes / 1_000_000).toFixed(1),
-            })
-          : gt("Downloading {downloaded} MB of {total} MB.", {
-              downloaded: (installation.downloadedBytes / 1_000_000).toFixed(1),
-              total: (installation.totalBytes / 1_000_000).toFixed(1),
-            })
+          ? gt`Downloading ${{ downloaded: megabytes.format(installation.downloadedBytes / 1_000_000) }} MB.`
+          : gt`Downloading ${{ downloaded: megabytes.format(installation.downloadedBytes / 1_000_000) }} MB of ${{ total: megabytes.format(installation.totalBytes / 1_000_000) }} MB.`
         : installation?.phase === "extracting"
-          ? gt("Extracting Antigravity.")
+          ? gt`Extracting ${{ name }}.`
           : installation?.phase === "verifying"
-            ? gt("Checking the downloaded runtime.")
-            : installed
-              ? gt("Installed.")
-              : usesCustomBinary
-                ? enabled
-                  ? gt("The configured Antigravity runtime is unavailable.")
-                  : gt("The configured Antigravity runtime has not been checked.")
-                : installation?.totalBytes
-                  ? gt("{size} MB download.", {
-                      size: Math.ceil(installation.totalBytes / 1_000_000),
-                    })
-                  : gt("Not installed.");
+            ? gt`Checking ${{ name }}.`
+            : checking
+              ? gt`Checking ${{ name }}.`
+              : installed
+                ? gt`Installed.`
+                : usesCustomBinary
+                  ? enabled
+                    ? gt`The configured ${{ name }} binary is unavailable.`
+                    : gt`The configured ${{ name }} binary has not been checked.`
+                  : installation?.totalBytes
+                    ? gt`${{ size: Math.ceil(installation.totalBytes / 1_000_000) }} MB download.`
+                    : gt`Not installed.`;
 
   async function runCommand<A, E>(
     label: string,
@@ -179,7 +195,7 @@ function HarnessSetupActions({
     pendingRef.current = false;
     setPendingLabel(null);
     if (settled._tag === "Failure") {
-      setError(gt("Harness setup failed. Try again."));
+      setError(gt`Harness setup failed. Try again.`);
       return false;
     }
     const result = settled.value;
@@ -189,7 +205,7 @@ function HarnessSetupActions({
         setError(
           failure instanceof Error
             ? (thrownErrorMessage(failure, m) ?? failure.message)
-            : gt("Harness setup failed."),
+            : gt`Harness setup failed.`,
         );
       }
       return false;
@@ -199,13 +215,10 @@ function HarnessSetupActions({
 
   async function removeRuntime() {
     const confirmed = await ensureLocalApi().dialogs.confirm(
-      gt(
-        "Remove the downloaded Antigravity runtime from {environment}? Google sign-in and thread history are kept.",
-        { environment: environmentLabel },
-      ),
+      gt`Remove the downloaded Antigravity runtime from ${{ environment: environmentLabel }}? Google sign-in and thread history are kept.`,
     );
     if (confirmed) {
-      await runCommand(gt("Removing runtime"), () => removeInstall(target));
+      await runCommand(gt`Removing runtime`, () => removeInstall(target));
     }
   }
 
@@ -217,9 +230,9 @@ function HarnessSetupActions({
         {pendingLabel ? `${pendingLabel}.` : null}
       </p>
       <SettingsRow
-        title={gt("Runtime")}
+        title={gt`Runtime`}
         className="@max-lg/setup:[&>div:first-child]:flex @max-lg/setup:[&>div:first-child]:items-stretch @max-lg/setup:[&>div:first-child]:gap-3"
-        description={gt("Install and manage Antigravity.")}
+        description={gt`Install and manage ${{ name }}.`}
         status={
           <div className="space-y-2">
             {usesCustomBinary ? (
@@ -227,7 +240,7 @@ function HarnessSetupActions({
                 <T>Uses the custom binary path below. Installation keeps that path.</T>
               </p>
             ) : null}
-            {!installed && !harness.setup?.canInstall ? (
+            {!installed && !harness.setup?.canInstall && !usesCustomBinary ? (
               <p className="text-muted-foreground">
                 <T>
                   Automatic installation unavailable. Set a binary path or use another environment.
@@ -246,7 +259,7 @@ function HarnessSetupActions({
               installation.totalBytes !== null &&
               installation.totalBytes > 0 ? (
                 <progress
-                  aria-label={gt("Antigravity download")}
+                  aria-label={gt`${{ name }} download`}
                   // Forced-colors mode repaints the track and fill as Canvas, and
                   // appearance:auto cannot bring the native widget back: the
                   // preflight border reset marks every <progress> as author-styled,
@@ -274,32 +287,42 @@ function HarnessSetupActions({
                     onClick={() => {
                       const operationId = installation.operationId;
                       if (!operationId) return;
-                      void runCommand(gt("Cancelling installation"), () =>
+                      void runCommand(gt`Cancelling installation`, () =>
                         cancelInstall({ environmentId, input: { instanceId, operationId } }),
                       );
                     }}
                   >
                     <T>Cancel installation</T>
                   </Button>
-                ) : !installActive && harness.setup?.canInstall ? (
+                ) : !installActive &&
+                  !checking &&
+                  harness.setup?.canInstall &&
+                  !usesCustomBinary &&
+                  (managedRuntime ||
+                    !installed ||
+                    // The vendor scripts (Claude Code, and Codex outside ChatGPT account mode)
+                    // stop at an installed CLI, so they cannot reinstall it.
+                    (installation?.installedVersion &&
+                      harness.driver !== "claudeAgent" &&
+                      harness.driver !== "codex")) ? (
                   <Button
                     size="sm"
                     variant="outline"
                     disabled={actionsDisabled || authActive}
                     onClick={() =>
-                      void runCommand(gt("Starting installation"), () => startInstall(target))
+                      void runCommand(gt`Starting installation`, () => startInstall(target))
                     }
                   >
                     {installation?.installedVersion
                       ? installation.version &&
                         installation.version !== installation.installedVersion
-                        ? gt("Update Antigravity")
-                        : gt("Reinstall Antigravity")
+                        ? gt`Update ${{ name }}`
+                        : gt`Reinstall ${{ name }}`
                       : installation?.phase === "failed" || installation?.phase === "cancelled"
-                        ? gt("Retry installation")
+                        ? gt`Retry installation`
                         : installed
-                          ? gt("Install managed runtime")
-                          : gt("Install Antigravity")}
+                          ? gt`Install managed runtime`
+                          : gt`Install ${{ name }}`}
                   </Button>
                 ) : null}
               </div>
@@ -310,7 +333,7 @@ function HarnessSetupActions({
                       size="icon-sm"
                       variant="ghost"
                       className="col-start-1 row-start-1"
-                      aria-label={gt("Remove downloaded runtime")}
+                      aria-label={gt`Remove downloaded runtime`}
                       disabled={actionsDisabled || authActive}
                       onClick={() => void removeRuntime()}
                     />

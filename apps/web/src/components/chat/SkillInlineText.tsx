@@ -1,5 +1,6 @@
 import { collectComposerModelMentions } from "@xcode/client-runtime/composer-model-mentions";
-import type { EnvironmentId, ScopedThreadRef, ServerHarnessSkill } from "@xcode/contracts";
+import { harnessSkillHasFile, type HarnessMentionSkill } from "@xcode/client-runtime/harnessSkills";
+import type { EnvironmentId, ScopedThreadRef } from "@xcode/contracts";
 import { formatHarnessSkillDisplayName } from "@xcode/shared/inlineSkills";
 import { T, useGT } from "gt-react";
 import { Children, cloneElement, isValidElement, type ReactNode } from "react";
@@ -14,7 +15,7 @@ import { ModelMentionChip } from "./ModelMentionChip";
 
 function SkillInlineText(props: {
   text: string;
-  skills: ReadonlyArray<ServerHarnessSkill>;
+  skills: ReadonlyArray<HarnessMentionSkill>;
   threadRef: ScopedThreadRef | undefined;
   environmentId: EnvironmentId | null;
 }) {
@@ -71,7 +72,7 @@ function SkillInlineText(props: {
 
 export function renderSkillInlineMarkdownChildren(
   children: ReactNode,
-  skills: ReadonlyArray<ServerHarnessSkill>,
+  skills: ReadonlyArray<HarnessMentionSkill>,
   threadRef: ScopedThreadRef | undefined,
   environmentId: EnvironmentId | null,
 ): ReactNode {
@@ -106,17 +107,18 @@ export function renderSkillInlineMarkdownChildren(
 }
 
 export function skillPopoverDescription(
-  skill: Pick<ServerHarnessSkill, "description" | "shortDescription">,
+  skill: Pick<HarnessMentionSkill, "description" | "shortDescription">,
 ) {
   return skill.description?.trim() || skill.shortDescription?.trim() || null;
 }
 
 export function skillInstructionsOpener(
   threadRef: ScopedThreadRef | null | undefined,
-  skill: Pick<ServerHarnessSkill, "path"> | undefined,
+  skill: Pick<HarnessMentionSkill, "path"> | undefined,
 ) {
-  if (!threadRef || !skill?.path) return undefined;
-  return () => useRightPanelStore.getState().openFile(threadRef, skill.path);
+  const path = skill?.path;
+  if (!threadRef || !path || !harnessSkillHasFile({ path })) return undefined;
+  return () => useRightPanelStore.getState().openFile(threadRef, path);
 }
 
 export function SkillChipPopover(props: {
@@ -131,12 +133,12 @@ export function SkillChipPopover(props: {
       kind="skill"
       icon={<SkillChipIcon />}
       label={props.label}
-      accessibleLabel={gt("Skill {label}", { label: props.label })}
+      accessibleLabel={gt`Skill ${{ label: props.label }}`}
       copyMarkdown={props.copyMarkdown}
     >
       <div className="space-y-3 p-2 text-sm">
         <p className="font-medium">{props.label}</p>
-        <p>{props.description || gt("No description is available for this skill.")}</p>
+        <p>{props.description || gt`No description is available for this skill.`}</p>
         {props.onViewInstructions ? (
           <PopoverClose
             render={<Button variant="outline" size="sm" />}

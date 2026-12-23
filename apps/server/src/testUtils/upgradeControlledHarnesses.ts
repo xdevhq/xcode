@@ -14,7 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
-import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import type { ServerHarness } from "@xcode/contracts";
 import * as Registry from "../orchestration-v2/HarnessAdapterRegistry.ts";
@@ -24,11 +24,11 @@ export const controlledHarnessModel = "p21-fixture-model";
 export const controlledResponse = "Fixture response: the project uses a blue release label.";
 const driver = HarnessDriverKind.make("codex");
 const capabilities = {
-  ...CodexHarnessCapabilitiesV2,
+  ...CodexHarnessCapabilities,
   // The in-memory adapter applies each turn's snapshot without mutating shared session state.
   instructionDelivery: { mode: "turn" as const, supportsSessionReplacement: false },
   threads: {
-    ...CodexHarnessCapabilitiesV2.threads,
+    ...CodexHarnessCapabilities.threads,
     canReadThreadSnapshot: false,
     canRollbackThread: false,
     canForkThread: false,
@@ -36,7 +36,7 @@ const capabilities = {
     canForkFromSubagentThread: false,
   },
   tools: {
-    ...CodexHarnessCapabilitiesV2.tools,
+    ...CodexHarnessCapabilities.tools,
     supportsMcpTools: false,
     supportsDynamicToolCallbacks: false,
   },
@@ -66,15 +66,15 @@ export const layerControlledHarnesses = Layer.unwrap(
           detail: "Unsupported by the controlled fixture",
         }),
       );
-    const adapter: Adapter.HarnessAdapterV2["Service"] = {
+    const adapter: Adapter.HarnessAdapter["Service"] = {
       instanceId: controlledHarnessId,
       driver,
       getCapabilities: () => Effect.succeed(capabilities),
       planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
       openSession: Effect.fn("ControlledHarness.openSession")(function* (input) {
-        const events = yield* PubSub.unbounded<Adapter.HarnessAdapterV2Event>();
+        const events = yield* PubSub.unbounded<Adapter.HarnessAdapterEvent>();
         const now = yield* DateTime.now;
-        const runtime: Adapter.HarnessAdapterV2SessionRuntime = {
+        const runtime: Adapter.HarnessAdapterSessionRuntime = {
           instanceId: controlledHarnessId,
           driver,
           harnessSessionId: input.harnessSessionId,
@@ -125,7 +125,7 @@ export const layerControlledHarnesses = Layer.unwrap(
             turns.push({ threadId: turn.threadId, runId: turn.runId, text: turn.message.text });
             const at = yield* DateTime.now;
             const harnessTurnId = HarnessTurnId.make(`p21:${turn.runId}`);
-            const emitted: ReadonlyArray<Adapter.HarnessAdapterV2Event> = [
+            const emitted: ReadonlyArray<Adapter.HarnessAdapterEvent> = [
               {
                 type: "harness_turn.updated",
                 driver,
@@ -238,6 +238,9 @@ export const layerControlledHarnesses = Layer.unwrap(
         HarnessRegistry.HarnessRegistry,
         HarnessRegistry.HarnessRegistry.of({
           getHarnesses: Effect.succeed(visible),
+          preloadAdapter: () => Effect.void,
+          prepareUpdate: () => Effect.void,
+          rescanWorkspace: () => Effect.void,
           refresh: Effect.fn("HarnessRegistry.HarnessRegistry.refresh")(() =>
             Effect.succeed(visible),
           ),

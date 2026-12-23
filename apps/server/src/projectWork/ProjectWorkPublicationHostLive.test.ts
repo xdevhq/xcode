@@ -55,7 +55,7 @@ const layer = (
     Layer.provide(
       Layer.mergeAll(
         Layer.mock(Registry.SourceControlProviderRegistry)({
-          resolveLink: () => undefined,
+          resolveLink: () => Effect.undefined,
           resolveHandle: () =>
             Effect.succeed({
               context: null,
@@ -77,6 +77,7 @@ const layer = (
           ...overrides.git,
         }),
         Layer.mock(PullRequests.PullRequestService)({
+          pollsChecks: () => false,
           refreshAfterTurn: () => Effect.void,
           invalidate: () => Effect.void,
         }),

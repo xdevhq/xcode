@@ -101,7 +101,7 @@ export function SettingsDiagnosticsRouteScreen() {
   };
 
   return (
-    <SettingsScreen title={gt("Diagnostics")}>
+    <SettingsScreen title={gt`Diagnostics`}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -114,7 +114,7 @@ export function SettingsDiagnosticsRouteScreen() {
         </I18nProvider>
         {connectionTracesAvailable ? <ConnectionTracesSetting /> : null}
 
-        <SettingsSection title={gt("Startup crashes")}>
+        <SettingsSection title={gt`Startup crashes`}>
           {state.status === "loading" ? (
             <View className="items-center gap-3 px-6 py-8">
               <AppActivityIndicator />
@@ -125,14 +125,14 @@ export function SettingsDiagnosticsRouteScreen() {
           ) : state.status === "unavailable" ? (
             <EmptyState
               icon="exclamationmark.triangle"
-              title={gt("Crash log unavailable")}
-              detail={gt("Startup crash records are only kept in store and TestFlight builds.")}
+              title={gt`Crash log unavailable`}
+              detail={gt`Startup crash records are only kept in store and TestFlight builds.`}
             />
           ) : records.length === 0 ? (
             <EmptyState
               icon="checkmark.circle"
-              title={gt("No startup crashes")}
-              detail={gt("Nothing has taken the app down during launch in the last 7 days.")}
+              title={gt`No startup crashes`}
+              detail={gt`Nothing has taken the app down during launch in the last 7 days.`}
             />
           ) : (
             records.map((record, index) => (
@@ -142,10 +142,10 @@ export function SettingsDiagnosticsRouteScreen() {
         </SettingsSection>
 
         <View className="gap-3">
-          <SettingsSection title={gt("Actions")}>
+          <SettingsSection title={gt`Actions`}>
             <SettingsActionRow
               icon={copied ? "checkmark" : "doc.on.doc"}
-              label={copied ? gt("Copied") : gt("Copy crash report")}
+              label={copied ? gt`Copied` : gt`Copy crash report`}
               disabled={state.status !== "ready"}
               onPress={() => void copyReport()}
             />
@@ -196,10 +196,10 @@ function CrashReportsSetting() {
 
   return (
     <View className="gap-3">
-      <SettingsSection title={gt("Crash reports")}>
+      <SettingsSection title={gt`Crash reports`}>
         <SettingsSwitchRow
           icon="tray.and.arrow.up"
-          label={gt("Send crash reports")}
+          label={gt`Send crash reports`}
           disabled={!ready || saving || !paired}
           value={enabled && paired}
           onValueChange={change}
@@ -207,12 +207,8 @@ function CrashReportsSetting() {
       </SettingsSection>
       <Text className="px-2 text-sm leading-normal text-foreground-muted">
         {paired
-          ? gt(
-              "When the app hits a JavaScript error, it sends the error message, the stack trace, the app version and the OS version to the self-hosted relay this device is paired with. Native crashes are not included.",
-            )
-          : gt(
-              "Crash reports go only to a self-hosted relay. Pair this device in Settings > Relay to send them. Native crashes are not included.",
-            )}
+          ? gt`When the app hits a JavaScript error, it sends the error message, the stack trace, the app version and the OS version to the self-hosted relay this device is paired with. Native crashes are not included.`
+          : gt`Crash reports go only to a self-hosted relay. Pair this device in Settings > Relay to send them. Native crashes are not included.`}
       </Text>
     </View>
   );
@@ -222,13 +218,11 @@ function ConnectionTracesSetting() {
   const gt = useGT();
   return (
     <View className="gap-3">
-      <SettingsSection title={gt("Connection diagnostics")}>
+      <SettingsSection title={gt`Connection diagnostics`}>
         <ConnectionTracesSwitch />
       </SettingsSection>
       <Text className="px-2 text-sm leading-normal text-foreground-muted">
-        {gt(
-          "When the app connects to an environment, it sends how long each step took, any error type, an ID for this app session, and the app version to the tracing endpoint this build was configured with. Traces never include your threads, prompts, or code.",
-        )}
+        {gt`When the app connects to an environment, it sends how long each step took, any error type, an ID for this app session, and the app version to the tracing endpoint this build was configured with. Traces never include your threads, prompts, or code.`}
       </Text>
     </View>
   );

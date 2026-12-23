@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Runs outside an Effect runtime.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -47,28 +47,33 @@ it.effect("resolves and probes the configured external instance through its own 
       runOpenCodeCommand: () =>
         Effect.succeed({ stdout: "opencode v2.0.18\n", stderr: "", code: 0 }),
       createOpenCodeSdkClient: (input) =>
-        createOpencodeClient({
-          baseUrl: input.baseUrl,
-          directory: input.directory,
-          fetch: async (request) => {
-            const url = new URL(request instanceof Request ? request.url : String(request));
-            requests.push(url);
-            expect(url.origin).toBe("https://configured-instance.example");
-            if (url.pathname === "/path")
+        Effect.sync(() =>
+          createOpencodeClient({
+            baseUrl: input.baseUrl,
+            directory: input.directory,
+            fetch: async (request) => {
+              const url = new URL(request instanceof Request ? request.url : String(request));
+              requests.push(url);
+              expect(url.origin).toBe("https://configured-instance.example");
+              if (url.pathname === "/path")
+                return Response.json({
+                  config: remoteConfig,
+                  directory: project,
+                  worktree: project,
+                  state: root,
+                });
+              if (url.pathname !== "/file/content")
+                throw new Error(`Unexpected request ${url.pathname}`);
+              const probe = url.searchParams.get("path");
+              if (!probe || !probe.startsWith(project + path.sep))
+                return Response.json({ type: "text", content: "different filesystem" });
               return Response.json({
-                config: remoteConfig,
-                directory: project,
-                worktree: project,
-                state: root,
+                type: "text",
+                content: await NodeFSP.readFile(probe, "utf8"),
               });
-            if (url.pathname !== "/file/content")
-              throw new Error(`Unexpected request ${url.pathname}`);
-            const probe = url.searchParams.get("path");
-            if (!probe || !probe.startsWith(project + path.sep))
-              return Response.json({ type: "text", content: "different filesystem" });
-            return Response.json({ type: "text", content: await NodeFSP.readFile(probe, "utf8") });
-          },
-        }),
+            },
+          }),
+        ),
     });
     const instance = yield* OpenCodeDriver.create({
       instanceId: HarnessInstanceId.make("external-configured"),

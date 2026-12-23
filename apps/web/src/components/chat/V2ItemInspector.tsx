@@ -1,6 +1,7 @@
-import { T, Var, useGT } from "gt-react";
 import { mergeOmpEvalDetail } from "@xcode/client-runtime/work-log/omp-eval";
 import { OmpEvalDetail } from "./OmpEvalDetail";
+import { T, Var, useGT, useMessages } from "gt-react";
+import { harnessErrorPresentation } from "@xcode/client-runtime/work-log/presentation";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type {
   EnvironmentId,
@@ -9,6 +10,7 @@ import type {
   ScopedThreadRef,
 } from "@xcode/contracts";
 import {
+  fileReadExcerpt,
   fileSearchFailureText,
   isJsonToolText,
   toolArgumentLanguage,
@@ -18,12 +20,13 @@ import {
   turnItemOutputImages,
   turnItemOutputText,
 } from "@xcode/client-runtime/work-log/item-detail";
-import { formatDiffCount } from "@xcode/client-runtime/diff-count";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { ExternalLinkIcon } from "lucide-react";
 import { memo, type ReactNode, Suspense, use, useState } from "react";
 
 import { canOpenLinksInApp, resolveLinkTarget } from "../../browser/browserLinkTarget";
 import { useOpenLink } from "../../browser/useOpenLink";
+import { isElectron } from "../../env";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useRenderedAppearance } from "../../hooks/useTheme";
 import { cn } from "../../lib/utils";
@@ -34,18 +37,17 @@ import { Button } from "../ui/button";
 import ChatMarkdown from "../ChatMarkdown";
 import { ChatMarkdownAssetImage } from "./ChatMarkdownMedia";
 import { RenderErrorBoundary } from "../RenderErrorBoundary";
+import { FileReadResult } from "./FileReadResult";
 import { FileSearchResults } from "./FileSearchResults";
-import { CommandOutputPanel, useCommandOutputStreaming } from "./CommandOutputPanel";
+import {
+  CommandOutputNotice,
+  CommandOutputPanel,
+  useCommandOutputStreaming,
+} from "./CommandOutputPanel";
 import { resolveExternalWebLinkHref } from "./externalLinkContextMenu";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
-import {
-  TerminalCommand,
-  ToolCode,
-  ToolDiff,
-  ToolDetailCard,
-  ToolDetailPane,
-  ToolPath,
-} from "./ToolCallDetail";
+import { ShellCommandBlock } from "./ShellCommandBlock";
+import { ToolCode, ToolDiff, ToolDetailCard, ToolDetailPane, ToolPath } from "./ToolCallDetail";
 import {
   fileChangePatch,
   isFileContentArg,
@@ -53,7 +55,7 @@ import {
   toolArgsFilePath,
 } from "./ToolCallDetail.logic";
 import type { TurnItemSource } from "./timelineRowContext";
-import { fileChangeInspectorPaths } from "./V2ItemInspector.logic";
+import { fileChangeInspectorPaths, fileReadNotFoundText } from "./V2ItemInspector.logic";
 
 interface V2ItemInspectorProps {
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
@@ -152,7 +154,6 @@ function useFetchedTurnItem(
   source: TurnItemSource | undefined,
   skip = false,
 ) {
-  const gt = useGT();
   const wireItem = projectedItem.item;
   // The wire leaves out file change diffs; an opened edit fetches its diff to show it inline.
   const fetches = !skip && (turnItemNeedsDetailFetch(wireItem) || wireItem.type === "file_change");
@@ -182,14 +183,8 @@ function useFetchedTurnItem(
       images: ompEval ? [] : turnItemOutputImages(item),
       environmentId,
       pending: ompEval ? fetches && detail.isPending : item === wireItem && detail.isPending,
-      error: ompEval
-        ? (detail.error ??
-          (fetches && detail.data?.item === null ? gt("Output is no longer available.") : null))
-        : item !== wireItem
-          ? null
-          : detail.data?.item === null
-            ? gt("Output is no longer available.")
-            : detail.error,
+      unavailable: (ompEval ? fetches : item === wireItem) && detail.data?.item === null,
+      error: ompEval || item === wireItem ? detail.error : null,
       empty: fetches && item !== wireItem,
     },
   };
@@ -200,6 +195,7 @@ interface ToolOutputState {
   readonly images: ReturnType<typeof turnItemOutputImages>;
   readonly environmentId: EnvironmentId;
   readonly pending: boolean;
+  readonly unavailable: boolean;
   readonly error: string | null;
   readonly empty: boolean;
   readonly onImageExpand?: ((preview: ExpandedImagePreview) => void) | undefined;
@@ -216,41 +212,90 @@ function ToolOutputImages(props: ToolOutputState) {
       key={resource.index}
       environmentId={props.environmentId}
       resource={resource}
-      alt={gt("Tool output image")}
+      alt={gt`Tool output image`}
       maxHeightRem={16}
       onImageExpand={props.onImageExpand}
     />
   ));
 }
 
-function ToolOutput(props: ToolOutputState & { readonly codePath?: string | undefined }) {
-  const images = <ToolOutputImages {...props} />;
+export function TurnItemDetailStatus(props: {
+  readonly pending: boolean;
+  readonly error: string | null;
+  readonly unavailable?: boolean;
+}) {
+  const gt = useGT();
+  if (props.pending) {
+    return (
+      <div className="text-muted-foreground text-xs italic">
+        <T>Loading output…</T>
+      </div>
+    );
+  }
+  if (props.unavailable) {
+    return (
+      <div className="text-muted-foreground text-xs italic">
+        {gt`Output is no longer available.`}
+      </div>
+    );
+  }
+  if (props.error) {
+    return (
+      <div className="text-destructive text-xs">
+        <T>
+          Couldn&apos;t load output: <Var>{props.error}</Var>
+        </T>
+      </div>
+    );
+  }
+  return null;
+}
+
+function ToolOutput(
+  props: ToolOutputState & {
+    readonly codePath?: string | undefined;
+    /** Outside a tool pane, so the output scrolls and sets its own type. */
+    readonly standalone?: boolean;
+  },
+) {
+  const gt = useGT();
   const text = props.output ? (
     props.codePath ? (
       <ToolCode text={props.output} path={props.codePath} />
     ) : isJsonToolText(props.output) ? (
-      <StructuredValue value={props.output} highlightJson bare />
+      <StructuredValue value={props.output} highlightJson bare={!props.standalone} />
     ) : (
-      <div className="whitespace-pre-wrap break-words">{props.output}</div>
+      <div
+        className={
+          props.standalone
+            ? cn("max-h-80 overflow-auto text-muted-foreground", monoClassName)
+            : "whitespace-pre-wrap break-words"
+        }
+      >
+        {props.output}
+      </div>
     )
   ) : props.pending ? (
     <div className="font-sans text-muted-foreground italic">
       <T>Loading output…</T>
     </div>
+  ) : props.unavailable ? (
+    <div className="text-muted-foreground italic">{gt`Output is no longer available.`}</div>
   ) : props.error ? (
     <div className="font-sans text-destructive">
       <T>
         Couldn&apos;t load output: <Var>{props.error}</Var>
       </T>
     </div>
-  ) : props.images.length === 0 ? (
+  ) : props.empty && props.images.length === 0 ? (
     <div className="font-sans text-muted-foreground italic">
       <T>No output.</T>
     </div>
   ) : null;
+  if (props.images.length === 0) return text;
   return (
     <div className="space-y-1.5">
-      {images}
+      <ToolOutputImages {...props} />
       {text}
     </div>
   );
@@ -276,27 +321,53 @@ export function FetchedToolDetail(props: {
   readonly environmentId: EnvironmentId;
   readonly input: ReactNode;
   readonly codePath?: string | undefined;
+  readonly fileRead: boolean;
+  readonly cwd: string | undefined;
+  readonly workspaceRoot: string | undefined;
   readonly onImageExpand?: ((preview: ExpandedImagePreview) => void) | undefined;
   readonly source?: TurnItemSource | undefined;
+  readonly showsViewedImage?: boolean;
 }) {
   const gt = useGT();
-  const { output } = useFetchedTurnItem(props.projectedItem, props.environmentId, props.source);
+  const { item, output } = useFetchedTurnItem(
+    props.projectedItem,
+    props.environmentId,
+    props.source,
+  );
+  const excerpt =
+    props.fileRead && !props.showsViewedImage && output.images.length === 0
+      ? fileReadExcerpt(item)
+      : null;
+  if (excerpt) return <FileReadResult excerpt={excerpt} workspaceRoot={props.workspaceRoot} />;
+
+  const missingFile = props.fileRead ? fileReadNotFoundText(item, output.output, props.cwd) : null;
+  if (missingFile && output.images.length === 0) {
+    return <p className={cn(monoClassName, "wrap-anywhere text-destructive")}>{missingFile}</p>;
+  }
+
   const imageOnly = isImageOnlyOutput(output);
+  // A failed read may turn out to be a missing file, which replaces the whole card.
+  const showInput = !(props.fileRead && item.status === "failed" && output.pending);
   return (
     <ToolDetailCard>
       {imageOnly ? (
-        <ToolDetailPane label={gt("Output", { $context: "tool detail pane heading" })}>
+        <ToolDetailPane label={gt({ context: "tool detail pane heading" })`Output`}>
           <ToolOutputImages {...output} onImageExpand={props.onImageExpand} />
         </ToolDetailPane>
       ) : null}
-      {props.input ? (
-        <ToolDetailPane label={gt("Input", { $context: "tool detail pane heading" })}>
+      {showInput && props.input ? (
+        <ToolDetailPane label={gt({ context: "tool detail pane heading" })`Input`}>
           {props.input}
         </ToolDetailPane>
       ) : null}
       {imageOnly ? null : (
-        <ToolDetailPane label={gt("Output", { $context: "tool detail pane heading" })}>
-          <ToolOutput {...output} codePath={props.codePath} onImageExpand={props.onImageExpand} />
+        <ToolDetailPane label={gt({ context: "tool detail pane heading" })`Output`}>
+          <ToolOutput
+            {...output}
+            empty={!props.showsViewedImage}
+            codePath={props.codePath}
+            onImageExpand={props.onImageExpand}
+          />
         </ToolDetailPane>
       )}
     </ToolDetailCard>
@@ -335,7 +406,9 @@ function WebSearchResultLink(props: {
             event,
             preference: linkTargetPreference,
             canOpenInApp: canOpenLinksInApp(props.threadRef),
-          }) !== "app"
+          }) !== "app" &&
+          // Chromium downloads Alt-clicked links, so desktop sends them to the system browser itself.
+          !(isElectron && event.altKey)
         ) {
           return;
         }
@@ -351,38 +424,24 @@ function WebSearchResultLink(props: {
 
 function ToolCallBody(
   props: ToolOutputState & {
-    readonly command?: string;
-    readonly args?: unknown;
-    readonly tool?: Extract<OrchestrationV2TurnItem, { type: "dynamic_tool" }>;
-    readonly exitCode?: number | undefined;
-    /** Replaces fetched output. */
-    readonly outputSlot?: ReactNode;
+    readonly tool: Extract<OrchestrationV2TurnItem, { type: "dynamic_tool" }>;
   },
 ) {
   const gt = useGT();
-  const call = toolCallLines({ command: props.command, args: props.args });
+  const call = toolCallLines({ args: props.tool.input });
   const filePath = call.args
     ? toolArgsFilePath(call.args.map(({ key, text }) => [key, text]))
     : null;
-  const terminal = call.command !== null;
-  const imageOnly = props.outputSlot === undefined && isImageOnlyOutput(props);
+  const imageOnly = isImageOnlyOutput(props);
   return (
     <ToolDetailCard>
       {imageOnly ? (
-        <ToolDetailPane label={gt("Output", { $context: "tool detail pane heading" })}>
+        <ToolDetailPane label={gt({ context: "tool detail pane heading" })`Output`}>
           <ToolOutputImages {...props} />
         </ToolDetailPane>
       ) : null}
-      {call.command ? (
-        <ToolDetailPane
-          label={gt("Input", { $context: "tool detail pane heading" })}
-          surface="terminal"
-        >
-          <TerminalCommand command={call.command} />
-        </ToolDetailPane>
-      ) : null}
       {call.args ? (
-        <ToolDetailPane label={gt("Input", { $context: "tool detail pane heading" })}>
+        <ToolDetailPane label={gt({ context: "tool detail pane heading" })`Input`}>
           <dl className="space-y-1.5">
             {call.args.map(({ key, text: value, inlineJson }) => (
               <div key={key}>
@@ -410,26 +469,13 @@ function ToolCallBody(
         </ToolDetailPane>
       ) : null}
       {call.argsText ? (
-        <ToolDetailPane label={gt("Input", { $context: "tool detail pane heading" })}>
+        <ToolDetailPane label={gt({ context: "tool detail pane heading" })`Input`}>
           <StructuredValue value={call.argsText} highlightJson bare />
         </ToolDetailPane>
       ) : null}
       {imageOnly ? null : (
-        <ToolDetailPane
-          label={gt("Output", { $context: "tool detail pane heading" })}
-          surface={terminal ? "terminal" : "code"}
-          scroll={props.outputSlot === undefined}
-          meta={
-            props.exitCode === undefined ? undefined : (
-              <span className={props.exitCode === 0 ? undefined : "text-destructive"}>
-                <T>
-                  exit <Var>{props.exitCode}</Var>
-                </T>
-              </span>
-            )
-          }
-        >
-          {props.outputSlot ?? <ToolOutput {...props} />}
+        <ToolDetailPane label={gt({ context: "tool detail pane heading" })`Output`}>
+          <ToolOutput {...props} empty />
         </ToolDetailPane>
       )}
     </ToolDetailCard>
@@ -451,7 +497,7 @@ function FileChangeOutput({
   if (patch === null && !message && !pending) return null;
   return (
     <ToolDetailPane
-      label={gt("Output", { $context: "tool detail pane heading" })}
+      label={gt({ context: "tool detail pane heading" })`Output`}
       scroll={patch === null}
     >
       {patch ? (
@@ -471,6 +517,9 @@ function FileChangeOutput({
 
 export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspectorProps) {
   const gt = useGT();
+  const m = useMessages();
+  const locale = useFormattingLocale();
+  const formatDiffCount = new Intl.NumberFormat(locale).format;
   // Command rows stream their output, including the final output, from the server.
   const environmentStreamsOutput = useCommandOutputStreaming(props.environmentId);
   const streamsOutput =
@@ -489,55 +538,83 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
     item.type === "file_change" ? fileChangeInspectorPaths(item, props.workspaceRoot) : null;
   const showFileChangeCounts =
     item.type === "file_change" && (item.additions !== undefined || item.deletions !== undefined);
+
   const fileSearchFailure = item.type === "file_search" ? fileSearchFailureText(item) : null;
   const outputState = fetched.output;
+  const showsOutputStatus =
+    outputState.pending || outputState.unavailable || outputState.error !== null;
   return (
-    <div className="space-y-2 text-xs" data-v2-item-inspector={item.type}>
-      {item.type === "reasoning" && item.text ? (
-        <div className="rounded-md border border-border/45 bg-muted/15 p-2 italic text-muted-foreground">
-          <ChatMarkdown
-            text={item.text}
-            cwd={props.cwd}
-            threadRef={{
-              environmentId: props.environmentId,
-              threadId: props.projectedItem.sourceThreadId,
-            }}
-            lineBreaks
-          />
+    <div
+      className={cn("space-y-2 text-xs", item.type === "command_execution" && "pt-1")}
+      data-v2-item-inspector={item.type}
+    >
+      {item.type === "reasoning" && (item.text || showsOutputStatus) ? (
+        <div className="space-y-1.5">
+          {item.text ? (
+            <div className="rounded-md border border-border/45 bg-muted/15 p-2 italic text-muted-foreground">
+              <ChatMarkdown
+                text={item.text}
+                cwd={props.cwd}
+                threadRef={{
+                  environmentId: props.environmentId,
+                  threadId: props.projectedItem.sourceThreadId,
+                }}
+                lineBreaks
+              />
+            </div>
+          ) : null}
+          {showsOutputStatus ? <ToolOutput {...outputState} output={null} empty={false} /> : null}
         </div>
       ) : null}
 
       {item.type === "command_execution" ? (
-        <ToolCallBody
+        <ShellCommandBlock
           command={item.input}
-          exitCode={item.exitCode}
-          {...outputState}
-          onImageExpand={props.onImageExpand}
-          outputSlot={
-            streamsOutput ? (
-              <CommandOutputPanel
-                environmentId={props.environmentId}
-                threadId={props.projectedItem.sourceThreadId}
-                itemId={props.projectedItem.sourceItemId}
-                source={props.source?.commandOutput}
-              />
-            ) : undefined
+          status={
+            item.exitCode !== undefined && item.exitCode !== 0 ? (
+              <span className="shrink-0 font-mono text-destructive">
+                <T>
+                  exit <Var>{item.exitCode}</Var>
+                </T>
+              </span>
+            ) : null
           }
-        />
+        >
+          {streamsOutput ? (
+            <CommandOutputPanel
+              environmentId={props.environmentId}
+              threadId={props.projectedItem.sourceThreadId}
+              itemId={props.projectedItem.sourceItemId}
+              source={props.source?.commandOutput}
+              resizable="full"
+            />
+          ) : (
+            <>
+              <ToolOutput {...outputState} standalone />
+              {item.savedOutputPath !== undefined ? (
+                <CommandOutputNotice path={item.savedOutputPath} />
+              ) : null}
+            </>
+          )}
+        </ShellCommandBlock>
       ) : null}
 
       {item.type === "file_change" ? (
         <ToolDetailCard>
           <ToolDetailPane
-            label={gt("Input", { $context: "tool detail pane heading" })}
+            label={gt({ context: "tool detail pane heading" })`Input`}
             meta={
               <>
                 {showFileChangeCounts ? (
-                  <span className="tabular-nums">
-                    <span className="text-diff-addition">
+                  <span
+                    role="group"
+                    className="tabular-nums"
+                    aria-label={gt`${{ additions: item.additions ?? 0 }} additions, ${{ deletions: item.deletions ?? 0 }} deletions`}
+                  >
+                    <span aria-hidden="true" className="text-diff-addition">
                       +{formatDiffCount(item.additions ?? 0)}
                     </span>{" "}
-                    <span className="text-diff-deletion">
+                    <span aria-hidden="true" className="text-diff-deletion">
                       -{formatDiffCount(item.deletions ?? 0)}
                     </span>
                   </span>
@@ -580,11 +657,11 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
       {item.type === "file_search" ? (
         <ToolDetailCard>
           {item.pattern?.trim() ? (
-            <ToolDetailPane label={gt("Input", { $context: "tool detail pane heading" })}>
+            <ToolDetailPane label={gt({ context: "tool detail pane heading" })`Input`}>
               {item.pattern}
             </ToolDetailPane>
           ) : null}
-          <ToolDetailPane label={gt("Output", { $context: "tool detail pane heading" })}>
+          <ToolDetailPane label={gt({ context: "tool detail pane heading" })`Output`}>
             {fileSearchFailure ? (
               <p className="text-destructive">{fileSearchFailure}</p>
             ) : item.results?.length ? (
@@ -605,11 +682,11 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
       {item.type === "web_search" ? (
         <ToolDetailCard>
           {item.patterns?.length ? (
-            <ToolDetailPane label={gt("Input", { $context: "tool detail pane heading" })}>
+            <ToolDetailPane label={gt({ context: "tool detail pane heading" })`Input`}>
               {item.patterns.join("\n")}
             </ToolDetailPane>
           ) : null}
-          <ToolDetailPane label={gt("Output", { $context: "tool detail pane heading" })}>
+          <ToolDetailPane label={gt({ context: "tool detail pane heading" })`Output`}>
             {item.results?.length ? (
               <ul className="space-y-1.5 font-sans">
                 {keyedByOccurrence(item.results).map(({ key, value: result }) => {
@@ -628,7 +705,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
                         </WebSearchResultLink>
                       ) : (
                         <p className="font-medium text-foreground">
-                          {result.title ?? result.url ?? gt("Search result")}
+                          {result.title ?? result.url ?? gt`Search result`}
                         </p>
                       )}
                       {result.snippet ? (
@@ -654,16 +731,14 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
           environmentId={props.environmentId}
           hydration={fetched.ompEval.hydration}
           pending={outputState.pending}
-          error={outputState.error}
+          error={
+            outputState.error ??
+            (outputState.unavailable ? gt`Output is no longer available.` : null)
+          }
           onImageExpand={props.onImageExpand}
         />
       ) : item.type === "dynamic_tool" ? (
-        <ToolCallBody
-          tool={item}
-          args={item.input}
-          {...outputState}
-          onImageExpand={props.onImageExpand}
-        />
+        <ToolCallBody tool={item} {...outputState} onImageExpand={props.onImageExpand} />
       ) : null}
 
       {item.type === "approval_request" ? <StructuredValue value={item.prompt} /> : null}
@@ -681,11 +756,14 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
       {item.type === "notification" ? (
         <ToolOutput
           {...outputState}
+          standalone
           output={outputState.output ?? (outputState.empty ? item.summary : null)}
         />
       ) : null}
       {item.type === "system_notice" ? <StructuredValue value={item.message} /> : null}
-      {item.type === "error" ? <StructuredValue value={item.failure.message} /> : null}
+      {item.type === "error" ? (
+        <StructuredValue value={harnessErrorPresentation(item, m, locale).detail} />
+      ) : null}
       {item.type === "todo_list" ? (
         <StructuredValue
           value={item.steps

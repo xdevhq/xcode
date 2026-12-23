@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Own a disposable HTTPS listener and derive certificate pins.
+// oxlint-disable effecttsgo/node-builtin-import -- Own a disposable HTTPS listener and derive certificate pins.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttps from "node:https";

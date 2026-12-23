@@ -4,26 +4,59 @@ import "./src/features/development/behavior-probe-entry";
 // Crash reporting loads preferences, which can load GT and capture Hermes's Intl constructors.
 import "./src/i18n/intl-polyfills";
 import "./src/features/files/text-decoder-polyfill";
+import "./src/i18n/initializeI18n";
 // Record errors thrown while the rest of the app loads.
 import "./src/features/observability/observe";
+// Pin the splash screen and start storage/connection startup before evaluating App's UI graph.
+import { waitForEarlyStartup } from "./src/startup";
 import { registerRootComponent } from "expo";
-import "react-native-gesture-handler";
+import { createElement, useEffect, useState, type ComponentType } from "react";
 import { LogBox } from "react-native";
-import { featureFlags } from "react-native-screens";
-
-import App from "./src/App";
-import { selfHostedRelayRegistration } from "./src/features/agent-awareness/selfHostedRegistrationEntry";
-import { startCrashReports } from "./src/features/observability/crashReports";
-
-// Enables iOS FormSheet sizing for nested native stacks in non-fitToContents sheets.
-featureFlags.experiment.synchronousScreenUpdatesEnabled = true;
 
 if (process.env.EXPO_PUBLIC_SHOWCASE === "1") {
   LogBox.ignoreAllLogs();
 }
 
-// Outside React so a push-started Live Activity hands its token over during a background launch.
-void selfHostedRelayRegistration.start();
-startCrashReports();
+let loadedApp: ComponentType | null = null;
+let loadAppPromise: Promise<ComponentType> | null = null;
 
-registerRootComponent(App);
+function loadApp(): ComponentType {
+  if (loadedApp !== null) return loadedApp;
+  require("react-native-gesture-handler");
+  const { featureFlags } = require("react-native-screens") as typeof import("react-native-screens");
+  // Enables iOS FormSheet sizing for nested native stacks in non-fitToContents sheets.
+  featureFlags.experiment.synchronousScreenUpdatesEnabled = true;
+  loadedApp = (require("./src/App") as typeof import("./src/App")).default;
+  const { selfHostedRelayRegistration } =
+    require("./src/features/agent-awareness/selfHostedRegistrationEntry") as typeof import("./src/features/agent-awareness/selfHostedRegistrationEntry");
+  // Outside React so a push-started Live Activity hands its token over during a background launch.
+  void selfHostedRelayRegistration.start();
+  const { startCrashReports } =
+    require("./src/features/observability/crashReports") as typeof import("./src/features/observability/crashReports");
+  startCrashReports();
+  return loadedApp;
+}
+
+function startAppLoad(): Promise<ComponentType> {
+  loadAppPromise ??= waitForEarlyStartup().then(loadApp);
+  return loadAppPromise;
+}
+
+void startAppLoad();
+
+function LaunchRoot() {
+  const [App, setApp] = useState<ComponentType | null>(() => loadedApp);
+  useEffect(() => {
+    if (App !== null) return;
+    let active = true;
+    void startAppLoad().then((resolved) => {
+      if (active) setApp(() => resolved);
+    });
+    return () => {
+      active = false;
+    };
+  }, [App]);
+  return App === null ? null : createElement(App);
+}
+
+registerRootComponent(LaunchRoot);

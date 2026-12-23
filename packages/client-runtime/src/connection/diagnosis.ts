@@ -6,8 +6,9 @@ import type {
   ConnectionHop,
   SupervisorConnectionState,
 } from "./model.ts";
-import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { presentConnectionState } from "./presentation.ts";
+import { mSource, msg } from "gt-i18n";
+import type { M } from "gt-i18n";
 
 export type ConnectionHopResult = "ok" | "failed" | "unchecked";
 
@@ -21,6 +22,7 @@ export interface ConnectionDiagnosis {
   /** Names the part that failed, e.g. "X Code on Mac mini did not answer". */
   readonly headline: string;
   readonly action?: "renew-relay-access";
+  readonly retryAttempt: number | null;
   readonly hops: ReadonlyArray<ConnectionDiagnosisHop>;
   readonly steps: ReadonlyArray<string>;
   readonly facts: ReadonlyArray<readonly [label: string, value: string]>;
@@ -59,13 +61,19 @@ function headline(
   host: string,
   located: Located,
   failure: ConnectionAttemptError | null,
-  resolve: MFunctionType,
+  resolve: M,
 ): string {
   switch (located.cause) {
     case "offline":
       return resolve(msg("This device is offline"));
     case "outdated":
-      return resolve(msg("{host} runs an older X Code", { host }));
+      return resolve(msg`${{ host }} runs an older X Code`);
+    case "session_expired":
+      return resolve(msg`This device's session on ${{ host }} expired`);
+    case "session_revoked":
+      return resolve(msg`This device's access to ${{ host }} was revoked`);
+    case "missing_credential":
+      return resolve(msg`X Code on ${{ host }} did not receive this device's sign-in`);
     case "hosted_relay_admission_required":
       return resolve(msg("Relay access could not be confirmed. Request a fresh operator ticket."));
     case null:
@@ -77,9 +85,12 @@ function headline(
     case "relay":
       return resolve(msg("This device can't use the relay"));
     case "server":
-      return failure?.reason === "authentication" || failure?.reason === "permission"
-        ? resolve(msg("X Code on {host} did not accept this device", { host }))
-        : resolve(msg("X Code on {host} did not answer", { host }));
+      if (failure?.reason === "permission") {
+        return resolve(msg`This device does not have permission to access ${{ host }}`);
+      }
+      return failure?.reason === "authentication"
+        ? resolve(msg`X Code on ${{ host }} did not accept this device`)
+        : resolve(msg`X Code on ${{ host }} did not answer`);
   }
 }
 
@@ -87,13 +98,31 @@ function steps(
   host: string,
   located: Located,
   failure: ConnectionAttemptError | null,
-  resolve: MFunctionType,
+  resolve: M,
 ): string[] {
   switch (located.cause) {
     case "offline":
       return [resolve(msg("Connect this device to the internet. X Code reconnects on its own."))];
     case "outdated":
-      return [resolve(msg("Update X Code on {host}.", { host }))];
+      return [resolve(msg`Update X Code on ${{ host }}.`)];
+    case "session_expired":
+      return [
+        resolve(
+          msg`This device's session on ${{ host }} expired. Pair it again with a new pairing link from ${{ host }}.`,
+        ),
+      ];
+    case "session_revoked":
+      return [
+        resolve(
+          msg`This device's access to ${{ host }} was revoked. Pair it again with a new pairing link from ${{ host }}.`,
+        ),
+      ];
+    case "missing_credential":
+      return [
+        resolve(
+          msg`Check whether a reverse proxy in front of ${{ host }} is stripping the Authorization header, or pair this device again with a new pairing link from ${{ host }}.`,
+        ),
+      ];
     case "hosted_relay_admission_required":
       return [resolve(msg("Renew relay access with a fresh operator ticket."))];
     case null:
@@ -103,9 +132,7 @@ function steps(
     case "device":
       return [
         resolve(msg("Restart X Code on this device.")),
-        resolve(
-          msg("If it keeps failing, remove {host} from this device and add it again.", { host }),
-        ),
+        resolve(msg`If it keeps failing, remove ${{ host }} from this device and add it again.`),
       ];
     case "relay":
       return [
@@ -113,17 +140,21 @@ function steps(
         resolve(msg("A VPN, firewall, or ad blocker on this device can block the relay.")),
       ];
     case "server":
+      if (failure?.reason === "permission") {
+        return [
+          resolve(
+            msg`This device's sign-in to ${{ host }} does not grant the required access. Pair it again with a pairing link from ${{ host }} that grants the needed permissions.`,
+          ),
+        ];
+      }
       return failure?.reason === "authentication"
         ? [
             resolve(
-              msg(
-                "This device's sign-in to {host} expired or was revoked. Pair it again with a new pairing link from {host}.",
-                { host },
-              ),
+              msg`This device's sign-in to ${{ host }} expired or was revoked. Pair it again with a new pairing link from ${{ host }}.`,
             ),
           ]
         : [
-            resolve(msg("Make sure X Code is running on {host}.", { host })),
+            resolve(msg`Make sure X Code is running on ${{ host }}.`),
             resolve(msg("Retry. If it keeps failing, copy the diagnostics.")),
           ];
   }
@@ -134,14 +165,14 @@ const HOP_ORDER = {
   direct: ["device", "server"],
 } as const;
 
-function hopLabel(hop: ConnectionHop, host: string, resolve: MFunctionType): string {
+function hopLabel(hop: ConnectionHop, host: string, resolve: M): string {
   switch (hop) {
     case "device":
       return resolve(msg("This device"));
     case "relay":
-      return resolve(msg("Relay", { $context: "connection hop" }));
+      return resolve(msg({ context: "connection hop" })`Relay`);
     case "server":
-      return resolve(msg("X Code on {host}", { host }));
+      return resolve(msg`X Code on ${{ host }}`);
   }
 }
 
@@ -151,7 +182,7 @@ function hopLabel(hop: ConnectionHop, host: string, resolve: MFunctionType): str
  */
 export function presentConnectionDiagnosis(
   input: ConnectionDiagnosisInput,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mSource,
 ): ConnectionDiagnosis | null {
   const located = locate(input);
   if (located === null) return null;
@@ -176,11 +207,11 @@ export function presentConnectionDiagnosis(
     if (value !== null && value !== undefined && value !== "") facts.push([label, String(value)]);
   };
   add(
-    resolve(msg("Cause", { $context: "diagnostics field label" })),
+    resolve(msg({ context: "diagnostics field label" })`Cause`),
     located.cause ?? failure?.reason,
   );
   add(
-    resolve(msg("Attempts", { $context: "diagnostics field label" })),
+    resolve(msg({ context: "diagnostics field label" })`Attempts`),
     input.state.attempt > 0 ? input.state.attempt : null,
   );
   add(
@@ -190,14 +221,14 @@ export function presentConnectionDiagnosis(
       : DateTime.formatIso(DateTime.makeUnsafe(input.state.retryAt)),
   );
   add(
-    resolve(msg("Route", { $context: "diagnostics field label" })),
+    resolve(msg({ context: "diagnostics field label" })`Route`),
     relayPath
-      ? resolve(msg("Relay", { $context: "connection route" }))
-      : resolve(msg("Direct", { $context: "connection route" })),
+      ? resolve(msg({ context: "connection route" })`Relay`)
+      : resolve(msg({ context: "connection route" })`Direct`),
   );
   add(resolve(msg("App version")), input.clientVersion);
   add(resolve(msg("Host version")), input.serverVersion);
-  add(resolve(msg("Error", { $context: "diagnostics field label" })), failure?.detail);
+  add(resolve(msg({ context: "diagnostics field label" })`Error`), failure?.detail);
   add(resolve(msg("Trace ID")), failure?.traceId);
 
   return {
@@ -205,6 +236,8 @@ export function presentConnectionDiagnosis(
     ...(located.cause === "hosted_relay_admission_required"
       ? { action: "renew-relay-access" as const }
       : {}),
+    retryAttempt:
+      presentConnectionState(input.state).phase === "reconnecting" ? input.state.attempt : null,
     hops,
     steps: steps(host, located, failure, resolve),
     facts,

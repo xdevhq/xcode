@@ -36,7 +36,7 @@ export function WorkTaskAssignee(props: {
         </span>
       )}
       <span className={cn("truncate", name === null && "text-muted-foreground")}>
-        {name ?? gt("Unassigned")}
+        {name ?? gt`Unassigned`}
       </span>
     </span>
   );

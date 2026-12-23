@@ -10,6 +10,7 @@ import {
   type McpAppHostContext,
 } from "@xcode/client-runtime/mcp-apps";
 import type { PreviewAssetWidgetConnection } from "@xcode/client-runtime/preview/server-browser-stream";
+import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import { squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
 import {
   clampMcpAppHeight,
@@ -20,12 +21,15 @@ import {
   mcpAppFileName,
   type McpAppReference,
 } from "@xcode/shared/mcpApp";
-import { msg, T, useGT, Var } from "gt-react";
+import { parseThreadLinkHref, threadLinkCandidates } from "@xcode/shared/threadLinks";
+import { useNavigate } from "@tanstack/react-router";
+import { useMessages, msg, T, useGT, Var } from "gt-react";
 import { Minimize2Icon } from "lucide-react";
 import { useEffect, useRef, useState, type FocusEvent, type ToggleEvent } from "react";
 import { flushSync } from "react-dom";
 
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
+import { useOpenLink } from "~/browser/useOpenLink";
 import { APP_BASE_NAME, APP_VERSION } from "~/branding";
 import { isConfirmDialogActive, requestConfirmDialog } from "~/confirmDialog";
 import { HostedAssetDocument } from "~/components/files/HostedAssetDocument";
@@ -34,8 +38,10 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { Button } from "~/components/ui/button";
 import { isElectron } from "~/env";
 import { environmentRelayAdmissionRequired } from "~/connection/environmentTransport";
-import { m } from "~/i18n/messages";
-import { cn } from "~/lib/utils";
+import { cn, randomUUID } from "~/lib/utils";
+import { useOwnerWindow } from "~/lib/ownerWindow";
+import { resolveThreadOpenRoute } from "~/lib/sideChatPane";
+import { readThreadShell } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { useTurnItemDetail } from "~/state/queries";
 import { mcpAppEnvironment } from "~/state/mcpApps";
@@ -44,6 +50,7 @@ import { observeResize } from "~/lib/observeResize";
 import { saveBlob } from "~/lib/saveBlob";
 import { attachMcpAppDocumentLink } from "./mcpAppDocumentLink";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
+import { buildThreadRouteParams } from "~/threadRoutes";
 
 const commandFailure = (result: {
   readonly cause: Parameters<typeof squashAtomCommandFailure>[0]["cause"];
@@ -99,6 +106,7 @@ export function McpAppFrame(props: McpAppFrameProps) {
 }
 
 function McpAppFrameView(props: McpAppFrameProps) {
+  const m = useMessages();
   const { app } = props;
   const gt = useGT();
   const theme = useHtmlRenderTheme();
@@ -111,7 +119,7 @@ function McpAppFrameView(props: McpAppFrameProps) {
   const [bridgeMissing, setBridgeMissing] = useState(false);
   const [displayMode, setDisplayMode] = useState<McpAppDisplayMode>("inline");
   const [closed, setClosed] = useState(false);
-  const [documentGeneration, setDocumentGeneration] = useState(0);
+  const [documentId, setDocumentId] = useState(randomUUID);
   // Closing and reopening replaces the box, which re-attaches this.
   const attachBox = (box: HTMLDivElement) => {
     boxRef.current = box;
@@ -136,24 +144,26 @@ function McpAppFrameView(props: McpAppFrameProps) {
     mimeType: "text/html",
     disposition: "inline" as const,
     renderIntent: "mcp-app" as const,
+    mcpAppDocumentId: documentId,
   };
   // The frame keeps its first URL: a re-minted one would reload the app.
-  const [pinnedDocument, setPinnedDocument] = useState<{
-    readonly src: string;
-    readonly hosted: boolean;
-  } | null>(null);
+  const [pinnedDocument, setPinnedDocument] = useState<
+    | { readonly hosted: true; readonly src: string }
+    | { readonly hosted: false; readonly src: string; readonly proof: string }
+    | null
+  >(null);
   const asset = useLongLivedAssetUrl(
     pinnedDocument === null ? props.environmentId : null,
     resource,
   );
   if (pinnedDocument === null && asset._tag === "Success") {
     if (environmentRelayAdmissionRequired(asset.url)) {
-      setPinnedDocument({ src: asset.url, hosted: true });
-    } else {
+      setPinnedDocument({ hosted: true, src: asset.url });
+    } else if (asset.mcpAppDocumentProof !== undefined) {
       // The app paints before `ui/initialize`, so it reads the initial scheme from its URL.
       const url = new URL(asset.url);
       url.searchParams.set(MCP_APP_COLOR_SCHEME_PARAM, theme.appearance);
-      setPinnedDocument({ src: url.toString(), hosted: false });
+      setPinnedDocument({ hosted: false, src: url.toString(), proof: asset.mcpAppDocumentProof });
     }
   }
 
@@ -188,8 +198,14 @@ function McpAppFrameView(props: McpAppFrameProps) {
     reportFailure: false,
   });
 
+  const navigate = useNavigate();
+  const view = useOwnerWindow();
+  const openLink = useOpenLink(scopeThreadRef(props.environmentId, props.conversationThreadId));
   // Read live values without rebuilding the host and losing the app session.
   const readLive = useStableCallback(() => ({
+    navigate,
+    fromPopout: view !== window,
+    openLink,
     theme,
     width,
     props,
@@ -234,19 +250,6 @@ function McpAppFrameView(props: McpAppFrameProps) {
       !event.currentTarget.contains(next)
     ) {
       setDisplayMode("inline");
-    }
-  };
-
-  // Navigation retains the frame window; reject second loads to prevent impersonation.
-  const loads = useRef({ generation: 0, count: 0 });
-  const onFrameLoad = () => {
-    if (loads.current.generation !== documentGeneration) {
-      loads.current = { generation: documentGeneration, count: 0 };
-    }
-    loads.current.count += 1;
-    if (loads.current.count > 1) {
-      connectionRef.current?.dispose();
-      setNavigatedAway(true);
     }
   };
 
@@ -320,10 +323,11 @@ function McpAppFrameView(props: McpAppFrameProps) {
           throw new McpAppHostRefusal({ message: "This app cannot call that tool." });
         if (!info.value.readOnly) {
           const approved = await ask(
-            `${m(msg("Allow {server} to run {tool}?", { server: app.server, tool: info.value.title ?? name }))}\n${JSON.stringify(args, null, 2)}`,
+            `${m(msg`Allow ${{ server: app.server }} to run ${{ tool: info.value.title ?? name }}?`)}\n${JSON.stringify(args, null, 2)}`,
           );
           if (approved !== true) throw new McpAppHostRefusal({ message: "Declined by the user." });
         }
+        requireLiveHost();
         const result = await readLive().callTool({
           environmentId,
           input: { ...input, name, arguments: args },
@@ -343,16 +347,31 @@ function McpAppFrameView(props: McpAppFrameProps) {
         if (!(frame === undefined ? rendererActivation : frameActivated())) {
           throw new McpAppHostRefusal({ message: "Links open only from a click in the app." });
         }
-        window.open(url, "_blank", "noopener,noreferrer");
+        const { environmentId } = readLive().props;
+        const link = parseThreadLinkHref(url);
+        if (link !== null && (link.environmentId ?? environmentId) === environmentId) {
+          const candidates = threadLinkCandidates(link, environmentId);
+          const ref = candidates.find((ref) => readThreadShell(ref) !== null) ?? candidates[0]!;
+          const { navigate, fromPopout } = readLive();
+          void navigate({
+            to: "/$environmentId/$threadId",
+            params: buildThreadRouteParams(
+              resolveThreadOpenRoute(ref, readThreadShell(ref), fromPopout),
+            ),
+          });
+          return;
+        }
+        await readLive().openLink(url);
       },
       sendMessage: async (text) => {
         const send = readLive().props.onSendMessage;
         if (send === undefined)
           throw new McpAppHostRefusal({ message: "Messages are not available here." });
         const approved = await ask(
-          `${m(msg("Send this message from {server}?", { server: app.server }))}\n${text}`,
+          `${m(msg`Send this message from ${{ server: app.server }}?`)}\n${text}`,
         );
         if (approved !== true) throw new McpAppHostRefusal({ message: "Declined by the user." });
+        requireLiveHost();
         await send(text);
       },
       updateModelContext: async (context) => {
@@ -385,11 +404,10 @@ function McpAppFrameView(props: McpAppFrameProps) {
       },
       downloadFile: async (files) => {
         const names = files.map((file) => file.name).join(", ");
-        const approved = await ask(
-          m(msg("Save {names} from {server}?", { names, server: app.server })),
-        );
+        const approved = await ask(m(msg`Save ${{ names }} from ${{ server: app.server }}?`));
         if (approved !== true) throw new McpAppHostRefusal({ message: "Declined by the user." });
         for (const file of files) {
+          requireLiveHost();
           let bytes: Uint8Array | undefined;
           let mimeType = file.mimeType ?? "application/octet-stream";
           if (file._tag === "embedded") {
@@ -411,6 +429,7 @@ function McpAppFrameView(props: McpAppFrameProps) {
           if (bytes.byteLength > MAX_DOWNLOAD_BYTES) {
             throw new McpAppHostRefusal({ message: `${file.name} is too large to save.` });
           }
+          requireLiveHost();
           saveBlob(new Blob([bytes.slice()], { type: mimeType }), file.name);
         }
       },
@@ -459,21 +478,27 @@ function McpAppFrameView(props: McpAppFrameProps) {
   const connect = useStableCallback(connectHost);
 
   const attachFrame = useStableCallback((frame: HTMLIFrameElement) => {
+    if (pinnedDocument === null || pinnedDocument.hosted) return;
     let connection: PreviewAssetWidgetConnection | undefined;
     // The bridge follows the port the frame's first document sends, not the frame's window.
     const documentLink = attachMcpAppDocumentLink(
       frame,
+      pinnedDocument.proof,
       (data) => connection?.receive(data, false),
-      () => setBridgeMissing(true),
+      (reason) => {
+        connection?.dispose();
+        if (reason === "missing") setBridgeMissing(true);
+        else setNavigatedAway(true);
+        setDisplayMode("inline");
+      },
     );
     const attached = connect(documentLink.post, frame);
     connection = attached;
     const host = hostRef.current;
-    window.addEventListener("message", documentLink.receive);
     return () => {
-      window.removeEventListener("message", documentLink.receive);
       void host?.teardown();
       attached.dispose();
+      documentLink.dispose();
     };
   });
 
@@ -487,7 +512,7 @@ function McpAppFrameView(props: McpAppFrameProps) {
   useEffect(() => {
     if (toolCall !== undefined) hostRef.current?.setToolCall(toolCall);
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Each new document needs the call.
-  }, [toolCall, pinnedDocument, documentGeneration]);
+  }, [toolCall, pinnedDocument]);
 
   if (closed) {
     return (
@@ -502,7 +527,7 @@ function McpAppFrameView(props: McpAppFrameProps) {
           variant="ghost"
           onClick={() => {
             setPinnedDocument(null);
-            setDocumentGeneration((value) => value + 1);
+            setDocumentId(randomUUID());
             setClosed(false);
           }}
         >
@@ -513,7 +538,10 @@ function McpAppFrameView(props: McpAppFrameProps) {
   }
 
   // Only a server that binds the app to its document gets a bridge; without one the app cannot run.
-  if (bridgeMissing) {
+  if (
+    bridgeMissing ||
+    (pinnedDocument === null && asset._tag === "Success" && asset.mcpAppDocumentProof === undefined)
+  ) {
     return (
       <p className="rounded-lg border border-border px-3 py-2 text-muted-foreground text-xs">
         <T>
@@ -527,7 +555,15 @@ function McpAppFrameView(props: McpAppFrameProps) {
   const fullscreen = displayMode === "fullscreen";
   return (
     // Preserve inline row height during fullscreen to prevent timeline jumps.
-    <div style={{ height }}>
+    <div
+      // Content-box keeps the iframe at the height the app reported.
+      className={
+        app.prefersBorder === true
+          ? "box-content overflow-hidden rounded-lg border border-border"
+          : undefined
+      }
+      style={{ height }}
+    >
       <div
         ref={attachBox}
         // Preserve the frame's parent to avoid reloads; the top layer escapes timeline containment.
@@ -537,7 +573,6 @@ function McpAppFrameView(props: McpAppFrameProps) {
         data-mcp-app-fullscreen={fullscreen ? "" : undefined}
         className={cn(
           "relative size-full overflow-hidden",
-          app.prefersBorder === true && !fullscreen && "rounded-lg border border-border",
           fullscreen
             ? "fixed inset-0 m-0 flex h-dvh max-h-none w-dvw max-w-none flex-col border-0 bg-background p-0"
             : "block! static! m-0 border-0 bg-transparent p-0 text-inherit",
@@ -552,7 +587,7 @@ function McpAppFrameView(props: McpAppFrameProps) {
           >
             <span className="truncate">{app.server}</span>
             <Button
-              aria-label={gt("Exit full screen")}
+              aria-label={gt`Exit full screen`}
               size="icon-sm"
               variant="ghost"
               onClick={() => setDisplayMode("inline")}
@@ -575,7 +610,7 @@ function McpAppFrameView(props: McpAppFrameProps) {
             <HostedAssetDocument
               environmentId={props.environmentId}
               src={pinnedDocument.src}
-              title={gt("{server} app", { server: app.server })}
+              title={gt`${{ server: app.server }} app`}
               widget={{ kind: "mcp-app", connect }}
             />
           </div>
@@ -583,11 +618,11 @@ function McpAppFrameView(props: McpAppFrameProps) {
           <iframe
             ref={attachFrame}
             src={pinnedDocument.src}
-            title={gt("{server} app", { server: app.server })}
+            referrerPolicy="no-referrer"
+            title={gt`${{ server: app.server }} app`}
             // Omitting allow-same-origin isolates the app from the session.
             sandbox="allow-scripts allow-forms"
             allow={mcpAppAllowAttribute(app.permissions)}
-            onLoad={onFrameLoad}
             className={cn("block w-full border-0", fullscreen ? "min-h-0 flex-1" : "h-full")}
             style={{ colorScheme: theme.appearance }}
           />

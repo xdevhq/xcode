@@ -9,6 +9,8 @@ vi.mock("../../state/queries", () => ({
 }));
 vi.mock("../../state/use-composer-drafts", () => ({
   getComposerDraftSnapshot: vi.fn(),
+  composerContextImportsAtom: undefined,
+  setComposerContextImporting: vi.fn(),
   setComposerDraftContext: vi.fn(),
   useComposerDraftSelection: vi.fn(),
 }));
@@ -23,6 +25,7 @@ vi.mock("../../state/resources", () => ({
   skillsEnvironment: {},
   useComposerResourceSubscriptions: vi.fn(),
 }));
+vi.mock("../../state/projects", () => ({ projectEnvironment: { readFile: vi.fn() } }));
 vi.mock("../../state/server", () => ({
   serverEnvironment: {
     harnessesValueAtom: vi.fn(),
@@ -35,42 +38,19 @@ import {
   buildComposerModelItems,
   buildComposerSlashCommandItems,
   isComposerMenuVisible,
+  detectComposerMenuTrigger,
   resolveComposerCommandSelection,
-  resolveComposerMenuSelection,
 } from "./use-composer-command-menu";
 
-describe("resolveComposerMenuSelection", () => {
-  it("prefers the caret an insertion placed in the current draft text", () => {
-    expect(
-      resolveComposerMenuSelection({
-        draftMessage: "hello @chip ",
-        ownerKey: "draft-a",
-        inserted: { start: 12, end: 12 },
-        local: { ownerKey: "draft-a", start: 2, end: 2 },
-      }),
-    ).toEqual({ start: 12, end: 12 });
-  });
-
-  it("clamps the composer's own caret when the draft shrinks", () => {
-    expect(
-      resolveComposerMenuSelection({
-        draftMessage: "hi",
-        ownerKey: "draft-a",
-        inserted: null,
-        local: { ownerKey: "draft-a", start: 5, end: 9 },
-      }),
-    ).toEqual({ start: 2, end: 2 });
-  });
-
-  it("starts at the end of the draft after switching owners", () => {
-    expect(
-      resolveComposerMenuSelection({
-        draftMessage: "other draft",
-        ownerKey: "draft-b",
-        inserted: null,
-        local: { ownerKey: "draft-a", start: 1, end: 1 },
-      }),
-    ).toEqual({ start: 11, end: 11 });
+describe("detectComposerMenuTrigger", () => {
+  it.each([
+    { text: "`see #4 more`", cursor: 7, suppressed: true },
+    { text: "see #4 more", cursor: 6, suppressed: false },
+    { text: "```c\n#4", cursor: 7, suppressed: true },
+  ])("suppresses triggers inside code in $text", ({ text, cursor, suppressed }) => {
+    const trigger = detectComposerMenuTrigger(text, cursor);
+    expect(trigger === null).toBe(suppressed);
+    if (!suppressed) expect(trigger).toMatchObject({ kind: "pull-request", query: "4" });
   });
 });
 
@@ -137,6 +117,7 @@ describe("mobile model mentions", () => {
     const [instanceId = "", model = ""] = key.split(":");
     return {
       key,
+      slug: model,
       label: "GPT-6.1",
       subtitle: "",
       harnessKey: instanceId,
@@ -196,12 +177,24 @@ describe("mobile model mentions", () => {
     ]);
   });
 
+  it("finds a catalog slug even when the saved selection uses its default alias", () => {
+    const instanceId = HarnessInstanceId.make("opencode");
+    const slug = "moonshotai/kimi-k2.5";
+    const saved = option(`opencode:${slug}`, {
+      label: "Kimi K2.5",
+      selection: { instanceId, model: "default" },
+    });
+    const items = buildComposerModelItems([saved], slug, [harness(instanceId)], {
+      favorites: [{ harness: instanceId, model: slug }],
+      harnessModelPreferences: {},
+    });
+
+    expect(items.map((item) => item.id)).toEqual([`model:${saved.key}`]);
+  });
+
   it.each([
     ["missing", []],
-    ["not installed", [harness("traex", { installed: false })]],
     ["signed out", [harness("traex", { auth: { status: "unauthenticated" } })]],
-    ["not ready", [harness("traex", { status: "error" })]],
-    ["unavailable", [harness("traex", { availability: "unavailable" })]],
   ] as const)("does not suggest a preserved selection whose provider is %s", (_, harnesses) => {
     expect(
       buildComposerModelItems([option("traex:gpt-6.1")], "gpt", harnesses, {

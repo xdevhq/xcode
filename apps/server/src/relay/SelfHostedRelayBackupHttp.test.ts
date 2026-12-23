@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Each relay writer uses a disposable directory.
+// oxlint-disable effecttsgo/node-builtin-import -- Each relay writer uses a disposable directory.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";

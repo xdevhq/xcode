@@ -10,7 +10,7 @@ export type ChangesLineTotals = {
   readonly deletions: number;
   /** Ref the counts compare against; `null` means they are uncommitted changes against HEAD. */
   readonly baseRef: string | null;
-  /** `null` when the selected totals carry no per-file stats. */
+  /** `null` when the selected totals carry no per-file stats or the host left the files out. */
   readonly breakdown: PullRequestChangeBreakdown;
 };
 
@@ -50,7 +50,7 @@ export function resolveChangesTotals(
     deletions: selected.deletions,
     baseRef: selected.baseRef,
     breakdown:
-      selected === tree
+      selected === tree && status.workingTree.filesOmitted !== true
         ? summarizeChangedFiles(
             tree.files.map((file) => ({
               path: file.path,

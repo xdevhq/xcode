@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- All terminal paths are under the disposable fixture.
+// oxlint-disable effecttsgo/node-builtin-import -- All terminal paths are under the disposable fixture.
 import * as NodePath from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodePlatformPath from "@effect/platform-node/NodePath";

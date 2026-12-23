@@ -70,6 +70,7 @@ const make = Effect.gen(function* () {
     input: unknown,
   ) {
     const { environmentId, addressHints } = yield* decodePublication(input).pipe(
+      // oxlint-disable-next-line xcode/require-error-cause -- decode errors quote the caller's input
       Effect.mapError(() => new RelayInputError()),
     );
     const parent = yield* Scope.Scope;
@@ -108,6 +109,7 @@ const make = Effect.gen(function* () {
 
       const replace = Effect.fn("RelayDirectory.replacePublication")(function* (input: unknown) {
         const next = yield* decodePublication(input).pipe(
+          // oxlint-disable-next-line xcode/require-error-cause -- decode errors quote the caller's input
           Effect.mapError(() => new RelayInputError()),
         );
         if (signal.aborted || publishers.get(environmentId) !== publisher) {
@@ -123,7 +125,7 @@ const make = Effect.gen(function* () {
         const scope = yield* Scope.fork(parent);
         return yield* restore(acquire.pipe(Scope.provide(scope))).pipe(
           // Release P3's live authorization immediately if directory admission fails.
-          Effect.onExit((exit) => (Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void)),
+          Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
         );
       }),
     );

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Runs outside an Effect runtime.
 // Tests run a real external helper process next to the server under test.
 import * as NodeChildProcess from "node:child_process";
 

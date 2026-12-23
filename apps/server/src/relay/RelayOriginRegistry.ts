@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The HTTPS edge reads its own SQLite authority outside the X Code runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- The HTTPS edge reads its own SQLite authority outside the X Code runtime.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";

@@ -99,7 +99,9 @@ it.effect(
         "1970-01-01T00:00:20.000Z",
       );
       assert.equal(
-        DateTime.formatIso(Option.getOrThrow(yield* outbox.nextClaimableAtFor("owner-deadline"))),
+        DateTime.formatIso(
+          Option.getOrThrow(yield* outbox.nextClaimableAt({ lane: "owner-deadline" })),
+        ),
         child.expiresAt,
       );
       yield* TestClock.adjust("5 seconds");
@@ -108,7 +110,7 @@ it.effect(
         Option.getOrThrow(
           yield* outbox.claimNext({
             workerId: "control",
-            consumer: "owner-deadline",
+            lane: "owner-deadline",
           }),
         ).id,
         child.controlId,
@@ -118,7 +120,7 @@ it.effect(
         Option.getOrThrow(
           yield* outbox.claimNext({
             workerId: "control",
-            consumer: "owner-deadline",
+            lane: "owner-deadline",
           }),
         ).id,
         root.controlId,
@@ -180,12 +182,12 @@ it.effect(
       yield* TestClock.adjust("10 seconds");
       yield* outbox.claimNext({
         workerId: "crashed",
-        consumer: "owner-deadline",
+        lane: "owner-deadline",
       });
       // Simulate recovery on a machine whose clock precedes the retained true expiry.
       yield* TestClock.setTime(0);
       assert.deepEqual(yield* outbox.reconcileAfterProcessLoss, { requeued: 1, cancelled: 0 });
-      assert.isTrue(yield* effects.runControlOnce);
+      assert.isTrue(yield* effects.runOnce({ lane: "owner-deadline" }));
       assert.deepEqual(stopped, []);
       assert.equal(
         Option.getOrThrow(yield* outbox.get(target.controlId)).availableAt,
@@ -193,7 +195,7 @@ it.effect(
       );
       assert.equal(yield* effects.drain(), 0);
       yield* TestClock.adjust("10 seconds");
-      assert.isTrue(yield* effects.runControlOnce);
+      assert.isTrue(yield* effects.runOnce({ lane: "owner-deadline" }));
       assert.deepEqual(stopped, [`${target.controlId}:stop`]);
       assert.equal(Option.getOrThrow(yield* outbox.get(target.controlId)).status, "succeeded");
     }).pipe(Effect.provide(worker));
@@ -253,54 +255,56 @@ it.effect("cancels synthetic controls by linked ID without blocking real-thread 
       yield* outbox.cancelByIds({ effectIds: [target.controlId], reason: "settled" }),
       [],
     );
-    assert.isTrue(Option.isNone(yield* outbox.nextClaimableAtFor("owner-deadline")));
+    assert.isTrue(Option.isNone(yield* outbox.nextClaimableAt({ lane: "owner-deadline" })));
   }).pipe(Effect.provide(layerOutbox)),
 );
 
-it.effect("reserved consumer expires controls while all four normal workers are blocked", () =>
-  Effect.gen(function* () {
-    const entered = yield* Deferred.make<void>();
-    const expired = yield* Deferred.make<void>();
-    const release = yield* Deferred.make<void>();
-    let active = 0;
-    const executor = Layer.succeed(Worker.OrchestrationEffectExecutorV2, {
-      execute: (effect) =>
-        Effect.gen(function* () {
-          if (effect.request.type === "owner-deadline.expire") {
-            yield* Deferred.succeed(expired, undefined);
-            return;
-          }
-          active++;
-          if (active === 4) yield* Deferred.succeed(entered, undefined);
-          yield* Deferred.await(release);
-        }),
-    });
-    const workers = Worker.layer.pipe(Layer.provideMerge(Layer.merge(layerOutbox, executor)));
-    yield* Effect.gen(function* () {
-      const outbox = yield* Outbox.EffectOutboxV2;
-      const effects = yield* Worker.OrchestrationEffectWorkerV2;
-      const target = control();
-      yield* outbox.enqueue([
-        ...Array.from({ length: 4 }, (_, i) => ({
-          id: `normal:${i}`,
-          commandId: CommandId.make(`normal:${i}`),
-          threadId: ThreadId.make(`thread:${i}`),
-          request: { type: "terminal.cleanup" as const },
-        })),
-        row(target),
-      ]);
-      const daemon = yield* Worker.runDaemon.pipe(Effect.forkChild);
-      yield* Deferred.await(entered);
-      yield* TestClock.adjust("10 seconds");
-      yield* Deferred.await(expired);
-      yield* outbox.awaitSettled(target.controlId);
-      assert.equal(active, 4);
-      assert.equal(Option.getOrThrow(yield* outbox.get(target.controlId)).status, "succeeded");
-      yield* Deferred.succeed(release, undefined);
-      yield* Fiber.interrupt(daemon);
-      assert.isFalse(yield* effects.runControlOnce);
-    }).pipe(Effect.provide(workers));
-  }).pipe(Effect.scoped),
+it.effect(
+  "the owner-deadline lane expires controls while all four housekeeping workers are blocked",
+  () =>
+    Effect.gen(function* () {
+      const entered = yield* Deferred.make<void>();
+      const expired = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      let active = 0;
+      const executor = Layer.succeed(Worker.OrchestrationEffectExecutorV2, {
+        execute: (effect) =>
+          Effect.gen(function* () {
+            if (effect.request.type === "owner-deadline.expire") {
+              yield* Deferred.succeed(expired, undefined);
+              return;
+            }
+            active++;
+            if (active === 4) yield* Deferred.succeed(entered, undefined);
+            yield* Deferred.await(release);
+          }),
+      });
+      const workers = Worker.layer.pipe(Layer.provideMerge(Layer.merge(layerOutbox, executor)));
+      yield* Effect.gen(function* () {
+        const outbox = yield* Outbox.EffectOutboxV2;
+        const effects = yield* Worker.OrchestrationEffectWorkerV2;
+        const target = control();
+        yield* outbox.enqueue([
+          ...Array.from({ length: 4 }, (_, i) => ({
+            id: `normal:${i}`,
+            commandId: CommandId.make(`normal:${i}`),
+            threadId: ThreadId.make(`thread:${i}`),
+            request: { type: "terminal.cleanup" as const },
+          })),
+          row(target),
+        ]);
+        const daemon = yield* Worker.runDaemon.pipe(Effect.forkChild);
+        yield* Deferred.await(entered);
+        yield* TestClock.adjust("10 seconds");
+        yield* Deferred.await(expired);
+        yield* outbox.awaitSettled(target.controlId);
+        assert.equal(active, 4);
+        assert.equal(Option.getOrThrow(yield* outbox.get(target.controlId)).status, "succeeded");
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.interrupt(daemon);
+        assert.isFalse(yield* effects.runOnce({ lane: "owner-deadline" }));
+      }).pipe(Effect.provide(workers));
+    }).pipe(Effect.scoped),
 );
 
 it.effect(
@@ -480,7 +484,9 @@ it.effect.each([false, true])(
         const outbox = yield* Outbox.EffectOutboxV2;
         const worker = yield* Worker.OrchestrationEffectWorkerV2;
         yield* outbox.enqueue([row(root)]);
-        const running = yield* worker.runControlOnce.pipe(Effect.exit, Effect.forkChild);
+        const running = yield* worker
+          .runOnce({ lane: "owner-deadline" })
+          .pipe(Effect.exit, Effect.forkChild);
         yield* Deferred.await(signalled);
         assert.deepEqual(stops, [root.targetThreadId]);
         yield* Deferred.succeed(release, undefined);
@@ -569,7 +575,7 @@ it.effect(
         const outbox = yield* Outbox.EffectOutboxV2;
         const worker = yield* Worker.OrchestrationEffectWorkerV2;
         yield* outbox.enqueue([row(target)]);
-        const running = yield* worker.runControlOnce.pipe(Effect.forkChild);
+        const running = yield* worker.runOnce({ lane: "owner-deadline" }).pipe(Effect.forkChild);
         yield* Deferred.await(requested);
         yield* Fiber.interrupt(running);
         assert.isFalse(yield* Deferred.isDone(release));

@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Pins the alias hash independently of the implementation.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Pins the alias hash independently of the implementation.
 import * as NodeCrypto from "node:crypto";
 import { expect, it } from "@effect/vitest";
 import { McpServerId } from "@xcode/contracts";

@@ -251,7 +251,7 @@ export function WorkspaceNativeTabs(props: {
                 screenKey={slot}
                 title=""
                 tabBarItemAccessibilityLabel={
-                  settings ? gt("Settings") : m(WORKSPACE_TAB_LABELS[tab])
+                  settings ? gt`Settings` : m(WORKSPACE_TAB_LABELS[tab])
                 }
                 // An empty badge is dropped before UIKit sees it, so a space draws the dot without a count.
                 badgeValue={!settings && tab === "work" && workAttention ? " " : undefined}

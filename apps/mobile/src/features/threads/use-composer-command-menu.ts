@@ -9,31 +9,45 @@ import type {
 } from "@xcode/contracts";
 import {
   type ComposerEnvironmentCandidate,
+  type ComposerProjectCandidate,
   matchComposerEnvironmentItems,
+  matchComposerProjectItems,
   matchComposerThreadItems,
 } from "@xcode/client-runtime/composerThreadItems";
+import type { ForkLatest } from "@xcode/client-runtime/state/composer-dispatch";
 import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/models";
 
 const EMPTY_THREAD_SHELLS: ReadonlyArray<EnvironmentThreadShell> = [];
 const EMPTY_ENVIRONMENTS: ReadonlyArray<ComposerEnvironmentCandidate> = [];
+const EMPTY_PROJECTS: ReadonlyArray<ComposerProjectCandidate> = [];
 const NO_LINKED_ENVIRONMENTS: ReadonlyMap<EnvironmentId, string> = new Map();
 import { COMPOSER_CONTEXT_MAX_RECORDS } from "@xcode/contracts";
 import {
   formatComposerContextReference,
+  isInsideMarkdownCode,
   threadContextRecord,
 } from "@xcode/shared/composerContextReferences";
-import { environmentComposerContext, pullRequestComposerContext } from "../../lib/composerContext";
+import { pullRequestComposerContext } from "@xcode/client-runtime/pull-request-agent-tasks";
+import {
+  assistantCitationDraftWithinLimit,
+  environmentComposerContext,
+} from "../../lib/composerContext";
 import { uuidv4 } from "../../lib/uuid";
 import {
+  type ComposerDraftInsertion,
   getComposerDraftSnapshot,
+  composerContextImportsAtom,
+  setComposerContextImporting,
   setComposerDraftContext,
   useComposerDraftSelection,
 } from "../../state/use-composer-drafts";
+import { foldSearchText } from "@xcode/shared/path";
 import { USAGE_LIMITS_COMMAND } from "@xcode/shared/usageLimits";
 import type { ModelPreferences } from "@xcode/contracts/settings";
 import { enabledModelMentions } from "@xcode/shared/serverSettings";
 import {
   detectComposerTrigger,
+  isTriggerAtPromptStart,
   replaceTextRange,
   serializeComposerFileLink,
   type ComposerTrigger,
@@ -44,10 +58,14 @@ import {
   scoreQueryMatch,
 } from "@xcode/shared/searchRanking";
 import {
+  harnessSkillHasFile,
+  harnessSkillInstructions,
   dedupeHarnessSkillsByName,
+  dedupeSlashMenuItems,
   getHarnessSkillsForSlashMenu,
   getHarnessSlashCommandsForSlashMenu,
   isHarnessSkillUserInvocable,
+  harnessSkillSearchText,
   resolveHarnessSkillsForCwd,
   resolveHarnessSlashCommandsForCwd,
 } from "@xcode/client-runtime/harnessSkills";
@@ -71,7 +89,7 @@ import {
   formatComposerModelMention,
   rankComposerModelMentions,
 } from "@xcode/client-runtime/composer-model-mentions";
-import { msg, useGT, useMessages } from "gt-react-native";
+import { mSource, msg, useGT, useMessages } from "gt-react-native";
 
 import type { ComposerEditorSelection } from "../../components/ComposerEditor";
 import { harnessWorkspaceSnapshotRefresh } from "../../state/harness-workspace-snapshot-refresh";
@@ -92,10 +110,17 @@ import { resolveManagedTextResourceInsertion } from "../managedTextResources/man
 import { useAtomRefresh } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useThreadSearch } from "../../state/queries";
+import { threadOpens } from "../../state/threadOpens";
 import type { ModelOption } from "../../lib/modelOptions";
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import type { ComposerCommandItem } from "./ComposerCommandPopover";
 import { scoreSlashSkillQuery } from "./composerSlashSkillSearch";
+import { awaitAtomResult, settleAsyncResult } from "@xcode/client-runtime/state/runtime";
+import * as Effect from "effect/Effect";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { projectEnvironment } from "../../state/projects";
+import { useStableCallback } from "../../lib/useStableCallback";
+import { startComposerDraftOperation } from "../../state/composerDraftOperations";
 
 const idleWorkspaceSnapshotRefreshAtom: Atom.Atom<unknown> = Atom.make<void>(undefined).pipe(
   Atom.withLabel("mobile:harness-workspace-snapshot-refresh:idle"),
@@ -123,6 +148,11 @@ export function isComposerMenuVisible(menu: {
  * still has the text it was placed in. Otherwise the composer's own caret is
  * clamped to the draft, and a caret from another owner starts at the end.
  */
+export function detectComposerMenuTrigger(text: string, cursor: number) {
+  const trigger = detectComposerTrigger(text, cursor);
+  return trigger && !isInsideMarkdownCode(text, cursor) ? trigger : null;
+}
+
 export function resolveComposerMenuSelection(input: {
   readonly draftMessage: string;
   readonly ownerKey: string | null;
@@ -140,9 +170,9 @@ export function resolveComposerMenuSelection(input: {
 }
 
 const PULL_REQUEST_STATE_LABELS = {
-  open: msg("open", { $context: "pull request state" }),
-  closed: msg("closed", { $context: "pull request state" }),
-  merged: msg("merged", { $context: "pull request state" }),
+  open: msg({ context: "pull request state" })`open`,
+  closed: msg({ context: "pull request state" })`closed`,
+  merged: msg({ context: "pull request state" })`merged`,
 } as const;
 
 export function buildComposerSlashCommandItems(
@@ -154,12 +184,14 @@ export function buildComposerSlashCommandItems(
     readonly offersUsageLimits?: boolean;
     /** X Code's `/clear` replaces the provider's, which would clear a session X Code still treats as live. */
     readonly offersFreshSession?: boolean;
+    readonly offersFork?: boolean;
     readonly offersSideChat?: boolean;
+    readonly offersSecret?: boolean;
     readonly selectedHarnessStatus: Pick<ServerHarness, "driver" | "slashCommands"> | null;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ComposerCommandItem[] {
-  const query = input.query.toLowerCase();
+  const query = foldSearchText(input.query);
   const items: ComposerCommandItem[] = "model".includes(query)
     ? [
         {
@@ -172,8 +204,17 @@ export function buildComposerSlashCommandItems(
       ]
     : [];
 
-  // Providers expand commands only at the start of a message. X Code commands
-  // change local state and do not have this restriction, except `/clear`.
+  if (input.offersSecret && "secret".includes(query)) {
+    items.push({
+      id: "cmd:secret",
+      type: "slash-command",
+      command: "secret",
+      label: "/secret",
+      description: resolve(msg("Add a key or password, kept out of chat")),
+    });
+  }
+
+  // Only the model picker and /secret work inside a message.
   if (!input.atMessageStart) return items;
   if (input.offersSideChat) {
     for (const [command, description] of [
@@ -190,6 +231,15 @@ export function buildComposerSlashCommandItems(
       });
     }
   }
+  if (input.offersFork && "fork".includes(query)) {
+    items.push({
+      id: "cmd:fork",
+      type: "slash-command",
+      command: "fork",
+      label: "/fork",
+      description: resolve(msg("Fork from the last response")),
+    });
+  }
   if (input.offersFreshSession && "clear".includes(query)) {
     items.push({
       id: "cmd:clear",
@@ -200,7 +250,8 @@ export function buildComposerSlashCommandItems(
     });
   }
   for (const command of input.selectedHarnessStatus?.slashCommands ?? []) {
-    if (!command.name.toLowerCase().includes(query)) continue;
+    if (!foldSearchText(command.name).includes(query)) continue;
+    if (command.name.toLowerCase() === "fork") continue;
     if (command.name === "clear" && input.offersFreshSession) continue;
     if (command.name === "compact" && !input.hasCompactableConversation) continue;
     if (command.name === USAGE_LIMITS_COMMAND.name && input.offersUsageLimits && !input.hasThread) {
@@ -256,14 +307,14 @@ export function buildComposerModelItems(
   return rankComposerModelMentions(
     modelOptions.filter(
       (option) =>
-        enabledByHarness.get(option.selection.instanceId)?.has(option.selection.model) &&
+        enabledByHarness.get(option.selection.instanceId)?.has(option.slug) &&
         !option.isUnavailable &&
         !option.isHidden,
     ),
     query,
     (option) => ({
       name: option.label,
-      slug: option.selection.model,
+      slug: option.slug,
       ...(option.shortName ? { shortName: option.shortName } : {}),
       ...(option.subtitle ? { provider: option.subtitle } : {}),
       driverKind: option.harnessDriver,
@@ -306,6 +357,7 @@ export function useComposerCommandMenu({
   ownerKey,
   environmentId,
   threadShells = EMPTY_THREAD_SHELLS,
+  projects = EMPTY_PROJECTS,
   environments = EMPTY_ENVIRONMENTS,
   linkedEnvironments = NO_LINKED_ENVIRONMENTS,
   currentThreadId = null,
@@ -326,12 +378,15 @@ export function useComposerCommandMenu({
   modelHarnesses,
   modelPreferences,
   onFreshSession,
+  onForkLatest,
   offersSideChat = false,
+  onAddSecret,
 }: {
   readonly draftMessage: string;
   readonly ownerKey: string | null;
   readonly environmentId: EnvironmentId | null;
   readonly threadShells?: ReadonlyArray<EnvironmentThreadShell>;
+  readonly projects?: ReadonlyArray<ComposerProjectCandidate>;
   readonly environments?: ReadonlyArray<ComposerEnvironmentCandidate>;
   /** The machines `environmentId` links to, by name, whose threads the picker also offers. */
   readonly linkedEnvironments?: ReadonlyMap<EnvironmentId, string>;
@@ -356,7 +411,10 @@ export function useComposerCommandMenu({
   readonly modelPreferences?: ModelPreferences;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   readonly onFreshSession?: () => void;
+  readonly onForkLatest?: ForkLatest | undefined;
   readonly offersSideChat?: boolean;
+  /** `/secret` opens the add-secret sheet, which inserts where the command was typed. */
+  readonly onAddSecret?: (target: ComposerDraftInsertion) => void;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -407,7 +465,7 @@ export function useComposerCommandMenu({
     if (!enabled || selection.start !== selection.end) {
       return null;
     }
-    return detectComposerTrigger(draftMessage, selection.end);
+    return detectComposerMenuTrigger(draftMessage, selection.end);
   })();
   const pathSearch = useComposerPathSearch({
     environmentId,
@@ -548,7 +606,7 @@ export function useComposerCommandMenu({
     entry: item.entry,
     collidesWithNative: item.collidesWithNative,
     label: item.entry.name,
-    description: gt("Adds its {scope} instructions to the message", { scope: item.entry.scope }),
+    description: gt`Adds its ${{ scope: item.entry.scope }} instructions to the message`,
   }));
 
   const items = ((): ComposerCommandItem[] => {
@@ -580,7 +638,7 @@ export function useComposerCommandMenu({
           isDraft: entry.isDraft,
         },
         label: `#${entry.number}`,
-        description: `${entry.isDraft ? gt("Draft", { $context: "pull request state" }) : messages(PULL_REQUEST_STATE_LABELS[entry.state])} · ${
+        description: `${entry.isDraft ? gt({ context: "pull request state" })`Draft` : messages(PULL_REQUEST_STATE_LABELS[entry.state])} · ${
           entry.repository.toLowerCase() === pullRequestRepository?.toLowerCase()
             ? ""
             : `${entry.repository} · `
@@ -594,18 +652,21 @@ export function useComposerCommandMenu({
       const commandItems = buildComposerSlashCommandItems(
         {
           query: q,
-          atMessageStart: trigger.rangeStart === 0,
+          atMessageStart: isTriggerAtPromptStart(draftMessage, trigger),
           hasThread,
           hasCompactableConversation,
           offersUsageLimits,
+          offersFork: onForkLatest !== undefined,
           offersFreshSession: onFreshSession !== undefined,
           offersSideChat,
+          offersSecret: onAddSecret !== undefined,
           selectedHarnessStatus: selectedHarnessStatus
             ? {
                 ...selectedHarnessStatus,
                 slashCommands: getHarnessSlashCommandsForSlashMenu(
                   resolveHarnessSlashCommandsForCwd(selectedHarnessStatus, projectCwd),
                   visibleSkills,
+                  selectedHarnessStatus.driver,
                 ),
               }
             : null,
@@ -640,18 +701,19 @@ export function useComposerCommandMenu({
         entry: item.entry,
         collidesWithNative: item.collidesWithNative,
         label: `/${item.entry.key}`,
-        description:
-          item.entry.name ?? (item.entry.kind === "command" ? gt("Command") : gt("Snippet")),
+        description: item.entry.name ?? (item.entry.kind === "command" ? gt`Command` : gt`Snippet`),
       }));
 
-      return [...commandItems, ...skillItems, ...managedItems];
+      return [...dedupeSlashMenuItems([...commandItems, ...skillItems]), ...managedItems];
     }
 
     if (trigger.kind === "skill") {
-      const enabledSkills = dedupeHarnessSkillsByName(skills.filter(isHarnessSkillUserInvocable));
-      const normalizedQuery = normalizeSearchQuery(trigger.query, {
-        trimLeadingPattern: /^\p{Sc}+/u,
-      });
+      const enabledSkills = dedupeHarnessSkillsByName(
+        skills.filter(isHarnessSkillUserInvocable),
+      ).filter((skill) => draftMessage[trigger.rangeStart] !== ":" || harnessSkillHasFile(skill));
+      const normalizedQuery = harnessSkillSearchText(
+        normalizeSearchQuery(trigger.query, { trimLeadingPattern: /^\p{Sc}+/u }),
+      );
 
       if (!normalizedQuery) {
         return [
@@ -672,10 +734,10 @@ export function useComposerCommandMenu({
         tieBreaker: string;
       }> = [];
       for (const skill of enabledSkills) {
-        const displayLabel = (skill.displayName ?? skill.name).toLowerCase();
+        const displayLabel = harnessSkillSearchText(skill.displayName ?? skill.name);
         const scores = [
           scoreQueryMatch({
-            value: skill.name.toLowerCase(),
+            value: harnessSkillSearchText(skill.name),
             query: normalizedQuery,
             exactBase: 0,
             prefixBase: 2,
@@ -694,7 +756,7 @@ export function useComposerCommandMenu({
             fuzzyBase: 110,
           }),
           scoreQueryMatch({
-            value: skill.shortDescription?.toLowerCase() ?? "",
+            value: harnessSkillSearchText(skill.shortDescription),
             query: normalizedQuery,
             exactBase: 20,
             prefixBase: 22,
@@ -702,7 +764,7 @@ export function useComposerCommandMenu({
             includesBase: 26,
           }),
           scoreQueryMatch({
-            value: skill.description?.toLowerCase() ?? "",
+            value: harnessSkillSearchText(skill.description),
             query: normalizedQuery,
             exactBase: 30,
             prefixBase: 32,
@@ -746,6 +808,7 @@ export function useComposerCommandMenu({
               excludeThreadId: currentThreadId,
               query: trigger.query,
               now,
+              threadOpens,
             },
             messages,
           )
@@ -764,6 +827,11 @@ export function useComposerCommandMenu({
         ...threadItems,
         ...environmentItems,
         ...modelItems,
+        ...(environmentId
+          ? matchComposerProjectItems({ projects, environmentId, query: trigger.query }).map(
+              (item) => ({ ...item, kind: "directory" as const }),
+            )
+          : []),
         ...pathSearch.entries.map((entry) => {
           const parts = entry.path.normalize("NFC").split("/");
           return {
@@ -790,14 +858,14 @@ export function useComposerCommandMenu({
     if (isAtomCommandInterrupted(result)) return;
     const error = squashAtomCommandFailure(result);
     Dialog.confirm({
-      title: gt("Couldn't insert {label}", { label }),
-      message: gt("{reason} Your draft is unchanged.", {
+      title: gt`Couldn't insert ${{ label }}`,
+      message: gt`${{
         reason:
           error instanceof Error && error.message.trim().length > 0
             ? error.message
-            : gt("It couldn't be read from this environment."),
-      }),
-      confirmText: gt("Try again"),
+            : gt`It couldn't be read from this environment.`,
+      }} Your draft is unchanged.`,
+      confirmText: gt`Try again`,
       onConfirm: () => onSelectRef.current(item),
     });
   };
@@ -866,8 +934,8 @@ export function useComposerCommandMenu({
       setSelection({ start: result.cursor, end: result.cursor });
     } else if (result.status === "stale-resource") {
       Dialog.alert(
-        gt("/{key} changed", { key: item.entry.key }),
-        gt("Choose it again to use the current version."),
+        gt`/${{ key: item.entry.key }} changed`,
+        gt`Choose it again to use the current version.`,
       );
     }
   };
@@ -923,22 +991,120 @@ export function useComposerCommandMenu({
       setSelection({ start: result.cursor, end: result.cursor });
     } else if (result.status === "stale-resource") {
       Dialog.alert(
-        gt("{name} changed", { name: item.entry.name }),
-        gt(
-          "It was edited, turned off or replaced while loading. Choose it again to use the current version.",
-        ),
+        gt`${{ name: item.entry.name }} changed`,
+        gt`It was edited, turned off or replaced while loading. Choose it again to use the current version.`,
       );
     }
   };
 
-  const onSelect = (item: ComposerCommandItem) => {
+  const insertSkillText = useStableCallback(
+    (input: {
+      ownerKey: string;
+      workspaceKey: string;
+      prompt: string;
+      trigger: ComposerTrigger;
+      instructions: string | null;
+    }) => {
+      if (
+        ownerKey !== input.ownerKey ||
+        input.workspaceKey !== `${environmentId}:${projectCwd}` ||
+        draftMessage !== input.prompt ||
+        getComposerDraftSnapshot(input.ownerKey).text !== input.prompt ||
+        selection.start !== input.trigger.rangeEnd ||
+        selection.end !== input.trigger.rangeEnd
+      )
+        return;
+      if (input.instructions === null) {
+        Dialog.alert(
+          gt`Couldn't insert skill instructions. Choose a complete, readable local skill file.`,
+        );
+        return;
+      }
+      const next = replaceTextRange(
+        input.prompt,
+        input.trigger.rangeStart,
+        input.trigger.rangeEnd,
+        `${input.instructions}\n`,
+      );
+      if (!assistantCitationDraftWithinLimit(next.text)) {
+        Dialog.alert(
+          gt`These skill instructions would make the message too long to send. Shorten the draft or choose a shorter skill.`,
+        );
+        return;
+      }
+      setSelection({ start: next.cursor, end: next.cursor });
+      onChangeDraftMessage(next.text);
+    },
+  );
+  const onSelect = (item: ComposerCommandItem, live?: ComposerDraftInsertion) => {
     if (!trigger) return;
+    const text = live?.text ?? draftMessage;
+    let active = trigger;
+    if (live && text !== draftMessage) {
+      // A native flush can move the caret to another command. Follow the original token only.
+      const { rangeStart, rangeEnd } = trigger;
+      const prefix = text.startsWith(draftMessage.slice(0, rangeEnd));
+      const suffix = text.endsWith(draftMessage.slice(rangeStart));
+      // Repeated text can leave two plausible copies. Don't run a command on a guess.
+      if (prefix === suffix) return;
+      const offset = prefix ? 0 : text.length - draftMessage.length;
+      const end = rangeEnd + offset;
+      const extended = /\S/u.test(text[end] ?? "") && text[end] !== draftMessage[rangeEnd];
+      if (extended && live.end <= end) return;
+      const mapped = detectComposerMenuTrigger(text, extended ? live.end : end);
+      if (!mapped || mapped.kind !== trigger.kind || mapped.rangeStart !== rangeStart + offset)
+        return;
+      active = mapped;
+      if (
+        (item.type === "harness-slash-command" ||
+          (item.type === "slash-command" &&
+            item.command !== "model" &&
+            item.command !== "secret")) &&
+        !isTriggerAtPromptStart(text, active)
+      )
+        return;
+    }
+    if (item.type === "skill" && text[active.rangeStart] === ":") {
+      if (!environmentId || !projectCwd || !ownerKey) return;
+      if (appAtomRegistry.get(composerContextImportsAtom)[ownerKey]) return;
+      const operation = startComposerDraftOperation(ownerKey);
+      const skillTrigger = active;
+      setComposerContextImporting(ownerKey, true);
+      void settleAsyncResult(() =>
+        Effect.runPromiseExit(
+          awaitAtomResult(
+            appAtomRegistry,
+            projectEnvironment.readFile({
+              environmentId,
+              input: { cwd: projectCwd, relativePath: item.skill.path },
+            }),
+            { refresh: true },
+          ).pipe(Effect.timeout("15 seconds")),
+          { signal: operation.signal },
+        ),
+      )
+        .then((result) => {
+          if (operation.signal.aborted) return;
+          insertSkillText({
+            ownerKey,
+            workspaceKey: `${environmentId}:${projectCwd}`,
+            prompt: text,
+            trigger: skillTrigger,
+            instructions: result._tag === "Success" ? harnessSkillInstructions(result.value) : null,
+          });
+        })
+        .finally(() => {
+          operation.finish();
+          setComposerContextImporting(ownerKey, false);
+        });
+      return;
+    }
     if (item.type === "issue") {
-      if (trigger.kind !== "issue" || !items.some((candidate) => candidate.id === item.id)) return;
+      if (active.kind !== "issue" || !items.some((candidate) => candidate.id === item.id)) return;
       const result = replaceTextRange(
-        draftMessage,
-        trigger.rangeStart,
-        trigger.rangeEnd,
+        text,
+        active.rangeStart,
+        active.rangeEnd,
         `${item.issue.url} `,
       );
       onChangeDraftMessage(result.text);
@@ -946,29 +1112,29 @@ export function useComposerCommandMenu({
       return;
     }
     if (item.type === "managed-skill") {
-      if (trigger.kind === "skill") void insertManagedSkill(item, trigger);
+      if (active.kind === "skill") void insertManagedSkill(item, active);
       return;
     }
     if (item.type === "managed-text") {
-      if (trigger.kind === "slash-command") void insertManagedText(item, trigger);
+      if (active.kind === "slash-command") void insertManagedText(item, active);
       return;
     }
     if (item.type === "environment") {
-      if (!ownerKey || trigger.kind !== "path") return;
+      if (!ownerKey || active.kind !== "path") return;
       const record = environmentComposerContext(item.environmentId, item.label);
       const existing = getComposerDraftSnapshot(ownerKey).context?.records ?? [];
       const alreadyAttached = existing.some((entry) => entry.contextId === record.contextId);
       if (!alreadyAttached && existing.length >= COMPOSER_CONTEXT_MAX_RECORDS) {
         Dialog.alert(
-          gt("Too many context items"),
-          gt("Remove some context from the draft and try again."),
+          gt`Too many context items`,
+          gt`Remove some context from the draft and try again.`,
         );
         return;
       }
       const result = replaceTextRange(
-        draftMessage,
-        trigger.rangeStart,
-        trigger.rangeEnd,
+        text,
+        active.rangeStart,
+        active.rangeEnd,
         `${formatComposerContextReference(record)} `,
       );
       onChangeDraftMessage(result.text);
@@ -983,7 +1149,7 @@ export function useComposerCommandMenu({
       return;
     }
     if (item.type === "thread") {
-      if (!ownerKey || trigger.kind !== "path") return;
+      if (!ownerKey || active.kind !== "path") return;
       const shell = threadShells.find(
         (candidate) =>
           candidate.environmentId === item.thread.environmentId &&
@@ -995,15 +1161,15 @@ export function useComposerCommandMenu({
       const alreadyAttached = existing.some((entry) => entry.contextId === record.contextId);
       if (!alreadyAttached && existing.length >= COMPOSER_CONTEXT_MAX_RECORDS) {
         Dialog.alert(
-          gt("Too many context items"),
-          gt("Remove some context from the draft and try again."),
+          gt`Too many context items`,
+          gt`Remove some context from the draft and try again.`,
         );
         return;
       }
       const result = replaceTextRange(
-        draftMessage,
-        trigger.rangeStart,
-        trigger.rangeEnd,
+        text,
+        active.rangeStart,
+        active.rangeEnd,
         `${formatComposerContextReference(record)} `,
       );
       onChangeDraftMessage(result.text);
@@ -1020,7 +1186,7 @@ export function useComposerCommandMenu({
     if (item.type === "pull-request") {
       if (
         !ownerKey ||
-        trigger.kind !== "pull-request" ||
+        active.kind !== "pull-request" ||
         !items.some((candidate) => candidate.id === item.id)
       )
         return;
@@ -1030,15 +1196,15 @@ export function useComposerCommandMenu({
         COMPOSER_CONTEXT_MAX_RECORDS
       ) {
         Dialog.alert(
-          gt("Too many context items"),
-          gt("Remove some context from the draft and try again."),
+          gt`Too many context items`,
+          gt`Remove some context from the draft and try again.`,
         );
         return;
       }
       const result = replaceTextRange(
-        draftMessage,
-        trigger.rangeStart,
-        trigger.rangeEnd,
+        text,
+        active.rangeStart,
+        active.rangeEnd,
         `${formatComposerContextReference(record)} `,
       );
       onChangeDraftMessage(result.text);
@@ -1051,18 +1217,41 @@ export function useComposerCommandMenu({
       return;
     }
 
-    const clearTriggerThen = (action: () => void) => {
-      const cleared = replaceTextRange(draftMessage, trigger.rangeStart, trigger.rangeEnd, "");
+    const clearTrigger = () => {
+      const cleared = replaceTextRange(text, active.rangeStart, active.rangeEnd, "");
       setSelection({ start: cleared.cursor, end: cleared.cursor });
       onChangeDraftMessage(cleared.text);
-      action();
+      return true;
     };
     if (item.type === "slash-command" && item.command === "model") {
-      clearTriggerThen(onOpenModelPicker);
+      clearTrigger();
+      onOpenModelPicker();
+      return;
+    }
+    if (item.type === "slash-command" && item.command === "secret" && onAddSecret) {
+      const cleared = replaceTextRange(text, active.rangeStart, active.rangeEnd, "");
+      setSelection({ start: cleared.cursor, end: cleared.cursor });
+      onChangeDraftMessage(cleared.text);
+      onAddSecret({ text: cleared.text, start: cleared.cursor, end: cleared.cursor });
+      return;
+    }
+    if (item.type === "slash-command" && item.command === "fork" && onForkLatest) {
+      // Sending /fork refuses a draft with attachments or context; the menu matches it.
+      void onForkLatest(() => {
+        if (!ownerKey) return false;
+        const draft = getComposerDraftSnapshot(ownerKey);
+        return (
+          draft.text === text &&
+          draft.attachments.length === 0 &&
+          draft.context === undefined &&
+          clearTrigger()
+        );
+      });
       return;
     }
     if (item.type === "slash-command" && item.command === "clear" && onFreshSession) {
-      clearTriggerThen(onFreshSession);
+      clearTrigger();
+      onFreshSession();
       return;
     }
     if (
@@ -1070,11 +1259,12 @@ export function useComposerCommandMenu({
       item.command.name === USAGE_LIMITS_COMMAND.name &&
       onUsageLimits
     ) {
-      clearTriggerThen(onUsageLimits);
+      clearTrigger();
+      onUsageLimits();
       return;
     }
 
-    const result = resolveComposerCommandSelection({ draftMessage, trigger, item });
+    const result = resolveComposerCommandSelection({ draftMessage: text, trigger: active, item });
     setSelection({ start: result.cursor, end: result.cursor });
     onChangeDraftMessage(result.text);
   };
@@ -1099,20 +1289,16 @@ export function useComposerCommandMenu({
     error:
       trigger?.kind === "issue"
         ? pullRequestProjectId === null
-          ? gt("Issues are unavailable for this project.")
+          ? gt`Issues are unavailable for this project.`
           : issueSearch.error
         : trigger?.kind === "pull-request"
           ? pullRequestProjectId === null || pullRequestRepository === null
-            ? gt("Pull requests are unavailable for this project.")
+            ? gt`Pull requests are unavailable for this project.`
             : pullRequestSearch.error
           : trigger?.kind === "slash-command" && managedTextCatalog.error !== null
-            ? gt("Managed commands and snippets couldn't be loaded. {error}", {
-                error: managedTextCatalog.error,
-              })
+            ? gt`Managed commands and snippets couldn't be loaded. ${{ error: managedTextCatalog.error }}`
             : trigger?.kind === "skill" && managedSkillCatalog.error !== null
-              ? gt("Managed skills couldn't be loaded. {error}", {
-                  error: managedSkillCatalog.error,
-                })
+              ? gt`Managed skills couldn't be loaded. ${{ error: managedSkillCatalog.error }}`
               : null,
     onRetry:
       trigger?.kind === "issue" && issueSearch.error !== null

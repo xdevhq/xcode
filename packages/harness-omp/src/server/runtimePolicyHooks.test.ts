@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off
 import { describe, expect, it } from "vite-plus/test";
 import { createPolicyEpoch, normalizeOmpMode } from "./policy.ts";
 import {

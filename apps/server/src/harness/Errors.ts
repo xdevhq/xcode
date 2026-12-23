@@ -1,3 +1,4 @@
+import { missingWorkspaceMessage } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 
 export class HarnessInstanceNotFoundError extends Schema.TaggedError<HarnessInstanceNotFoundError>()(
@@ -22,6 +23,6 @@ export class HarnessWorkspaceMissingError extends Schema.TaggedError<HarnessWork
   },
 ) {
   override get message(): string {
-    return `This thread's workspace folder no longer exists or is not a directory: ${this.cwd}. Restore the folder at this path before retrying.`;
+    return missingWorkspaceMessage(this.cwd);
   }
 }

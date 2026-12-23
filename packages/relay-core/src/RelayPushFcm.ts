@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's Crypto has no RS256 signing over a KeyObject.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect's Crypto has no RS256 signing over a KeyObject.
 import * as NodeCrypto from "node:crypto";
 
 import type { SelfHostedRelayPushFailureReason } from "@xcode/contracts/selfHostedRelayPush";

@@ -2,31 +2,23 @@ import * as NetAddress from "effect/net/NetAddress";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { AgentScope } from "@xcode/shared/AgentScope";
-import * as HostProcess from "@xcode/shared/HostProcess";
 import {
   EnvironmentId,
-  MessageId,
+  EventId,
   type ModelSelection,
   type OrchestrationV2AppThread,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2PromptSuggestion,
   type OrchestrationV2HarnessCapabilities,
   type OrchestrationV2HarnessSession,
   type OrchestrationV2HarnessThread,
-  type OrchestrationV2RestartCancelledBackgroundWork,
-  type OrchestrationV2TurnItem,
-  type Project,
   ProjectId,
   HarnessDriverKind,
   HarnessInstanceId,
   type HarnessSessionId,
-  RunId,
   ThreadId,
-  TurnItemId,
   ServerSettingsError,
   type ThreadToolOverrides,
   type McpServerProjectOverrides,
+  missingWorkspaceMessage,
   type ServerSettings as ServerSettingsType,
 } from "@xcode/contracts";
 import * as Cause from "effect/Cause";
@@ -43,35 +35,45 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
 import { HttpServer } from "effect/http";
+import * as SqlClient from "effect/sql/SqlClient";
 
+import { layerServerEnvironment } from "../../testkit/ServerEnvironmentFixtures.ts";
+import { applyOrchestrationV2ProjectionEvent } from "../../../../packages/client-runtime/src/state/orchestrationV2Projection.ts";
 import { HarnessWorkspaceMissingError } from "../harness/Errors.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import * as ProjectService from "../project/ProjectService.ts";
+import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
+import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
+import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
+import * as XcodeProjectFileLoader from "../project/XcodeProjectFileLoader.ts";
+import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as McpHarnessSession from "@xcode/harness-core/server/mcpSession";
 import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import { McpCatalogApplicationService } from "../mcp/McpCatalogApplicationService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import {
-  CodexHarnessCapabilitiesV2,
-  normalizeCodexThreadLoadModelSelection,
-} from "./Adapters/CodexAdapterV2.ts";
+import { codexViewedIdlePolicy, CodexHarnessCapabilities } from "./Adapters/CodexAdapterSupport.ts";
+import { normalizeCodexThreadLoadModelSelection } from "./Adapters/CodexAdapter.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
 import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as ProjectStore from "./ProjectStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
 import * as HarnessEventIngestor from "./HarnessEventIngestor.ts";
 import * as HarnessInstallationGate from "../harness/HarnessInstallationGate.ts";
+import * as PortScanner from "../preview/PortScanner.ts";
 import * as HarnessInstanceRegistry from "../harness/HarnessInstanceRegistry.ts";
-import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import { makeRun } from "../../testkit/PersistenceFixtures.ts";
+import { layerRealGit } from "../../testkit/HarnessTurnStartFixtures.ts";
+import * as RuntimeLayer from "./runtimeLayer.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
+import * as ThreadViewers from "./ThreadViewers.ts";
 import * as HarnessSessionManager from "./HarnessSessionManager.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
 import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
-import { makeHarnessFailure, makeHarnessRetryTurnItem } from "@xcode/harness-core/server/failure";
 
 const layerTestDatabase = SqlitePersistence.layerMemory;
 const layerTestStores = Layer.merge(EventStore.layer, ProjectionStore.layer).pipe(
@@ -244,7 +246,32 @@ const layerBeforeUnchangedWriteEventSink = (
     }),
   ).pipe(Layer.provide(layerTestEventSink));
 
-const CodexCapabilities: OrchestrationV2HarnessCapabilities = CodexHarnessCapabilitiesV2;
+interface ToolCallSweepGate {
+  readonly arrivals: Queue.Queue<ThreadId>;
+  readonly gate: Deferred.Deferred<void>;
+}
+
+// Holds every released-tool-call sweep at its first read so a test can count concurrent sweeps.
+const layerGatedToolCallSweepProjectionStore = (sweeps: ToolCallSweepGate) =>
+  Layer.effect(
+    ProjectionStore.ProjectionStoreV2,
+    Effect.gen(function* () {
+      const delegate = yield* ProjectionStore.ProjectionStoreV2;
+      return ProjectionStore.ProjectionStoreV2.of({
+        ...delegate,
+        getThreadRecords: (threadId, fields, filter) =>
+          filter?.turnItemTypes?.includes("dynamic_tool") === true &&
+          !filter.turnItemTypes.includes("subagent")
+            ? Queue.offer(sweeps.arrivals, threadId).pipe(
+                Effect.andThen(Deferred.await(sweeps.gate)),
+                Effect.andThen(delegate.getThreadRecords(threadId, fields, filter)),
+              )
+            : delegate.getThreadRecords(threadId, fields, filter),
+      });
+    }),
+  ).pipe(Layer.provide(layerTestStores));
+
+const CodexCapabilities: OrchestrationV2HarnessCapabilities = CodexHarnessCapabilities;
 const ExclusiveCapabilities: OrchestrationV2HarnessCapabilities = {
   ...CodexCapabilities,
   sessions: {
@@ -261,7 +288,7 @@ interface TestHarnessRuntimeState {
   readonly unloadedNativeThreadIds: ReadonlyArray<string>;
   readonly eventQueues: ReadonlyMap<
     string,
-    Queue.Queue<HarnessAdapter.HarnessAdapterV2Event, Cause.Done>
+    Queue.Queue<HarnessAdapter.HarnessAdapterEvent, Cause.Done>
   >;
 }
 
@@ -284,10 +311,11 @@ const runtimePolicy = {
   runtimeMode: "full-access",
   interactionMode: "default",
   cwd: process.cwd(),
-} satisfies HarnessAdapter.HarnessAdapterV2RuntimePolicy;
+} satisfies HarnessAdapter.HarnessAdapterRuntimePolicy;
 
 function makeHarnessSession(input: {
   readonly harnessSessionId: HarnessSessionId;
+  readonly cwd: string;
   readonly now: DateTime.Utc;
   readonly capabilities?: OrchestrationV2HarnessCapabilities;
 }): OrchestrationV2HarnessSession {
@@ -296,7 +324,7 @@ function makeHarnessSession(input: {
     driver: CODEX_DRIVER,
     harnessInstanceId: modelSelection.instanceId,
     status: "ready",
-    cwd: process.cwd(),
+    cwd: input.cwd,
     model: "gpt-5.4",
     capabilities: input.capabilities ?? CodexCapabilities,
     createdAt: input.now,
@@ -398,102 +426,6 @@ function makeHarnessThread(input: {
   };
 }
 
-// A Codex native subagent's provider thread is owned by its child app thread
-// but reachable from the parent's projection through the subagent record.
-const makeNativeChildFixture = Effect.fnUntraced(function* () {
-  const idAllocator = yield* IdAllocator.IdAllocatorV2;
-  const eventSink = yield* EventSink.EventSinkV2;
-  const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-  const now = yield* DateTime.now;
-  const parentThreadId = ThreadId.make("native-parent");
-  const childThreadId = ThreadId.make("native-child");
-  const harnessSessionId = idAllocator.derive.harnessSession({
-    harnessInstanceId: modelSelection.instanceId,
-  });
-  const childThreadEvent = yield* makeThreadCreatedEvent({
-    idAllocator,
-    threadId: childThreadId,
-    now,
-  });
-  const childHarnessThread = makeHarnessThread({
-    idAllocator,
-    threadId: childThreadId,
-    harnessSessionId,
-    nativeThreadId: "native-child-thread",
-    now,
-  });
-  const parentRunId = idAllocator.derive.run({ threadId: parentThreadId, ordinal: 1 });
-  yield* eventSink.write({
-    events: [
-      yield* makeThreadCreatedEvent({ idAllocator, threadId: parentThreadId, now }),
-      {
-        ...childThreadEvent,
-        payload: {
-          ...childThreadEvent.payload,
-          createdBy: "agent",
-          creationSource: "harness",
-          activeHarnessThreadId: null,
-          lineage: {
-            parentThreadId,
-            relationshipToParent: "subagent",
-            rootThreadId: parentThreadId,
-          },
-        },
-      },
-      {
-        id: yield* idAllocator.allocate.event({ threadId: childThreadId }),
-        type: "harness-thread.updated",
-        threadId: childThreadId,
-        occurredAt: now,
-        payload: childHarnessThread,
-      },
-      {
-        id: yield* idAllocator.allocate.event({ threadId: parentThreadId }),
-        type: "subagent.updated",
-        threadId: parentThreadId,
-        occurredAt: now,
-        payload: {
-          id: idAllocator.derive.nodeFromHarnessItem({
-            driver: CODEX_DRIVER,
-            nativeItemId: "native-child-task",
-          }),
-          threadId: parentThreadId,
-          runId: parentRunId,
-          parentNodeId: idAllocator.derive.rootNode({ runId: parentRunId }),
-          origin: "harness_native",
-          createdBy: "agent",
-          driver: CODEX_DRIVER,
-          harnessInstanceId: modelSelection.instanceId,
-          harnessThreadId: childHarnessThread.id,
-          childThreadId,
-          nativeTaskRef: {
-            driver: CODEX_DRIVER,
-            nativeId: "native-child-task",
-            strength: "strong",
-          },
-          prompt: "Reply READY",
-          title: "Native child",
-          model: null,
-          status: "completed",
-          result: "READY",
-          startedAt: now,
-          completedAt: now,
-          updatedAt: now,
-        },
-      },
-    ],
-  });
-  const parent = { threadId: parentThreadId, harnessSessionId };
-  const runtime = yield* manager.open({ ...parent, modelSelection, runtimePolicy });
-  const resumeChild = runtime.resumeThread({
-    harnessThread: childHarnessThread,
-    threadId: childThreadId,
-    modelSelection,
-    runtimePolicy,
-  });
-  return { manager, parent, resumeChild };
-});
-
 function unimplemented(detail: string) {
   return Effect.fail(
     new HarnessAdapter.HarnessAdapterProtocolError({
@@ -515,14 +447,18 @@ const makeHarnessAdapter = Effect.fnUntraced(function* (
       ReadonlyArray<McpHarnessSession.McpHarnessSessionConfig | undefined>
     >;
     readonly beforeOpen?: (
-      input: HarnessAdapter.HarnessAdapterV2OpenSessionInput,
+      input: HarnessAdapter.HarnessAdapterOpenSessionInput,
     ) => Effect.Effect<void>;
     readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
     readonly hasPendingBackgroundWorkForThread?: Effect.Effect<boolean>;
     readonly backgroundTasksEndWithProcess?: boolean;
+    readonly canResumeAfterRestart?: boolean;
+    readonly runtimeIdleTimeoutMs?: number;
     readonly hangSessionScopeClose?: boolean;
     readonly startTurn?: Effect.Effect<void, HarnessAdapter.HarnessAdapterProtocolError>;
-    readonly terminateSession?: Effect.Effect<void, HarnessAdapter.HarnessAdapterV2Error>;
+    readonly terminateSession?: Effect.Effect<void, HarnessAdapter.HarnessAdapterError>;
+    readonly feedbackModes?: Array<string | undefined>;
+    readonly prepareCompaction?: HarnessAdapter.HarnessAdapterSessionRuntime["prepareCompaction"];
     readonly interruptTurn?: Effect.Effect<void>;
     readonly beforeUnload?: Effect.Effect<void>;
     readonly unloads?: Queue.Queue<string>;
@@ -531,6 +467,7 @@ const makeHarnessAdapter = Effect.fnUntraced(function* (
     readonly scopeCloseReached?: Deferred.Deferred<void>;
     readonly scopeCloseGate?: Deferred.Deferred<void>;
     readonly eventStreamsEnded?: Queue.Queue<HarnessSessionId>;
+    readonly runtime?: Partial<HarnessAdapter.HarnessAdapterSessionRuntime>;
   } = {},
 ) {
   const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
@@ -560,9 +497,11 @@ const makeHarnessAdapter = Effect.fnUntraced(function* (
       ),
     ),
   );
-  return HarnessAdapter.HarnessAdapterV2.of({
+  return HarnessAdapter.HarnessAdapter.of({
     instanceId: HarnessInstanceId.make("codex"),
     driver: CODEX_DRIVER,
+    viewedIdlePolicy: codexViewedIdlePolicy,
+    requiresInstallationWhileRunning: true,
     getCapabilities: () => Effect.succeed(options.capabilities ?? CodexCapabilities),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: (input) =>
@@ -583,10 +522,11 @@ const makeHarnessAdapter = Effect.fnUntraced(function* (
           yield* Ref.update(options.mcpConfigs, (configs) => [...configs, mcpConfig]);
         }
         const now = yield* DateTime.now;
-        const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event, Cause.Done>();
+        const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterEvent, Cause.Done>();
         let session: OrchestrationV2HarnessSession = {
           ...makeHarnessSession({
             harnessSessionId: input.harnessSessionId,
+            cwd: input.runtimePolicy.cwd ?? process.cwd(),
             now,
             ...(options.capabilities === undefined ? {} : { capabilities: options.capabilities }),
           }),
@@ -609,6 +549,7 @@ const makeHarnessAdapter = Effect.fnUntraced(function* (
           if (options.hangSessionScopeClose === true) yield* hangClose;
         }
 
+        const archivedNativeThreadIds = new Set<string | null | undefined>();
         return {
           instanceId: HarnessInstanceId.make("codex"),
           driver: CODEX_DRIVER,
@@ -642,6 +583,12 @@ const makeHarnessAdapter = Effect.fnUntraced(function* (
           ...(options.backgroundTasksEndWithProcess === false
             ? {}
             : { backgroundTasksEndWithProcess: true as const }),
+          ...(options.canResumeAfterRestart === undefined
+            ? {}
+            : { canResumeAfterRestart: options.canResumeAfterRestart }),
+          ...(options.runtimeIdleTimeoutMs === undefined
+            ? {}
+            : { idleTimeoutMs: options.runtimeIdleTimeoutMs }),
           ...(options.hasPendingBackgroundWork === undefined
             ? {}
             : { hasPendingBackgroundWork: options.hasPendingBackgroundWork }),
@@ -655,13 +602,38 @@ const makeHarnessAdapter = Effect.fnUntraced(function* (
             Ref.update(state, (current) => ({
               ...current,
               resumeCount: current.resumeCount + 1,
-            })).pipe(Effect.as(threadInput.harnessThread)),
-          startTurn: () => options.startTurn ?? Effect.void,
-          resumeTurn: () => options.startTurn ?? Effect.void,
+            })).pipe(
+              Effect.tap(() =>
+                Effect.sync(() =>
+                  archivedNativeThreadIds.delete(
+                    threadInput.harnessThread.nativeThreadRef?.nativeId,
+                  ),
+                ),
+              ),
+              Effect.as(threadInput.harnessThread),
+            ),
+          startTurn: (input) =>
+            Effect.sync(() => options.feedbackModes?.push(input.agentFeedback)).pipe(
+              Effect.andThen(options.startTurn ?? Effect.void),
+            ),
+          resumeTurn: (input) =>
+            Effect.sync(() => options.feedbackModes?.push(input.agentFeedback)).pipe(
+              Effect.andThen(options.startTurn ?? Effect.void),
+            ),
+          compactThread: (input) =>
+            Effect.sync(() => options.feedbackModes?.push(input.agentFeedback)).pipe(
+              Effect.andThen(options.startTurn ?? Effect.void),
+            ),
+          ...(options.prepareCompaction === undefined
+            ? {}
+            : {
+                prepareCompaction: options.prepareCompaction,
+                applyPreparedCompaction: () => Effect.succeed(null),
+                discardPreparedCompaction: () => Effect.void,
+              }),
           ...(options.terminateSession === undefined
             ? {}
             : { terminateSession: options.terminateSession }),
-          compactThread: () => options.startTurn ?? Effect.void,
           steerTurn: () => Effect.void,
           interruptTurn: () =>
             Ref.update(state, (current) => ({
@@ -688,12 +660,31 @@ const makeHarnessAdapter = Effect.fnUntraced(function* (
                     ),
               ),
               Effect.andThen(archive === true ? (options.archive ?? Effect.void) : Effect.void),
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  if (archive === true) {
+                    archivedNativeThreadIds.add(harnessThread.nativeThreadRef?.nativeId);
+                  }
+                }),
+              ),
             ),
+          isThreadArchived: (harnessThread) =>
+            archivedNativeThreadIds.has(harnessThread.nativeThreadRef?.nativeId),
+          ...options.runtime,
           respondToRuntimeRequest: () => Effect.void,
           readThreadSnapshot: () => unimplemented("readThreadSnapshot unused in test"),
           rollbackThread: () => unimplemented("rollbackThread unused in test"),
-          forkThread: () => unimplemented("forkThread unused in test"),
-        } satisfies HarnessAdapter.HarnessAdapterV2SessionRuntime;
+          // Like Codex, forking an archived source unarchives it.
+          forkThread: ({ sourceHarnessThread, targetThreadId }) =>
+            Effect.sync(() => {
+              archivedNativeThreadIds.delete(sourceHarnessThread.nativeThreadRef?.nativeId);
+              return {
+                ...sourceHarnessThread,
+                appThreadId: targetThreadId,
+                nativeThreadRef: null,
+              };
+            }),
+        } satisfies HarnessAdapter.HarnessAdapterSessionRuntime;
       }),
   });
 });
@@ -712,7 +703,7 @@ function layerTest(input: {
     ReadonlyArray<McpHarnessSession.McpHarnessSessionConfig | undefined>
   >;
   readonly beforeOpen?: (
-    input: HarnessAdapter.HarnessAdapterV2OpenSessionInput,
+    input: HarnessAdapter.HarnessAdapterOpenSessionInput,
   ) => Effect.Effect<void>;
   readonly failReleaseEventWrites?: boolean;
   readonly flakyReleaseWrites?: FlakyReleaseWrites;
@@ -726,9 +717,13 @@ function layerTest(input: {
   readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
   readonly hasPendingBackgroundWorkForThread?: Effect.Effect<boolean>;
   readonly backgroundTasksEndWithProcess?: boolean;
+  readonly canResumeAfterRestart?: boolean;
+  readonly runtimeIdleTimeoutMs?: number;
   readonly hangSessionScopeClose?: boolean;
   readonly startTurn?: Effect.Effect<void, HarnessAdapter.HarnessAdapterProtocolError>;
-  readonly terminateSession?: Effect.Effect<void, HarnessAdapter.HarnessAdapterV2Error>;
+  readonly terminateSession?: Effect.Effect<void, HarnessAdapter.HarnessAdapterError>;
+  readonly feedbackModes?: Array<string | undefined>;
+  readonly prepareCompaction?: HarnessAdapter.HarnessAdapterSessionRuntime["prepareCompaction"];
   readonly interruptTurn?: Effect.Effect<void>;
   readonly beforeUnload?: Effect.Effect<void>;
   readonly unloads?: Queue.Queue<string>;
@@ -737,14 +732,19 @@ function layerTest(input: {
   readonly scopeCloseReached?: Deferred.Deferred<void>;
   readonly scopeCloseGate?: Deferred.Deferred<void>;
   readonly eventStreamsEnded?: Queue.Queue<HarnessSessionId>;
+  readonly runtime?: Partial<HarnessAdapter.HarnessAdapterSessionRuntime>;
+  readonly retired?: Deferred.Deferred<void>;
+  readonly superseded?: Deferred.Deferred<void>;
   readonly releaseRecorded?: Deferred.Deferred<void>;
   readonly pauseReleaseStatusWrite?: {
     readonly paused: Deferred.Deferred<void>;
     readonly resume: Deferred.Deferred<void>;
   };
   readonly serverSettingsLayer?: ReturnType<typeof ServerSettings.layerTest>;
-  readonly projectServiceLayer?: Layer.Layer<ProjectService.ProjectService>;
   readonly installationGateLayer?: Layer.Layer<HarnessInstallationGate.HarnessInstallationGate>;
+  readonly portDiscoveryLayer?: Layer.Layer<PortScanner.PortDiscovery>;
+  readonly commandOutputLayer?: Layer.Layer<CommandOutputHub.CommandOutputHub>;
+  readonly toolCallSweepGate?: ToolCallSweepGate;
 }) {
   const layerConfiguredEventSink =
     input.flakyReleaseWrites !== undefined
@@ -785,11 +785,21 @@ function layerTest(input: {
       ...(input.backgroundTasksEndWithProcess === undefined
         ? {}
         : { backgroundTasksEndWithProcess: input.backgroundTasksEndWithProcess }),
+      ...(input.canResumeAfterRestart === undefined
+        ? {}
+        : { canResumeAfterRestart: input.canResumeAfterRestart }),
+      ...(input.runtimeIdleTimeoutMs === undefined
+        ? {}
+        : { runtimeIdleTimeoutMs: input.runtimeIdleTimeoutMs }),
       ...(input.hangSessionScopeClose === undefined
         ? {}
         : { hangSessionScopeClose: input.hangSessionScopeClose }),
       ...(input.startTurn === undefined ? {} : { startTurn: input.startTurn }),
       ...(input.terminateSession === undefined ? {} : { terminateSession: input.terminateSession }),
+      ...(input.feedbackModes === undefined ? {} : { feedbackModes: input.feedbackModes }),
+      ...(input.prepareCompaction === undefined
+        ? {}
+        : { prepareCompaction: input.prepareCompaction }),
       ...(input.interruptTurn === undefined ? {} : { interruptTurn: input.interruptTurn }),
       ...(input.beforeUnload === undefined ? {} : { beforeUnload: input.beforeUnload }),
       ...(input.unloads === undefined ? {} : { unloads: input.unloads }),
@@ -802,35 +812,59 @@ function layerTest(input: {
       ...(input.eventStreamsEnded === undefined
         ? {}
         : { eventStreamsEnded: input.eventStreamsEnded }),
-    }).pipe(Effect.map(HarnessAdapterRegistry.layerSingle)),
+      ...(input.runtime && { runtime: input.runtime }),
+    }).pipe(
+      Effect.map((adapter) =>
+        HarnessAdapterRegistry.layerSingle({
+          ...adapter,
+          ...(input.retired && { retired: Deferred.await(input.retired) }),
+          ...(input.superseded && { superseded: Deferred.await(input.superseded) }),
+        }),
+      ),
+    ),
   );
   const layerConfiguredMcpRegistry =
     input.pauseResolve === undefined
       ? layerTestMcpRegistry
       : layerPausingMcpRegistry(input.pauseResolve);
+  const layerProjectMetadata = ProjectEnrichmentService.layer.pipe(
+    Layer.provide(RepositoryIdentityResolver.layer),
+    Layer.provide(ProjectFaviconResolver.layer.pipe(Layer.provide(XcodeProjectFileLoader.layer))),
+    Layer.provideMerge(WorkspacePaths.layer),
+  );
+  const layerTestProjectService = RuntimeLayer.layerProjectService.pipe(
+    Layer.provide(layerServerEnvironment),
+    Layer.provide(layerProjectMetadata),
+    Layer.provide(layerRealGit),
+    Layer.provide(ServerSettings.layerTest()),
+    Layer.provideMerge(ProjectStore.layer),
+    Layer.provide(layerTestDatabase),
+  );
   const layerHarnessEventIngestorTest = HarnessEventIngestor.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
-        Layer.mock(HarnessInstanceRegistry.HarnessInstanceRegistry)({
-          getInstance: () => Effect.undefined,
-        }),
+        HarnessInstanceRegistry.layerEmpty,
         layerConfiguredEventSink,
         IdAllocator.layer,
         layerTestStores,
         ThreadCommandExecutor.layer,
-        Layer.mock(GitVcsDriver.GitVcsDriver)({
-          resolveBranchName: () => Effect.succeed(null),
-        }),
-      ),
+      ).pipe(Layer.provideMerge(layerRealGit)),
     ),
   );
+  const layerCommandOutputHub =
+    input.commandOutputLayer ??
+    CommandOutputHub.layer.pipe(
+      Layer.provide(Layer.merge(layerConfiguredEventSink, layerTestStores)),
+    );
   return Layer.mergeAll(
     layerTestStores,
     layerConfiguredEventSink,
+    layerTestProjectService,
     EffectOutbox.layer.pipe(Layer.provide(layerTestDatabase)),
     IdAllocator.layer,
     layerConfiguredMcpRegistry,
     McpHarnessSessions.layer,
+    ThreadCommandExecutor.layer,
     HarnessSessionManager.layerWithOptions({
       ...(input.idleTimeoutMs === undefined ? {} : { idleTimeoutMs: input.idleTimeoutMs }),
       ...(input.maxIdlePinMs === undefined ? {} : { maxIdlePinMs: input.maxIdlePinMs }),
@@ -838,9 +872,7 @@ function layerTest(input: {
       Layer.provide(
         Layer.mergeAll(
           layerRegistry.pipe(Layer.provideMerge(McpHarnessSessions.layer)),
-          CommandOutputHub.layer.pipe(
-            Layer.provide(Layer.merge(layerConfiguredEventSink, layerTestStores)),
-          ),
+          layerCommandOutputHub,
           layerConfiguredEventSink,
           IdAllocator.layer,
           layerHarnessEventIngestorTest,
@@ -848,12 +880,20 @@ function layerTest(input: {
           layerTestStores,
           ...(input.catalogApplicationLayer === undefined ? [] : [input.catalogApplicationLayer]),
           input.installationGateLayer ?? HarnessInstallationGate.layer,
+          ThreadCommandExecutor.layer,
           ...(input.serverSettingsLayer === undefined ? [] : [input.serverSettingsLayer]),
-          ...(input.projectServiceLayer === undefined ? [] : [input.projectServiceLayer]),
+          layerTestProjectService,
+          ...(input.portDiscoveryLayer === undefined ? [] : [input.portDiscoveryLayer]),
+          ...(input.toolCallSweepGate === undefined
+            ? []
+            : [layerGatedToolCallSweepProjectionStore(input.toolCallSweepGate)]),
         ),
       ),
     ),
-  ).pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
+  ).pipe(
+    Layer.provideMerge(ThreadViewers.layer),
+    Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  );
 }
 
 const fakeHttpServer = HttpServer.HttpServer.of({
@@ -897,38 +937,56 @@ const layerPausingMcpRegistry = (pause: {
     }),
   ).pipe(Layer.provide(layerTestMcpRegistry));
 
-function makeBrowserAccessProject(projectId: ProjectId): Project {
-  return {
-    id: projectId,
-    title: "Browser access project",
-    workspaceRoot: process.cwd(),
-    repositoryIdentity: null,
-    faviconPath: null,
-    projectIcon: null,
-    defaultModelSelection: null,
-    defaultThreadEnvMode: null,
-    autoPull: false,
-    scripts: [],
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-    deletedAt: null,
-  };
-}
+const seedBrowserAccessProject = (projectId: ProjectId) =>
+  Effect.gen(function* () {
+    const projects = yield* ProjectStore.ProjectStoreV2;
+    const at = "2026-01-01T00:00:00.000Z";
+    yield* projects.apply({
+      aggregateKind: "project",
+      aggregateId: projectId,
+      sequence: 1,
+      occurredAt: at,
+      eventId: EventId.make(`project:${projectId}`),
+      commandId: null,
+      causationEventId: null,
+      correlationId: null,
+      metadata: {},
+      type: "project.created",
+      payload: {
+        projectId,
+        title: "Browser access project",
+        workspaceRoot: process.cwd(),
+        defaultModelSelection: null,
+        scripts: [],
+        createdAt: at,
+        updatedAt: at,
+      },
+    });
+  });
 
-// Every settings read fails, as when the secret store can't be read.
-const unreadableSettings = (layer: ReturnType<typeof ServerSettings.layerTest>) =>
-  Layer.effect(
-    ServerSettings.ServerSettingsService,
-    Effect.gen(function* () {
-      const service = yield* ServerSettings.ServerSettingsService;
-      return ServerSettings.ServerSettingsService.of({
-        ...service,
-        getSettings: Effect.fail(
-          new ServerSettingsError({ settingsPath: "settings.json", operation: "read-secret" }),
-        ),
-      });
-    }),
-  ).pipe(Layer.provide(layer));
+// Settings reads fail after the first `readsBeforeFailure`, as when the secret store can't be read.
+const unreadableSettings =
+  (readsBeforeFailure: number) => (layer: ReturnType<typeof ServerSettings.layerTest>) =>
+    Layer.effect(
+      ServerSettings.ServerSettingsService,
+      Effect.gen(function* () {
+        const service = yield* ServerSettings.ServerSettingsService;
+        let reads = 0;
+        return ServerSettings.ServerSettingsService.of({
+          ...service,
+          getSettings: Effect.suspend(() =>
+            reads++ < readsBeforeFailure
+              ? service.getSettings
+              : Effect.fail(
+                  new ServerSettingsError({
+                    settingsPath: "settings.json",
+                    operation: "read-secret",
+                  }),
+                ),
+          ),
+        });
+      }),
+    ).pipe(Layer.provide(layer));
 
 function runBrowserAccessScenario(input: {
   readonly enableAgentBrowserAccess: boolean;
@@ -942,8 +1000,10 @@ function runBrowserAccessScenario(input: {
   readonly delegatedBy?: ThreadId;
   readonly toolOverrides?: ThreadToolOverrides;
   readonly settingsUnreadable?: boolean;
+  readonly settingsReadsBeforeFailure?: number;
   readonly mcpServers?: ServerSettingsType["mcpServers"];
   readonly projectMcpServers?: McpServerProjectOverrides;
+  readonly disabledAgentMcpServers?: ReadonlyArray<string>;
 }) {
   return Effect.gen(function* () {
     const state = yield* Ref.make(emptyState);
@@ -952,20 +1012,15 @@ function runBrowserAccessScenario(input: {
     >([]);
     const projectId = ProjectId.make("project-harness-session-manager-browser-access");
     const threadId = ThreadId.make("thread-harness-session-manager-browser-access");
-    const layerProjectService = Layer.mock(ProjectService.ProjectService)({
-      getById: (requestedProjectId) =>
-        Effect.succeed(
-          input.projectExists === false
-            ? Option.none()
-            : Option.some(makeBrowserAccessProject(requestedProjectId)),
-        ),
-    });
 
     yield* Effect.gen(function* () {
       const eventSink = yield* EventSink.EventSinkV2;
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
       const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
       const now = yield* DateTime.now;
+      if (input.projectExists !== false) {
+        yield* seedBrowserAccessProject(projectId);
+      }
       const harnessSessionId = yield* idAllocator.allocate.harnessSession({
         harnessInstanceId: modelSelection.instanceId,
         threadId,
@@ -994,13 +1049,16 @@ function runBrowserAccessScenario(input: {
           idleTimeoutMs: 1_000,
           mcpConfigs,
           ...(input.capabilities === undefined ? {} : { capabilities: input.capabilities }),
-          projectServiceLayer: layerProjectService,
-          serverSettingsLayer: (input.settingsUnreadable === true
-            ? unreadableSettings
+          serverSettingsLayer: (input.settingsUnreadable === true ||
+            input.settingsReadsBeforeFailure !== undefined
+            ? unreadableSettings(input.settingsReadsBeforeFailure ?? 0)
             : (layer: ReturnType<typeof ServerSettings.layerTest>) => layer)(
             ServerSettings.layerTest({
               enableAgentBrowserAccess: input.enableAgentBrowserAccess,
               ...(input.mcpServers === undefined ? {} : { mcpServers: input.mcpServers }),
+              ...(input.disabledAgentMcpServers === undefined
+                ? {}
+                : { disabledAgentMcpServers: input.disabledAgentMcpServers }),
               ...(input.enableAgentDeviceAccess === undefined
                 ? {}
                 : { enableAgentDeviceAccess: input.enableAgentDeviceAccess }),
@@ -1025,133 +1083,6 @@ function runBrowserAccessScenario(input: {
     );
 
     return (yield* Ref.get(mcpConfigs))[0];
-  });
-}
-
-function makePendingRuntimeRequestEvents(input: {
-  readonly idAllocator: IdAllocator.IdAllocatorV2["Service"];
-  readonly threadId: ThreadId;
-  readonly harnessSessionId: HarnessSessionId;
-  readonly harnessThread: OrchestrationV2HarnessThread;
-  readonly now: DateTime.Utc;
-}) {
-  return Effect.gen(function* () {
-    const requestId = yield* input.idAllocator.allocate.runtimeRequest({
-      driver: CODEX_DRIVER,
-      nativeRequestId: "pending-approval",
-    });
-    const nodeId = input.idAllocator.derive.approvalNode({ requestId });
-    const node = {
-      id: nodeId,
-      threadId: input.threadId,
-      runId: null,
-      parentNodeId: null,
-      rootNodeId: nodeId,
-      kind: "approval_request" as const,
-      status: "waiting" as const,
-      countsForRun: false,
-      harnessThreadId: input.harnessThread.id,
-      harnessTurnId: null,
-      nativeItemRef: null,
-      runtimeRequestId: requestId,
-      checkpointScopeId: null,
-      startedAt: input.now,
-      completedAt: null,
-    };
-    const request = {
-      id: requestId,
-      nodeId,
-      harnessTurnId: null,
-      nativeRequestRef: {
-        driver: CODEX_DRIVER,
-        nativeId: "pending-approval",
-        strength: "strong" as const,
-      },
-      kind: "command" as const,
-      status: "pending" as const,
-      responseCapability: {
-        type: "live" as const,
-        harnessSessionId: input.harnessSessionId,
-      },
-      createdAt: input.now,
-      resolvedAt: null,
-    };
-    const turnItem = {
-      id: input.idAllocator.derive.approvalTurnItem({ requestId }),
-      threadId: input.threadId,
-      runId: null,
-      nodeId,
-      harnessThreadId: input.harnessThread.id,
-      harnessTurnId: null,
-      nativeItemRef: null,
-      parentItemId: null,
-      ordinal: 1,
-      status: "waiting" as const,
-      title: null,
-      startedAt: input.now,
-      completedAt: null,
-      updatedAt: input.now,
-      type: "approval_request" as const,
-      requestId,
-      requestKind: "command" as const,
-    };
-    const events = [
-      {
-        id: yield* input.idAllocator.allocate.event({
-          threadId: input.threadId,
-          harnessSessionId: input.harnessSessionId,
-        }),
-        type: "node.updated" as const,
-        threadId: input.threadId,
-        nodeId,
-        driver: CODEX_DRIVER,
-        occurredAt: input.now,
-        payload: node,
-      },
-      {
-        id: yield* input.idAllocator.allocate.event({
-          threadId: input.threadId,
-          harnessSessionId: input.harnessSessionId,
-        }),
-        type: "runtime-request.updated" as const,
-        threadId: input.threadId,
-        nodeId,
-        driver: CODEX_DRIVER,
-        occurredAt: input.now,
-        payload: request,
-      },
-      {
-        id: yield* input.idAllocator.allocate.event({
-          threadId: input.threadId,
-          harnessSessionId: input.harnessSessionId,
-        }),
-        type: "turn-item.updated" as const,
-        threadId: input.threadId,
-        nodeId,
-        driver: CODEX_DRIVER,
-        occurredAt: input.now,
-        payload: turnItem,
-      },
-    ] satisfies ReadonlyArray<OrchestrationV2DomainEvent>;
-    const harnessEvents = [
-      {
-        type: "runtime_request.updated" as const,
-        driver: CODEX_DRIVER,
-        threadId: input.threadId,
-        runtimeRequest: request,
-      },
-      {
-        type: "node.updated" as const,
-        driver: CODEX_DRIVER,
-        node,
-      },
-      {
-        type: "turn_item.updated" as const,
-        driver: CODEX_DRIVER,
-        turnItem,
-      },
-    ] satisfies ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>;
-    return { events, harnessEvents, requestId, nodeId };
   });
 }
 
@@ -1232,41 +1163,51 @@ it.effect("HarnessSessionManagerV2 opens independent sessions concurrently", () 
   }),
 );
 
-it.effect("rejects a persisted native thread when its instance now uses a different driver", () =>
+it.effect("otherWorkingThreads reads only the unfinished runs of threads sharing the process", () =>
   Effect.gen(function* () {
     const state = yield* Ref.make(emptyState);
     yield* Effect.gen(function* () {
-      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
+      const eventSink = yield* EventSink.EventSinkV2;
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const threadId = ThreadId.make("replaced-harness-instance");
-      const harnessSessionId = yield* idAllocator.allocate.harnessSession({
+      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
+      const sql = yield* SqlClient.SqlClient;
+      const now = yield* DateTime.now;
+      const harnessSessionId = idAllocator.derive.harnessSession({
         harnessInstanceId: modelSelection.instanceId,
-        threadId,
       });
-      const failure = yield* manager
-        .open({
-          threadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-          expectedDriver: HarnessDriverKind.make("grok"),
-          initialNativeThreadId: "old-acp-session",
-        })
-        .pipe(Effect.flip);
-
-      assert.instanceOf(failure, HarnessSessionManager.HarnessSessionOpenError);
-      // Rollback asks the same question before it recreates a checkout.
-      const check = (instanceId: HarnessInstanceId, expectedDriver: HarnessDriverKind) =>
-        manager.checkCompatible({ harnessSessionId, instanceId, expectedDriver });
-      yield* check(modelSelection.instanceId, CODEX_DRIVER);
-      for (const failure of [
-        yield* Effect.flip(check(modelSelection.instanceId, HarnessDriverKind.make("grok"))),
-        yield* Effect.flip(check(HarnessInstanceId.make("grok"), HarnessDriverKind.make("grok"))),
-      ]) {
-        assert.equal(failure._tag, "HarnessSessionOpenError");
+      const [stopped, finished, working] = ["stopped", "finished", "working"].map((name) =>
+        ThreadId.make(`thread-shared-process-${name}`),
+      ) as [ThreadId, ThreadId, ThreadId];
+      for (const threadId of [stopped, finished, working]) {
+        yield* eventSink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+        });
+        yield* manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
       }
-      assert.equal((yield* Ref.get(state)).openCount, 0);
-    }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 60_000 })));
+      const runId = idAllocator.derive.run({ threadId: working, ordinal: 1 });
+      yield* eventSink.write({
+        events: [
+          {
+            id: yield* idAllocator.allocate.event({ threadId: working }),
+            type: "run.created",
+            threadId: working,
+            runId,
+            driver: CODEX_DRIVER,
+            occurredAt: now,
+            payload: makeRun(working, runId, now, { status: "running" }),
+          },
+        ],
+      });
+      // Reading this finished run fails, and an unreadable thread counts as working.
+      yield* sql`INSERT INTO orchestration_v2_projection_runs
+        (run_id, thread_id, ordinal, harness, status, requested_at, payload_json)
+        VALUES ('obsolete-run', ${finished}, 1, 'codex', 'completed',
+          '2026-01-01T00:00:00.000Z', '{"obsolete":true}')`;
+      assert.deepEqual(
+        yield* manager.otherWorkingThreads({ harnessSessionId, threadId: stopped }),
+        [working],
+      );
+    }).pipe(Effect.provide(Layer.merge(layerTest({ state }), layerTestDatabase)));
   }),
 );
 
@@ -1331,49 +1272,343 @@ it.effect("HarnessSessionManagerV2 closes every live session for a provider inst
   }),
 );
 
-it.effect("HarnessSessionManagerV2 opens provider sessions inside the installation gate", () =>
+it.effect("an update waits for a busy shared runtime to close before replacing its tools", () =>
   Effect.gen(function* () {
     const state = yield* Ref.make(emptyState);
-    const log: Array<string> = [];
+    const backgroundWork = yield* Ref.make(false);
+    const gate = yield* HarnessInstallationGate.HarnessInstallationGate;
+    yield* Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread-harness-update");
+      const harnessSessionId = idAllocator.derive.harnessSession({
+        harnessInstanceId: modelSelection.instanceId,
+      });
+      yield* eventSink.write({
+        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+      });
+      const input = { threadId, harnessSessionId, modelSelection, runtimePolicy };
+      const runtime = yield* manager.open(input);
+      const harnessThread = makeHarnessThread({ idAllocator, threadId, harnessSessionId, now });
+      yield* runtime.resumeThread({ harnessThread });
+      const updated = yield* Deferred.make<number>();
+      const update = yield* manager.holdForTurnStart(
+        {
+          harnessSessionId,
+          harnessThreadId: harnessThread.id,
+          runOrdinal: 1,
+        },
+        Effect.gen(function* () {
+          const fiber = yield* gate
+            .update(
+              [modelSelection.instanceId],
+              Effect.gen(function* () {
+                yield* Deferred.succeed(updated, (yield* Ref.get(state)).closeCount);
+              }),
+            )
+            .pipe(Effect.forkScoped({ startImmediately: true }));
+          assert.isFalse(yield* Deferred.isDone(updated));
+          assert.isTrue(yield* manager.isLive(harnessSessionId));
+          return fiber;
+        }),
+      );
+      yield* Fiber.join(update);
+      assert.equal(yield* Deferred.await(updated), 1);
+      const replacement = yield* manager.open(input);
+      assert.notStrictEqual(replacement, runtime);
+      yield* replacement.resumeThread({ harnessThread });
+      assert.equal((yield* Ref.get(state)).resumeCount, 2);
+      assert.equal((yield* Ref.get(state)).openCount, 2);
+
+      // A timer that found background work must still wake for a later update.
+      yield* Ref.set(backgroundWork, true);
+      yield* TestClock.adjust("1 minute");
+      assert.isTrue(yield* manager.isLive(harnessSessionId));
+      yield* Ref.set(backgroundWork, false);
+      yield* gate.update([modelSelection.instanceId], Effect.void);
+      assert.equal((yield* Ref.get(state)).closeCount, 2);
+    }).pipe(
+      Effect.provide(
+        layerTest({
+          state,
+          idleTimeoutMs: 60_000,
+          hasPendingBackgroundWork: Ref.get(backgroundWork),
+          installationGateLayer: Layer.succeed(
+            HarnessInstallationGate.HarnessInstallationGate,
+            gate,
+          ),
+        }),
+      ),
+    );
+  }).pipe(Effect.provide(HarnessInstallationGate.layer)),
+);
+
+it.effect(
+  "an update waiting on background work closes a viewed runtime at the next idle check",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const backgroundWork = yield* Ref.make(true);
+      const gate = yield* HarnessInstallationGate.HarnessInstallationGate;
+      yield* Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread-update-after-background-work");
+        const harnessSessionId = idAllocator.derive.harnessSession({
+          harnessInstanceId: modelSelection.instanceId,
+        });
+        yield* eventSink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+        });
+        const runtime = yield* manager.open({
+          threadId,
+          harnessSessionId,
+          modelSelection,
+          runtimePolicy,
+        });
+        yield* (yield* ThreadViewers.ThreadViewers).view(threadId);
+        yield* runtime.resumeThread({
+          harnessThread: makeHarnessThread({ idAllocator, threadId, harnessSessionId, now }),
+        });
+        const updated = yield* Deferred.make<void>();
+        yield* gate
+          .update([modelSelection.instanceId], Deferred.succeed(updated, undefined))
+          .pipe(Effect.forkScoped({ startImmediately: true }));
+        yield* TestClock.adjust("1 second");
+        assert.isTrue(yield* manager.isLive(harnessSessionId));
+
+        // Work that ends without a provider event leaves the next idle check to notice.
+        yield* Ref.set(backgroundWork, false);
+        yield* TestClock.adjust("2 minutes");
+        assert.isFalse(yield* manager.isLive(harnessSessionId));
+        assert.isTrue(yield* Deferred.isDone(updated));
+      }).pipe(
+        Effect.provide(
+          layerTest({
+            state,
+            hasPendingBackgroundWork: Ref.get(backgroundWork),
+            installationGateLayer: Layer.succeed(
+              HarnessInstallationGate.HarnessInstallationGate,
+              gate,
+            ),
+          }),
+        ),
+      );
+    }).pipe(Effect.provide(HarnessInstallationGate.layer)),
+);
+
+it.effect("HarnessSessionManagerV2 releases sessions when their harness instance retires", () =>
+  Effect.gen(function* () {
+    const state = yield* Ref.make(emptyState);
+    const eventStreamsEnded = yield* Queue.unbounded<HarnessSessionId>();
+    const retired = yield* Deferred.make<void>();
     const effect = Effect.gen(function* () {
       const eventSink = yield* EventSink.EventSinkV2;
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
       const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-      const threadId = ThreadId.make("thread-harness-session-manager-installation-gate");
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread-harness-session-manager-retired");
       const harnessSessionId = yield* idAllocator.allocate.harnessSession({
         harnessInstanceId: modelSelection.instanceId,
         threadId,
       });
       yield* eventSink.write({
-        events: [
-          yield* makeThreadCreatedEvent({ idAllocator, threadId, now: yield* DateTime.now }),
-        ],
+        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
       });
-
       yield* manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
+      assert.isTrue(yield* manager.isLive(harnessSessionId));
 
-      assert.deepStrictEqual(log, [`enter ${modelSelection.instanceId}`, "openSession", "exit"]);
+      yield* Deferred.succeed(retired, undefined);
+
+      assert.equal(yield* Queue.take(eventStreamsEnded), harnessSessionId);
+      assert.isFalse(yield* manager.isLive(harnessSessionId));
+      assert.equal((yield* Ref.get(state)).closeCount, 1);
     });
 
     yield* effect.pipe(
+      Effect.provide(layerTest({ state, idleTimeoutMs: 60_000, eventStreamsEnded, retired })),
+    );
+  }),
+);
+
+it.effect.each([false, true])(
+  "a superseded adapter's session finishes its turn, then the next turn reopens (dev server listening: %s)",
+  (listening) =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const superseded = yield* Deferred.make<void>();
+      const eventStreamsEnded = yield* Queue.unbounded<HarnessSessionId>();
+      yield* Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread-harness-session-manager-superseded");
+        const harnessSessionId = idAllocator.derive.harnessSession({
+          harnessInstanceId: modelSelection.instanceId,
+        });
+        yield* eventSink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+        });
+        const input = { threadId, harnessSessionId, modelSelection, runtimePolicy };
+        const runtime = yield* manager.open(input);
+        const harnessThread = makeHarnessThread({
+          idAllocator,
+          threadId,
+          harnessSessionId,
+          now,
+        });
+        yield* runtime.resumeThread({ harnessThread });
+        yield* manager.holdForTurnStart(
+          { harnessSessionId, harnessThreadId: harnessThread.id, runOrdinal: 1 },
+          Effect.gen(function* () {
+            yield* Deferred.succeed(superseded, undefined);
+            assert.isTrue(yield* manager.isLive(harnessSessionId));
+          }),
+        );
+        if (!listening) {
+          assert.equal(yield* Queue.take(eventStreamsEnded), harnessSessionId);
+          assert.isFalse(yield* manager.isLive(harnessSessionId));
+        }
+        // A listening dev server pins the session, but the next turn still opens on the new catalog.
+        assert.notStrictEqual(yield* manager.open(input), runtime);
+      }).pipe(
+        Effect.provide(
+          layerTest({
+            state,
+            idleTimeoutMs: 60_000,
+            eventStreamsEnded,
+            superseded,
+            ...(listening && {
+              portDiscoveryLayer: PortScanner.layerTestWith({
+                hasAgentServerForThreads: () => Effect.succeed(true),
+              }),
+            }),
+          }),
+        ),
+      );
+    }),
+);
+
+const NO_MAC = "00:00:00:00:00:00";
+it.effect.each<{
+  readonly outcome: string;
+  readonly address: string | undefined;
+  /** Hardware address by IP address of the interfaces that are up after the change. */
+  readonly up?: Readonly<Record<string, string>>;
+  readonly reopens?: boolean;
+  readonly shared?: boolean;
+  readonly listening?: boolean;
+  readonly unmarked?: boolean;
+  readonly wakingUp?: boolean;
+  readonly working?: boolean;
+  readonly hidden?: boolean;
+}>([
+  { outcome: "reopens an idle session", address: "192.168.7.5", reopens: true },
+  {
+    outcome: "reopens an idle session behind a new VPN",
+    address: "10.9.0.2",
+    up: { "10.0.1.2": "aa:00:00:00:00:01", "10.9.0.2": NO_MAC },
+    reopens: true,
+  },
+  {
+    outcome: "keeps a session whose network is still up",
+    address: "10.0.1.3",
+    up: { "10.0.1.2": "aa:00:00:00:00:01", "10.0.1.3": "aa:00:00:00:00:02" },
+  },
+  { outcome: "keeps a session with a dev server", address: "192.168.7.5", listening: true },
+  { outcome: "keeps a session not marked for this", address: "192.168.7.5", unmarked: true },
+  { outcome: "keeps a session while offline", address: undefined },
+  { outcome: "keeps a session in a sandbox", address: "192.168.7.5", hidden: true },
+  { outcome: "keeps a session that just woke up", address: "192.168.7.5", wakingUp: true },
+  {
+    outcome: "keeps a shared thread that still works",
+    address: "192.168.7.5",
+    shared: true,
+    working: true,
+  },
+  { outcome: "unloads its own thread from a shared one", address: "192.168.7.5", shared: true },
+])("after a network change the next turn $outcome", (row) =>
+  Effect.gen(function* () {
+    const state = yield* Ref.make(emptyState);
+    const address = yield* Ref.make<string | undefined>("10.0.1.2");
+    yield* Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
+      const now = yield* DateTime.now;
+      const harnessSessionId = idAllocator.derive.harnessSession({
+        harnessInstanceId: modelSelection.instanceId,
+      });
+      const start = Effect.fnUntraced(function* (nativeThreadId: string) {
+        const threadId = ThreadId.make(`thread-harness-session-manager-${nativeThreadId}`);
+        yield* eventSink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+        });
+        const open = manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
+        const runtime = yield* open;
+        const harnessThread = makeHarnessThread({
+          idAllocator,
+          threadId,
+          harnessSessionId,
+          now,
+          nativeThreadId,
+        });
+        yield* runtime.resumeThread({ harnessThread });
+        return { open, runtime, harnessThread };
+      });
+      const idle = yield* start("idle");
+      const nextTurns = Effect.gen(function* () {
+        if (!row.reopens) assert.strictEqual(yield* idle.open, idle.runtime);
+        yield* Ref.set(address, row.address);
+        assert.equal((yield* idle.open) !== idle.runtime, row.reopens === true);
+      });
+      if (row.shared) {
+        const busy = yield* start("busy");
+        yield* manager.holdForTurnStart(
+          { harnessSessionId, harnessThreadId: busy.harnessThread.id, runOrdinal: 1 },
+          nextTurns,
+        );
+      } else {
+        yield* nextTurns;
+      }
+      const { unloadedNativeThreadIds } = yield* Ref.get(state);
+      assert.deepEqual(unloadedNativeThreadIds, row.shared && !row.working ? ["idle"] : []);
+    }).pipe(
       Effect.provide(
         layerTest({
           state,
           idleTimeoutMs: 60_000,
-          beforeOpen: () => Effect.sync(() => log.push("openSession")),
-          installationGateLayer: Layer.succeed(
-            HarnessInstallationGate.HarnessInstallationGate,
-            HarnessInstallationGate.HarnessInstallationGate.of({
-              execute: (instanceId, gated) =>
-                Effect.sync(() => log.push(`enter ${instanceId}`)).pipe(
-                  Effect.andThen(gated),
-                  Effect.ensuring(Effect.sync(() => log.push("exit"))),
-                ),
-              update: () => Effect.die("unused"),
-            }),
-          ),
+          ...(!row.shared && { capabilities: ExclusiveCapabilities }),
+          runtime: {
+            ...(!row.unmarked && { releaseOnNetworkChange: Effect.succeed(!row.wakingUp) }),
+            ...(row.working && { hasPendingBackgroundWorkForThread: () => Effect.succeed(true) }),
+          },
+          portDiscoveryLayer: PortScanner.layerTestWith({
+            hasAgentServerForThreads: () => Effect.succeed(row.listening === true),
+          }),
         }),
       ),
+      Effect.provideService(HostProcess.InternetAddress, Ref.get(address)),
+      Effect.provideService(HostProcess.NetworkInterfaces, () => {
+        if (row.hidden) throw new Error("Unknown system error 97");
+        return {
+          up: Object.entries(row.up ?? { [row.address ?? ""]: "aa:00:00:00:00:03" }).map(
+            ([ip, mac]) => ({
+              address: ip,
+              mac,
+              netmask: "255.255.255.0",
+              family: "IPv4" as const,
+              internal: false,
+              cidr: null,
+            }),
+          ),
+        };
+      }),
     );
   }),
 );
@@ -1436,54 +1671,6 @@ it.effect("HarnessSessionManagerV2 opens a duplicate session only once", () =>
       ),
     );
   }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 starts a thread's session without its last agent's OOM kill",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const owner = ThreadId.make("thread-harness-session-manager-oom-owner");
-      const joiner = ThreadId.make("thread-harness-session-manager-oom-joiner");
-      const oomKilledThreads = new Set<string>([owner, joiner]);
-      const agentScope = {
-        ...AgentScope.defaultValue(),
-        oomKilled: (id: string) => Effect.sync(() => oomKilledThreads.has(id)),
-        clear: (id: string) => Effect.sync(() => void oomKilledThreads.delete(id)),
-      };
-
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const now = yield* DateTime.now;
-        const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-          threadId: owner,
-        });
-        yield* eventSink.write({
-          events: [
-            yield* makeThreadCreatedEvent({ idAllocator, threadId: owner, now }),
-            yield* makeThreadCreatedEvent({ idAllocator, threadId: joiner, now }),
-          ],
-        });
-        yield* manager.open({ threadId: owner, harnessSessionId, modelSelection, runtimePolicy });
-        assert.isFalse(yield* agentScope.oomKilled(owner));
-
-        yield* manager.open({ threadId: joiner, harnessSessionId, modelSelection, runtimePolicy });
-        assert.isFalse(yield* agentScope.oomKilled(joiner));
-
-        oomKilledThreads.add(owner);
-        yield* manager.open({ threadId: owner, harnessSessionId, modelSelection, runtimePolicy });
-        assert.isTrue(yield* agentScope.oomKilled(owner));
-        assert.equal((yield* Ref.get(state)).openCount, 1);
-      });
-
-      yield* effect.pipe(
-        Effect.provide(layerTest({ state, idleTimeoutMs: 60_000 })),
-        Effect.provideService(AgentScope, agentScope),
-      );
-    }),
 );
 
 it.effect("HarnessSessionManagerV2 cleans up an open interrupted mid-handshake", () =>
@@ -1561,407 +1748,9 @@ it.effect("HarnessSessionManagerV2 cleans up an open interrupted mid-handshake",
   }),
 );
 
-it.effect(
-  "HarnessSessionManagerV2 keeps a shared session busy when another thread's start is stopped early",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const projectId = ProjectId.make("project-harness-session-manager-shared-stopped-start");
-      const holdProjectRead = yield* Ref.make(false);
-      const projectReadHeld = yield* Deferred.make<void>();
-      const projectServiceLayer = Layer.mock(ProjectService.ProjectService)({
-        getById: (requestedProjectId) =>
-          Ref.get(holdProjectRead).pipe(
-            Effect.flatMap((hold) =>
-              hold
-                ? Deferred.succeed(projectReadHeld, undefined).pipe(Effect.andThen(Effect.never))
-                : Effect.succeedSome(makeBrowserAccessProject(requestedProjectId)),
-            ),
-          ),
-      });
-      yield* Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-        const now = yield* DateTime.now;
-        const threadA = ThreadId.make("thread-harness-session-manager-shared-stopped-a");
-        const threadB = ThreadId.make("thread-harness-session-manager-shared-stopped-b");
-        const harnessSessionId = idAllocator.derive.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-        });
-        yield* eventSink.write({
-          events: [
-            yield* makeThreadCreatedEvent({ idAllocator, threadId: threadA, now, projectId }),
-            yield* makeThreadCreatedEvent({ idAllocator, threadId: threadB, now, projectId }),
-          ],
-        });
-        const runtime = yield* manager.open({
-          threadId: threadA,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        yield* manager.open({
-          threadId: threadB,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        const startTurn = (threadId: ThreadId) =>
-          Effect.gen(function* () {
-            const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
-            return yield* runtime.startTurn({
-              appThread: (yield* projectionStore.getThreadProjection(threadId)).thread,
-              threadId,
-              runId,
-              runOrdinal: 1,
-              harnessTurnOrdinal: 1,
-              attemptId: idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 }),
-              rootNodeId: idAllocator.derive.rootNode({ runId }),
-              harnessThread: makeHarnessThread({ idAllocator, threadId, harnessSessionId, now }),
-              message: {
-                createdBy: "user",
-                creationSource: "web",
-                messageId: yield* idAllocator.allocate.message({ threadId, ordinal: 1 }),
-                text: "turn",
-                attachments: [],
-              },
-              modelSelection,
-              runtimePolicy,
-            });
-          });
-
-        yield* startTurn(threadB);
-
-        yield* manager.detach({ harnessSessionId, threadId: threadA });
-        yield* Ref.set(holdProjectRead, true);
-        const startingA = yield* startTurn(threadA).pipe(Effect.forkChild);
-        yield* Deferred.await(projectReadHeld);
-        yield* Fiber.interrupt(startingA);
-
-        yield* TestClock.adjust("2 seconds");
-        yield* Effect.yieldNow;
-        assert.isTrue(Option.isSome(yield* manager.get(harnessSessionId)));
-        assert.equal((yield* Ref.get(state)).closeCount, 0);
-      }).pipe(
-        Effect.provide(
-          layerTest({
-            state,
-            idleTimeoutMs: 1000,
-            projectServiceLayer,
-            serverSettingsLayer: ServerSettings.layerTest({
-              projectSettingsOverrides: { [projectId]: { enableAgentBrowserAccess: true } },
-            }),
-          }),
-        ),
-      );
-    }),
-);
-
 // regression: #15571 an interrupted session start did not clean up
-it.effect(
-  "HarnessSessionManagerV2 keeps a shared session busy when a stopped start still ends its turn",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      // Like OpenCode2, a stopped start can still emit turn.terminal later.
-      const holdStart = yield* Ref.make(false);
-      const startHeld = yield* Deferred.make<void>();
-      yield* Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-        const now = yield* DateTime.now;
-        const threadA = ThreadId.make("thread-harness-session-manager-stopped-ended-a");
-        const threadB = ThreadId.make("thread-harness-session-manager-stopped-ended-b");
-        const harnessSessionId = idAllocator.derive.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-        });
-        yield* eventSink.write({
-          events: [
-            yield* makeThreadCreatedEvent({ idAllocator, threadId: threadA, now }),
-            yield* makeThreadCreatedEvent({ idAllocator, threadId: threadB, now }),
-          ],
-        });
-        const runtime = yield* manager.open({
-          threadId: threadA,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        yield* manager.open({
-          threadId: threadB,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        const harnessThreadOf = (threadId: ThreadId) =>
-          makeHarnessThread({
-            idAllocator,
-            threadId,
-            harnessSessionId,
-            now,
-            nativeThreadId: `native-${threadId}`,
-          });
-        const startTurn = (threadId: ThreadId) =>
-          Effect.gen(function* () {
-            const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
-            return yield* runtime.startTurn({
-              appThread: (yield* projectionStore.getThreadProjection(threadId)).thread,
-              threadId,
-              runId,
-              runOrdinal: 1,
-              harnessTurnOrdinal: 1,
-              attemptId: idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 }),
-              rootNodeId: idAllocator.derive.rootNode({ runId }),
-              harnessThread: harnessThreadOf(threadId),
-              message: {
-                createdBy: "user",
-                creationSource: "web",
-                messageId: yield* idAllocator.allocate.message({ threadId, ordinal: 1 }),
-                text: "turn",
-                attachments: [],
-              },
-              modelSelection,
-              runtimePolicy,
-            });
-          });
-
-        yield* startTurn(threadB);
-
-        yield* Ref.set(holdStart, true);
-        const startingA = yield* startTurn(threadA).pipe(Effect.forkChild);
-        yield* Deferred.await(startHeld);
-        yield* Fiber.interrupt(startingA);
-
-        const queue = (yield* Ref.get(state)).eventQueues.get(String(harnessSessionId));
-        assert.isDefined(queue);
-        yield* Queue.offer(queue!, {
-          type: "turn.terminal",
-          driver: CODEX_DRIVER,
-          harnessThreadId: harnessThreadOf(threadA).id,
-          harnessTurnId: idAllocator.derive.harnessTurn({
-            driver: CODEX_DRIVER,
-            nativeTurnId: "native-turn-stopped-a",
-          }),
-          runOrdinal: 1,
-          status: "completed",
-          failure: null,
-          threadDisposition: "reusable",
-        });
-
-        yield* TestClock.adjust("2 seconds");
-        yield* Effect.yieldNow;
-        assert.isTrue(Option.isSome(yield* manager.get(harnessSessionId)));
-        assert.equal((yield* Ref.get(state)).closeCount, 0);
-      }).pipe(
-        Effect.provide(
-          layerTest({
-            state,
-            idleTimeoutMs: 1000,
-            startTurn: Ref.get(holdStart).pipe(
-              Effect.flatMap((hold) =>
-                hold
-                  ? Deferred.succeed(startHeld, undefined).pipe(Effect.andThen(Effect.never))
-                  : Effect.void,
-              ),
-            ),
-          }),
-        ),
-      );
-    }),
-);
-
-it.effect("HarnessSessionManagerV2 gives up on a provider that never confirms a Stop", () =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    yield* Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-      const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread-harness-session-manager-unresponsive-stop");
-      const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-        harnessInstanceId: modelSelection.instanceId,
-        threadId,
-      });
-      yield* eventSink.write({
-        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-      });
-      const runtime = yield* manager.open({
-        threadId,
-        harnessSessionId,
-        modelSelection,
-        runtimePolicy,
-      });
-      const stopping = yield* runtime
-        .interruptTurn({
-          harnessThread: makeHarnessThread({ idAllocator, threadId, harnessSessionId, now }),
-          harnessTurnId: idAllocator.derive.harnessTurn({
-            driver: CODEX_DRIVER,
-            nativeTurnId: "native-turn-unresponsive",
-          }),
-        })
-        .pipe(Effect.flip, Effect.forkChild);
-      yield* TestClock.adjust(HarnessSessionManager.HARNESS_INTERRUPT_TIMEOUT_MS);
-      assert.equal((yield* Fiber.join(stopping))._tag, "HarnessAdapterInterruptTimeoutError");
-    }).pipe(
-      Effect.provide(layerTest({ state, idleTimeoutMs: 60_000, interruptTurn: Effect.never })),
-    );
-  }),
-);
-
-// A failed start can leave its native thread gone, as when Claude rejects a resume.
-it.effect("HarnessSessionManagerV2 resumes a thread natively again after its start failed", () =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    yield* Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-      const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread-harness-session-manager-failed-start-resume");
-      const harnessSessionId = idAllocator.derive.harnessSession({
-        harnessInstanceId: modelSelection.instanceId,
-      });
-      yield* eventSink.write({
-        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-      });
-      const runtime = yield* manager.open({
-        threadId,
-        harnessSessionId,
-        modelSelection,
-        runtimePolicy,
-      });
-      const harnessThread = makeHarnessThread({
-        idAllocator,
-        threadId,
-        harnessSessionId,
-        now,
-        nativeThreadId: `native-${threadId}`,
-      });
-      const resume = runtime.resumeThread({
-        harnessThread,
-        threadId,
-        modelSelection,
-        runtimePolicy,
-      });
-      yield* resume;
-      yield* resume;
-      assert.equal((yield* Ref.get(state)).resumeCount, 1);
-      const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
-      yield* runtime
-        .startTurn({
-          appThread: (yield* projectionStore.getThreadProjection(threadId)).thread,
-          threadId,
-          runId,
-          runOrdinal: 1,
-          harnessTurnOrdinal: 1,
-          attemptId: idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 }),
-          rootNodeId: idAllocator.derive.rootNode({ runId }),
-          harnessThread,
-          message: {
-            createdBy: "user",
-            creationSource: "web",
-            messageId: yield* idAllocator.allocate.message({ threadId, ordinal: 1 }),
-            text: "turn",
-            attachments: [],
-          },
-          modelSelection,
-          runtimePolicy,
-        })
-        .pipe(Effect.flip);
-      yield* resume;
-      assert.equal((yield* Ref.get(state)).resumeCount, 2);
-    }).pipe(
-      Effect.provide(
-        layerTest({
-          state,
-          idleTimeoutMs: 60_000,
-          startTurn: Effect.fail(
-            new HarnessAdapter.HarnessAdapterProtocolError({
-              driver: CODEX_DRIVER,
-              detail: "query ended before the turn could start",
-            }),
-          ),
-        }),
-      ),
-    );
-  }),
-);
-
-it.effect("HarnessSessionManagerV2 still idles out a session releaseUnlessBusy kept", () =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    yield* Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-      const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread-harness-session-manager-kept-idles");
-      const harnessSessionId = idAllocator.derive.harnessSession({
-        harnessInstanceId: modelSelection.instanceId,
-      });
-      yield* eventSink.write({
-        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-      });
-      const runtime = yield* manager.open({
-        threadId,
-        harnessSessionId,
-        modelSelection,
-        runtimePolicy,
-      });
-      const harnessThread = makeHarnessThread({
-        idAllocator,
-        threadId,
-        harnessSessionId,
-        now,
-        nativeThreadId: `native-${threadId}`,
-      });
-      const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
-      yield* runtime.startTurn({
-        appThread: (yield* projectionStore.getThreadProjection(threadId)).thread,
-        threadId,
-        runId,
-        runOrdinal: 1,
-        harnessTurnOrdinal: 1,
-        attemptId: idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 }),
-        rootNodeId: idAllocator.derive.rootNode({ runId }),
-        harnessThread,
-        message: {
-          createdBy: "user",
-          creationSource: "web",
-          messageId: yield* idAllocator.allocate.message({ threadId, ordinal: 1 }),
-          text: "turn",
-          attachments: [],
-        },
-        modelSelection,
-        runtimePolicy,
-      });
-
-      assert.isFalse(
-        yield* manager.releaseUnlessBusy({
-          harnessSessionId,
-          ownHarnessThreadIds: [harnessThread.id],
-          throughRunOrdinal: 1,
-          keepIf: Effect.succeed(true),
-          reason: "manual_shutdown",
-        }),
-      );
-      assert.isTrue(yield* manager.isLive(harnessSessionId));
-      // The stopped run 1 never reports its end.
-      yield* TestClock.adjust("2 seconds");
-      assert.isFalse(yield* manager.isLive(harnessSessionId));
-    }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000 })));
-  }),
-);
-
 it.effect.each(["start", "resume"] as const)(
-  "HarnessSessionManagerV2 keeps a shared session a sibling is busy on when releasing after $operation",
+  "HarnessSessionManagerV2 keeps a shared session a sibling is busy on when releasing after %s",
   (operation) =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
@@ -1988,7 +1777,7 @@ it.effect.each(["start", "resume"] as const)(
           modelSelection,
           runtimePolicy,
         });
-        const startNative = (input: HarnessAdapter.HarnessAdapterV2TurnInput) => {
+        const startNative = (input: HarnessAdapter.HarnessAdapterTurnInput) => {
           if (operation === "start") return runtime.startTurn(input);
           const { message, ...resumeInput } = input;
           return runtime.resumeTurn!({ ...resumeInput, messageId: message.messageId });
@@ -2080,160 +1869,53 @@ it.effect.each(["start", "resume"] as const)(
     }),
 );
 
-it.effect("HarnessSessionManagerV2 stops a session still opening when its layer shuts down", () =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    const handshakeStarted = yield* Deferred.make<void>();
-    yield* Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-      const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread-harness-session-manager-shutdown-during-open");
-      const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-        harnessInstanceId: modelSelection.instanceId,
-        threadId,
-      });
-      yield* eventSink.write({
-        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-      });
-      yield* manager
-        .open({ threadId, harnessSessionId, modelSelection, runtimePolicy })
-        .pipe(Effect.forkDetach);
-      yield* Deferred.await(handshakeStarted);
-      assert.equal((yield* Ref.get(state)).closeCount, 0);
-    }).pipe(
-      Effect.provide(
-        layerTest({
-          state,
-          idleTimeoutMs: 60_000,
-          beforeOpen: () =>
-            Deferred.succeed(handshakeStarted, undefined).pipe(Effect.andThen(Effect.never)),
-          spawnBeforeOpen: true,
-        }),
-      ),
-    );
-
-    assert.equal((yield* Ref.get(state)).closeCount, 1);
-  }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 projects idle extension statuses and rejects a retired runtime's updates",
-  () =>
+it.effect.each([
+  { startMs: 500, expiresDuringAttach: false },
+  { startMs: 900, expiresDuringAttach: true },
+])(
+  "HarnessSessionManagerV2 keeps a shared session live while a second thread attaches at $startMs ms",
+  ({ startMs }) =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
+      const armed = yield* Ref.make(false);
+      const paused = yield* Deferred.make<void>();
+      const resume = yield* Deferred.make<void>();
       yield* Effect.gen(function* () {
         const eventSink = yield* EventSink.EventSinkV2;
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
         const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-        const threadId = ThreadId.make("thread-extension-status");
-        const harnessSessionId = yield* idAllocator.allocate.harnessSession({
+        const now = yield* DateTime.now;
+        const first = ThreadId.make("thread-harness-session-manager-attach-idle-a");
+        const second = ThreadId.make("thread-harness-session-manager-attach-idle-b");
+        const harnessSessionId = idAllocator.derive.harnessSession({
           harnessInstanceId: modelSelection.instanceId,
-          threadId,
         });
         yield* eventSink.write({
           events: [
-            yield* makeThreadCreatedEvent({ idAllocator, threadId, now: yield* DateTime.now }),
+            yield* makeThreadCreatedEvent({ idAllocator, threadId: first, now }),
+            yield* makeThreadCreatedEvent({ idAllocator, threadId: second, now }),
           ],
         });
         const runtime = yield* manager.open({
-          threadId,
+          threadId: first,
           harnessSessionId,
           modelSelection,
           runtimePolicy,
         });
-        const firstClient = yield* runtime.subscribeEvents!;
-        const secondClient = yield* runtime.subscribeEvents!;
-        const oldQueue = (yield* Ref.get(state)).eventQueues.get(String(harnessSessionId));
-        assert.isDefined(oldQueue);
-        const statuses = [{ key: "watch", text: "Watching 4 files" }];
-        yield* Queue.offer(oldQueue!, {
-          type: "harness_session.updated",
-          driver: CODEX_DRIVER,
-          harnessSession: { ...runtime.harnessSession, extensionStatuses: statuses },
-        });
-        yield* Effect.all([
-          firstClient.events.pipe(Stream.runHead),
-          secondClient.events.pipe(Stream.runHead),
-        ]);
-        assert.deepEqual(
-          (yield* projectionStore.getThreadProjection(threadId)).harnessSessions.at(-1)
-            ?.extensionStatuses,
-          statuses,
-        );
-        const reused = yield* manager.open({
-          threadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        assert.deepEqual(reused.harnessSession.extensionStatuses, statuses);
-        yield* eventSink.write({
-          events: [
-            {
-              id: yield* idAllocator.allocate.event({ threadId, harnessSessionId }),
-              type: "harness-session.updated",
-              threadId,
-              driver: CODEX_DRIVER,
-              harnessInstanceId: modelSelection.instanceId,
-              occurredAt: yield* DateTime.now,
-              payload: reused.harnessSession,
-            },
-          ],
-        });
-        assert.deepEqual(
-          (yield* projectionStore.getThreadProjection(threadId)).harnessSessions.at(-1)
-            ?.extensionStatuses,
-          statuses,
-        );
-        yield* manager.close(harnessSessionId);
-        assert.deepEqual(
-          (yield* projectionStore.getThreadProjection(threadId)).harnessSessions.at(-1)
-            ?.extensionStatuses,
-          [],
-        );
-        const replacement = yield* manager.open({
-          threadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        const replacementClient = yield* replacement.subscribeEvents!;
-        const newQueue = (yield* Ref.get(state)).eventQueues.get(String(harnessSessionId));
-        assert.isDefined(newQueue);
-        yield* Queue.offer(oldQueue!, {
-          type: "harness_session.updated",
-          driver: CODEX_DRIVER,
-          harnessSession: {
-            ...runtime.harnessSession,
-            extensionStatuses: [{ key: "stale", text: "Old session" }],
-          },
-        });
-        yield* Queue.offer(newQueue!, {
-          type: "harness_session.updated",
-          driver: CODEX_DRIVER,
-          harnessSession: {
-            ...replacement.harnessSession,
-            extensionStatuses: [{ key: "new", text: "New session" }],
-          },
-        });
-        yield* replacementClient.events.pipe(Stream.runHead);
-        assert.deepEqual(
-          (yield* projectionStore.getThreadProjection(threadId)).harnessSessions.at(-1)
-            ?.extensionStatuses,
-          [{ key: "new", text: "New session" }],
-        );
-        assert.lengthOf((yield* projectionStore.getThreadProjection(threadId)).messages, 0);
-        assert.lengthOf((yield* projectionStore.getThreadProjection(threadId)).turnItems, 0);
+        yield* TestClock.adjust(startMs);
+        yield* Ref.set(armed, true);
+        const opening = yield* manager
+          .open({ threadId: second, harnessSessionId, modelSelection, runtimePolicy })
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        yield* Deferred.await(paused);
+        yield* TestClock.adjust(200);
+        assert.isTrue(yield* manager.isLive(harnessSessionId));
+        yield* Deferred.succeed(resume, undefined);
+        assert.strictEqual(yield* Fiber.join(opening), runtime);
+        assert.isTrue(yield* manager.isLive(harnessSessionId));
       }).pipe(
         Effect.provide(
-          layerTest({
-            state,
-            idleTimeoutMs: 60_000,
-            extensionStatuses: [{ key: "initial", text: "Watching" }],
-          }),
+          layerTest({ state, idleTimeoutMs: 1_000, pauseAttachWrite: { armed, paused, resume } }),
         ),
       );
     }),
@@ -2241,10 +1923,24 @@ it.effect(
 
 it.effect.each([
   { resume: "native resume", supportsNativeResume: true, minutes: 2 },
+  { resume: "native resume and a viewer", supportsNativeResume: true, viewed: true, minutes: 8 },
   { resume: "no native resume", supportsNativeResume: false, minutes: 30 },
+  {
+    resume: "turn resume but no restart resume",
+    supportsNativeResume: true,
+    canResumeAfterRestart: false,
+    minutes: 30,
+  },
+  {
+    resume: "restart resume and its own idle timeout",
+    supportsNativeResume: true,
+    canResumeAfterRestart: true,
+    runtimeIdleTimeoutMs: 30 * 60_000,
+    minutes: 30,
+  },
 ])(
   "HarnessSessionManagerV2 releases an idle session with $resume after $minutes minutes",
-  ({ supportsNativeResume, minutes }) =>
+  ({ supportsNativeResume, canResumeAfterRestart, runtimeIdleTimeoutMs, viewed, minutes }) =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
       const capabilities = {
@@ -2265,131 +1961,66 @@ it.effect.each([
             yield* makeThreadCreatedEvent({ idAllocator, threadId, now: yield* DateTime.now }),
           ],
         });
-        yield* manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
+        const runtime = yield* manager.open({
+          threadId,
+          harnessSessionId,
+          modelSelection,
+          runtimePolicy,
+        });
+        if (viewed) {
+          yield* (yield* ThreadViewers.ThreadViewers).view(threadId);
+          const thread = { idAllocator, threadId, harnessSessionId, now: yield* DateTime.now };
+          const previous = makeHarnessThread({ ...thread, nativeThreadId: "before-clear" });
+          yield* runtime.resumeThread({ harnessThread: previous });
+          yield* manager.holdForTurnStart(
+            { harnessSessionId, harnessThreadId: previous.id, runOrdinal: 1 },
+            Effect.void,
+          );
+          yield* runtime.resumeThread({ harnessThread: makeHarnessThread(thread) });
+        }
         yield* TestClock.adjust(minutes * 60_000 - 1_000);
         assert.isTrue(yield* manager.isLive(harnessSessionId));
+        // A settlement sweep must not renew the session's idle timer.
+        assert.isTrue(
+          Option.isSome(yield* manager.get(harnessSessionId, { touchActivity: false })),
+        );
+        if (viewed) {
+          assert.deepEqual((yield* Ref.get(state)).unloadedNativeThreadIds, ["before-clear"]);
+        }
         yield* TestClock.adjust("1 second");
         assert.isFalse(yield* manager.isLive(harnessSessionId));
-      }).pipe(Effect.provide(layerTest({ state, capabilities })));
+      }).pipe(
+        Effect.provide(
+          layerTest({
+            state,
+            capabilities,
+            ...(canResumeAfterRestart === undefined ? {} : { canResumeAfterRestart }),
+            ...(runtimeIdleTimeoutMs === undefined ? {} : { runtimeIdleTimeoutMs }),
+          }),
+        ),
+      );
     }),
 );
 
-const idleReleaseAroundRun = (start: "compactThread" | "resumeTurn") =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    yield* Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-      const now = yield* DateTime.now;
-      const threadId = ThreadId.make(`thread-${start}-outlasts-idle-timeout`);
-      const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-        harnessInstanceId: modelSelection.instanceId,
-        threadId,
-      });
-      yield* eventSink.write({
-        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-      });
-      const runtime = yield* manager.open({
-        threadId,
-        harnessSessionId,
-        modelSelection,
-        runtimePolicy,
-      });
-      const subscriber = yield* runtime.subscribeEvents!;
-      const terminal = yield* subscriber.events.pipe(
-        Stream.filter((event) => event.type === "turn.terminal"),
-        Stream.runHead,
-        Effect.forkScoped,
-      );
-      const harnessThread = makeHarnessThread({
-        idAllocator,
-        threadId,
-        harnessSessionId,
-        now,
-        nativeThreadId: `native-${threadId}`,
-      });
-      const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
-      const run = {
-        appThread: (yield* projectionStore.getThreadProjection(threadId)).thread,
-        threadId,
-        runId,
-        runOrdinal: 1,
-        harnessTurnOrdinal: 1,
-        attemptId: idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 }),
-        rootNodeId: idAllocator.derive.rootNode({ runId }),
-        harnessThread,
-        modelSelection,
-        runtimePolicy,
-      };
-      const messageId = yield* idAllocator.allocate.message({ threadId, ordinal: 1 });
-      yield* start === "compactThread"
-        ? runtime.compactThread!({
-            ...run,
-            message: {
-              createdBy: "user",
-              creationSource: "web",
-              messageId,
-              text: "/compact",
-              attachments: [],
-            },
-          })
-        : runtime.resumeTurn!({ ...run, messageId });
-
-      // A running compaction or continuation can go minutes without a provider event.
-      yield* TestClock.adjust("2 seconds");
-      assert.isTrue(yield* manager.isLive(harnessSessionId));
-
-      const queue = (yield* Ref.get(state)).eventQueues.get(String(harnessSessionId));
-      assert.isDefined(queue);
-      yield* Queue.offer(queue!, {
-        type: "turn.terminal",
-        driver: CODEX_DRIVER,
-        harnessThreadId: harnessThread.id,
-        harnessTurnId: idAllocator.derive.harnessTurn({
-          driver: CODEX_DRIVER,
-          nativeTurnId: `native-turn-${start}`,
-        }),
-        runOrdinal: 1,
-        status: "completed",
-        failure: null,
-        threadDisposition: "reusable",
-      });
-      // The event pump marks the run idle before it publishes the event.
-      yield* Fiber.join(terminal);
-      yield* TestClock.adjust("2 seconds");
-      assert.isFalse(yield* manager.isLive(harnessSessionId));
-    }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000 })));
-  });
-
-it.effect.each([
-  { run: "compaction", start: "compactThread" },
-  { run: "manual continuation", start: "resumeTurn" },
-] as const)(
-  "HarnessSessionManagerV2 keeps a session through a $run that outlasts the idle timeout",
-  ({ start }) => idleReleaseAroundRun(start),
-);
-
-it.effect.each(["session metadata", "session status changes", "provider work"] as const)(
-  "HarnessSessionManagerV2 expires idle sessions according to %s",
-  (activity) =>
+it.effect.each(["completed", "stalled"] as const)(
+  "HarnessSessionManagerV2 defers idle release for a background compaction up to the pin limit (%s)",
+  (outcome) =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
+      const started = yield* Deferred.make<void>();
+      const finish = yield* Deferred.make<void>();
       yield* Effect.gen(function* () {
         const eventSink = yield* EventSink.EventSinkV2;
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
         const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-        const threadId = ThreadId.make("thread-session-metadata-idle");
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread-background-compaction");
         const harnessSessionId = yield* idAllocator.allocate.harnessSession({
           harnessInstanceId: modelSelection.instanceId,
           threadId,
         });
         yield* eventSink.write({
-          events: [
-            yield* makeThreadCreatedEvent({ idAllocator, threadId, now: yield* DateTime.now }),
-          ],
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
         });
         const runtime = yield* manager.open({
           threadId,
@@ -2397,95 +2028,102 @@ it.effect.each(["session metadata", "session status changes", "provider work"] a
           modelSelection,
           runtimePolicy,
         });
-        const subscriber = yield* runtime.subscribeEvents!;
-        const observed = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
-        yield* subscriber.events.pipe(
-          Stream.runForEach((event) => Queue.offer(observed, event)),
-          Effect.ignore,
-          Effect.forkScoped,
-        );
-        const queue = (yield* Ref.get(state)).eventQueues.get(String(harnessSessionId));
-        assert.isDefined(queue);
-        const waitingSession = { ...runtime.harnessSession, status: "waiting" as const };
-        yield* Queue.offer(queue!, {
-          type: "harness_session.updated",
-          driver: CODEX_DRIVER,
-          harnessSession: waitingSession,
+        const harnessThread = makeHarnessThread({
+          idAllocator,
+          threadId,
+          harnessSessionId,
+          now,
         });
-        yield* Queue.take(observed);
+        const preparing = yield* runtime.prepareCompaction!({
+          harnessThread,
+          modelSelection,
+        }).pipe(Effect.scoped, Effect.forkChild);
 
-        for (const text of ["Watching 1 file", "Watching 2 files"]) {
-          yield* TestClock.adjust("300 millis");
-          yield* Queue.offer(queue!, {
-            type: "harness_session.updated",
-            driver: CODEX_DRIVER,
-            harnessSession: {
-              ...waitingSession,
-              extensionStatuses: [{ key: "watch", text }],
-            },
-          });
-          yield* Queue.take(observed);
+        yield* Deferred.await(started);
+        yield* TestClock.adjust("2 minutes");
+        assert.isTrue(yield* manager.isLive(harnessSessionId));
+        if (outcome === "completed") {
+          yield* Deferred.succeed(finish, undefined);
+          const prepared = yield* Fiber.join(preparing);
+          // A ready copy is lost with its session, so the pin holds until the copy is discarded.
+          yield* TestClock.adjust("2 minutes");
+          assert.isTrue(yield* manager.isLive(harnessSessionId));
+          yield* runtime.discardPreparedCompaction!(prepared!);
         }
-        yield* TestClock.adjust("300 millis");
-        const statuses = [{ key: "watch", text: "Watching 3 files" }];
-        yield* Queue.offer(
-          queue!,
-          activity === "provider work"
-            ? {
-                type: "harness_thread.updated",
-                driver: CODEX_DRIVER,
-                harnessThread: makeHarnessThread({
-                  idAllocator,
-                  threadId,
-                  harnessSessionId,
-                  now: yield* DateTime.now,
+        yield* TestClock.adjust(outcome === "stalled" ? "4 minutes" : "2 minutes");
+        assert.isFalse(yield* manager.isLive(harnessSessionId));
+      }).pipe(
+        Effect.provide(
+          layerTest({
+            state,
+            capabilities: ExclusiveCapabilities,
+            maxIdlePinMs: 4 * 60_000,
+            prepareCompaction: () =>
+              Deferred.succeed(started, undefined).pipe(
+                Effect.andThen(Deferred.await(finish)),
+                Effect.as({
+                  nativeThreadId: "copy",
+                  sourceNativeThreadId: "native-thread",
+                  cutPoint: "cut",
                 }),
-              }
-            : {
-                type: "harness_session.updated",
-                driver: CODEX_DRIVER,
-                harnessSession: {
-                  ...waitingSession,
-                  status: activity === "session status changes" ? "ready" : "waiting",
-                  extensionStatuses: statuses,
-                },
-              },
-        );
-        yield* Queue.take(observed);
-        if (activity !== "provider work") {
-          assert.deepEqual(
-            (yield* projectionStore.getThreadProjection(threadId)).harnessSessions.at(-1)
-              ?.extensionStatuses,
-            statuses,
-          );
-        }
-        const afterSequence = yield* eventSink.latestSequence({ threadId });
-        yield* TestClock.adjust("100 millis");
-        assert.equal(yield* manager.isLive(harnessSessionId), activity !== "session metadata");
-        if (activity !== "session metadata") {
-          yield* TestClock.adjust("900 millis");
-        }
-        assert.isTrue(Option.isNone(yield* manager.get(harnessSessionId)));
-        yield* eventSink
-          .stream({ threadId, afterSequence, eventType: "harness-session.updated" })
-          .pipe(
-            Stream.filter(
-              (stored) =>
-                stored.event.type === "harness-session.updated" &&
-                stored.event.payload.status === "stopped",
-            ),
-            Stream.runHead,
-          );
-        assert.deepEqual(
-          (yield* projectionStore.getThreadProjection(threadId)).harnessSessions.at(-1)
-            ?.extensionStatuses,
-          [],
-        );
-        assert.equal((yield* Ref.get(state)).closeCount, 1);
-      }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000 })));
+              ),
+          }),
+        ),
+      );
     }),
 );
 
+it.effect.each(["completed", "interrupted"] as const)(
+  "HarnessSessionManagerV2 keeps a session while its baseline waits, then releases it (%s)",
+  (outcome) =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      yield* Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread-turn-start-waits-on-baseline");
+        const harnessSessionId = yield* idAllocator.allocate.harnessSession({
+          harnessInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        yield* eventSink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+        });
+        yield* manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
+        const harnessThread = makeHarnessThread({
+          idAllocator,
+          threadId,
+          harnessSessionId,
+          now,
+          nativeThreadId: `native-${threadId}`,
+        });
+        const baselineDone = yield* Deferred.make<void>();
+        const baselineStarted = yield* Deferred.make<void>();
+        const waiting = yield* manager
+          .holdForTurnStart(
+            { harnessSessionId, harnessThreadId: harnessThread.id, runOrdinal: 1 },
+            Deferred.succeed(baselineStarted, undefined).pipe(
+              Effect.andThen(Deferred.await(baselineDone)),
+            ),
+          )
+          .pipe(Effect.forkChild);
+
+        yield* Deferred.await(baselineStarted);
+        yield* TestClock.adjust("5 seconds");
+        assert.isTrue(yield* manager.isLive(harnessSessionId));
+
+        if (outcome === "interrupted") yield* Fiber.interrupt(waiting);
+        else {
+          yield* Deferred.succeed(baselineDone, undefined);
+          yield* Fiber.join(waiting);
+        }
+        yield* TestClock.adjust("2 seconds");
+        assert.isFalse(yield* manager.isLive(harnessSessionId));
+      }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000 })));
+    }),
+);
 it.effect("HarnessSessionManagerV2 interrupts event subscriptions on server shutdown", () =>
   Effect.gen(function* () {
     const state = yield* Ref.make(emptyState);
@@ -2508,8 +2146,8 @@ it.effect("HarnessSessionManagerV2 interrupts event subscriptions on server shut
         modelSelection,
         runtimePolicy,
       });
-      const bufferedSubscription = yield* runtime.subscribeEvents!;
-      const activeSubscription = yield* runtime.subscribeEvents!;
+      const bufferedSubscription = yield* runtime.subscribeEvents!();
+      const activeSubscription = yield* runtime.subscribeEvents!();
       const adapterQueue = (yield* Ref.get(state)).eventQueues.get(String(harnessSessionId));
       assert.isDefined(adapterQueue);
       yield* Queue.offer(adapterQueue!, {
@@ -2552,7 +2190,7 @@ it.effect("HarnessSessionManagerV2 drains subscribers when the provider stops", 
         modelSelection,
         runtimePolicy,
       });
-      const subscription = yield* runtime.subscribeEvents!;
+      const subscription = yield* runtime.subscribeEvents!();
       const collected = yield* subscription.events.pipe(Stream.runCollect, Effect.forkScoped);
       const adapterQueue = (yield* Ref.get(state)).eventQueues.get(String(harnessSessionId));
       assert.isDefined(adapterQueue);
@@ -2599,232 +2237,77 @@ it.effect("HarnessSessionManagerV2 drains subscribers when the provider stops", 
   }),
 );
 
-it.effect("HarnessSessionManagerV2 fails a turn whose provider retry never resumes", () =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    const interrupted = yield* Deferred.make<void>();
-    const effect = Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-      const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread-harness-session-manager-retry-stall");
-      const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-        harnessInstanceId: modelSelection.instanceId,
-        threadId,
-      });
-      const harnessThread = makeHarnessThread({ idAllocator, threadId, harnessSessionId, now });
-      yield* eventSink.write({
-        events: [
-          yield* makeThreadCreatedEvent({ idAllocator, threadId, now }),
-          {
-            id: yield* idAllocator.allocate.event({ threadId }),
-            type: "harness-thread.updated",
-            threadId,
-            occurredAt: now,
-            payload: harnessThread,
-          },
-        ],
-      });
-      const runtime = yield* manager.open({
-        threadId,
-        harnessSessionId,
-        modelSelection,
-        runtimePolicy,
-      });
-      const subscription = yield* runtime.subscribeEvents!;
-      const published = yield* Queue.unbounded<void>();
-      // The pump updates the stall watch before it publishes a turn item.
-      const collected = yield* subscription.events.pipe(
-        Stream.tap((event) =>
-          event.type === "turn_item.updated" ? Queue.offer(published, undefined) : Effect.void,
-        ),
-        Stream.runCollect,
-        Effect.forkScoped,
-      );
-      const adapterQueue = (yield* Ref.get(state)).eventQueues.get(String(harnessSessionId));
-      assert.isDefined(adapterQueue);
-      const harnessTurnId = idAllocator.derive.harnessTurn({
-        driver: CODEX_DRIVER,
-        nativeTurnId: "retry-stall-turn",
-      });
-      const failure = makeHarnessFailure({
-        message: "Rate limit exceeded",
-        code: "rate_limited",
-        class: "usage_limit",
-        retryable: true,
-      });
-      const retry = { attempt: 2, maxAttempts: 5, retryDelayMs: 60_000 };
-      const retryItem = (status: "running" | "interrupted") =>
-        makeHarnessRetryTurnItem({
-          driver: CODEX_DRIVER,
+it.effect(
+  "HarnessSessionManagerV2 sweeps a released thread's cut-off tool calls once, not once per subscriber",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const sweeps: ToolCallSweepGate = {
+        arrivals: yield* Queue.unbounded<ThreadId>(),
+        gate: yield* Deferred.make<void>(),
+      };
+      const subscriberCount = 4;
+      const effect = Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread-harness-session-manager-release-sweep");
+        const harnessSessionId = yield* idAllocator.allocate.harnessSession({
+          harnessInstanceId: modelSelection.instanceId,
           threadId,
-          runId: null,
-          nodeId: null,
-          harnessThreadId: harnessThread.id,
-          harnessTurnId,
-          itemOrdinal: 3,
-          failure,
-          retry,
-          status,
-          startedAt: now,
-          updatedAt: now,
         });
-      yield* Queue.offer(adapterQueue!, {
-        type: "turn_item.updated",
-        driver: CODEX_DRIVER,
-        turnItem: retryItem("running"),
-      });
-      yield* Queue.take(published);
-      const offerOutput = (outputThreadId: ThreadId) =>
-        Queue.offer(adapterQueue!, {
-          type: "turn_item.updated",
-          driver: CODEX_DRIVER,
-          turnItem: {
-            id: idAllocator.derive.turnItemFromHarnessItem({
+        yield* eventSink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+        });
+        yield* eventSink.write({
+          events: [
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "harness-thread.updated",
+              threadId,
               driver: CODEX_DRIVER,
-              nativeItemId: `retry-stall-output-${outputThreadId}`,
-            }),
-            threadId: outputThreadId,
-            runId: null,
-            nodeId: null,
-            harnessThreadId: harnessThread.id,
-            harnessTurnId,
-            nativeItemRef: null,
-            parentItemId: null,
-            ordinal: 4,
-            type: "compaction",
-            driver: CODEX_DRIVER,
-            status: "running",
-            title: "Compacting context",
-            startedAt: now,
-            completedAt: null,
-            updatedAt: now,
-          },
-        }).pipe(Effect.andThen(Queue.take(published)));
-      // The stall window is 15 minutes plus the provider's announced retry delay.
-      yield* TestClock.adjust("15 minutes");
-      assert.equal((yield* Ref.get(state)).interruptCount, 0);
-      // Output on the retry's thread proves the provider is alive, so a new window starts.
-      yield* offerOutput(threadId);
-      yield* TestClock.adjust("1 minute");
-      // Another thread's output lets the timer start its next wait and does not count.
-      yield* offerOutput(ThreadId.make("thread-harness-session-manager-retry-stall-other"));
-      yield* TestClock.adjust("15 minutes");
-      assert.equal((yield* Ref.get(state)).interruptCount, 0);
-      yield* TestClock.adjust("1 minute");
-      yield* Deferred.await(interrupted);
-      yield* Queue.offer(adapterQueue!, {
-        type: "turn_item.updated",
-        driver: CODEX_DRIVER,
-        turnItem: retryItem("interrupted"),
-      });
-      yield* Queue.offer(adapterQueue!, {
-        type: "harness_turn.updated",
-        driver: CODEX_DRIVER,
-        threadId,
-        harnessTurn: {
-          id: harnessTurnId,
-          harnessThreadId: harnessThread.id,
-          nodeId: idAllocator.derive.rootNode({
-            runId: idAllocator.derive.run({ threadId, ordinal: 1 }),
-          }),
-          runAttemptId: null,
-          nativeTurnRef: null,
-          ordinal: 1,
-          status: "interrupted",
-          startedAt: now,
-          completedAt: now,
-        },
-      });
-      yield* Queue.offer(adapterQueue!, {
-        type: "turn.terminal",
-        driver: CODEX_DRIVER,
-        harnessThreadId: harnessThread.id,
-        harnessTurnId,
-        runOrdinal: 1,
-        status: "interrupted",
-        failure: null,
-        threadDisposition: "reusable",
-      });
-      yield* Queue.offer(adapterQueue!, {
-        type: "harness_session.updated",
-        driver: CODEX_DRIVER,
-        harnessSession: { ...runtime.harnessSession, status: "stopped", updatedAt: now },
-      });
-      yield* Queue.end(adapterQueue!);
+              occurredAt: now,
+              payload: makeHarnessThread({ idAllocator, threadId, harnessSessionId, now }),
+            },
+          ],
+        });
+        const runtime = yield* manager.open({
+          threadId,
+          harnessSessionId,
+          modelSelection,
+          runtimePolicy,
+        });
+        const consumers = yield* Effect.forEach(Array.from({ length: subscriberCount }), () =>
+          runtime.subscribeEvents!().pipe(
+            Effect.flatMap((subscription) =>
+              subscription.events.pipe(Stream.runDrain, Effect.exit, Effect.forkScoped),
+            ),
+          ),
+        );
+        const adapterQueue = (yield* Ref.get(state)).eventQueues.get(String(harnessSessionId));
+        assert.isDefined(adapterQueue);
+        yield* Queue.offer(adapterQueue!, {
+          type: "harness_session.updated",
+          driver: CODEX_DRIVER,
+          harnessSession: { ...runtime.harnessSession, status: "stopped", updatedAt: now },
+        });
+        yield* Queue.end(adapterQueue!);
+        yield* Effect.forEach(consumers, Fiber.join, { discard: true });
+        // Every subscriber has closed, so each post-drain sweep has been started.
+        yield* Effect.yieldNow;
 
-      const events = Array.from(yield* Fiber.join(collected));
-      const terminal = events.find((event) => event.type === "turn.terminal");
-      const harnessTurn = events.find((event) => event.type === "harness_turn.updated");
-      assert.equal(
-        harnessTurn?.type === "harness_turn.updated" ? harnessTurn.harnessTurn.status : null,
-        "failed",
+        // One sweep for the release records and one post-drain sweep for the single thread.
+        const sweepsStarted = yield* Queue.size(sweeps.arrivals);
+        yield* Deferred.succeed(sweeps.gate, undefined);
+        assert.isAtMost(sweepsStarted, 2);
+      });
+
+      yield* effect.pipe(
+        Effect.provide(layerTest({ state, idleTimeoutMs: 60_000, toolCallSweepGate: sweeps })),
       );
-      assert.deepEqual(terminal, {
-        type: "turn.terminal",
-        driver: CODEX_DRIVER,
-        harnessThreadId: harnessThread.id,
-        harnessTurnId,
-        runOrdinal: 1,
-        failureItemOrdinal: 3,
-        failureItemId: retryItem("running").id,
-        status: "failed",
-        failure: { ...failure, retryable: false },
-        retry,
-        retryStartedAt: now,
-        threadDisposition: "reusable",
-      });
-    });
-
-    yield* effect.pipe(
-      Effect.provide(
-        layerTest({
-          state,
-          idleTimeoutMs: 60 * 60_000,
-          interruptTurn: Deferred.succeed(interrupted, undefined).pipe(Effect.asVoid),
-        }),
-      ),
-    );
-  }),
+    }),
 );
-
-it("HarnessSessionManagerV2 counts a delegated task as a wake only while its result can be delivered", () => {
-  const runId = RunId.make("run-delegating");
-  const thread = { archivedAt: null, deletedAt: null };
-  const task = {
-    origin: "app_owned" as const,
-    status: "running" as const,
-    runId,
-    completionDelivery: undefined,
-  };
-  const run = (disposition: "open" | "disposed") => ({
-    id: runId,
-    delegatedCompletion: { disposition, nextGeneration: 1, delivery: null },
-  });
-  assert.isTrue(
-    HarnessSessionManager.delegatedTaskWillWake({
-      thread,
-      runs: [run("open")],
-      subagents: [task],
-    }),
-  );
-  // An interrupted completion wake disposes the cohort, so the result never wakes the thread.
-  assert.isFalse(
-    HarnessSessionManager.delegatedTaskWillWake({
-      thread,
-      runs: [run("disposed")],
-      subagents: [task],
-    }),
-  );
-  assert.isFalse(
-    HarnessSessionManager.delegatedTaskWillWake({
-      thread,
-      runs: [run("open")],
-      subagents: [{ ...task, origin: "harness_native" }],
-    }),
-  );
-});
 
 it.effect(
   "HarnessSessionManagerV2 issues MCP credentials before opening and revokes them on close",
@@ -2873,6 +2356,53 @@ it.effect(
 
         assert.isFalse(yield* captured!.hasPendingWake!);
 
+        const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
+        const nodeId = idAllocator.derive.rootNode({ runId });
+        yield* eventSink.write({
+          events: [
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "run.created",
+              threadId,
+              runId,
+              nodeId,
+              driver: CODEX_DRIVER,
+              occurredAt: now,
+              payload: makeRun(threadId, runId, now, { status: "completed" }),
+            },
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "subagent.updated",
+              threadId,
+              nodeId,
+              harnessInstanceId: modelSelection.instanceId,
+              occurredAt: now,
+              payload: {
+                id: nodeId,
+                threadId,
+                runId,
+                parentNodeId: nodeId,
+                origin: "app_owned",
+                createdBy: "agent",
+                driver: CODEX_DRIVER,
+                harnessInstanceId: modelSelection.instanceId,
+                harnessThreadId: null,
+                childThreadId: null,
+                nativeTaskRef: null,
+                prompt: "Delegated work",
+                title: null,
+                model: null,
+                status: "running",
+                result: null,
+                startedAt: now,
+                completedAt: null,
+                updatedAt: now,
+              },
+            },
+          ],
+        });
+        assert.isTrue(yield* captured!.hasPendingWake!);
+
         yield* manager.close(harnessSessionId);
         assert.isUndefined(yield* mcpSessions.read(threadId));
         assert.isUndefined(yield* registry.resolve(token!));
@@ -2887,59 +2417,6 @@ it.effect(
           }),
         ),
       );
-    }),
-);
-
-it.effect.each([
-  { relationshipToParent: null, subagent: false },
-  { relationshipToParent: "subagent", subagent: true },
-] as const)(
-  "HarnessSessionManagerV2 marks MCP credentials of delegated children ($relationshipToParent)",
-  ({ relationshipToParent, subagent }) =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const mcpConfigs = yield* Ref.make<
-        ReadonlyArray<McpHarnessSession.McpHarnessSessionConfig | undefined>
-      >([]);
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const registry = yield* McpSessionRegistry.McpSessionRegistry;
-        const now = yield* DateTime.now;
-        const threadId = ThreadId.make("thread-harness-session-manager-mcp-lineage");
-        const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-          threadId,
-        });
-        const created = yield* makeThreadCreatedEvent({ idAllocator, threadId, now });
-        const parentThreadId = ThreadId.make("thread-harness-session-manager-mcp-parent");
-        yield* eventSink.write({
-          events: [
-            {
-              ...created,
-              payload: {
-                ...created.payload,
-                lineage:
-                  relationshipToParent === null
-                    ? created.payload.lineage
-                    : { parentThreadId, relationshipToParent, rootThreadId: parentThreadId },
-              },
-            },
-          ],
-        });
-        yield* manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
-
-        const token = (yield* Ref.get(mcpConfigs))[0]?.authorizationHeader.replace(
-          /^Bearer\s+/,
-          "",
-        );
-        assert.isDefined(token);
-        assert.equal((yield* registry.resolve(token!))?.thread.subagent, subagent);
-        yield* manager.close(harnessSessionId);
-      });
-
-      yield* effect.pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000, mcpConfigs })));
     }),
 );
 
@@ -3012,583 +2489,6 @@ it.effect("HarnessSessionManagerV2 honors a project browser-access opt-out", () 
   }),
 );
 
-it.effect("HarnessSessionManagerV2 fails browser access closed for a missing project", () =>
-  Effect.gen(function* () {
-    const captured = yield* runBrowserAccessScenario({
-      enableAgentBrowserAccess: true,
-      projectOverride: true,
-      projectExists: false,
-    });
-    assert.isDefined(captured);
-    assert.equal(captured?.browserToolsAvailable, false);
-  }),
-);
-
-it.effect("HarnessSessionManagerV2 keeps a thread's skills off when settings can't be read", () =>
-  Effect.gen(function* () {
-    const captured = yield* runBrowserAccessScenario({
-      enableAgentBrowserAccess: true,
-      projectOverride: true,
-      toolOverrides: { skills: { "grill-me": false, review: true } },
-      settingsUnreadable: true,
-    });
-    assert.equal(captured?.browserToolsAvailable, false);
-    assert.deepEqual(captured?.tools?.servers, []);
-    assert.deepEqual(captured?.tools?.disabledSkills, ["grill-me"]);
-  }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 keeps a project's tool settings when the project can't be found",
-  () =>
-    Effect.gen(function* () {
-      const captured = yield* runBrowserAccessScenario({
-        enableAgentBrowserAccess: true,
-        projectOverride: true,
-        projectExists: false,
-        mcpServers: {
-          docs: {
-            enabled: true,
-            transport: { type: "stdio", command: "docs-mcp", args: [], env: [] },
-          },
-        },
-        projectMcpServers: { docs: { enabled: false } },
-      });
-      assert.deepEqual(captured?.tools?.servers, []);
-    }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 fills MCP servers' environment variables and leaves out one that isn't set",
-  () =>
-    Effect.gen(function* () {
-      const captured = yield* runBrowserAccessScenario({
-        enableAgentBrowserAccess: true,
-        projectOverride: true,
-        mcpServers: {
-          linear: {
-            enabled: true,
-            transport: {
-              type: "http",
-              url: "https://mcp.linear.app/${LINEAR_PATH:-mcp}",
-              headers: [
-                { name: "Authorization", value: "Bearer ${LINEAR_TOKEN}", sensitive: false },
-              ],
-            },
-          },
-          tracker: {
-            enabled: true,
-            transport: {
-              type: "stdio",
-              command: "tracker-mcp",
-              args: [],
-              env: [{ name: "TOKEN", value: "${env:TRACKER_TOKEN}", sensitive: false }],
-            },
-          },
-        },
-      }).pipe(
-        Effect.provideService(HostProcess.Environment, { LINEAR_TOKEN: "lin-123" }),
-        // No login shell to read on Windows, so only the environment counts.
-        Effect.provideService(HostProcess.Platform, "win32"),
-      );
-      assert.deepEqual(captured?.tools?.servers, [
-        {
-          name: "linear",
-          transport: {
-            type: "http",
-            url: "https://mcp.linear.app/mcp",
-            headers: [{ name: "Authorization", value: "Bearer lin-123", sensitive: false }],
-          },
-        },
-      ]);
-    }),
-);
-
-it.effect("HarnessSessionManagerV2 revokes MCP credentials when release persistence fails", () =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    const mcpConfigs = yield* Ref.make<
-      ReadonlyArray<McpHarnessSession.McpHarnessSessionConfig | undefined>
-    >([]);
-    const effect = Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-      const registry = yield* McpSessionRegistry.McpSessionRegistry;
-      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
-      const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread-harness-session-manager-mcp-release-failure");
-      const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-        harnessInstanceId: modelSelection.instanceId,
-        threadId,
-      });
-
-      yield* eventSink.write({
-        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-      });
-      yield* manager.open({
-        threadId,
-        harnessSessionId,
-        modelSelection,
-        runtimePolicy,
-      });
-
-      const captured = (yield* Ref.get(mcpConfigs))[0];
-      const token = captured?.authorizationHeader.replace(/^Bearer\s+/, "");
-      assert.isDefined(token);
-      assert.isDefined(yield* registry.resolve(token!));
-
-      const closeError = yield* manager.close(harnessSessionId).pipe(Effect.flip);
-      assert.equal(closeError._tag, "HarnessSessionCloseError");
-      assert.isUndefined(yield* mcpSessions.read(threadId));
-      assert.isUndefined(yield* registry.resolve(token!));
-    });
-
-    yield* effect.pipe(
-      Effect.provide(
-        layerTest({
-          state,
-          idleTimeoutMs: 1_000,
-          mcpConfigs,
-          failReleaseEventWrites: true,
-        }),
-      ),
-    );
-  }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 keeps a thread attached when an earlier attach of it is interrupted",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const armed = yield* Ref.make(false);
-      const paused = yield* Deferred.make<void>();
-      yield* Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const registry = yield* McpSessionRegistry.McpSessionRegistry;
-        const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
-        const now = yield* DateTime.now;
-        const owner = ThreadId.make("thread-harness-session-manager-attach-race-owner");
-        const threadId = ThreadId.make("thread-harness-session-manager-attach-race");
-        const harnessSessionId = idAllocator.derive.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-        });
-        yield* eventSink.write({
-          events: [
-            yield* makeThreadCreatedEvent({ idAllocator, threadId: owner, now }),
-            yield* makeThreadCreatedEvent({ idAllocator, threadId, now }),
-          ],
-        });
-        const runtime = yield* manager.open({
-          threadId: owner,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        const resume = runtime.resumeThread({
-          threadId,
-          harnessThread: makeHarnessThread({
-            idAllocator,
-            threadId,
-            harnessSessionId,
-            now,
-            nativeThreadId: "native-attach-race",
-          }),
-        });
-
-        yield* Ref.set(armed, true);
-        const first = yield* resume.pipe(Effect.forkChild({ startImmediately: true }));
-        yield* Deferred.await(paused);
-        const second = yield* resume.pipe(Effect.forkChild({ startImmediately: true }));
-        yield* Fiber.interrupt(first);
-        yield* Fiber.join(second);
-
-        const config = yield* mcpSessions.read(threadId);
-        assert.isDefined(config);
-        const token = config!.authorizationHeader.replace(/^Bearer\s+/, "");
-        assert.equal((yield* registry.resolve(token))?.thread.threadId, threadId);
-      }).pipe(
-        Effect.provide(
-          layerTest({ state, idleTimeoutMs: 60_000, pauseAttachWrite: { armed, paused } }),
-        ),
-      );
-    }),
-);
-
-// regression: #15571 an interrupted session start did not clean up
-it.effect(
-  "HarnessSessionManagerV2 keeps a replacement session's attachment when a stale attach is interrupted",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const armed = yield* Ref.make(false);
-      const paused = yield* Deferred.make<void>();
-      yield* Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const registry = yield* McpSessionRegistry.McpSessionRegistry;
-        const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
-        const eventStore = yield* EventStore.EventStoreV2;
-        const now = yield* DateTime.now;
-        const owner = ThreadId.make("thread-harness-session-manager-stale-attach-owner");
-        const threadId = ThreadId.make("thread-harness-session-manager-stale-attach");
-        const harnessSessionId = idAllocator.derive.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-        });
-        yield* eventSink.write({
-          events: [
-            yield* makeThreadCreatedEvent({ idAllocator, threadId: owner, now }),
-            yield* makeThreadCreatedEvent({ idAllocator, threadId, now }),
-          ],
-        });
-        const runtime = yield* manager.open({
-          threadId: owner,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-
-        yield* Ref.set(armed, true);
-        const stale = yield* runtime
-          .resumeThread({
-            threadId,
-            harnessThread: makeHarnessThread({
-              idAllocator,
-              threadId,
-              harnessSessionId,
-              now,
-              nativeThreadId: "native-stale-attach",
-            }),
-          })
-          .pipe(Effect.forkChild({ startImmediately: true }));
-        yield* Deferred.await(paused);
-
-        yield* manager.release({ harnessSessionId, reason: "runtime_error" });
-        const replacement = yield* manager.open({
-          threadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        const config = yield* mcpSessions.read(threadId);
-        assert.isDefined(config);
-
-        yield* Fiber.interrupt(stale);
-
-        assert.equal(
-          (yield* mcpSessions.read(threadId))?.harnessSessionId,
-          config!.harnessSessionId,
-        );
-        const token = config!.authorizationHeader.replace(/^Bearer\s+/, "");
-        assert.equal((yield* registry.resolve(token))?.thread.threadId, threadId);
-        const attachedEvents = eventStore
-          .read({ threadId, eventType: "harness-session.attached" })
-          .pipe(
-            Stream.runCollect,
-            Effect.map((events) => events.length),
-          );
-        const attachedBefore = yield* attachedEvents;
-        yield* replacement.resumeThread({
-          threadId,
-          harnessThread: makeHarnessThread({
-            idAllocator,
-            threadId,
-            harnessSessionId,
-            now,
-            nativeThreadId: "native-stale-attach",
-          }),
-        });
-        assert.equal(yield* attachedEvents, attachedBefore);
-      }).pipe(
-        Effect.provide(
-          layerTest({ state, idleTimeoutMs: 60_000, pauseAttachWrite: { armed, paused } }),
-        ),
-      );
-    }),
-);
-
-// regression: #15571 an interrupted session start did not clean up
-it.effect(
-  "HarnessSessionManagerV2 revokes a reused credential after a resume stopped while checking it",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const armed = yield* Ref.make(false);
-      const paused = yield* Deferred.make<void>();
-      yield* Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const registry = yield* McpSessionRegistry.McpSessionRegistry;
-        const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
-        const now = yield* DateTime.now;
-        const owner = ThreadId.make("thread-harness-session-manager-resolve-stop-owner");
-        const threadId = ThreadId.make("thread-harness-session-manager-resolve-stop");
-        const harnessSessionId = idAllocator.derive.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-        });
-        yield* eventSink.write({
-          events: [
-            yield* makeThreadCreatedEvent({ idAllocator, threadId: owner, now }),
-            yield* makeThreadCreatedEvent({ idAllocator, threadId, now }),
-          ],
-        });
-        const runtime = yield* manager.open({
-          threadId: owner,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        const resume = runtime.resumeThread({
-          threadId,
-          harnessThread: makeHarnessThread({
-            idAllocator,
-            threadId,
-            harnessSessionId,
-            now,
-            nativeThreadId: "native-resolve-stop",
-          }),
-        });
-        yield* resume;
-        yield* manager.detach({ harnessSessionId, threadId });
-        const config = yield* mcpSessions.read(threadId);
-        assert.isDefined(config);
-        const token = config!.authorizationHeader.replace(/^Bearer\s+/, "");
-
-        yield* Ref.set(armed, true);
-        const stopped = yield* resume.pipe(Effect.forkChild({ startImmediately: true }));
-        yield* Deferred.await(paused);
-        yield* Fiber.interrupt(stopped);
-
-        yield* manager.release({ harnessSessionId, reason: "manual_shutdown" });
-        assert.isUndefined(yield* registry.resolve(token));
-      }).pipe(
-        Effect.provide(
-          layerTest({ state, idleTimeoutMs: 60_000, pauseResolve: { armed, paused } }),
-        ),
-      );
-    }),
-);
-
-it.effect("HarnessSessionManagerV2 duplicate detach preserves replacement MCP credentials", () =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    const mcpConfigs = yield* Ref.make<
-      ReadonlyArray<McpHarnessSession.McpHarnessSessionConfig | undefined>
-    >([]);
-    const effect = Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-      const registry = yield* McpSessionRegistry.McpSessionRegistry;
-      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
-      const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread-harness-session-manager-replacement-mcp");
-      const oldSessionId = yield* idAllocator.allocate.harnessSession({
-        harnessInstanceId: modelSelection.instanceId,
-        threadId,
-      });
-      const replacementSessionId = yield* idAllocator.allocate.harnessSession({
-        harnessInstanceId: modelSelection.instanceId,
-        threadId,
-      });
-
-      yield* eventSink.write({
-        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-      });
-      yield* manager.open({
-        threadId,
-        harnessSessionId: oldSessionId,
-        modelSelection,
-        runtimePolicy,
-      });
-      yield* manager.detach({ harnessSessionId: oldSessionId, threadId });
-      yield* manager.open({
-        threadId,
-        harnessSessionId: replacementSessionId,
-        modelSelection,
-        runtimePolicy,
-      });
-
-      const replacement = (yield* Ref.get(mcpConfigs)).at(-1);
-      assert.isDefined(replacement);
-      const replacementToken = replacement?.authorizationHeader.replace(/^Bearer\s+/, "");
-      assert.isDefined(replacementToken);
-      assert.equal(
-        (yield* mcpSessions.read(threadId))?.harnessSessionId,
-        replacement?.harnessSessionId,
-      );
-
-      yield* manager.detach({ harnessSessionId: oldSessionId, threadId });
-
-      assert.equal(
-        (yield* mcpSessions.read(threadId))?.harnessSessionId,
-        replacement?.harnessSessionId,
-      );
-      assert.equal((yield* registry.resolve(replacementToken!))?.thread.threadId, threadId);
-    });
-
-    yield* effect.pipe(
-      Effect.provide(
-        layerTest({
-          state,
-          idleTimeoutMs: 1_000,
-          capabilities: ExclusiveCapabilities,
-          mcpConfigs,
-        }),
-      ),
-    );
-  }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 keeps a thread's MCP credential stable across detach and re-attach on a shared session",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const mcpConfigs = yield* Ref.make<
-        ReadonlyArray<McpHarnessSession.McpHarnessSessionConfig | undefined>
-      >([]);
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const registry = yield* McpSessionRegistry.McpSessionRegistry;
-        const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
-        const now = yield* DateTime.now;
-        const threadId = ThreadId.make("thread-harness-session-manager-stable-mcp");
-        const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-          threadId,
-        });
-
-        yield* eventSink.write({
-          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-        });
-        yield* manager.open({
-          threadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-
-        const original = (yield* Ref.get(mcpConfigs)).at(-1);
-        assert.isDefined(original);
-        const originalToken = original?.authorizationHeader.replace(/^Bearer\s+/, "");
-        assert.isDefined(originalToken);
-
-        yield* manager.detach({ harnessSessionId, threadId, detail: "Workspace changed." });
-        assert.equal(
-          (yield* registry.resolve(originalToken!))?.thread.threadId,
-          threadId,
-          "detach must not revoke the credential the live provider process still holds",
-        );
-
-        yield* manager.open({
-          threadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        assert.equal(
-          (yield* mcpSessions.read(threadId))?.harnessSessionId,
-          original?.harnessSessionId,
-          "re-attach must reuse the existing credential, not rotate it",
-        );
-        assert.equal((yield* registry.resolve(originalToken!))?.thread.threadId, threadId);
-
-        yield* manager.close(harnessSessionId);
-        assert.isUndefined(yield* registry.resolve(originalToken!));
-      });
-
-      yield* effect.pipe(
-        Effect.provide(
-          layerTest({
-            state,
-            idleTimeoutMs: 1_000,
-            mcpConfigs,
-          }),
-        ),
-      );
-    }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 protects a reused credential from a predecessor release during open",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const mcpConfigs = yield* Ref.make<
-        ReadonlyArray<McpHarnessSession.McpHarnessSessionConfig | undefined>
-      >([]);
-      const duringOpen = yield* Ref.make<Effect.Effect<void>>(Effect.void);
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const registry = yield* McpSessionRegistry.McpSessionRegistry;
-        const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
-        const now = yield* DateTime.now;
-        const threadId = ThreadId.make("thread-harness-session-manager-open-race");
-        const s1 = yield* idAllocator.allocate.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-          threadId,
-        });
-        const s2 = yield* idAllocator.allocate.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-          threadId,
-        });
-
-        yield* eventSink.write({
-          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-        });
-        yield* manager.open({ threadId, harnessSessionId: s1, modelSelection, runtimePolicy });
-        const original = (yield* Ref.get(mcpConfigs)).at(-1);
-        const originalToken = original?.authorizationHeader.replace(/^Bearer\s+/, "");
-        assert.isDefined(originalToken);
-        yield* manager.detach({ harnessSessionId: s1, threadId });
-
-        // ACP and OpenCode consume credentials during openSession; predecessor release must not revoke them before entry publication.
-        yield* Ref.set(duringOpen, manager.close(s1).pipe(Effect.orDie));
-        yield* manager.open({ threadId, harnessSessionId: s2, modelSelection, runtimePolicy });
-
-        const slot = yield* mcpSessions.read(threadId);
-        assert.equal(
-          slot?.harnessSessionId,
-          original?.harnessSessionId,
-          "the credential the adapter was configured with must remain current",
-        );
-        assert.equal(
-          (yield* registry.resolve(originalToken!))?.thread.threadId,
-          threadId,
-          "the predecessor release must not revoke a credential reserved by an in-flight open",
-        );
-        yield* manager.close(s2);
-      });
-
-      yield* effect.pipe(
-        Effect.provide(
-          layerTest({
-            state,
-            idleTimeoutMs: 1_000,
-            mcpConfigs,
-            beforeOpen: (input) =>
-              input.harnessSessionId === undefined
-                ? Effect.void
-                : Ref.get(duringOpen).pipe(
-                    Effect.flatten,
-                    Effect.tap(() => Ref.set(duringOpen, Effect.void)),
-                  ),
-          }),
-        ),
-      );
-    }),
-);
-
 it.effect("HarnessSessionManagerV2 terminal detach revokes the thread's MCP credential", () =>
   Effect.gen(function* () {
     const state = yield* Ref.make(emptyState);
@@ -3630,1656 +2530,6 @@ it.effect("HarnessSessionManagerV2 terminal detach revokes the thread's MCP cred
   }),
 );
 
-it.effect("HarnessSessionManagerV2 stops serving prompt suggestions once a thread is deleted", () =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    const effect = Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-      const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread-harness-session-manager-suggestion");
-      const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-        harnessInstanceId: modelSelection.instanceId,
-        threadId,
-      });
-      const created = yield* makeThreadCreatedEvent({ idAllocator, threadId, now });
-      yield* eventSink.write({ events: [created] });
-      yield* manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
-      const queue = (yield* Ref.get(state)).eventQueues.get(String(harnessSessionId));
-      const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
-      const suggest = (text: string) =>
-        Queue.offer(queue!, {
-          type: "prompt_suggestion.updated",
-          driver: CODEX_DRIVER,
-          threadId,
-          runId,
-          text,
-        });
-      const received = yield* Queue.unbounded<OrchestrationV2PromptSuggestion>();
-      yield* manager.subscribePromptSuggestion(threadId).pipe(
-        Stream.runForEach((suggestion) => Queue.offer(received, suggestion)),
-        Effect.forkScoped,
-      );
-      assert.isNull(yield* Queue.take(received));
-
-      yield* suggest("add tests");
-      assert.deepEqual(yield* Queue.take(received), { runId, text: "add tests" });
-
-      yield* eventSink.write({
-        events: [
-          {
-            ...created,
-            id: yield* idAllocator.allocate.event({ threadId }),
-            type: "thread.deleted",
-            payload: { ...created.payload, deletedAt: now },
-          },
-        ],
-      });
-      // A late Codex sample can land after deletion; the open subscription must drop it.
-      yield* suggest("ship it");
-      assert.isNull(yield* Queue.take(received));
-    });
-
-    yield* effect.pipe(Effect.scoped, Effect.provide(layerTest({ state, idleTimeoutMs: 1_000 })));
-  }),
-);
-
-const openSessionWithBackgroundCommand = (fixtureName: string) =>
-  Effect.gen(function* () {
-    const eventSink = yield* EventSink.EventSinkV2;
-    const idAllocator = yield* IdAllocator.IdAllocatorV2;
-    const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-    const now = yield* DateTime.now;
-    const threadId = yield* idAllocator.allocate.thread({
-      fixtureName,
-      projectId: yield* idAllocator.allocate.project({ fixtureName }),
-    });
-    const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-      harnessInstanceId: modelSelection.instanceId,
-      threadId,
-    });
-    const otherHarnessSessionId = yield* idAllocator.allocate.harnessSession({
-      harnessInstanceId: modelSelection.instanceId,
-      threadId,
-    });
-    const pendingBackgroundTasks = [
-      { taskId: "dev-server", kind: "command", description: "python3 -m http.server" },
-    ] as const;
-    const harnessThreads = [
-      {
-        ...makeHarnessThread({ idAllocator, threadId, harnessSessionId, now }),
-        pendingBackgroundTasks,
-      },
-      {
-        ...makeHarnessThread({
-          idAllocator,
-          threadId,
-          harnessSessionId: otherHarnessSessionId,
-          now,
-          nativeThreadId: "native-thread-other-session",
-        }),
-        pendingBackgroundTasks,
-      },
-    ];
-    const writeHarnessThread = (payload: OrchestrationV2HarnessThread) =>
-      Effect.gen(function* () {
-        yield* eventSink.write({
-          events: [
-            {
-              id: yield* idAllocator.allocate.event({ threadId }),
-              type: "harness-thread.updated",
-              threadId,
-              driver: CODEX_DRIVER,
-              occurredAt: now,
-              payload,
-            },
-          ],
-        });
-      });
-    yield* eventSink.write({
-      events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-    });
-    yield* Effect.forEach(harnessThreads, writeHarnessThread);
-    const toolCall = (
-      nativeItemId: string,
-      harnessThread: OrchestrationV2HarnessThread,
-      status: "running" | "completed",
-      startedAt: DateTime.Utc,
-    ) =>
-      ({
-        id: idAllocator.derive.turnItemFromHarnessItem({ driver: CODEX_DRIVER, nativeItemId }),
-        threadId,
-        runId: null,
-        nodeId: null,
-        harnessThreadId: harnessThread.id,
-        harnessTurnId: null,
-        nativeItemRef: null,
-        parentItemId: null,
-        ordinal: 1,
-        status,
-        title: null,
-        startedAt,
-        completedAt: status === "completed" ? startedAt : null,
-        updatedAt: startedAt,
-        type: "dynamic_tool",
-        toolName: "mcp__xcode__xcode_worktree_handoff",
-        input: {},
-      }) satisfies OrchestrationV2TurnItem;
-    const cutOffNodeId = idAllocator.derive.nodeFromHarnessItem({
-      driver: CODEX_DRIVER,
-      nativeItemId: "cut-off",
-    });
-    const seededToolCalls = {
-      cutOff: { ...toolCall("cut-off", harnessThreads[0]!, "running", now), nodeId: cutOffNodeId },
-      finished: toolCall("finished", harnessThreads[0]!, "completed", now),
-      otherSession: toolCall("other-session", harnessThreads[1]!, "running", now),
-      // Started by a replacement session after the release.
-      replacement: toolCall(
-        "replacement",
-        harnessThreads[0]!,
-        "running",
-        DateTime.add(now, { hours: 1 }),
-      ),
-    };
-    const writeToolCall = (payload: OrchestrationV2TurnItem) =>
-      Effect.gen(function* () {
-        yield* eventSink.write({
-          events: [
-            {
-              id: yield* idAllocator.allocate.event({ threadId }),
-              type: "turn-item.updated",
-              threadId,
-              driver: CODEX_DRIVER,
-              occurredAt: now,
-              payload,
-            },
-          ],
-        });
-      });
-    yield* eventSink.write({
-      events: [
-        {
-          id: yield* idAllocator.allocate.event({ threadId }),
-          type: "node.updated",
-          threadId,
-          nodeId: cutOffNodeId,
-          driver: CODEX_DRIVER,
-          occurredAt: now,
-          payload: {
-            id: cutOffNodeId,
-            threadId,
-            runId: null,
-            parentNodeId: null,
-            rootNodeId: cutOffNodeId,
-            kind: "tool_call",
-            status: "running",
-            countsForRun: true,
-            harnessThreadId: harnessThreads[0]!.id,
-            harnessTurnId: null,
-            nativeItemRef: null,
-            runtimeRequestId: null,
-            checkpointScopeId: null,
-            startedAt: now,
-            completedAt: null,
-          },
-        },
-      ],
-    });
-    yield* Effect.forEach(Object.values(seededToolCalls), writeToolCall);
-    const cutOffNodeStatus = Effect.gen(function* () {
-      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-      const projection = yield* projectionStore.getThreadProjection(threadId);
-      return projection.nodes.find((node) => node.id === cutOffNodeId)?.status;
-    });
-    // A background native subagent that outlived its completed run; Claude records no provider thread on it.
-    const nativeSubagentRunId = idAllocator.derive.run({ threadId, ordinal: 1 });
-    const nativeSubagentId = idAllocator.derive.nodeFromHarnessItem({
-      driver: CODEX_DRIVER,
-      nativeItemId: "background-agent",
-    });
-    yield* eventSink.write({
-      events: [
-        {
-          id: yield* idAllocator.allocate.event({ threadId }),
-          type: "subagent.updated",
-          threadId,
-          occurredAt: now,
-          payload: {
-            id: nativeSubagentId,
-            threadId,
-            runId: nativeSubagentRunId,
-            parentNodeId: idAllocator.derive.rootNode({ runId: nativeSubagentRunId }),
-            origin: "harness_native",
-            createdBy: "agent",
-            driver: CODEX_DRIVER,
-            harnessInstanceId: modelSelection.instanceId,
-            harnessThreadId: null,
-            childThreadId: null,
-            nativeTaskRef: {
-              driver: CODEX_DRIVER,
-              nativeId: "background-agent",
-              strength: "strong",
-            },
-            prompt: "sleep 150; echo done",
-            title: "Background agent",
-            model: null,
-            status: "running",
-            result: null,
-            startedAt: now,
-            completedAt: null,
-            updatedAt: now,
-          },
-        },
-      ],
-    });
-    yield* manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
-    const nativeSubagentStatus = Effect.gen(function* () {
-      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-      const projection = yield* projectionStore.getThreadProjection(threadId);
-      return projection.subagents.find((subagent) => subagent.id === nativeSubagentId)?.status;
-    });
-    const toolCallStatus = (id: OrchestrationV2TurnItem["id"]) =>
-      Effect.gen(function* () {
-        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-        const projection = yield* projectionStore.getThreadProjection(threadId);
-        return projection.turnItems.find((item) => item.id === id)?.status;
-      });
-    const toolCalls = Effect.gen(function* () {
-      const statusOf = (seeded: OrchestrationV2TurnItem) => toolCallStatus(seeded.id);
-      return {
-        cutOff: yield* statusOf(seededToolCalls.cutOff),
-        finished: yield* statusOf(seededToolCalls.finished),
-        otherSession: yield* statusOf(seededToolCalls.otherSession),
-        replacement: yield* statusOf(seededToolCalls.replacement),
-      };
-    });
-    const rosters = Effect.gen(function* () {
-      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-      const projection = yield* projectionStore.getThreadProjection(threadId);
-      return harnessThreads.map((seeded) =>
-        (
-          projection.harnessThreads.find((thread) => thread.id === seeded.id)
-            ?.pendingBackgroundTasks ?? []
-        ).map((task) => task.taskId),
-      );
-    });
-    return {
-      threadId,
-      harnessSessionId,
-      harnessThreads,
-      writeHarnessThread,
-      rosters,
-      seededToolCalls,
-      writeToolCall,
-      toolCalls,
-      toolCallStatus,
-      nativeSubagentStatus,
-      cutOffNodeStatus,
-    };
-  });
-
-// regression: #15993 a worktree handoff left its tool call running, so the thread stayed Waiting
-it.effect.each(["detach", "stream failure", "provider stop", "early close"] as const)(
-  "HarnessSessionManagerV2 clears background work after queued events drain on %s",
-  (release) =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const effect = Effect.gen(function* () {
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const {
-          threadId,
-          harnessSessionId,
-          rosters,
-          toolCalls,
-          seededToolCalls,
-          writeToolCall,
-          nativeSubagentStatus,
-          cutOffNodeStatus,
-        } = yield* openSessionWithBackgroundCommand("harness-session-manager-detach-roster");
-        const runtime = Option.getOrThrow(yield* manager.get(harnessSessionId));
-        const subscription = yield* runtime.subscribeEvents!;
-        const consuming = yield* Deferred.make<void>();
-        const resume = yield* Deferred.make<void>();
-        const consumer = yield* subscription.events.pipe(
-          Stream.tap(() =>
-            Deferred.succeed(consuming, undefined).pipe(
-              Effect.andThen(Deferred.await(resume)),
-              Effect.andThen(writeToolCall(seededToolCalls.cutOff)),
-            ),
-          ),
-          (events) => (release === "early close" ? events.pipe(Stream.take(1)) : events),
-          Stream.runDrain,
-          Effect.exit,
-          Effect.forkScoped,
-        );
-        const queue = (yield* Ref.get(state)).eventQueues.get(String(harnessSessionId))!;
-        yield* Queue.offer(queue, {
-          type: "harness_session.updated",
-          driver: CODEX_DRIVER,
-          harnessSession: runtime.harnessSession,
-        });
-        yield* Deferred.await(consuming);
-        assert.deepStrictEqual(yield* rosters, [["dev-server"], ["dev-server"]]);
-
-        const eventSink = yield* EventSink.EventSinkV2;
-        const afterSequence = yield* eventSink.latestSequence({ threadId });
-        if (release === "detach" || release === "early close") {
-          yield* manager.detach({ harnessSessionId, threadId, detail: "Workspace changed." });
-        } else {
-          if (release === "provider stop") {
-            yield* Queue.offer(queue, {
-              type: "harness_session.updated",
-              driver: CODEX_DRIVER,
-              harnessSession: { ...runtime.harnessSession, status: "stopped" },
-            });
-          }
-          yield* Queue.end(queue);
-        }
-        const interrupts = (count: number) =>
-          eventSink.stream({ threadId, afterSequence }).pipe(
-            Stream.filter(
-              ({ event }) =>
-                event.type === "turn-item.updated" &&
-                event.payload.id === seededToolCalls.cutOff.id &&
-                event.payload.status === "interrupted",
-            ),
-            Stream.take(count),
-            Stream.runDrain,
-          );
-        yield* interrupts(1);
-        yield* Deferred.succeed(resume, undefined);
-        const consumed = yield* Fiber.join(consumer);
-        assert.equal(
-          Exit.isFailure(consumed),
-          release !== "provider stop" && release !== "early close",
-        );
-        // regression: #22971 only a detach names its thread, so a handoff run can settle on it.
-        assert.equal(
-          Exit.isFailure(consumed)
-            ? (Cause.squash(consumed.cause) as HarnessAdapter.HarnessAdapterEventStreamError)
-                .detachedThreadId
-            : undefined,
-          release === "detach" ? threadId : undefined,
-        );
-        // A run ends the work it tracks only when the adapter reported its runtime failing.
-        assert.equal(
-          Exit.isFailure(consumed)
-            ? (Cause.squash(consumed.cause) as HarnessAdapter.HarnessAdapterEventStreamError)
-                .raisedByXcode
-            : undefined,
-          Exit.isFailure(consumed) ? true : undefined,
-        );
-        yield* interrupts(2);
-
-        assert.isTrue(Option.isNone(yield* manager.get(harnessSessionId)));
-        assert.deepStrictEqual(yield* rosters, [[], ["dev-server"]]);
-        assert.deepStrictEqual(yield* toolCalls, {
-          cutOff: "interrupted",
-          finished: "completed",
-          otherSession: "running",
-          replacement: "running",
-        });
-        assert.equal(yield* cutOffNodeStatus, "interrupted");
-        // regression: #36548 a native subagent the dead process ran stayed running after its run completed
-        assert.notInclude(["pending", "running", "waiting"], yield* nativeSubagentStatus);
-      });
-
-      yield* effect.pipe(
-        Effect.provide(
-          layerTest({ state, idleTimeoutMs: 60_000, capabilities: ExclusiveCapabilities }),
-        ),
-      );
-    }),
-);
-
-it.effect.each(["a runtime whose tasks can outlive it", "server shutdown"] as const)(
-  "HarnessSessionManagerV2 keeps the background work after the release of %s",
-  (release) =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const effect = Effect.gen(function* () {
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const { harnessSessionId, rosters, toolCalls } = yield* openSessionWithBackgroundCommand(
-          "harness-session-manager-outliving-roster",
-        );
-
-        yield* release === "server shutdown"
-          ? manager.release({ harnessSessionId, reason: "server_shutdown" })
-          : manager.close(harnessSessionId);
-
-        assert.deepStrictEqual(yield* rosters, [["dev-server"], ["dev-server"]]);
-        assert.equal((yield* toolCalls).cutOff, "running");
-      });
-
-      yield* effect.pipe(
-        Effect.provide(
-          layerTest({
-            state,
-            idleTimeoutMs: 60_000,
-            ...(release === "server shutdown" ? {} : { backgroundTasksEndWithProcess: false }),
-          }),
-        ),
-      );
-    }),
-);
-
-// regression: #40147 a provider process exit lost settled runs' background work with no note or wake
-it.effect.each(["stream failure", "detach"] as const)(
-  "HarnessSessionManagerV2 notes and wakes the run whose background work a %s cancels",
-  (release) =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const effect = Effect.gen(function* () {
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-        const outbox = yield* EffectOutbox.EffectOutboxV2;
-        const { threadId, harnessSessionId, harnessThreads, seededToolCalls } =
-          yield* openSessionWithBackgroundCommand("harness-session-manager-exit-note");
-        const now = yield* DateTime.now;
-        const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
-        const rootNodeId = idAllocator.derive.rootNode({ runId });
-        yield* eventSink.write({
-          events: [
-            {
-              id: yield* idAllocator.allocate.event({ threadId }),
-              type: "run.created",
-              threadId,
-              runId,
-              nodeId: rootNodeId,
-              driver: CODEX_DRIVER,
-              occurredAt: now,
-              payload: {
-                id: runId,
-                threadId,
-                ordinal: 1,
-                harnessInstanceId: modelSelection.instanceId,
-                modelSelection,
-                harnessThreadId: harnessThreads[0]!.id,
-                userMessageId: MessageId.make("message:harness-session-manager-exit-note"),
-                rootNodeId,
-                activeAttemptId: null,
-                status: "completed",
-                requestedAt: now,
-                startedAt: now,
-                completedAt: now,
-                checkpointId: null,
-                contextHandoffId: null,
-              },
-            },
-          ],
-        });
-        const afterSequence = yield* eventSink.latestSequence({ threadId });
-        const expectedWork: ReadonlyArray<OrchestrationV2RestartCancelledBackgroundWork> = [
-          {
-            kind: "shell",
-            label: "python3 -m http.server (id dev-server)",
-            id: "dev-server",
-          },
-          {
-            kind: "task",
-            label: "mcp__xcode__xcode_worktree_handoff",
-            id: seededToolCalls.cutOff.id,
-          },
-        ];
-        const continuation = outbox.get(`effect:restart-continuation:${runId}`);
-        if (release === "detach") {
-          yield* manager.detach({ harnessSessionId, threadId, detail: "Workspace changed." });
-          assert.isTrue(Option.isNone(yield* continuation));
-        } else {
-          yield* Queue.end((yield* Ref.get(state)).eventQueues.get(String(harnessSessionId))!);
-          yield* eventSink.stream({ threadId, afterSequence }).pipe(
-            Stream.filter(
-              ({ event }) =>
-                event.type === "run.background-work-cancelled" &&
-                event.payload.restartCancelledBackgroundWork.length === expectedWork.length,
-            ),
-            Stream.take(1),
-            Stream.runDrain,
-          );
-          assert.deepStrictEqual(Option.getOrUndefined(yield* continuation)?.request, {
-            type: "harness-runtime.continue",
-            sourceRunId: runId,
-            cause: "harness_exit",
-          });
-        }
-        const { runs } = yield* projectionStore.getThreadRecords(threadId, ["runs"]);
-        assert.deepStrictEqual(
-          runs.find((run) => run.id === runId)?.restartCancelledBackgroundWork,
-          release === "detach" ? undefined : expectedWork,
-        );
-      });
-
-      yield* effect.pipe(
-        Effect.provide(
-          layerTest({ state, idleTimeoutMs: 60_000, capabilities: ExclusiveCapabilities }),
-        ),
-      );
-    }),
-);
-
-// regression: #19355 settled and idle-released threads stayed Waiting
-it.effect("HarnessSessionManagerV2 keeps provider updates that land while release clears", () =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    const beforeUnchangedWrite = yield* Ref.make<Effect.Effect<void>>(Effect.void);
-    const beforeTurnItemsWrite = yield* Ref.make<ReadonlyArray<Effect.Effect<void>>>([]);
-    const effect = Effect.gen(function* () {
-      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-      const {
-        harnessSessionId,
-        harnessThreads,
-        writeHarnessThread,
-        rosters,
-        seededToolCalls,
-        writeToolCall,
-        toolCallStatus,
-      } = yield* openSessionWithBackgroundCommand("harness-session-manager-raced-roster");
-      // Before each of the first four cleanup writes, one of these calls completes late. The
-      // completion must win, and the conflicts must not stop the open calls from being interrupted.
-      const lateCompleted = ["late-1", "late-2", "late-3", "late-4"].map((name) => ({
-        ...seededToolCalls.cutOff,
-        id: TurnItemId.make(`turn-item:${name}`),
-      }));
-      // Read after the late calls, so one write for all items would run out of tries first.
-      const lastOpen = { ...seededToolCalls.cutOff, id: TurnItemId.make("turn-item:last-open") };
-      yield* Effect.forEach([...lateCompleted, lastOpen], writeToolCall);
-      const storedLate = {
-        ...seededToolCalls.cutOff,
-        id: TurnItemId.make("turn-item:stored-late"),
-      };
-      const storedInCleanPass = {
-        ...seededToolCalls.cutOff,
-        id: TurnItemId.make("turn-item:stored-in-clean-pass"),
-      };
-      const complete = (item: OrchestrationV2TurnItem) =>
-        writeToolCall({ ...item, status: "completed" });
-      // One hook runs before each cleanup write. The first pass writes the cut-off call, the
-      // four late calls and the last open call; the second pass writes the cut-off call again
-      // and the call stored late; the third pass writes the call stored in the clean pass.
-      yield* Ref.set(
-        beforeTurnItemsWrite,
-        [
-          // The cut-off call gets an update that keeps it open, so it needs a second pass, and
-          // the dead session stores one more call.
-          complete(lateCompleted[0]!).pipe(
-            Effect.andThen(writeToolCall({ ...seededToolCalls.cutOff, title: "late output" })),
-            Effect.andThen(writeToolCall(storedLate)),
-          ),
-          complete(lateCompleted[1]!),
-          complete(lateCompleted[2]!),
-          complete(lateCompleted[3]!),
-          Effect.void,
-          Effect.void,
-          // The second pass has no conflict, but one more call lands during it.
-          writeToolCall(storedInCleanPass),
-        ].map(Effect.orDie),
-      );
-      const seeded = harnessThreads[0]!;
-      yield* Ref.set(
-        beforeUnchangedWrite,
-        writeHarnessThread({
-          ...seeded,
-          pendingBackgroundTasks: [
-            ...seeded.pendingBackgroundTasks,
-            { taskId: "replacement-task", kind: "command" },
-          ],
-        }).pipe(Effect.orDie),
-      );
-
-      yield* manager.close(harnessSessionId);
-
-      assert.deepStrictEqual(yield* rosters, [["replacement-task"], ["dev-server"]]);
-      const statuses = Object.fromEntries(
-        yield* Effect.forEach(
-          [seededToolCalls.cutOff, ...lateCompleted, lastOpen, storedLate, storedInCleanPass],
-          (item) => toolCallStatus(item.id).pipe(Effect.map((status) => [item.id, status])),
-        ),
-      );
-      assert.deepStrictEqual(statuses, {
-        [seededToolCalls.cutOff.id]: "interrupted",
-        ...Object.fromEntries(lateCompleted.map((item) => [item.id, "completed"])),
-        [lastOpen.id]: "interrupted",
-        [storedLate.id]: "interrupted",
-        [storedInCleanPass.id]: "interrupted",
-      });
-    });
-
-    yield* effect.pipe(
-      Effect.provide(
-        layerTest({ state, idleTimeoutMs: 60_000, beforeUnchangedWrite, beforeTurnItemsWrite }),
-      ),
-    );
-  }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 does not idle-release a session that turns busy during the pending-work check",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const firstCheck = yield* Ref.make(true);
-      const checkEntered = yield* Deferred.make<void>();
-      const checkGate = yield* Deferred.make<void>();
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-        const now = yield* DateTime.now;
-        const projectId = yield* idAllocator.allocate.project({
-          fixtureName: "harness-session-manager-busy-during-check",
-        });
-        const threadId = yield* idAllocator.allocate.thread({
-          fixtureName: "harness-session-manager-busy-during-check",
-          projectId,
-        });
-        const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-          threadId,
-        });
-        const harnessThread = makeHarnessThread({
-          idAllocator,
-          threadId,
-          harnessSessionId,
-          now,
-        });
-        const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
-        const attemptId = idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 });
-        const rootNodeId = idAllocator.derive.rootNode({ runId });
-        const harnessTurnId = idAllocator.derive.harnessTurn({
-          driver: CODEX_DRIVER,
-          nativeTurnId: "native-turn-busy-during-check",
-        });
-
-        yield* eventSink.write({
-          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-        });
-        const runtime = yield* manager.open({
-          threadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        yield* runtime.events.pipe(Stream.runDrain, Effect.forkScoped);
-        const appThread = (yield* projectionStore.getThreadProjection(threadId)).thread;
-
-        yield* TestClock.adjust("1 second");
-        yield* Deferred.await(checkEntered);
-
-        const turnFiber = yield* runtime
-          .startTurn({
-            appThread,
-            threadId,
-            runId,
-            runOrdinal: 1,
-            harnessTurnOrdinal: 1,
-            attemptId,
-            rootNodeId,
-            harnessThread,
-            message: {
-              createdBy: "user",
-              creationSource: "web",
-              messageId: yield* idAllocator.allocate.message({ threadId, ordinal: 1 }),
-              text: "hello",
-              attachments: [],
-            },
-            modelSelection,
-            runtimePolicy,
-          })
-          .pipe(Effect.forkDetach);
-        for (let i = 0; i < 10; i += 1) {
-          yield* Effect.yieldNow;
-        }
-        yield* Deferred.succeed(checkGate, undefined);
-        yield* Fiber.join(turnFiber);
-        yield* Effect.yieldNow;
-
-        assert.isTrue(Option.isSome(yield* manager.get(harnessSessionId)));
-        assert.equal((yield* Ref.get(state)).closeCount, 0);
-
-        const queue = (yield* Ref.get(state)).eventQueues.get(String(harnessSessionId));
-        assert.isDefined(queue);
-        yield* Queue.offer(queue!, {
-          type: "turn.terminal",
-          driver: CODEX_DRIVER,
-          harnessThreadId: harnessThread.id,
-          harnessTurnId,
-          runOrdinal: 1,
-          status: "completed",
-          failure: null,
-          threadDisposition: "reusable",
-        });
-        yield* TestClock.adjust("1 second");
-        yield* Effect.yieldNow;
-        assert.isTrue(Option.isNone(yield* manager.get(harnessSessionId)));
-        assert.equal((yield* Ref.get(state)).closeCount, 1);
-      });
-
-      yield* effect.pipe(
-        Effect.provide(
-          layerTest({
-            state,
-            idleTimeoutMs: 1000,
-            hasPendingBackgroundWork: Effect.uninterruptible(
-              Effect.gen(function* () {
-                if (yield* Ref.getAndSet(firstCheck, false)) {
-                  yield* Deferred.succeed(checkEntered, undefined);
-                  yield* Deferred.await(checkGate);
-                }
-                return false;
-              }),
-            ),
-          }),
-        ),
-      );
-    }),
-);
-
-it.effect("HarnessSessionManagerV2 releases sessions when provider event streams fail", () =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    const releaseRecorded = yield* Deferred.make<void>();
-    const effect = Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-      const now = yield* DateTime.now;
-      const projectId = yield* idAllocator.allocate.project({
-        fixtureName: "harness-session-manager-stream-error",
-      });
-      const threadId = yield* idAllocator.allocate.thread({
-        fixtureName: "harness-session-manager-stream-error",
-        projectId,
-      });
-      const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-        harnessInstanceId: modelSelection.instanceId,
-        threadId,
-      });
-
-      yield* eventSink.write({
-        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-      });
-      const runtime = yield* manager.open({
-        threadId,
-        harnessSessionId,
-        modelSelection,
-        runtimePolicy,
-      });
-      yield* runtime.events.pipe(Stream.runDrain, Effect.ignore, Effect.forkScoped);
-      yield* Deferred.await(releaseRecorded);
-
-      const liveSession = yield* manager.get(harnessSessionId);
-      const runtimeState = yield* Ref.get(state);
-      const projection = yield* projectionStore.getThreadProjection(threadId);
-
-      assert.isTrue(Option.isNone(liveSession));
-      assert.equal(runtimeState.closeCount, 1);
-      assert.equal(projection.harnessSessions.at(-1)?.status, "error");
-      assert.equal(
-        projection.harnessSessions.at(-1)?.lastError,
-        "The provider event stream closed unexpectedly. Retry the turn; if it keeps failing, check the provider and server logs.",
-      );
-      // The step the session was starting on ended with it.
-      assert.isUndefined(projection.harnessSessions.at(-1)?.startupPhase);
-    });
-
-    yield* effect.pipe(
-      Effect.provide(
-        layerTest({
-          state,
-          idleTimeoutMs: 1000,
-          failEventStream: true,
-          startupPhase: "launch",
-          releaseRecorded,
-        }),
-      ),
-    );
-  }),
-);
-
-it.effect("HarnessSessionManagerV2 marks pending runtime requests non-live on release", () =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    const effect = Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-      const now = yield* DateTime.now;
-      const projectId = yield* idAllocator.allocate.project({
-        fixtureName: "harness-session-manager-request-expire",
-      });
-      const threadId = yield* idAllocator.allocate.thread({
-        fixtureName: "harness-session-manager-request-expire",
-        projectId,
-      });
-      const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-        harnessInstanceId: modelSelection.instanceId,
-        threadId,
-      });
-      const harnessThread = makeHarnessThread({
-        idAllocator,
-        threadId,
-        harnessSessionId,
-        now,
-      });
-
-      yield* eventSink.write({
-        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-      });
-      const pendingRequest = yield* makePendingRuntimeRequestEvents({
-        idAllocator,
-        threadId,
-        harnessSessionId,
-        harnessThread,
-        now,
-      });
-      yield* eventSink.write({ events: pendingRequest.events });
-      const historical = yield* makePendingRuntimeRequestEvents({
-        idAllocator,
-        threadId,
-        harnessSessionId,
-        harnessThread,
-        now,
-      });
-      yield* eventSink.write({
-        events: historical.events.map((event) =>
-          event.type === "runtime-request.updated"
-            ? { ...event, payload: { ...event.payload, status: "resolved", resolvedAt: now } }
-            : event,
-        ),
-      });
-      assert.deepEqual(
-        (yield* projectionStore.getThreadRecords(threadId, ["nodes", "turnItems"], {
-          nodeIds: [pendingRequest.nodeId],
-          turnItemRequestIds: [pendingRequest.requestId],
-        })).turnItems.map((item) => item.id),
-        [pendingRequest.events.find((event) => event.type === "turn-item.updated")!.payload.id],
-      );
-      yield* manager.open({
-        threadId,
-        harnessSessionId,
-        modelSelection,
-        runtimePolicy,
-      });
-      yield* manager.release({
-        harnessSessionId,
-        reason: "runtime_error",
-        detail: "process exited",
-      });
-
-      const projection = yield* projectionStore.getThreadProjection(threadId);
-      const request = projection.runtimeRequests.find(
-        (request) => request.id === pendingRequest.requestId,
-      );
-      assert.equal(
-        projection.runtimeRequests.find((request) => request.id === historical.requestId)?.status,
-        "resolved",
-      );
-      const requestNode = projection.nodes.find((node) => node.id === request?.nodeId);
-      const requestTurnItem = projection.turnItems.find(
-        (item) => item.type === "approval_request" && item.requestId === request?.id,
-      );
-
-      assert.equal(request?.status, "expired");
-      assert.equal(request?.responseCapability.type, "not_resumable");
-      assert.equal(requestNode?.status, "failed");
-      assert.equal(requestTurnItem?.status, "failed");
-    });
-
-    yield* effect.pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1000 })));
-  }),
-);
-it.effect("HarnessSessionManagerV2 retries release records that failed to persist", () =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    const flaky: FlakyReleaseWrites = {
-      failing: yield* Ref.make<"none" | "session" | "session-and-requests">("session"),
-      failures: yield* Queue.unbounded<void>(),
-    };
-    const effect = Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-      const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread-harness-session-manager-release-retry");
-      const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-        harnessInstanceId: modelSelection.instanceId,
-        threadId,
-      });
-      const harnessThread = makeHarnessThread({ idAllocator, threadId, harnessSessionId, now });
-      yield* eventSink.write({
-        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-      });
-      const pendingRequest = yield* makePendingRuntimeRequestEvents({
-        idAllocator,
-        threadId,
-        harnessSessionId,
-        harnessThread,
-        now,
-      });
-      yield* eventSink.write({ events: pendingRequest.events });
-      yield* manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
-
-      assert.isTrue(Exit.isFailure(yield* Effect.exit(manager.close(harnessSessionId))));
-      yield* Queue.take(flaky.failures);
-      const afterClose = yield* projectionStore.getThreadProjection(threadId);
-      assert.equal(afterClose.runtimeRequests.at(-1)?.responseCapability.type, "not_resumable");
-      assert.equal(afterClose.harnessSessions.at(-1)?.status, "ready");
-
-      yield* TestClock.adjust("1 second");
-      yield* Queue.take(flaky.failures);
-      yield* Ref.set(flaky.failing, "none");
-      const stopped = yield* eventSink
-        .stream({
-          threadId,
-          afterSequence: yield* eventSink.latestSequence({ threadId }),
-          eventType: "harness-session.updated",
-        })
-        .pipe(Stream.runHead, Effect.forkScoped);
-      yield* TestClock.adjust("1 second");
-      yield* Fiber.join(stopped);
-
-      const afterRetry = yield* projectionStore.getThreadProjection(threadId);
-      assert.equal(afterRetry.harnessSessions.at(-1)?.status, "stopped");
-    });
-
-    yield* effect.pipe(
-      Effect.provide(layerTest({ state, idleTimeoutMs: 60_000, flakyReleaseWrites: flaky })),
-    );
-  }),
-);
-
-// regression: #15048 runs got stuck after a failed session release
-it.effect("HarnessSessionManagerV2 release retries leave a replacement session alone", () =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    const flaky: FlakyReleaseWrites = {
-      failing: yield* Ref.make<"none" | "session" | "session-and-requests">("none"),
-      failures: yield* Queue.unbounded<void>(),
-    };
-    const effect = Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-      const threadId = ThreadId.make("thread-harness-session-manager-release-replacement");
-      const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-        harnessInstanceId: modelSelection.instanceId,
-        threadId,
-      });
-      const writePendingRequest = Effect.gen(function* () {
-        const now = yield* DateTime.now;
-        const request = yield* makePendingRuntimeRequestEvents({
-          idAllocator,
-          threadId,
-          harnessSessionId,
-          harnessThread: makeHarnessThread({ idAllocator, threadId, harnessSessionId, now }),
-          now,
-        });
-        yield* eventSink.write({ events: request.events });
-        return request.requestId;
-      });
-      yield* eventSink.write({
-        events: [
-          yield* makeThreadCreatedEvent({ idAllocator, threadId, now: yield* DateTime.now }),
-        ],
-      });
-      const oldRequestId = yield* writePendingRequest;
-      yield* manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
-      yield* Ref.set(flaky.failing, "session-and-requests");
-      assert.isTrue(Exit.isFailure(yield* Effect.exit(manager.close(harnessSessionId))));
-      yield* Queue.take(flaky.failures);
-      yield* Queue.take(flaky.failures);
-      yield* Ref.set(flaky.failing, "none");
-
-      yield* TestClock.adjust("500 millis");
-      yield* manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
-      const newRequestId = yield* writePendingRequest;
-      const replacementStatus = (yield* projectionStore.getThreadProjection(
-        threadId,
-      )).harnessSessions.at(-1)?.status;
-      const settled = yield* eventSink
-        .stream({
-          threadId,
-          afterSequence: yield* eventSink.latestSequence({ threadId }),
-          eventType: "runtime-request.updated",
-        })
-        .pipe(Stream.runHead, Effect.forkScoped);
-      yield* TestClock.adjust("500 millis");
-      yield* Fiber.join(settled);
-
-      const projection = yield* projectionStore.getThreadProjection(threadId);
-      const request = (id: typeof oldRequestId) =>
-        projection.runtimeRequests.find((candidate) => candidate.id === id);
-      assert.equal(request(oldRequestId)?.responseCapability.type, "not_resumable");
-      assert.equal(request(newRequestId)?.responseCapability.type, "live");
-      assert.equal(projection.harnessSessions.at(-1)?.status, replacementStatus);
-    });
-
-    yield* effect.pipe(
-      Effect.provide(layerTest({ state, idleTimeoutMs: 60_000, flakyReleaseWrites: flaky })),
-    );
-  }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 a release status write in flight does not overwrite a replacement",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const pause = { paused: yield* Deferred.make<void>(), resume: yield* Deferred.make<void>() };
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-        const threadId = ThreadId.make("thread-harness-session-manager-release-write-in-flight");
-        const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-          threadId,
-        });
-        const now = yield* DateTime.now;
-        yield* eventSink.write({
-          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-        });
-        const open = manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
-        const latestStatus = projectionStore
-          .getThreadProjection(threadId)
-          .pipe(Effect.map((projection) => projection.harnessSessions.at(-1)?.status));
-        yield* open;
-
-        // The old release has decided to write, and its stopped record is still persisting...
-        const closing = yield* manager.close(harnessSessionId).pipe(Effect.forkChild);
-        yield* Deferred.await(pause.paused);
-        assert.isFalse(yield* manager.isLive(harnessSessionId));
-
-        // ...when the same id reopens and records ready.
-        yield* open;
-        assert.isTrue(yield* manager.isLive(harnessSessionId));
-        assert.equal(yield* latestStatus, "ready");
-
-        yield* Deferred.succeed(pause.resume, undefined);
-        yield* Fiber.join(closing);
-
-        assert.equal((yield* Ref.get(state)).openCount, 2);
-        assert.isTrue(yield* manager.isLive(harnessSessionId));
-        assert.equal(yield* latestStatus, "ready");
-      });
-
-      yield* effect.pipe(
-        Effect.provide(layerTest({ state, idleTimeoutMs: 60_000, pauseReleaseStatusWrite: pause })),
-      );
-    }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 a late release keeps the status of a replacement that already ended",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const scopeCloseReached = yield* Deferred.make<void>();
-      const scopeCloseGate = yield* Deferred.make<void>();
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-        const threadId = ThreadId.make("thread-harness-session-manager-release-after-replacement");
-        const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-          threadId,
-        });
-        const now = yield* DateTime.now;
-        yield* eventSink.write({
-          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-        });
-        const latestStatus = projectionStore
-          .getThreadProjection(threadId)
-          .pipe(Effect.map((projection) => projection.harnessSessions.at(-1)?.status));
-        yield* manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
-
-        // The old runtime is still shutting down after it left the live map...
-        const closing = yield* manager.close(harnessSessionId).pipe(Effect.forkChild);
-        yield* Deferred.await(scopeCloseReached);
-
-        // ...while a replacement opens and fails, leaving the live map empty again.
-        yield* manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
-        yield* manager.release({
-          harnessSessionId,
-          reason: "runtime_error",
-          detail: "replacement failed",
-        });
-        assert.isFalse(yield* manager.isLive(harnessSessionId));
-        assert.equal(yield* latestStatus, "error");
-
-        yield* Deferred.succeed(scopeCloseGate, undefined);
-        yield* Fiber.join(closing);
-
-        assert.equal((yield* Ref.get(state)).openCount, 2);
-        assert.equal(yield* latestStatus, "error");
-      });
-
-      yield* effect.pipe(
-        Effect.provide(
-          layerTest({
-            state,
-            idleTimeoutMs: 60_000,
-            hangSessionScopeClose: true,
-            scopeCloseReached,
-            scopeCloseGate,
-          }),
-        ),
-      );
-    }),
-);
-
-// regression: #15048 runs got stuck after a failed session release
-it.effect("HarnessSessionManagerV2 keeps each failed release's cleanup", () =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    const flaky: FlakyReleaseWrites = {
-      failing: yield* Ref.make<"none" | "session" | "session-and-requests">("none"),
-      failures: yield* Queue.unbounded<void>(),
-    };
-    const effect = Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-      const now = yield* DateTime.now;
-      const firstThreadId = ThreadId.make("thread-harness-session-manager-release-each-a");
-      const secondThreadId = ThreadId.make("thread-harness-session-manager-release-each-b");
-      const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-        harnessInstanceId: modelSelection.instanceId,
-        threadId: firstThreadId,
-      });
-      yield* eventSink.write({
-        events: [
-          yield* makeThreadCreatedEvent({ idAllocator, threadId: firstThreadId, now }),
-          yield* makeThreadCreatedEvent({ idAllocator, threadId: secondThreadId, now }),
-        ],
-      });
-      const secondThreadRequest = yield* makePendingRuntimeRequestEvents({
-        idAllocator,
-        threadId: secondThreadId,
-        harnessSessionId,
-        harnessThread: makeHarnessThread({
-          idAllocator,
-          threadId: secondThreadId,
-          harnessSessionId,
-          now,
-        }),
-        now,
-      });
-      yield* eventSink.write({ events: secondThreadRequest.events });
-      const failRelease = (failedWrites: number) =>
-        Effect.gen(function* () {
-          yield* Ref.set(flaky.failing, "session-and-requests");
-          assert.isTrue(Exit.isFailure(yield* Effect.exit(manager.close(harnessSessionId))));
-          yield* Effect.repeat(Queue.take(flaky.failures), { times: failedWrites - 1 });
-          yield* Ref.set(flaky.failing, "none");
-        });
-
-      yield* manager.open({
-        threadId: firstThreadId,
-        harnessSessionId,
-        modelSelection,
-        runtimePolicy,
-      });
-      yield* manager.open({
-        threadId: secondThreadId,
-        harnessSessionId,
-        modelSelection,
-        runtimePolicy,
-      });
-      yield* failRelease(2);
-      yield* TestClock.adjust("500 millis");
-      yield* manager.open({
-        threadId: firstThreadId,
-        harnessSessionId,
-        modelSelection,
-        runtimePolicy,
-      });
-      yield* failRelease(1);
-
-      const settled = yield* eventSink
-        .stream({
-          threadId: secondThreadId,
-          afterSequence: yield* eventSink.latestSequence({ threadId: secondThreadId }),
-          eventType: "runtime-request.updated",
-        })
-        .pipe(Stream.runHead, Effect.forkScoped);
-      yield* TestClock.adjust("500 millis");
-      yield* Fiber.join(settled);
-
-      const projection = yield* projectionStore.getThreadProjection(secondThreadId);
-      assert.equal(projection.runtimeRequests.at(-1)?.responseCapability.type, "not_resumable");
-    });
-
-    yield* effect.pipe(
-      Effect.provide(layerTest({ state, idleTimeoutMs: 60_000, flakyReleaseWrites: flaky })),
-    );
-  }),
-);
-
-it.effect("HarnessSessionManagerV2 settles a request the event pump persists during release", () =>
-  Effect.gen(function* () {
-    const state = yield* Ref.make(emptyState);
-    const flaky: FlakyReleaseWrites = {
-      failing: yield* Ref.make<"none" | "session" | "session-and-requests">("none"),
-      failures: yield* Queue.unbounded<void>(),
-      pauseRequestWrites: {
-        paused: yield* Deferred.make<void>(),
-        resume: yield* Deferred.make<void>(),
-      },
-    };
-    const pause = flaky.pauseRequestWrites!;
-    const effect = Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-      const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread-harness-session-manager-release-pump");
-      const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-        harnessInstanceId: modelSelection.instanceId,
-        threadId,
-      });
-      yield* eventSink.write({
-        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-      });
-      yield* manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
-      const createdAt = DateTime.add(now, { seconds: 1 });
-      const pendingRequest = yield* makePendingRuntimeRequestEvents({
-        idAllocator,
-        threadId,
-        harnessSessionId,
-        harnessThread: makeHarnessThread({
-          idAllocator,
-          threadId,
-          harnessSessionId,
-          now: createdAt,
-        }),
-        now: createdAt,
-      });
-      const adapterEvents = (yield* Ref.get(state)).eventQueues.get(String(harnessSessionId));
-      assert.isDefined(adapterEvents);
-      yield* Queue.offerAll(adapterEvents!, pendingRequest.harnessEvents);
-      yield* Deferred.await(pause.paused);
-      const closed = yield* manager
-        .close(harnessSessionId)
-        .pipe(Effect.forkScoped({ startImmediately: true }));
-      yield* TestClock.adjust("1 second");
-      yield* Deferred.succeed(pause.resume, undefined);
-      yield* Fiber.join(closed);
-
-      const projection = yield* projectionStore.getThreadProjection(threadId);
-      const request = projection.runtimeRequests.find(
-        (candidate) => candidate.id === pendingRequest.requestId,
-      );
-      assert.equal(request?.responseCapability.type, "not_resumable");
-    });
-
-    yield* effect.pipe(
-      Effect.provide(layerTest({ state, idleTimeoutMs: 60_000, flakyReleaseWrites: flaky })),
-    );
-  }),
-);
-
-it.effect.each(["manual_shutdown", "server_shutdown"] as const)(
-  "HarnessSessionManagerV2 preserves questions only for server shutdown (%s)",
-  (reason) =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-        const now = yield* DateTime.now;
-        const projectId = yield* idAllocator.allocate.project({
-          fixtureName: "harness-session-manager-request-expire",
-        });
-        const threadId = yield* idAllocator.allocate.thread({
-          fixtureName: "harness-session-manager-request-expire",
-          projectId,
-        });
-        const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-          threadId,
-        });
-        const harnessThread = makeHarnessThread({
-          idAllocator,
-          threadId,
-          harnessSessionId,
-          now,
-        });
-
-        yield* eventSink.write({
-          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-        });
-        const pendingRequest = yield* makePendingRuntimeRequestEvents({
-          idAllocator,
-          threadId,
-          harnessSessionId,
-          harnessThread,
-          now,
-        });
-        yield* eventSink.write({
-          events: pendingRequest.events.map((event) =>
-            event.type === "turn-item.updated"
-              ? {
-                  ...event,
-                  payload: {
-                    ...event.payload,
-                    type: "user_input_request",
-                    questions: [
-                      { id: "color", header: "Color", question: "Which color?", options: [] },
-                    ],
-                  },
-                }
-              : event.type === "runtime-request.updated"
-                ? { ...event, payload: { ...event.payload, kind: "user_input" } }
-                : event,
-          ),
-        });
-        yield* manager.open({
-          threadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        yield* manager.release({
-          harnessSessionId,
-          reason,
-        });
-
-        const projection = yield* projectionStore.getThreadProjection(threadId);
-        const request = projection.runtimeRequests.at(-1);
-        const requestNode = projection.nodes.find((node) => node.id === request?.nodeId);
-        const requestTurnItem = projection.turnItems.find(
-          (item) => item.type === "user_input_request" && item.requestId === request?.id,
-        );
-
-        const preserved = reason === "server_shutdown";
-        assert.equal(request?.status, preserved ? "pending" : "cancelled");
-        assert.equal(request?.responseCapability.type, preserved ? "live" : "not_resumable");
-        assert.equal(requestNode?.status, preserved ? "waiting" : "cancelled");
-        assert.equal(requestTurnItem?.status, preserved ? "waiting" : "cancelled");
-      });
-
-      yield* effect.pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1000 })));
-    }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 cancels a pending approval when a detach releases its session",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-        const now = yield* DateTime.now;
-        const projectId = yield* idAllocator.allocate.project({
-          fixtureName: "harness-session-manager-detach-request",
-        });
-        const threadId = yield* idAllocator.allocate.thread({
-          fixtureName: "harness-session-manager-detach-request",
-          projectId,
-        });
-        const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-          threadId,
-        });
-        const harnessThread = makeHarnessThread({
-          idAllocator,
-          threadId,
-          harnessSessionId,
-          now,
-        });
-
-        yield* eventSink.write({
-          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-        });
-        const pendingRequest = yield* makePendingRuntimeRequestEvents({
-          idAllocator,
-          threadId,
-          harnessSessionId,
-          harnessThread,
-          now,
-        });
-        yield* eventSink.write({ events: pendingRequest.events });
-        yield* manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
-
-        yield* manager.detach({ harnessSessionId, threadId, detail: "Workspace changed." });
-
-        assert.isTrue(Option.isNone(yield* manager.get(harnessSessionId)));
-        const projection = yield* projectionStore.getThreadProjection(threadId);
-        const request = projection.runtimeRequests.find(
-          (candidate) => candidate.id === pendingRequest.requestId,
-        );
-        assert.equal(request?.status, "cancelled");
-        assert.equal(request?.responseCapability.type, "not_resumable");
-      });
-
-      yield* effect.pipe(
-        Effect.provide(
-          layerTest({ state, idleTimeoutMs: 60_000, capabilities: ExclusiveCapabilities }),
-        ),
-      );
-    }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 persists session-scoped requests and recovered commands without a run",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-        const now = yield* DateTime.now;
-        const projectId = yield* idAllocator.allocate.project({
-          fixtureName: "harness-session-manager-session-request",
-        });
-        const threadId = yield* idAllocator.allocate.thread({
-          fixtureName: "harness-session-manager-session-request",
-          projectId,
-        });
-        const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-          threadId,
-        });
-        const harnessThread = makeHarnessThread({
-          idAllocator,
-          threadId,
-          harnessSessionId,
-          now,
-        });
-
-        const otherThreadId = yield* idAllocator.allocate.thread({
-          fixtureName: "unattached-shell-owner",
-          projectId,
-        });
-        yield* eventSink.write({
-          events: [
-            yield* makeThreadCreatedEvent({ idAllocator, threadId, now }),
-            yield* makeThreadCreatedEvent({ idAllocator, threadId: otherThreadId, now }),
-          ],
-        });
-        yield* manager.open({
-          threadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        const pendingRequest = yield* makePendingRuntimeRequestEvents({
-          idAllocator,
-          threadId,
-          harnessSessionId,
-          harnessThread,
-          now,
-        });
-        const shellId = "sh_recovered";
-        const command = {
-          id: idAllocator.derive.turnItemFromHarnessItem({
-            driver: CODEX_DRIVER,
-            nativeItemId: shellId,
-          }),
-          threadId,
-          runId: null,
-          nodeId: null,
-          harnessThreadId: harnessThread.id,
-          harnessTurnId: null,
-          nativeItemRef: { driver: CODEX_DRIVER, nativeId: shellId, strength: "strong" as const },
-          parentItemId: null,
-          ordinal: 0,
-          status: "running" as const,
-          title: null,
-          startedAt: now,
-          completedAt: null,
-          updatedAt: now,
-          type: "command_execution" as const,
-          input: "echo retained",
-          output: "retained",
-        };
-        const anchored = {
-          ...command,
-          id: idAllocator.derive.turnItemFromHarnessItem({
-            driver: CODEX_DRIVER,
-            nativeItemId: "sh_anchored",
-          }),
-          runId: idAllocator.derive.run({ threadId, ordinal: 1 }),
-        };
-        const commandEvents = [
-          {
-            type: "turn_item.updated" as const,
-            driver: CODEX_DRIVER,
-            turnItem: anchored,
-            sessionScoped: true,
-          },
-          {
-            type: "turn_item.updated" as const,
-            driver: CODEX_DRIVER,
-            turnItem: command,
-            sessionScoped: true,
-          },
-          {
-            type: "harness_thread.updated" as const,
-            driver: CODEX_DRIVER,
-            harnessThread: {
-              ...harnessThread,
-              pendingBackgroundTasks: [{ taskId: shellId, kind: "command" as const }],
-            },
-            sessionScoped: true,
-          },
-          {
-            type: "turn_item.updated" as const,
-            driver: CODEX_DRIVER,
-            sessionScoped: true,
-            turnItem: {
-              ...command,
-              status: "completed" as const,
-              output: "retained\nfinished",
-              completedAt: now,
-            },
-          },
-          {
-            type: "harness_thread.updated" as const,
-            driver: CODEX_DRIVER,
-            harnessThread: { ...harnessThread, pendingBackgroundTasks: [] },
-            sessionScoped: true,
-          },
-        ];
-        const afterSequence = yield* eventSink.latestSequence({ threadId });
-        const persistedFiber = yield* eventSink.stream({ threadId, afterSequence }).pipe(
-          Stream.filter(
-            (stored) =>
-              stored.event.type === "runtime-request.updated" ||
-              stored.event.type === "node.updated" ||
-              (stored.event.type === "turn-item.updated" &&
-                stored.event.payload.type === "approval_request"),
-          ),
-          Stream.take(3),
-          Stream.runCollect,
-          Effect.forkScoped,
-        );
-        const adapterEvents = (yield* Ref.get(state)).eventQueues.get(String(harnessSessionId));
-        assert.isDefined(adapterEvents);
-        yield* Queue.offerAll(adapterEvents!, [
-          ...commandEvents,
-          {
-            type: "turn_item.updated",
-            driver: CODEX_DRIVER,
-            sessionScoped: true,
-            turnItem: { ...command, threadId: otherThreadId },
-          },
-          {
-            type: "harness_thread.updated",
-            driver: CODEX_DRIVER,
-            harnessThread: { ...harnessThread, appThreadId: otherThreadId },
-            sessionScoped: true,
-          },
-          ...pendingRequest.harnessEvents,
-        ]);
-        const persisted = Array.from(yield* Fiber.join(persistedFiber));
-
-        assert.sameMembers(
-          persisted.map((stored) => stored.event.type),
-          ["runtime-request.updated", "node.updated", "turn-item.updated"],
-        );
-        const projection = yield* projectionStore.getThreadProjection(threadId);
-        const request = projection.runtimeRequests.find(
-          (candidate) => candidate.id === pendingRequest.requestId,
-        );
-        const node = projection.nodes.find((candidate) => candidate.id === pendingRequest.nodeId);
-        const turnItem = projection.turnItems.find(
-          (candidate) =>
-            candidate.type === "approval_request" &&
-            candidate.requestId === pendingRequest.requestId,
-        );
-        const recovered = projection.turnItems.find((item) => item.id === command.id);
-        assert.deepInclude(recovered, {
-          runId: null,
-          status: "completed",
-          output: "retained\nfinished",
-        });
-        assert.deepEqual(
-          projection.harnessThreads.find((item) => item.id === harnessThread.id)
-            ?.pendingBackgroundTasks,
-          [],
-        );
-        assert.deepInclude(
-          projection.turnItems.find((item) => item.id === anchored.id),
-          { runId: anchored.runId, output: "retained" },
-        );
-        assert.isEmpty(projection.runs);
-        const unrelated = yield* projectionStore.getThreadProjection(otherThreadId);
-        assert.isEmpty(unrelated.turnItems);
-        assert.isEmpty(unrelated.harnessThreads);
-        assert.equal(request?.status, "pending");
-        assert.equal(request?.harnessTurnId, null);
-        assert.equal(node?.runId, null);
-        assert.equal(node?.status, "waiting");
-        assert.equal(turnItem?.runId, null);
-        assert.equal(turnItem?.status, "waiting");
-      });
-
-      yield* effect.pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1000 })));
-    }),
-);
-
 it.effect.each([
   { name: "default load key", normalizeThreadLoadModelSelection: undefined },
   {
@@ -5291,9 +2541,7 @@ it.effect.each([
   ({ normalizeThreadLoadModelSelection }) =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
-      const settings = yield* ServerSettings.ServerSettingsService.pipe(
-        Effect.provide(ServerSettings.layerTest()),
-      );
+      const listening = yield* Ref.make(true);
       const effect = Effect.gen(function* () {
         const eventSink = yield* EventSink.EventSinkV2;
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
@@ -5435,7 +2683,7 @@ it.effect.each([
             modelSelection: selection,
             runtimePolicy,
           });
-          const subscription = yield* secondRuntime.subscribeEvents!;
+          const subscription = yield* secondRuntime.subscribeEvents!();
           const terminal = yield* subscription.events.pipe(
             Stream.filter((event) => event.type === "turn.terminal"),
             Stream.runHead,
@@ -5458,6 +2706,14 @@ it.effect.each([
           if (normalizeThreadLoadModelSelection === undefined && index > 0) resumeCount++;
           assert.equal((yield* Ref.get(state)).resumeCount, resumeCount, `${effort} effort reload`);
         }
+        // The viewer returns while a dev server is still keeping both idle timers alive.
+        yield* TestClock.adjust("3 minutes");
+        yield* (yield* ThreadViewers.ThreadViewers).view(secondThreadId);
+        yield* Ref.set(listening, false);
+        yield* TestClock.adjust("3 minutes");
+        assert.isTrue(yield* manager.isLive(harnessSessionId));
+        yield* resumeSecondThread;
+        assert.equal((yield* Ref.get(state)).resumeCount, resumeCount);
         yield* secondRuntime.resumeThread({
           harnessThread: secondHarnessThread,
           threadId: secondThreadId,
@@ -5467,16 +2723,11 @@ it.effect.each([
         assert.equal((yield* Ref.get(state)).resumeCount, ++resumeCount);
         yield* resumeSecondThread;
         assert.equal((yield* Ref.get(state)).resumeCount, ++resumeCount);
-        // regression: #26722 a Linked environments change reloads only the idle thread's tools.
-        yield* settings.updateSettings({ linkedEnvironmentsEnabled: true });
-        yield* resumeSecondThread;
-        assert.equal((yield* Ref.get(state)).resumeCount, ++resumeCount);
-        assert.deepEqual((yield* Ref.get(state)).unloadedNativeThreadIds, ["native-thread-second"]);
         const subscribe = firstRuntime.subscribeEvents;
         assert.isDefined(subscribe);
         if (subscribe === undefined) return;
-        const firstSubscription = yield* subscribe;
-        const secondSubscription = yield* subscribe;
+        const firstSubscription = yield* subscribe();
+        const secondSubscription = yield* subscribe();
         const queue = (yield* Ref.get(state)).eventQueues.get(String(harnessSessionId));
         assert.isDefined(queue);
         yield* Queue.offer(queue!, {
@@ -5505,7 +2756,7 @@ it.effect.each([
         yield* resumeSecondThread;
         assert.equal((yield* Ref.get(state)).resumeCount, ++resumeCount);
 
-        assert.deepEqual((yield* Ref.get(state)).unloadedNativeThreadIds, ["native-thread-second"]);
+        assert.deepEqual((yield* Ref.get(state)).unloadedNativeThreadIds, []);
 
         const reloadCases = [
           {
@@ -5527,7 +2778,7 @@ it.effect.each([
           name: string;
           harnessThread: OrchestrationV2HarnessThread;
           selection: ModelSelection;
-          policy: HarnessAdapter.HarnessAdapterV2RuntimePolicy;
+          policy: HarnessAdapter.HarnessAdapterRuntimePolicy;
         }>;
         for (const { name, harnessThread, selection, policy } of reloadCases) {
           const before = (yield* Ref.get(state)).resumeCount;
@@ -5544,14 +2795,10 @@ it.effect.each([
         assert.isTrue(Option.isSome(yield* manager.get(harnessSessionId)));
         assert.equal((yield* Ref.get(state)).closeCount, 0);
         assert.equal((yield* Ref.get(state)).interruptCount, 1);
-        assert.deepEqual((yield* Ref.get(state)).unloadedNativeThreadIds, [
-          "native-thread-second",
-          "native-thread",
-        ]);
+        assert.deepEqual((yield* Ref.get(state)).unloadedNativeThreadIds, ["native-thread"]);
 
         yield* manager.detach({ harnessSessionId, threadId: secondThreadId });
-        yield* TestClock.adjust("1 second");
-        yield* Effect.yieldNow;
+        yield* TestClock.adjust("2 minutes");
         assert.equal((yield* Ref.get(state)).closeCount, 1);
       });
 
@@ -5559,474 +2806,13 @@ it.effect.each([
         Effect.provide(
           layerTest({
             state,
-            idleTimeoutMs: 1000,
             ...(normalizeThreadLoadModelSelection === undefined
               ? {}
               : { normalizeThreadLoadModelSelection }),
-            serverSettingsLayer: Layer.succeed(ServerSettings.ServerSettingsService, settings),
-          }),
-        ),
-      );
-    }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 detaching a parent keeps an attached delegated child's thread loaded",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const now = yield* DateTime.now;
-        const projectId = yield* idAllocator.allocate.project({
-          fixtureName: "harness-session-manager-delegated-child",
-        });
-        const parentThreadId = yield* idAllocator.allocate.thread({
-          fixtureName: "harness-session-manager-delegated-child-parent",
-          projectId,
-        });
-        const childThreadId = yield* idAllocator.allocate.thread({
-          fixtureName: "harness-session-manager-delegated-child-child",
-          projectId,
-        });
-        const harnessSessionId = idAllocator.derive.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-        });
-        const parentHarnessThread = makeHarnessThread({
-          idAllocator,
-          threadId: parentThreadId,
-          harnessSessionId,
-          now,
-          nativeThreadId: "native-parent",
-        });
-        const childHarnessThread = makeHarnessThread({
-          idAllocator,
-          threadId: childThreadId,
-          harnessSessionId,
-          now,
-          nativeThreadId: "native-child",
-        });
-        const childRunId = idAllocator.derive.run({ threadId: childThreadId, ordinal: 2 });
-        const parentRunId = idAllocator.derive.run({ threadId: parentThreadId, ordinal: 1 });
-        const subagentId = idAllocator.derive.rootNode({ runId: childRunId });
-
-        yield* eventSink.write({
-          events: [
-            yield* makeThreadCreatedEvent({ idAllocator, threadId: parentThreadId, now }),
-            yield* makeThreadCreatedEvent({ idAllocator, threadId: childThreadId, now }),
-            {
-              id: yield* idAllocator.allocate.event({ threadId: parentThreadId }),
-              type: "harness-thread.updated",
-              threadId: parentThreadId,
-              driver: CODEX_DRIVER,
-              occurredAt: now,
-              payload: parentHarnessThread,
-            },
-            {
-              id: yield* idAllocator.allocate.event({ threadId: childThreadId }),
-              type: "harness-thread.updated",
-              threadId: childThreadId,
-              driver: CODEX_DRIVER,
-              occurredAt: now,
-              payload: childHarnessThread,
-            },
-            // The delegated task record already finished; the child was then sent a
-            // follow-up and is running a later turn of its own.
-            {
-              id: yield* idAllocator.allocate.event({ threadId: parentThreadId }),
-              type: "subagent.updated",
-              threadId: parentThreadId,
-              nodeId: subagentId,
-              harnessInstanceId: modelSelection.instanceId,
-              occurredAt: now,
-              payload: {
-                id: subagentId,
-                threadId: parentThreadId,
-                runId: null,
-                parentNodeId: idAllocator.derive.rootNode({ runId: parentRunId }),
-                origin: "app_owned",
-                createdBy: "agent",
-                driver: CODEX_DRIVER,
-                harnessInstanceId: modelSelection.instanceId,
-                harnessThreadId: childHarnessThread.id,
-                childThreadId,
-                nativeTaskRef: null,
-                prompt: "Delegated work",
-                title: "Delegated child",
-                model: modelSelection.model,
-                status: "completed",
-                result: "first result",
-                startedAt: now,
-                completedAt: now,
-                updatedAt: now,
-              },
-            },
-            {
-              id: yield* idAllocator.allocate.event({ threadId: childThreadId }),
-              type: "harness-turn.updated",
-              threadId: childThreadId,
-              runId: childRunId,
-              driver: CODEX_DRIVER,
-              occurredAt: now,
-              payload: {
-                id: idAllocator.derive.harnessTurn({
-                  driver: CODEX_DRIVER,
-                  nativeTurnId: "native-child-turn",
-                }),
-                harnessThreadId: childHarnessThread.id,
-                nodeId: idAllocator.derive.rootNode({ runId: childRunId }),
-                runAttemptId: null,
-                nativeTurnRef: null,
-                ordinal: 2,
-                status: "running",
-                startedAt: now,
-                completedAt: null,
-              },
-            },
-          ],
-        });
-        yield* manager.open({
-          threadId: parentThreadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        yield* manager.open({
-          threadId: childThreadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-
-        yield* manager.detach({ harnessSessionId, threadId: parentThreadId });
-
-        const afterParentDetach = yield* Ref.get(state);
-        assert.equal(afterParentDetach.interruptCount, 0);
-        assert.deepEqual(afterParentDetach.unloadedNativeThreadIds, ["native-parent"]);
-
-        yield* manager.detach({ harnessSessionId, threadId: childThreadId });
-        assert.deepEqual((yield* Ref.get(state)).unloadedNativeThreadIds, [
-          "native-parent",
-          "native-child",
-        ]);
-      });
-
-      yield* effect.pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1000 })));
-    }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 invalidates only errored threads and keeps reusable session errors cached",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const now = yield* DateTime.now;
-        const openCachedRuntime = Effect.fnUntraced(function* (
-          threadId: ThreadId,
-          sharedSessionId?: HarnessSessionId,
-        ) {
-          const harnessSessionId =
-            sharedSessionId ??
-            (yield* idAllocator.allocate.harnessSession({
-              harnessInstanceId: modelSelection.instanceId,
-              threadId,
-            }));
-          yield* eventSink.write({
-            events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-          });
-          const runtime = yield* manager.open({
-            threadId,
-            harnessSessionId,
-            modelSelection,
-            runtimePolicy,
-          });
-          const harnessThread = makeHarnessThread({
-            idAllocator,
-            threadId,
-            harnessSessionId,
-            now,
-            nativeThreadId: String(threadId),
-          });
-          const resume = runtime.resumeThread({
-            harnessThread,
-            threadId,
-            modelSelection,
-            runtimePolicy,
-          });
-          yield* resume;
-          yield* resume;
-          return { runtime, harnessThread, resume };
-        });
-        const failed = yield* openCachedRuntime(ThreadId.make("idle-failed-runtime"));
-        const healthy = yield* openCachedRuntime(ThreadId.make("idle-healthy-runtime"));
-        const sibling = yield* openCachedRuntime(
-          ThreadId.make("idle-healthy-sibling"),
-          failed.runtime.harnessSessionId,
-        );
-        assert.strictEqual(sibling.runtime, failed.runtime);
-        assert.equal((yield* Ref.get(state)).openCount, 2);
-        assert.equal((yield* Ref.get(state)).resumeCount, 3);
-
-        const queue = (yield* Ref.get(state)).eventQueues.get(
-          String(failed.runtime.harnessSessionId),
-        );
-        assert.isDefined(queue);
-        const publish = Effect.fnUntraced(function* (event: HarnessAdapter.HarnessAdapterV2Event) {
-          const subscription = yield* failed.runtime.subscribeEvents!;
-          yield* Queue.offer(queue!, event);
-          // Observing the exact event ensures the manager has handled it before resuming.
-          assert.deepEqual(yield* subscription.events.pipe(Stream.runHead), Option.some(event));
-        });
-        const countRawResumes = Effect.fnUntraced(function* (cached: typeof failed) {
-          const before = (yield* Ref.get(state)).resumeCount;
-          yield* cached.resume;
-          return (yield* Ref.get(state)).resumeCount - before;
-        });
-        yield* publish({
-          type: "harness_thread.updated",
-          driver: CODEX_DRIVER,
-          harnessThread: failed.harnessThread,
-        });
-        yield* publish({
-          type: "harness_session.updated",
-          driver: CODEX_DRIVER,
-          harnessSession: {
-            ...failed.runtime.harnessSession,
-            status: "error",
-            lastError: "Reusable turn failure",
-          },
-        });
-        const afterSessionError = {
-          reusableThread: yield* countRawResumes(failed),
-          siblingThread: yield* countRawResumes(sibling),
-        };
-
-        yield* publish({
-          type: "harness_thread.updated",
-          driver: CODEX_DRIVER,
-          harnessThread: { ...failed.harnessThread, status: "error" },
-        });
-        const afterThreadError = {
-          healthyRuntime: yield* countRawResumes(healthy),
-          siblingThread: yield* countRawResumes(sibling),
-          failedThread: yield* countRawResumes(failed),
-          failedThreadAgain: yield* countRawResumes(failed),
-        };
-        assert.deepEqual(
-          { afterSessionError, afterThreadError },
-          {
-            afterSessionError: { reusableThread: 0, siblingThread: 0 },
-            afterThreadError: {
-              healthyRuntime: 0,
-              siblingThread: 0,
-              failedThread: 1,
-              failedThreadAgain: 0,
-            },
-          },
-        );
-      });
-
-      yield* effect.pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1000 })));
-    }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 keeps an attached native child loaded when its parent detaches",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      yield* Effect.gen(function* () {
-        const { manager, parent, resumeChild } = yield* makeNativeChildFixture();
-        yield* resumeChild;
-        yield* manager.detach(parent);
-
-        assert.deepEqual((yield* Ref.get(state)).unloadedNativeThreadIds, []);
-        // The child's next turn trusts the manager's loaded cache, so the
-        // native thread must still be loaded for that turn to be heard.
-        yield* resumeChild;
-        assert.equal((yield* Ref.get(state)).resumeCount, 1);
-        assert.isTrue(yield* manager.isLive(parent.harnessSessionId));
-      }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1000 })), Effect.scoped);
-    }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 unloads an unattached native child when its parent detaches",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      yield* Effect.gen(function* () {
-        const { manager, parent } = yield* makeNativeChildFixture();
-        yield* manager.detach(parent);
-
-        assert.deepEqual((yield* Ref.get(state)).unloadedNativeThreadIds, ["native-child-thread"]);
-      }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1000 })), Effect.scoped);
-    }),
-);
-
-it.effect.each([
-  { keptOpen: true, archive: "succeeds" },
-  { keptOpen: false, archive: "succeeds" },
-  { keptOpen: false, archive: "fails" },
-  { keptOpen: false, archive: "hangs" },
-] as const)(
-  "HarnessSessionManagerV2 archives an idle delegated child once its parent has the result (session kept open: $keptOpen, archive $archive)",
-  ({ keptOpen, archive }) =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const unloads = yield* Queue.unbounded<string>();
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-        const now = yield* DateTime.now;
-        const parentThreadId = ThreadId.make("thread-harness-session-manager-archive-parent");
-        const parentRunId = idAllocator.derive.run({ threadId: parentThreadId, ordinal: 1 });
-        const harnessSessionId = idAllocator.derive.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-        });
-        yield* eventSink.write({
-          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId: parentThreadId, now })],
-        });
-        let deliverPending: OrchestrationV2DomainEvent | undefined;
-        for (const delivery of ["pending", "delivered"] as const) {
-          const threadId = ThreadId.make(`thread-harness-session-manager-archive-${delivery}`);
-          const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
-          const taskId = idAllocator.derive.rootNode({ runId });
-          const harnessThread = makeHarnessThread({
-            idAllocator,
-            threadId,
-            harnessSessionId,
-            now,
-            nativeThreadId: `native-${delivery}`,
-          });
-          const created = yield* makeThreadCreatedEvent({
-            idAllocator,
-            threadId,
-            now,
-            delegatedBy: parentThreadId,
-          });
-          const taskEvent = (state: "pending" | "delivered") =>
-            Effect.gen(function* () {
-              return {
-                id: yield* idAllocator.allocate.event({ threadId: parentThreadId }),
-                type: "subagent.updated",
-                threadId: parentThreadId,
-                nodeId: taskId,
-                harnessInstanceId: modelSelection.instanceId,
-                occurredAt: now,
-                payload: {
-                  id: taskId,
-                  threadId: parentThreadId,
-                  runId: parentRunId,
-                  parentNodeId: idAllocator.derive.rootNode({ runId: parentRunId }),
-                  origin: "app_owned",
-                  createdBy: "agent",
-                  driver: CODEX_DRIVER,
-                  harnessInstanceId: modelSelection.instanceId,
-                  harnessThreadId: null,
-                  childThreadId: threadId,
-                  nativeTaskRef: null,
-                  prompt: "Delegated work",
-                  title: null,
-                  model: null,
-                  completionDelivery: { state, observedByRunId: null },
-                  status: "completed",
-                  result: "Done.",
-                  startedAt: now,
-                  completedAt: now,
-                  updatedAt: now,
-                },
-              } satisfies OrchestrationV2DomainEvent;
-            });
-          if (delivery === "pending") deliverPending = yield* taskEvent("delivered");
-          yield* eventSink.write({
-            events: [
-              {
-                ...created,
-                payload: { ...created.payload, forkedFrom: { type: "node", nodeId: taskId } },
-              },
-              yield* taskEvent(delivery),
-            ],
-          });
-          const runtime = yield* manager.open({
-            threadId,
-            harnessSessionId,
-            modelSelection,
-            runtimePolicy,
-          });
-          yield* runtime.startTurn({
-            appThread: (yield* projectionStore.getThreadProjection(threadId)).thread,
-            threadId,
-            runId,
-            runOrdinal: 1,
-            harnessTurnOrdinal: 1,
-            attemptId: idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 }),
-            rootNodeId: idAllocator.derive.rootNode({ runId }),
-            harnessThread,
-            message: {
-              createdBy: "agent",
-              creationSource: "server",
-              messageId: yield* idAllocator.allocate.message({ threadId, ordinal: 1 }),
-              text: "Delegated work",
-              attachments: [],
-            },
-            modelSelection,
-            runtimePolicy,
-          });
-          // The pump marks the thread idle before subscribers see its terminal.
-          const subscription = yield* runtime.subscribeEvents!;
-          yield* Queue.offer((yield* Ref.get(state)).eventQueues.get(String(harnessSessionId))!, {
-            type: "turn.terminal",
-            driver: CODEX_DRIVER,
-            harnessThreadId: harnessThread.id,
-            harnessTurnId: idAllocator.derive.harnessTurn({
-              driver: CODEX_DRIVER,
-              nativeTurnId: `native-turn-${delivery}`,
+            portDiscoveryLayer: PortScanner.layerTestWith({
+              hasAgentServerForThreads: () => Ref.get(listening),
             }),
-            runOrdinal: 1,
-            status: "completed",
-            failure: null,
-            threadDisposition: "reusable",
-          });
-          yield* subscription.events.pipe(Stream.runHead);
-        }
-
-        yield* TestClock.adjust("1 second");
-        assert.equal(yield* Queue.take(unloads), "archive:native-delivered");
-        if (archive !== "succeeds") {
-          if (archive === "hangs") yield* TestClock.adjust("10 seconds");
-          // An archive that never finished may have left the thread loaded.
-          assert.equal(yield* Queue.take(unloads), "unload:native-delivered");
-          return;
-        }
-        // The pending child stays loaded, and keeps the session open, until its parent takes the result.
-        yield* eventSink.write({ events: [deliverPending!] });
-        yield* TestClock.adjust("1 second");
-        assert.equal(yield* Queue.take(unloads), "archive:native-pending");
-        if (!keptOpen) assert.equal(yield* Queue.take(unloads), "close");
-      });
-
-      yield* effect.pipe(
-        Effect.provide(
-          layerTest({
-            state,
-            idleTimeoutMs: 1000,
-            unloads,
-            ...(archive === "fails"
-              ? { archive: unimplemented("archive refused") }
-              : archive === "hangs"
-                ? { archive: Effect.never }
-                : {}),
-            // Another thread's work keeps the shared session open past the children's idle unloads.
-            hasPendingBackgroundWork: Effect.succeed(keptOpen),
+            serverSettingsLayer: ServerSettings.layerTest(),
           }),
         ),
       );
@@ -6034,523 +2820,10 @@ it.effect.each([
 );
 
 it.effect(
-  "HarnessSessionManagerV2 archives a delivered delegated child when a settle detaches it before its idle unload",
+  "HarnessSessionManagerV2 rejects a second thread when the harness runtime is exclusive",
   () =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
-      const unloads = yield* Queue.unbounded<string>();
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-        const now = yield* DateTime.now;
-        const parentThreadId = ThreadId.make("thread-harness-session-manager-settle-parent");
-        const parentRunId = idAllocator.derive.run({ threadId: parentThreadId, ordinal: 1 });
-        const harnessSessionId = idAllocator.derive.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-        });
-        const threadId = ThreadId.make("thread-harness-session-manager-settle-child");
-        const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
-        const taskId = idAllocator.derive.rootNode({ runId });
-        const harnessThread = makeHarnessThread({
-          idAllocator,
-          threadId,
-          harnessSessionId,
-          now,
-          nativeThreadId: "native-settled",
-        });
-        const created = yield* makeThreadCreatedEvent({
-          idAllocator,
-          threadId,
-          now,
-          delegatedBy: parentThreadId,
-        });
-        yield* eventSink.write({
-          events: [
-            yield* makeThreadCreatedEvent({ idAllocator, threadId: parentThreadId, now }),
-            {
-              ...created,
-              payload: { ...created.payload, forkedFrom: { type: "node", nodeId: taskId } },
-            },
-            {
-              id: yield* idAllocator.allocate.event({ threadId }),
-              type: "harness-thread.updated",
-              threadId,
-              occurredAt: now,
-              payload: harnessThread,
-            },
-            {
-              id: yield* idAllocator.allocate.event({ threadId: parentThreadId }),
-              type: "subagent.updated",
-              threadId: parentThreadId,
-              nodeId: taskId,
-              harnessInstanceId: modelSelection.instanceId,
-              occurredAt: now,
-              payload: {
-                id: taskId,
-                threadId: parentThreadId,
-                runId: parentRunId,
-                parentNodeId: idAllocator.derive.rootNode({ runId: parentRunId }),
-                origin: "app_owned",
-                createdBy: "agent",
-                driver: CODEX_DRIVER,
-                harnessInstanceId: modelSelection.instanceId,
-                harnessThreadId: null,
-                childThreadId: threadId,
-                nativeTaskRef: null,
-                prompt: "Delegated work",
-                title: null,
-                model: null,
-                completionDelivery: { state: "delivered", observedByRunId: null },
-                status: "completed",
-                result: "Done.",
-                startedAt: now,
-                completedAt: now,
-                updatedAt: now,
-              },
-            } satisfies OrchestrationV2DomainEvent,
-          ],
-        });
-        const runtime = yield* manager.open({
-          threadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        yield* runtime.startTurn({
-          appThread: (yield* projectionStore.getThreadProjection(threadId)).thread,
-          threadId,
-          runId,
-          runOrdinal: 1,
-          harnessTurnOrdinal: 1,
-          attemptId: idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 }),
-          rootNodeId: idAllocator.derive.rootNode({ runId }),
-          harnessThread,
-          message: {
-            createdBy: "agent",
-            creationSource: "server",
-            messageId: yield* idAllocator.allocate.message({ threadId, ordinal: 1 }),
-            text: "Delegated work",
-            attachments: [],
-          },
-          modelSelection,
-          runtimePolicy,
-        });
-        const subscription = yield* runtime.subscribeEvents!;
-        yield* Queue.offer((yield* Ref.get(state)).eventQueues.get(String(harnessSessionId))!, {
-          type: "turn.terminal",
-          driver: CODEX_DRIVER,
-          harnessThreadId: harnessThread.id,
-          harnessTurnId: idAllocator.derive.harnessTurn({
-            driver: CODEX_DRIVER,
-            nativeTurnId: "native-turn-settled",
-          }),
-          runOrdinal: 1,
-          status: "completed",
-          failure: null,
-          threadDisposition: "reusable",
-        });
-        yield* subscription.events.pipe(Stream.runHead);
-
-        // Auto-settle detaches the finished child before its idle unload fires.
-        yield* manager.detach({ harnessSessionId, threadId });
-        assert.equal(yield* Queue.take(unloads), "archive:native-settled");
-      });
-
-      yield* effect.pipe(
-        Effect.provide(
-          layerTest({
-            state,
-            idleTimeoutMs: 1000,
-            unloads,
-            hasPendingBackgroundWork: Effect.succeed(true),
-          }),
-        ),
-      );
-    }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 unloads each idle native thread a fresh session replaced in the same app thread",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-        const now = yield* DateTime.now;
-        const threadId = ThreadId.make("thread-harness-session-manager-fresh-rounds");
-        const harnessSessionId = idAllocator.derive.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-        });
-        yield* eventSink.write({
-          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
-        });
-        const runtime = yield* manager.open({
-          threadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        // Each scheduled "fresh session" round opens a new native thread in the same app thread.
-        for (const round of [1, 2]) {
-          const runId = idAllocator.derive.run({ threadId, ordinal: round });
-          const harnessThread = makeHarnessThread({
-            idAllocator,
-            threadId,
-            harnessSessionId,
-            now,
-            nativeThreadId: `native-round-${round}`,
-          });
-          yield* runtime.startTurn({
-            appThread: (yield* projectionStore.getThreadProjection(threadId)).thread,
-            threadId,
-            runId,
-            runOrdinal: round,
-            harnessTurnOrdinal: 1,
-            attemptId: idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 }),
-            rootNodeId: idAllocator.derive.rootNode({ runId }),
-            harnessThread,
-            message: {
-              createdBy: "user",
-              creationSource: "server",
-              messageId: yield* idAllocator.allocate.message({ threadId, ordinal: round }),
-              text: "Reply with OK.",
-              attachments: [],
-            },
-            modelSelection,
-            runtimePolicy,
-          });
-          const subscription = yield* runtime.subscribeEvents!;
-          yield* Queue.offer((yield* Ref.get(state)).eventQueues.get(String(harnessSessionId))!, {
-            type: "turn.terminal",
-            driver: CODEX_DRIVER,
-            harnessThreadId: harnessThread.id,
-            harnessTurnId: idAllocator.derive.harnessTurn({
-              driver: CODEX_DRIVER,
-              nativeTurnId: `native-turn-${round}`,
-            }),
-            runOrdinal: round,
-            status: "completed",
-            failure: null,
-            threadDisposition: "reusable",
-          });
-          yield* subscription.events.pipe(Stream.runHead);
-        }
-
-        yield* TestClock.adjust("1 second");
-        assert.sameMembers(
-          [...(yield* Ref.get(state)).unloadedNativeThreadIds],
-          ["native-round-1", "native-round-2"],
-        );
-      });
-
-      yield* effect.pipe(
-        Effect.provide(
-          layerTest({
-            state,
-            idleTimeoutMs: 1000,
-            // Keep the shared app-server open, as other conversations do.
-            hasPendingBackgroundWork: Effect.succeed(true),
-          }),
-        ),
-      );
-    }),
-);
-it.effect(
-  "HarnessSessionManagerV2 unloads the handoff thread and keeps its child with background work loaded",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      yield* Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const { manager, parent } = yield* makeNativeChildFixture();
-        const now = yield* DateTime.now;
-        const { threadId, harnessSessionId } = parent;
-        const harnessThread = makeHarnessThread({
-          idAllocator,
-          threadId,
-          harnessSessionId,
-          now,
-        });
-        yield* eventSink.write({
-          events: [
-            {
-              id: yield* idAllocator.allocate.event({ threadId }),
-              type: "harness-thread.updated",
-              threadId,
-              driver: CODEX_DRIVER,
-              occurredAt: now,
-              payload: harnessThread,
-            },
-          ],
-        });
-        const runtime = yield* manager.open({
-          threadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        yield* runtime.resumeThread({ harnessThread, threadId, modelSelection, runtimePolicy });
-
-        // A restart_and_resume switch moves the same row to the other instance's session.
-        const otherInstanceId = HarnessInstanceId.make("codex-other");
-        yield* eventSink.write({
-          events: [
-            {
-              id: yield* idAllocator.allocate.event({ threadId }),
-              type: "harness-thread.updated",
-              threadId,
-              driver: CODEX_DRIVER,
-              occurredAt: now,
-              payload: {
-                ...harnessThread,
-                harnessInstanceId: otherInstanceId,
-                harnessSessionId: idAllocator.derive.harnessSession({
-                  harnessInstanceId: otherInstanceId,
-                }),
-              },
-            },
-          ],
-        });
-        yield* manager.detach({ ...parent, handoffHarnessThread: harnessThread });
-
-        assert.deepEqual((yield* Ref.get(state)).unloadedNativeThreadIds, ["native-thread"]);
-      }).pipe(
-        Effect.provide(
-          layerTest({
-            state,
-            idleTimeoutMs: 1000,
-            hasPendingBackgroundWorkForThread: Effect.succeed(true),
-          }),
-        ),
-        Effect.scoped,
-      );
-    }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 detaches an idle-unloaded thread so later session updates skip it",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const eventStore = yield* EventStore.EventStoreV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-        const now = yield* DateTime.now;
-        const finishedThreadId = ThreadId.make("thread-harness-session-manager-idle-detach");
-        const liveThreadId = ThreadId.make("thread-harness-session-manager-idle-detach-live");
-        const harnessSessionId = idAllocator.derive.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-        });
-        yield* eventSink.write({
-          events: [
-            yield* makeThreadCreatedEvent({ idAllocator, threadId: finishedThreadId, now }),
-            yield* makeThreadCreatedEvent({ idAllocator, threadId: liveThreadId, now }),
-          ],
-        });
-        const runtime = yield* manager.open({
-          threadId: finishedThreadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        yield* manager.open({
-          threadId: liveThreadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        const runId = idAllocator.derive.run({ threadId: finishedThreadId, ordinal: 1 });
-        const harnessThread = makeHarnessThread({
-          idAllocator,
-          threadId: finishedThreadId,
-          harnessSessionId,
-          now,
-          nativeThreadId: "native-idle-detach",
-        });
-        yield* runtime.startTurn({
-          appThread: (yield* projectionStore.getThreadProjection(finishedThreadId)).thread,
-          threadId: finishedThreadId,
-          runId,
-          runOrdinal: 1,
-          harnessTurnOrdinal: 1,
-          attemptId: idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 }),
-          rootNodeId: idAllocator.derive.rootNode({ runId }),
-          harnessThread,
-          message: {
-            createdBy: "user",
-            creationSource: "server",
-            messageId: yield* idAllocator.allocate.message({
-              threadId: finishedThreadId,
-              ordinal: 1,
-            }),
-            text: "Reply with OK.",
-            attachments: [],
-          },
-          modelSelection,
-          runtimePolicy,
-        });
-        const subscription = yield* runtime.subscribeEvents!;
-        const adapterQueue = (yield* Ref.get(state)).eventQueues.get(String(harnessSessionId))!;
-        yield* Queue.offer(adapterQueue, {
-          type: "turn.terminal",
-          driver: CODEX_DRIVER,
-          harnessThreadId: harnessThread.id,
-          harnessTurnId: idAllocator.derive.harnessTurn({
-            driver: CODEX_DRIVER,
-            nativeTurnId: "native-idle-detach-turn",
-          }),
-          runOrdinal: 1,
-          status: "completed",
-          failure: null,
-          threadDisposition: "reusable",
-        });
-        yield* subscription.events.pipe(Stream.runHead);
-        yield* TestClock.adjust("1 second");
-        assert.deepEqual((yield* Ref.get(state)).unloadedNativeThreadIds, ["native-idle-detach"]);
-
-        // The pump persists a session update before it publishes it to subscribers.
-        const updates = yield* runtime.subscribeEvents!;
-        yield* Queue.offer(adapterQueue, {
-          type: "harness_session.updated",
-          driver: CODEX_DRIVER,
-          harnessSession: { ...runtime.harnessSession, startupPhase: "mcp", updatedAt: now },
-        });
-        yield* updates.events.pipe(Stream.runHead);
-
-        const count = (threadId: ThreadId, eventType: OrchestrationV2DomainEvent["type"]) =>
-          eventStore.read({ threadId, eventType }).pipe(
-            Stream.runCollect,
-            Effect.map((events) => events.length),
-          );
-        assert.equal(yield* count(finishedThreadId, "harness-session.detached"), 1);
-        assert.equal(yield* count(finishedThreadId, "harness-session.updated"), 0);
-        assert.equal(yield* count(liveThreadId, "harness-session.updated"), 1);
-      });
-
-      yield* effect.pipe(
-        Effect.provide(
-          layerTest({
-            state,
-            idleTimeoutMs: 1000,
-            hasPendingBackgroundWork: Effect.succeed(true),
-          }),
-        ),
-      );
-    }),
-);
-it.effect(
-  "HarnessSessionManagerV2 re-attaching a thread waits for its in-flight unload, then reloads it",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const unloadStarted = yield* Deferred.make<void>();
-      const releaseUnload = yield* Deferred.make<void>();
-      let resumesBeforeUnload: number | undefined;
-      const beforeUnload = Effect.gen(function* () {
-        yield* Deferred.succeed(unloadStarted, undefined);
-        yield* Deferred.await(releaseUnload);
-        resumesBeforeUnload = (yield* Ref.get(state)).resumeCount;
-      });
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const now = yield* DateTime.now;
-        const projectId = yield* idAllocator.allocate.project({
-          fixtureName: "harness-session-manager-unload-race",
-        });
-        const threadId = yield* idAllocator.allocate.thread({
-          fixtureName: "harness-session-manager-unload-race-a",
-          projectId,
-        });
-        const otherThreadId = yield* idAllocator.allocate.thread({
-          fixtureName: "harness-session-manager-unload-race-b",
-          projectId,
-        });
-        const harnessSessionId = idAllocator.derive.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-        });
-        const harnessThread = makeHarnessThread({
-          idAllocator,
-          threadId,
-          harnessSessionId,
-          now,
-        });
-        yield* eventSink.write({
-          events: [
-            yield* makeThreadCreatedEvent({ idAllocator, threadId, now }),
-            yield* makeThreadCreatedEvent({ idAllocator, threadId: otherThreadId, now }),
-            {
-              id: yield* idAllocator.allocate.event({ threadId }),
-              type: "harness-thread.updated",
-              threadId,
-              driver: CODEX_DRIVER,
-              occurredAt: now,
-              payload: harnessThread,
-            },
-          ],
-        });
-        const runtime = yield* manager.open({
-          threadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        yield* manager.open({
-          threadId: otherThreadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        const resume = runtime.resumeThread({
-          harnessThread,
-          threadId,
-          modelSelection,
-          runtimePolicy,
-        });
-        yield* resume;
-
-        const detach = yield* manager
-          .detach({ harnessSessionId, threadId })
-          .pipe(Effect.forkScoped);
-        yield* Deferred.await(unloadStarted);
-        const reattach = yield* resume.pipe(Effect.forkScoped);
-        yield* Effect.yieldNow;
-        yield* Effect.yieldNow;
-        yield* Deferred.succeed(releaseUnload, undefined);
-        yield* Fiber.join(detach);
-        yield* Fiber.join(reattach);
-
-        assert.equal(resumesBeforeUnload, 1);
-        assert.equal((yield* Ref.get(state)).resumeCount, 2);
-        assert.deepEqual((yield* Ref.get(state)).unloadedNativeThreadIds, ["native-thread"]);
-        assert.isTrue(Option.isSome(yield* manager.get(harnessSessionId)));
-      });
-
-      yield* effect.pipe(
-        Effect.provide(layerTest({ state, idleTimeoutMs: 1000, beforeUnload })),
-        Effect.scoped,
-      );
-    }),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 rejects a second thread when the provider runtime is exclusive, and reopens it when Linked environments changes",
-  () =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const settings = yield* ServerSettings.ServerSettingsService.pipe(
-        Effect.provide(ServerSettings.layerTest()),
-      );
       const effect = Effect.gen(function* () {
         const eventSink = yield* EventSink.EventSinkV2;
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
@@ -6595,17 +2868,6 @@ it.effect(
 
         assert.equal(error._tag, "HarnessSessionOpenError");
         assert.equal((yield* Ref.get(state)).openCount, 1);
-
-        // regression: #26722 an exclusive runtime configures MCP at open, so it reopens.
-        yield* settings.updateSettings({ linkedEnvironmentsEnabled: true });
-        yield* manager.open({
-          threadId: firstThreadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        assert.equal((yield* Ref.get(state)).openCount, 2);
-        assert.equal((yield* Ref.get(state)).closeCount, 1);
       });
 
       yield* effect.pipe(
@@ -6614,11 +2876,63 @@ it.effect(
             state,
             idleTimeoutMs: 1000,
             capabilities: ExclusiveCapabilities,
-            serverSettingsLayer: Layer.succeed(ServerSettings.ServerSettingsService, settings),
+            serverSettingsLayer: ServerSettings.layerTest(),
           }),
         ),
       );
     }),
+);
+
+it.effect.each([
+  { kind: "exclusive", capabilities: ExclusiveCapabilities, reopen: true },
+  { kind: "shared", capabilities: CodexCapabilities, reopen: false },
+])("handles a workspace change for $kind sessions", ({ capabilities, reopen }) =>
+  Effect.gen(function* () {
+    const state = yield* Ref.make(emptyState);
+    const fileSystem = yield* FileSystem.FileSystem;
+    const cwd = yield* fileSystem.makeTempDirectoryScoped();
+    yield* Effect.gen(function* () {
+      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const threadId = ThreadId.make("thread-relocated-workspace");
+      const harnessSessionId = idAllocator.derive.harnessSession({
+        harnessInstanceId: modelSelection.instanceId,
+      });
+      yield* eventSink.write({
+        events: [
+          yield* makeThreadCreatedEvent({ idAllocator, threadId, now: yield* DateTime.now }),
+        ],
+      });
+      const input = { threadId, harnessSessionId, modelSelection, runtimePolicy };
+      const original = yield* manager.open(input);
+      const moved = { ...input, runtimePolicy: { ...runtimePolicy, cwd } };
+      const error = yield* manager
+        .open({ ...moved, expectedDriver: HarnessDriverKind.make("antigravity") })
+        .pipe(Effect.flip);
+      assert.equal(error._tag, "HarnessSessionOpenError");
+      assert.strictEqual(yield* manager.open(input), original);
+      if (reopen) {
+        const harnessThread = makeHarnessThread({
+          idAllocator,
+          threadId,
+          harnessSessionId,
+          now: yield* DateTime.now,
+        });
+        const busy = yield* manager.holdForTurnStart(
+          { harnessSessionId, harnessThreadId: harnessThread.id, runOrdinal: 1 },
+          manager.open(moved).pipe(Effect.flip),
+        );
+        assert.instanceOf(busy, HarnessSessionManager.HarnessSessionOpenError);
+        assert.include(String(busy.cause), "busy in the previous working directory");
+        assert.strictEqual(yield* manager.open(input), original);
+      }
+      const replacement = yield* manager.open(moved);
+      assert.equal(replacement !== original, reopen);
+      assert.equal(replacement.harnessSession.cwd, reopen ? cwd : runtimePolicy.cwd);
+      assert.strictEqual(yield* manager.open(moved), replacement);
+    }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 60_000, capabilities })));
+  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
 it.effect.each(["missing", "file"] as const)(
@@ -6658,8 +2972,7 @@ it.effect.each(["missing", "file"] as const)(
           })
           .pipe(Effect.flip);
         assert.instanceOf(error, HarnessWorkspaceMissingError);
-        assert.include(error.message, cwd);
-        assert.include(error.message, "Restore the folder at this path before retrying.");
+        assert.equal(error.message, missingWorkspaceMessage(cwd));
         assert.equal((yield* Ref.get(state)).openCount, 0);
         assert.isTrue(Option.isNone(yield* manager.get(harnessSessionId)));
         assert.deepEqual(
@@ -6668,79 +2981,6 @@ it.effect.each(["missing", "file"] as const)(
         );
       }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 60_000 })));
     }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
-);
-
-it.effect(
-  "rejects a deleted workspace before reusing a live session without changing its state",
-  () =>
-    Effect.gen(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
-      const root = yield* fileSystem.makeTempDirectoryScoped();
-      const cwd = `${root}/workspace`;
-      yield* fileSystem.makeDirectory(cwd);
-      const state = yield* Ref.make(emptyState);
-      yield* Effect.gen(function* () {
-        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
-        const eventSink = yield* EventSink.EventSinkV2;
-        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const threadId = ThreadId.make("thread-deleted-live-workspace");
-        const harnessSessionId = yield* idAllocator.allocate.harnessSession({
-          harnessInstanceId: modelSelection.instanceId,
-          threadId,
-        });
-        yield* eventSink.write({
-          events: [
-            yield* makeThreadCreatedEvent({
-              idAllocator,
-              threadId,
-              now: yield* DateTime.now,
-            }),
-          ],
-        });
-        const input = {
-          threadId,
-          harnessSessionId,
-          modelSelection,
-          runtimePolicy: { ...runtimePolicy, cwd },
-        };
-        const runtime = yield* manager.open(input);
-        const before = yield* projectionStore.getThreadProjection(threadId);
-        yield* fileSystem.remove(cwd, { recursive: true });
-        const error = yield* manager.open(input).pipe(Effect.flip);
-        assert.instanceOf(error, HarnessWorkspaceMissingError);
-        assert.equal((yield* Ref.get(state)).openCount, 1);
-        assert.equal((yield* Ref.get(state)).closeCount, 0);
-        assert.strictEqual(Option.getOrThrow(yield* manager.get(harnessSessionId)), runtime);
-        assert.deepEqual(
-          (yield* projectionStore.getThreadProjection(threadId)).harnessSessions,
-          before.harnessSessions,
-        );
-      }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 60_000 })));
-    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
-);
-
-it.effect(
-  "HarnessSessionManagerV2 applies project device access independently of browser access",
-  () =>
-    Effect.gen(function* () {
-      const enabled = yield* runBrowserAccessScenario({
-        enableAgentBrowserAccess: false,
-        projectOverride: false,
-        deviceOverride: true,
-        enableDeviceSupport: true,
-      });
-      assert.isTrue(enabled?.capabilities?.has("device"));
-      assert.isFalse(enabled?.browserToolsAvailable);
-      const denied = yield* runBrowserAccessScenario({
-        enableAgentBrowserAccess: false,
-        projectOverride: false,
-        deviceOverride: true,
-        enableDeviceSupport: true,
-        projectExists: false,
-      });
-      assert.isFalse(denied?.capabilities?.has("device"));
-    }),
 );
 
 it.effect("issues X Code's checklist only to harnesses without a checklist of their own", () =>
@@ -6767,7 +3007,7 @@ it.effect.each([false, true])(
   (resume) =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
-      const opened: Array<HarnessAdapter.HarnessAdapterV2OpenSessionInput> = [];
+      const opened: Array<HarnessAdapter.HarnessAdapterOpenSessionInput> = [];
       const snapshot = {
         configurationHash: "config-a",
         resourceRevision: "role-a",
@@ -6864,7 +3104,7 @@ it.effect.each([false, true])(
           },
           modelSelection,
           runtimePolicy,
-        } satisfies HarnessAdapter.HarnessAdapterV2TurnInput;
+        } satisfies HarnessAdapter.HarnessAdapterTurnInput;
         if (resume) {
           const { message, ...resumeInput } = turnInput;
           yield* retry.resumeTurn!({ ...resumeInput, messageId: message.messageId });
@@ -7427,16 +3667,497 @@ it.effect("HarnessSessionManagerV2 withholds device tools while device support i
   }),
 );
 
-// Device instructions reach delegated children only because their own sessions hold `device`.
-it.effect("HarnessSessionManagerV2 gives a delegated child its project's device access", () =>
+// regression: #49432 the four-hour idle pin cap killed background work that dies with its process
+it.effect(
+  "HarnessSessionManagerV2 defers idle release while an attached thread has a listening agent server, and releases on stop or detach",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const listeningThreads = yield* Ref.make<ReadonlySet<ThreadId>>(new Set());
+      const probes = yield* Queue.unbounded<boolean>();
+      const eventStreamsEnded = yield* Queue.unbounded<HarnessSessionId>();
+      const portDiscoveryLayer = PortScanner.layerTestWith({
+        hasAgentServerForThreads: (threadIds) =>
+          Ref.get(listeningThreads).pipe(
+            Effect.map((active) => [...threadIds].some((id) => active.has(id))),
+            Effect.tap((found) => Queue.offer(probes, found)),
+          ),
+      });
+
+      yield* Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
+        const now = yield* DateTime.now;
+        const projectId = yield* idAllocator.allocate.project({
+          fixtureName: "harness-session-manager-dev-server-pin",
+        });
+        const threadId = yield* idAllocator.allocate.thread({
+          fixtureName: "harness-session-manager-dev-server-pin",
+          projectId,
+        });
+        const harnessSessionId = yield* idAllocator.allocate.harnessSession({
+          harnessInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        yield* eventSink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+        });
+        yield* Ref.set(listeningThreads, new Set([threadId]));
+        yield* manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
+
+        const nextIdleCheck = TestClock.adjust("1 minute").pipe(
+          Effect.andThen(
+            Effect.raceFirst(
+              Queue.take(probes).pipe(Effect.as("probed" as const)),
+              Queue.take(eventStreamsEnded).pipe(Effect.as("released" as const)),
+            ),
+          ),
+        );
+
+        // Stays alive across idle checks even past maxIdlePinMs while the dev server listens.
+        for (let minute = 0; minute < 5; minute += 1) {
+          assert.equal(yield* nextIdleCheck, "probed");
+        }
+        assert.isTrue(yield* manager.isLive(harnessSessionId));
+        assert.equal((yield* Ref.get(state)).closeCount, 0);
+
+        // Once the dev server stops, the next idle check releases the session.
+        yield* Ref.set(listeningThreads, new Set());
+        assert.equal(yield* nextIdleCheck, "probed");
+        assert.equal(yield* Queue.take(eventStreamsEnded), harnessSessionId);
+        assert.isFalse(yield* manager.isLive(harnessSessionId));
+        assert.equal((yield* Ref.get(state)).closeCount, 1);
+
+        // Explicit detach (settle/archive) still releases immediately even while a server listens.
+        yield* Ref.set(listeningThreads, new Set([threadId]));
+        yield* manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
+        assert.isTrue(yield* manager.isLive(harnessSessionId));
+        yield* manager.detach({ harnessSessionId, threadId, detail: "Thread settled." });
+        assert.isFalse(yield* manager.isLive(harnessSessionId));
+        assert.equal((yield* Ref.get(state)).closeCount, 2);
+      }).pipe(
+        Effect.provide(
+          layerTest({
+            state,
+            capabilities: ExclusiveCapabilities,
+            idleTimeoutMs: 60_000,
+            maxIdlePinMs: 2 * 60_000,
+            backgroundTasksEndWithProcess: false,
+            eventStreamsEnded,
+            portDiscoveryLayer,
+          }),
+        ),
+        Effect.scoped,
+      );
+    }),
+);
+
+it.effect("HarnessSessionManagerV2 refreshes a pinned idle session on command_output.delta", () =>
   Effect.gen(function* () {
-    const child = yield* runBrowserAccessScenario({
-      enableAgentBrowserAccess: false,
-      projectOverride: false,
-      deviceOverride: true,
-      enableDeviceSupport: true,
-      delegatedBy: ThreadId.make("thread-harness-session-manager-parent"),
+    const state = yield* Ref.make(emptyState);
+    const probes = yield* Queue.unbounded<boolean>();
+    const appended = yield* Queue.unbounded<string>();
+    const eventStreamsEnded = yield* Queue.unbounded<HarnessSessionId>();
+    const hasPendingBackgroundWork = Queue.offer(probes, true).pipe(Effect.as(true));
+    const commandOutputLayer = Layer.succeed(CommandOutputHub.CommandOutputHub, {
+      append: ({ chunk }) => Queue.offer(appended, chunk).pipe(Effect.asVoid),
+      finish: () => Effect.void,
+      subscribe: () => Stream.empty,
+      withLiveOutput: Effect.succeed,
     });
-    assert.isTrue(child?.capabilities?.has("device"));
+
+    yield* Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
+      const now = yield* DateTime.now;
+      const projectId = yield* idAllocator.allocate.project({
+        fixtureName: "harness-session-manager-delta-pin",
+      });
+      const threadId = yield* idAllocator.allocate.thread({
+        fixtureName: "harness-session-manager-delta-pin",
+        projectId,
+      });
+      const harnessSessionId = yield* idAllocator.allocate.harnessSession({
+        harnessInstanceId: modelSelection.instanceId,
+        threadId,
+      });
+      const itemId = idAllocator.derive.turnItemFromHarnessItem({
+        driver: CODEX_DRIVER,
+        nativeItemId: "sh_long",
+      });
+      yield* eventSink.write({
+        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+      });
+      yield* manager.open({ threadId, harnessSessionId, modelSelection, runtimePolicy });
+      const events = (yield* Ref.get(state)).eventQueues.get(String(harnessSessionId))!;
+      const emitDelta = (chunk: string) =>
+        Queue.offer(events, {
+          type: "command_output.delta",
+          driver: CODEX_DRIVER,
+          threadId,
+          itemId,
+          chunk,
+        }).pipe(Effect.andThen(Queue.take(appended)));
+      const nextIdleCheck = TestClock.adjust("1 minute").pipe(
+        Effect.andThen(
+          Effect.raceFirst(
+            Queue.take(probes).pipe(Effect.as("probed" as const)),
+            Queue.take(eventStreamsEnded).pipe(Effect.as("released" as const)),
+          ),
+        ),
+      );
+
+      // Delta output refreshes a pinned idle session so active background shells stay live past maxIdlePinMs.
+      for (const chunk of ["step 1\n", "step 2\n", "step 3\n"]) {
+        assert.equal(yield* nextIdleCheck, "probed");
+        assert.equal(yield* emitDelta(chunk), chunk);
+      }
+      assert.isTrue(yield* manager.isLive(harnessSessionId));
+
+      // Once silent for maxIdlePinMs, the pin expires and releases the session.
+      assert.equal(yield* nextIdleCheck, "probed");
+      assert.equal(yield* nextIdleCheck, "probed");
+      assert.equal(yield* nextIdleCheck, "probed");
+      assert.equal(yield* Queue.take(eventStreamsEnded), harnessSessionId);
+      assert.isFalse(yield* manager.isLive(harnessSessionId));
+    }).pipe(
+      Effect.provide(
+        layerTest({
+          state,
+          capabilities: ExclusiveCapabilities,
+          idleTimeoutMs: 60_000,
+          maxIdlePinMs: 2 * 60_000,
+          backgroundTasksEndWithProcess: false,
+          hasPendingBackgroundWork,
+          eventStreamsEnded,
+          commandOutputLayer,
+        }),
+      ),
+      Effect.scoped,
+    );
+  }),
+);
+
+it.effect(
+  "HarnessSessionManagerV2 archives a delivered delegated child only once across parent detaches",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const unloads = yield* Queue.unbounded<string>();
+      yield* Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
+        const now = yield* DateTime.now;
+        const parentThreadId = ThreadId.make("thread-harness-session-manager-archive-once-parent");
+        const parentRunId = idAllocator.derive.run({ threadId: parentThreadId, ordinal: 1 });
+        const harnessSessionId = idAllocator.derive.harnessSession({
+          harnessInstanceId: modelSelection.instanceId,
+        });
+        const childThreadId = ThreadId.make("thread-harness-session-manager-archive-once-child");
+        const childRunId = idAllocator.derive.run({ threadId: childThreadId, ordinal: 1 });
+        const taskId = idAllocator.derive.rootNode({ runId: childRunId });
+        const forkThreadId = ThreadId.make("thread-harness-session-manager-archive-once-fork");
+        const childHarnessThread = makeHarnessThread({
+          idAllocator,
+          threadId: childThreadId,
+          harnessSessionId,
+          now,
+          nativeThreadId: "native-archive-once-child",
+        });
+        const childCreated = yield* makeThreadCreatedEvent({
+          idAllocator,
+          threadId: childThreadId,
+          now,
+          delegatedBy: parentThreadId,
+        });
+        yield* eventSink.write({
+          events: [
+            yield* makeThreadCreatedEvent({ idAllocator, threadId: parentThreadId, now }),
+            {
+              ...childCreated,
+              payload: { ...childCreated.payload, forkedFrom: { type: "node", nodeId: taskId } },
+            },
+            yield* makeThreadCreatedEvent({ idAllocator, threadId: forkThreadId, now }),
+            {
+              id: yield* idAllocator.allocate.event({ threadId: childThreadId }),
+              type: "harness-thread.updated",
+              threadId: childThreadId,
+              occurredAt: now,
+              payload: childHarnessThread,
+            },
+            {
+              id: yield* idAllocator.allocate.event({ threadId: parentThreadId }),
+              type: "subagent.updated",
+              threadId: parentThreadId,
+              nodeId: taskId,
+              harnessInstanceId: modelSelection.instanceId,
+              occurredAt: now,
+              payload: {
+                id: taskId,
+                threadId: parentThreadId,
+                runId: parentRunId,
+                parentNodeId: idAllocator.derive.rootNode({ runId: parentRunId }),
+                origin: "app_owned",
+                createdBy: "agent",
+                driver: CODEX_DRIVER,
+                harnessInstanceId: modelSelection.instanceId,
+                harnessThreadId: childHarnessThread.id,
+                childThreadId,
+                nativeTaskRef: null,
+                prompt: "Delegated work",
+                title: null,
+                model: null,
+                completionDelivery: { state: "delivered", observedByRunId: null },
+                status: "completed",
+                result: "Done.",
+                startedAt: now,
+                completedAt: now,
+                updatedAt: now,
+              },
+            },
+          ],
+        });
+
+        // Each parent detach (settle, release, handoff) walks the parent's delegated children.
+        const archivesOfChild = Effect.gen(function* () {
+          yield* manager.open({
+            threadId: parentThreadId,
+            harnessSessionId,
+            modelSelection,
+            runtimePolicy,
+          });
+          yield* manager.detach({ harnessSessionId, threadId: parentThreadId });
+          return (yield* Queue.clear(unloads)).filter(
+            (unload) => unload === "archive:native-archive-once-child",
+          ).length;
+        });
+        assert.equal(yield* archivesOfChild, 1);
+        // Codex already moved the rollout to archived_sessions; a second
+        // thread/archive fails with "no rollout found for thread id".
+        assert.equal(yield* archivesOfChild, 0);
+
+        // A native fork of the archived child unarchives it; the next detach archives it again.
+        const session = yield* manager.open({
+          threadId: forkThreadId,
+          harnessSessionId,
+          modelSelection,
+          runtimePolicy,
+        });
+        yield* session.forkThread({
+          sourceHarnessThread: childHarnessThread,
+          targetThreadId: forkThreadId,
+        });
+        assert.equal(yield* archivesOfChild, 1);
+        assert.equal(yield* archivesOfChild, 0);
+      }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1000, unloads })), Effect.scoped);
+    }),
+);
+
+it.effect(
+  "HarnessSessionManagerV2 marks a shared session stopped after its last thread idle-unloads",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const unloads = yield* Queue.unbounded<string>();
+      const deferOnce = yield* Ref.make(true);
+      const releaseRecorded = yield* Deferred.make<void>();
+      yield* Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
+        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+        const eventStore = yield* EventStore.EventStoreV2;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread-harness-session-manager-shared-idle-stop");
+        const harnessSessionId = idAllocator.derive.harnessSession({
+          harnessInstanceId: modelSelection.instanceId,
+        });
+        yield* eventSink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+        });
+        const harnessThread = makeHarnessThread({
+          idAllocator,
+          threadId,
+          harnessSessionId,
+          now,
+          nativeThreadId: "native-shared-idle-stop",
+        });
+        const runtime = yield* manager.open({
+          threadId,
+          harnessSessionId,
+          modelSelection,
+          runtimePolicy,
+        });
+        yield* runtime.resumeThread({ harnessThread });
+        yield* manager.holdForTurnStart(
+          { harnessSessionId, harnessThreadId: harnessThread.id, runOrdinal: 1 },
+          Effect.void,
+        );
+        const liveStart = yield* projectionStore.getThreadProjection(threadId);
+        const liveStartSequence = yield* eventStore.latestSequence({ threadId });
+        yield* TestClock.adjust("1 second");
+        assert.equal(yield* Queue.take(unloads), "unload:native-shared-idle-stop");
+        assert.isTrue(yield* manager.isLive(harnessSessionId));
+        assert.deepEqual(yield* projectionStore.getRecoveryThreadIds("runtime"), [threadId]);
+        yield* TestClock.adjust("1 second");
+        assert.equal(yield* Queue.take(unloads), "close");
+        assert.isFalse(yield* manager.isLive(harnessSessionId));
+        yield* Deferred.await(releaseRecorded);
+        assert.deepEqual(yield* projectionStore.getRecoveryThreadIds("runtime"), []);
+        const liveEvents = yield* eventStore
+          .read({ threadId, afterSequence: liveStartSequence })
+          .pipe(Stream.runCollect);
+        const live = liveEvents.reduce<typeof liveStart | null>(
+          (projection, stored) => applyOrchestrationV2ProjectionEvent(projection, stored.event),
+          liveStart,
+        );
+        assert.deepEqual(
+          live?.harnessSessions,
+          (yield* projectionStore.getThreadProjection(threadId)).harnessSessions,
+        );
+        assert.deepEqual(live?.harnessSessions, []);
+      }).pipe(
+        Effect.provide(
+          layerTest({
+            state,
+            idleTimeoutMs: 1000,
+            unloads,
+            hasPendingBackgroundWork: Ref.getAndSet(deferOnce, false),
+            releaseRecorded,
+          }),
+        ),
+        Effect.scoped,
+      );
+    }),
+);
+
+it.effect(
+  "HarnessSessionManagerV2 marks a shared session stopped after its last thread detaches",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      yield* Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
+        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+        const eventStore = yield* EventStore.EventStoreV2;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread-harness-session-manager-shared-detach-stop");
+        const harnessSessionId = idAllocator.derive.harnessSession({
+          harnessInstanceId: modelSelection.instanceId,
+        });
+        yield* eventSink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+        });
+        const runtime = yield* manager.open({
+          threadId,
+          harnessSessionId,
+          modelSelection,
+          runtimePolicy,
+        });
+        yield* runtime.resumeThread({
+          harnessThread: makeHarnessThread({
+            idAllocator,
+            threadId,
+            harnessSessionId,
+            now,
+            nativeThreadId: "native-shared-detach-stop",
+          }),
+        });
+        yield* eventSink.write({
+          events: [
+            {
+              id: yield* idAllocator.allocate.event({ threadId, harnessSessionId }),
+              type: "harness-session.detached",
+              threadId,
+              driver: runtime.driver,
+              harnessInstanceId: runtime.instanceId,
+              occurredAt: now,
+              payload: { harnessSessionId, detachedAt: now, reason: "client-requested" },
+            },
+          ],
+        });
+        yield* manager.detach({ harnessSessionId, threadId });
+        assert.isTrue(yield* manager.isLive(harnessSessionId));
+        yield* manager.release({ harnessSessionId, reason: "manual_shutdown" });
+        assert.isFalse(yield* manager.isLive(harnessSessionId));
+        assert.deepEqual(yield* projectionStore.getRecoveryThreadIds("runtime"), []);
+        assert.deepEqual(
+          (yield* projectionStore.getThreadProjection(threadId)).harnessSessions,
+          [],
+        );
+        const events = yield* eventStore.read({ threadId }).pipe(Stream.runCollect);
+        assert.notInclude(
+          events.flatMap(({ event }) =>
+            event.type === "harness-session.detached" ? [event.payload.reason] : [],
+          ),
+          "Idle thread unloaded from the shared harness session.",
+        );
+      }).pipe(Effect.provide(layerTest({ state })), Effect.scoped);
+    }),
+);
+
+it.effect("HarnessSessionManagerV2 sends the feedback mode with every turn it submits", () =>
+  Effect.gen(function* () {
+    const state = yield* Ref.make(emptyState);
+    const feedbackModes: Array<string | undefined> = [];
+    yield* Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const manager = yield* HarnessSessionManager.HarnessSessionManagerV2;
+      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread-harness-session-manager-feedback-mode");
+      const harnessSessionId = idAllocator.derive.harnessSession({
+        harnessInstanceId: modelSelection.instanceId,
+      });
+      yield* eventSink.write({
+        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+      });
+      const runtime = yield* manager.open({
+        threadId,
+        harnessSessionId,
+        modelSelection,
+        runtimePolicy,
+      });
+      const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
+      const messageId = yield* idAllocator.allocate.message({ threadId, ordinal: 1 });
+      const turn = {
+        appThread: (yield* projectionStore.getThreadProjection(threadId)).thread,
+        threadId,
+        runId,
+        runOrdinal: 1,
+        harnessTurnOrdinal: 1,
+        attemptId: idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 }),
+        rootNodeId: idAllocator.derive.rootNode({ runId }),
+        harnessThread: makeHarnessThread({ idAllocator, threadId, harnessSessionId, now }),
+        modelSelection,
+        runtimePolicy,
+      };
+      const message = {
+        createdBy: "user",
+        creationSource: "web",
+        messageId,
+        text: "start",
+        attachments: [],
+      } as const;
+      yield* runtime.startTurn({ ...turn, message });
+      yield* runtime.resumeTurn!({ ...turn, messageId });
+      yield* runtime.compactThread!({ ...turn, message });
+      assert.deepEqual(feedbackModes, ["auto", "auto", "auto"]);
+    }).pipe(
+      Effect.provide(
+        layerTest({
+          state,
+          feedbackModes,
+          serverSettingsLayer: ServerSettings.layerTest({ agentFeedback: { mode: "auto" } }),
+        }),
+      ),
+      Effect.scoped,
+    );
   }),
 );

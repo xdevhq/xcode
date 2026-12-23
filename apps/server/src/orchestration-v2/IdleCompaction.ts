@@ -92,7 +92,9 @@ export function idleCompactionWindow(
     harnessThread?.driver !== "claudeAgent" ||
     harnessThread.id !== latestRun.harnessThreadId ||
     harnessThread.harnessInstanceId !== thread.harnessInstanceId ||
-    latestRun.harnessInstanceId !== thread.harnessInstanceId
+    latestRun.harnessInstanceId !== thread.harnessInstanceId ||
+    // The prompt cache is per model, so compacting on a newly selected model reads cold.
+    latestRun.modelSelection.model !== thread.modelSelection.model
   )
     return null;
   const usages = harnessTurns

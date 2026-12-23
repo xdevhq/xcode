@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Tests own disposable synthetic databases and launch manifests.
+// oxlint-disable effecttsgo/node-builtin-import -- Tests own disposable synthetic databases and launch manifests.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

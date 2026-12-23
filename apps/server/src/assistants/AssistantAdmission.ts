@@ -1,9 +1,8 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Exact routine prompts bind their retained fire receipt.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Exact routine prompts bind their retained fire receipt.
 import * as NodeCrypto from "node:crypto";
 import { AssistantRoutineRepository } from "./AssistantRoutineRepository.ts";
 import { modelSelectionsEqual } from "@xcode/shared/model";
 import { makeAssistantRepositoryValidator } from "../project/ManagedProjectFolders.ts";
-// @effect-diagnostics nodeBuiltinImport:off
 import {
   AssistantConfigurationSnapshot,
   OrchestrationV2InstructionSnapshot,
@@ -86,13 +85,14 @@ const make = Effect.gen(function* () {
       seen.add(id);
       const direct = yield* repository.findByThread(id);
       if (direct !== null) return direct;
-      const shell = yield* projections.getThreadShell(id);
-      const targetProjectId = id === threadId ? (projectId ?? shell?.projectId) : shell?.projectId;
+      const thread = yield* projections.findThread(id);
+      const targetProjectId =
+        id === threadId ? (projectId ?? thread?.projectId) : thread?.projectId;
       const project =
         targetProjectId === undefined ? null : yield* repository.findByProject(targetProjectId);
       if (project !== null) return project;
-      if (shell?.lineage.parentThreadId == null) return null;
-      id = shell.lineage.parentThreadId;
+      if (thread?.lineage.parentThreadId == null) return null;
+      id = thread.lineage.parentThreadId;
     }
   });
   const physical = Effect.fn("AssistantAdmission.physical")(function* (record: AssistantRecord) {
@@ -344,13 +344,16 @@ const make = Effect.gen(function* () {
     events: ReadonlyArray<OrchestrationV2DomainEvent>;
   }) {
     yield* previous.guardEvents?.(input) ?? Effect.void;
+    const owners = new Map<ThreadId, Effect.Success<ReturnType<typeof ownerOf>>>();
     for (const event of input.events) {
       const creation = input.events.find(
         (value) => value.type === "thread.created" && value.threadId === event.threadId,
       );
       const projectId =
         creation?.type === "thread.created" ? creation.payload.projectId : undefined;
-      const record = yield* ownerOf(event.threadId, projectId);
+      const known = owners.get(event.threadId);
+      const record = known === undefined ? yield* ownerOf(event.threadId, projectId) : known;
+      owners.set(event.threadId, record);
       if (record === null) continue;
       const binding = record.detail.summary.binding;
       const fail = () =>

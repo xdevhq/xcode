@@ -1,7 +1,7 @@
 import type { PullRequestDetail } from "@xcode/contracts";
 import { Menu } from "../../components/ui/Menu";
 import { PullRequestCardRow } from "./PullRequestControls";
-import type { PullRequestAgentTask } from "./pullRequestAgentTasks";
+import type { PullRequestAgentTask } from "@xcode/client-runtime/pull-request-agent-tasks";
 import { usePullRequestAgentActions } from "./usePullRequestAgentActions";
 import type { PullRequestParams } from "./usePullRequestDiff";
 

@@ -106,6 +106,7 @@ vi.mock("../../components/ui/Button", () => ({
 vi.mock("../../components/ui/Dialog", () => ({ alert: harness.alert }));
 vi.mock("../../components/PdfPreview", () => ({ PdfPreview: () => null }));
 vi.mock("../../lib/attachmentDownload", () => ({ downloadAndShareAttachment: vi.fn() }));
+vi.mock("../../lib/composerImages", () => ({ removeDocumentPickerCacheFiles: async () => {} }));
 vi.mock("../../connection/runtime", async () => {
   const { Atom } = await import("effect/reactivity");
   const { empty } = await import("effect/Layer");

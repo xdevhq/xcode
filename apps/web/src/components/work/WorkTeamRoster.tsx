@@ -10,7 +10,7 @@ import { WorkRecordsNotice, WorkNotice } from "./WorkNotice";
 import { WorkTaskLink } from "./WorkTaskRefs";
 import { useWorkTeamRoster } from "./useWorkTeamRoster";
 import { recordedTeamConfiguration } from "@xcode/client-runtime/project-work-logic";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { PencilIcon } from "lucide-react";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -60,8 +60,8 @@ export function WorkTeamMembers({
       <WorkRecordsNotice set={roles} subject="role profiles" />
       {roster.length === 0 && members.complete ? (
         <WorkEmpty
-          title={gt("No team yet")}
-          detail={gt("Set up a team to give each role a name and a model.")}
+          title={gt`No team yet`}
+          detail={gt`Set up a team to give each role a name and a model.`}
         />
       ) : null}
       {compact && roster.length > 0 ? (
@@ -150,14 +150,14 @@ export function WorkTeamMembers({
                             size="icon-xs"
                             variant="ghost"
                             className="-me-1.5 -mt-0.5 shrink-0"
-                            aria-label={gt("Edit {name}", { name: member.name })}
+                            aria-label={gt`Edit ${{ name: member.name }}`}
                             onClick={() => onEditMember(member.role)}
                           />
                         }
                       >
                         <PencilIcon />
                       </TooltipTrigger>
-                      <TooltipPopup>{gt("Edit {name}", { name: member.name })}</TooltipPopup>
+                      <TooltipPopup>{gt`Edit ${{ name: member.name }}`}</TooltipPopup>
                     </Tooltip>
                   ) : null}
                 </div>
@@ -171,7 +171,7 @@ export function WorkTeamMembers({
                     <T>Model</T>
                   </dt>
                   <dd className="m-0 truncate text-foreground/80">
-                    {profile ? routeLabel(profile) : gt("Unavailable")}
+                    {profile ? routeLabel(profile) : gt`Unavailable`}
                   </dd>
                   <dt className="text-muted-foreground">
                     <T>Memory</T>
@@ -182,7 +182,7 @@ export function WorkTeamMembers({
                           MEMORY_LABELS[profile.memoryAccess as keyof typeof MEMORY_LABELS] ??
                             workStateLabel(profile.memoryAccess),
                         )
-                      : gt("Unknown")}
+                      : gt`Unknown`}
                   </dd>
                   {profile ? (
                     <>
@@ -191,13 +191,9 @@ export function WorkTeamMembers({
                       </dt>
                       <dd className="m-0 truncate text-foreground/80">
                         {[
-                          gt("{count, plural, one {{count} tool} other {{count} tools}}", {
-                            count: profile.tools.length,
-                          }),
-                          gt("{count, plural, one {{count} skill} other {{count} skills}}", {
-                            count: profile.skills.length,
-                          }),
-                          gt("depth {depth}", { depth: profile.delegationDepth }),
+                          gt`${plural({ count: profile.tools.length }, { one: part`${{ count: profile.tools.length }} tool`, other: part`${{ count: profile.tools.length }} tools` })}`,
+                          gt`${plural({ count: profile.skills.length }, { one: part`${{ count: profile.skills.length }} skill`, other: part`${{ count: profile.skills.length }} skills` })}`,
+                          gt`depth ${{ depth: profile.delegationDepth }}`,
                         ].join(" · ")}
                       </dd>
                     </>
@@ -242,14 +238,14 @@ export function WorkTeamRail({
     ? recordedTeamConfiguration(records)
     : null;
   return (
-    <section aria-label={gt("Your team")} className="flex min-w-0 flex-col gap-3">
+    <section aria-label={gt`Your team`} className="flex min-w-0 flex-col gap-3">
       <WorkPaneHeading
-        title={gt("Agents")}
+        title={gt`Agents`}
         detail={
           recorded?.kind === "configured" && !recorded.values.enabled
-            ? gt("team disabled")
+            ? gt`team disabled`
             : roster.length > 0
-              ? gt("{count} on this project", { count: roster.length })
+              ? gt`${{ count: roster.length }} on this project`
               : undefined
         }
         actions={

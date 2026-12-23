@@ -173,12 +173,10 @@ async function replyToMedia(
       port.postMessage(reply, [reply.body]);
       return;
     } catch (error) {
-      if (
-        !(
-          error instanceof TypeError ||
-          (error instanceof DOMException && error.name === "DataCloneError")
-        )
-      ) {
+      if (!(
+        error instanceof TypeError ||
+        (error instanceof DOMException && error.name === "DataCloneError")
+      )) {
         throw error;
       }
     }

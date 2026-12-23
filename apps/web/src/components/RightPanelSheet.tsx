@@ -33,7 +33,7 @@ export function RightPanelSheet(props: {
         side="right"
         showCloseButton={false}
         variant={props.launcher ? "sidebar" : "default"}
-        {...(props.launcher ? { "aria-label": gt("Right panel") } : {})}
+        {...(props.launcher ? { "aria-label": gt`Right panel` } : {})}
         {...(props.initialFocus ? { initialFocus: props.initialFocus } : {})}
         {...(props.launcher ? { finalFocus: false } : {})}
         className={cn(

@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Build the fixture PKCE challenge at module load.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Build the fixture PKCE challenge at module load.
 import * as NodeCrypto from "node:crypto";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { expect, it } from "@effect/vitest";

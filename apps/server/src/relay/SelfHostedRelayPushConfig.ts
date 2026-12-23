@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Provider keys are validated with the parser that signs with them.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Provider keys are validated with the parser that signs with them.
 import * as NodeCrypto from "node:crypto";
 
 import { RelayPushTransport, type RelayPushResult } from "@xcode/relay-core/RelayPush";

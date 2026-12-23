@@ -4,23 +4,25 @@ import {
   type CommandId,
   EnvironmentId,
   ProjectId,
+  HarnessDriverKind,
   HarnessInstanceId,
-  RunId,
   ThreadId,
   threadMoveMessageId,
 } from "@xcode/contracts";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as EventSink from "./EventSink.ts";
-import * as EventStore from "./EventStore.ts";
+import { CodexHarnessCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import { OrchestratorDispatchError } from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as RunAdmission from "./RunAdmission.ts";
+import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
 import * as ThreadImportService from "./ThreadImportService.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
+import * as HarnessReplayHarness from "../../testkit/HarnessReplayHarness.ts";
 
 // A thread handed off from another environment arrives with its conversation as run-less
 // imported history, which the orchestrator hands to the first run here. The run itself is
@@ -56,52 +58,65 @@ const request = {
   continuationPrompt: "Carry on from where you stopped on the laptop.",
 };
 
-const stores = Layer.mergeAll(EventStore.layer, ProjectionStore.layer).pipe(
-  Layer.provideMerge(SqlitePersistence.layerMemory),
-);
+const codexAdapter: HarnessAdapter.HarnessAdapter["Service"] = {
+  instanceId: HarnessInstanceId.make("codex"),
+  driver: HarnessDriverKind.make("codex"),
+  getCapabilities: () => Effect.succeed(CodexHarnessCapabilities),
+  planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
+  openSession: () => Effect.die("ThreadImportService test does not run the effect worker"),
+};
 
 const layerFor = (
   dispatched: Ref.Ref<ReadonlyArray<CommandId>>,
   rejectContinuation = false,
   admissionLayer = RunAdmission.layerOrdinary,
-) =>
-  ThreadImportService.layer.pipe(
-    Layer.provide(
-      Layer.unwrap(
-        Effect.gen(function* () {
-          const projections = yield* ProjectionStore.ProjectionStoreV2;
-          return Layer.mock(ThreadManagement.ThreadManagementService)({
-            getThreadShell: (threadId) => projections.getThreadShell(threadId).pipe(Effect.orDie),
-            dispatch: (command) =>
-              Ref.update(dispatched, (seen) => [...seen, command.commandId]).pipe(
-                Effect.andThen(
-                  rejectContinuation
-                    ? Effect.fail(
-                        new OrchestratorDispatchError({
-                          commandId: command.commandId,
-                          commandType: command.type,
-                          cause: "The model is unavailable.",
-                        }),
-                      )
-                    : Effect.succeed({} as never),
-                ),
-              ),
-            getThreadRecords: (threadId) =>
-              Effect.succeed({
-                runs: [
-                  { id: RunId.make("run:continued"), userMessageId: threadMoveMessageId(threadId) },
-                  { id: RunId.make("run:later"), userMessageId: "message:later" },
-                ],
-              } as never),
-          });
-        }),
+) => {
+  const baseRuntime = HarnessReplayHarness.layerWithRegistry(
+    { name: "thread-import-service" },
+    HarnessAdapterRegistry.layerFromAdapters([codexAdapter]),
+    {
+      databaseLayer: SqlitePersistence.layerMemory,
+      runEffectWorker: false,
+      settings: {
+        harnessInstances: {
+          [modelSelection.instanceId]: { driver: codexAdapter.driver, enabled: true },
+        },
+      },
+    },
+  );
+  const decoratedThreads = Layer.effect(
+    ThreadManagement.ThreadManagementService,
+    Effect.gen(function* () {
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      return ThreadManagement.ThreadManagementService.of({
+        ...threads,
+        dispatch: (command) =>
+          Ref.update(dispatched, (seen) => [...seen, command.commandId]).pipe(
+            Effect.andThen(
+              rejectContinuation
+                ? Effect.fail(
+                    new OrchestratorDispatchError({
+                      commandId: command.commandId,
+                      commandType: command.type,
+                      cause: "The model is unavailable.",
+                    }),
+                  )
+                : threads.dispatch(command),
+            ),
+          ),
+      });
+    }),
+  ).pipe(Layer.provide(baseRuntime));
+
+  return Layer.mergeAll(
+    baseRuntime,
+    ThreadImportService.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(baseRuntime, decoratedThreads, admissionLayer, NodeCrypto.layer),
       ),
     ),
-    Layer.provide(admissionLayer),
-    Layer.provide(EventSink.layer),
-    Layer.provideMerge(stores),
-    Layer.provide(NodeCrypto.layer),
   );
+};
 
 it.effect("refuses a managed destination before preparing the checkout", () =>
   Effect.gen(function* () {
@@ -119,7 +134,7 @@ it.effect("refuses a managed destination before preparing the checkout", () =>
           ),
       })),
     ).pipe(Layer.provide(RunAdmission.layerOrdinary));
-    const workspace = Effect.die("The workspace must not be touched");
+    const workspace = () => Effect.die("The workspace must not be touched");
     const failure = yield* ThreadImportService.ThreadImportService.pipe(
       Effect.flatMap((imports) => imports.importThread({ ...request, workspace })),
       Effect.flip,
@@ -139,20 +154,27 @@ it.effect("an import writes the conversation as imported history, once", () =>
 
       const first = yield* imports.importThread(request);
       assert.isTrue(first.created);
-      assert.equal(first.runId, RunId.make("run:continued"));
+      assert.isNotNull(first.runId);
       const projection = yield* projections.getThreadProjection(first.threadId);
       assert.equal(projection.thread.historyOrigin, "v1_import");
       assert.deepEqual(projection.thread.linkOrigin, request.linkOrigin);
       assert.deepEqual(
-        projection.messages.map((message) => [message.role, message.text, message.runId]),
+        projection.messages
+          .filter((message) => message.runId === null)
+          .map((message) => [message.role, message.text, message.runId]),
         history.map((message) => [message.role, message.text, null]),
       );
+      const continuedRun = projection.runs.find((run) => run.id === first.runId);
+      assert.equal(continuedRun?.userMessageId, threadMoveMessageId(first.threadId));
 
       // A retry returns the same thread, writes nothing, and replays the same command.
       const retried = yield* imports.importThread(request);
       assert.deepEqual(retried, { ...first, created: false });
       const after = yield* projections.getThreadProjection(first.threadId);
-      assert.equal(after.messages.length, history.length);
+      assert.equal(
+        after.messages.filter((message) => message.runId === null).length,
+        history.length,
+      );
       const commands = yield* Ref.get(dispatched);
       assert.equal(commands.length, 2);
       assert.equal(commands[0], commands[1]);

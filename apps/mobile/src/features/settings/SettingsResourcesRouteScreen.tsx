@@ -1238,7 +1238,7 @@ export function SettingsSkillInstallRouteScreen({ route }: SkillInstallProps) {
               ) : null}
               {(deployments.data?.targets ?? []).map((item) => {
                 const actions = canChange ? skillDeploymentActions(item, entry.key) : [];
-                const key = `${item.id}`;
+                const key = item.id;
                 return (
                   <ListRowLayout
                     key={item.id}

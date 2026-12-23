@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The ingress validates Node's actual TLS socket and owns the HTTPS listener.
+// oxlint-disable effecttsgo/node-builtin-import -- The ingress validates Node's actual TLS socket and owns the HTTPS listener.
 import * as NodeCrypto from "node:crypto";
 import * as NodeEvents from "node:events";
 import * as NodeHttp from "node:http";

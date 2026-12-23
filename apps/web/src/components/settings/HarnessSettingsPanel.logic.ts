@@ -4,6 +4,7 @@ import {
   type EnvironmentId,
   type ProjectId,
   type ProjectSettingsOverrides,
+  type HarnessInstanceConfig,
   type HarnessInstanceId,
   sessionGrantsScope,
   type ServerSettings,
@@ -13,6 +14,7 @@ import {
 export interface HarnessEnvironmentOptionLike {
   readonly environmentId: EnvironmentId;
   readonly label: string;
+  readonly pinned?: boolean;
 }
 
 export function isHarnessSettingsEnvironmentAvailable(input: {
@@ -20,6 +22,22 @@ export function isHarnessSettingsEnvironmentAvailable(input: {
   readonly hasServerConfig: boolean;
 }): boolean {
   return input.connectionPhase === "connected" && input.hasServerConfig;
+}
+
+export function compareHarnessEnvironmentBaseOrder(
+  left: HarnessEnvironmentOptionLike,
+  right: HarnessEnvironmentOptionLike,
+  primaryEnvironmentId: EnvironmentId | null,
+): number {
+  const leftIsPrimary = left.environmentId === primaryEnvironmentId;
+  const rightIsPrimary = right.environmentId === primaryEnvironmentId;
+  if (leftIsPrimary !== rightIsPrimary) {
+    return leftIsPrimary ? -1 : 1;
+  }
+  return (
+    left.label.localeCompare(right.label) ||
+    String(left.environmentId).localeCompare(String(right.environmentId))
+  );
 }
 
 export function buildHarnessEnvironmentOptions<T extends HarnessEnvironmentOptionLike>(
@@ -31,15 +49,12 @@ export function buildHarnessEnvironmentOptions<T extends HarnessEnvironmentOptio
   return environments
     .filter((environment) => !allowed || allowed.has(environment.environmentId))
     .toSorted((left, right) => {
-      const leftIsPrimary = left.environmentId === primaryEnvironmentId;
-      const rightIsPrimary = right.environmentId === primaryEnvironmentId;
-      if (leftIsPrimary !== rightIsPrimary) {
-        return leftIsPrimary ? -1 : 1;
+      const leftPinned = left.pinned === true;
+      const rightPinned = right.pinned === true;
+      if (leftPinned !== rightPinned) {
+        return leftPinned ? -1 : 1;
       }
-      return (
-        left.label.localeCompare(right.label) ||
-        String(left.environmentId).localeCompare(String(right.environmentId))
-      );
+      return compareHarnessEnvironmentBaseOrder(left, right, primaryEnvironmentId);
     });
 }
 
@@ -60,7 +75,11 @@ export function resolveSelectedHarnessEnvironmentId(
   ) {
     return primaryEnvironmentId;
   }
-  return environments[0]?.environmentId ?? null;
+  return (
+    environments.toSorted((left, right) =>
+      compareHarnessEnvironmentBaseOrder(left, right, primaryEnvironmentId),
+    )[0]?.environmentId ?? null
+  );
 }
 
 export type HarnessEnvironmentAccess =
@@ -83,6 +102,20 @@ export function resolveRemoteOperateAccess(input: {
 }
 
 /** Send harnessInstances even when empty; omission preserves the stored map for older clients. */
+
+/** Older servers save an instance without the fields their schema lacks (e.g. `usageAccess`). */
+export function harnessInstanceFieldsDropped(
+  sent: HarnessInstanceConfig,
+  saved: HarnessInstanceConfig | undefined,
+): boolean {
+  if (saved === undefined) return false;
+  return Object.entries(sent).some(
+    ([key, value]) =>
+      key !== "config" &&
+      value !== undefined &&
+      saved[key as keyof HarnessInstanceConfig] === undefined,
+  );
+}
 
 export function buildHarnessInstanceOverridePatch(
   settings: Pick<ServerSettings, "projectSettingsOverrides">,

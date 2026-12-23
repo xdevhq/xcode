@@ -25,10 +25,10 @@ function sameIgnoringCheckedAt(previous: object, next: object, nested: boolean):
 }
 
 /** Ignores checkedAt; requires config projection to preserve unchanged nested references. */
-export function reuseHarnessesIgnoringCheckedAt(
-  previous: ReadonlyArray<ServerHarness> | null,
-  next: ReadonlyArray<ServerHarness>,
-): ReadonlyArray<ServerHarness> {
+export function reuseHarnessesIgnoringCheckedAt<T extends ServerHarness>(
+  previous: ReadonlyArray<T> | null,
+  next: ReadonlyArray<T>,
+): ReadonlyArray<T> {
   if (previous === null) return next;
   const previousById = new Map(previous.map((harness) => [harness.instanceId, harness]));
   let same = previous.length === next.length;

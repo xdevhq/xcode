@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- This opt-in harness owns disposable filesystem fixtures.
+// oxlint-disable effecttsgo/node-builtin-import -- This opt-in harness owns disposable filesystem fixtures.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";

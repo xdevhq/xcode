@@ -35,10 +35,38 @@ export function* enabledEnvironmentIds(
   }
 }
 
+/** The user switched this environment off; an environment the catalog lacks is not off. */
+export function environmentTurnedOff(
+  catalog: EnvironmentCatalogState,
+  environmentId: EnvironmentIdType,
+): boolean {
+  return catalog.entries.get(environmentId)?.enabled === false;
+}
+
 const EMPTY_ENVIRONMENT_CATALOG_STATE: EnvironmentCatalogState = Object.freeze({
   isReady: false,
   entries: new Map(),
 });
+
+export function createCheckHttpOriginCommand<R, E>(
+  runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | R, E>,
+) {
+  return createRuntimeCommand(runtime, {
+    label: "environment-catalog:check-http-origin",
+    execute: (environmentId: EnvironmentIdType) =>
+      EnvironmentRegistry.EnvironmentRegistry.pipe(
+        Effect.flatMap((registry) =>
+          registry.run(
+            environmentId,
+            EnvironmentSupervisor.EnvironmentSupervisor.pipe(
+              Effect.flatMap((supervisor) => supervisor.checkHttpOrigin ?? Effect.void),
+            ),
+          ),
+        ),
+        Effect.catchTags({ EnvironmentNotRegisteredError: () => Effect.void }),
+      ),
+  });
+}
 
 export function createEnvironmentCatalogAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | R, E>,
@@ -152,6 +180,15 @@ export function createEnvironmentCatalogAtoms<R, E>(
         Effect.flatMap((registry) => registry.setEnabled(input.environmentId, input.enabled)),
       ),
   });
+  const setPinned = createRuntimeCommand(runtime, {
+    label: "environment-catalog:set-pinned",
+    scheduler: commandScheduler,
+    concurrency: serial,
+    execute: (input: { readonly environmentId: EnvironmentIdType; readonly pinned: boolean }) =>
+      EnvironmentRegistry.EnvironmentRegistry.pipe(
+        Effect.flatMap((registry) => registry.setPinned(input.environmentId, input.pinned)),
+      ),
+  });
   const removeRoute = createRuntimeCommand(runtime, {
     label: "environment-catalog:remove-route",
     scheduler: commandScheduler,
@@ -173,15 +210,6 @@ export function createEnvironmentCatalogAtoms<R, E>(
         Effect.flatMap((registry) => registry.reorderRoutes(input.environmentId, input.routeIds)),
       ),
   });
-  const setLabel = createRuntimeCommand(runtime, {
-    label: "environment-catalog:set-label",
-    scheduler: commandScheduler,
-    concurrency: serial,
-    execute: (input: { readonly environmentId: EnvironmentIdType; readonly label: string }) =>
-      EnvironmentRegistry.EnvironmentRegistry.pipe(
-        Effect.flatMap((registry) => registry.setLabel(input.environmentId, input.label)),
-      ),
-  });
   const retryNow = createRuntimeCommand(runtime, {
     label: "environment-catalog:retry-now",
     scheduler: commandScheduler,
@@ -191,6 +219,7 @@ export function createEnvironmentCatalogAtoms<R, E>(
         Effect.flatMap((registry) => registry.retryNow(environmentId)),
       ),
   });
+  const checkHttpOrigin = createCheckHttpOriginCommand(runtime);
 
   return {
     catalogAtom,
@@ -205,9 +234,10 @@ export function createEnvironmentCatalogAtoms<R, E>(
     remove,
     removeRoute,
     reorderRoutes,
-    setLabel,
     retryNow,
+    checkHttpOrigin,
     setEnabled,
+    setPinned,
   };
 }
 
@@ -222,7 +252,7 @@ export function waitForEnvironmentConnection(
   state: Atom.Atom<AsyncResult.AsyncResult<SupervisorConnectionState, unknown>>,
   timeoutMs = 10_000,
 ): Promise<void> {
-  // @effect-diagnostics-next-line globalDate:off - Compared with the supervisor's wall-clock retryAt.
+  // oxlint-disable-next-line effecttsgo/global-date -- Compared with the supervisor's wall-clock retryAt.
   const deadline = Date.now() + timeoutMs;
   return new Promise((resolve) => {
     let settled = false;
@@ -252,7 +282,7 @@ export function waitForEnvironmentConnection(
     };
     unsubscribe = registry.subscribe(state, check);
     check();
-    // @effect-diagnostics-next-line globalTimers:off - Called by plugin hosts outside an Effect runtime.
+    // oxlint-disable-next-line effecttsgo/global-timers -- Called by plugin hosts outside an Effect runtime.
     if (!settled) timer = setTimeout(settle, timeoutMs);
   });
 }

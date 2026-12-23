@@ -1,6 +1,6 @@
 import { ProjectWorkTaskId } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
-import { msg } from "gt-react";
+import { type Msg, msg } from "gt-react";
 
 export const WORK_SECTIONS = [
   "overview",
@@ -17,17 +17,17 @@ export const WORK_SECTIONS = [
 export type WorkSection = (typeof WORK_SECTIONS)[number];
 
 export const WORK_SECTION_LABELS = {
-  overview: msg("Overview", { $context: "Work section" }),
-  board: msg("Board", { $context: "Work section" }),
-  tasks: msg("Tasks", { $context: "Work section" }),
-  roadmap: msg("Roadmap", { $context: "Work section" }),
-  graph: msg("Graph", { $context: "Work section" }),
-  trace: msg("Trace", { $context: "Work section" }),
-  health: msg("Health", { $context: "Work section" }),
-  team: msg("Team", { $context: "Work section" }),
-  knowledge: msg("Knowledge", { $context: "Work section" }),
-  intake: msg("Intake", { $context: "Work section" }),
-} satisfies Record<WorkSection, ReturnType<typeof msg>>;
+  overview: msg({ context: "Work section" })`Overview`,
+  board: msg({ context: "Work section" })`Board`,
+  tasks: msg({ context: "Work section" })`Tasks`,
+  roadmap: msg({ context: "Work section" })`Roadmap`,
+  graph: msg({ context: "Work section" })`Graph`,
+  trace: msg({ context: "Work section" })`Trace`,
+  health: msg({ context: "Work section" })`Health`,
+  team: msg({ context: "Work section" })`Team`,
+  knowledge: msg({ context: "Work section" })`Knowledge`,
+  intake: msg({ context: "Work section" })`Intake`,
+} satisfies Record<WorkSection, string | Msg>;
 
 export interface WorkRouteSearch {
   readonly section: WorkSection;

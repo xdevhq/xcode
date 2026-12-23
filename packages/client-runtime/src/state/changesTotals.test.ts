@@ -20,6 +20,23 @@ function status(overrides: Partial<VcsStatusResult> = {}): VcsStatusResult {
 }
 
 describe("resolveChangesTotals", () => {
+  it("has no file breakdown when the host left the working tree's files out", () => {
+    assert.deepEqual(
+      resolveChangesTotals(
+        status({
+          workingTree: {
+            files: [],
+            filesOmitted: true,
+            fileCount: 3,
+            insertions: 7,
+            deletions: 2,
+          },
+        }),
+      ),
+      { insertions: 7, deletions: 2, baseRef: null, breakdown: null },
+    );
+  });
+
   it("does not let an empty branchChanges hide a dirty working tree", () => {
     assert.deepInclude(
       resolveChangesTotals(

@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Verification fingerprints host-owned files without a provider runtime dependency.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Verification fingerprints host-owned files without a provider runtime dependency.
 import * as NodeCrypto from "node:crypto";
 import { canonicalProjectWorkPayload } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
@@ -196,14 +196,12 @@ export const supportedVerificationRuntimeFiles = Effect.fn(
             throw verificationError("changed-executable");
           files.add(target);
         } catch (cause) {
-          if (
-            !(
-              typeof cause === "object" &&
-              cause !== null &&
-              "code" in cause &&
-              cause.code === "ENOENT"
-            )
-          )
+          if (!(
+            typeof cause === "object" &&
+            cause !== null &&
+            "code" in cause &&
+            cause.code === "ENOENT"
+          ))
             throw cause;
         }
       }
