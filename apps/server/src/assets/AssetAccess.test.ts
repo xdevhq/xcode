@@ -67,7 +67,7 @@ import { serveLoopback } from "../relay/fixtures/p1bIngress.testkit.ts";
 import * as Browser from "../preview/ServerBrowser.ts";
 import * as Renderer from "../preview/LocalAssetNavigation.ts";
 import * as BrowserStream from "../preview/ServerBrowserStream.ts";
-import * as PreviewBrowser from "../preview/PreviewBrowser.ts";
+import * as PreviewBrowserTestkit from "../preview/PreviewBrowser.testkit.ts";
 import * as Manager from "../preview/Manager.ts";
 import * as Broker from "../mcp/PreviewAutomationBroker.ts";
 import * as DesktopBrowserChannel from "../preview/DesktopBrowserChannel.ts";
@@ -3037,10 +3037,7 @@ it.live("streams a signed document over its destination session and closes it on
             getEnvironmentId: Effect.succeed(EnvironmentId.make("destination")),
             getDescriptor: Effect.die("unused"),
           }),
-          Layer.succeed(PreviewBrowser.PreviewBrowser, {
-            executable: Effect.succeed(chromium.executablePath()),
-            installed: Effect.succeedSome(chromium.executablePath()),
-          }),
+          PreviewBrowserTestkit.layerPlaywright,
         ),
       ),
     );

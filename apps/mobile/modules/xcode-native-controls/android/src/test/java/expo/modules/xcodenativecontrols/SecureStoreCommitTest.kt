@@ -65,14 +65,27 @@ class SecureStoreCommitTest {
     ).apply { isAccessible = true }
     val encryptedItem = JSONObject().put("ct", "test-ciphertext")
     return try {
-      save.invoke(SecureStoreModule(), encryptedItem, prefs, "test-key", false, "test-keychain") as Boolean
+      save.invoke(
+        SecureStoreModule(),
+        encryptedItem,
+        prefs,
+        "test-key",
+        false,
+        "test-keychain"
+      ) as Boolean
     } catch (error: InvocationTargetException) {
       throw error.targetException
     }
   }
 
-  private inline fun <reified T> proxy(crossinline invoke: (Any, String, Array<out Any?>?) -> Any?): T =
-    Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { receiver, method, args ->
+  private inline fun <reified T> proxy(
+    crossinline invoke: (Any, String, Array<out Any?>?) -> Any?
+  ): T =
+    Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) {
+        receiver,
+        method,
+        args
+      ->
       invoke(receiver, method.name, args)
     } as T
 }

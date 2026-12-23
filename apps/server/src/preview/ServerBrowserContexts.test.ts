@@ -1,10 +1,14 @@
 // oxlint-disable effecttsgo/global-timers -- Hands a real file on disk to a real desktop browser; a fake timer holds a profile removal open.
 import * as NodeEvents from "node:events";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- A bare server counts what Chromium sends.
+import * as NodeHttp from "node:http";
+import type * as NodeNet from "node:net";
 
 import { INCOGNITO_BROWSER_PROFILE_ID } from "@xcode/contracts";
 import type { Browser, BrowserContext, BrowserType } from "playwright-core";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { headlessShellPath } from "./PreviewBrowser.testkit.ts";
 import { ServerBrowserContexts } from "./ServerBrowserContexts.ts";
 
 const launches = {
@@ -268,5 +272,48 @@ describe("ServerBrowserContexts", () => {
       expect.objectContaining({ chromiumSandbox: true }),
     );
     await pool.close();
+  });
+
+  it("keeps a verified asset context off the network after another session attaches", async () => {
+    const hits: Array<string | undefined> = [];
+    const server = NodeHttp.createServer((request, response) => {
+      hits.push(request.url);
+      response.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const origin = `http://127.0.0.1:${(server.address() as NodeNet.AddressInfo).port}`;
+    const pool = new ServerBrowserContexts({
+      profilesDir: "/unused",
+      executable: headlessShellPath,
+      chrome: { version: "1.0.0.0", platform: "linux" },
+      env: { ...process.env, XCODEAPP_SERVER_BROWSER_SANDBOX: "0" },
+    });
+    try {
+      const request = async (path: string, verifiedAsset: boolean) => {
+        const context = await pool.contextFor("default", path, verifiedAsset);
+        await context.route(`${origin}/view`, (route) =>
+          route.fulfill({ contentType: "text/html", body: "<title>View</title>" }),
+        );
+        const page = await context.newPage();
+        // Preview tabs hold their own session, which resets navigator.onLine but not the block.
+        await (await context.newCDPSession(page)).send("Network.enable");
+        await page.goto(`${origin}/view`);
+        return page.evaluate(
+          (url) =>
+            // oxlint-disable-next-line effecttsgo/global-fetch -- Runs inside the page.
+            fetch(url).then(
+              () => "reached",
+              () => "blocked",
+            ),
+          `${origin}${path}`,
+        );
+      };
+      expect(await request("/ordinary", false)).toBe("reached");
+      expect(await request("/verified", true)).toBe("blocked");
+      expect(hits).toEqual(["/ordinary"]);
+    } finally {
+      await pool.close();
+      server.close();
+    }
   });
 });

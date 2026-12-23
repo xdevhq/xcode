@@ -331,7 +331,8 @@ class ComposerPasteTest {
 
   @Test
   fun attachContextClipboardAddsMetadataWhenBodyMentionsFragmentAttribute() {
-    val copied = "Check data-xcode-context-fragment=foo and [index.ts](xcode-context://v1/file/file_1)"
+    val copied =
+      "Check data-xcode-context-fragment=foo and [index.ts](xcode-context://v1/file/file_1)"
     val fragment =
       """{"version":1,"source":{"environmentId":"env-1"},""" +
         """"records":[{"contextId":"file_1","kind":"file","label":"index.ts"}]}"""

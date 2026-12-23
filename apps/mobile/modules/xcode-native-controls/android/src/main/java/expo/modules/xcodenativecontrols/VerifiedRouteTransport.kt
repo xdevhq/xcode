@@ -20,10 +20,12 @@ internal class VerifiedRouteTransport(
   private val origin: HttpUrl,
   leafSpkiSha256: ByteString,
   socketFactory: SSLSocketFactory? = null,
-  trustManager: X509TrustManager? = null,
+  trustManager: X509TrustManager? = null
 ) {
   init {
-    require(origin.isHttps && origin.encodedPath == "/" && origin.query == null && origin.fragment == null)
+    require(
+      origin.isHttps && origin.encodedPath == "/" && origin.query == null && origin.fragment == null
+    )
     require(origin.encodedUsername.isEmpty() && origin.encodedPassword.isEmpty())
     require(leafSpkiSha256.size == 32)
     require((socketFactory == null) == (trustManager == null))
@@ -33,7 +35,11 @@ internal class VerifiedRouteTransport(
   private val client = OkHttpClient().let { defaults ->
     defaults.newBuilder()
       .apply {
-        if (socketFactory != null && trustManager != null) sslSocketFactory(socketFactory, trustManager)
+        if (socketFactory != null &&
+          trustManager != null
+        ) {
+          sslSocketFactory(socketFactory, trustManager)
+        }
       }
       .hostnameVerifier { host, session ->
         // OkHttp calls this after the trust manager and before writing any HTTP headers.
@@ -55,13 +61,19 @@ internal class VerifiedRouteTransport(
   fun newWebSocket(
     request: Request,
     listener: WebSocketListener,
-    relayAuthorization: String? = null,
-  ): VerifiedWebSocket = VerifiedWebSocket(client, prepareRequest(request, relayAuthorization), listener)
+    relayAuthorization: String? = null
+  ): VerifiedWebSocket = VerifiedWebSocket(
+    client,
+    prepareRequest(request, relayAuthorization),
+    listener
+  )
 
   private fun prepareRequest(request: Request, relayAuthorization: String?): Request {
     // OkHttp normalizes WSS to HTTPS when constructing the request.
     val url = request.url
-    require(url.isHttps && url.host == origin.host && url.port == origin.port && url.fragment == null)
+    require(
+      url.isHttps && url.host == origin.host && url.port == origin.port && url.fragment == null
+    )
     require(url.encodedUsername.isEmpty() && url.encodedPassword.isEmpty())
     require(request.header("Host") == null && request.header("Proxy-Authorization") == null)
     if (relayAuthorization == null) return request
@@ -72,29 +84,44 @@ internal class VerifiedRouteTransport(
   }
 }
 
-internal class VerifiedWebSocket(client: OkHttpClient, request: Request, listener: WebSocketListener) {
+internal class VerifiedWebSocket(
+  client: OkHttpClient,
+  request: Request,
+  listener: WebSocketListener
+) {
   private enum class State { CONNECTING, OPEN, CLOSING }
+
   private val state = AtomicReference(State.CONNECTING)
-  private val socket = client.newWebSocket(request, object : WebSocketListener() {
-    override fun onOpen(webSocket: WebSocket, response: Response) {
-      if (state.compareAndSet(State.CONNECTING, State.OPEN)) listener.onOpen(webSocket, response)
+  private val socket = client.newWebSocket(
+    request,
+    object : WebSocketListener() {
+      override fun onOpen(webSocket: WebSocket, response: Response) {
+        if (state.compareAndSet(State.CONNECTING, State.OPEN)) listener.onOpen(webSocket, response)
+      }
+
+      override fun onMessage(webSocket: WebSocket, text: String) = listener.onMessage(
+        webSocket,
+        text
+      )
+
+      override fun onMessage(webSocket: WebSocket, bytes: ByteString) = listener.onMessage(
+        webSocket,
+        bytes
+      )
+
+      override fun onClosing(webSocket: WebSocket, code: Int, reason: String) =
+        listener.onClosing(webSocket, code, reason)
+
+      override fun onClosed(webSocket: WebSocket, code: Int, reason: String) =
+        listener.onClosed(webSocket, code, reason)
+
+      override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
+        listener.onFailure(webSocket, t, response)
     }
-
-    override fun onMessage(webSocket: WebSocket, text: String) = listener.onMessage(webSocket, text)
-
-    override fun onMessage(webSocket: WebSocket, bytes: ByteString) = listener.onMessage(webSocket, bytes)
-
-    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) =
-      listener.onClosing(webSocket, code, reason)
-
-    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) =
-      listener.onClosed(webSocket, code, reason)
-
-    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
-      listener.onFailure(webSocket, t, response)
-  })
+  )
 
   fun send(value: String) = socket.send(value)
+
   fun send(value: ByteString) = socket.send(value)
 
   fun close(code: Int, reason: String) {

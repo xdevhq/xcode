@@ -8,7 +8,6 @@ import { EnvironmentId, PreviewTabId, HarnessInstanceId, ThreadId } from "@xcode
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
-import { chromium } from "playwright-core";
 import { expect, vi } from "vite-plus/test";
 
 import { createRouteProof, environmentId } from "../../../web/test/relayRouteProof/fixture.ts";
@@ -18,7 +17,7 @@ import * as Broker from "../mcp/PreviewAutomationBroker.ts";
 import * as DesktopBrowserChannel from "./DesktopBrowserChannel.ts";
 import * as Manager from "./Manager.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
-import * as PreviewBrowser from "./PreviewBrowser.ts";
+import * as PreviewBrowserTestkit from "./PreviewBrowser.testkit.ts";
 import * as ServerBrowser from "./ServerBrowser.ts";
 
 const threadId = ThreadId.make("verified-asset");
@@ -31,10 +30,7 @@ const dependencies = Layer.mergeAll(
     getEnvironmentId: Effect.succeed(EnvironmentId.make(environmentId)),
     getDescriptor: Effect.die("unused descriptor"),
   }),
-  Layer.succeed(PreviewBrowser.PreviewBrowser, {
-    executable: Effect.succeed(chromium.executablePath()),
-    installed: Effect.succeedSome(chromium.executablePath()),
-  }),
+  PreviewBrowserTestkit.layerPlaywright,
 ).pipe(
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-verified-asset-" })),
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, Crypto.layer)),
@@ -223,14 +219,13 @@ it.live(
             });
             return {
               dark: matchMedia("(prefers-color-scheme: dark)").matches,
-              offline: !navigator.onLine,
               background: getComputedStyle(document.body).backgroundColor,
               duration: audio.duration,
             };
           })()`,
             },
           }),
-        ).toEqual({ dark: true, offline: true, background: "rgb(24, 24, 24)", duration: 0.9945 });
+        ).toEqual({ dark: true, background: "rgb(24, 24, 24)", duration: 0.9945 });
         expect(sent.find(({ path }) => path === `${signedPath}/sound.wav`)?.range).toBe(
           "bytes=0-8388607",
         );

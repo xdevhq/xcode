@@ -33,13 +33,21 @@ import okio.source
 
 class VerifiedRequestOptions : Record {
   @Field val url: String = ""
+
   @Field val httpsOrigin: String = ""
+
   @Field val leafSpkiSha256: String = ""
+
   @Field val method: String = ""
+
   @Field val headers: Map<String, String> = emptyMap()
+
   @Field val bodyBase64: String? = null
+
   @Field val uploadFile: String? = null
+
   @Field val downloadFile: String? = null
+
   @Field val stream: Boolean = false
 }
 
@@ -51,7 +59,16 @@ class XcodeVerifiedNetworkModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("XcodeVerifiedNetwork")
-    Events("open", "message", "error", "close", "verifiedResponse", "verifiedProgress", "verifiedHeaders", "verifiedChunk")
+    Events(
+      "open",
+      "message",
+      "error",
+      "close",
+      "verifiedResponse",
+      "verifiedProgress",
+      "verifiedHeaders",
+      "verifiedChunk"
+    )
 
     AsyncFunction("blockWebViewNetworkLoads") { tag: Int ->
       val host = appContext.findView<View>(tag)
@@ -61,12 +78,22 @@ class XcodeVerifiedNetworkModule : Module() {
       true
     }.runOnQueue(Queues.MAIN)
 
-    Function("connectVerified") { url: String, protocols: List<String>, origin: String, pin: String ->
+    Function("connectVerified") {
+        url: String,
+        protocols: List<String>,
+        origin: String,
+        pin: String
+      ->
       connectVerified(url, protocols, origin, pin)
     }
 
     Function("connectVerifiedRelay") {
-        url: String, protocols: List<String>, origin: String, pin: String, relayAuthorization: String ->
+        url: String,
+        protocols: List<String>,
+        origin: String,
+        pin: String,
+        relayAuthorization: String
+      ->
       connectVerified(url, protocols, origin, pin, relayAuthorization)
     }
 
@@ -89,7 +116,11 @@ class XcodeVerifiedNetworkModule : Module() {
       startRequest(id, options)
     }
 
-    Function("startVerifiedRelayRequest") { id: String, options: VerifiedRequestOptions, relayAuthorization: String ->
+    Function("startVerifiedRelayRequest") {
+        id: String,
+        options: VerifiedRequestOptions,
+        relayAuthorization: String
+      ->
       startRequest(id, options, relayAuthorization)
     }
 
@@ -121,7 +152,7 @@ class XcodeVerifiedNetworkModule : Module() {
     protocols: List<String>,
     origin: String,
     pin: String,
-    relayAuthorization: String? = null,
+    relayAuthorization: String? = null
   ): Int {
     require(Uri.parse(url).scheme == "wss")
     val request = Request.Builder().url(url).apply {
@@ -130,31 +161,35 @@ class XcodeVerifiedNetworkModule : Module() {
     val transport = transport(origin, pin)
     val id = nextSocketId.getAndIncrement()
     synchronized(sockets) {
-      sockets[id] = transport.newWebSocket(request, object : WebSocketListener() {
-        override fun onOpen(webSocket: WebSocket, response: Response) {
-          sendEvent("open", mapOf("id" to id))
-        }
+      sockets[id] = transport.newWebSocket(
+        request,
+        object : WebSocketListener() {
+          override fun onOpen(webSocket: WebSocket, response: Response) {
+            sendEvent("open", mapOf("id" to id))
+          }
 
-        override fun onMessage(webSocket: WebSocket, text: String) {
-          sendEvent("message", mapOf("id" to id, "text" to text))
-        }
+          override fun onMessage(webSocket: WebSocket, text: String) {
+            sendEvent("message", mapOf("id" to id, "text" to text))
+          }
 
-        override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-          sendEvent("message", mapOf("id" to id, "dataBase64" to bytes.base64()))
-        }
+          override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+            sendEvent("message", mapOf("id" to id, "dataBase64" to bytes.base64()))
+          }
 
-        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-          webSocket.close(1000, "")
-        }
+          override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            webSocket.close(1000, "")
+          }
 
-        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-          finishSocket(id, code, reason, true)
-        }
+          override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            finishSocket(id, code, reason, true)
+          }
 
-        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-          finishSocket(id, 1006, "", false)
-        }
-      }, relayAuthorization)
+          override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            finishSocket(id, 1006, "", false)
+          }
+        },
+        relayAuthorization
+      )
     }
     return id
   }
@@ -166,7 +201,12 @@ class XcodeVerifiedNetworkModule : Module() {
     sendEvent("close", mapOf("id" to id, "code" to code, "reason" to reason, "wasClean" to clean))
   }
 
-  private fun startRequest(id: String, options: VerifiedRequestOptions, relayAuthorization: String? = null) {
+  @Suppress("NestedBlockDepth") // Upload and stream loops sit inside their callbacks.
+  private fun startRequest(
+    id: String,
+    options: VerifiedRequestOptions,
+    relayAuthorization: String? = null
+  ) {
     val uploader = options.uploadFile?.let(::localFile)
     val destination = options.downloadFile?.let(::localFile)
     require(uploader == null || options.bodyBase64 == null)
@@ -180,7 +220,9 @@ class XcodeVerifiedNetworkModule : Module() {
       options.method == "GET" || options.method == "HEAD" -> null
       else -> object : RequestBody() {
         override fun isOneShot() = true
+
         override fun contentType() = null
+
         override fun contentLength() = uploader?.length() ?: bytes?.size?.toLong() ?: 0L
 
         override fun writeTo(sink: BufferedSink) {
@@ -196,7 +238,10 @@ class XcodeVerifiedNetworkModule : Module() {
                 sink.write(buffer, size)
                 sent += size
                 if (total > 0 && (sent == total || sent - reported >= 256 * 1024L)) {
-                  sendEvent("verifiedProgress", mapOf("id" to id, "fraction" to sent.toDouble() / total))
+                  sendEvent(
+                    "verifiedProgress",
+                    mapOf("id" to id, "fraction" to sent.toDouble() / total)
+                  )
                   reported = sent
                 }
               }
@@ -210,7 +255,8 @@ class XcodeVerifiedNetworkModule : Module() {
     val request = Request.Builder().url(options.url).method(options.method, body).apply {
       for ((name, value) in options.headers) header(name, value)
     }.build()
-    val call = transport(options.httpsOrigin, options.leafSpkiSha256).newCall(request, relayAuthorization)
+    val call =
+      transport(options.httpsOrigin, options.leafSpkiSha256).newCall(request, relayAuthorization)
     check(requests.putIfAbsent(id, call) == null)
     val credit = if (options.stream) Semaphore(0).also { streamCredits[id] = it } else null
     call.enqueue(object : Callback {
@@ -223,19 +269,28 @@ class XcodeVerifiedNetworkModule : Module() {
           response.use {
             val headers = mapOf(
               "status" to it.code,
-              "headers" to it.headers.toMultimap().mapValues { entry -> entry.value.joinToString(", ") },
+              "headers" to
+                it.headers.toMultimap().mapValues { entry -> entry.value.joinToString(", ") },
             )
-            val bodyBase64 = if (credit == null) readResponse(it, destination) else {
+            val bodyBase64 = if (credit == null) {
+              readResponse(it, destination)
+            } else {
               if (!call.isCanceled()) sendEvent("verifiedHeaders", headers + ("id" to id))
               val source = it.body?.source()
               val buffer = ByteArray(64 * 1024)
               while (source != null && !call.isCanceled()) {
                 val size = source.read(buffer)
                 if (size < 0) break
-                sendEvent("verifiedChunk", mapOf(
-                  "id" to id, "dataBase64" to buffer.toByteString(0, size).base64(),
-                ))
-                if (!credit.tryAcquire(30, TimeUnit.SECONDS)) throw IOException("Stream consumer stalled.")
+                sendEvent(
+                  "verifiedChunk",
+                  mapOf(
+                    "id" to id,
+                    "dataBase64" to buffer.toByteString(0, size).base64(),
+                  )
+                )
+                if (!credit.tryAcquire(30, TimeUnit.SECONDS)) {
+                  throw IOException("Stream consumer stalled.")
+                }
               }
               ""
             }
@@ -251,6 +306,8 @@ class XcodeVerifiedNetworkModule : Module() {
     })
   }
 
+  // Each refusal ends the read; the scratch file is deleted on every path.
+  @Suppress("NestedBlockDepth", "ReturnCount", "ThrowsCount")
   private fun readResponse(response: Response, destination: File?): String {
     val source = response.body?.source() ?: return ""
     if (destination == null || !response.isSuccessful) {
