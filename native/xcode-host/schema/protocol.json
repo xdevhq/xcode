@@ -508,6 +508,9 @@
           "identities": {
             "type": "boolean"
           },
+          "footprints": {
+            "type": "boolean"
+          },
           "requestId": {
             "type": "string"
           }
@@ -972,6 +975,9 @@
               },
               "processIdentities": {
                 "type": "boolean"
+              },
+              "processFootprints": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -1091,6 +1097,13 @@
                 "command": {
                   "type": "string"
                 },
+                "electronRole": {
+                  "type": "string",
+                  "enum": [
+                    "renderer",
+                    "gpu"
+                  ]
+                },
                 "status": {
                   "type": "string"
                 },
@@ -1197,6 +1210,11 @@
                   "maximum": 9007199254740991
                 },
                 "startTimeMicros": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "footprintBytes": {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991
@@ -1342,6 +1360,13 @@
                       },
                       "command": {
                         "type": "string"
+                      },
+                      "electronRole": {
+                        "type": "string",
+                        "enum": [
+                          "renderer",
+                          "gpu"
+                        ]
                       },
                       "status": {
                         "type": "string"

@@ -164,8 +164,9 @@ it.effect("refuses uploads past the storage budget or the largest allowed client
   const storage = memoryStorage(1);
   const bindings = {
     CLIENTS: memoryBucket(),
-    developerKeys: JSON.stringify({ morgan: tokenDigest }),
-    readerKeys: "{}",
+    credentials: {
+      get: async (key: string) => (key === "writer/morgan" ? tokenDigest : null),
+    },
     readLimit: { limit: async () => ({ success: true }) },
     storeLimit: { limit: async () => ({ success: true }) },
     storage,

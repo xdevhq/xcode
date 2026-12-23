@@ -70,7 +70,7 @@ describe("xcode/require-suppression-reason", () => {
   rule.invalid(
     "reports an Effect language-service directive",
     `
-      // oxlint-disable-next-line effecttsgo/global-date -- wall clock on purpose
+      // @effect-diagnostics-next-line globalDate:off -- wall clock on purpose
       const now = Date.now();
     `,
     (output) => {

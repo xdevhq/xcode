@@ -5,6 +5,7 @@
       "cumulativeCpuTime": true,
       "currentCpuPercent": true,
       "ioBytes": true,
+      "processFootprints": false,
       "processIdentities": false,
       "processStartTime": true,
       "processTree": true,
