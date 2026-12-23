@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render, stubGlobal } from "../../../test/render";
 import appCss from "~/index.css?inline";
+import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 import { isMacPlatform } from "~/lib/utils";
 import {
   createWorkspaceFocusController,
@@ -329,7 +330,11 @@ describe("source file focus", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+      themes: Object.values(DEFAULT_THEMES),
+      langs: ["typescript"],
+    });
     const panel = () => (
       <div {...workspaceAreaProps("panel", 1, "Workspace panel")}>
         <div data-right-panel-surface-content>{filePreview("server.ts")}</div>
@@ -379,7 +384,11 @@ describe("source file focus", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+      themes: Object.values(DEFAULT_THEMES),
+      langs: ["typescript"],
+    });
     state.file = {
       relativePath: "server.ts",
       contents: "const server = 1;\n",
@@ -420,7 +429,11 @@ describe("source file focus", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+      themes: Object.values(DEFAULT_THEMES),
+      langs: ["typescript"],
+    });
     const panel = () => (
       <div {...workspaceAreaProps("panel", 1, "Workspace panel")}>
         <div data-right-panel-surface-content>{filePreview("server.ts")}</div>
@@ -465,7 +478,11 @@ describe("source file scroll", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+      themes: Object.values(DEFAULT_THEMES),
+      langs: ["typescript"],
+    });
     const sourceFile = (relativePath: string, lines: number) => {
       const contents = Array.from({ length: lines }, (_, i) => `const line${i} = ${i};`).join("\n");
       state.file = { relativePath, contents, byteLength: contents.length, truncated: false };
@@ -498,7 +515,11 @@ describe("source file scroll", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+      themes: Object.values(DEFAULT_THEMES),
+      langs: ["typescript"],
+    });
     const contents = Array.from({ length: 2000 }, (_, i) => `const line${i} = ${i};`).join("\n");
     state.file = { relativePath: "a.ts", contents, byteLength: contents.length, truncated: false };
     const otherThread = { environmentId, threadId: ThreadId.make("other-thread") };
@@ -541,7 +562,11 @@ describe("source file scroll", () => {
       style.textContent = appCss;
       document.head.append(style);
       using _style = { [Symbol.dispose]: () => style.remove() };
-      await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+      await preloadHighlighter({
+        preferredHighlighter: PREFERRED_HIGHLIGHTER,
+        themes: Object.values(DEFAULT_THEMES),
+        langs: ["typescript"],
+      });
       const contents = Array.from({ length: 2000 }, (_, i) => `const line${i} = ${i};`).join("\n");
       state.file = { relativePath: path, contents, byteLength: contents.length, truncated: false };
       const first = { environmentId, threadId: ThreadId.make(`mounted-first:${path}`) };
@@ -575,7 +600,11 @@ describe("source file scroll", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["text"] });
+    await preloadHighlighter({
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+      themes: Object.values(DEFAULT_THEMES),
+      langs: ["text"],
+    });
     // Wrapped lines of differing lengths, so the viewer estimates heights until it measures them.
     const contents = Array.from(
       { length: 140 },
@@ -623,7 +652,11 @@ describe("source file scroll", () => {
   it("reveals a large file's requested line once the line arrives past the preview", async () => {
     using _settings = setup();
     using _style = withAppCss();
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["text"] });
+    await preloadHighlighter({
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+      themes: Object.values(DEFAULT_THEMES),
+      langs: ["text"],
+    });
     const lines = (count: number) =>
       Array.from({ length: count }, (_, i) => `large ${i + 1}`).join("\n");
     const download = Promise.withResolvers<Response>();
@@ -713,7 +746,11 @@ describe("source file scroll", () => {
       style.textContent = appCss;
       document.head.append(style);
       using _style = { [Symbol.dispose]: () => style.remove() };
-      await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["markdown"] });
+      await preloadHighlighter({
+        preferredHighlighter: PREFERRED_HIGHLIGHTER,
+        themes: Object.values(DEFAULT_THEMES),
+        langs: ["markdown"],
+      });
 
       const lines = Array.from({ length: 400 }, (_, index) => `line ${index + 1} markdown content`);
       const contents = `${lines.join("\n")}\n`;
@@ -785,7 +822,12 @@ describe("source file scroll", () => {
       await mouse("mousePressed", startX, startRect.top + 5);
       await anchored;
       await mouse("mouseMoved", startRect.left + 80, nearEdgeY);
-      await mouse("mouseMoved", startRect.left + 80, outsideEdgeY);
+      if (direction === "up") {
+        // Scroll while holding the drag so Chromium's edge-scroll speed cannot decide when the anchor unmounts.
+        scroller.scrollBy(0, -110 * startRect.height);
+      } else {
+        await mouse("mouseMoved", startRect.left + 80, outsideEdgeY);
+      }
       await vi.waitFor(() => {
         const firstMounted = Number(rows()[0]?.getAttribute("data-line"));
         if (direction === "down") {
@@ -794,7 +836,14 @@ describe("source file scroll", () => {
           expect(firstMounted).toBeLessThanOrEqual(targetFirstMounted);
         }
       });
-      await mouse("mouseReleased", startRect.left + 80, outsideEdgeY);
+      if (direction === "up") {
+        await mouse("mouseMoved", startRect.left + 80, nearEdgeY + 1);
+      }
+      await mouse(
+        "mouseReleased",
+        startRect.left + 80,
+        direction === "up" ? nearEdgeY + 1 : outsideEdgeY,
+      );
 
       const overlayRanges = shadowRoot()!.querySelectorAll("[data-selection-range]");
       expect(overlayRanges.length).toBeGreaterThan(0);
@@ -822,7 +871,11 @@ describe("source file scroll", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+      themes: Object.values(DEFAULT_THEMES),
+      langs: ["typescript"],
+    });
     const wrapped = "wrap ".repeat(60);
     const lines = Array.from({ length: 800 }, (_, i) => `const line${i} = "${wrapped}";`);
     lines.push(
@@ -2164,6 +2217,7 @@ describe("notebook scroll position", () => {
 it("highlights Jupyter kernel languages while keeping labels and raw cells plain", async () => {
   // Loading a grammar on first use can outlast waitFor on a busy runner.
   await preloadHighlighter({
+    preferredHighlighter: PREFERRED_HIGHLIGHTER,
     themes: Object.values(DEFAULT_THEMES),
     langs: ["rust", "cpp", "csharp", "fsharp", "zsh"],
   });

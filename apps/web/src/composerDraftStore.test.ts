@@ -2523,30 +2523,30 @@ describe("composerDraftStore model seed migration", () => {
     }
   });
 
-  it("upgrades v5 selections that name a provider and keep options in an object", async () => {
+  it.each([5, 9])("upgrades selections stored under provider fields in v%s", async (version) => {
     vi.useFakeTimers();
     try {
       const legacySelection = {
-        harness: "codex",
+        provider: "codex",
         model: "gpt-5.4",
         options: { reasoningEffort: "high", fastMode: true },
       };
       const storage = useComposerDraftStore.persist.getOptions().storage;
       expect(storage).toBeDefined();
       storage?.setItem(COMPOSER_DRAFT_STORAGE_KEY, {
-        version: 5,
+        version,
         state: {
           draftsByThreadKey: {
             [serverThreadKey]: {
               prompt: "keep this draft",
               attachments: [],
-              modelSelectionByHarness: { codex: legacySelection },
-              activeHarness: "codex",
+              modelSelectionByProvider: { codex: legacySelection },
+              activeProvider: "codex",
             },
           },
           draftThreadsByThreadKey: {},
-          stickyModelSelectionByHarness: { codex: legacySelection },
-          stickyActiveHarness: "codex",
+          stickyModelSelectionByProvider: { codex: legacySelection },
+          stickyActiveProvider: "codex",
         },
       } as never);
       await vi.advanceTimersByTimeAsync(300);
@@ -2559,8 +2559,10 @@ describe("composerDraftStore model seed migration", () => {
       });
       expect(draftByKey(serverThreadKey)).toMatchObject({
         prompt: "keep this draft",
+        activeHarness: CODEX_INSTANCE,
         modelSelectionByHarness: { [CODEX_INSTANCE]: upgraded },
       });
+      expect(useComposerDraftStore.getState().stickyActiveHarness).toBe(CODEX_INSTANCE);
       expect(useComposerDraftStore.getState().stickyModelSelectionByHarness).toEqual({
         [CODEX_INSTANCE]: upgraded,
       });

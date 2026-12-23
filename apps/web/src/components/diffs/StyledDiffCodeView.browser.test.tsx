@@ -1,5 +1,4 @@
 import type { CodeViewHandle } from "@pierre/diffs/react";
-import { WorkerPoolManager } from "@pierre/diffs/worker";
 import { useState, type Ref } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp } from "vite-plus/test/browser";
@@ -14,21 +13,6 @@ vi.mock(import("../../hooks/useTheme"), async (original) => ({
 import { buildFileDiffEntries, getRenderablePatch } from "../../lib/diffRendering";
 import { getDiffHeaderClickAction } from "./diffHeaderClick";
 import { StyledDiffCodeView } from "./StyledDiffCodeView";
-
-/** Records each worker pool's initialization so the test can wait for highlighting. */
-function captureWorkerPools() {
-  const pools = new Map<WorkerPoolManager, Promise<void>>();
-  const initialize = WorkerPoolManager.prototype.initialize;
-  const spy = vi.spyOn(WorkerPoolManager.prototype, "initialize").mockImplementation(function (
-    this: WorkerPoolManager,
-    ...args
-  ) {
-    const pending = initialize.apply(this, args);
-    pools.set(this, pending);
-    return pending;
-  });
-  return { pools, [Symbol.dispose]: () => spy.mockRestore() };
-}
 
 // Exercises the production click helper against Pierre's real shadow DOM.
 function RepeatedDiffs({
@@ -95,8 +79,6 @@ describe("repeated diff blocks", () => {
         .join(""),
     );
     if (parsed?.kind !== "files") throw new Error("Expected file diffs");
-    using captured = captureWorkerPools();
-    const { pools } = captured;
     const entries = buildFileDiffEntries(parsed.files);
     const onOpen = vi.fn();
     let viewer: CodeViewHandle<undefined, undefined> | null = null;
@@ -111,11 +93,6 @@ describe("repeated diff blocks", () => {
       // This viewer fixture does not navigate or read router state.
       { router: false },
     );
-    const pool = [...pools.keys()][0]!;
-    await act(async () => {
-      await pools.get(pool);
-      await Promise.all(parsed.files.map((file) => pool.primeDiffHighlightCache(file)));
-    });
     const flush = () => act(async () => viewer?.getInstance()?.render(true));
     await flush();
     const blocks = () => [...document.querySelectorAll("diffs-container")];

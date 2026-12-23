@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../../test/render";
 
+import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 import { isMacPlatform } from "~/lib/utils";
 import { installFileEditorDismissal } from "./fileEditorDismissal";
 
@@ -14,7 +15,11 @@ describe("installFileEditorDismissal", () => {
     const createEditor: EditorFactory<undefined, undefined> = (...args) =>
       (editor = new Editor(...args));
     // File paints nothing until the shared highlighter has loaded; once it has, mount renders synchronously.
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+      themes: Object.values(DEFAULT_THEMES),
+      langs: ["typescript"],
+    });
     await using screen = await render(
       <>
         <p>Assistant reply</p>
@@ -68,7 +73,11 @@ describe("installFileEditorDismissal", () => {
     let editor: Editor<"file" | "file-diff", undefined, undefined> | undefined;
     const createEditor: EditorFactory<undefined, undefined> = (...args) =>
       (editor = new Editor(...args));
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+      themes: Object.values(DEFAULT_THEMES),
+      langs: ["typescript"],
+    });
     await using screen = await render(
       <div data-testid="file-surface">
         <EditProvider createEditor={createEditor}>
@@ -125,7 +134,11 @@ describe("installFileEditorDismissal", () => {
     let editor: Editor<"file" | "file-diff", undefined, undefined> | undefined;
     const createEditor: EditorFactory<undefined, undefined> = (...args) =>
       (editor = new Editor(...args));
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await preloadHighlighter({
+      preferredHighlighter: PREFERRED_HIGHLIGHTER,
+      themes: Object.values(DEFAULT_THEMES),
+      langs: ["typescript"],
+    });
     const contents = Array.from(
       { length: 12 },
       (_, index) => `const server${index} = "a line long enough to run under the find bar";\n`,

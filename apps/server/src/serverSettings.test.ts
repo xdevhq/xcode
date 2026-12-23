@@ -415,7 +415,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       Effect.gen(function* () {
         const decoded = yield* decodeServerSettings({
           textGenerationModelSelection: {
-            harness: HarnessDriverKind.make("codex"),
+            provider: "codex",
             model: "gpt-5.4-mini",
             options: { reasoningEffort: "low" },
           },
