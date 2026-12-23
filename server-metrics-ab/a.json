@@ -1,0 +1,107 @@
+{
+  "meta": {
+    "platform": "linux-x64",
+    "cpus": 24,
+    "node": "v24.22.1",
+    "claude": "2.1.336 (Claude Code)",
+    "commit": "71d36f2db0dd",
+    "noAgentScope": true,
+    "profile": "full",
+    "agentScope": false,
+    "loadBefore": "3.01 2.95 2.93",
+    "measuredAt": "2026-12-04T23:22:41.283Z",
+    "loadAfter": "4.44 3.25 3.00"
+  },
+  "runs": [
+    {
+      "machine": {
+        "load1": 3.14,
+        "otherCpuCores": 0.09,
+        "minutes": 0.9
+      },
+      "terminal": {
+        "openMs": 21.7,
+        "echoMs": {
+          "median": 2.7,
+          "p95": 2.97
+        },
+        "bulkMs": 666,
+        "idle": {
+          "cpuPct": 0.5,
+          "wakeupsPerSec": 145.1,
+          "rssPeakMB": 548,
+          "rssMB": 541,
+          "heapAfterGcMB": 228.2,
+          "loopDelayP50Ms": 0.1,
+          "loopDelayP99Ms": 0.6,
+          "loopDelayMaxMs": 1.5,
+          "loopSamples": 2984,
+          "gcCount": 23,
+          "gcPauseMs": 8.6
+        },
+        "nativeCpuPct": 0,
+        "nativeRssMB": 4
+      }
+    },
+    {
+      "machine": {
+        "load1": 2.98,
+        "otherCpuCores": 0.14,
+        "minutes": 0.9
+      },
+      "terminal": {
+        "openMs": 26.1,
+        "echoMs": {
+          "median": 2.66,
+          "p95": 2.83
+        },
+        "bulkMs": 692,
+        "idle": {
+          "cpuPct": 0.5,
+          "wakeupsPerSec": 150.2,
+          "rssPeakMB": 564,
+          "rssMB": 557,
+          "heapAfterGcMB": 228.2,
+          "loopDelayP50Ms": 0.1,
+          "loopDelayP99Ms": 0.5,
+          "loopDelayMaxMs": 1.3,
+          "loopSamples": 2984,
+          "gcCount": 25,
+          "gcPauseMs": 8.8
+        },
+        "nativeCpuPct": 0,
+        "nativeRssMB": 4
+      }
+    },
+    {
+      "machine": {
+        "load1": 4.74,
+        "otherCpuCores": 0.11,
+        "minutes": 0.9
+      },
+      "terminal": {
+        "openMs": 24.4,
+        "echoMs": {
+          "median": 2.66,
+          "p95": 2.89
+        },
+        "bulkMs": 708,
+        "idle": {
+          "cpuPct": 0.5,
+          "wakeupsPerSec": 149.7,
+          "rssPeakMB": 546,
+          "rssMB": 538,
+          "heapAfterGcMB": 228.2,
+          "loopDelayP50Ms": 0.1,
+          "loopDelayP99Ms": 1,
+          "loopDelayMaxMs": 1.6,
+          "loopSamples": 2981,
+          "gcCount": 22,
+          "gcPauseMs": 8.1
+        },
+        "nativeCpuPct": 0,
+        "nativeRssMB": 4
+      }
+    }
+  ]
+}
