@@ -335,7 +335,7 @@ A webhook task keeps its direct URL. The relay can add a public URL for it on
 the `hookIngress` listener:
 
 1. Turn on **Public URL through relay** in the task's editor under
-   **Settings → Scheduled tasks**, then save.
+   **Settings → Automations**, then save.
 2. In **Settings → Relay → Public webhooks**, turn on **Public**
    for the task. Its public URL appears there and in the task's editor.
 3. Turn on **Hold while offline** to have the relay keep requests for up to 24

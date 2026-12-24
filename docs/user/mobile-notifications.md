@@ -39,6 +39,8 @@ Set up [imsg-relay](https://github.com/xcastdev/imsg-relay) with the Apple accou
 
 Search for an existing chat and save it as a recipient. Enable the events it should receive. **Agent access** controls whether agents can send independently of those alerts.
 
+Select projects to limit a recipient's automatic alerts. Leave the selection empty to include every project. Enable **Pull request merged** to notify the chat of GitHub merges directly, without starting an agent.
+
 To receive inline replies:
 
 1. In X Code, select **Show webhook URL** and copy the URL. If it goes through a [self-hosted relay](./self-hosted-relay.md#public-webhooks), enable **Public** for iMessage in **Settings → Relay → Public webhooks** on web or desktop. The public relay allows 60 requests per minute per webhook.

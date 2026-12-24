@@ -2,11 +2,13 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   EMPTY_IMESSAGE_SETTINGS,
   MAX_IMESSAGE_RECIPIENTS,
+  imessageAlertProjectOptions,
   imessageChatDetails,
   imessageChatLabel,
   imessageRecipientForChat,
   imessageSettingsPatch,
   toggleImessageRecipientEvent,
+  toggleImessageRecipientProject,
   type ImessageRecipient,
   type ImessageSettings as Settings,
 } from "@xcode/client-runtime/imessage-settings-draft";
@@ -21,6 +23,7 @@ import { useContext, useState } from "react";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { imessageEnvironment as commands } from "../../state/imessage";
+import { useProjects } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
@@ -51,6 +54,7 @@ function ImessageSettingsEditor({ environmentId }: { readonly environmentId: Env
   const gt = useGT();
   const registry = useContext(RegistryContext);
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
+  const projects = useProjects().filter((project) => project.environmentId === environmentId);
   const [draft, setDraft] = useState<Settings | null>(null);
   const [pending, setPending] = useState(false);
   const [query, setQuery] = useState("");
@@ -246,6 +250,7 @@ function ImessageSettingsEditor({ environmentId }: { readonly environmentId: Env
           <RecipientRow
             key={recipient.chatId}
             recipient={recipient}
+            projects={projects}
             disabled={locked}
             onChange={changeRecipient}
             onRemove={() =>
@@ -410,16 +415,20 @@ function SettingsField({
 
 function RecipientRow({
   recipient,
+  projects,
   disabled,
   onChange,
   onRemove,
 }: {
   readonly recipient: ImessageRecipient;
+  readonly projects: ReturnType<typeof useProjects>;
   readonly disabled: boolean;
   readonly onChange: (recipient: ImessageRecipient) => void;
   readonly onRemove: () => void;
 }) {
   const gt = useGT();
+  const selected = recipient.projectIds ?? [];
+  const projectOptions = imessageAlertProjectOptions(projects, selected);
   const labels = {
     completion: gt`Completed`,
     failure: gt`Failed`,
@@ -471,7 +480,53 @@ function RecipientRow({
             {labels[event]}
           </label>
         ))}
+        <label className="flex items-center gap-1.5 text-sm">
+          <Checkbox
+            checked={recipient.repoMergeAlerts ?? false}
+            disabled={disabled}
+            onCheckedChange={(repoMergeAlerts) => onChange({ ...recipient, repoMergeAlerts })}
+          />
+          {gt`Merged pull request`}
+        </label>
       </div>
+      <details className="border-t pt-2 text-sm">
+        <summary className="cursor-pointer text-muted-foreground">
+          {gt`Alert projects`} ·{" "}
+          {selected.length === 0 ? gt`All projects` : gt`${{ count: selected.length }} selected`}
+        </summary>
+        <div className="mt-2 grid gap-2">
+          {projectOptions.length === 0 ? (
+            <p className="text-muted-foreground">{gt`No projects available.`}</p>
+          ) : (
+            <>
+              <label className="flex items-center gap-1.5">
+                <Checkbox
+                  checked={selected.length === 0}
+                  disabled={disabled || selected.length === 0}
+                  onCheckedChange={() => onChange({ ...recipient, projectIds: [] })}
+                />
+                {gt`All projects`}
+              </label>
+              <div className="grid max-h-52 gap-1.5 overflow-auto">
+                {projectOptions.map(({ id, title }) => (
+                  <label key={id} className="flex items-center gap-1.5">
+                    <Checkbox
+                      checked={selected.includes(id)}
+                      disabled={disabled}
+                      onCheckedChange={() =>
+                        onChange(toggleImessageRecipientProject(recipient, id))
+                      }
+                    />
+                    <span dir="auto" className="break-all">
+                      {title}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </details>
     </div>
   );
 }

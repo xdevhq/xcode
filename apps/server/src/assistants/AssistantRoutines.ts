@@ -8,7 +8,7 @@ import {
   type AssistantGetInput,
   type ScheduledTask,
   type ScheduledTaskUpsertInput,
-  type ScheduledTaskUpsertSchedule,
+  type AssistantRoutineUpsertSchedule,
 } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -38,7 +38,7 @@ type Upsert = Scope & {
   readonly title: string;
   readonly prompt: string;
   readonly enabled: boolean;
-  readonly schedule: ScheduledTaskUpsertSchedule;
+  readonly schedule: AssistantRoutineUpsertSchedule;
 };
 type Routine = {
   readonly binding: RoutineBinding;

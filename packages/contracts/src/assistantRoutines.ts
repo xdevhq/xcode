@@ -12,7 +12,7 @@ import {
   ThreadId,
   NonNegativeInt,
 } from "./baseSchemas.ts";
-import { ScheduledTaskUpsertSchedule } from "./scheduledTask.ts";
+import { AssistantRoutineUpsertSchedule } from "./scheduledTask.ts";
 
 const Text = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(65536));
 const Cursor = Schema.String.check(Schema.isMaxLength(512));
@@ -50,7 +50,7 @@ export const AssistantRoutineWriteInput = Schema.Union([
     title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
     prompt: Text,
     enabled: Schema.Boolean,
-    schedule: ScheduledTaskUpsertSchedule,
+    schedule: AssistantRoutineUpsertSchedule,
   }),
   Schema.Struct({
     ...Target,
@@ -78,7 +78,7 @@ export const AssistantRoutineDetail = Schema.Struct({
   prompt: Schema.String,
   enabled: Schema.Boolean,
   deleted: Schema.Boolean,
-  schedule: Schema.NullOr(ScheduledTaskUpsertSchedule),
+  schedule: Schema.NullOr(AssistantRoutineUpsertSchedule),
   nextRunAt: Schema.NullOr(Schema.String),
   timeZone: Schema.String,
   configurationRevision: AssistantConfigurationRevision,

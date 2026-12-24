@@ -1,5 +1,8 @@
 import * as Queue from "effect/Queue";
 import * as ChannelReplies from "./channels/ChannelReplyService.ts";
+import * as RepoMergePoller from "./repoEvents/RepoMergePoller.ts";
+import * as Scheduler from "./scheduling/Scheduler.ts";
+import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as ThreadChannelReplies from "./orchestration-v2/ChannelThreadReplies.ts";
 import * as ChannelWebhookIngress from "./webhooks/ChannelWebhookIngress.ts";
 import * as ChannelWebhookVerification from "./webhooks/ChannelWebhookVerification.ts";
@@ -781,6 +784,40 @@ const layerChannels = ChannelService.layer.pipe(
   Layer.tap((context) => Context.get(context, ChannelService.ChannelService).start),
 );
 
+const layerRepoMergePoller = RepoMergePoller.layer.pipe(
+  Layer.tap((context) => Context.get(context, RepoMergePoller.RepoMergePoller).start),
+  Layer.provide(
+    Layer.effect(
+      RepoMergePoller.RepoMergeTriggers,
+      Effect.gen(function* () {
+        const tasks = yield* ScheduledTasks.ScheduledTaskService;
+        return {
+          listProjectIds: tasks
+            .listRepoMergeProjectIds()
+            .pipe(
+              Effect.mapError(
+                (cause) =>
+                  new RepoMergePoller.RepoMergePollError({ operation: "tasks-list", cause }),
+              ),
+            ),
+          record: Effect.fn("RepositoryMergeTriggers.record")((event) =>
+            tasks
+              .recordRepoMerge(event)
+              .pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new RepoMergePoller.RepoMergePollError({ operation: "tasks-record", cause }),
+                ),
+              ),
+          ),
+        };
+      }),
+    ),
+  ),
+  Layer.provide(Scheduler.layer),
+  Layer.provide(layerPullRequestService),
+);
+
 const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
   Layer.provideMerge(layerServerEnvironment),
   Layer.provideMerge(layerMcpCatalogRuntime),
@@ -878,6 +915,7 @@ const layerServerRestart = Layer.effect(
 );
 
 const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
+  layerRepoMergePoller,
   AgentAwarenessRelay.layer,
   HarnessHostPathWatcher.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
   layerThreadSettlementWorker,

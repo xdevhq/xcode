@@ -1,3 +1,7 @@
+import {
+  scheduledTaskEventFromDraft,
+  type ScheduledTaskEventType,
+} from "@xcode/client-runtime/scheduled-task-events";
 import { isWebhookDedupeTemplate, scheduledTaskThreadMode } from "@xcode/contracts";
 import type {
   ModelSelection,
@@ -23,7 +27,9 @@ import {
 } from "@xcode/client-runtime/scheduled-task-webhook";
 
 export type ScheduleDraft = WebhookDedupeDraft & {
-  readonly mode: "fixed_time" | "once" | "interval" | "webhook";
+  readonly mode: "fixed_time" | "once" | "interval" | "webhook" | "event";
+  readonly eventType?: ScheduledTaskEventType;
+  readonly eventWorkflow?: string;
   readonly timeOfDay: string;
   /** ISO time for a one-time run. Empty until the user picks the "Once" mode. */
   readonly runAt: string;
@@ -74,6 +80,13 @@ export function scheduleDraftForTask(task: Pick<ScheduledTask, "schedule">): Sch
         mode: "interval",
         intervalMinutes: String(Math.max(1, task.schedule.everyMs / 60_000)),
       };
+    case "event":
+      return {
+        ...DEFAULT_SCHEDULE,
+        mode: "event",
+        eventType: task.schedule.eventType,
+        eventWorkflow: task.schedule.workflow ?? "",
+      };
     case "webhook":
       return {
         ...DEFAULT_SCHEDULE,
@@ -100,6 +113,8 @@ export function scheduleFromDraft(
   draft: ScheduleDraft,
   sendWebhookSettings = false,
 ): ScheduledTaskUpsertSchedule | null {
+  if (draft.mode === "event")
+    return scheduledTaskEventFromDraft(draft.eventType, draft.eventWorkflow);
   if (draft.mode === "webhook") {
     const maxDeliveryAgeMinutes = parseMaxDeliveryAge(draft.maxDeliveryAgeMinutes);
     if (maxDeliveryAgeMinutes === undefined) return null;
@@ -207,6 +222,8 @@ function draftSignature(draft: ScheduledTaskDraft): string {
       .sort((a, b) => a.id.localeCompare(b.id))
       .map((option) => [option.id, option.value]),
     draft.schedule.mode,
+    draft.schedule.eventType,
+    draft.schedule.eventWorkflow,
     draft.schedule.timeOfDay,
     draft.schedule.runAt,
     [...draft.schedule.weekdays].sort((a, b) => a - b),

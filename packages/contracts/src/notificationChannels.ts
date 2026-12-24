@@ -1,5 +1,11 @@
 import * as Schema from "effect/Schema";
-import { RuntimeRequestId, ThreadId, TrimmedNonEmptyString, TrimmedString } from "./baseSchemas.ts";
+import {
+  ProjectId,
+  RuntimeRequestId,
+  ThreadId,
+  TrimmedNonEmptyString,
+  TrimmedString,
+} from "./baseSchemas.ts";
 import { ExternalNotificationEventType } from "./externalNotifications.ts";
 
 export const NOTIFICATION_CHANNEL_HOOK_PREFIX = "ch-";
@@ -10,6 +16,8 @@ export const ImessageNotificationRecipient = Schema.Struct({
   label: TrimmedNonEmptyString.check(Schema.isMaxLength(512)),
   enabled: Schema.Boolean,
   events: Schema.Array(ExternalNotificationEventType),
+  projectIds: Schema.optionalKey(Schema.Array(ProjectId)),
+  repoMergeAlerts: Schema.optionalKey(Schema.Boolean),
   allowedReplySenders: Schema.optionalKey(
     Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(512))).check(
       Schema.isMaxLength(100),

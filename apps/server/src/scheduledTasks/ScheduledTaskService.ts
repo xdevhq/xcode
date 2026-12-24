@@ -87,6 +87,10 @@ import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as DueHint from "../scheduling/DueHint.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
+import * as Milestones from "../milestones/MilestoneHub.ts";
+import { forkParked } from "../serverActivation.ts";
+import type { RepoMergeEvent } from "../repoEvents/RepoMergePoller.ts";
+import * as EventTriggers from "./ScheduledEventTriggers.ts";
 import { backgroundWorkHoldsCompletion } from "@xcode/shared/orchestrationV2PendingBackgroundWork";
 import {
   latestExecutedRun,
@@ -366,6 +370,8 @@ export class ScheduledTaskService extends Context.Service<
       readonly id: ScheduledTaskId;
     }) => Effect.Effect<ScheduledTask | null, ScheduledTaskError>;
     readonly list: () => Effect.Effect<ScheduledTaskListResult, ScheduledTaskError>;
+    readonly recordRepoMerge: (event: RepoMergeEvent) => Effect.Effect<void, ScheduledTaskError>;
+    readonly listRepoMergeProjectIds: () => Effect.Effect<readonly ProjectId[], ScheduledTaskError>;
     readonly find: (id: ScheduledTaskId) => Effect.Effect<ScheduledTask | null, ScheduledTaskError>;
     /** Like `find`, but waits out a run in progress so `nextRunAt` reflects its completion. */
     readonly findSettled: (
@@ -757,12 +763,15 @@ export const layer = Layer.effect(
     // Every outcome write names its own run, so a newer run's watch replaces the task's last one.
     // A steering task would otherwise leave one watch per occurrence on a turn that never ends.
     const outcomeWatches = yield* FiberMap.make<ScheduledTaskId | MessageId>();
+    const eventDispatches = yield* FiberMap.make<ScheduledTaskId>();
     const channels = yield* Effect.serviceOption(Channels.ChannelService);
     const settings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
     const orchestrator = yield* Effect.serviceOption(OrchestratorV2);
     const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
     const secretRequests = yield* SecretRequests.SecretRequests;
     const scheduler = yield* Scheduler.Scheduler;
+    const eventTriggers = yield* EventTriggers.make;
+    const milestones = yield* Effect.serviceOption(Milestones.MilestoneHub);
     const readWebhookOrigin = yield* ScheduledTaskWebhookOrigin;
     const managedPolicy = yield* ManagedPolicy.ManagedPolicy;
     const processRunner = yield* Effect.serviceOption(ProcessRunner.ProcessRunner);
@@ -1845,7 +1854,7 @@ export const layer = Layer.effect(
 
     const runTask = Effect.fn("ScheduledTaskService.runTask")(function* (
       task: ScheduledTask,
-      trigger: "scheduled" | "manual" | "webhook",
+      trigger: "scheduled" | "manual" | "webhook" | "event",
       webhook?: {
         readonly deliveryId: string;
         readonly prompt: string;
@@ -1853,6 +1862,7 @@ export const layer = Layer.effect(
       },
       manualCommandId?: CommandId,
       slot?: DateTime.DateTime,
+      eventRun?: EventTriggers.PendingEventRun,
     ) {
       const routine = Option.isSome(routineRepository)
         ? yield* routineRepository.value
@@ -1907,6 +1917,17 @@ export const layer = Layer.effect(
           return { task, threadId: null, dispatchFailed: false };
         }
         const { task: active, pendingMessageId } = found;
+        if (
+          eventRun !== undefined &&
+          (!active.enabled ||
+            active.createdAt !== eventRun.task_created_at ||
+            active.projectId !== eventRun.project_id ||
+            active.schedule.type !== "event" ||
+            !isSameSchedule(active.schedule, yield* decodeScheduleJson(eventRun.schedule_json)))
+        ) {
+          return { task: active, threadId: null, dispatchFailed: false };
+        }
+
         if (
           webhook !== undefined &&
           (yield* sql`SELECT 1 FROM scheduled_task_webhook_pending WHERE delivery_id = ${webhook.deliveryId} AND state = 'completed'`.pipe(
@@ -2030,19 +2051,21 @@ export const layer = Layer.effect(
               ? webhook!.deliveryId
               : (active.nextRunAt ?? startedAtIso);
         const fireKey =
-          routine === null
-            ? webhook === undefined
-              ? directRunFireKey(active.id, startedAt, trigger)
-              : `${active.id}:webhook:${webhook.deliveryId}`
-            : `assistant-routine:${yield* sha256Hex(
-                canonicalProjectWorkPayload([active.id, trigger, triggerIdentity]),
-              )}`;
+          eventRun !== undefined
+            ? EventTriggers.scheduledEventFireKey(active.id, yield* sha256Hex(eventRun.event_id))
+            : routine === null
+              ? webhook === undefined
+                ? directRunFireKey(active.id, startedAt, trigger)
+                : `${active.id}:webhook:${webhook.deliveryId}`
+              : `assistant-routine:${yield* sha256Hex(
+                  canonicalProjectWorkPayload([active.id, trigger, triggerIdentity]),
+                )}`;
         const commandId = CommandId.make(routine === null ? `scheduled-task:${fireKey}` : fireKey);
         const messageId = MessageId.make(
           routine === null ? `scheduled-task-message:${fireKey}` : `${fireKey}:message`,
         );
         const retained =
-          routine === null || Option.isNone(routineRepository)
+          routine === null || Option.isNone(routineRepository) || trigger === "event"
             ? null
             : yield* routineRepository.value
                 .recoverTask(active.id, { trigger, triggerIdentity })
@@ -2053,7 +2076,7 @@ export const layer = Layer.effect(
                 );
         const previousFire = retained?.fireKey === fireKey ? retained : null;
         const findCommittedLaunch = Effect.gen(function* () {
-          if (webhook === undefined) return undefined;
+          if (webhook === undefined && eventRun === undefined) return undefined;
           if (previousFire?.receiptStatus === "accepted") return previousFire.threadId;
           return yield* findCommittedWebhookCommand(commandId, messageId);
         });
@@ -2073,7 +2096,12 @@ export const layer = Layer.effect(
           if (reason !== null) return yield* new WebhookDeliverySkipped({ reason });
         }
 
-        const prompt = webhook?.prompt ?? active.prompt;
+        const prompt =
+          eventRun !== undefined
+            ? `${active.prompt}
+
+Trigger: ${eventRun.event_summary}`
+            : (webhook?.prompt ?? active.prompt);
         if (previousFire !== null) {
           if (webhook === undefined && previousFire.receiptStatus === "accepted")
             return { task: active, threadId: previousFire.threadId, dispatchFailed: false };
@@ -2102,7 +2130,12 @@ export const layer = Layer.effect(
         const resultTarget = routine === null ? active.deliverTo : undefined;
         const claim = Effect.gen(function* () {
           yield* yield* AssistantRoutineAuthorization;
-          if (routine !== null && Option.isSome(routineRepository) && previousFire === null)
+          if (
+            routine !== null &&
+            Option.isSome(routineRepository) &&
+            previousFire === null &&
+            trigger !== "event"
+          )
             yield* routineRepository.value.beginFire({
               taskId: active.id,
               fireKey,
@@ -2114,6 +2147,7 @@ export const layer = Layer.effect(
               promptHash: yield* sha256Hex(prompt),
             });
           yield* markRunning(active.id, startedAtIso, webhook?.deliveryId);
+          if (eventRun !== undefined) yield* eventTriggers.markStarted(eventRun, startedAtIso);
           if (resultTarget !== undefined) {
             yield* sql`INSERT INTO scheduled_task_pending_results
               (message_id, task_id, task_created_at, started_at, command_id, chat_id, title)
@@ -2128,7 +2162,12 @@ export const layer = Layer.effect(
             persistedWebhook = pending.length > 0;
           }
         });
-        if (routine !== null || webhook !== undefined || resultTarget !== undefined)
+        if (
+          routine !== null ||
+          webhook !== undefined ||
+          resultTarget !== undefined ||
+          eventRun !== undefined
+        )
           yield* sql.withTransaction(claim).pipe(
             Effect.catch((cause) =>
               Effect.gen(function* () {
@@ -2290,6 +2329,7 @@ export const layer = Layer.effect(
         // files, and the transaction holds SQLite's writer lock.
         const origin = yield* readWebhookOrigin;
         const record = Effect.gen(function* () {
+          if (eventRun !== undefined) yield* eventTriggers.finish(eventRun);
           if (resultTarget !== undefined) {
             yield* sql`UPDATE scheduled_task_pending_results SET thread_id = ${threadId}
               WHERE message_id = ${messageId}`;
@@ -2397,7 +2437,8 @@ export const layer = Layer.effect(
         Effect.onError((cause) =>
           // Leave timed runs and persisted webhook windows running on shutdown so
           // startup can recover their receipts and any missing first thread binding.
-          (trigger === "scheduled" || persistedWebhook) && Cause.hasInterruptsOnly(cause)
+          (trigger === "scheduled" || persistedWebhook || eventRun !== undefined) &&
+          Cause.hasInterruptsOnly(cause)
             ? Effect.void
             : releaseStuckRun(
                 task,
@@ -2545,6 +2586,7 @@ export const layer = Layer.effect(
         stuck,
         (row) =>
           Effect.gen(function* () {
+            if (yield* eventTriggers.ownsInterruptedRun(row.task_id, row.last_run_at)) return;
             if (Option.isSome(routineRepository)) {
               const binding = yield* routineRepository.value.find(
                 ScheduledTaskId.make(row.task_id),
@@ -2735,6 +2777,75 @@ export const layer = Layer.effect(
       );
       yield* scheduler.register("scheduled-task-results", deliverResults());
     }
+
+    const recordRepoMerge = Effect.fn("ScheduledTaskService.recordRepoMerge")(
+      (event: RepoMergeEvent) =>
+        eventTriggers
+          .record({
+            id: event.id,
+            projectIds: event.projectIds,
+            type: "pr.merged",
+            occurredAt: event.mergedAt,
+            summary: `Pull request #${event.number} was merged in ${event.repository}. ${event.url}`,
+          })
+          .pipe(Effect.mapError((cause) => taskError("Could not queue repo event.", { cause }))),
+    );
+
+    const dispatchEventRun = Effect.fn("ScheduledTaskService.dispatchEventRun")(function* (
+      entry: EventTriggers.PendingEventRun,
+    ) {
+      const task = yield* findTask(entry.task_id);
+      if (
+        task !== null &&
+        task.enabled &&
+        task.createdAt === entry.task_created_at &&
+        task.projectId === entry.project_id &&
+        task.schedule.type === "event"
+      ) {
+        yield* runTask(task, "event", undefined, undefined, undefined, entry);
+      }
+      yield* eventTriggers.finish(entry);
+    });
+
+    const dispatchEventRuns = Effect.fn("ScheduledTaskService.dispatchEventRuns")(function* () {
+      const now = yield* Clock.currentTimeMillis;
+      const pending = yield* eventTriggers.listPending(now);
+      for (const entry of pending) {
+        yield* dispatchEventRun(entry).pipe(
+          Effect.catch(() =>
+            eventTriggers.defer(entry, now).pipe(
+              Effect.catch(() =>
+                Effect.logWarning("Could not defer automation dispatch.", {
+                  taskId: entry.task_id,
+                }),
+              ),
+            ),
+          ),
+          FiberMap.run(eventDispatches, entry.task_id, { onlyIfMissing: true }),
+        );
+      }
+    });
+
+    if (Option.isSome(milestones)) {
+      const events = yield* milestones.value.subscribe({
+        types: EventTriggers.scheduledMilestoneTypes,
+      });
+      yield* forkParked(
+        Stream.runForEach(events, (event) => {
+          const candidate = EventTriggers.scheduledEventFromMilestone(event);
+          return candidate === undefined
+            ? Effect.void
+            : eventTriggers
+                .record(candidate)
+                .pipe(
+                  Effect.catch(() =>
+                    Effect.logWarning("Could not retain automation event.", { eventId: event.id }),
+                  ),
+                );
+        }),
+      );
+    }
+    yield* scheduler.register("scheduled-task-events", dispatchEventRuns());
 
     yield* scheduler.register("scheduled-tasks", runDueTasks());
 
@@ -2959,6 +3070,13 @@ export const layer = Layer.effect(
         webhook = { token, secret, secretChanged };
       } else {
         webhook = { token: null, secret: null, secretChanged: true };
+      }
+      if (
+        schedule.type === "event" &&
+        schedule.workflow !== undefined &&
+        !schedule.eventType.startsWith("workflow.")
+      ) {
+        return yield* taskError("Only workflow events can select a workflow.", { taskId: id });
       }
       const gateScript =
         input.gateScript === undefined ? existingTask?.gateScript : input.gateScript;
@@ -4278,6 +4396,12 @@ export const layer = Layer.effect(
     yield* scheduler.register("webhook-coalescing", dispatchPending());
 
     return ScheduledTaskService.of({
+      recordRepoMerge,
+      listRepoMergeProjectIds: Effect.fn("ScheduledTaskService.listRepoMergeProjectIds")(() =>
+        eventTriggers.repoProjects.pipe(
+          Effect.mapError((cause) => taskError("Could not list repo event tasks.", { cause })),
+        ),
+      ),
       get: Effect.fn("ScheduledTaskService.get")((input) => findTask(input.id)),
       list,
       find: findTask,

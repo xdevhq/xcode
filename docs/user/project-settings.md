@@ -50,15 +50,21 @@ Enable automatic cleanup in **Settings → Worktrees → Cleanup** (off by defau
 
 Enable **Settings → Source control & issues → Automatically pull** to fast-forward clean default-branch checkouts from their configured upstream. Skips checkouts with local changes, untracked files, local commits, other branches, or no upstream.
 
-## Scheduled tasks and webhooks
+## Automations
 
-Create and manage scheduled tasks in **Settings → Scheduled tasks** (web, desktop, and mobile).
+Open **Settings → Automations** on web, desktop, or mobile to manage tasks, turn alert rules on or off, and stop active pull request and CI watches.
 
 - **Schedules**: Recurring fixed-time schedules use the target environment's time zone. **Once** uses your local time zone (runs on reconnect if offline).
 - **Destination**: Choose **New thread each run**, **One thread (continue conversation)**, or **One thread (fresh session each run)**. Deleting a target thread deletes tasks bound to it; archiving a target thread causes runs to fail (settle it instead).
 - **Delivery** applies when runs continue a conversation in one thread. **Queue** waits for the current turn to finish. This is the default. Choose **Steer or start** to reach an agent that stays in one long turn. It sends the prompt to the active turn if the agent can accept it without interrupting work. It queues the prompt during approvals, questions, compaction, or a queue pause. Both modes start a turn if the thread is idle. Web and desktop show **Queued** while the prompt waits.
 - **Quiet runs**: A successful run with no reply (for example, a check that found nothing) moves its thread to Settled without a completion alert, even if the thread was active. The thread stays if, for example, it is pinned, snoozed, has auto-settle turned off for that thread, watches a pull request, or waits on you or on work. If that changes later, the earlier check does not settle it. A reply, a failure, or a question works as usual.
 - **Controls**: Edit, pause, resume, run now (except webhook tasks), or delete from the list.
+
+### Event-triggered tasks
+
+Choose **On event** when the task should run for a GitHub pull request merge, a thread milestone, or a workflow milestone. Repository and thread events use the task's project. A workflow trigger can match one named workflow or any workflow in the environment.
+
+X Code catches up on GitHub merges when the environment comes back online. Thread and workflow triggers react to live events. Event-triggered runs do not trigger other tasks, and each task has a rate limit to contain loops through new threads.
 
 ### Webhook automations
 

@@ -7,6 +7,7 @@ import {
   ProjectId,
   RunId,
   RuntimeRequestId,
+  ScheduledTaskId,
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
@@ -41,6 +42,8 @@ const MilestoneEnvelope = Schema.Struct({
   isSubagentChild: Schema.Boolean,
   /** The workflow run a workflow milestone is about, or whose agent step the thread is. */
   workflowRunId: Schema.optional(TrimmedNonEmptyString),
+  scheduledTaskId: Schema.optionalKey(ScheduledTaskId),
+  eventTriggered: Schema.optionalKey(Schema.Literal(true)),
 });
 
 /** `approval` covers command, file and permission prompts; `user_input` covers questions. */

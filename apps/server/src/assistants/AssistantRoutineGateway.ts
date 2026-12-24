@@ -83,7 +83,7 @@ const make = Effect.gen(function* () {
         prompt: task?.prompt ?? "",
         enabled: binding.enabled && (task?.enabled ?? false),
         deleted: binding.deleted,
-        schedule: task?.schedule ?? null,
+        schedule: task?.schedule.type === "event" ? null : (task?.schedule ?? null),
         nextRunAt: task?.nextRunAt ?? null,
         timeZone,
         configurationRevision: binding.configurationRevision,

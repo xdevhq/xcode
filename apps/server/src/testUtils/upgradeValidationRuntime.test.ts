@@ -166,6 +166,8 @@ function assertOnlyDeclaredWorkflowObjectsAdded(
         { migration_id: 22, name: "CiRunWatchIndex" },
         { migration_id: 23, name: "ChannelDeliveries" },
         { migration_id: 24, name: "ChannelDeliveryKeyIndex" },
+        { migration_id: 25, name: "RepoMergePoll" },
+        { migration_id: 26, name: "ScheduledEventTriggers" },
       ],
     );
     const declarations = [

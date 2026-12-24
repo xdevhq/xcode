@@ -85,6 +85,7 @@ import {
   type PullRequestCoreLegacy,
   PullRequestCoreEnterprise,
   PullRequestReadsGraphQLGroup,
+  type RecentMergedPullRequests,
   type PullRequestMergeRules,
   type RepositoryMergeMethods,
 } from "./pullRequestReads.graphql.ts";
@@ -176,6 +177,9 @@ import {
   type ProviderCheckReference,
   type ProviderCheckRerun,
   type ProviderCiRun,
+  type ProviderMergedPullRequest,
+  type ProviderMergedPullRequests,
+  type ProviderRepositoryRef,
   type ProviderCiRunSelector,
   type ProviderListCursor,
 } from "@xcode/source-control-core/server/PullRequestProvider";
@@ -928,6 +932,9 @@ export class GitHubPullRequestApi extends Context.Service<
       readonly checks: ReadonlyArray<ProviderCheckReference>;
       readonly tailLines: number;
     }) => Effect.Effect<ReadonlyArray<ProviderCheckLog>, GitHubPullRequestApiError>;
+    readonly listMergedSince: (
+      input: ProviderRepositoryRef & { readonly since: number | null },
+    ) => Effect.Effect<ProviderMergedPullRequests, GitHubPullRequestApiError>;
     readonly getCiRun: (input: {
       readonly cwd: string;
       readonly host: string;
@@ -3812,6 +3819,69 @@ export const make = Effect.gen(function* () {
         },
         { concurrency: 4 },
       );
+    }),
+
+    listMergedSince: Effect.fn("GitHubPullRequestApi.listMergedSince")(function* (input) {
+      const { owner, name } = parseRepositorySelector(input.repository);
+      const target = { host: input.host, cwd: input.cwd, operation: "listMergedSince" };
+      const merges: ProviderMergedPullRequest[] = [];
+      const cursors = new Set<string>();
+      let observedAt = yield* Clock.currentTimeMillis;
+      let after: string | null = null;
+      const { since } = input;
+      for (;;) {
+        const response: RecentMergedPullRequests.Result = yield* client
+          .RecentMergedPullRequests({ owner, name, after, first: since === null ? 1 : 100 })
+          .pipe(
+            graphql({
+              ...target,
+              ...(after === null && {
+                onResponseDate: (date: number) => {
+                  observedAt = date;
+                },
+              }),
+            }),
+          );
+        const { pullRequests } = yield* found(target)(response.repository);
+        if (since === null) break;
+        const nodes = pullRequests.nodes;
+        if (nodes === null || nodes.some((row) => row === null)) {
+          return yield* readError(
+            input.cwd,
+            target.operation,
+            new Error("Missing pull request row"),
+          );
+        }
+        let reachedBoundary = false;
+        for (const row of nodes) {
+          if (row === null) continue;
+          const updatedAt = Date.parse(row.updatedAt);
+          const mergedAt = row.mergedAt === null ? NaN : Date.parse(row.mergedAt);
+          if (!Number.isFinite(updatedAt) || !Number.isFinite(mergedAt) || row.mergedAt === null) {
+            return yield* readError(
+              input.cwd,
+              target.operation,
+              new Error("Invalid pull request timestamp"),
+            );
+          }
+          if (updatedAt < since) reachedBoundary = true;
+          if (mergedAt >= since) {
+            const { id, number, title, url, mergedAt } = row;
+            merges.push({ id, number, title, url, mergedAt });
+          }
+        }
+        if (reachedBoundary || !pullRequests.pageInfo.hasNextPage) break;
+        after = pullRequests.pageInfo.endCursor;
+        if (after === null || cursors.has(after)) {
+          return yield* readError(
+            input.cwd,
+            target.operation,
+            new Error("Incomplete pull request pagination"),
+          );
+        }
+        cursors.add(after);
+      }
+      return { merges, observedAt };
     }),
 
     getCiRun: Effect.fn("GitHubPullRequestApi.getCiRun")(function* (input) {

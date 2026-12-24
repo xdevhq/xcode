@@ -115,6 +115,7 @@ export function pullRequestServiceTestLayer(
   overrides: Partial<PullRequestService.PullRequestService["Service"]> = {},
 ): Layer.Layer<PullRequestService.PullRequestService> {
   return Layer.succeed(PullRequestService.PullRequestService, {
+    listMergePollTargets: () => Effect.succeed([]),
     list: unused("PullRequestService.list"),
     listStats: unused("PullRequestService.listStats"),
     filterOptions: unused("PullRequestService.filterOptions"),

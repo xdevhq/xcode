@@ -1706,7 +1706,7 @@ export declare namespace PullRequestCommitStats {
 }
 
 /** A repository pull request. */
-export const NodesPullRequest = Schema.Struct({
+export const PullRequestHeadsRepositoryPullRequestsNodesPullRequest = Schema.Struct({
   /** Identifies the pull request number. */
   number: Shared.Int,
   /** Identifies the oid of the head ref associated with the pull request, even if the ref has been deleted. */
@@ -1716,21 +1716,21 @@ export const NodesPullRequest = Schema.Struct({
   /** The owner of the repository associated with this pull request's head Ref. */
   headRepositoryOwner: Schema.NullOr(RepositoryOwner)
 })
-export interface NodesPullRequest extends Schema.Struct.Type<typeof NodesPullRequest.fields> {}
+export interface PullRequestHeadsRepositoryPullRequestsNodesPullRequest extends Schema.Struct.Type<typeof PullRequestHeadsRepositoryPullRequestsNodesPullRequest.fields> {}
 
 /** The connection type for PullRequest. */
-export const PullRequestConnection = Schema.Struct({
+export const PullRequestHeadsRepositoryPullRequestsPullRequestConnection = Schema.Struct({
   /** Information to aid in pagination. */
   pageInfo: ContextsPageInfoPageInfo,
   /** A list of nodes. */
-  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(NodesPullRequest)))
+  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(PullRequestHeadsRepositoryPullRequestsNodesPullRequest)))
 })
-export interface PullRequestConnection extends Schema.Struct.Type<typeof PullRequestConnection.fields> {}
+export interface PullRequestHeadsRepositoryPullRequestsPullRequestConnection extends Schema.Struct.Type<typeof PullRequestHeadsRepositoryPullRequestsPullRequestConnection.fields> {}
 
 /** A repository contains the content for a project. */
 export const PullRequestHeadsRepositoryRepository = Schema.Struct({
   /** A list of pull requests that have been opened in the repository. */
-  pullRequests: PullRequestConnection
+  pullRequests: PullRequestHeadsRepositoryPullRequestsPullRequestConnection
 })
 export interface PullRequestHeadsRepositoryRepository extends Schema.Struct.Type<typeof PullRequestHeadsRepositoryRepository.fields> {}
 
@@ -2804,5 +2804,68 @@ export declare namespace PullRequestSourceBranch {
   export type Result = typeof PullRequestSourceBranch.result.Type
 }
 
+/** A repository pull request. */
+export const RecentMergedPullRequestsRepositoryPullRequestsNodesPullRequest = Schema.Struct({
+  /** The Node ID of the PullRequest object */
+  id: Shared.ID,
+  /** Identifies the pull request number. */
+  number: Shared.Int,
+  /** Identifies the pull request title. */
+  title: Schema.String,
+  /** The HTTP URL for this pull request. */
+  url: Shared.URI,
+  /** The date and time that the pull request was merged. */
+  mergedAt: Schema.NullOr(Shared.DateTime),
+  /** Identifies the date and time when the object was last updated. */
+  updatedAt: Shared.DateTime
+})
+export interface RecentMergedPullRequestsRepositoryPullRequestsNodesPullRequest extends Schema.Struct.Type<typeof RecentMergedPullRequestsRepositoryPullRequestsNodesPullRequest.fields> {}
+
+/** The connection type for PullRequest. */
+export const RecentMergedPullRequestsRepositoryPullRequestsPullRequestConnection = Schema.Struct({
+  /** A list of nodes. */
+  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(RecentMergedPullRequestsRepositoryPullRequestsNodesPullRequest))),
+  /** Information to aid in pagination. */
+  pageInfo: ContextsPageInfoPageInfo
+})
+export interface RecentMergedPullRequestsRepositoryPullRequestsPullRequestConnection extends Schema.Struct.Type<typeof RecentMergedPullRequestsRepositoryPullRequestsPullRequestConnection.fields> {}
+
+/** A repository contains the content for a project. */
+export const RecentMergedPullRequestsRepositoryRepository = Schema.Struct({
+  /** A list of pull requests that have been opened in the repository. */
+  pullRequests: RecentMergedPullRequestsRepositoryPullRequestsPullRequestConnection
+})
+export interface RecentMergedPullRequestsRepositoryRepository extends Schema.Struct.Type<typeof RecentMergedPullRequestsRepositoryRepository.fields> {}
+
+/** `query RecentMergedPullRequests` */
+export const RecentMergedPullRequests = GraphQL.query("RecentMergedPullRequests", {
+  document: {
+    variables: [
+      { name: "owner", body: "String!" },
+      { name: "name", body: "String!" },
+      { name: "first", body: "Int!" },
+      { name: "after", body: "String" }
+    ],
+    selections: [
+      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){pullRequests(first:$", "first", " after:$", "after", " states:[MERGED]orderBy:{field:UPDATED_AT direction:DESC}){nodes{id number title url mergedAt updatedAt}pageInfo{hasNextPage endCursor}}}"] }
+    ],
+    fragments: []
+  },
+  variables: {
+    owner: Schema.String,
+    name: Schema.String,
+    first: Shared.Int,
+    after: Schema.optional(Schema.NullOr(Schema.String))
+  },
+  result: Schema.Struct({
+    /** Lookup a given repository by the owner and repository name. */
+    repository: Schema.NullOr(RecentMergedPullRequestsRepositoryRepository)
+  })
+})
+export declare namespace RecentMergedPullRequests {
+  export type Variables = typeof RecentMergedPullRequests.variables.Type
+  export type Result = typeof RecentMergedPullRequests.result.Type
+}
+
 /** Every operation in pullRequestReads.graphql. */
-export const PullRequestReadsGraphQLGroup = GraphQLGroup.make(RoutingIdentityViewer, ActorAvatars, PullRequestCore, PullRequestCoreEnterprise, PullRequestCoreLegacy, PullRequestBaseMergeRules, PullRequestCheckContexts, PullRequestCheckContextsLegacy, PullRequestPreview, PullRequestActivity, PullRequestActivityLegacy, PullRequestCommitStats, PullRequestHeads, PullRequestNodeId, PullRequestSubject, ViewerPermissions, ReviewerCandidates, ReviewerCandidatesLegacy, LabelCandidates, RepositoryLabels, RepositoryReferences, RepositoryAuthors, PullRequestFilesViewed, PullRequestFileStats, PullRequestMergeMessage, PullRequestMergeMessageLegacy, PullRequestActionState, PullRequestActionStateEnterprise, PullRequestActionStateLegacy, PullRequestBranchToDelete, PullRequestSourceBranch)
+export const PullRequestReadsGraphQLGroup = GraphQLGroup.make(RoutingIdentityViewer, ActorAvatars, PullRequestCore, PullRequestCoreEnterprise, PullRequestCoreLegacy, PullRequestBaseMergeRules, PullRequestCheckContexts, PullRequestCheckContextsLegacy, PullRequestPreview, PullRequestActivity, PullRequestActivityLegacy, PullRequestCommitStats, PullRequestHeads, PullRequestNodeId, PullRequestSubject, ViewerPermissions, ReviewerCandidates, ReviewerCandidatesLegacy, LabelCandidates, RepositoryLabels, RepositoryReferences, RepositoryAuthors, PullRequestFilesViewed, PullRequestFileStats, PullRequestMergeMessage, PullRequestMergeMessageLegacy, PullRequestActionState, PullRequestActionStateEnterprise, PullRequestActionStateLegacy, PullRequestBranchToDelete, PullRequestSourceBranch, RecentMergedPullRequests)

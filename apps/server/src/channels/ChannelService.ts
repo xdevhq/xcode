@@ -5,6 +5,7 @@ import {
   SECRET_REDACTED,
   type ExternalNotificationEvent,
   type ImessageNotificationChannel,
+  type ProjectId,
 } from "@xcode/contracts";
 import {
   CHANNEL_PAGE_SIZE,
@@ -43,6 +44,11 @@ type Send = {
   readonly text: string;
   readonly replyReference?: string;
 };
+type RepoMergeRecipient = {
+  readonly channel: string;
+  readonly chatId: string;
+  readonly projectIds?: readonly ProjectId[];
+};
 
 export class ChannelService extends Context.Service<
   ChannelService,
@@ -60,6 +66,14 @@ export class ChannelService extends Context.Service<
     ) => Effect.Effect<Deliveries.ChannelDelivery, ChannelServiceError>;
     readonly agentAccess: () => Effect.Effect<AgentAccess>;
     readonly notify: (event: ExternalNotificationEvent) => Effect.Effect<void>;
+    readonly listRepoMergeRecipients: () => Effect.Effect<readonly RepoMergeRecipient[]>;
+    readonly sendRepoMergeAlert: (
+      input: Send & {
+        readonly channel: string;
+        readonly projectIds: readonly ProjectId[];
+        readonly dedupeKey: string;
+      },
+    ) => Effect.Effect<Deliveries.ChannelDelivery | null, ChannelServiceError>;
     readonly test: () => Effect.Effect<{ readonly webhookVerified: boolean }, ChannelServiceError>;
     readonly webhookUrl: (
       rotate: boolean,
@@ -86,6 +100,8 @@ const error = (message: string) => new ChannelServiceError({ message });
 const persistenceFailed = () => error("Could not record iMessage delivery.");
 const settingsFailed = () => error("Could not read iMessage settings.");
 const normalizedText = (text: string) => text.replace(/\r\n?/g, "\n").normalize("NFC");
+const matchesProject = (filter: readonly string[] | undefined, projectIds: readonly string[]) =>
+  filter === undefined || filter.length === 0 || filter.some((id) => projectIds.includes(id));
 
 const messageStatus = ({
   status,
@@ -139,40 +155,40 @@ const make = Effect.gen(function* () {
     Effect.mapError(settingsFailed),
     Effect.map((value) => value.notificationChannels?.imessage),
   );
-  const readChannel = (requireEnabled = true) =>
-    readConfig.pipe(
-      Effect.flatMap(
-        Effect.fnUntraced(function* (config) {
-          if (
-            !config ||
-            (requireEnabled && !config.enabled) ||
-            !config.apiKey ||
-            config.apiKey === SECRET_REDACTED ||
-            !config.url ||
-            !config.account
-          ) {
-            return yield* error("The iMessage channel is unavailable.");
-          }
-          const endpoint = URL.canParse(config.url) ? new URL(config.url) : undefined;
-          if (endpoint === undefined) return yield* error("The iMessage relay URL is invalid.");
-          endpoint.pathname = endpoint.pathname.replace(/\/+$/, "");
-          const identity = new TextEncoder().encode(
-            `${endpoint.href.length}:${endpoint.href}${config.account}`,
-          );
-          const digest = yield* Effect.promise(() => crypto.subtle.digest("SHA-256", identity));
-          const channel = "imessage:" + Buffer.from(digest).toString("base64url");
-          const adapter = makeImessageChannel(
-            {
-              url: config.url,
-              apiKey: config.apiKey,
-              account: config.account,
-            },
-            transport,
-          );
-          return { config, channel, adapter };
-        }),
-      ),
+  const configuredChannel = Effect.fn("ChannelService.configuredChannel")(function* (
+    config: ImessageNotificationChannel | undefined,
+    requireEnabled = true,
+  ) {
+    if (
+      !config ||
+      (requireEnabled && !config.enabled) ||
+      !config.apiKey ||
+      config.apiKey === SECRET_REDACTED ||
+      !config.url ||
+      !config.account
+    ) {
+      return yield* error("The iMessage channel is unavailable.");
+    }
+    const endpoint = URL.canParse(config.url) ? new URL(config.url) : undefined;
+    if (endpoint === undefined) return yield* error("The iMessage relay URL is invalid.");
+    endpoint.pathname = endpoint.pathname.replace(/\/+$/, "");
+    const identity = new TextEncoder().encode(
+      `${endpoint.href.length}:${endpoint.href}${config.account}`,
     );
+    const digest = yield* Effect.promise(() => crypto.subtle.digest("SHA-256", identity));
+    const channel = "imessage:" + Buffer.from(digest).toString("base64url");
+    const adapter = makeImessageChannel(
+      {
+        url: config.url,
+        apiKey: config.apiKey,
+        account: config.account,
+      },
+      transport,
+    );
+    return { config, channel, adapter };
+  });
+  const readChannel = (requireEnabled = true) =>
+    readConfig.pipe(Effect.flatMap((config) => configuredChannel(config, requireEnabled)));
 
   const searchChats = Effect.fn("ChannelService.searchChats")(function* (
     adapter: ChannelAdapter,
@@ -433,7 +449,15 @@ const make = Effect.gen(function* () {
       if (Result.isFailure(channel)) return;
       const { config, adapter, channel: id } = channel.success;
       for (const recipient of config.recipients) {
-        if (!recipient.enabled || !recipient.events.includes(event.eventType)) continue;
+        if (
+          !recipient.enabled ||
+          !recipient.events.includes(event.eventType) ||
+          !matchesProject(
+            recipient.projectIds,
+            event.projectId === undefined ? [] : [event.projectId],
+          )
+        )
+          continue;
         yield* send(
           adapter,
           id,
@@ -444,6 +468,32 @@ const make = Effect.gen(function* () {
           event.occurrenceId,
         ).pipe(Effect.ignore);
       }
+    }),
+    listRepoMergeRecipients: Effect.fn("ChannelService.listRepoMergeRecipients")(() =>
+      readChannel().pipe(
+        Effect.map(({ config, channel }) =>
+          config.recipients.flatMap(({ enabled, repoMergeAlerts, chatId, projectIds }) =>
+            enabled && repoMergeAlerts
+              ? [{ channel, chatId, ...(projectIds === undefined ? {} : { projectIds }) }]
+              : [],
+          ),
+        ),
+        Effect.orElseSucceed(() => []),
+      ),
+    ),
+    sendRepoMergeAlert: Effect.fn("ChannelService.sendRepoMergeAlert")(function* (input) {
+      const config = yield* readConfig;
+      const recipient = config?.recipients.find(({ chatId }) => chatId === input.chatId);
+      if (
+        !config?.enabled ||
+        !recipient?.enabled ||
+        !recipient.repoMergeAlerts ||
+        !matchesProject(recipient.projectIds, input.projectIds)
+      )
+        return null;
+      const { adapter, channel } = yield* configuredChannel(config);
+      if (channel !== input.channel) return null;
+      return yield* send(adapter, channel, input, input.dedupeKey);
     }),
     test: Effect.fn("ChannelService.test")(function* () {
       const { adapter, config } = yield* readChannel(false);

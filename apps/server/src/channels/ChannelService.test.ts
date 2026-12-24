@@ -1,3 +1,4 @@
+import { ProjectId } from "@xcode/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -214,3 +215,62 @@ it.effect("deduplicates explicit delivery when agent access and automatic alerts
     ),
   );
 });
+
+it.effect(
+  "applies project filters to automatic alerts and validates the repo rule again before sending",
+  () => {
+    const selected = ProjectId.make("included");
+    const other = ProjectId.make("excluded");
+    let sends = 0;
+    return Effect.gen(function* () {
+      const channels = yield* Channels.ChannelService;
+      const settings = yield* Settings.ServerSettingsService;
+      const configured = (yield* settings.getSettings).notificationChannels?.imessage;
+      if (configured === undefined) return yield* Effect.die("Missing test channel");
+      const { webhookToken: _token, ...patch } = configured;
+      const recipients = configured.recipients.map((recipient) => ({
+        ...recipient,
+        repoMergeAlerts: true,
+        projectIds: [selected],
+      }));
+      yield* settings.updateSettings({
+        notificationChannels: { imessage: { ...patch, recipients } },
+      });
+      const [rule] = yield* channels.listRepoMergeRecipients();
+      if (rule === undefined) return yield* Effect.die("Missing test rule");
+      expect(rule.projectIds).toEqual([selected]);
+      const merge = { ...rule, text: "Merged PR #3", dedupeKey: "repo-merge:3" };
+      expect(yield* channels.sendRepoMergeAlert({ ...merge, projectIds: [other] })).toBeNull();
+      yield* channels.notify({ ...fact, projectId: other });
+      expect(sends).toBe(0);
+      const delivery = yield* channels.sendRepoMergeAlert({ ...merge, projectIds: [selected] });
+      expect(delivery?.status).toBe("sent");
+      yield* settings.updateSettings({
+        notificationChannels: {
+          imessage: {
+            ...patch,
+            recipients: recipients.map((recipient) => ({ ...recipient, enabled: false })),
+          },
+        },
+      });
+      expect(yield* channels.listRepoMergeRecipients()).toEqual([]);
+      expect(yield* channels.sendRepoMergeAlert({ ...merge, projectIds: [selected] })).toBeNull();
+      expect(sends).toBe(1);
+    }).pipe(
+      Effect.provide(
+        withRelay((request) => {
+          if (request.method === "GET") return Response.json({ data: chat });
+          sends += 1;
+          return Response.json({
+            data: {
+              guid: "confirmed-merge",
+              date: "1970-01-01T00:00:00.000Z",
+              isFromMe: true,
+              status: "sent",
+            },
+          });
+        }),
+      ),
+    );
+  },
+);

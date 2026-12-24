@@ -70,6 +70,8 @@ vi.mock("./components/SettingsEnvironmentFilterHeader", () => ({
   useSettingsEnvironmentMenu: () => null,
 }));
 vi.mock("./components/ScheduledTaskPromptField", () => ({ ScheduledTaskPromptField: () => null }));
+vi.mock("./AutomationAlertRules", () => ({ AutomationAlertRules: () => null }));
+vi.mock("./AutomationWatches", () => ({ AutomationWatches: () => null }));
 vi.mock("../layout/workspace/useSelectWorkspaceDetail", () => ({
   useSelectWorkspaceDetail: () => vi.fn(),
 }));

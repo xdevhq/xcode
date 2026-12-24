@@ -1,3 +1,4 @@
+import { scheduledEventTriggerMigration } from "./ScheduledEventTriggerMigration.ts";
 import { assistantRoutineMigration } from "./AssistantRoutineMigration.ts";
 import { threadHistoryArchiveMigration } from "./ThreadHistoryArchiveMigration.ts";
 import {
@@ -14,6 +15,7 @@ import { projectMemoryProcessingMigration } from "./ProjectMemoryProcessingMigra
 import { ciRunWatchMigration } from "./CiRunWatchMigration.ts";
 import { channelDeliveryMigration } from "./ChannelDeliveryMigration.ts";
 import { channelDeliveryKeyIndexMigration } from "./ChannelDeliveryKeyIndexMigration.ts";
+import { repoMergePollMigration } from "./RepoMergePollMigration.ts";
 import { managedSkillsMigration } from "./ManagedSkillsMigration.ts";
 import { projectTerminalMigration } from "./ProjectTerminalMigration.ts";
 import { mcpCatalogMigration } from "./McpCatalogMigration.ts";
@@ -73,6 +75,8 @@ export const workflowFeatureMigrations: ReadonlyArray<WorkflowFeatureMigration> 
   ciRunWatchMigration,
   channelDeliveryMigration,
   channelDeliveryKeyIndexMigration,
+  repoMergePollMigration,
+  scheduledEventTriggerMigration,
 ];
 
 export const isWorkflowFeatureName = (name: string) =>

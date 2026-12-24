@@ -1,3 +1,4 @@
+import { scheduledTaskEventLabel } from "@xcode/client-runtime/scheduled-task-events";
 import { scheduleTimeZoneLabel } from "@xcode/client-runtime/scheduled-task-time-zone";
 import type { ScheduledTask } from "@xcode/contracts";
 import { mSource, msg, plural, part, select } from "gt-react-native";
@@ -193,6 +194,8 @@ export function describeSchedule(
   resolve: MessageResolver = mSource,
   locale?: string,
 ): string {
+  if (task.schedule.type === "event")
+    return resolve(scheduledTaskEventLabel(task.schedule.eventType));
   if (task.schedule.type === "webhook") return resolve(msg("On webhook"));
   if (task.schedule.type === "once") {
     const runAt = new Date(task.schedule.runAt);

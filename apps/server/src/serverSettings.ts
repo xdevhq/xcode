@@ -179,6 +179,7 @@ const normalizeServerSettings = (
   );
 
 export interface SettingsClient {
+  readonly automationEventSchedules?: boolean;
   readonly secretReferences: boolean;
   readonly genericWebhookDestinations?: boolean;
   readonly httpUsageLimitSources?: boolean;
@@ -388,9 +389,16 @@ function applyImessagePatch(
     current?.recipients.map((recipient) => [recipient.chatId, recipient]),
   );
   const recipients = patch.recipients.map((recipient) => {
-    const allowedReplySenders =
-      recipient.allowedReplySenders ?? savedRecipients.get(recipient.chatId)?.allowedReplySenders;
-    return allowedReplySenders === undefined ? recipient : { ...recipient, allowedReplySenders };
+    const saved = savedRecipients.get(recipient.chatId);
+    const allowedReplySenders = recipient.allowedReplySenders ?? saved?.allowedReplySenders;
+    const projectIds = recipient.projectIds ?? saved?.projectIds;
+    const repoMergeAlerts = recipient.repoMergeAlerts ?? saved?.repoMergeAlerts;
+    return {
+      ...recipient,
+      ...(allowedReplySenders === undefined ? {} : { allowedReplySenders }),
+      ...(projectIds === undefined ? {} : { projectIds }),
+      ...(repoMergeAlerts === undefined ? {} : { repoMergeAlerts }),
+    };
   });
   const apiKey = patch.apiKey ?? current?.apiKey;
   const signingSecret = patch.signingSecret ?? current?.signingSecret;

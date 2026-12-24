@@ -221,16 +221,36 @@ const ScheduledTaskUpsertWebhookSchedule = Schema.Struct({
     "Run per webhook request. Prompt can use {{body.path}}, {{headers.name}}, {{query.name}}, {{body}}, {{request}}.",
 });
 
+export const ScheduledTaskEventType = Schema.Literals([
+  "pr.merged",
+  "thread.run_settled",
+  "thread.needs_input",
+  "workflow.run_ended",
+  "workflow.needs_input",
+]);
+export type ScheduledTaskEventType = typeof ScheduledTaskEventType.Type;
+
+export const ScheduledTaskEventSchedule = Schema.Struct({
+  type: Schema.Literal("event"),
+  eventType: ScheduledTaskEventType,
+  workflow: Schema.optionalKey(TrimmedNonEmptyString),
+}).annotate({
+  description:
+    "Run for an event. Pull request and thread events are scoped to the task project. Workflow events can match an exact workflow name.",
+});
+export type ScheduledTaskEventSchedule = typeof ScheduledTaskEventSchedule.Type;
+
 /** Accept legacy sub-minute schedules so users can still manage them. */
 export const ScheduledTaskSchedule = Schema.Union([
   ScheduledTaskIntervalSchedule,
   ScheduledTaskFixedTimeSchedule,
   ScheduledTaskOnceSchedule,
   ScheduledTaskWebhookSchedule,
+  ScheduledTaskEventSchedule,
 ]);
 export type ScheduledTaskSchedule = typeof ScheduledTaskSchedule.Type;
 
-export const ScheduledTaskUpsertSchedule = Schema.Union([
+export const AssistantRoutineUpsertSchedule = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("interval"),
     everyMs: ScheduledTaskIntervalMs.check(
@@ -242,6 +262,12 @@ export const ScheduledTaskUpsertSchedule = Schema.Union([
   ScheduledTaskFixedTimeSchedule,
   ScheduledTaskOnceSchedule,
   ScheduledTaskUpsertWebhookSchedule,
+]);
+export type AssistantRoutineUpsertSchedule = typeof AssistantRoutineUpsertSchedule.Type;
+
+export const ScheduledTaskUpsertSchedule = Schema.Union([
+  ...AssistantRoutineUpsertSchedule.members,
+  ScheduledTaskEventSchedule,
 ]);
 export type ScheduledTaskUpsertSchedule = typeof ScheduledTaskUpsertSchedule.Type;
 

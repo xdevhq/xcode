@@ -56,6 +56,8 @@ function scheduledTaskLookupLayer(tasks: ReadonlyMap<ScheduledTaskId, ScheduledT
     ScheduledTaskService.ScheduledTaskService,
     ScheduledTaskService.ScheduledTaskService.of({
       list: unsupported,
+      recordRepoMerge: unsupported,
+      listRepoMergeProjectIds: unsupported,
       get: unsupported,
       find: (id) => Effect.succeed(tasks.get(id) ?? null),
       findSettled: (id) => Effect.succeed(tasks.get(id) ?? null),

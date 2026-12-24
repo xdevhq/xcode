@@ -6,6 +6,7 @@ import * as ChannelReplyService from "../channels/ChannelReplyService.ts";
 import * as GuardedNotificationHttp from "../notifications/GuardedNotificationHttp.ts";
 import * as ChannelTestSettings from "../serverSettings.ts";
 import * as ChannelThreadReplies from "./ChannelThreadReplies.ts";
+import * as Clock from "effect/Clock";
 import * as ThreadHistoryArchive from "./ThreadHistoryArchiveService.ts";
 import * as ThreadHistoryRecovery from "./ThreadHistoryRecoveryService.ts";
 import { seedOwnedThreadWork } from "../../testkit/OwnedRunTestkit.ts";
@@ -2416,6 +2417,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       });
       const encode = Schema.encodeEffect(Schema.fromJsonString(ThreadChannelReplyReference));
       const reference = yield* encode({ kind: "thread", threadId });
+      const now = yield* Clock.currentTimeMillis;
       yield* store.claim({
         id: "delivery-1",
         channel,
@@ -2424,8 +2426,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
         text: "Build finished",
         replyReference: reference,
         dedupeKey: null,
-        sentAt: 0,
-        expiresAt: 60_000,
+        sentAt: now,
+        expiresAt: now + 60_000,
       });
       const reply = {
         account: "account-1",

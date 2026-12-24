@@ -34,7 +34,7 @@ export type SettingsPath =
   | "/settings/browser"
   | "/settings/devices"
   | "/settings/notifications"
-  | "/settings/scheduled-tasks"
+  | "/settings/automations"
   | "/settings/source-control"
   | "/settings/worktrees"
   | "/settings/connections"
@@ -115,7 +115,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
   "/settings/notifications": msg("Notifications"),
-  "/settings/scheduled-tasks": msg("Scheduled tasks"),
+  "/settings/automations": msg("Automations"),
   "/settings/tools": msg("Tools"),
   "/settings/source-control": msg("Source control & issues"),
   "/settings/worktrees": msg("Worktrees"),
@@ -171,7 +171,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
       "/settings/browser",
       "/settings/devices",
       "/settings/notifications",
-      "/settings/scheduled-tasks",
+      "/settings/automations",
     ],
   },
   {
@@ -1410,8 +1410,9 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "scheduled-tasks",
-    title: msg("Scheduled tasks"),
-    to: "/settings/scheduled-tasks",
+    title: msg("Automations"),
+    to: "/settings/automations",
+    searchTerms: [msg("Scheduled tasks"), msg("Alert rules"), msg("Active watches")],
   },
   {
     id: "mcp-servers",
@@ -1954,7 +1955,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/access": "connections",
   "/settings/relay": null,
   "/settings/secrets": null,
-  "/settings/scheduled-tasks": null,
+  "/settings/automations": null,
   "/settings/tools": null,
   "/settings/maintenance": null,
   "/settings/labs": null,
@@ -1964,6 +1965,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
 
 const RENAMED_SETTINGS_PATHS: ReadonlyMap<string, SettingsPath> = new Map([
   ["/settings/integrations", "/settings/browser"],
+  ["/settings/scheduled-tasks", "/settings/automations"],
   ["/settings/storage", "/settings/maintenance"],
   ["/settings/beta", "/settings/labs"],
 ]);

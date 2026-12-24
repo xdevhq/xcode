@@ -816,6 +816,8 @@ export const make = Effect.gen(function* () {
         .pipe(Effect.mapError(fail("runAction"))),
 
     getCheckLogs: (input) => cli.readCheckLogs(input).pipe(Effect.mapError(fail("getCheckLogs"))),
+    listMergedSince: (input) =>
+      cli.listMergedSince(input).pipe(Effect.mapError(fail("listMergedSince"))),
     getCiRun: (input) => cli.getCiRun(input).pipe(Effect.mapError(fail("getCiRun"))),
     rerunChecks: (input) => cli.rerunChecks(input).pipe(Effect.mapError(fail("rerunChecks"))),
 
@@ -942,6 +944,7 @@ export const make = Effect.gen(function* () {
     setLabels: inRepository(provider.setLabels),
     runAction: inRepository(provider.runAction),
     getCheckLogs: inRepository(provider.getCheckLogs),
+    listMergedSince: inRepository(provider.listMergedSince),
     getCiRun: inRepository(provider.getCiRun),
     rerunChecks: inRepository(provider.rerunChecks),
     updateChangeRequest: inRepository(provider.updateChangeRequest),

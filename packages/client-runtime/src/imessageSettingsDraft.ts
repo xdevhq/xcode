@@ -2,6 +2,7 @@ import {
   DEFAULT_EXTERNAL_NOTIFICATION_EVENTS,
   type ExternalNotificationEventType,
   type ImessageChat,
+  type ProjectId,
   type ServerSettings,
 } from "@xcode/contracts";
 
@@ -82,5 +83,38 @@ export function toggleImessageRecipientEvent(
     events: recipient.events.includes(event)
       ? recipient.events.filter((current) => current !== event)
       : [...recipient.events, event],
+  };
+}
+
+interface AlertProject {
+  readonly id: ProjectId;
+  readonly title: string;
+  readonly archivedAt?: string | null | undefined;
+}
+
+export function imessageAlertProjectOptions(
+  projects: ReadonlyArray<AlertProject>,
+  selected: ReadonlyArray<ProjectId>,
+) {
+  const visible = projects.filter(
+    ({ id, archivedAt }) => archivedAt == null || selected.includes(id),
+  );
+  const visibleIds = new Set(visible.map(({ id }) => id));
+  return [
+    ...visible,
+    ...selected.filter((id) => !visibleIds.has(id)).map((id) => ({ id, title: id })),
+  ];
+}
+
+export function toggleImessageRecipientProject(
+  recipient: ImessageRecipient,
+  projectId: ProjectId,
+): ImessageRecipient {
+  const selected = recipient.projectIds ?? [];
+  return {
+    ...recipient,
+    projectIds: selected.includes(projectId)
+      ? selected.filter((id) => id !== projectId)
+      : [...selected, projectId],
   };
 }

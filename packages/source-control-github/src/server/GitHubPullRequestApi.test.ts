@@ -918,6 +918,57 @@ layer("GitHubPullRequestApi.layer", (it) => {
     }),
   );
 
+  it.effect("polls merged PR pages by update time without returning old merges", () =>
+    Effect.gen(function* () {
+      const sinceDate = "2026-12-01T10:00:00Z";
+      const oldDate = "2026-12-01T09:59:59Z";
+      const date = "Tue, 01 Dec 2026 12:00:00 GMT";
+      const row = (number: number, mergedAt: string, updatedAt: string) => ({
+        id: `id-${number}`,
+        number,
+        title: `PR ${number}`,
+        url: `https://github.com/octo/repo/pull/${number}`,
+        mergedAt,
+        updatedAt,
+      });
+      const first = row(4, "2026-12-01T10:30:00Z", "2026-12-01T11:00:00Z");
+      const second = row(3, sinceDate, sinceDate);
+      const page = (nodes: ReadonlyArray<ReturnType<typeof row>>, endCursor: string) =>
+        Effect.succeed(
+          output(
+            encodeJson({
+              data: {
+                repository: { pullRequests: { nodes, pageInfo: { hasNextPage: true, endCursor } } },
+              },
+            }),
+            false,
+            false,
+            { date },
+          ),
+        );
+      mockedExecute
+        .mockReturnValueOnce(page([first], "first-page"))
+        .mockReturnValueOnce(page([first, row(1, oldDate, "2026-12-01T10:45:00Z")], "first-page"))
+        .mockReturnValueOnce(page([second, row(2, oldDate, oldDate)], "second-page"));
+
+      const api = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      const target = { cwd: "/w", host: "github.com", repository: "octo/repo" };
+      expect(yield* api.listMergedSince({ ...target, since: null })).toEqual({
+        merges: [],
+        observedAt: Date.parse(date),
+      });
+      const { merges, observedAt } = yield* api.listMergedSince({
+        ...target,
+        since: Date.parse(sinceDate),
+      });
+      expect(merges.map(({ number }) => number)).toEqual([4, 3]);
+      expect(observedAt).toBe(Date.parse(date));
+      expect(mockedExecute.mock.calls).toHaveLength(3);
+      expect(callAt(0)).toMatchObject({ variables: { first: 1 } });
+      expect(callAt(2)).toMatchObject({ variables: { after: "first-page" } });
+    }),
+  );
+
   it.effect("finds the newest matching CI run since a time, or reads one by its ID", () =>
     Effect.gen(function* () {
       const run = (id: number, created_at: string, overrides: object = {}) => ({

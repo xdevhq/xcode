@@ -32,7 +32,7 @@ const Question = Schema.Struct({
 
 const decodeQuestion = Schema.decodeUnknownOption(Question);
 
-export function formatChannelChoices(choices: readonly string[], needReason: ReadonlySet<string>) {
+function formatChannelChoices(choices: readonly string[], needReason: ReadonlySet<string>) {
   return choices
     .map(
       (choice, index) =>

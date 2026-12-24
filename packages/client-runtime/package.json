@@ -360,6 +360,8 @@
     "./upload-progress": "./src/uploadProgress.ts",
     "./project-content-search": "./src/projectContentSearch.ts",
     "./environments-map": "./src/environmentsMap.ts",
+    "./automation-watches": "./src/automationWatches.ts",
+    "./scheduled-task-events": "./src/scheduledTaskEvents.ts",
     "./scheduled-task-delivery": {
       "types": "./src/scheduledTaskDelivery.ts",
       "default": "./src/scheduledTaskDelivery.ts"

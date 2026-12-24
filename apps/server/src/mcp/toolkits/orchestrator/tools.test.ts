@@ -14,3 +14,16 @@ it("refuses a xcode_thread_update whose fields do not fit its action", () => {
     true,
   );
 });
+
+it("accepts event triggers in object and JSON-text schedule arguments", () => {
+  const decode = Schema.decodeUnknownExit(OrchestratorToolkit.tools.schedule_task.parametersSchema);
+  const parameters = { prompt: "Collect status" };
+  const schedule = { type: "event", eventType: "workflow.needs_input", workflow: "release-triage" };
+  expect(Exit.isSuccess(decode({ ...parameters, schedule }))).toBe(true);
+  expect(Exit.isSuccess(decode({ ...parameters, schedule: JSON.stringify(schedule) }))).toBe(true);
+  expect(
+    Exit.isFailure(
+      decode({ ...parameters, schedule: { type: "event", eventType: "ci.complete" } }),
+    ),
+  ).toBe(true);
+});

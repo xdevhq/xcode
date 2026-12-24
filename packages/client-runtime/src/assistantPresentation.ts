@@ -22,7 +22,7 @@ import {
   type ManagedTextResourceRevision,
   type McpDefinitionId,
   type PluginId,
-  type ScheduledTaskUpsertSchedule,
+  type AssistantRoutineUpsertSchedule,
   type SkillRevisionRef,
 } from "@xcode/contracts";
 
@@ -141,7 +141,7 @@ export const ROUTINE_TRIGGER_LABELS: Record<AssistantRoutineFire["trigger"], str
 
 const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
-export function routineScheduleLabel(schedule: ScheduledTaskUpsertSchedule | null): string {
+export function routineScheduleLabel(schedule: AssistantRoutineUpsertSchedule | null): string {
   if (schedule === null) return "No schedule";
   if (schedule.type === "webhook") return "When its webhook is called";
   if (schedule.type === "once") {
@@ -219,8 +219,8 @@ export function routineDraftFrom(routine: AssistantRoutineRecord | null): Routin
 
 export function routineDraftSchedule(
   draft: RoutineDraft,
-  existing: ScheduledTaskUpsertSchedule | null,
-): { readonly schedule: ScheduledTaskUpsertSchedule } | { readonly error: string } {
+  existing: AssistantRoutineUpsertSchedule | null,
+): { readonly schedule: AssistantRoutineUpsertSchedule } | { readonly error: string } {
   if (draft.mode === "keep") {
     if (existing?.type !== "webhook") return { error: "Choose a schedule for this routine." };
     // Omitting the signature keeps the stored one; the webhook token is rotated separately.
@@ -248,7 +248,7 @@ export function routineDraftSchedule(
 
 export function routineDraftError(
   draft: RoutineDraft,
-  existing: ScheduledTaskUpsertSchedule | null,
+  existing: AssistantRoutineUpsertSchedule | null,
 ): string | null {
   if (draft.title.trim().length === 0) return "Give the routine a title.";
   if (draft.title.length > 200) return "Keep the title under 200 characters.";

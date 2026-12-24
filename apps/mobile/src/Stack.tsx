@@ -227,7 +227,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsVoice: msg("Voice"),
   SettingsVoiceAdvanced: msg("Advanced"),
   SettingsFollowUp: msg({ context: "noun, settings page title" })`Chat`,
-  SettingsScheduledTasks: msg("Scheduled tasks"),
+  SettingsScheduledTasks: msg("Automations"),
   SettingsTools: msg("Tools"),
   SettingsScheduledTaskNew: msg("New scheduled task"),
   SettingsScheduledTaskEdit: msg("Edit scheduled task"),
@@ -441,7 +441,7 @@ const SETTINGS_SCREENS = {
   }),
   SettingsScheduledTasks: createNativeStackScreen({
     screen: SettingsScheduledTasksRouteScreen,
-    linking: "settings/scheduled-tasks",
+    linking: { path: "settings/automations", alias: ["settings/scheduled-tasks"] },
     options: {
       ...settingsPage(),
       headerTitleStyle: { fontSize: 16, fontWeight: "800" },
@@ -449,7 +449,7 @@ const SETTINGS_SCREENS = {
   }),
   SettingsScheduledTaskNew: createNativeStackScreen({
     screen: SettingsScheduledTaskNewRouteScreen,
-    linking: "settings/scheduled-tasks/new",
+    linking: { path: "settings/automations/new", alias: ["settings/scheduled-tasks/new"] },
     options: settingsPage(),
   }),
   SettingsScheduledTaskEdit: createNativeStackScreen({

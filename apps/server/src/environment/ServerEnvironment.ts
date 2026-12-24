@@ -251,6 +251,7 @@ export const make = Effect.gen(function* () {
       storageCleanup: true,
       storageCleanupRun: true,
       scheduledTaskDeliveries: true,
+      automationEventSchedules: true,
       deleteOldToolCalls: true,
       databaseStorage: true,
       genericWebhookDestinations: true,

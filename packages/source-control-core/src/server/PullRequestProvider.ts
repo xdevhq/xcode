@@ -393,6 +393,19 @@ export interface HarnessArtifacts {
   readonly hasNextPage: boolean;
 }
 
+export interface ProviderMergedPullRequest {
+  readonly id: string;
+  readonly number: number;
+  readonly title: string;
+  readonly url: string;
+  readonly mergedAt: string;
+}
+
+export interface ProviderMergedPullRequests {
+  readonly merges: ReadonlyArray<ProviderMergedPullRequest>;
+  readonly observedAt: number;
+}
+
 export interface PullRequestProviderApi {
   readonly withVerifiedCredential?: <A, E, R>(
     /** `repository` lets a host pick the credential that can reach it. */
@@ -678,6 +691,11 @@ export interface PullRequestProviderApi {
   readonly getCiRun?: (
     input: ProviderRepositoryRef & { readonly run: ProviderCiRunSelector },
   ) => Effect.Effect<ProviderCiRun | null, PullRequestProviderError>;
+
+  /** A null lower bound establishes a checkpoint without replaying existing merges. */
+  readonly listMergedSince?: (
+    input: ProviderRepositoryRef & { readonly since: number | null },
+  ) => Effect.Effect<ProviderMergedPullRequests, PullRequestProviderError>;
 
   /** Re-runs the named checks' jobs. A check the host cannot re-run gets a `detail`. */
   readonly rerunChecks?: (

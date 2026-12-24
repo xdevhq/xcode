@@ -1,6 +1,7 @@
 import { msg } from "gt-i18n";
 import { translatableDetail } from "../errors/translatable.ts";
 import {
+  AUTOMATION_EVENT_SCHEDULES_CAPABILITY,
   CLIENT_CAPABILITIES_QUERY_PARAM,
   GENERIC_WEBHOOK_DESTINATIONS_CAPABILITY,
   HTTP_USAGE_LIMIT_SOURCES_CAPABILITY,
@@ -55,6 +56,7 @@ export function appendOrchestrationProtocol(socketUrl: string): string {
       HTTP_USAGE_LIMIT_SOURCES_CAPABILITY,
       GENERIC_WEBHOOK_DESTINATIONS_CAPABILITY,
       COMMAND_USAGE_LIMIT_SOURCES_CAPABILITY,
+      AUTOMATION_EVENT_SCHEDULES_CAPABILITY,
     ].join(","),
   );
   return url.toString();

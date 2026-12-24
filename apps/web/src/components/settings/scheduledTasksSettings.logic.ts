@@ -32,6 +32,11 @@ import type { TimestampFormat } from "@xcode/contracts/settings";
 import { type M, mSource, getLocale, msg, type Msg } from "gt-react";
 
 import type { MessageResolver } from "../../i18n/messages";
+import {
+  scheduledTaskEventFromDraft,
+  scheduledTaskEventLabel,
+  type ScheduledTaskEventType,
+} from "@xcode/client-runtime/scheduled-task-events";
 import { formatRelativeTimeLabel } from "@xcode/client-runtime/relative-time";
 import { formatDateTimeTimestamp, formatTimeOfDay } from "../../timestampFormat";
 
@@ -50,6 +55,7 @@ export function scheduleLabel(
   resolve: MessageResolver = mSource,
   locale: string = getLocale(),
 ): string {
+  if (schedule.type === "event") return resolve(scheduledTaskEventLabel(schedule.eventType));
   if (schedule.type === "webhook") return resolve(msg("On webhook"));
   if (schedule.type === "once") {
     return resolve(
@@ -116,7 +122,7 @@ export function validateScheduledTasksSearch(raw: Record<string, unknown>): {
   };
 }
 
-export type ScheduleMode = "fixed" | "once" | "interval" | "webhook";
+export type ScheduleMode = "fixed" | "once" | "interval" | "webhook" | "event";
 export type WorkspaceMode = "root" | "worktree" | "existing_worktree";
 
 export interface DraftState extends WebhookDedupeDraft {
@@ -125,6 +131,8 @@ export interface DraftState extends WebhookDedupeDraft {
   readonly prompt: string;
   readonly enabled: boolean;
   readonly scheduleMode: ScheduleMode;
+  readonly eventType?: ScheduledTaskEventType;
+  readonly eventWorkflow?: string;
   readonly intervalMinutes: string;
   readonly timeOfDay: string;
   /** Local date and time as a `datetime-local` input value, such as 2026-11-02T15:00. */
@@ -251,6 +259,8 @@ export function scheduleFromDraft(
   sendWebhookSettings = false,
 ): ScheduledTaskUpsertSchedule | null {
   if (scheduleDraftErrors(draft, m).length > 0) return null;
+  if (draft.scheduleMode === "event")
+    return scheduledTaskEventFromDraft(draft.eventType, draft.eventWorkflow);
   if (draft.scheduleMode === "once") {
     const saved = draft.savedRunAt ? new Date(draft.savedRunAt) : null;
     if (saved !== null && toDateTimeLocalValue(saved) === draft.runAt)
@@ -345,6 +355,9 @@ export function taskToDraft(task: ScheduledTask): DraftState {
     prompt: task.prompt,
     enabled: task.enabled,
     scheduleMode: schedule.type === "fixed_time" ? "fixed" : schedule.type,
+    ...(schedule.type === "event"
+      ? { eventType: schedule.eventType, eventWorkflow: schedule.workflow ?? "" }
+      : {}),
     intervalMinutes:
       schedule.type === "interval" ? String(Math.max(1, schedule.everyMs / 60_000)) : "15",
     // A time input shows nothing for an unpadded hour such as 9:05, which agents may save.

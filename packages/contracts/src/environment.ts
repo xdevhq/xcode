@@ -23,6 +23,7 @@ export const CLIENT_CAPABILITIES_QUERY_PARAM = "clientCapabilities";
 export const SETTINGS_SECRET_REFERENCES_CAPABILITY = "settingsSecretReferences";
 /** External notification settings support generic webhooks and per-destination event filters. */
 export const GENERIC_WEBHOOK_DESTINATIONS_CAPABILITY = "genericWebhookDestinations";
+export const AUTOMATION_EVENT_SCHEDULES_CAPABILITY = "automationEventSchedules";
 /** Usage limit sources may be of kind "http", not only "cliproxy". */
 export const HTTP_USAGE_LIMIT_SOURCES_CAPABILITY = "httpUsageLimitSources";
 /** Usage limit sources may also be of kind "command". */
@@ -126,6 +127,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   storageCleanup: Schema.optionalKey(Schema.Boolean),
   storageCleanupRun: Schema.optionalKey(Schema.Boolean),
   scheduledTaskDeliveries: Schema.optionalKey(Schema.Boolean),
+  [AUTOMATION_EVENT_SCHEDULES_CAPABILITY]: Schema.optionalKey(Schema.Boolean),
   /** Honors the deleteOldToolCalls setting. */
   deleteOldToolCalls: Schema.optionalKey(Schema.Boolean),
   databaseStorage: Schema.optionalKey(Schema.Boolean),

@@ -1,10 +1,12 @@
 import {
   DEFAULT_EXTERNAL_NOTIFICATION_EVENTS,
+  DEFAULT_SERVER_SETTINGS,
   type ExternalNotificationDestination,
 } from "@xcode/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {
+  automationAlertRulePatch,
   describeTestResult,
   destinationDrafts,
   destinationDraftsChanged,
@@ -167,4 +169,59 @@ it("reports test outcome codes", () => {
   });
   expect(describeTestResult({ status: "failed", reason: "timeout" }).delivered).toBe(false);
   expect(describeTestResult({ status: "failed" }).message).toBe("failed");
+});
+
+it("toggles one alert using its revision and preserves notification routing", () => {
+  const recipient = {
+    chatId: "group",
+    label: "Release team",
+    enabled: true,
+    events: ["failure"],
+    allowedReplySenders: ["member@example.com"],
+    projectIds: [],
+  } as const;
+  const channel = {
+    url: "https://relay.example",
+    account: "owner",
+    enabled: false,
+    agentAccess: "saved",
+    revision: "imessage-revision",
+    recipients: [recipient],
+    apiKeyConfigured: true,
+  } as const;
+  const settings = {
+    ...DEFAULT_SERVER_SETTINGS,
+    externalNotifications: { destinations: saved, revision: "webhook-revision" },
+    notificationChannels: { imessage: channel },
+  };
+  const { apiKeyConfigured: _, ...writableChannel } = channel;
+  expect(
+    automationAlertRulePatch(settings, { kind: "imessage", id: recipient.chatId }, false),
+  ).toEqual({
+    patch: {
+      notificationChannels: {
+        imessage: { ...writableChannel, recipients: [{ ...recipient, enabled: false }] },
+      },
+    },
+  });
+  expect(
+    automationAlertRulePatch(settings, { kind: "generic-webhook", id: "home" }, false),
+  ).toEqual({
+    patch: {
+      externalNotifications: {
+        revision: "webhook-revision",
+        destinations: [
+          {
+            id: "home",
+            name: "Home",
+            kind: "generic-webhook",
+            enabled: false,
+            events: ["completion"],
+            webhookUrl: REDACTED,
+          },
+          { ...saved[1], webhookUrl: REDACTED },
+        ],
+      },
+    },
+  });
 });

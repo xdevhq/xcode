@@ -121,6 +121,7 @@ import {
   COMMAND_USAGE_LIMIT_SOURCES_CAPABILITY,
   SETTINGS_SECRET_REFERENCES_CAPABILITY,
   GENERIC_WEBHOOK_DESTINATIONS_CAPABILITY,
+  AUTOMATION_EVENT_SCHEDULES_CAPABILITY,
   ORCHESTRATION_PROTOCOL_VERSION,
   HARNESS_SEND_TURN_MAX_DIRECT_FILE_BYTES,
   OrchestrationV2DispatchCommandError,
@@ -1651,6 +1652,7 @@ function readSettingsClient(url: URL) {
   return {
     secretReferences: capabilities.includes(SETTINGS_SECRET_REFERENCES_CAPABILITY),
     genericWebhookDestinations: capabilities.includes(GENERIC_WEBHOOK_DESTINATIONS_CAPABILITY),
+    automationEventSchedules: capabilities.includes(AUTOMATION_EVENT_SCHEDULES_CAPABILITY),
     httpUsageLimitSources: capabilities.includes(HTTP_USAGE_LIMIT_SOURCES_CAPABILITY),
     commandUsageLimitSources: capabilities.includes(COMMAND_USAGE_LIMIT_SOURCES_CAPABILITY),
   };
@@ -4299,13 +4301,20 @@ const layerRemainingWsRpc = (
         const hostResources = yield* HostResources.HostResources;
         const processResourceMonitor = yield* ProcessResourceMonitor.ProcessResourceMonitor;
         // Webhook URLs start agents; expose them only to operate-scoped sessions while keeping tasks readable.
-        const withVisibleWebhookUrls = (result: ScheduledTaskListResult): ScheduledTaskListResult =>
-          currentSession.scopes.includes(AuthOrchestrationOperateScope)
-            ? result
-            : {
-                ...result,
-                tasks: result.tasks.map(({ webhook: _webhook, ...task }) => task),
-              };
+        const visibleScheduledTasks = (
+          result: ScheduledTaskListResult,
+        ): ScheduledTaskListResult => {
+          const tasks =
+            settingsClient.automationEventSchedules === false
+              ? result.tasks.filter((task) => task.schedule.type !== "event")
+              : result.tasks;
+          return {
+            ...result,
+            tasks: currentSession.scopes.includes(AuthOrchestrationOperateScope)
+              ? tasks
+              : tasks.map(({ webhook: _webhook, ...task }) => task),
+          };
+        };
         const projectCommands = projectCommandsForScopes(currentSession.scopes);
         const authorizeEffect = <A, E, R>(
           requiredScope: AuthEnvironmentScope,
@@ -4793,7 +4802,7 @@ const layerRemainingWsRpc = (
             workflowDefinitions.save(input.name, input.source),
           [WS_METHODS.workflowsDeleteDefinition]: (input) => workflowDefinitions.remove(input.name),
           [WS_METHODS.scheduledTasksSubscribe]: (_input) =>
-            scheduledTasks.subscribeList().pipe(Stream.map(withVisibleWebhookUrls)),
+            scheduledTasks.subscribeList().pipe(Stream.map(visibleScheduledTasks)),
           [WS_METHODS.scheduledTasksUpsert]: (input) => scheduledTasks.upsert(input),
           [WS_METHODS.scheduledTasksSetEnabled]: (input) =>
             Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(

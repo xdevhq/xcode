@@ -8,6 +8,8 @@ import {
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2RuntimeRequest,
+  type OrchestrationV2Run,
+  type RunId,
   type ThreadId,
 } from "@xcode/contracts";
 import * as Context from "effect/Context";
@@ -19,6 +21,7 @@ import * as Stream from "effect/Stream";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import { isScheduledEventMessage } from "../scheduledTasks/ScheduledEventTriggers.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as MilestoneHub from "./MilestoneHub.ts";
 
@@ -71,6 +74,43 @@ const make = Effect.gen(function* () {
     actor,
     isSubagentChild: thread.lineage.relationshipToParent === "subagent",
     ...(thread.workflowRun === undefined ? {} : { workflowRunId: thread.workflowRun.runId }),
+  });
+
+  const scheduledOrigin = Effect.fn("OrchestrationMilestones.scheduledOrigin")(function* (
+    threadId: ThreadId,
+    initial: OrchestrationV2Run | undefined,
+  ) {
+    if (initial === undefined) return {};
+    let run = initial;
+    const seen = new Set<RunId>([run.id]);
+    for (;;) {
+      const ancestor =
+        run.restartContinuationOfRunId ??
+        run.usageLimitContinuationOfRunId ??
+        run.manualContinuationOfRunId;
+      if (ancestor === undefined || seen.has(ancestor)) break;
+      const previous = yield* projections.getRun(threadId, ancestor);
+      if (previous === undefined) break;
+      run = previous;
+      seen.add(run.id);
+    }
+    const message = yield* projections.getRunMessage(threadId, run.id);
+    if (message?.scheduledTaskId === undefined) return {};
+    return {
+      scheduledTaskId: message.scheduledTaskId,
+      ...(isScheduledEventMessage(message.scheduledTaskId, message.id)
+        ? { eventTriggered: true as const }
+        : {}),
+    };
+  });
+
+  const requestOrigin = Effect.fn("OrchestrationMilestones.requestOrigin")(function* (
+    threadId: ThreadId,
+    request: OrchestrationV2RuntimeRequest,
+  ) {
+    const { node } = yield* projections.getRuntimeResponseContext(threadId, request.id);
+    const run = node?.runId == null ? undefined : yield* projections.getRun(threadId, node.runId);
+    return yield* scheduledOrigin(threadId, run);
   });
 
   const guestMilestones = (
@@ -150,6 +190,7 @@ const make = Effect.gen(function* () {
               type: "agent",
               id: run.harnessInstanceId,
             }),
+            ...(yield* scheduledOrigin(event.threadId, run)),
             type: "thread.run_settled",
             runId: run.id,
             outcome: run.status,
@@ -167,6 +208,7 @@ const make = Effect.gen(function* () {
               ...envelope(`thread.needs_input:${request.id}`, thread, request.createdAt, {
                 type: "agent",
               }),
+              ...(yield* requestOrigin(event.threadId, request)),
               type: "thread.needs_input",
               requestId: request.id,
               kind,
@@ -179,6 +221,7 @@ const make = Effect.gen(function* () {
               ...envelope(`thread.input_resolved:${request.id}`, thread, at, {
                 type: request.status === "resolved" ? "user" : "system",
               }),
+              ...(yield* requestOrigin(event.threadId, request)),
               type: "thread.input_resolved",
               requestId: request.id,
               kind,

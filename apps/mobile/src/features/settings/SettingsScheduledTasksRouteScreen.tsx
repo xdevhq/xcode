@@ -1,3 +1,12 @@
+import {
+  DEFAULT_SCHEDULED_TASK_EVENT,
+  isWorkflowScheduledTaskEvent,
+  SCHEDULED_TASK_EVENT_OPTIONS,
+  scheduledTaskEventLabel,
+  scheduledTaskEventTypeFromValue,
+} from "@xcode/client-runtime/scheduled-task-events";
+import { AutomationAlertRules } from "./AutomationAlertRules";
+import { AutomationWatches } from "./AutomationWatches";
 import { getMessages, msg, T, useGT, useLocale, useMessages, Var } from "gt-react-native";
 import { managedCapabilityDenial } from "@xcode/client-runtime/contract-labels";
 import { weekdayShortLabel } from "@xcode/client-runtime/weekday-label";
@@ -104,6 +113,7 @@ import {
   scheduleDraftForTask,
   scheduleFromDraft,
   unbindDraftFromThread,
+  type ScheduleDraft,
   type ScheduledTaskDraft as Draft,
 } from "./scheduledTaskDraft";
 import { settingsTargetsForProject } from "./settings-environment-filter.logic";
@@ -426,7 +436,7 @@ export function SettingsScheduledTasksRouteScreen() {
 
   return (
     <SettingsScreen
-      title={gt`Scheduled tasks`}
+      title={gt`Automations`}
       actions={[
         {
           accessibilityLabel: gt`New task`,
@@ -446,6 +456,7 @@ export function SettingsScheduledTasksRouteScreen() {
         contentContainerClassName="gap-5 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
+        <Text className="px-2 text-sm text-foreground-muted">{gt`Tasks`}</Text>
         {visibleEnvironments.length > 0 ? (
           visibleEnvironments.map((environment) => (
             <EnvironmentTasks
@@ -492,6 +503,38 @@ export function SettingsScheduledTasksRouteScreen() {
               : gt`No environments match these filters. Change the filter above.`}
           </Text>
         )}
+        {visibleEnvironments.map((environment) => (
+          <AutomationAlertRules
+            key={environment.environmentId}
+            environmentId={environment.environmentId}
+            online={environment.connection.phase === "connected"}
+            {...(visibleEnvironments.length > 1 ? { environmentLabel: environment.label } : {})}
+          />
+        ))}
+        <AutomationWatches
+          environments={
+            new Map(
+              visibleEnvironments.map((entry) => [
+                entry.environmentId,
+                entry.connection.phase === "connected",
+              ]),
+            )
+          }
+          projects={
+            selectedProjectKey === null
+              ? null
+              : new Map(
+                  visibleEnvironments.map((entry) => [
+                    entry.environmentId,
+                    new Set(
+                      selectedGroup?.members
+                        .filter((member) => member.project.environmentId === entry.environmentId)
+                        .map((member) => member.project.id),
+                    ),
+                  ]),
+                )
+          }
+        />
       </ScrollView>
     </SettingsScreen>
   );
@@ -775,6 +818,43 @@ function TaskForm({
     config?.environment.capabilities.oneTimeSchedules === true ||
     draft.task?.schedule.type === "once";
   const offersThreadModes = config?.environment.capabilities.scheduledTaskThreadModes === true;
+  const offersEvents =
+    config?.environment.capabilities.automationEventSchedules === true ||
+    draft.task?.schedule.type === "event";
+  const eventType = draft.schedule.eventType ?? DEFAULT_SCHEDULED_TASK_EVENT;
+  const scheduleOptions: ReadonlyArray<{
+    readonly value: ScheduleDraft["mode"];
+    readonly label: string;
+  }> = [
+    { value: "fixed_time", label: gt`At a time` },
+    ...(offersOnce || draft.schedule.mode === "once"
+      ? [{ value: "once" as const, label: gt({ context: "one-time schedule option" })`Once` }]
+      : []),
+    { value: "interval", label: gt`Interval` },
+    ...(webhookDenial === undefined || draft.schedule.mode === "webhook"
+      ? [{ value: "webhook" as const, label: gt`On webhook` }]
+      : []),
+    ...(offersEvents ? [{ value: "event" as const, label: gt`On event` }] : []),
+  ];
+
+  function selectScheduleMode(mode: ScheduleDraft["mode"]) {
+    setTimePickerOpen(false);
+    setRunAtPicker(null);
+    setDraft((current) => ({
+      ...current,
+      prompt:
+        mode === "webhook" && !current.prompt.trim() ? DEFAULT_WEBHOOK_PROMPT : current.prompt,
+      schedule: {
+        ...current.schedule,
+        mode,
+        runAt:
+          mode === "once" && !current.schedule.runAt
+            ? nextLocalHour(Date.now()).toISOString()
+            : current.schedule.runAt,
+      },
+    }));
+  }
+
   const offersGateScripts = config?.environment.capabilities.scheduledTaskGateScripts === true;
   const offersDeliveries =
     config?.environment.capabilities.scheduledTaskDeliveries === true ||
@@ -1206,47 +1286,36 @@ function TaskForm({
         </SettingsSection>
 
         <SettingsSection title={gt({ context: "noun, section heading" })`Schedule`}>
-          <View className="px-4 py-3">
-            <SegmentedControl
-              variant="card"
-              options={[
-                { value: "fixed_time", label: gt`At a time` },
-                // Older servers reject one-time schedules on save.
-                ...(offersOnce || draft.schedule.mode === "once"
-                  ? [
-                      {
-                        value: "once" as const,
-                        label: gt({ context: "one-time schedule option" })`Once`,
-                      },
-                    ]
-                  : []),
-                { value: "interval", label: gt`Interval` },
-                ...(webhookDenial === undefined || draft.schedule.mode === "webhook"
-                  ? [{ value: "webhook" as const, label: gt`On webhook` }]
-                  : []),
-              ]}
-              selected={draft.schedule.mode}
-              onSelect={(mode) => {
-                setTimePickerOpen(false);
-                setRunAtPicker(null);
-                setDraft((current) => ({
-                  ...current,
-                  prompt:
-                    mode === "webhook" && !current.prompt.trim()
-                      ? DEFAULT_WEBHOOK_PROMPT
-                      : current.prompt,
-                  schedule: {
-                    ...current.schedule,
-                    mode,
-                    runAt:
-                      mode === "once" && !current.schedule.runAt
-                        ? nextLocalHour(Date.now()).toISOString()
-                        : current.schedule.runAt,
-                  },
-                }));
+          {offersEvents ? (
+            <SelectRow
+              label={gt`Schedule type`}
+              value={
+                scheduleOptions.find(({ value }) => value === draft.schedule.mode)?.label ?? ""
+              }
+              actions={
+                saving
+                  ? []
+                  : scheduleOptions.map(({ value, label }) => ({
+                      id: value,
+                      title: label,
+                      state: value === draft.schedule.mode ? "on" : "off",
+                    }))
+              }
+              onSelect={(id) => {
+                const option = scheduleOptions.find(({ value }) => value === id);
+                if (option) selectScheduleMode(option.value);
               }}
             />
-          </View>
+          ) : (
+            <View className="px-4 py-3">
+              <SegmentedControl
+                variant="card"
+                options={scheduleOptions}
+                selected={draft.schedule.mode}
+                onSelect={selectScheduleMode}
+              />
+            </View>
+          )}
           {draft.schedule.mode === "fixed_time" ? (
             <>
               <Pressable
@@ -1388,6 +1457,46 @@ function TaskForm({
                 </View>
               );
             })
+          ) : draft.schedule.mode === "event" ? (
+            <>
+              <SelectRow
+                label={gt`Event`}
+                value={m(scheduledTaskEventLabel(eventType))}
+                actions={
+                  saving
+                    ? []
+                    : SCHEDULED_TASK_EVENT_OPTIONS.map(({ type, label }) => ({
+                        id: type,
+                        title: m(label),
+                        state: eventType === type ? "on" : "off",
+                      }))
+                }
+                borderTop
+                onSelect={(id) => {
+                  const next = scheduledTaskEventTypeFromValue(id);
+                  if (next !== undefined)
+                    setDraft((current) => ({
+                      ...current,
+                      schedule: { ...current.schedule, eventType: next },
+                    }));
+                }}
+              />
+              {isWorkflowScheduledTaskEvent(eventType) ? (
+                <FormField
+                  label={gt`Workflow name`}
+                  disabled={saving}
+                  value={draft.schedule.eventWorkflow ?? ""}
+                  placeholder={gt`Any workflow`}
+                  borderTop
+                  onChange={(eventWorkflow) =>
+                    setDraft((current) => ({
+                      ...current,
+                      schedule: { ...current.schedule, eventWorkflow },
+                    }))
+                  }
+                />
+              ) : null}
+            </>
           ) : draft.schedule.mode === "webhook" ? (
             <>
               <WebhookScheduleDetails
@@ -1520,7 +1629,9 @@ function TaskForm({
               ) : null}
             </>
           )}
-          {offersGateScripts && draft.schedule.mode !== "webhook" ? (
+          {offersGateScripts &&
+          draft.schedule.mode !== "webhook" &&
+          draft.schedule.mode !== "event" ? (
             <>
               <FormField
                 label={gt`Gate script (optional)`}

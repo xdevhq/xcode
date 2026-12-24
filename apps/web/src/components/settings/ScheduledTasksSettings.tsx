@@ -7,6 +7,15 @@ import {
   scheduledTaskDeliveryPatch,
   scheduledTaskImessageRecipients,
 } from "@xcode/client-runtime/scheduled-task-delivery";
+import {
+  DEFAULT_SCHEDULED_TASK_EVENT,
+  isWorkflowScheduledTaskEvent,
+  SCHEDULED_TASK_EVENT_OPTIONS,
+  scheduledTaskEventLabel,
+  scheduledTaskEventTypeFromValue,
+} from "@xcode/client-runtime/scheduled-task-events";
+import { AutomationAlertRules } from "./AutomationAlertRules";
+import { AutomationWatches } from "./AutomationWatches";
 import { scheduledTaskDestinationRows } from "@xcode/client-runtime/scheduled-task-destination";
 import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/shell";
 import { AsyncResult } from "effect/reactivity";
@@ -483,12 +492,12 @@ export function ScheduledTasksSettings(target: {
     setOpenedLinkTaskId(target.taskId);
     if (editor === null) setEditor({ environmentId: linkedEnvironmentId, task: linkedTask });
   }
-  const navigate = useNavigate({ from: "/settings/scheduled-tasks" });
+  const navigate = useNavigate({ from: "/settings/automations" });
   const closeEditor = () => {
     setEditor(null);
     if (target.taskId === undefined) return;
     void navigate({
-      to: "/settings/scheduled-tasks",
+      to: "/settings/automations",
       search: ({ taskId: _closed, ...rest }) => rest,
       replace: true,
     });
@@ -514,6 +523,7 @@ export function ScheduledTasksSettings(target: {
       <SettingsSection
         {...setting("scheduled-tasks")}
         variant="plain"
+        title={gt`Tasks`}
         headerAction={
           <Button
             size="xs"
@@ -570,6 +580,15 @@ export function ScheduledTasksSettings(target: {
           </div>
         )}
       </SettingsSection>
+      {environments.map((entry) => (
+        <AutomationAlertRules
+          key={entry.environmentId}
+          environmentId={entry.environmentId}
+          online={entry.connection.phase === "connected" && entry.serverConfig !== null}
+          {...(environments.length > 1 ? { environmentLabel: entry.label } : {})}
+        />
+      ))}
+      <AutomationWatches />
       {editor ? (
         <ScheduledTaskEditorDialog
           key={`${editor.environmentId}:${editor.task?.id ?? "new"}`}
@@ -968,6 +987,7 @@ function ScheduledTaskRow({
   const [busy, setBusy] = useState(false);
   const [deliveriesOpen, setDeliveriesOpen] = useState(false);
   const isWebhook = task.schedule.type === "webhook";
+  const isEvent = task.schedule.type === "event";
   const runStatus = reportedScheduledRunStatus(task);
   const toggle = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
     label: "scheduled task enabled",
@@ -1029,7 +1049,7 @@ function ScheduledTaskRow({
               task.blockedByPolicy
             ) : !task.enabled ? (
               gt`Paused`
-            ) : isWebhook ? (
+            ) : isWebhook || isEvent ? (
               gt`Listening`
             ) : task.nextRunAt ? (
               <T>
@@ -1766,6 +1786,9 @@ function ScheduledTaskEditorForm({
     task?.schedule.type === "once";
   const offersThreadModes =
     environment?.serverConfig?.environment.capabilities.scheduledTaskThreadModes === true;
+  const offersEvents =
+    environment?.serverConfig?.environment.capabilities.automationEventSchedules === true ||
+    task?.schedule.type === "event";
   const offersGateScripts =
     environment?.serverConfig?.environment.capabilities.scheduledTaskGateScripts === true;
   const offersDeliveries =
@@ -1812,6 +1835,7 @@ function ScheduledTaskEditorForm({
         project.id === task?.projectId,
     )
     .sort((left, right) => Number(right.pinnedAt != null) - Number(left.pinnedAt != null));
+  const eventType = draft.eventType ?? DEFAULT_SCHEDULED_TASK_EVENT;
   const submissionPending = useRef(false);
   const editingTaskMissing =
     draft.editingId !== null &&
@@ -2005,10 +2029,7 @@ function ScheduledTaskEditorForm({
       <DialogHeader>
         <DialogTitle>{draft.editingId ? gt`Edit task` : gt`New task`}</DialogTitle>
         <DialogDescription>
-          <T>
-            Run a prompt automatically on an interval, at a fixed time, once at a set date, or when
-            a webhook is called.
-          </T>
+          <T>Choose when to run a prompt automatically.</T>
         </DialogDescription>
       </DialogHeader>
 
@@ -2345,7 +2366,8 @@ function ScheduledTaskEditorForm({
                     mode === "fixed" ||
                     mode === "once" ||
                     mode === "interval" ||
-                    mode === "webhook"
+                    mode === "webhook" ||
+                    mode === "event"
                   )
                     setDraft((current) => {
                       const suggested =
@@ -2385,6 +2407,11 @@ function ScheduledTaskEditorForm({
                 >
                   <T>On webhook</T>
                 </Toggle>
+                {offersEvents ? (
+                  <Toggle value="event">
+                    <T>On event</T>
+                  </Toggle>
+                ) : null}
               </ToggleGroup>
             </div>
 
@@ -2578,6 +2605,42 @@ function ScheduledTaskEditorForm({
                   </div>
                 ) : null}
               </div>
+            ) : draft.scheduleMode === "event" ? (
+              <div className="grid gap-3">
+                <Field label={gt`Event`} htmlFor="scheduled-task-event">
+                  <Select
+                    value={eventType}
+                    onValueChange={(value) => {
+                      const next = scheduledTaskEventTypeFromValue(value);
+                      if (next !== undefined)
+                        setDraft((current) => ({ ...current, eventType: next }));
+                    }}
+                  >
+                    <SelectTrigger id="scheduled-task-event" size="sm">
+                      <SelectValue>{messages(scheduledTaskEventLabel(eventType))}</SelectValue>
+                    </SelectTrigger>
+                    <SelectPopup>
+                      {SCHEDULED_TASK_EVENT_OPTIONS.map(({ type, label }) => (
+                        <SelectItem key={type} value={type}>
+                          {messages(label)}
+                        </SelectItem>
+                      ))}
+                    </SelectPopup>
+                  </Select>
+                </Field>
+                {isWorkflowScheduledTaskEvent(eventType) ? (
+                  <Field label={gt`Workflow name`} htmlFor="scheduled-task-event-workflow">
+                    <Input
+                      id="scheduled-task-event-workflow"
+                      placeholder={gt`Any workflow`}
+                      value={draft.eventWorkflow ?? ""}
+                      onChange={(event) =>
+                        setDraft((current) => ({ ...current, eventWorkflow: event.target.value }))
+                      }
+                    />
+                  </Field>
+                ) : null}
+              </div>
             ) : draft.scheduleMode === "once" ? (
               <div className="flex items-center gap-2">
                 <Label htmlFor="scheduled-task-run-at">
@@ -2718,7 +2781,9 @@ function ScheduledTaskEditorForm({
             </div>
           ) : null}
 
-          {offersGateScripts && draft.scheduleMode !== "webhook" ? (
+          {offersGateScripts &&
+          draft.scheduleMode !== "webhook" &&
+          draft.scheduleMode !== "event" ? (
             <div className="space-y-2">
               <Field label={gt`Gate script`} hint={gt`optional`} htmlFor="scheduled-task-gate">
                 <Input

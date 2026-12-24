@@ -4,7 +4,11 @@ import {
   type ExternalNotificationDestination,
   type ExternalNotificationSettings,
   type ExternalNotificationTestResult,
+  type ServerSettings,
+  type ServerSettingsPatch,
 } from "@xcode/contracts";
+
+import { imessageSettingsPatch } from "./imessageSettingsDraft.ts";
 
 export type CredentialDraft =
   | { readonly kind: "stored" }
@@ -180,4 +184,67 @@ export function describeExternalNotificationCommandFailure(error: unknown) {
     if (error._tag === "EnvironmentRpcUnavailableError") return "offline";
   }
   return "command-failed";
+}
+
+type AutomationAlertRule = {
+  readonly kind: "imessage" | ExternalNotificationDestination["kind"];
+  readonly id: string;
+  readonly label: string;
+  readonly enabled: boolean;
+};
+
+export function automationAlertRules(
+  settings: ServerSettings | null,
+): readonly AutomationAlertRule[] {
+  if (settings === null) return [];
+  return [
+    ...settings.externalNotifications.destinations.map(({ id, name, kind, enabled }) => ({
+      id,
+      label: name,
+      kind,
+      enabled,
+    })),
+    ...(settings.notificationChannels?.imessage?.recipients ?? []).map(
+      ({ chatId, label, enabled }) => ({
+        id: chatId,
+        label,
+        kind: "imessage" as const,
+        enabled,
+      }),
+    ),
+  ];
+}
+
+export function automationAlertRulePatch(
+  settings: ServerSettings,
+  rule: Pick<AutomationAlertRule, "id" | "kind">,
+  enabled: boolean,
+): { readonly patch: ServerSettingsPatch } | null {
+  if (rule.kind === "imessage") {
+    const channel = settings.notificationChannels?.imessage;
+    if (channel === undefined || !channel.recipients.some(({ chatId }) => chatId === rule.id))
+      return null;
+    return imessageSettingsPatch({
+      ...channel,
+      recipients: channel.recipients.map((recipient) =>
+        recipient.chatId === rule.id ? { ...recipient, enabled } : recipient,
+      ),
+    });
+  }
+  const { destinations, revision } = settings.externalNotifications;
+  if (!destinations.some(({ id, kind }) => id === rule.id && kind === rule.kind)) return null;
+  return {
+    patch: {
+      externalNotifications: {
+        destinations: destinationsPatch(
+          destinationDrafts(destinations).map((draft) =>
+            draft.id === rule.id && draft.kind === rule.kind ? { ...draft, enabled } : draft,
+          ),
+          destinations,
+          revision !== undefined,
+        ),
+        ...(revision === undefined ? {} : { revision }),
+      },
+    },
+  };
 }

@@ -992,6 +992,45 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
   );
 
   it.effect(
+    "preserves alert project filters and merge alerts when an older client edits a recipient",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const recipient = {
+          chatId: "chat",
+          label: "Group",
+          enabled: true,
+          events: ["failure"] as const,
+        };
+        const imessage = {
+          url: "https://relay.example.com",
+          account: "owner@example.com",
+          enabled: true,
+          agentAccess: "off" as const,
+        };
+        const projectIds = [ProjectId.make("project")];
+        const save = (
+          recipients: NonNullable<
+            NonNullable<ServerSettingsPatch["notificationChannels"]>["imessage"]
+          >["recipients"],
+        ) =>
+          service.updateSettings({
+            notificationChannels: { imessage: { ...imessage, recipients } },
+          });
+        yield* save([{ ...recipient, projectIds, repoMergeAlerts: true }]);
+        const renamed = { ...recipient, label: "Renamed group" };
+        const preserved = yield* save([renamed]);
+        assert.deepEqual(preserved.notificationChannels?.imessage?.recipients, [
+          { ...renamed, projectIds, repoMergeAlerts: true },
+        ]);
+        const cleared = yield* save([{ ...renamed, projectIds: [], repoMergeAlerts: false }]);
+        assert.deepEqual(cleared.notificationChannels?.imessage?.recipients, [
+          { ...renamed, projectIds: [], repoMergeAlerts: false },
+        ]);
+      }).pipe(Effect.provide(ServerSettingsModule.ServerSettingsService.layerTest())),
+  );
+
+  it.effect(
     "protects channel secrets, preserves older-client edits and clears a redirected key",
     () =>
       Effect.gen(function* () {

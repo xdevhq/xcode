@@ -39,6 +39,8 @@ import {
   makeStubLaunchResult,
 } from "../../testkit/ScheduledTaskHarness.ts";
 import * as Channels from "../channels/ChannelService.ts";
+import * as Milestones from "../milestones/MilestoneHub.ts";
+import * as OrchestrationMilestones from "../milestones/OrchestrationMilestones.ts";
 import * as ChannelDeliveries from "../channels/ChannelDeliveryStore.ts";
 import * as GuardedHttp from "../notifications/GuardedNotificationHttp.ts";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -1265,6 +1267,127 @@ it.effect("resumes delivery after a one-time task is removed and the server rest
         "The release notes are ready.",
       );
     }).pipe(Effect.provide(layer.pipe(Layer.provide(Layer.merge(configured, channels)))));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("recovers a recorded repo event, deduplicates it, and rate-limits the next event", () =>
+  Effect.gen(function* () {
+    const time = "2026-11-01T07:00:00.000Z";
+    yield* TestClock.setTime(Date.parse(time));
+    const sql = yield* SqlClient.SqlClient;
+    const projectId = ProjectId.make("project:test");
+    const threadId = ThreadId.make("thread:event");
+    const taskId = ScheduledTaskId.make("task:event");
+    const record = {
+      id: "github:repo:pr:42",
+      projectIds: [projectId],
+      host: "github.com",
+      repository: "example/app",
+      number: 42,
+      title: "Finish task",
+      url: "https://github.com/example/app/pull/42",
+      mergedAt: time,
+    };
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      yield* seedThread(threadId, projectId);
+      yield* service.upsert({
+        id: taskId,
+        enabled: true,
+        title: "Repo merge",
+        prompt: "Check the merged change",
+        schedule: { type: "event", eventType: "pr.merged" },
+        projectId,
+        threadId,
+        workspaceStrategy: { type: "root" },
+        modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      });
+      assert.deepEqual(yield* service.listRepoMergeProjectIds(), [projectId]);
+      yield* service.recordRepoMerge(record);
+      yield* service.recordRepoMerge(record);
+      yield* service.recordRepoMerge({
+        ...record,
+        id: "too-soon",
+        mergedAt: "2026-11-01T07:00:10.000Z",
+      });
+      yield* service.recordRepoMerge({
+        ...record,
+        id: "other-project",
+        projectIds: [ProjectId.make("project:other")],
+      });
+      const rows =
+        yield* sql`SELECT event_id, pending FROM xcode_workflow_v2_scheduled_event_runs ORDER BY event_id`;
+      assert.deepEqual(rows, [
+        { event_id: record.id, pending: 1 },
+        { event_id: "too-soon", pending: 0 },
+      ]);
+    }).pipe(
+      Effect.provide(
+        makeScheduledTaskServiceLayer({ sql, scheduler: { register: () => Effect.void } }),
+      ),
+    );
+
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const threads = yield* ThreadManagementService.ThreadManagementService;
+      const dispatched = yield* Effect.forkChild(
+        service.subscribeList().pipe(
+          Stream.filter(({ tasks }) =>
+            tasks.some((task) => task.id === taskId && task.runCount === 1),
+          ),
+          Stream.runHead,
+        ),
+      );
+      yield* TestClock.adjust("10 seconds");
+      yield* Fiber.join(dispatched);
+      yield* service.recordRepoMerge(record);
+      yield* TestClock.adjust("10 seconds");
+      assert.equal((yield* service.find(taskId))?.runCount, 1);
+      const { messages } = yield* threads.getProjectThreadRecords(
+        { projectId, threadId },
+        ["messages"],
+        { messageRoles: ["user"] },
+      );
+      assert.lengthOf(messages, 1);
+      assert.include(messages[0]?.text, "Pull request #42 was merged");
+      assert.include(messages[0]?.id, "scheduled-task-message:task:event:event:");
+      const { runs } = yield* threads.getProjectThreadRecords({ projectId, threadId }, ["runs"]);
+      const origin = runs[0]!;
+      const now = yield* DateTime.now;
+      const hub = yield* Milestones.MilestoneHub;
+      const feeder = yield* OrchestrationMilestones.OrchestrationMilestones;
+      yield* feeder.handle({
+        id: EventId.make("seed:event:continuation-completed"),
+        threadId,
+        projectId,
+        occurredAt: now,
+        type: "run.updated",
+        payload: {
+          ...origin,
+          id: RunId.make("event-continuation"),
+          userMessageId: MessageId.make("continuation-message"),
+          startedAt: now,
+          completedAt: now,
+          status: "completed",
+          restartContinuationOfRunId: origin.id,
+        },
+      });
+      const { events } = yield* hub.recent();
+      assert.include(events[0], { scheduledTaskId: taskId, eventTriggered: true });
+
+      assert.isEmpty(
+        yield* sql`SELECT event_id FROM xcode_workflow_v2_scheduled_event_runs WHERE pending = 1`,
+      );
+    }).pipe(
+      Effect.provide(
+        OrchestrationMilestones.layer.pipe(
+          Layer.provideMerge(makeScheduledTaskServiceLayer({ sql })),
+          Layer.provideMerge(Milestones.layer),
+        ),
+      ),
+    );
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 

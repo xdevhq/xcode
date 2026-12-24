@@ -103,6 +103,7 @@ import {
   type ProviderCheckLog,
   type ProviderCheckRerun,
   type ProviderCiRun,
+  type ProviderMergedPullRequests,
   type ProviderCiRunSelector,
   type ProviderDiffFilePaths,
   type ProviderFilterOptionPage,
@@ -193,9 +194,22 @@ const credentialNamespace = Symbol("pullRequestCredentialNamespace");
 const checksAskedAt = Symbol("pullRequestChecksAskedAt");
 type CredentialRef = PullRequestRef & { readonly [credentialNamespace]?: string };
 
+export interface PullRequestMergePollTarget {
+  readonly key: string;
+  readonly host: string;
+  readonly repository: string;
+  readonly projectIds: ReadonlyArray<ProjectId>;
+  readonly read: (
+    since: number | null,
+  ) => Effect.Effect<ProviderMergedPullRequests, PullRequestProviderError>;
+}
+
 export class PullRequestService extends Context.Service<
   PullRequestService,
   {
+    readonly listMergePollTargets: (
+      projectIds?: ReadonlyArray<ProjectId>,
+    ) => Effect.Effect<ReadonlyArray<PullRequestMergePollTarget>, PullRequestError>;
     readonly list: (
       input: PullRequestListInput,
     ) => Effect.Effect<PullRequestListResult, PullRequestError>;
@@ -783,6 +797,9 @@ function withRateLimitBackoff(
     ...(api.getCheckLogs === undefined
       ? {}
       : { getCheckLogs: interactive("getCheckLogs", api.getCheckLogs) }),
+    ...(api.listMergedSince === undefined
+      ? {}
+      : { listMergedSince: wrap("listMergedSince", api.listMergedSince) }),
     ...(api.getCiRun === undefined ? {} : { getCiRun: wrap("getCiRun", api.getCiRun) }),
     ...(api.rerunChecks === undefined
       ? {}
@@ -1204,6 +1221,7 @@ const make = Effect.gen(function* () {
 
   const readWorkspaceProjects = Effect.fn("PullRequestService.readWorkspaceProjects")(function* (
     filter: Pick<PullRequestListInput, "projectId" | "projectIds" | "host">,
+    activeOnly = false,
   ): Effect.fn.Return<WorkspaceProjects, PullRequestError> {
     const topologyBefore = yield* projects.topologyRevision;
     syncTopologyRevision(topologyBefore);
@@ -1224,7 +1242,7 @@ const make = Effect.gen(function* () {
       ),
     );
     const withIdentities = yield* Effect.forEach(
-      rawShells,
+      activeOnly ? rawShells.filter(({ archivedAt }) => archivedAt == null) : rawShells,
       (project) =>
         project.repositoryIdentity != null
           ? Effect.succeed(project)
@@ -1344,7 +1362,7 @@ const make = Effect.gen(function* () {
           : indexed.filter((repo) => repo.host.toLowerCase() === normalizedFilterHost);
       return sameIndexedRepos(expected, reposByProjectId.get(projectId) ?? []);
     };
-    if (filter.projectId === undefined && filter.projectIds === undefined) {
+    if (!activeOnly && filter.projectId === undefined && filter.projectIds === undefined) {
       if (filter.host === undefined) {
         if (topologyStable) {
           const observedAt = yield* Clock.currentTimeMillis;
@@ -1357,7 +1375,7 @@ const make = Effect.gen(function* () {
         } else {
           clearFullWorkspaceRepoIndex();
         }
-      } else if (fullWorkspaceRepoIndexObservedAt !== null) {
+      } else if (!activeOnly && fullWorkspaceRepoIndexObservedAt !== null) {
         const sameTopology =
           rawShells.length === fullWorkspaceProjectSignatures.size &&
           rawShells.every(
@@ -1369,7 +1387,7 @@ const make = Effect.gen(function* () {
           clearFullWorkspaceRepoIndex();
         }
       }
-    } else if (fullWorkspaceRepoIndexObservedAt !== null) {
+    } else if (!activeOnly && fullWorkspaceRepoIndexObservedAt !== null) {
       const requestedIds =
         filter.projectId !== undefined ? [filter.projectId] : (filter.projectIds ?? []);
       const returnedIds = new Set(rawShells.map((project) => project.id));
@@ -5285,6 +5303,30 @@ const make = Effect.gen(function* () {
   );
 
   return PullRequestService.of({
+    listMergePollTargets: Effect.fn("PullRequestService.listMergePollTargets")(
+      function* (projectIds) {
+        if (projectIds?.length === 0) return [];
+        const workspace = yield* readWorkspaceProjects(
+          projectIds === undefined ? {} : { projectIds },
+          true,
+        );
+        return workspace.supported.flatMap(({ api, project, host, repository, cursorKey }) => {
+          const list = api.listMergedSince;
+          return list === undefined
+            ? []
+            : [
+                {
+                  key: cursorKey,
+                  host,
+                  repository,
+                  projectIds: workspace.projectIdsByRepoKey.get(cursorKey) ?? [],
+                  read: (since: number | null) =>
+                    list({ cwd: project.workspaceRoot, host, repository, since }),
+                },
+              ];
+        });
+      },
+    ),
     withSharedProjectReads,
     routing,
     routingIdentity,

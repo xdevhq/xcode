@@ -19,7 +19,7 @@ export function nextScheduledRunAt(
   from: DateTime.DateTime,
   intervalDueAt?: DateTime.DateTime,
 ): DateTime.DateTime | null {
-  if (schedule.type === "webhook") return null;
+  if (schedule.type === "webhook" || schedule.type === "event") return null;
   if (schedule.type === "once") {
     const runAt = DateTime.make(schedule.runAt);
     return Option.isSome(runAt) &&
@@ -71,6 +71,8 @@ export function isSameSchedule(a: ScheduledTaskSchedule, b: ScheduledTaskSchedul
     );
   }
   if (a.type === "webhook") return b.type === "webhook";
+  if (a.type === "event")
+    return b.type === "event" && a.eventType === b.eventType && a.workflow === b.workflow;
   if (a.type === "once") return b.type === "once" && Date.parse(a.runAt) === Date.parse(b.runAt);
   if (b.type !== "fixed_time") return false;
   // Compare parsed times so padded-hour edits do not reschedule pending runs.
