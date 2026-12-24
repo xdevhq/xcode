@@ -20,11 +20,12 @@ interface ClaimDelivery extends DeliveryDestination {
   readonly dedupeKey: string | null;
   readonly sentAt: number;
   readonly expiresAt: number;
+  readonly preserveDestination?: boolean;
 }
 
 type FinishedAttemptStatus = "uncertain" | "sent" | "not_sent" | "unknown" | "failed";
 
-export interface ChannelDelivery extends Omit<ClaimDelivery, "text"> {
+export interface ChannelDelivery extends Omit<ClaimDelivery, "text" | "preserveDestination"> {
   readonly text: string | null;
   readonly status: "sending" | FinishedAttemptStatus;
   readonly messageId: string | null;
@@ -60,6 +61,10 @@ export class ChannelDeliveryStore extends Context.Service<
       { readonly created: boolean; readonly delivery: ChannelDelivery },
       PersistenceSqlError
     >;
+    readonly findKeyed: (
+      chat: string,
+      dedupeKey: string,
+    ) => Effect.Effect<ChannelDelivery | null, PersistenceSqlError>;
     readonly markInterrupted: () => Effect.Effect<void, PersistenceSqlError>;
     readonly listUncertain: () => Effect.Effect<
       ReadonlyArray<ChannelDelivery>,
@@ -104,8 +109,23 @@ const make = Effect.gen(function* () {
     previous_message_id AS "previousMessageId", text, reply_reference AS "replyReference",
     dedupe_key AS "dedupeKey", status, attempt, sent_at AS "sentAt", expires_at AS "expiresAt"`;
 
+  const findKeyed = Effect.fn("ChannelDeliveryStore.findKeyed")((chat: string, dedupeKey: string) =>
+    sql<ChannelDelivery>`
+      SELECT ${fields} FROM xcode_workflow_v2_channel_deliveries
+      WHERE chat = ${chat} AND dedupe_key = ${dedupeKey}
+      ORDER BY sent_at, id LIMIT 1
+    `.pipe(
+      Effect.map((rows) => rows[0] ?? null),
+      Effect.mapError(toPersistenceSqlError("findKeyedChannelDelivery")),
+    ),
+  );
+
   const claim = Effect.fn("ChannelDeliveryStore.claim")(
     function* (input: ClaimDelivery) {
+      if (input.preserveDestination && input.dedupeKey !== null) {
+        const delivery = yield* findKeyed(input.chat, input.dedupeKey);
+        if (delivery !== null) return { created: false, delivery };
+      }
       const [created] = yield* sql<ChannelDelivery>`
       INSERT INTO xcode_workflow_v2_channel_deliveries
         (id, channel, chat, temporary_id, text, reply_reference, dedupe_key, status, attempt, sent_at, expires_at)
@@ -295,6 +315,7 @@ const make = Effect.gen(function* () {
 
   return ChannelDeliveryStore.of({
     claim,
+    findKeyed,
     markInterrupted,
     listUncertain,
     finish,

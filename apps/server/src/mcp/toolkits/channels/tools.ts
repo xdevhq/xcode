@@ -22,6 +22,11 @@ const SearchRecipients = Tool.make("notify_search_recipients", {
     query: TrimmedNonEmptyString.annotate({
       description: "All or part of a chat name or a participant's name or address.",
     }),
+    savedOnly: Schema.optional(
+      Schema.Boolean.annotate({
+        description: "Find only saved recipients, as required for scheduled task delivery.",
+      }),
+    ),
   }),
   success: Schema.Struct({
     chats: Schema.Array(

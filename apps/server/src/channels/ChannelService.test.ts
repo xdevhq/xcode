@@ -98,6 +98,30 @@ it.effect(
   },
 );
 
+it.effect("restricts saved-only search even when agents can reach any chat", () =>
+  Effect.gen(function* () {
+    const channels = yield* Channels.ChannelService;
+    const settings = yield* Settings.ServerSettingsService;
+    const channel = (yield* settings.getSettings).notificationChannels?.imessage;
+    expect(channel).toBeDefined();
+    if (channel === undefined) return;
+    yield* settings.updateSettings({
+      notificationChannels: { imessage: { ...channel, agentAccess: "any" } },
+    });
+    expect((yield* channels.searchForAgent("alex")).map(({ id }) => id)).toEqual([
+      chat.guid,
+      "unsaved-chat",
+    ]);
+    expect(
+      (yield* channels.searchForAgent("alex", { savedOnly: true })).map(({ id }) => id),
+    ).toEqual([chat.guid]);
+  }).pipe(
+    Effect.provide(
+      withRelay(() => Response.json({ data: [chat, { ...chat, guid: "unsaved-chat" }] })),
+    ),
+  ),
+);
+
 it.effect("waits for a successful history read before retrying an uncertain alert", () => {
   let sends = 0;
   let readHistory = false;
@@ -136,6 +160,56 @@ it.effect("waits for a successful history read before retrying an uncertain aler
                 status: "sent",
               },
             });
+      }),
+    ),
+  );
+});
+
+it.effect("deduplicates explicit delivery when agent access and automatic alerts are off", () => {
+  let sends = 0;
+  return Effect.gen(function* () {
+    const channels = yield* Channels.ChannelService;
+    const settings = yield* Settings.ServerSettingsService;
+    const configured = (yield* settings.getSettings).notificationChannels?.imessage;
+    if (configured === undefined) return yield* Effect.die("Missing test channel");
+    const { webhookToken: _token, ...patch } = configured;
+    yield* settings.updateSettings({
+      notificationChannels: {
+        imessage: {
+          ...patch,
+          agentAccess: "off",
+          recipients: configured.recipients.map((recipient) => ({ ...recipient, enabled: false })),
+        },
+      },
+    });
+    const input = { chatId: chat.guid, text: "Finished task", dedupeKey: "task-result:1:1" };
+    const first = yield* channels.sendToSavedRecipient(input);
+    yield* settings.updateSettings({
+      notificationChannels: {
+        imessage: { ...patch, url: "https://replacement.example.test", enabled: false },
+      },
+    });
+    const second = yield* channels.sendToSavedRecipient(input);
+    expect(first.status).toBe("sent");
+    expect(second.id).toBe(first.id);
+    expect(sends).toBe(1);
+    const wrongChat = yield* channels
+      .sendToSavedRecipient({ ...input, chatId: "other" })
+      .pipe(Effect.flip);
+    expect(wrongChat.message).toContain("unavailable");
+  }).pipe(
+    Effect.provide(
+      withRelay((request) => {
+        if (request.method === "GET") return Response.json({ data: chat });
+        sends += 1;
+        return Response.json({
+          data: {
+            guid: "confirmed-task",
+            date: "1970-01-01T00:00:00.000Z",
+            isFromMe: true,
+            status: "sent",
+          },
+        });
       }),
     ),
   );

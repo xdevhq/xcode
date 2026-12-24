@@ -8,6 +8,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 
@@ -27,10 +28,13 @@ import {
   type AgentResult,
   WorkflowAgents,
 } from "../../apps/server/src/workflows/WorkflowAgents.ts";
+import { WorkflowChannelQuestions } from "../../apps/server/src/workflows/workflowChannelQuestions.ts";
 import * as WorkflowEngine from "../../apps/server/src/workflows/WorkflowEngine.ts";
 import { loadDefinitions } from "../../apps/server/src/workflows/WorkflowRuntime.ts";
 import * as Workflows from "../../apps/server/src/workflows/Workflows.ts";
 import type { WorkflowRun } from "../../apps/server/src/workflows/WorkflowStore.ts";
+
+type ChannelQuestion = Parameters<(typeof WorkflowChannelQuestions)["Service"]["send"]>[0];
 
 export type AgentTurnInput = Parameters<WorkflowAgents["Service"]["start"]>[0];
 
@@ -51,6 +55,7 @@ export interface World {
     runId: string,
     ...statuses: ReadonlyArray<WorkflowRun["status"]>
   ) => Effect.Effect<Option.Option<WorkflowRun>>;
+  readonly channelQuestion: Effect.Effect<Option.Option<ChannelQuestion>>;
   /** The name of the question the run asks a person, or nothing after ten seconds. */
   readonly asks: (
     workflows: Workflows.Workflows["Service"],
@@ -99,6 +104,7 @@ const world = Effect.fn("gradeWorkflow.world")(function* (
     ),
     database,
   );
+  const channelQuestions = yield* Queue.unbounded<ChannelQuestion>();
   const turns: Array<AgentTurnInput> = [];
   const asked = new Map<string, AgentTurnInput>();
   const agents = WorkflowAgents.of({
@@ -128,6 +134,13 @@ const world = Effect.fn("gradeWorkflow.world")(function* (
   const engine = (loaded: ReadonlyArray<WorkflowDefinition>) =>
     WorkflowEngine.layer(loaded).pipe(
       Layer.provide(Layer.succeed(WorkflowAgents, agents)),
+      Layer.provide(
+        Layer.succeed(WorkflowChannelQuestions, {
+          send: Effect.fn("gradeWorkflow.channelQuestions.send")((notice) =>
+            Queue.offer(channelQuestions, notice).pipe(Effect.asVoid),
+          ),
+        }),
+      ),
       Layer.provide(database),
       Layer.provide(NodeCrypto.layer),
       Layer.orDie,
@@ -135,6 +148,7 @@ const world = Effect.fn("gradeWorkflow.world")(function* (
   return {
     definitions,
     turns,
+    channelQuestion: Queue.take(channelQuestions).pipe(Effect.timeoutOption("10 seconds")),
     server: (use) =>
       loadDefinitions(file, ++lifetimes).pipe(
         Effect.orDie,

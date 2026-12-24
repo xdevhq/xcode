@@ -280,6 +280,15 @@ export function scheduledTaskEffectiveSendMode(
   return scheduledTaskThreadMode(task) === "continue" ? task.sendMode : "queue";
 }
 
+export const ScheduledTaskDeliveryTarget = Schema.Struct({
+  channel: Schema.Literal("imessage"),
+  chatId: TrimmedNonEmptyString.check(Schema.isMaxLength(1024)),
+});
+export type ScheduledTaskDeliveryTarget = typeof ScheduledTaskDeliveryTarget.Type;
+
+export const ScheduledTaskDeliveryStatus = Schema.Literals(["sent", "failed", "unknown"]);
+export type ScheduledTaskDeliveryStatus = typeof ScheduledTaskDeliveryStatus.Type;
+
 export const ScheduledTask = Schema.Struct({
   id: ScheduledTaskId,
   title: TrimmedNonEmptyString,
@@ -307,6 +316,9 @@ export const ScheduledTask = Schema.Struct({
   lastRunAt: Schema.NullOr(IsoDateTime),
   lastRunStatus: ScheduledTaskRunStatus,
   lastRunError: Schema.NullOr(Schema.String),
+  deliverTo: Schema.optionalKey(ScheduledTaskDeliveryTarget),
+  lastDeliveryStatus: Schema.optionalKey(ScheduledTaskDeliveryStatus),
+  lastDeliveryError: Schema.optionalKey(Schema.String),
   /** The last run's message still waits in the thread queue, so the agent has not read it. */
   lastRunQueued: Schema.optional(Schema.Boolean),
   /** The last run was sent and its turn has not ended, so its status is not final yet. */
@@ -361,6 +373,7 @@ export const ScheduledTaskUpsertInput = Schema.Struct({
   /** Omitted: keep the stored mode, or derive it from `threadId` for a new or rebound task. */
   threadMode: Schema.optional(ScheduledTaskThreadMode),
   sendMode: Schema.optional(ScheduledTaskSendMode),
+  deliverTo: Schema.optionalKey(Schema.NullOr(ScheduledTaskDeliveryTarget)),
   workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy,
   modelSelection: ModelSelection,
   runtimeMode: RuntimeMode,

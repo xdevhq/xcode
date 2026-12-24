@@ -348,6 +348,7 @@ export class WorkflowStore extends Context.Service<
       name: string,
       woke: Schema.Json,
       signalId?: string,
+      waitToken?: string,
     ) => Effect.Effect<boolean>;
     /** Waits claimed a while ago whose runs are still not past them: their wake is redone. */
     readonly waitsToWake: Effect.Effect<ReadonlyArray<WaitRow>>;
@@ -707,10 +708,17 @@ export const make = Effect.gen(function* () {
     return typeof title === "string" && title.trim() !== "" ? title : wait.name;
   };
   // Capture the question id with the claim. Cancellation can delete the wait after commit.
-  const claimWait = (runId: string, name: string, woke: Schema.Json, at: string) =>
+  const claimWait = (
+    runId: string,
+    name: string,
+    woke: Schema.Json,
+    at: string,
+    waitToken?: string,
+  ) =>
     sql<{ signalled_at: string; question_at: string | null }>`
       UPDATE workflow_waits SET signalled_at = ${at}, woke_json = ${jsonText(woke)}
       WHERE run_id = ${runId} AND name = ${name} AND signalled_at IS NULL
+        AND (${waitToken ?? null} IS NULL OR token = ${waitToken ?? null})
       RETURNING signalled_at, CASE WHEN request_json IS NOT NULL THEN opened_at END AS question_at
     `;
   const questionClaimed = Effect.fn("WorkflowStore.questionClaimed")(function* (
@@ -1211,9 +1219,9 @@ export const make = Effect.gen(function* () {
       );
     }),
     waitSignalled: Effect.fn("WorkflowStore.waitSignalled")(
-      function* (runId, name, woke, signalId) {
+      function* (runId, name, woke, signalId, waitToken) {
         const at = yield* now;
-        const [taken] = yield* claimWait(runId, name, woke, at);
+        const [taken] = yield* claimWait(runId, name, woke, at, waitToken);
         if (taken !== undefined && signalId !== undefined) {
           const receipt = yield* sql`
             INSERT INTO workflow_signals (signal_id, kept_until)

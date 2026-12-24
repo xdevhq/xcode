@@ -416,6 +416,7 @@ const layerFeedbackStoreProvided = FeedbackStore.layer.pipe(
 );
 export const layerScheduledTaskProvided = ScheduledTaskService.layer.pipe(
   Layer.provide(AssistantEventBus.layer),
+  Layer.provide(layerOrchestratorProvided),
   Layer.provide(Layer.merge(layerAssistantRoutinePersistence, layerAssistantPersistence)),
   Layer.provide(
     Layer.mergeAll(

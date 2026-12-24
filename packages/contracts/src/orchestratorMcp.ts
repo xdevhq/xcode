@@ -23,6 +23,7 @@ import {
 } from "./baseSchemas.ts";
 import {
   ScheduledTask,
+  ScheduledTaskDeliveryTarget,
   ScheduledTaskRunStatus,
   ScheduledTaskSchedule,
   ScheduledTaskUpsertSchedule,
@@ -978,6 +979,12 @@ export const OrchestratorMcpScheduleTaskInput = Schema.Struct({
       description: "Use `auto` when the bound thread's agent waits in one long turn.",
     }),
   ),
+  deliverTo: Schema.optional(
+    Schema.NullOr(ScheduledTaskDeliveryTarget).annotate({
+      description:
+        "Exact saved recipient for the result of each run. Leave out to preserve on updates, or pass null to clear.",
+    }),
+  ),
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
 });
 export type OrchestratorMcpScheduleTaskInput = typeof OrchestratorMcpScheduleTaskInput.Type;
@@ -1006,6 +1013,9 @@ export const OrchestratorMcpScheduledTask = Schema.Struct({
   schedule: ScheduledTaskSchedule,
   nextRunAt: Schema.NullOr(IsoDateTime),
   lastRunStatus: ScheduledTaskRunStatus,
+  deliverTo: ScheduledTask.fields.deliverTo,
+  lastDeliveryStatus: ScheduledTask.fields.lastDeliveryStatus,
+  lastDeliveryError: ScheduledTask.fields.lastDeliveryError,
   lastRunQueued: ScheduledTask.fields.lastRunQueued,
   webhookUrl: Schema.optional(Schema.String).annotate({
     description:
@@ -1049,6 +1059,7 @@ export const OrchestratorMcpUpdateScheduledTaskInput = Schema.Struct({
   bindToCurrentThread: Schema.optional(Schema.Boolean),
   freshSession: Schema.optional(Schema.Boolean),
   sendMode: OrchestratorMcpScheduleTaskInput.fields.sendMode,
+  deliverTo: OrchestratorMcpScheduleTaskInput.fields.deliverTo,
 });
 export type OrchestratorMcpUpdateScheduledTaskInput =
   typeof OrchestratorMcpUpdateScheduledTaskInput.Type;

@@ -4779,6 +4779,7 @@ const layerRemainingWsRpc = (
                   answeredBy,
                 ),
               ),
+              Effect.asVoid,
               Effect.mapError(toWorkflowRequestError),
             ),
           [WS_METHODS.workflowsResume]: (input) =>

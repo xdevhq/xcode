@@ -1,3 +1,8 @@
+import * as ChannelService from "../channels/ChannelService.ts";
+import {
+  WorkflowChannelQuestions,
+  WorkflowChannelReplyReference,
+} from "./workflowChannelQuestions.ts";
 // Workflows in the running server: every file in one folder defines some, and the folder can
 // change while the server runs. A file that loads replaces what it defined before; one that does
 // not keeps its last good version running. With no definitions there is no engine, unless runs
@@ -711,6 +716,9 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
     answer: Effect.fn("Workflows.answer")(function* (...input) {
       return yield* (yield* current).answer(...input);
     }),
+    answerChannelReply: Effect.fn("Workflows.answerChannelReply")(function* (input) {
+      return yield* (yield* current).answerChannelReply(input);
+    }),
     resume: Effect.fn("Workflows.resume")(function* (...input) {
       return yield* (yield* current).resume(...input);
     }),
@@ -984,6 +992,9 @@ export const gate = Effect.fn("WorkflowRuntime.gate")(function* <E, R>(
     answer: Effect.fn("Workflows.answer")(function* (...input) {
       return yield* (yield* current).answer(...input);
     }),
+    answerChannelReply: Effect.fn("Workflows.answerChannelReply")(function* (input) {
+      return yield* (yield* current).answerChannelReply(input);
+    }),
     resume: Effect.fn("Workflows.resume")(function* (...input) {
       return yield* (yield* current).resume(...input);
     }),
@@ -1068,6 +1079,24 @@ export const layer = Layer.effectContext(
     const forge = Layer.succeed(WorkflowForge.WorkflowForge, yield* WorkflowForge.WorkflowForge);
     const sql = yield* SqlClient.SqlClient;
     const settings = yield* ServerSettings.ServerSettingsService;
+    const channels = yield* Effect.serviceOption(ChannelService.ChannelService);
+    const encodeReplyReference = Schema.encodeEffect(
+      Schema.fromJsonString(WorkflowChannelReplyReference),
+    );
+    const channelQuestions = Layer.succeed(WorkflowChannelQuestions, {
+      send: Effect.fn("WorkflowChannelQuestions.send")(function* ({ chatId, text, reference }) {
+        if (Option.isNone(channels)) return;
+        const replyReference = yield* encodeReplyReference(reference).pipe(Effect.orDie);
+        yield* channels.value
+          .sendToSavedRecipient({
+            chatId,
+            text,
+            dedupeKey: `workflow-question:${replyReference}`,
+            replyReference,
+          })
+          .pipe(Effect.ignore);
+      }),
+    });
     const where = Option.getOrElse(override, () => config.workflowsDir);
     const changes = yield* settings.subscribeChanges;
     const gated = yield* gate(
@@ -1077,7 +1106,11 @@ export const layer = Layer.effectContext(
           (engine) => (definitions) =>
             engine
               .layer(definitions)
-              .pipe(Layer.provide(WorkflowAgentThreads.layer), Layer.provide(forge)),
+              .pipe(
+                Layer.provide(WorkflowAgentThreads.layer),
+                Layer.provide(forge),
+                Layer.provide(channelQuestions),
+              ),
         ),
         where,
         sql`SELECT 1 FROM workflow_runs LIMIT 1`.pipe(

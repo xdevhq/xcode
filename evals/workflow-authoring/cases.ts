@@ -18,6 +18,73 @@ const FAILED = JSON.stringify({ status: "failed", service: "checkout-api" });
 
 export const cases: ReadonlyArray<Case> = [
   {
+    id: "imessage-workflow-question",
+    source: "Workflow questions sent to a saved iMessage recipient.",
+    task: [
+      "Write a workflow named `ship-check` that asks whether to release, using `ask`.",
+      "Send the question to the saved iMessage chat with ID `release-team`.",
+      "Offer choices `Ship` and `Hold`. `Hold` requires a reason.",
+      "Wait up to one day. Return the chosen label, or `No answer` on timeout.",
+    ].join("\n"),
+    scenarios: [
+      {
+        name: "reply after a restart",
+        agent: () => ({}),
+        check: Effect.fn("gradeWorkflow.checkImessageQuestion")(function* (world) {
+          if (defined(world, "ship-check") === undefined) return missing("ship-check");
+          const sent = yield* world.server(
+            Effect.fn(function* (workflows) {
+              yield* workflows.start("ship-check", null, { idempotencyKey: "release" });
+              return yield* world.channelQuestion;
+            }),
+          );
+          if (Option.isNone(sent)) return ["It did not send the question to a channel."];
+          const { reference, chatId, text } = sent.value;
+          if (chatId !== "release-team") return ["It sent the question to the wrong saved chat."];
+          if (!text.includes("1. Ship") || !text.includes("2. Hold (reason required)")) {
+            return ["It did not send numbered choices with the reason requirement."];
+          }
+          const input = {
+            ...reference,
+            callerKey: "imessage/reply",
+            text: "2: Tests are still running",
+            answeredBy: { label: "iMessage sender" },
+          };
+          const answered = yield* world.server(
+            Effect.fn(function* (workflows) {
+              const unclear = yield* workflows.answerChannelReply({ ...input, text: "2" });
+              if (typeof unclear !== "object" || !unclear.choices.includes("2. Hold")) {
+                return ["A reply without the required reason did not get the choices back."];
+              }
+              if ((yield* workflows.answerChannelReply(input)) !== "answered") {
+                return ["A valid numbered reply did not answer the question."];
+              }
+              const run = yield* world.reaches(workflows, reference.runId, "completed");
+              return Option.isSome(run) && run.value.result === "Hold"
+                ? []
+                : ["The workflow did not use the chat answer."];
+            }),
+          );
+          if (answered.length > 0) return answered;
+          return yield* world.server(
+            Effect.fn(function* (workflows) {
+              if ((yield* workflows.answerChannelReply(input)) !== "answered") {
+                return ["The accepted reply receipt did not survive the restart."];
+              }
+              if (
+                (yield* workflows.answerChannelReply({ ...input, callerKey: "other" })) !==
+                "not_open"
+              ) {
+                return ["A new reply was accepted after the question shut."];
+              }
+              return [];
+            }),
+          );
+        }),
+      },
+    ],
+  },
+  {
     id: "scheduled-agent-then-approval",
     source:
       "The dependency report in the skill: a schedule, typed agent data, a question, a continued thread.",

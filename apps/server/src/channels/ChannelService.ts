@@ -50,9 +50,13 @@ export class ChannelService extends Context.Service<
     readonly search: (query: string) => Effect.Effect<readonly ChannelChat[], ChannelServiceError>;
     readonly searchForAgent: (
       query: string,
+      options?: { readonly savedOnly?: boolean },
     ) => Effect.Effect<readonly ChannelChat[], ChannelServiceError>;
     readonly sendForAgent: (
       input: Send,
+    ) => Effect.Effect<Deliveries.ChannelDelivery, ChannelServiceError>;
+    readonly sendToSavedRecipient: (
+      input: Send & { readonly dedupeKey: string },
     ) => Effect.Effect<Deliveries.ChannelDelivery, ChannelServiceError>;
     readonly agentAccess: () => Effect.Effect<AgentAccess>;
     readonly notify: (event: ExternalNotificationEvent) => Effect.Effect<void>;
@@ -269,6 +273,7 @@ const make = Effect.gen(function* () {
     channel: string,
     input: Send,
     dedupeKey: string | null,
+    preserveDestination = false,
   ) {
     const now = yield* Clock.currentTimeMillis;
     const { created, delivery } = yield* store
@@ -280,6 +285,7 @@ const make = Effect.gen(function* () {
         text: input.text,
         replyReference: input.replyReference ?? null,
         dedupeKey,
+        preserveDestination,
         sentAt: now,
         expiresAt: now + lifetime,
       })
@@ -377,13 +383,13 @@ const make = Effect.gen(function* () {
       const { adapter } = yield* readChannel(false);
       return yield* searchChats(adapter, query);
     }),
-    searchForAgent: Effect.fn("ChannelService.searchForAgent")(function* (query) {
+    searchForAgent: Effect.fn("ChannelService.searchForAgent")(function* (query, options) {
       const { config, adapter } = yield* readChannel();
       if (config.agentAccess === "off") return yield* error("Agent access to iMessage is off.");
       return yield* searchChats(
         adapter,
         query,
-        config.agentAccess === "saved"
+        options?.savedOnly === true || config.agentAccess === "saved"
           ? new Set(config.recipients.map(({ chatId }) => chatId))
           : undefined,
       );
@@ -404,6 +410,17 @@ const make = Effect.gen(function* () {
           ? "The iMessage could not be sent."
           : "The iMessage delivery is uncertain. Do not send it again.",
       );
+    }),
+    sendToSavedRecipient: Effect.fn("ChannelService.sendToSavedRecipient")(function* (input) {
+      const existing = yield* store
+        .findKeyed(input.chatId, input.dedupeKey)
+        .pipe(Effect.mapError(persistenceFailed));
+      if (existing !== null) return existing;
+      const { config, adapter, channel } = yield* readChannel();
+      if (!config.recipients.some(({ chatId }) => input.chatId === chatId)) {
+        return yield* error("This iMessage recipient is no longer saved.");
+      }
+      return yield* send(adapter, channel, input, input.dedupeKey, true);
     }),
     agentAccess: Effect.fn("ChannelService.agentAccess")(() =>
       readChannel().pipe(

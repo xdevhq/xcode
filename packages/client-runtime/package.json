@@ -360,6 +360,10 @@
     "./upload-progress": "./src/uploadProgress.ts",
     "./project-content-search": "./src/projectContentSearch.ts",
     "./environments-map": "./src/environmentsMap.ts",
+    "./scheduled-task-delivery": {
+      "types": "./src/scheduledTaskDelivery.ts",
+      "default": "./src/scheduledTaskDelivery.ts"
+    },
     "./scheduled-task-destination": "./src/scheduledTaskDestination.ts",
     "./thread-origin": "./src/threadOrigin.ts",
     "./unconfirmed-side-chat-fork": "./src/unconfirmedSideChatFork.ts",

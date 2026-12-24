@@ -250,6 +250,7 @@ export const make = Effect.gen(function* () {
       threadAutoSettlement: true,
       storageCleanup: true,
       storageCleanupRun: true,
+      scheduledTaskDeliveries: true,
       deleteOldToolCalls: true,
       databaseStorage: true,
       genericWebhookDestinations: true,

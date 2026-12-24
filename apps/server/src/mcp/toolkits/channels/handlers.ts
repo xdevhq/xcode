@@ -11,10 +11,13 @@ import { ChannelsToolkit } from "./tools.ts";
 const encodeReplyReference = Schema.encodeSync(Schema.fromJsonString(ThreadChannelReplyReference));
 
 export const layer = McpToolAccess.toLayer(ChannelsToolkit, {
-  notify_search_recipients: McpToolAccess.readsAsCaller(({ query }) =>
+  notify_search_recipients: McpToolAccess.readsAsCaller(({ query, savedOnly }) =>
     Effect.gen(function* () {
       const channels = yield* ChannelService;
-      const chats = yield* channels.searchForAgent(query);
+      const chats = yield* channels.searchForAgent(
+        query,
+        savedOnly === undefined ? undefined : { savedOnly },
+      );
       return { chats };
     }),
   ),

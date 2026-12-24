@@ -1,3 +1,4 @@
+import { parseChannelAnswer } from "./workflowChannelQuestions.ts";
 // The workflow service on Effect's workflow engine. Loaded only when workflows are enabled: the
 // engine's modules are not worth their load time on a server that registers none.
 import * as Cause from "effect/Cause";
@@ -1252,7 +1253,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     address: Parameters<Workflows["Service"]["signal"]>[0],
     value: Parameters<Workflows["Service"]["signal"]>[1],
     options: Parameters<Workflows["Service"]["signal"]>[2],
-    source: "signal" | "grant" | { readonly questionToken: string } = "signal",
+    source: "signal" | "grant" = "signal",
   ): Effect.fn.Return<"delivered" | "buffered" | "already_delivered", WorkflowInputError> {
     // A sender's retry of a signal that already woke a wait is not a second signal.
     if (yield* store.signalSeen(options.id)) return "already_delivered" as const;
@@ -1269,10 +1270,6 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     // One signal per wait: a wait another signal took first sends this one to the next.
     while (true) {
       const wait = yield* store.waitAt(address);
-      // An answer belongs to one asking. If it closed, never keep the answer for another.
-      if (typeof source === "object" && wait?.token !== source.questionToken) {
-        return "already_delivered" as const;
-      }
       if (wait === undefined) break;
       // Looked at on the wait itself: a queue step is written before its wait opens, so one
       // that opened since the sender was checked is still seen here.
@@ -1345,24 +1342,59 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
       return yield* signalWait(address, value, options);
     },
   );
+  const answerReceipt = (callerKey: string) => `channel-answer:${callerKey}`;
   const answer: Workflows["Service"]["answer"] = Effect.fn("Workflows.answer")(
-    function* (runId, name, value, answeredBy) {
+    function* (runId, name, value, answeredBy, options) {
+      const receipt = options === undefined ? undefined : answerReceipt(options.callerKey);
+      if (receipt !== undefined && (yield* store.signalSeen(receipt))) return "answered" as const;
       const wait = yield* store.waitAt({ runId, wait: name });
-      // Answered already, or never asked: kept, it would answer whatever asks there next.
-      if (wait === undefined || wait.request_json === null) return;
-      // Named by this asking of the question, so every answer to it is one signal.
-      yield* signalWait(
-        { runId, wait: name },
-        value,
-        {
-          id: `answer:${wait.token}`,
-          answeredBy: answeredBy?.label,
-          answeredBySession: answeredBy?.sessionId,
-        },
-        { questionToken: wait.token },
-      );
+      if (
+        wait === undefined ||
+        wait.request_json === null ||
+        (options?.waitToken !== undefined && wait.token !== options.waitToken)
+      ) {
+        // A copy may have won after the first receipt check.
+        return receipt !== undefined && (yield* store.signalSeen(receipt))
+          ? ("answered" as const)
+          : ("not_open" as const);
+      }
+      const woke = (yield* answerOf(wait, value, {
+        answeredBy: answeredBy?.label,
+        answeredBySession: answeredBy?.sessionId,
+        answeredAt: DateTime.formatIso(yield* DateTime.now),
+      })) ?? { expired: false, value };
+      const schema = WorkflowStore.jsonValue(wait.schema_json) as Record<string, Schema.Json>;
+      const checked = yield* checkOutput(schema, WorkflowStore.jsonText(woke.value));
+      if (Result.isFailure(checked)) {
+        return yield* new WorkflowInputError({
+          problem: `The value does not fit what ${name} waits for. ${rejectionText(checked.failure)}`,
+        });
+      }
+      if (
+        yield* store.waitSignalled(runId, name, woke, receipt ?? `answer:${wait.token}`, wait.token)
+      ) {
+        yield* wake(wait, woke);
+        return "answered" as const;
+      }
+      return receipt !== undefined && (yield* store.signalSeen(receipt))
+        ? ("answered" as const)
+        : ("not_open" as const);
     },
   );
+  const answerChannelReply: Workflows["Service"]["answerChannelReply"] = Effect.fn(
+    "Workflows.answerChannelReply",
+  )(function* ({ runId, name, waitToken, callerKey, text, answeredBy }) {
+    const receipt = answerReceipt(callerKey);
+    if (yield* store.signalSeen(receipt)) return "answered" as const;
+    const wait = yield* store.waitAt({ runId, wait: name });
+    if (wait?.token !== waitToken || wait.request_json === null) {
+      return (yield* store.signalSeen(receipt)) ? ("answered" as const) : ("not_open" as const);
+    }
+    const parsed = parseChannelAnswer(WorkflowStore.jsonValue(wait.request_json), text);
+    if (parsed === null) return "not_open" as const;
+    if ("choices" in parsed) return { choices: parsed.choices };
+    return yield* answer(runId, name, parsed.answer, answeredBy, { callerKey, waitToken });
+  });
   const withdraw: Workflows["Service"]["withdraw"] = Effect.fn("Workflows.withdraw")(
     function* (runId, name, options) {
       yield* requireRun(runId);
@@ -1580,6 +1612,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     deliver,
     signal,
     answer,
+    answerChannelReply,
     resume,
     cancel,
     withdraw,

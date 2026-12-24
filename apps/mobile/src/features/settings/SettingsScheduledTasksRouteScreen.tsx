@@ -44,6 +44,10 @@ import {
   type WebhookFilterDraft,
   cannotInheritWebhookSettings,
 } from "@xcode/client-runtime/scheduled-task-webhook";
+import {
+  scheduledTaskDeliveryPatch,
+  scheduledTaskImessageRecipients,
+} from "@xcode/client-runtime/scheduled-task-delivery";
 import { scheduledTaskDefaultModel } from "@xcode/client-runtime/scheduled-task-model";
 import {
   SCHEDULED_TASK_TEMPLATES,
@@ -772,6 +776,11 @@ function TaskForm({
     draft.task?.schedule.type === "once";
   const offersThreadModes = config?.environment.capabilities.scheduledTaskThreadModes === true;
   const offersGateScripts = config?.environment.capabilities.scheduledTaskGateScripts === true;
+  const offersDeliveries =
+    config?.environment.capabilities.scheduledTaskDeliveries === true ||
+    draft.task?.deliverTo !== undefined;
+  const deliveryRecipients = scheduledTaskImessageRecipients(config?.settings);
+  const liveTask = tasks.data?.tasks.find((task) => task.id === draft.task?.id) ?? draft.task;
   const save = async () => {
     const current = readEditor();
     if (!current || current.environmentId !== environmentId) return;
@@ -878,6 +887,7 @@ function TaskForm({
         clampManagedRuntimeMode(config?.managedPolicy, draft.runtimeMode) ?? draft.runtimeMode,
       interactionMode: draft.task?.interactionMode ?? "default",
       ...(offersGateScripts ? { gateScript: draft.gateScript.trim() || null } : {}),
+      ...scheduledTaskDeliveryPatch(draft.deliveryChatId, draft.task?.deliverTo?.chatId),
       creationSource: draft.task?.creationSource ?? "mobile",
     };
     submissionPending.current = true;
@@ -1088,6 +1098,46 @@ function TaskForm({
                 if (mode) setDraft((current) => ({ ...current, sendMode: mode }));
               }}
             />
+          </SettingsSection>
+        ) : null}
+
+        {offersDeliveries ? (
+          <SettingsSection
+            title={gt`Result delivery`}
+            {...(deliveryRecipients.length === 0
+              ? { footer: gt`Add an iMessage recipient in Notifications settings.` }
+              : {})}
+          >
+            <SelectRow
+              label={gt`Deliver results by iMessage`}
+              value={
+                draft.deliveryChatId
+                  ? (deliveryRecipients.find(({ chatId }) => chatId === draft.deliveryChatId)
+                      ?.label ?? gt`Recipient unavailable`)
+                  : gt`None`
+              }
+              actions={
+                saving || dictationPending || !canOperate || environmentUnavailable
+                  ? []
+                  : [
+                      { id: "none", title: gt`None`, state: draft.deliveryChatId ? "off" : "on" },
+                      ...deliveryRecipients.map(({ chatId, label }): MenuAction => ({
+                        id: `chat:${chatId}`,
+                        title: label,
+                        state: draft.deliveryChatId === chatId ? "on" : "off",
+                      })),
+                    ]
+              }
+              onSelect={(id) => {
+                const recipient = deliveryRecipients.find(({ chatId }) => `chat:${chatId}` === id);
+                if (id === "none" || recipient)
+                  setDraft((current) => ({
+                    ...current,
+                    deliveryChatId: recipient?.chatId ?? null,
+                  }));
+              }}
+            />
+            {liveTask ? <ScheduledTaskDeliveryProblem task={liveTask} inEditor /> : null}
           </SettingsSection>
         ) : null}
 
@@ -1677,6 +1727,30 @@ function WebhookRelayDetails({
   );
 }
 
+function ScheduledTaskDeliveryProblem({
+  task,
+  inEditor = false,
+}: {
+  readonly task: ScheduledTask;
+  readonly inEditor?: boolean;
+}) {
+  const gt = useGT();
+  if (task.lastDeliveryStatus !== "failed" && task.lastDeliveryStatus !== "unknown") return null;
+  return (
+    <Text
+      className={
+        inEditor ? "px-4 py-2 text-sm text-danger-foreground" : "text-sm text-danger-foreground"
+      }
+      numberOfLines={inEditor ? undefined : 2}
+    >
+      {task.lastDeliveryStatus === "failed"
+        ? gt`iMessage delivery failed.`
+        : gt`iMessage delivery could not be confirmed.`}
+      {task.lastDeliveryError ? <> {task.lastDeliveryError}</> : null}
+    </Text>
+  );
+}
+
 function EnvironmentTasks({
   environment,
   now,
@@ -1810,6 +1884,7 @@ function EnvironmentTasks({
                   </T>
                 </Text>
               ) : null}
+              <ScheduledTaskDeliveryProblem task={task} />
             </Pressable>
             <Menu
               actions={[

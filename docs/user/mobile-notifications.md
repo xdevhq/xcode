@@ -46,3 +46,7 @@ To receive inline replies:
 3. Copy the generated signing secret into the iMessage settings in X Code and save. Select **Send test** in imsg-relay, then **Test connection** in X Code to confirm the webhook is verified.
 
 Reply directly to the message in Messages. An allowed sender can instruct the agent with the thread's permissions. Only enable other senders you trust. The account webhook sends every new message for that account to X Code, which discards messages that do not match an allowed reply. X Code checks for missed replies after reconnecting.
+
+A scheduled task can send its final answer or a short failure notice to a saved chat. Select the chat in the task editor. A delivery problem appears separately from the task result.
+
+A [workflow](./workflows.md) can also send a question to a saved chat. Reply inline with the choice number or label. When a reason is required, include it after a colon.

@@ -5,6 +5,7 @@ import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
@@ -14,11 +15,13 @@ import * as Stream from "effect/Stream";
 import type { PersistenceSqlError } from "../persistence/Errors.ts";
 import * as ThreadReplies from "../orchestration-v2/ChannelThreadReplies.ts";
 import { SelfHostedRelayReconnects } from "../relay/SelfHostedRelayConnector.ts";
+import * as Workflows from "../workflows/Workflows.ts";
+import { WorkflowChannelReplyReference } from "../workflows/workflowChannelQuestions.ts";
 import * as Deliveries from "./ChannelDeliveryStore.ts";
 import * as Channels from "./ChannelService.ts";
 
 const decodeReference = Schema.decodeUnknownOption(
-  Schema.fromJsonString(ThreadChannelReplyReference),
+  Schema.fromJsonString(Schema.Union([ThreadChannelReplyReference, WorkflowChannelReplyReference])),
 );
 
 interface IncomingReply {
@@ -58,6 +61,7 @@ const make = Effect.gen(function* () {
   const channels = yield* Channels.ChannelService;
   const store = yield* Deliveries.ChannelDeliveryStore;
   const replies = yield* ThreadReplies.ChannelThreadReplies;
+  const workflows = yield* Effect.serviceOption(Workflows.Workflows);
   const reconnects = yield* SelfHostedRelayReconnects;
   const receiveLocks = yield* Effect.forEach(Array.from({ length: 32 }), () => Semaphore.make(1));
   const catchUpLock = yield* Semaphore.make(1);
@@ -67,7 +71,10 @@ const make = Effect.gen(function* () {
       reply: IncomingReply,
     ): Effect.fn.Return<
       Outcome,
-      PersistenceSqlError | Channels.ChannelServiceError | ThreadReplies.ChannelThreadReplyError
+      | PersistenceSqlError
+      | Channels.ChannelServiceError
+      | ThreadReplies.ChannelThreadReplyError
+      | Workflows.WorkflowInputError
     > {
       if (reply.text.trim() === "" || reply.messageId === reply.replyToMessageId) return "filtered";
       const available = yield* Effect.result(channels.replyChannel());
@@ -89,21 +96,40 @@ const make = Effect.gen(function* () {
       }
       const parsed = decodeReference(delivery.replyReference);
       if (parsed._tag === "None") return "filtered";
-      const { kind: _kind, ...reference } = parsed.value;
+      const reference = parsed.value;
       const label = reply.senderName?.trim() || reply.senderAddress?.trim() || "iMessage owner";
-      const result = yield* replies.receive({
-        ...reference,
-        channel,
-        incomingMessageId: reply.messageId,
-        sender: { label: label.slice(0, 160) },
-        text: reply.text,
-      });
+      const sender = { label: label.slice(0, 160) };
+      let result: "answered" | "closed" | "invalid" | "unresumable";
+      let choices: string | undefined;
+      if (reference.kind === "workflow") {
+        if (Option.isNone(workflows)) return "error";
+        const answer = yield* workflows.value.answerChannelReply({
+          runId: reference.runId,
+          name: reference.name,
+          waitToken: reference.waitToken,
+          callerKey: `imessage:${channel}:${reply.messageId}`,
+          text: reply.text,
+          answeredBy: sender,
+        });
+        result = typeof answer === "object" ? "invalid" : answer === "not_open" ? "closed" : answer;
+        if (typeof answer === "object") choices = answer.choices;
+      } else {
+        result = yield* replies.receive({
+          threadId: reference.threadId,
+          ...(reference.requestId === undefined ? {} : { requestId: reference.requestId }),
+          channel,
+          incomingMessageId: reply.messageId,
+          sender,
+          text: reply.text,
+        });
+      }
       if (result !== "answered") {
         const text =
           result === "closed"
             ? "That question is closed."
             : result === "invalid"
-              ? "That reply did not match a choice. Please reply with one of the listed choices."
+              ? (choices ??
+                "That reply did not match a choice. Please reply with one of the listed choices.")
               : "This request needs to be answered in X Code.";
         yield* channels.sendReplyNotice({
           channel,

@@ -118,7 +118,16 @@ export class Workflows extends Context.Service<
       value: Schema.Json,
       /** Who answered, as the server knows them; kept with the answer. */
       answeredBy?: { readonly label: string; readonly sessionId?: string | undefined },
-    ) => Effect.Effect<void, WorkflowInputError>;
+      options?: { readonly callerKey: string; readonly waitToken?: string },
+    ) => Effect.Effect<"answered" | "not_open", WorkflowInputError>;
+    readonly answerChannelReply: (input: {
+      readonly runId: string;
+      readonly name: string;
+      readonly waitToken: string;
+      readonly callerKey: string;
+      readonly text: string;
+      readonly answeredBy: { readonly label: string };
+    }) => Effect.Effect<"answered" | "not_open" | { readonly choices: string }, WorkflowInputError>;
     /** Run a paused run's failed step again. */
     readonly resume: (runId: string) => Effect.Effect<void, WorkflowError>;
     readonly cancel: (runId: string, reason?: string) => Effect.Effect<void, WorkflowError>;
@@ -225,6 +234,9 @@ export const disabled = Workflows.of({
   start: refuse,
   signal: refuse,
   answer: refuse,
+  answerChannelReply: Effect.fn("Workflows.answerChannelReply")(() =>
+    Effect.succeed("not_open" as const),
+  ),
   resume: refuse,
   cancel: refuse,
   withdraw: refuse,

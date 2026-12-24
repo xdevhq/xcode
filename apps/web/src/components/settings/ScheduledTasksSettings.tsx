@@ -3,6 +3,10 @@ import { managedCapabilityDenial } from "@xcode/client-runtime/contract-labels";
 import { useAtomValue } from "@effect/atom-react";
 import { connectionStatusTitle } from "@xcode/client-runtime/connection";
 import { isServerConfigPending } from "@xcode/client-runtime/state/shared-settings";
+import {
+  scheduledTaskDeliveryPatch,
+  scheduledTaskImessageRecipients,
+} from "@xcode/client-runtime/scheduled-task-delivery";
 import { scheduledTaskDestinationRows } from "@xcode/client-runtime/scheduled-task-destination";
 import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/shell";
 import { AsyncResult } from "effect/reactivity";
@@ -1062,6 +1066,7 @@ function ScheduledTaskRow({
             </span>
           ) : null}
           {task.lastRunError ? <span className="text-destructive">{task.lastRunError}</span> : null}
+          <ScheduledTaskDeliveryProblem task={task} />
         </div>
       }
       control={
@@ -1118,6 +1123,19 @@ function ScheduledTaskRow({
         </div>
       }
     />
+  );
+}
+
+function ScheduledTaskDeliveryProblem({ task }: { readonly task: ScheduledTask }) {
+  const gt = useGT();
+  if (task.lastDeliveryStatus !== "failed" && task.lastDeliveryStatus !== "unknown") return null;
+  return (
+    <span className="text-destructive">
+      {task.lastDeliveryStatus === "failed"
+        ? gt`iMessage delivery failed.`
+        : gt`iMessage delivery could not be confirmed.`}
+      {task.lastDeliveryError ? <> {task.lastDeliveryError}</> : null}
+    </span>
   );
 }
 
@@ -1750,6 +1768,9 @@ function ScheduledTaskEditorForm({
     environment?.serverConfig?.environment.capabilities.scheduledTaskThreadModes === true;
   const offersGateScripts =
     environment?.serverConfig?.environment.capabilities.scheduledTaskGateScripts === true;
+  const offersDeliveries =
+    environment?.serverConfig?.environment.capabilities.scheduledTaskDeliveries === true ||
+    task?.deliverTo !== undefined;
   const connected =
     environment?.connection.phase === "connected" && environment.serverConfig !== null;
   const tasksQuery = useEnvironmentQuery(
@@ -1763,6 +1784,7 @@ function ScheduledTaskEditorForm({
     );
   const scopedProjects = projectsOn(environmentId);
   const settings = useEnvironmentSettings(environmentId);
+  const deliveryRecipients = scheduledTaskImessageRecipients(settings);
   const harnesses = useAtomValue(harnessesIgnoringCheckedAtAtom(environmentId));
   const canOperate = useAtomValue(
     serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
@@ -1960,6 +1982,7 @@ function ScheduledTaskEditorForm({
         draft.runtimeMode,
       interactionMode: draft.interactionMode,
       ...(offersGateScripts ? { gateScript: draft.gateScript.trim() || null } : {}),
+      ...scheduledTaskDeliveryPatch(draft.deliveryChatId, task?.deliverTo?.chatId),
       creationSource: "web",
     };
     // Lock before React renders, and keep successful creates locked until the form closes.
@@ -2012,6 +2035,7 @@ function ScheduledTaskEditorForm({
                   baseRef: "",
                   startFromOrigin: true,
                   existingWorktreePath: "",
+                  deliveryChatId: null,
                 }));
               }}
             >
@@ -2654,6 +2678,45 @@ function ScheduledTaskEditorForm({
               </div>
             )}
           </div>
+
+          {offersDeliveries ? (
+            <div className="space-y-2">
+              <Field label={gt`Deliver results by iMessage`} htmlFor="scheduled-task-deliver-to">
+                <Select
+                  value={draft.deliveryChatId ?? ""}
+                  disabled={!canOperate || !connected}
+                  onValueChange={(chatId) =>
+                    setDraft((current) => ({ ...current, deliveryChatId: chatId || null }))
+                  }
+                >
+                  <SelectTrigger id="scheduled-task-deliver-to" size="sm">
+                    <SelectValue>
+                      {draft.deliveryChatId
+                        ? (deliveryRecipients.find(({ chatId }) => chatId === draft.deliveryChatId)
+                            ?.label ?? gt`Recipient unavailable`)
+                        : gt`None`}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectPopup>
+                    <SelectItem value="">{gt`None`}</SelectItem>
+                    {deliveryRecipients.map(({ chatId, label }) => (
+                      <SelectItem key={chatId} value={chatId} label={label}>
+                        <span dir="auto" className="block truncate">
+                          {label}
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectPopup>
+                </Select>
+              </Field>
+              {deliveryRecipients.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  {gt`Add an iMessage recipient in Notifications settings.`}
+                </p>
+              ) : null}
+              {liveTask ? <ScheduledTaskDeliveryProblem task={liveTask} /> : null}
+            </div>
+          ) : null}
 
           {offersGateScripts && draft.scheduleMode !== "webhook" ? (
             <div className="space-y-2">

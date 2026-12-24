@@ -350,6 +350,11 @@ function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): Orchestrato
       task.lastRunStatus === "succeeded" && (task.lastRunQueued || task.lastRunInProgress)
         ? "running"
         : task.lastRunStatus,
+    ...(task.deliverTo === undefined ? {} : { deliverTo: task.deliverTo }),
+    ...(task.lastDeliveryStatus === undefined
+      ? {}
+      : { lastDeliveryStatus: task.lastDeliveryStatus }),
+    ...(task.lastDeliveryError === undefined ? {} : { lastDeliveryError: task.lastDeliveryError }),
     ...(task.lastRunQueued ? { lastRunQueued: true } : {}),
     ...(webhookUrl === null || !mayRun || task.blockedByPolicy !== undefined ? {} : { webhookUrl }),
     ...(task.webhook === undefined
@@ -2778,10 +2783,24 @@ const make = Effect.gen(function* () {
     return task;
   });
 
+  const requireScheduledDeliveryAccess = Effect.fn(
+    "OrchestratorMcpService.requireScheduledDeliveryAccess",
+  )(function* (deliverTo: ScheduledTaskUpsertInput["deliverTo"]) {
+    if (deliverTo == null) return;
+    const settings = yield* serverSettings.getSettings.pipe(
+      Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
+    );
+    const access = settings.notificationChannels?.imessage?.agentAccess ?? "off";
+    if (access === "off") {
+      return yield* failure("capability_denied", "Agent access to iMessage is off.");
+    }
+  });
+
   return OrchestratorMcpService.of({
     scheduleTask: Effect.fn("OrchestratorMcpService.scheduleTask")(function* (scope, input) {
       const { parent, limits } = yield* loadCaller(scope, ["runs"]);
       yield* assertNoOwnerEscape(scope);
+      yield* requireScheduledDeliveryAccess(input.deliverTo);
       const projectId = yield* resolveProjectTarget(scope, parent, input.projectId);
       yield* assertLiveCallerForOtherProject(scope, parent, projectId);
       const project = yield* requireProject(projectId);
@@ -2829,6 +2848,7 @@ const make = Effect.gen(function* () {
         runtimeMode: limits.runtimeMode,
         interactionMode: limits.interactionMode,
         ...(input.sendMode === undefined ? {} : { sendMode: input.sendMode }),
+        ...(input.deliverTo === undefined ? {} : { deliverTo: input.deliverTo }),
         createdBy: "agent",
         creationSource: "mcp",
         ...(createdFrom === undefined ? {} : { createdFrom }),
@@ -2892,11 +2912,13 @@ const make = Effect.gen(function* () {
           input.prompt === undefined &&
           input.title === undefined &&
           input.schedule === undefined &&
+          input.deliverTo === undefined &&
           input.bindToCurrentThread === undefined &&
           input.freshSession === undefined;
         if (!onlyDisabling) yield* assertNoOwnerEscape(scope);
         const existing = yield* loadScheduledTask(input.scheduledTaskId, limits);
         yield* assertLiveCallerForOtherProject(scope, parent, existing.projectId);
+        yield* requireScheduledDeliveryAccess(input.deliverTo);
         if (
           input.bindToCurrentThread === true &&
           (parent === undefined || parent.thread.projectId !== existing.projectId)
@@ -2955,6 +2977,7 @@ const make = Effect.gen(function* () {
           workspaceStrategy,
           // Omitted keeps the stored mode, which may be one only Settings offers.
           ...(input.sendMode === undefined ? {} : { sendMode: input.sendMode }),
+          ...(input.deliverTo === undefined ? {} : { deliverTo: input.deliverTo }),
           modelSelection: existing.modelSelection,
           runtimeMode: existing.runtimeMode,
           interactionMode: existing.interactionMode,

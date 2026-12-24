@@ -1,3 +1,4 @@
+import { WorkflowChannelQuestions } from "./workflowChannelQuestions.ts";
 // The author-facing primitives. A workflow body is replayed after a restart, so anything that
 // touches the world goes through `step`; these are all a body may use.
 import * as Cause from "effect/Cause";
@@ -76,6 +77,7 @@ export class RunContext extends Context.Service<
     readonly forStep: (name: string) => Context.Context<InStep>;
     /** The steps running now, which a cancelled run's cleanup waits for. */
     readonly inFlight: InFlight;
+    readonly channelQuestions: (typeof WorkflowChannelQuestions)["Service"];
     /** Have the engine see the agent turn behind the open wait `wait` through, and wake it. */
     readonly watchTurn: (wait: string) => Effect.Effect<void>;
     /** Queue the wait `name` for a place in `pool`, which wakes it once it has one. */
@@ -504,6 +506,7 @@ interface WaitOptions<A, I> {
   readonly timeout?: Duration.Input | undefined;
   readonly channel?: string | undefined;
   readonly request?: Schema.Json | undefined;
+  readonly channelNotice?: { readonly chatId: string; readonly text: string } | undefined;
   /** What the engine looks at to end the wait by itself. */
   readonly watch?: Schema.Json | undefined;
   /** The pool a `queue` waits for a place in. */
@@ -637,6 +640,20 @@ const waitClaimed = Effect.fnUntraced(function* <A, I>(
       if (options.pool === undefined) yield* deliverEarly(first, firstToken);
     }),
   });
+  const notice = options.channelNotice;
+  if (notice !== undefined) {
+    yield* Activity.make({
+      name: `wait/${name}/notify`,
+      execute: Effect.gen(function* () {
+        const open = yield* run.store.waitAt(here);
+        if (open?.token !== firstToken) return;
+        yield* run.channelQuestions.send({
+          ...notice,
+          reference: { kind: "workflow", runId: run.runId, name, waitToken: firstToken },
+        });
+      }),
+    });
+  }
   // A value that fit the wait's JSON Schema can still fail its codec. It was not for this wait,
   // so the wait opens again under a fresh wake instead of breaking the run on every replay.
   let wake = first;
@@ -1113,6 +1130,7 @@ export const layerDefinition = (definition: WorkflowDefinition, engine: EngineWo
       const store = yield* WorkflowStore.WorkflowStore;
       const keyValues = yield* KeyValues;
       const link = yield* EngineLink;
+      const channelQuestions = yield* WorkflowChannelQuestions;
       // The body runs on the engine's fiber, which reads BigInts; its forge calls must not.
       const forge = plainForge(
         Option.getOrElse(yield* Effect.serviceOption(WorkflowForge), () => unavailable),
@@ -1190,6 +1208,7 @@ export const layerDefinition = (definition: WorkflowDefinition, engine: EngineWo
         Effect.provideService(
           RunContext,
           RunContext.of({
+            channelQuestions,
             runId,
             workflow: definition.name,
             store,

@@ -1,3 +1,4 @@
+import { formatChannelQuestion } from "./workflowChannelQuestions.ts";
 // The steps that involve someone else: an agent that returns data, and a person who answers.
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -540,7 +541,7 @@ export type AskAnswer<Choice extends string> = {
   readonly answeredAt?: string;
 };
 
-const ASK_OPTIONS = ["title", "choices", "kind", "data", "links", "timeout"];
+const ASK_OPTIONS = ["title", "choices", "kind", "data", "links", "timeout", "recipient"];
 const ASK_CHOICE_OPTIONS = ["value", "description", "requireReason"];
 const ASK_LINK_OPTIONS = ["label", "url"];
 
@@ -602,6 +603,8 @@ export const ask = <const Choices extends ReadonlyArray<string | AskChoice>>(
     readonly data?: Schema.Json;
     readonly links?: ReadonlyArray<AskLink>;
     readonly timeout?: Parameters<typeof waitAs>[2]["timeout"];
+    /** The chat ID of a saved iMessage recipient. */
+    readonly recipient?: string;
   },
 ): Effect.Effect<Option.Option<AskAnswer<ChoiceValue<Choices[number]>>>, never, InRun> =>
   Effect.suspend(() => {
@@ -614,6 +617,12 @@ export const ask = <const Choices extends ReadonlyArray<string | AskChoice>>(
     }
     if (options.links !== undefined && !Array.isArray(options.links)) {
       throw new Error(`ask("${name}")'s links are a list of \`{ label, url }\`.`);
+    }
+    if (
+      options.recipient !== undefined &&
+      (typeof options.recipient !== "string" || options.recipient.trim() === "")
+    ) {
+      throw new Error(`ask("${name}")'s recipient is the chat ID of a saved iMessage recipient.`);
     }
     const choices = options.choices.map((choice) => readChoice(name, choice));
     const links = (options.links ?? []).map((link) => readLink(name, link));
@@ -637,6 +646,13 @@ export const ask = <const Choices extends ReadonlyArray<string | AskChoice>>(
       waitAs("ask", name, {
         returns: returns as unknown as Schema.Codec<AskAnswer<ChoiceValue<Choices[number]>>>,
         timeout: options.timeout,
+        channelNotice:
+          options.recipient === undefined
+            ? undefined
+            : {
+                chatId: options.recipient.trim(),
+                text: formatChannelQuestion(options.title, values, new Set(needReason)),
+              },
         request: {
           title: options.title,
           // Plain values, so a client that knows no `choiceDetails` still offers every choice.

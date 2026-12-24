@@ -38,6 +38,12 @@ import {
   makeScheduledTaskServiceLayer,
   makeStubLaunchResult,
 } from "../../testkit/ScheduledTaskHarness.ts";
+import * as Channels from "../channels/ChannelService.ts";
+import * as ChannelDeliveries from "../channels/ChannelDeliveryStore.ts";
+import * as GuardedHttp from "../notifications/GuardedNotificationHttp.ts";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as ServerSettings from "../serverSettings.ts";
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
@@ -46,6 +52,9 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ScheduledTaskService from "./ScheduledTaskService.ts";
 
 const isScheduledTaskError = Schema.is(ScheduledTaskError);
+const decodeImessageRequest = Schema.decodeUnknownSync(
+  Schema.Struct({ text: Schema.String, tempGuid: Schema.String }),
+);
 
 const awaitRunningTurn = (
   threadManagement: ThreadManagementService.ThreadManagementService["Service"],
@@ -1100,6 +1109,162 @@ it.effect("a one-time task is removed once its turn completes", () =>
       yield* Fiber.join(gone);
       assert.lengthOf((yield* service.list()).tasks, 0);
     }).pipe(Effect.provide(layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("resumes delivery after a one-time task is removed and the server restarts", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(Date.parse("2026-11-01T07:00:00.000Z"));
+    const sql = yield* SqlClient.SqlClient;
+    const projectId = ProjectId.make("project:test");
+    const threadId = ThreadId.make("thread:result-restart");
+    const taskId = ScheduledTaskId.make("task:result-restart");
+    const chatId = "saved-group";
+    const sent = Promise.withResolvers<{ text: string; tempGuid: string }>();
+    const configured = ServerSettings.layerTest({
+      notificationChannels: {
+        imessage: {
+          url: "https://relay.example",
+          account: "owner",
+          apiKey: "test-key",
+          enabled: true,
+          agentAccess: "off",
+          recipients: [{ chatId, label: "Release team", enabled: false, events: [] }],
+        },
+      },
+    });
+    const layer = makeScheduledTaskServiceLayer({ sql });
+    const input: ScheduledTaskUpsertInput = {
+      id: taskId,
+      enabled: true,
+      title: "Release notes",
+      prompt: "Draft the release notes",
+      schedule: { type: "once", runAt: "2026-11-01T07:01:00.000Z" },
+      projectId,
+      threadId,
+      workspaceStrategy: { type: "root" },
+      modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      deliverTo: { channel: "imessage", chatId },
+    };
+    yield* Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const threadManagement = yield* ThreadManagementService.ThreadManagementService;
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      yield* seedThread(threadId, projectId);
+      yield* service.upsert(input);
+      const { deliverTo: _deliverTo, ...legacy } = input;
+      const { task } = yield* service.upsert(legacy);
+      assert.deepEqual(task.deliverTo, { channel: "imessage", chatId });
+      const dispatched = service.subscribeList().pipe(
+        Stream.filter(({ tasks }) =>
+          tasks.some((task) => task.id === taskId && task.lastRunStatus === "succeeded"),
+        ),
+        Stream.runHead,
+      );
+      const gone = yield* Effect.forkChild(
+        service.subscribeList().pipe(
+          Stream.filter(({ tasks }) => tasks.every((task) => task.id !== taskId)),
+          Stream.runHead,
+        ),
+      );
+      const recorded = yield* Effect.forkChild(dispatched);
+      yield* TestClock.adjust("2 minutes");
+      yield* Fiber.join(recorded);
+      const { runs } = yield* threadManagement.getThreadRecords(threadId, ["runs"]);
+      const run = runs[0]!;
+      const completedAt = yield* DateTime.now;
+      yield* eventSink.write({
+        events: [
+          {
+            id: EventId.make("seed:result:answer"),
+            type: "turn-item.updated",
+            threadId,
+            occurredAt: completedAt,
+            payload: {
+              id: TurnItemId.make("seed:result:answer"),
+              threadId,
+              runId: run.id,
+              nodeId: run.rootNodeId!,
+              harnessThreadId: run.harnessThreadId,
+              harnessTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              ordinal: 99,
+              status: "completed",
+              title: null,
+              startedAt: completedAt,
+              completedAt,
+              updatedAt: completedAt,
+              type: "assistant_message",
+              messageId: MessageId.make("seed:result:assistant"),
+              phase: "final_answer",
+              streaming: false,
+              text: "The release notes are ready.",
+            },
+          },
+          {
+            id: EventId.make("seed:result:completed"),
+            type: "run.updated",
+            threadId,
+            occurredAt: completedAt,
+            payload: { ...run, status: "completed", completedAt },
+          },
+        ],
+      });
+      yield* Fiber.join(gone);
+      assert.isEmpty((yield* service.list()).tasks);
+      const [pending] = yield* sql<{
+        result_text: string;
+      }>`SELECT result_text FROM scheduled_task_pending_results`;
+      assert.equal(pending?.result_text, "The release notes are ready.");
+    }).pipe(Effect.provide(layer.pipe(Layer.provide(configured))));
+
+    const transport = Layer.effect(
+      GuardedHttp.GuardedNotificationHttp,
+      Effect.gen(function* () {
+        const client = yield* HttpClient.HttpClient.pipe(
+          Effect.provide(FetchHttpClient.layer),
+          Effect.provideService(FetchHttpClient.Fetch, async (url, init) => {
+            const request = new Request(url, init);
+            if (request.method === "GET")
+              return Response.json({ data: { guid: chatId, isGroup: true, participants: [] } });
+            assert.equal(
+              new URL(request.url).pathname,
+              "/api/v1/accounts/owner/chats/saved-group/messages",
+            );
+            sent.resolve(decodeImessageRequest(await request.json()));
+            return Response.json({
+              data: {
+                guid: "apple-message",
+                date: "2026-11-01T07:02:00.000Z",
+                isFromMe: true,
+                status: "sent",
+              },
+            });
+          }),
+        );
+        return GuardedHttp.GuardedNotificationHttp.of({ use: (run) => run(client, () => true) });
+      }),
+    );
+    const channels = Channels.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          transport,
+          configured,
+          ChannelDeliveries.layer.pipe(Layer.provide(Layer.succeed(SqlClient.SqlClient, sql))),
+        ),
+      ),
+    );
+    yield* Effect.gen(function* () {
+      yield* ScheduledTaskService.ScheduledTaskService;
+      yield* TestClock.adjust("10 seconds");
+      assert.equal(
+        (yield* Effect.promise(() => sent.promise)).text,
+        "The release notes are ready.",
+      );
+    }).pipe(Effect.provide(layer.pipe(Layer.provide(Layer.merge(configured, channels)))));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 

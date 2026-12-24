@@ -1,3 +1,4 @@
+import { scheduledTaskDeliveryPatch } from "@xcode/client-runtime/scheduled-task-delivery";
 import { describe, expect, it } from "vite-plus/test";
 import {
   HarnessInstanceId,
@@ -9,6 +10,7 @@ import {
 import {
   changeDraftProject,
   editDraft,
+  hasScheduledTaskDraftChanges,
   DEFAULT_SCHEDULE,
   scheduleDraftForTask,
   scheduleFromDraft,
@@ -141,6 +143,20 @@ describe("scheduled task worktree base", () => {
     lastRunError: null,
     runCount: 0,
   } satisfies ScheduledTask;
+
+  it("marks an edited result recipient as dirty and clears it explicitly", () => {
+    const deliverTo = { channel: "imessage", chatId: "team" } as const;
+    const initial = editDraft({ ...rootTask, deliverTo });
+    const cleared = { ...initial, deliveryChatId: null };
+    expect(hasScheduledTaskDraftChanges(initial, cleared)).toBe(true);
+    expect(scheduledTaskDeliveryPatch(initial.deliveryChatId, deliverTo.chatId)).toEqual({});
+    expect(scheduledTaskDeliveryPatch(cleared.deliveryChatId, deliverTo.chatId)).toEqual({
+      deliverTo: null,
+    });
+    expect(scheduledTaskDeliveryPatch("replacement", deliverTo.chatId)).toEqual({
+      deliverTo: { channel: "imessage", chatId: "replacement" },
+    });
+  });
 
   it("clears the old project's base branch and checkout when the project changes", () => {
     const other = ProjectId.make("other");

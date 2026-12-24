@@ -4005,11 +4005,28 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService harness resolution", (it) 
       defaults: {
         readonly project: ScheduledTask["modelSelection"] | null;
         readonly environment?: ScheduledTask["modelSelection"];
+        readonly agentAccess?: "saved" | "off";
       } = { project: existing.modelSelection },
     ) =>
       layerOrchestratorMcp({
-        settings:
-          defaults.environment === undefined ? {} : { defaultModelSelection: defaults.environment },
+        settings: {
+          ...(defaults.environment === undefined
+            ? {}
+            : { defaultModelSelection: defaults.environment }),
+          ...(defaults.agentAccess === undefined
+            ? {}
+            : {
+                notificationChannels: {
+                  imessage: {
+                    url: "https://example.test",
+                    account: "account",
+                    agentAccess: defaults.agentAccess,
+                    enabled: true,
+                    recipients: [],
+                  },
+                },
+              }),
+        },
         wrapGit: (real) => GitVcsDriver.GitVcsDriver.of({ ...real, ...git }),
         wrapThreads: (real) =>
           ThreadManagementService.ThreadManagementService.of({
@@ -4083,6 +4100,62 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService harness resolution", (it) 
           (yield* Ref.get(inputs)).map((input) => input.title),
           ["Check the build every morning"],
         );
+      }),
+    );
+
+    it.effect("passes through an exact recipient and distinguishes keeping from clearing it", () =>
+      Effect.gen(function* () {
+        const inputs = yield* Ref.make<ReadonlyArray<ScheduledTaskUpsertInput>>([]);
+        const mcp = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(
+            service(
+              masterRepository,
+              yield* Ref.make<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>([]),
+              inputs,
+              { project: existing.modelSelection, agentAccess: "saved" },
+            ),
+          ),
+        );
+        const deliverTo = { channel: "imessage", chatId: "iMessage;+;launch-core" } as const;
+        yield* mcp.scheduleTask(client, {
+          projectId,
+          prompt: "Check the build",
+          schedule,
+          deliverTo,
+        });
+        yield* mcp.updateScheduledTask(client, { scheduledTaskId: existing.id, title: "Weekly" });
+        yield* mcp.updateScheduledTask(client, { scheduledTaskId: existing.id, deliverTo: null });
+        assert.deepEqual(
+          (yield* Ref.get(inputs)).map((input) => input.deliverTo),
+          [deliverTo, undefined, null],
+        );
+      }),
+    );
+
+    it.effect("refuses to attach scheduled delivery when iMessage agent access is off", () =>
+      Effect.gen(function* () {
+        const inputs = yield* Ref.make<ReadonlyArray<ScheduledTaskUpsertInput>>([]);
+        const mcp = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(
+            service(
+              masterRepository,
+              yield* Ref.make<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>([]),
+              inputs,
+              { project: existing.modelSelection, agentAccess: "off" },
+            ),
+          ),
+        );
+        const deliverTo = { channel: "imessage", chatId: "iMessage;+;launch-core" } as const;
+        for (const operation of [
+          mcp.scheduleTask(client, { projectId, prompt: "Check the build", schedule, deliverTo }),
+          mcp.updateScheduledTask(client, { scheduledTaskId: existing.id, deliverTo }),
+        ]) {
+          const refused = yield* operation.pipe(Effect.flip);
+          assert.equal(refused.code, "capability_denied");
+        }
+        assert.deepEqual(yield* Ref.get(inputs), []);
+        yield* mcp.updateScheduledTask(client, { scheduledTaskId: existing.id, deliverTo: null });
+        assert.equal((yield* Ref.get(inputs))[0]?.deliverTo, null);
       }),
     );
 
