@@ -288,11 +288,7 @@ export function ImessageSettingsSection({
           label={webhook ? gt`Hide webhook URL` : gt`Show webhook URL`}
           loading={pending === "webhook"}
           disabled={
-            !online ||
-            pending !== null ||
-            draft !== null ||
-            !saved?.signingSecretConfigured ||
-            !canReadWebhook
+            !online || pending !== null || draft !== null || saved === undefined || !canReadWebhook
           }
           onPress={() => (webhook ? setWebhook(null) : void readWebhook(false))}
         />
@@ -387,7 +383,19 @@ function RecipientSection({
     "work-attention": gt`Project work needs attention`,
   };
   return (
-    <ListSection title={recipient.label} separated>
+    <ListSection
+      title={recipient.label}
+      footer={gt`Your Apple account can reply by default. Anyone you add can instruct the agent with the thread’s permissions.`}
+      separated
+    >
+      <SettingsField
+        label={gt`Additional reply senders (comma-separated addresses)`}
+        disabled={disabled}
+        value={recipient.allowedReplySenders?.join(",") ?? ""}
+        onChange={(addresses) =>
+          onChange({ ...recipient, allowedReplySenders: addresses.split(",") })
+        }
+      />
       <ListToggleRow
         label={gt`Automatic alerts for ${{ name: recipient.label }}`}
         value={recipient.enabled}

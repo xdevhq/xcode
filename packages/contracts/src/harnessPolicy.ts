@@ -101,7 +101,14 @@ export const UserInputAttachments = Schema.Record(
 );
 export type UserInputAttachments = typeof UserInputAttachments.Type;
 
+export const OrchestrationV2ChannelSender = Schema.Struct({
+  kind: Schema.Literal("imessage"),
+  label: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+});
+export type OrchestrationV2ChannelSender = typeof OrchestrationV2ChannelSender.Type;
+
 export const UserInputAttachmentAnswerPayload = Schema.Struct({
+  channelSender: Schema.optionalKey(OrchestrationV2ChannelSender),
   requestId: TrimmedNonEmptyString,
   questionTextById: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   answers: HarnessUserInputAnswers,

@@ -348,9 +348,7 @@ function ImessageSettingsEditor({ environmentId }: { readonly environmentId: Env
           <Button
             size="sm"
             variant="outline"
-            disabled={
-              pending || draft !== null || !saved?.signingSecretConfigured || !canReadWebhook
-            }
+            disabled={pending || draft !== null || saved === undefined || !canReadWebhook}
             onClick={() => (webhook ? setWebhook(null) : void readWebhook(false))}
           >
             {webhook ? gt`Hide webhook URL` : gt`Show webhook URL`}
@@ -451,6 +449,17 @@ function RecipientRow({
           onClick={onRemove}
         >{gt`Remove`}</Button>
       </div>
+      <SettingsField
+        label={gt`Additional reply senders (comma-separated addresses)`}
+        disabled={disabled}
+        value={recipient.allowedReplySenders?.join(",") ?? ""}
+        onChange={(addresses) =>
+          onChange({ ...recipient, allowedReplySenders: addresses.split(",") })
+        }
+      />
+      <p className="text-xs text-muted-foreground">
+        {gt`Your Apple account can reply by default. Anyone you add can instruct the agent with the thread’s permissions.`}
+      </p>
       <div className="flex flex-wrap gap-x-4 gap-y-2">
         {DEFAULT_EXTERNAL_NOTIFICATION_EVENTS.map((event) => (
           <label key={event} className="flex items-center gap-1.5 text-sm">

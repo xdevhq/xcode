@@ -26,6 +26,11 @@ export class SelfHostedRelayHookBaseUrl extends Context.Reference<string | null>
   { defaultValue: () => null },
 ) {}
 
+export class SelfHostedRelayReconnects extends Context.Reference<Effect.Effect<void>>(
+  "xcode/relay/SelfHostedRelayReconnects",
+  { defaultValue: () => Effect.never },
+) {}
+
 const retrySchedule = Schedule.exponential("1 second").pipe(
   Schedule.modifyDelay(({ duration }) =>
     Effect.succeed(Duration.min(duration, Duration.seconds(30))),
@@ -83,6 +88,7 @@ export function controlTransport(
 const connectPublisher = Effect.fn("SelfHostedRelayConnector.connectPublisher")(function* (
   config: SelfHostedRelayConnectorConfig,
   backend: NodeHttp.Server,
+  onConnected: (() => void) | undefined,
 ) {
   const ready = yield* Deferred.make<void>();
   let nextHeartbeat = Deferred.makeUnsafe<void>();
@@ -157,6 +163,7 @@ const connectPublisher = Effect.fn("SelfHostedRelayConnector.connectPublisher")(
         } else if (expected === "ready") {
           expected = "heartbeat";
           Deferred.doneUnsafe(ready, Effect.void);
+          onConnected?.();
         } else {
           const received = nextHeartbeat;
           nextHeartbeat = Deferred.makeUnsafe<void>();
@@ -223,7 +230,11 @@ const connectPublisher = Effect.fn("SelfHostedRelayConnector.connectPublisher")(
 export const start = Effect.fn("SelfHostedRelayConnector.start")(function* (
   server: NodeHttp.Server,
   config: SelfHostedRelayConnectorConfig,
-  input: { readonly host: string; readonly environmentId: EnvironmentId },
+  input: {
+    readonly host: string;
+    readonly environmentId: EnvironmentId;
+    readonly onConnected?: () => void;
+  },
 ) {
   if (
     (input.host !== "127.0.0.1" && input.host !== "::1") ||
@@ -253,7 +264,7 @@ export const start = Effect.fn("SelfHostedRelayConnector.start")(function* (
   });
 
   return yield* ServerActivation.forkParkedFiber(
-    connectPublisher(config, backend).pipe(
+    connectPublisher(config, backend, input.onConnected).pipe(
       Effect.retry({
         schedule: retrySchedule,
         while: (error) => error.reason === "control_unavailable",

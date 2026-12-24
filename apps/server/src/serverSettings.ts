@@ -383,7 +383,15 @@ function applyImessagePatch(
   current: ImessageNotificationChannel | undefined,
   patch: ImessagePatch,
 ): ImessageNotificationChannel {
-  const { url, account, enabled, agentAccess, recipients } = patch;
+  const { url, account, enabled, agentAccess } = patch;
+  const savedRecipients = new Map(
+    current?.recipients.map((recipient) => [recipient.chatId, recipient]),
+  );
+  const recipients = patch.recipients.map((recipient) => {
+    const allowedReplySenders =
+      recipient.allowedReplySenders ?? savedRecipients.get(recipient.chatId)?.allowedReplySenders;
+    return allowedReplySenders === undefined ? recipient : { ...recipient, allowedReplySenders };
+  });
   const apiKey = patch.apiKey ?? current?.apiKey;
   const signingSecret = patch.signingSecret ?? current?.signingSecret;
   const webhookToken = current?.webhookToken;

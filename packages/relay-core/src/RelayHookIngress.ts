@@ -1,3 +1,4 @@
+import { NOTIFICATION_CHANNEL_HOOK_PREFIX } from "@xcode/contracts";
 import {
   isSelfHostedRelayHookApplicationHeader,
   SelfHostedRelayHookMethod,
@@ -233,14 +234,17 @@ const make = Effect.fn("RelayHookIngress.make")(function* (options: Options) {
         headers,
         body: new Uint8Array(request.body),
       };
+      const isChannel = delivery.hookId.startsWith(NOTIFICATION_CHANNEL_HOOK_PREFIX);
       const result = yield* Effect.uninterruptibleMask((restore) =>
         Effect.gen(function* () {
           const result = yield* restore(options.deliver(delivery, policy.signal));
-          if (result.kind !== "retry") yield* store.record(delivery, result);
+          if (result.kind !== "retry" && !isChannel) {
+            yield* store.record(delivery, result);
+          }
           return result;
         }),
       );
-      if (result.kind !== "retry") return { ...result, deliveryId };
+      if (result.kind !== "retry" || isChannel) return { ...result, deliveryId };
       if (policy.signal?.aborted) return disabled;
       if (!policy.holdEnabled) return { ...result, deliveryId };
       const current = yield* resolve(request);

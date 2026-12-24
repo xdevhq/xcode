@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId } from "@xcode/contracts";
+import { EnvironmentId, IMESSAGE_WEBHOOK_HOOK_ID } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 
 import * as RelayRuntime from "./RelayRuntime.ts";
@@ -15,6 +15,45 @@ import * as RelayStore from "./RelayStore.ts";
 // notification tables.
 const dropNotificationTables =
   "DROP TABLE relay_crash_reports; DROP TABLE relay_lifecycle; DROP TABLE relay_device_push; DROP TABLE relay_push_activities; DROP TABLE relay_push_android_cards; DROP TABLE relay_external_destinations; DROP TABLE relay_notification_receipts; DROP TABLE relay_diagnostics;";
+
+it.effect("allows public channel hooks without allowing them to hold messages", () =>
+  Effect.gen(function* () {
+    const homeDirectory = yield* Effect.acquireRelease(
+      Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-channel-"))),
+      (home) => Effect.promise(() => NodeFSP.rm(home, { recursive: true, force: true })),
+    );
+    yield* Effect.gen(function* () {
+      const relay = yield* RelayRuntime.RelayRuntime;
+      const owner = yield* relay.bootstrapOwner();
+      const environmentId = EnvironmentId.make("channel-environment");
+      const target = { environmentId, hookId: IMESSAGE_WEBHOOK_HOOK_ID };
+      yield* relay.enrollEnvironment(owner.credential, {
+        version: 1,
+        environmentId,
+        name: "Channel",
+      });
+      const rejected = yield* Effect.flip(
+        relay.setHookPolicy(owner.credential, { ...target, enabled: true, holdEnabled: true }),
+      );
+      assert.equal(rejected._tag, "RelayInputError");
+      assert.isNull(yield* relay.authorizeHook(target));
+
+      yield* relay.setHookPolicy(owner.credential, {
+        ...target,
+        enabled: true,
+        holdEnabled: false,
+      });
+      const policy = yield* relay.authorizeHook(target);
+      assert.isNotNull(policy);
+      assert.isFalse(policy?.holdEnabled);
+
+      const { sql } = yield* RelayStore.RelayStore;
+      yield* sql`UPDATE relay_hook_policies SET hold_enabled = 1
+        WHERE environment_id = ${environmentId} AND hook_id = ${target.hookId}`;
+      assert.isFalse((yield* relay.authorizeHook(target))?.holdEnabled);
+    }).pipe(Effect.provide(RelayRuntime.relayRuntimeLayer({ homeDirectory })));
+  }),
+);
 
 it.effect(
   "persists scoped hook exposure and retires delivery leases on policy and authority changes",

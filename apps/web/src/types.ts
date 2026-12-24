@@ -86,6 +86,7 @@ export interface ChatMessage {
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly senderThreadId?: ThreadId;
   readonly linkedSender?: OrchestrationV2LinkedSender;
+  readonly channelSender?: import("@xcode/contracts").OrchestrationV2ChannelSender;
   readonly idleCompaction?: import("@xcode/contracts").OrchestrationV2IdleCompaction;
   readonly createdAt: string;
   readonly updatedAt: string;

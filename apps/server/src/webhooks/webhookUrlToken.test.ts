@@ -25,6 +25,9 @@ describe("withoutWebhookUrlToken", () => {
       `/api/hooks/environment%3Aone/scheduled-task%3A${uuid}/${token}`,
       `/api/hooks/environment%3Aone/scheduled-task%3A${uuid}/[withheld]`,
     ],
+    [`/api/hooks/ch-imessage/${token}`, "/api/hooks/ch-imessage/[withheld]"],
+    [`/api/hooks/env-1/ch-imessage/${token}`, "/api/hooks/env-1/ch-imessage/[withheld]"],
+    [`/api/relay-hooks/ch-imessage/${token}`, "/api/relay-hooks/ch-imessage/[withheld]"],
     [`/api/hooks/wf-release.push/${uuid}`, "/api/hooks/wf-release.push/[withheld]"],
     [
       `/api/hooks/${uuid}/wf-ship%20(it).push/${uuid}`,

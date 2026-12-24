@@ -21,7 +21,7 @@ Get push alerts, Live Activities, and home-screen widgets on iOS and Android whe
 
 ## Webhook notifications
 
-Open **Settings → Devices → Notifications** on web or desktop, or **Settings → Notifications** on mobile. Select an environment, add a Home Assistant or generic webhook destination, and enter its URL. Select the events it should receive, enable the destination, and save. You can add several destinations of the same type with different URLs or event filters.
+Open **Settings → Notifications**. Select an environment, add a Home Assistant or generic webhook destination, and enter its URL. Select the events it should receive, enable the destination, and save. You can add several destinations of the same type with different URLs or event filters.
 
 New destinations start disabled. Use **Send test** after saving to check the URL, even while the destination is disabled. Clearing the event selection stops automatic delivery for that destination. Saved URLs and signing keys stay hidden. Enter a new value to replace one.
 
@@ -32,3 +32,17 @@ If a webhook hostname uses split DNS to resolve to a private address, add its ex
 Each JSON payload includes a schema version, an event type, a timestamp, an occurrence ID, and the originating environment ID and name. Events include the applicable thread, project, and task IDs. Use the environment ID and occurrence ID together to deduplicate events at the receiver.
 
 Set a signing key on the destination to authenticate requests. Read the raw request body before parsing JSON. Compute HMAC-SHA256 using the signing key and the exact body bytes, then compare the lowercase hexadecimal digest with the value after `sha256=` in the `X-Xcode-Signature` header. Reject missing or malformed signatures and use a constant-time comparison for valid-length digests.
+
+## iMessage notifications and replies
+
+Set up [imsg-relay](https://github.com/xcastdev/imsg-relay) with the Apple account you want to send from. Create an API key with `messages:read` and `messages:send`. In X Code, open **Settings → Notifications**, select your environment, and save the iMessage relay URL, key, and account. Enable the channel and use **Test connection** to verify them. If the relay is reachable only on a private address, allow its exact origin as described above.
+
+Search for an existing chat and save it as a recipient. Enable the events it should receive. **Agent access** controls whether agents can send independently of those alerts.
+
+To receive inline replies:
+
+1. In X Code, select **Show webhook URL** and copy the URL. If it goes through a [self-hosted relay](./self-hosted-relay.md#public-webhooks), enable **Public** for iMessage in **Settings → Relay → Public webhooks** on web or desktop. The public relay allows 60 requests per minute per webhook.
+2. In the imsg-relay dashboard, add one webhook with the copied URL. Select the account and only the `message.new` event. Leave direction unset.
+3. Copy the generated signing secret into the iMessage settings in X Code and save. Select **Send test** in imsg-relay, then **Test connection** in X Code to confirm the webhook is verified.
+
+Reply directly to the message in Messages. An allowed sender can instruct the agent with the thread's permissions. Only enable other senders you trust. The account webhook sends every new message for that account to X Code, which discards messages that do not match an allowed reply. X Code checks for missed replies after reconnecting.

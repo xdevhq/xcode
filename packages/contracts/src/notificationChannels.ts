@@ -1,12 +1,20 @@
 import * as Schema from "effect/Schema";
-import { TrimmedNonEmptyString, TrimmedString } from "./baseSchemas.ts";
+import { RuntimeRequestId, ThreadId, TrimmedNonEmptyString, TrimmedString } from "./baseSchemas.ts";
 import { ExternalNotificationEventType } from "./externalNotifications.ts";
+
+export const NOTIFICATION_CHANNEL_HOOK_PREFIX = "ch-";
+export const IMESSAGE_WEBHOOK_HOOK_ID = `${NOTIFICATION_CHANNEL_HOOK_PREFIX}imessage`;
 
 export const ImessageNotificationRecipient = Schema.Struct({
   chatId: TrimmedNonEmptyString.check(Schema.isMaxLength(1024)),
   label: TrimmedNonEmptyString.check(Schema.isMaxLength(512)),
   enabled: Schema.Boolean,
   events: Schema.Array(ExternalNotificationEventType),
+  allowedReplySenders: Schema.optionalKey(
+    Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(512))).check(
+      Schema.isMaxLength(100),
+    ),
+  ),
 });
 export type ImessageNotificationRecipient = typeof ImessageNotificationRecipient.Type;
 
@@ -79,3 +87,9 @@ export const ImessageChat = Schema.Struct({
   participants: Schema.Array(ImessageChatParticipant),
 });
 export type ImessageChat = typeof ImessageChat.Type;
+
+export const ThreadChannelReplyReference = Schema.Struct({
+  kind: Schema.Literal("thread"),
+  threadId: ThreadId,
+  requestId: Schema.optionalKey(Schema.NullOr(RuntimeRequestId)),
+});

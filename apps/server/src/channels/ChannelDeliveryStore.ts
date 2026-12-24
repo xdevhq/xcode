@@ -37,6 +37,20 @@ interface DeliveryAttempt {
   readonly temporaryId: string;
 }
 
+export interface ReplyableDelivery {
+  readonly id: string;
+  readonly chat: string;
+  readonly messageId: string;
+  readonly replyReference: string;
+  readonly sentAt: number;
+  readonly expiresAt: number;
+}
+
+interface ReplyReceiptKey {
+  readonly channel: string;
+  readonly incomingMessageId: string;
+}
+
 export class ChannelDeliveryStore extends Context.Service<
   ChannelDeliveryStore,
   {
@@ -63,6 +77,22 @@ export class ChannelDeliveryStore extends Context.Service<
     readonly listClaimedMessageIds: (
       input: DeliveryDestination,
     ) => Effect.Effect<ReadonlyArray<string>, PersistenceSqlError>;
+    readonly findReplyable: (
+      input: DeliveryDestination & { readonly messageId: string; readonly now: number },
+    ) => Effect.Effect<ReplyableDelivery | null, PersistenceSqlError>;
+    readonly listReplyable: (input: {
+      readonly channel: string;
+      readonly now: number;
+    }) => Effect.Effect<ReadonlyArray<ReplyableDelivery>, PersistenceSqlError>;
+    readonly hasPendingSend: (
+      input: DeliveryDestination & { readonly now: number },
+    ) => Effect.Effect<boolean, PersistenceSqlError>;
+    readonly readReplyOutcome: (
+      input: ReplyReceiptKey,
+    ) => Effect.Effect<string | null, PersistenceSqlError>;
+    readonly recordReplyOutcome: (
+      input: ReplyReceiptKey & { readonly deliveryId: string; readonly outcome: string },
+    ) => Effect.Effect<string, PersistenceSqlError>;
   }
 >()("xcode/channels/ChannelDeliveryStore") {}
 
@@ -194,6 +224,75 @@ const make = Effect.gen(function* () {
       ),
   );
 
+  const replyFields = sql`id, chat, message_id AS "messageId", reply_reference AS "replyReference",
+    sent_at AS "sentAt", expires_at AS "expiresAt"`;
+  const replyable = sql`status = 'sent' AND reply_reference IS NOT NULL AND message_id IS NOT NULL`;
+
+  const findReplyable = Effect.fn("ChannelDeliveryStore.findReplyable")(
+    (input: DeliveryDestination & { readonly messageId: string; readonly now: number }) =>
+      sql<ReplyableDelivery>`
+        SELECT ${replyFields} FROM xcode_workflow_v2_channel_deliveries
+        WHERE channel = ${input.channel} AND chat = ${input.chat} AND message_id = ${input.messageId}
+          AND ${replyable} AND expires_at > ${input.now}
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.map((rows) => rows[0] ?? null),
+        Effect.mapError(toPersistenceSqlError("findReplyableChannelDelivery")),
+      ),
+  );
+
+  const listReplyable = Effect.fn("ChannelDeliveryStore.listReplyable")(
+    (input: { readonly channel: string; readonly now: number }) =>
+      sql<ReplyableDelivery>`
+        SELECT ${replyFields} FROM xcode_workflow_v2_channel_deliveries
+        WHERE channel = ${input.channel} AND ${replyable} AND expires_at > ${input.now}
+        ORDER BY sent_at, id
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError(toPersistenceSqlError("listReplyableChannelDeliveries")),
+      ),
+  );
+
+  const hasPendingSend = Effect.fn("ChannelDeliveryStore.hasPendingSend")(
+    (input: DeliveryDestination & { readonly now: number }) =>
+      sql<{ id: string }>`
+        SELECT id FROM xcode_workflow_v2_channel_deliveries
+        WHERE channel = ${input.channel} AND chat = ${input.chat} AND status = 'sending'
+          AND reply_reference IS NOT NULL AND expires_at > ${input.now}
+        LIMIT 1
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.map((rows) => rows.length > 0),
+        Effect.mapError(toPersistenceSqlError("findPendingChannelSend")),
+      ),
+  );
+
+  const readReplyOutcome = Effect.fn("ChannelDeliveryStore.readReplyOutcome")(
+    (input: ReplyReceiptKey) =>
+      sql<{ outcome: string }>`
+        SELECT outcome FROM xcode_workflow_v2_channel_replies
+        WHERE channel = ${input.channel} AND incoming_message_id = ${input.incomingMessageId}
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.map((rows) => rows[0]?.outcome ?? null),
+        Effect.mapError(toPersistenceSqlError("readChannelReplyOutcome")),
+      ),
+  );
+
+  const recordReplyOutcome = Effect.fn("ChannelDeliveryStore.recordReplyOutcome")(function* (
+    input: ReplyReceiptKey & { readonly deliveryId: string; readonly outcome: string },
+  ) {
+    const [row] = yield* sql<{ outcome: string }>`
+      INSERT INTO xcode_workflow_v2_channel_replies AS receipt
+        (channel, incoming_message_id, delivery_id, outcome)
+      VALUES (${input.channel}, ${input.incomingMessageId}, ${input.deliveryId}, ${input.outcome})
+      ON CONFLICT (channel, incoming_message_id) DO UPDATE SET outcome = receipt.outcome
+      RETURNING outcome
+    `.pipe(Effect.mapError(toPersistenceSqlError("recordChannelReplyOutcome")));
+    if (!row) return yield* new PersistenceSqlError({ operation: "recordChannelReplyOutcome" });
+    return row.outcome;
+  });
+
   return ChannelDeliveryStore.of({
     claim,
     markInterrupted,
@@ -201,6 +300,11 @@ const make = Effect.gen(function* () {
     finish,
     claimRetry,
     listClaimedMessageIds,
+    findReplyable,
+    listReplyable,
+    hasPendingSend,
+    readReplyOutcome,
+    recordReplyOutcome,
   });
 });
 

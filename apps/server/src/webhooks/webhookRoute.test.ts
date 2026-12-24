@@ -31,6 +31,7 @@ import {
   type WebhookTriggerResult,
 } from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as ChannelWebhookIngress from "./ChannelWebhookIngress.ts";
 import * as RelayDeliveryProof from "./RelayDeliveryProof.ts";
 import { WEBHOOK_MAX_BODY_BYTES } from "./webhookRoute.ts";
 import * as WebhookRoute from "./webhookRoute.ts";
@@ -70,10 +71,17 @@ const handlerFor = (
   selfHostedAuthority: (typeof RelayDeliveryProof.SelfHostedRelayHookAuthority)["Service"] = null,
   getEnvironmentId = Effect.succeed(environmentId),
   signatureLayer: Layer.Layer<Signature.Signature> = PlatformNodeCrypto.layerSignature,
+  channelIngress?: ChannelWebhookIngress.ChannelWebhookIngress["Service"],
 ) =>
   HttpRouter.toWebHandler(
     HttpApiBuilder.layer(WebhookTestApi).pipe(
       Layer.provide(WebhookRoute.layer),
+      Layer.provide(
+        channelIngress === undefined
+          ? Layer.empty
+          : Layer.succeed(ChannelWebhookIngress.ChannelWebhookIngress, channelIngress),
+      ),
+
       Layer.provide(
         RelayDeliveryProof.layer.pipe(
           Layer.provide(signatureLayer),
@@ -129,6 +137,66 @@ describe("webhook route", () => {
       await dispose();
     }
   });
+
+  it.live("routes channel hooks through the same direct and relay ingress", () =>
+    Effect.gen(function* () {
+      const events: Array<
+        Parameters<ChannelWebhookIngress.ChannelWebhookIngress["Service"]["receive"]>[0]
+      > = [];
+      const { handler, dispose } = handlerFor(
+        () => Effect.die("Channel hooks must not route to scheduled tasks."),
+        { relayId, publicKey: selfHostedKeys.publicKey },
+        undefined,
+        undefined,
+        {
+          receive: (input) =>
+            Effect.sync(() => {
+              events.push(input);
+              return input.token === "pending-token" ? "pending" : "filtered";
+            }),
+        },
+      );
+      const body = new TextEncoder().encode('{"type":"message.new"}');
+      const headers = { "x-imsg-signature": "sha256=signature", "x-imsg-timestamp": "123" };
+      const rawTarget = "/api/relay-hooks/ch-imessage/token";
+      const proof = yield* signSelfHostedRelayHookDelivery({
+        body,
+        headers,
+        rawTarget,
+        method: "POST",
+        relayId,
+        environmentId,
+        hookId: "ch-imessage",
+        deliveryId: "channel-delivery",
+        receivedAt: DateTime.formatIso(yield* DateTime.now),
+        privateKey: selfHostedKeys.privateKey,
+      }).pipe(Effect.provide(PlatformNodeCrypto.layer));
+      try {
+        const submit = (path: string, additionalHeaders = {}) =>
+          Effect.promise(() => handler(post(path, body, { ...headers, ...additionalHeaders })));
+        const direct = yield* submit("/api/hooks/ch-imessage/token");
+        const denied = yield* submit(rawTarget);
+        const relay = yield* submit(rawTarget, { [SELF_HOSTED_RELAY_HOOK_PROOF_HEADER]: proof });
+        const pending = yield* submit("/api/hooks/ch-imessage/pending-token");
+        expect([direct.status, denied.status, relay.status, pending.status]).toEqual([
+          202, 401, 202, 503,
+        ]);
+        expect(
+          [direct, relay, pending].map((result) => result.headers.get("x-xcode-hook-outcome")),
+        ).toEqual(["filtered", "filtered", "pending"]);
+        expect(events).toHaveLength(3);
+        expect(events[1]).toEqual({
+          hookId: "ch-imessage",
+          token: "token",
+          method: "POST",
+          headers,
+          body,
+        });
+      } finally {
+        yield* Effect.promise(dispose);
+      }
+    }),
+  );
 
   it.live("extracts the exact self-hosted request and admits only verified relay metadata", () =>
     Effect.gen(function* () {

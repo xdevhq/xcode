@@ -16,6 +16,7 @@ import * as Stream from "effect/Stream";
 import { McpSchema, McpServer } from "effect/ai";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
+import * as ThreadReplies from "../orchestration-v2/ChannelThreadReplies.ts";
 import { ChannelService } from "../channels/ChannelService.ts";
 import * as AuthSessions from "../persistence/AuthSessions.ts";
 import * as AssetSigner from "../assets/AssetSigner.ts";
@@ -303,9 +304,10 @@ const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
   Layer.provide(PullRequestSyncReactor.layer),
   Layer.provide(layerPeersAndHandoff),
   Layer.provide(AuthSessions.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
+  Layer.provide(Layer.mock(ThreadReplies.ChannelThreadReplies)({})),
   Layer.provide(HarnessSecretInputs.layer),
   Layer.provide(
-    Layer.succeed(ChannelService, {
+    Layer.mock(ChannelService)({
       agentAccess: () => Effect.succeed("off"),
       search: () => Effect.die("unused"),
       searchForAgent: () => Effect.die("unused"),

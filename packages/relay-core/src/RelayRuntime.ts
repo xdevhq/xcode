@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { EnvironmentId } from "@xcode/contracts";
+import { NOTIFICATION_CHANNEL_HOOK_PREFIX } from "@xcode/contracts";
 import {
   SelfHostedRelayDeviceEntitlement,
   type SelfHostedRelayDeviceId,
@@ -1215,7 +1216,12 @@ const make = Effect.fn("RelayRuntime.make")(function* ({
     credential: string,
     input: RelayHookPolicy,
   ) {
-    if (!isHookPolicy(input)) return yield* new RelayInputError();
+    if (
+      !isHookPolicy(input) ||
+      (input.holdEnabled && input.hookId.startsWith(NOTIFICATION_CHANNEL_HOOK_PREFIX))
+    ) {
+      return yield* new RelayInputError();
+    }
     input = {
       environmentId: input.environmentId,
       hookId: input.hookId,
@@ -1299,7 +1305,8 @@ const make = Effect.fn("RelayRuntime.make")(function* ({
         const policy = yield* readHookPolicy(input);
         return policy?.enabled && !controller.signal.aborted
           ? {
-              holdEnabled: policy.holdEnabled,
+              holdEnabled:
+                !input.hookId.startsWith(NOTIFICATION_CHANNEL_HOOK_PREFIX) && policy.holdEnabled,
               revision: policy.revision,
               signal: controller.signal,
             }

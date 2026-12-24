@@ -2890,6 +2890,11 @@ function renderFeedEntry(
           {presentation.guestName !== undefined ? (
             <GuestMessageName name={presentation.guestName} />
           ) : null}
+          {message.channelSender ? (
+            <Text className="mb-1 pr-1 font-xcode-medium text-2xs text-foreground-muted">
+              {m(msg`${{ name: message.channelSender.label }} · iMessage`)}
+            </Text>
+          ) : null}
           {mediaAttachments.length + pendingMedia.length > 0 ? (
             <View
               className={hasBubble ? "mb-2" : undefined}

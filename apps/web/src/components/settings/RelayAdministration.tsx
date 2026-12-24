@@ -22,6 +22,7 @@ import {
 import {
   type EnvironmentId,
   type ExternalNotificationSettings,
+  IMESSAGE_WEBHOOK_HOOK_ID,
   resolveEnvironmentMachineKind,
 } from "@xcode/contracts";
 import {
@@ -1054,11 +1055,37 @@ function RelayIngressSection({ environmentId, grant, canWrite, environments }: S
     environmentId,
   });
   const { pending, problem, run } = useRelayCommand();
-  const relayTasks = (tasks.data?.tasks ?? []).filter(
-    (task) => task.schedule.type === "webhook" && task.schedule.relayEnabled === true,
+  const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
+  const hooks = (tasks.data?.tasks ?? []).flatMap<{
+    id: string;
+    title: string;
+    description: string;
+    supportsHold: boolean;
+  }>((task) =>
+    task.schedule.type === "webhook" && task.schedule.relayEnabled === true
+      ? [
+          {
+            id: task.id,
+            title: task.title,
+            description: task.webhook?.relayUrl ?? gt`Public URL hidden`,
+            supportsHold: true,
+          },
+        ]
+      : [],
   );
+  if (
+    settings?.notificationChannels?.imessage !== undefined ||
+    policies.data?.policies.some((policy) => policy.hookId === IMESSAGE_WEBHOOK_HOOK_ID)
+  ) {
+    hooks.push({
+      id: IMESSAGE_WEBHOOK_HOOK_ID,
+      title: "iMessage",
+      description: gt`Copy the webhook URL in Settings → Notifications.`,
+      supportsHold: false,
+    });
+  }
   return (
-    <SettingsSection id="relay-hooks" title={gt`Scheduled task public ingress`}>
+    <SettingsSection id="relay-hooks" title={gt`Public webhooks`}>
       {!enrolled ? (
         <SettingsRow
           title={gt`Not enrolled`}
@@ -1069,37 +1096,37 @@ function RelayIngressSection({ environmentId, grant, canWrite, environments }: S
           title={gt`Webhooks`}
           description={<Problem>{problems[selfHostedRelayAdminProblem(policies.failure)]}</Problem>}
         />
-      ) : relayTasks.length === 0 ? (
+      ) : hooks.length === 0 ? (
         <SettingsRow
           title={gt`No relay webhooks`}
-          description={gt`Webhook tasks with relay delivery turned on appear here.`}
+          description={gt`Set up an iMessage webhook or turn on relay delivery for a webhook task.`}
         />
       ) : (
-        relayTasks.map((task) => {
-          const policy = policies.data?.policies.find((entry) => entry.hookId === task.id);
+        hooks.map((hook) => {
+          const policy = policies.data?.policies.find((entry) => entry.hookId === hook.id);
           const enabled = policy?.enabled === true;
-          const holdEnabled = policy?.holdEnabled === true;
+          const holdEnabled = hook.supportsHold && policy?.holdEnabled === true;
           const set = (next: { readonly enabled: boolean; readonly holdEnabled: boolean }) =>
-            void run(task.id, (registry) =>
+            void run(hook.id, (registry) =>
               runAtomCommand(
                 registry,
                 relayAdmin.write,
                 {
                   environmentId,
-                  input: { kind: "setHookPolicy", environmentId, hookId: task.id, ...next },
+                  input: { kind: "setHookPolicy", environmentId, hookId: hook.id, ...next },
                 },
                 { reportFailure: false },
               ),
             );
           return (
             <SettingsRow
-              key={task.id}
-              title={task.title}
+              key={hook.id}
+              title={hook.title}
               description={
-                problem?.key === task.id ? (
+                problem?.key === hook.id ? (
                   <Problem>{problems[problem.problem]}</Problem>
                 ) : (
-                  (task.webhook?.relayUrl ?? gt`Public URL hidden`)
+                  hook.description
                 )
               }
               control={
@@ -1112,14 +1139,16 @@ function RelayIngressSection({ environmentId, grant, canWrite, environments }: S
                     />
                     {gt`Public`}
                   </label>
-                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Switch
-                      checked={holdEnabled}
-                      disabled={!canExpose || !enabled || pending !== null}
-                      onCheckedChange={(next) => set({ enabled, holdEnabled: next })}
-                    />
-                    {gt`Hold while offline`}
-                  </label>
+                  {hook.supportsHold ? (
+                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Switch
+                        checked={holdEnabled}
+                        disabled={!canExpose || !enabled || pending !== null}
+                        onCheckedChange={(next) => set({ enabled, holdEnabled: next })}
+                      />
+                      {gt`Hold while offline`}
+                    </label>
+                  ) : null}
                 </div>
               }
             />

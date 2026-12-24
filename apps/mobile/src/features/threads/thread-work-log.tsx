@@ -1606,6 +1606,11 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
           layout={WORK_LOG_LAYOUT_TRANSITION}
           className={reasoning ? "ml-7 py-1" : "pb-1 pt-0.5"}
         >
+          {answer?.channelSender ? (
+            <Text className="ml-7 text-2xs text-foreground-muted">
+              {gt`${{ name: answer.channelSender.label }} · iMessage`}
+            </Text>
+          ) : null}
           {history ? (
             <QuestionAnswerHistory environmentId={props.environmentId} entries={history.entries} />
           ) : null}

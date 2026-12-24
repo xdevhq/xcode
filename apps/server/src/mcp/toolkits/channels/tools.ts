@@ -5,6 +5,7 @@ import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
 
 import { ChannelService, ChannelServiceError } from "../../../channels/ChannelService.ts";
+import { ChannelThreadReplies } from "../../../orchestration-v2/ChannelThreadReplies.ts";
 import { ThreadManagementService } from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
@@ -45,7 +46,7 @@ const SearchRecipients = Tool.make("notify_search_recipients", {
 
 const NotifyImessage = Tool.make("notify_imessage", {
   ...shared,
-  dependencies: [...shared.dependencies, ThreadManagementService],
+  dependencies: [...shared.dependencies, ThreadManagementService, ChannelThreadReplies],
   description:
     "Send one iMessage to an existing chat when the user has asked for it. Use the exact chat ID from notify_search_recipients, or an exact ID already supplied by the user. If the outcome is uncertain, report that and do not resend.",
   parameters: Schema.Struct({

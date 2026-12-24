@@ -1,3 +1,11 @@
+import * as Schema from "effect/Schema";
+import { ThreadChannelReplyReference } from "@xcode/contracts";
+import * as ChannelDeliveries from "../channels/ChannelDeliveryStore.ts";
+import * as ChannelService from "../channels/ChannelService.ts";
+import * as ChannelReplyService from "../channels/ChannelReplyService.ts";
+import * as GuardedNotificationHttp from "../notifications/GuardedNotificationHttp.ts";
+import * as ChannelTestSettings from "../serverSettings.ts";
+import * as ChannelThreadReplies from "./ChannelThreadReplies.ts";
 import * as ThreadHistoryArchive from "./ThreadHistoryArchiveService.ts";
 import * as ThreadHistoryRecovery from "./ThreadHistoryRecoveryService.ts";
 import { seedOwnedThreadWork } from "../../testkit/OwnedRunTestkit.ts";
@@ -50,6 +58,7 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2RuntimeRequest,
+  type OrchestrationV2UserInputQuestion,
   ProjectId,
   HarnessDriverKind,
   HarnessInstanceId,
@@ -2284,6 +2293,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
     threadId: ThreadId,
     runId: RunId | null,
     responseCapability: OrchestrationV2RuntimeRequest["responseCapability"],
+    questions?: readonly OrchestrationV2UserInputQuestion[],
   ) {
     const eventSink = yield* EventSink.EventSinkV2;
     const now = yield* DateTime.now;
@@ -2358,7 +2368,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
             completedAt: null,
             updatedAt: now,
             requestId,
-            questions: [
+            questions: questions ?? [
               { id: "color", header: "Color", question: "Which color?", options: [] },
               {
                 id: "sizes",
@@ -2381,6 +2391,188 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
     });
     return { requestId, nodeId, itemId };
   });
+
+  it.effect("routes an approved iMessage reply once after the outgoing send resolves", () =>
+    Effect.gen(function* () {
+      const store = yield* ChannelDeliveries.ChannelDeliveryStore;
+      const replies = yield* ChannelReplyService.ChannelReplyService;
+      const channels = yield* ChannelService.ChannelService;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const { channel } = yield* channels.replyChannel();
+      const threadId = ThreadId.make("runtime-imessage-thread");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("runtime-imessage-thread-create"),
+        createdBy: "user",
+        creationSource: "web",
+        threadId,
+        projectId: ProjectId.make("runtime-imessage-project"),
+        title: "iMessage replies",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: process.cwd(),
+      });
+      const encode = Schema.encodeEffect(Schema.fromJsonString(ThreadChannelReplyReference));
+      const reference = yield* encode({ kind: "thread", threadId });
+      yield* store.claim({
+        id: "delivery-1",
+        channel,
+        chat: "group-1",
+        temporaryId: "temporary-1",
+        text: "Build finished",
+        replyReference: reference,
+        dedupeKey: null,
+        sentAt: 0,
+        expiresAt: 60_000,
+      });
+      const reply = {
+        account: "account-1",
+        chatId: "group-1",
+        messageId: "message-2",
+        replyToMessageId: "message-1",
+        text: "Please continue",
+        isFromMe: false,
+        senderAddress: "someone@example.test",
+      };
+      assert.equal(yield* replies.receive(reply), "filtered");
+      const allowed = { ...reply, senderAddress: "ALLOWED@example.test" };
+      assert.equal(yield* replies.receive(allowed), "pending");
+      yield* store.finish({
+        id: "delivery-1",
+        temporaryId: "temporary-1",
+        messageId: "message-1",
+        status: "sent",
+      });
+      assert.equal(yield* replies.receive({ ...allowed, chatId: "different" }), "filtered");
+      const results = yield* Effect.all([replies.receive(allowed), replies.receive(allowed)], {
+        concurrency: "unbounded",
+      });
+      assert.sameMembers(results, ["accepted", "duplicate"]);
+      const thread = yield* orchestrator.getThreadProjection(threadId);
+      assert.deepEqual(
+        thread.messages.map((message) => message.channelSender),
+        [{ kind: "imessage", label: allowed.senderAddress }],
+      );
+      assert.equal(
+        yield* store.readReplyOutcome({
+          channel,
+          incomingMessageId: allowed.messageId,
+        }),
+        "answered",
+      );
+    }).pipe(
+      Effect.provide(
+        ChannelReplyService.layer.pipe(
+          Layer.provide(ChannelThreadReplies.layer.pipe(Layer.provide(CommandReceiptStore.layer))),
+          Layer.provideMerge(
+            ChannelService.layer.pipe(
+              Layer.provide(
+                ChannelTestSettings.ServerSettingsService.layerTest({
+                  notificationChannels: {
+                    imessage: {
+                      enabled: true,
+                      account: "account-1",
+                      url: "https://example.test",
+                      apiKey: "test-key",
+                      agentAccess: "off",
+                      recipients: [
+                        {
+                          chatId: "group-1",
+                          label: "Team",
+                          enabled: false,
+                          events: [],
+                          allowedReplySenders: ["allowed@example.test"],
+                        },
+                      ],
+                    },
+                  },
+                }),
+              ),
+              Layer.provide(GuardedNotificationHttp.layer),
+            ),
+          ),
+          Layer.provideMerge(ChannelDeliveries.layer),
+          Layer.provide(SqlitePersistence.layerMemory),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("records a channel reply once and declines a reply to its closed question", () =>
+    Effect.gen(function* () {
+      const replies = yield* ChannelThreadReplies.ChannelThreadReplies;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("runtime-channel-question");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("runtime-channel-question-create"),
+        createdBy: "user",
+        creationSource: "web",
+        threadId,
+        projectId: ProjectId.make("runtime-channel-question-project"),
+        title: "Channel question",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: process.cwd(),
+      });
+      const { requestId, itemId } = yield* seedPendingQuestion(
+        threadId,
+        null,
+        {
+          type: "message",
+        },
+        [
+          {
+            id: "color",
+            header: "Color",
+            question: "Which color?",
+            options: [
+              { label: "Green", description: "Green", value: "green" },
+              { label: "Blue", description: "Blue", value: "blue" },
+            ],
+          },
+        ],
+      );
+      assert.equal(yield* replies.snapshotRequest(threadId), requestId);
+
+      const reply = {
+        threadId,
+        requestId,
+        channel: "imessage:account",
+        incomingMessageId: "incoming:1",
+        sender: { label: "Avery" },
+        text: "2",
+      };
+      assert.equal(yield* replies.receive({ ...reply, text: "maybe" }), "invalid");
+      assert.equal(yield* replies.receive(reply), "answered");
+      assert.equal(yield* replies.receive(reply), "answered");
+      assert.equal(yield* replies.receive({ ...reply, incomingMessageId: "incoming:2" }), "closed");
+      const projection = yield* orchestrator.getThreadProjection(threadId);
+      assert.equal(projection.messages.length, 1);
+      assert.equal(projection.runs.length, 1);
+      assert.deepEqual(projection.messages[0]?.channelSender, { kind: "imessage", label: "Avery" });
+      const question = projection.turnItems.find((item) => item.id === itemId);
+      assert.equal(question?.type, "user_input_request");
+      if (question?.type === "user_input_request") {
+        assert.deepEqual(question.questionAnswer?.answers, { color: "blue" });
+        assert.deepEqual(question.questionAnswer?.channelSender, {
+          kind: "imessage",
+          label: "Avery",
+        });
+      }
+    }).pipe(
+      Effect.provide(
+        ChannelThreadReplies.layer.pipe(
+          Layer.provide(CommandReceiptStore.layer),
+          Layer.provide(SqlitePersistence.layerMemory),
+        ),
+      ),
+    ),
+  );
 
   it.effect("answers an async question after its provider exits and commits the answer once", () =>
     Effect.gen(function* () {

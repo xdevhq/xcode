@@ -1,3 +1,8 @@
+import * as Queue from "effect/Queue";
+import * as ChannelReplies from "./channels/ChannelReplyService.ts";
+import * as ThreadChannelReplies from "./orchestration-v2/ChannelThreadReplies.ts";
+import * as ChannelWebhookIngress from "./webhooks/ChannelWebhookIngress.ts";
+import * as ChannelWebhookVerification from "./webhooks/ChannelWebhookVerification.ts";
 import * as ChannelDeliveryStore from "./channels/ChannelDeliveryStore.ts";
 import * as ChannelService from "./channels/ChannelService.ts";
 import * as GuardedNotificationHttp from "./notifications/GuardedNotificationHttp.ts";
@@ -423,6 +428,7 @@ export const layerApplicationHttpServer = Layer.unwrap(
     let guestLinkHost: string | null = null;
     let selfHostedActivityFeed: SelfHostedActivityPublisher.SelfHostedActivityFeedShape | null =
       null;
+    const relayReconnects = yield* Queue.sliding<void>(1);
     if (Option.isSome(connectorPath)) {
       const proofPath = yield* Config.String("XCODEAPP_STATIC_RELAY_PROOF_CONFIG").pipe(
         Config.option,
@@ -458,7 +464,13 @@ export const layerApplicationHttpServer = Layer.unwrap(
             `/${encodeURIComponent(environmentId)}`,
           );
       }
-      yield* SelfHostedRelayConnector.start(server, connector, { host: bindHost, environmentId });
+      yield* SelfHostedRelayConnector.start(server, connector, {
+        host: bindHost,
+        environmentId,
+        onConnected: () => {
+          Queue.offerUnsafe(relayReconnects, undefined);
+        },
+      });
       // The embedded relay host is reached the same way: its own control origin and credential.
       const cwdBaseName = (yield* Path.Path).basename(config.cwd).trim();
       const labelContext = yield* Effect.context<
@@ -764,7 +776,8 @@ const layerTaskFolders = TaskFolders.layer.pipe(
 );
 
 const layerChannels = ChannelService.layer.pipe(
-  Layer.provide(Layer.merge(ChannelDeliveryStore.layer, GuardedNotificationHttp.layer)),
+  Layer.provideMerge(Layer.merge(ChannelDeliveryStore.layer, ChannelWebhookVerification.layer)),
+  Layer.provide(GuardedNotificationHttp.layer),
   Layer.tap((context) => Context.get(context, ChannelService.ChannelService).start),
 );
 
@@ -953,6 +966,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   ),
 )
   .pipe(
+    Layer.provideMerge(ThreadChannelReplies.layer),
     Layer.provideMerge(layerOrchestrationApplication),
     Layer.provideMerge(layerChannels),
     Layer.provideMerge(
@@ -1113,7 +1127,19 @@ const layerMakeRoutes = Layer.mergeAll(
         Layer.provide(ProjectHttp.layer),
         Layer.provide(speechHttpApiLayer),
         Layer.provide(ServerHttp.layerServerEnvironmentHttpApi),
-        Layer.provide(WebhookRoute.layer.pipe(Layer.provide(RelayDeliveryProof.layer))),
+        Layer.provide(
+          WebhookRoute.layer.pipe(
+            Layer.provide(RelayDeliveryProof.layer),
+            Layer.provide(ChannelWebhookIngress.layer),
+            Layer.provide(
+              ChannelReplies.layer.pipe(
+                Layer.tap(
+                  (context) => Context.get(context, ChannelReplies.ChannelReplyService).start,
+                ),
+              ),
+            ),
+          ),
+        ),
         Layer.provide(AuthHttp.layerAuthenticatedAuth),
         Layer.provide(ServerHttp.layerApiBodyLimit),
       ),

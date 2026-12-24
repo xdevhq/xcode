@@ -1,3 +1,4 @@
+import { ChannelReplyAttribution, stampChannelReply } from "./channelReplyAttribution.ts";
 import { graphemeSegmenter } from "@xcode/shared/graphemes";
 
 import { archivedForkSource } from "./ThreadHistoryArchiveCommitGuard.ts";
@@ -2212,10 +2213,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           commandId: command.commandId,
         }),
       );
-      return {
-        ...event,
-        id: eventId,
-      } as Event;
+      const withId = { ...event, id: eventId } as Event;
+      const channelReply = yield* ChannelReplyAttribution;
+      return channelReply?.commandId === command.commandId
+        ? (stampChannelReply(withId, channelReply.sender) as Event)
+        : withId;
     });
 
   const emit =
@@ -3833,6 +3835,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ...(queuedMessage.linkedSender === undefined
             ? {}
             : { linkedSender: queuedMessage.linkedSender }),
+          ...(queuedMessage.channelSender === undefined
+            ? {}
+            : { channelSender: queuedMessage.channelSender }),
           ...(queuedMessage.idleCompaction === undefined
             ? {}
             : { idleCompaction: queuedMessage.idleCompaction }),
@@ -20161,6 +20166,26 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
     if (Option.isSome(existingReceipt)) {
       return yield* replayCommandReceipt(command, existingReceipt.value);
+    }
+
+    const channelReply = yield* ChannelReplyAttribution;
+    if (channelReply?.commandId === command.commandId) {
+      const threadId = commandThreadId(command);
+      const thread = yield* projectionStore
+        .getThreadShell(threadId)
+        .pipe(mapDispatchError(command));
+      if (
+        thread === null ||
+        thread.archivedAt !== null ||
+        (command.type === "runtime-request.respond" && thread.settledAt !== null)
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "The originating thread is closed.",
+        });
+      }
+      yield* refuseMovedThread({ commandId: command.commandId, threadId }, thread.handoff);
     }
 
     // Recheck under the lock; the user may have raised modes since sender preflight.

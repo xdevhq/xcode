@@ -87,6 +87,7 @@ import {
   HarnessInteractionMode,
   HarnessRequestKind,
   HarnessUserInputAnswers,
+  OrchestrationV2ChannelSender,
   UserInputAttachments,
   UserInputAttachmentAnswerPayload,
   RuntimeMode,
@@ -1812,6 +1813,7 @@ export const OrchestrationV2ConversationMessage = Schema.Struct({
   followsThreadSelection: Schema.optional(Schema.Literal(true)),
   senderThreadId: Schema.optional(ThreadId),
   linkedSender: Schema.optional(OrchestrationV2LinkedSender),
+  channelSender: Schema.optionalKey(OrchestrationV2ChannelSender),
   idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
   /**
    * The message is the script a harness-native workflow run executes, not prose. Clients show
@@ -2296,6 +2298,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       scheduledTaskId: Schema.optional(ScheduledTaskId),
       senderThreadId: Schema.optional(ThreadId),
       linkedSender: Schema.optional(OrchestrationV2LinkedSender),
+      channelSender: Schema.optionalKey(OrchestrationV2ChannelSender),
       idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
       workflowScript: OrchestrationV2ConversationMessage.fields.workflowScript,
       freshContext: OrchestrationV2Run.fields.freshContext,

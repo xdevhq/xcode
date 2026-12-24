@@ -336,13 +336,17 @@ the `hookIngress` listener:
 
 1. Turn on **Public URL through relay** in the task's editor under
    **Settings → Scheduled tasks**, then save.
-2. In **Settings → Relay → Scheduled task public ingress**, turn on **Public**
+2. In **Settings → Relay → Public webhooks**, turn on **Public**
    for the task. Its public URL appears there and in the task's editor.
 3. Turn on **Hold while offline** to have the relay keep requests for up to 24
    hours while the environment is away.
 
 The relay never checks the task's token or signature; the environment does. See
 [webhook automations](./project-settings.md#webhook-automations) for the rest.
+
+[iMessage replies](./mobile-notifications.md#imessage-notifications-and-replies)
+can also use the public listener. Enable **Public** for iMessage on the same
+page. X Code checks for missed replies after reconnecting.
 
 ## Back up a relay
 

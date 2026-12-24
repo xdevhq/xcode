@@ -138,3 +138,28 @@ it.effect("reads recovery messages oldest first and preserves failed statuses", 
     });
   }),
 );
+
+it.effect("marks relay group events as system messages during history catch-up", () =>
+  Effect.gen(function* () {
+    const { adapter } = yield* setup(() =>
+      Response.json({
+        data: [
+          { ...message, guid: "plain", itemType: 0, groupAction: 0, groupTitle: "" },
+          { ...message, guid: "system", isSystem: true },
+          { ...message, guid: "item", itemType: 1 },
+          { ...message, guid: "action", groupAction: 1 },
+          { ...message, guid: "title", groupTitle: "New name" },
+        ].map((entry) => ({ ...entry, chatGuid: chatId, replyToGuid: "earlier-message" })),
+      }),
+    );
+    const recovered = yield* adapter.listMessages(chatId, 1_700_000_000_000, 0);
+    expect(recovered.map(({ id, system }) => [id, system])).toEqual([
+      ["plain", false],
+      ["system", true],
+      ["item", true],
+      ["action", true],
+      ["title", true],
+    ]);
+    expect(recovered[0]).toMatchObject({ chatId, replyToId: "earlier-message" });
+  }),
+);

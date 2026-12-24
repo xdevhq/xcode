@@ -1010,6 +1010,7 @@ function QuestionAnswerHistory({
   hidden: boolean;
   revealRef: ReturnType<typeof findRevealRef>;
 }) {
+  const gt = useGT();
   const { activeThreadEnvironmentId } = use(TimelineRowCtx);
   const { entries } = getQuestionAnswerHistory(answer, questions, useMessages());
   const attachments = Object.values(answer.attachmentsByQuestionId).flat();
@@ -1027,6 +1028,9 @@ function QuestionAnswerHistory({
       onClick={stopRowToggle}
       data-thread-find-text="true"
     >
+      {answer.channelSender ? (
+        <p className="text-2xs text-muted-foreground">{gt`${{ name: answer.channelSender.label }} · iMessage`}</p>
+      ) : null}
       {entries.map((entry) => {
         return (
           <div key={entry.id} className="space-y-1">

@@ -1,5 +1,7 @@
+import * as Verification from "../webhooks/ChannelWebhookVerification.ts";
 import {
   ChannelServiceError,
+  IMESSAGE_WEBHOOK_HOOK_ID,
   SECRET_REDACTED,
   type ExternalNotificationEvent,
   type ImessageNotificationChannel,
@@ -17,6 +19,8 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
+import * as Stream from "effect/Stream";
 import * as Schedule from "effect/Schedule";
 import * as HttpServer from "effect/http/HttpServer";
 import { SelfHostedRelayHookBaseUrl } from "../relay/SelfHostedRelayConnector.ts";
@@ -56,6 +60,18 @@ export class ChannelService extends Context.Service<
     readonly webhookUrl: (
       rotate: boolean,
     ) => Effect.Effect<{ readonly url: string }, ChannelServiceError>;
+    readonly replyChannel: () => Effect.Effect<
+      {
+        readonly adapter: ChannelAdapter;
+        readonly channel: string;
+        readonly config: ImessageNotificationChannel;
+      },
+      ChannelServiceError
+    >;
+    readonly subscribeReplyableDeliveries: Effect.Effect<Stream.Stream<string>, never, Scope.Scope>;
+    readonly sendReplyNotice: (
+      input: Send & { readonly channel: string; readonly dedupeKey: string },
+    ) => Effect.Effect<Deliveries.ChannelDelivery, ChannelServiceError>;
     readonly start: Effect.Effect<void, ChannelServiceError, Scope.Scope>;
   }
 >()("xcode/channels/ChannelService") {}
@@ -104,8 +120,10 @@ const make = Effect.gen(function* () {
   const transport = yield* GuardedNotificationHttp.GuardedNotificationHttp;
   const store = yield* Deliveries.ChannelDeliveryStore;
   const started = yield* Ref.make(false);
+  const replyableDeliveries = yield* PubSub.sliding<string>(64);
   const random = yield* SecureRandom.SecureRandom;
   const uuid = random.uuidV4().pipe(Effect.mapError(persistenceFailed));
+  const verification = yield* Effect.serviceOption(Verification.ChannelWebhookVerification);
   const relayHookBase = yield* SelfHostedRelayHookBaseUrl;
   const http = yield* Effect.serviceOption(HttpServer.HttpServer);
   const directHookBase = Option.map(
@@ -190,7 +208,14 @@ const make = Effect.gen(function* () {
         status,
         ...(messageId === undefined ? {} : { messageId }),
       })
-      .pipe(Effect.mapError(persistenceFailed));
+      .pipe(
+        Effect.mapError(persistenceFailed),
+        Effect.tap((updated) =>
+          updated && status === "sent" && delivery.replyReference !== null
+            ? PubSub.publish(replyableDeliveries, delivery.chat)
+            : Effect.void,
+        ),
+      );
 
   const sendAttempt = Effect.fn("ChannelService.sendAttempt")(function* (
     adapter: ChannelAdapter,
@@ -404,9 +429,12 @@ const make = Effect.gen(function* () {
       }
     }),
     test: Effect.fn("ChannelService.test")(function* () {
-      const { adapter } = yield* readChannel(false);
+      const { adapter, config } = yield* readChannel(false);
       yield* adapter.test().pipe(Effect.mapError((cause) => error(cause.message)));
-      return { webhookVerified: false };
+      const webhookVerified = Option.isSome(verification)
+        ? yield* verification.value.isVerified(config)
+        : false;
+      return { webhookVerified };
     }),
     webhookUrl: Effect.fn("ChannelService.webhookUrl")(function* (rotate) {
       const base = relayHookBase ?? Option.getOrNull(directHookBase);
@@ -414,7 +442,16 @@ const make = Effect.gen(function* () {
       const token = yield* settings
         .imessageWebhookToken(rotate)
         .pipe(Effect.mapError(settingsFailed));
-      return { url: `${base}/ch-imessage/${token}` };
+      return { url: `${base}/${IMESSAGE_WEBHOOK_HOOK_ID}/${token}` };
+    }),
+    replyChannel: Effect.fn("ChannelService.replyChannel")(() => readChannel()),
+    subscribeReplyableDeliveries: PubSub.subscribe(replyableDeliveries).pipe(
+      Effect.map(Stream.fromSubscription),
+    ),
+    sendReplyNotice: Effect.fn("ChannelService.sendReplyNotice")(function* (input) {
+      const { adapter, channel } = yield* readChannel();
+      if (channel !== input.channel) return yield* error("The iMessage account changed.");
+      return yield* send(adapter, channel, input, input.dedupeKey);
     }),
     start: Effect.gen(function* () {
       if (yield* Ref.getAndSet(started, true)) return;

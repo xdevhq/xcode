@@ -1,4 +1,5 @@
 import { expect, it } from "@effect/vitest";
+import * as ThreadReplies from "../orchestration-v2/ChannelThreadReplies.ts";
 import { ChannelService } from "../channels/ChannelService.ts";
 import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -1943,7 +1944,7 @@ it.effect("advertises and calls notification tools only for configured thread se
       };
       let access: "off" | "any" = "off";
       const queries: string[] = [];
-      const serviceLayer = Layer.succeed(ChannelService, {
+      const serviceLayer = Layer.mock(ChannelService)({
         agentAccess: () => Effect.sync(() => access),
         search: () => Effect.die("unused"),
         searchForAgent: (query) =>
@@ -1958,6 +1959,7 @@ it.effect("advertises and calls notification tools only for configured thread se
         start: Effect.die("unused"),
       });
       const serverLayer = McpHttpServer.layerMcpTransport(McpHttpServer.layerChannelsToolkit).pipe(
+        Layer.provide(Layer.mock(ThreadReplies.ChannelThreadReplies)({})),
         Layer.provide(serviceLayer),
         Layer.provide(ServerSettings.layerTest()),
         Layer.provide(Layer.succeedContext(registryContext)),

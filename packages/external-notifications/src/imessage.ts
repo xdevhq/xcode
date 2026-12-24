@@ -1,6 +1,7 @@
 import { SECRET_REDACTED } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Tracer from "effect/Tracer";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -45,6 +46,7 @@ export type ChannelChat = {
 
 export type ChannelMessage = {
   readonly id: string;
+  readonly chatId?: string;
   readonly temporaryId?: string;
   readonly text?: string;
   readonly isFromMe: boolean;
@@ -87,6 +89,7 @@ const Chat = Schema.Struct({
 });
 const Message = Schema.Struct({
   guid: Schema.NonEmptyString,
+  chatGuid: Schema.optionalKey(Schema.String),
   tempGuid: Schema.optionalKey(Schema.String),
   text: Schema.optionalKey(Schema.String),
   isFromMe: Schema.Boolean,
@@ -94,6 +97,9 @@ const Message = Schema.Struct({
   error: Schema.optionalKey(Schema.Number),
   reaction: Schema.optionalKey(Schema.Unknown),
   isSystem: Schema.optionalKey(Schema.Boolean),
+  itemType: Schema.optionalKey(Schema.Number),
+  groupAction: Schema.optionalKey(Schema.Number),
+  groupTitle: Schema.optionalKey(Schema.String),
   date: Schema.DateTimeUtcFromString,
   replyToGuid: Schema.optionalKey(Schema.String),
   sender: Schema.optionalKey(Handle),
@@ -121,17 +127,29 @@ const channelChat = ({
 
 const channelMessage = (message: typeof Message.Type): ChannelMessage => ({
   id: message.guid,
+  ...(message.chatGuid ? { chatId: message.chatGuid } : {}),
   ...(message.tempGuid ? { temporaryId: message.tempGuid } : {}),
   ...(message.text === undefined ? {} : { text: message.text }),
   isFromMe: message.isFromMe,
   ...(message.status ? { status: message.status } : {}),
   ...(message.error === undefined ? {} : { error: message.error }),
   reaction: message.reaction != null,
-  system: message.isSystem === true,
+  system:
+    message.isSystem === true ||
+    (message.itemType ?? 0) !== 0 ||
+    (message.groupAction ?? 0) !== 0 ||
+    Boolean(message.groupTitle),
   timestamp: message.date.epochMilliseconds,
   ...(message.replyToGuid ? { replyToId: message.replyToGuid } : {}),
   ...(message.sender ? { sender: channelParticipant(message.sender) } : {}),
 });
+
+const decodeMessage = Schema.decodeUnknownResult(Message);
+
+export const decodeImessageMessage = (input: unknown): ChannelMessage | undefined => {
+  const decoded = decodeMessage(input);
+  return Result.isSuccess(decoded) ? channelMessage(decoded.success) : undefined;
+};
 
 const get = { method: "GET" } as const;
 type RequestOptions =

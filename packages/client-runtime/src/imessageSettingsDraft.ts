@@ -31,7 +31,20 @@ export function imessageSettingsPatch(draft: ImessageSettings) {
           account: account.trim(),
           enabled,
           agentAccess,
-          recipients,
+          recipients: recipients.map((recipient) =>
+            recipient.allowedReplySenders === undefined
+              ? recipient
+              : {
+                  ...recipient,
+                  allowedReplySenders: [
+                    ...new Set(
+                      recipient.allowedReplySenders
+                        .map((address) => address.trim())
+                        .filter(Boolean),
+                    ),
+                  ],
+                },
+          ),
           ...(revision === undefined ? {} : { revision }),
           ...(apiKey?.trim() ? { apiKey: apiKey.trim() } : {}),
           ...(signingSecret?.trim() ? { signingSecret: signingSecret.trim() } : {}),

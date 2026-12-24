@@ -1,4 +1,4 @@
-import { EnvironmentHttpApi } from "@xcode/contracts";
+import { EnvironmentHttpApi, NOTIFICATION_CHANNEL_HOOK_PREFIX } from "@xcode/contracts";
 import {
   SELF_HOSTED_RELAY_HOOK_MAX_BODY_BYTES,
   SELF_HOSTED_RELAY_HOOK_PROOF_HEADER,
@@ -15,6 +15,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Metrics from "../observability/Metrics.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as Workflows from "../workflows/Workflows.ts";
+import * as ChannelWebhookIngress from "./ChannelWebhookIngress.ts";
 import * as RelayDeliveryProof from "./RelayDeliveryProof.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 
@@ -41,6 +42,7 @@ export const layer = HttpApiBuilder.group(
     const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
     const relayDeliveryProof = yield* RelayDeliveryProof.RelayDeliveryProof;
     const workflows = yield* Workflows.Workflows;
+    const channelIngress = yield* Effect.serviceOption(ChannelWebhookIngress.ChannelWebhookIngress);
     const managedPolicy = yield* ManagedPolicy.ManagedPolicy;
     const handler = (selfHosted: boolean) =>
       Effect.fnUntraced(function* ({
@@ -121,6 +123,34 @@ export const layer = HttpApiBuilder.group(
         if (headers.cookie !== undefined) {
           const { cookie: _cookie, ...withoutCookie } = headers;
           headers = withoutCookie;
+        }
+
+        if (params.hookId.startsWith(NOTIFICATION_CHANNEL_HOOK_PREFIX)) {
+          if (Option.isNone(channelIngress))
+            return json(404, { error: "hook_not_found" }, "not_found");
+          const outcome = yield* channelIngress.value.receive({
+            hookId: params.hookId,
+            token: params.token,
+            method: request.method,
+            headers,
+            body: body.value,
+          });
+          switch (outcome) {
+            case "accepted":
+            case "duplicate":
+            case "filtered":
+              return json(202, { outcome }, outcome);
+            case "invalid":
+              return json(400, { error: "invalid_request" }, outcome);
+            case "not_found":
+              return json(404, { error: "hook_not_found" }, outcome);
+            case "rejected_signature":
+              return json(401, { error: "invalid_signature" }, outcome);
+            case "pending":
+              return json(503, { error: "send_in_progress" }, outcome);
+            case "error":
+              return json(500, { error: "internal_error" }, outcome);
+          }
         }
 
         if (params.hookId.startsWith(Workflows.HOOK_PREFIX)) {

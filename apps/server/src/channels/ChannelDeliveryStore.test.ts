@@ -116,3 +116,53 @@ it.effect("shares message claims across deliveries and does not retry agent send
     );
   }).pipe(Effect.provide(storeLayer)),
 );
+
+it.effect(
+  "routes replies only to sent and unexpired deliveries in the exact channel and chat",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* ChannelDeliveryStore.ChannelDeliveryStore;
+      const watch = { ...alert, replyReference: "thread-one" };
+      const lookup = { channel: watch.channel, chat: watch.chat, messageId: "message", now: 99 };
+      const otherChat = { ...lookup, chat: "other-chat" };
+      const otherChannel = { ...lookup, channel: "other-account" };
+      yield* store.claim(watch);
+      assert.isTrue(yield* store.hasPendingSend(lookup));
+      assert.isFalse(yield* store.hasPendingSend(otherChat));
+      assert.isFalse(yield* store.hasPendingSend(otherChannel));
+      assert.isFalse(yield* store.hasPendingSend({ ...lookup, now: watch.expiresAt }));
+      assert.isNull(yield* store.findReplyable(lookup));
+
+      const attempt = { id: watch.id, temporaryId: watch.temporaryId, messageId: lookup.messageId };
+      assert.isTrue(yield* store.finish({ ...attempt, status: "uncertain" }));
+      assert.isFalse(yield* store.hasPendingSend(lookup));
+      assert.isNull(yield* store.findReplyable(lookup));
+      assert.deepEqual(yield* store.listReplyable(lookup), []);
+
+      assert.isTrue(yield* store.finish({ ...attempt, status: "sent" }));
+      const target = {
+        id: watch.id,
+        chat: watch.chat,
+        messageId: lookup.messageId,
+        replyReference: watch.replyReference,
+        sentAt: watch.sentAt,
+        expiresAt: watch.expiresAt,
+      };
+      assert.deepEqual(yield* store.findReplyable(lookup), target);
+      assert.isNull(yield* store.findReplyable(otherChat));
+      assert.isNull(yield* store.findReplyable(otherChannel));
+      assert.isNull(yield* store.findReplyable({ ...lookup, now: watch.expiresAt }));
+      assert.deepEqual(yield* store.listReplyable(lookup), [target]);
+      assert.deepEqual(yield* store.listReplyable({ ...lookup, now: watch.expiresAt }), []);
+
+      const receipt = { channel: watch.channel, incomingMessageId: "reply", deliveryId: watch.id };
+      assert.isNull(yield* store.readReplyOutcome(receipt));
+      assert.equal(
+        yield* store.recordReplyOutcome({ ...receipt, outcome: "answered" }),
+        "answered",
+      );
+      assert.equal(yield* store.recordReplyOutcome({ ...receipt, outcome: "closed" }), "answered");
+      assert.equal(yield* store.readReplyOutcome(receipt), "answered");
+      assert.isNull(yield* store.readReplyOutcome({ ...receipt, channel: otherChannel.channel }));
+    }).pipe(Effect.provide(storeLayer)),
+);

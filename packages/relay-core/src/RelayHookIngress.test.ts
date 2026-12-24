@@ -4,7 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId } from "@xcode/contracts";
+import { EnvironmentId, IMESSAGE_WEBHOOK_HOOK_ID } from "@xcode/contracts";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -125,6 +125,45 @@ it.effect(
         ),
       );
     }),
+);
+
+it.effect("does not persist channel hook requests or receipts", () =>
+  Effect.gen(function* () {
+    const home = yield* makeHome;
+    let attempt = 0;
+    yield* Effect.gen(function* () {
+      yield* seed;
+      const { sql } = yield* Store.RelayStore;
+      yield* sql`INSERT INTO relay_hook_policies
+        (environment_id, hook_id, generation, revision, enabled, hold_enabled)
+        VALUES (${request.environmentId}, ${IMESSAGE_WEBHOOK_HOOK_ID}, 1, 'v1', 1, 1)`;
+      const ingress = yield* Ingress.RelayHookIngress;
+      const channelRequest = {
+        ...request,
+        hookId: IMESSAGE_WEBHOOK_HOOK_ID,
+        method: "POST",
+        rawTarget: `/api/relay-hooks/${IMESSAGE_WEBHOOK_HOOK_ID}/test-token`,
+      };
+      assert.equal((yield* ingress.receive(channelRequest)).kind, "noop");
+      assert.equal((yield* ingress.receive(channelRequest)).kind, "rejected");
+      assert.equal((yield* ingress.receive(channelRequest)).kind, "retry");
+      assert.deepEqual(yield* sql`SELECT count(*) AS total FROM relay_hook_deliveries`, [
+        { total: 0 },
+      ]);
+    }).pipe(
+      Effect.provide(
+        runtime(home, {
+          deliver: () =>
+            Effect.sync(() => {
+              attempt += 1;
+              if (attempt === 1) return { kind: "noop", status: 202 };
+              if (attempt === 2) return { kind: "rejected", status: 401 };
+              return { kind: "retry", status: 503, possiblyAdmitted: false };
+            }),
+        }),
+      ),
+    );
+  }),
 );
 
 it.effect(
