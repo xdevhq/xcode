@@ -44,7 +44,7 @@ import {
   currentFixedTimeSlot,
   isMissedFixedTimeRun,
   nextScheduledRunAt,
-} from "../scheduledTasks/Schedule.ts";
+} from "../scheduling/Schedule.ts";
 import { currentScheduleId } from "./triggers.ts";
 import { constantTimeEquals } from "../webhooks/webhookVerification.ts";
 import {

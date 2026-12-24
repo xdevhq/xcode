@@ -100,7 +100,7 @@ import {
   isMissedFixedTimeRun,
   isSameSchedule,
   nextScheduledRunAt,
-} from "./Schedule.ts";
+} from "../scheduling/Schedule.ts";
 import {
   redactHeaders,
   redactQuery,
