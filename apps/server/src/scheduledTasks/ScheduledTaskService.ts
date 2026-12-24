@@ -112,7 +112,7 @@ import {
   dedupeError,
 } from "./webhookDedupe.ts";
 import { describeFailedWebhookFilter, findFailedWebhookFilter } from "./webhookFilter.ts";
-import { constantTimeEquals, verifyWebhookSignature } from "./webhookVerification.ts";
+import { constantTimeEquals, verifyWebhookSignature } from "../webhooks/webhookVerification.ts";
 import { withLocalTracing } from "@xcode/shared/relayTracing";
 import { routineSpan } from "@xcode/shared/observability";
 

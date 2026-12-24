@@ -45,7 +45,7 @@ import {
   nextScheduledRunAt,
 } from "../scheduledTasks/Schedule.ts";
 import { currentScheduleId } from "./triggers.ts";
-import { constantTimeEquals } from "../scheduledTasks/webhookVerification.ts";
+import { constantTimeEquals } from "../webhooks/webhookVerification.ts";
 import {
   answerStamped,
   END_STEP,

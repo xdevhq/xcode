@@ -38,7 +38,7 @@ export class RelayDeliveryProof extends Context.Service<
       InvalidSelfHostedRelayHookProof | SelfHostedRelayHookVerificationUnavailable
     >;
   }
->()("xcode/scheduledTasks/RelayDeliveryProof") {}
+>()("xcode/webhooks/RelayDeliveryProof") {}
 
 const make = Effect.gen(function* () {
   const environment = yield* ServerEnvironment.ServerEnvironment;

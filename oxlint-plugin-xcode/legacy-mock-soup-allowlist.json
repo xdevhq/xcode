@@ -254,7 +254,7 @@
   "apps/server/src/relay/SelfHostedRelayIngress.test.ts",
   "apps/server/src/relay/SelfHostedRelayNotificationsHttp.test.ts",
   "apps/server/src/scheduledTasks/RelayWebhookCrash.test.ts",
-  "apps/server/src/scheduledTasks/webhookRoute.test.ts",
+  "apps/server/src/webhooks/webhookRoute.test.ts",
   "apps/server/src/secrets/SecretRequests.test.ts",
   "apps/server/src/serverRuntimeStartup.test.ts",
   "apps/server/src/skills/SkillDeploymentRpc.test.ts",

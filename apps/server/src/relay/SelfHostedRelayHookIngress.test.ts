@@ -51,9 +51,9 @@ import { fetch } from "undici";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
-import * as RelayDeliveryProof from "../scheduledTasks/RelayDeliveryProof.ts";
+import * as RelayDeliveryProof from "../webhooks/RelayDeliveryProof.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
-import * as WebhookRoute from "../scheduledTasks/webhookRoute.ts";
+import * as WebhookRoute from "../webhooks/webhookRoute.ts";
 import * as Workflows from "../workflows/Workflows.ts";
 import { openProofRequest, serveLoopback } from "./fixtures/p1bIngress.testkit.ts";
 import {

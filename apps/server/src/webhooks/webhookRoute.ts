@@ -16,7 +16,7 @@ import * as Metrics from "../observability/Metrics.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as Workflows from "../workflows/Workflows.ts";
 import * as RelayDeliveryProof from "./RelayDeliveryProof.ts";
-import * as ScheduledTaskService from "./ScheduledTaskService.ts";
+import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 
 export const WEBHOOK_MAX_BODY_BYTES = SELF_HOSTED_RELAY_HOOK_MAX_BODY_BYTES;
 

@@ -29,7 +29,7 @@ import {
   ScheduledTaskService,
   type WebhookTriggerRequest,
   type WebhookTriggerResult,
-} from "./ScheduledTaskService.ts";
+} from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as RelayDeliveryProof from "./RelayDeliveryProof.ts";
 import { WEBHOOK_MAX_BODY_BYTES } from "./webhookRoute.ts";
