@@ -250,6 +250,7 @@ function mapSecretFieldGroups(
         ) as typeof destination,
     ),
   };
+  const imessage = settings.notificationChannels?.imessage;
   // Its own prefix: an Expo and a Simlock host may share an id.
   const simlockDeviceHosts = settings.simlockDeviceHosts.map(
     (host) =>
@@ -276,6 +277,17 @@ function mapSecretFieldGroups(
     easDeviceHosts,
     simlockDeviceHosts,
     externalNotifications,
+    ...(imessage === undefined
+      ? {}
+      : {
+          notificationChannels: {
+            imessage: mapFields(
+              imessage,
+              ["apiKey", "signingSecret", "webhookToken"],
+              (field) => `notification-channel-imessage-${field}`,
+            ) as typeof imessage,
+          },
+        }),
   };
 }
 
@@ -351,6 +363,8 @@ export function withoutRedirectedSecrets(
       : entry;
   };
   const simlockHosts = new Map(current.simlockDeviceHosts.map((host) => [host.id, host]));
+  const imessage = next.notificationChannels?.imessage;
+  const previousImessage = current.notificationChannels?.imessage;
   return {
     ...next,
     harnessInstances: Object.fromEntries(
@@ -397,5 +411,17 @@ export function withoutRedirectedSecrets(
     simlockDeviceHosts: next.simlockDeviceHosts.map((host) =>
       rebound(host, simlockHosts.get(host.id), "agentToken", "gatewayUrl"),
     ),
+    ...(imessage !== undefined &&
+    previousImessage !== undefined &&
+    destination(imessage.url) !== destination(previousImessage.url)
+      ? {
+          notificationChannels: {
+            imessage:
+              imessage.apiKey === previousImessage.apiKey
+                ? { ...imessage, apiKey: "" }
+                : rebound(imessage, previousImessage, "apiKey", "url"),
+          },
+        }
+      : {}),
   };
 }

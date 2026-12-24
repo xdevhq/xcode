@@ -479,6 +479,7 @@ const THREAD_ONLY = new Set<unknown>([
   McpInvocationContext.visibleWithChecklistCapability,
   McpInvocationContext.visibleWhileViewImageOn,
   McpInvocationContext.visibleWhileWebSearchOn,
+  McpInvocationContext.visibleWhileNotificationsOn,
 ]);
 
 /**

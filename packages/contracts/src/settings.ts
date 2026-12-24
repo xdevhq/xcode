@@ -41,6 +41,7 @@ import {
   ExternalNotificationDestinationId,
   ExternalNotificationEventType,
 } from "./externalNotifications.ts";
+import { NotificationChannels, NotificationChannelsPatch } from "./notificationChannels.ts";
 import { KeybindingShortcut } from "./keybindings.ts";
 import {
   CustomModelSetting,
@@ -1602,6 +1603,7 @@ export function codexMcpToolApprovalKey(approval: CodexMcpToolApproval): string 
 }
 
 export const ServerSettings = Schema.Struct({
+  notificationChannels: Schema.optionalKey(NotificationChannels),
   externalNotifications: ExternalNotificationSettings.pipe(
     Schema.withDecodingDefault(Effect.succeed({ destinations: [] })),
   ),
@@ -2351,6 +2353,8 @@ export const ServerSettingsOperation = Schema.Literals([
   "prepare-directory",
   "write-managed-setting",
   "stale-notification-destinations",
+  "stale-notification-channels",
+  "unconfigured-notification-channel",
   "use-disallowed-harness",
 ]);
 export type ServerSettingsOperation = typeof ServerSettingsOperation.Type;
@@ -2377,6 +2381,12 @@ export class ServerSettingsError extends Schema.TaggedError<ServerSettingsError>
   override get message(): string {
     if (this.operation === "stale-notification-destinations") {
       return "Notification destinations changed while you were editing.";
+    }
+    if (this.operation === "stale-notification-channels") {
+      return "Notification channel settings changed while you were editing.";
+    }
+    if (this.operation === "unconfigured-notification-channel") {
+      return "Save the notification channel before setting up its webhook.";
     }
     if (this.operation === "write-managed-setting") {
       return `${this.managedSetting ?? "This setting"} is managed by ${this.managedBy ?? "your organization"} and cannot be changed.`;
@@ -2410,6 +2420,7 @@ const ModelSelectionPatch = Schema.Struct({
 });
 
 export const ServerSettingsPatch = Schema.Struct({
+  notificationChannels: Schema.optionalKey(NotificationChannelsPatch),
   externalNotifications: Schema.optionalKey(ExternalNotificationSettings),
   rememberCodexMcpToolApproval: Schema.optionalKey(CodexMcpToolApproval),
   revokeCodexMcpToolApprovals: Schema.optionalKey(Schema.Array(CodexMcpToolApproval)),

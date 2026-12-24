@@ -33,6 +33,7 @@ export type SettingsPath =
   | "/settings/threads"
   | "/settings/browser"
   | "/settings/devices"
+  | "/settings/notifications"
   | "/settings/scheduled-tasks"
   | "/settings/source-control"
   | "/settings/worktrees"
@@ -113,6 +114,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/threads": msg("Threads"),
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
+  "/settings/notifications": msg("Notifications"),
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
   "/settings/tools": msg("Tools"),
   "/settings/source-control": msg("Source control & issues"),
@@ -168,6 +170,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
       "/settings/threads",
       "/settings/browser",
       "/settings/devices",
+      "/settings/notifications",
       "/settings/scheduled-tasks",
     ],
   },
@@ -1537,9 +1540,14 @@ const SETTINGS_SEARCH_ITEMS = [
   {
     id: "external-notifications",
     title: msg("External notifications"),
-    to: "/settings/devices",
+    to: "/settings/notifications",
     targetId: "notifications",
     searchTerms: [msg("home assistant webhook notify push alert integration")],
+  },
+  {
+    id: "imessage-notifications",
+    title: msg("iMessage"),
+    to: "/settings/notifications",
   },
   {
     id: "resource-inventory",
@@ -1939,6 +1947,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/threads": null,
   "/settings/browser": null,
   "/settings/devices": null,
+  "/settings/notifications": null,
   "/settings/source-control": "environment-defaults",
   "/settings/worktrees": "project-defaults",
   "/settings/connections": "connections",
@@ -1974,6 +1983,11 @@ const MOVED_SECTION_ANCHORS: ReadonlyMap<string, SettingsPath> = new Map([
 
 /** Where an old settings link now lives. Its anchor finds the page its row moved to. */
 export function movedSettingsPath(pathname: string, hash: string): SettingsPath | null {
+  if (pathname === "/settings/devices") {
+    return hash === "notifications" || hash === "external-notifications"
+      ? "/settings/notifications"
+      : null;
+  }
   if (!SPLIT_SETTINGS_PATHS.has(pathname)) return null;
   const items: readonly SettingsSearchItem[] = SETTINGS_SEARCH_ITEMS;
   const anchored = hash

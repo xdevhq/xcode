@@ -16,6 +16,7 @@ import * as Stream from "effect/Stream";
 import { McpSchema, McpServer } from "effect/ai";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
+import { ChannelService } from "../channels/ChannelService.ts";
 import * as AuthSessions from "../persistence/AuthSessions.ts";
 import * as AssetSigner from "../assets/AssetSigner.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -303,6 +304,18 @@ const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
   Layer.provide(layerPeersAndHandoff),
   Layer.provide(AuthSessions.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
   Layer.provide(HarnessSecretInputs.layer),
+  Layer.provide(
+    Layer.succeed(ChannelService, {
+      agentAccess: () => Effect.succeed("off"),
+      search: () => Effect.die("unused"),
+      searchForAgent: () => Effect.die("unused"),
+      sendForAgent: () => Effect.die("unused"),
+      notify: () => Effect.die("unused"),
+      test: () => Effect.die("unused"),
+      webhookUrl: () => Effect.die("unused"),
+      start: Effect.die("unused"),
+    }),
+  ),
 );
 
 const utf8Bytes = (text: string) => Buffer.byteLength(text, "utf8");

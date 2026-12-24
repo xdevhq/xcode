@@ -46,6 +46,7 @@ import { useEnvironments } from "../../state/environments";
 import { externalNotificationsEnvironment } from "../../state/externalNotifications";
 import { serverEnvironment } from "../../state/server";
 import { WorkBlock } from "../work/WorkParts";
+import { ImessageSettingsSection } from "./ImessageSettingsSection";
 import { createExclusiveOperation } from "./exclusiveOperation";
 
 const EMPTY: ReadonlyArray<ExternalNotificationDestination> = [];
@@ -105,6 +106,13 @@ function EnvironmentPicker() {
         <Notice
           icon="info.circle"
           message={gt`${{ environment: environment.label }} is offline. Your edits are kept until you reconnect.`}
+        />
+      ) : null}
+      {environment !== null ? (
+        <ImessageSettingsSection
+          key={`imessage:${environment.environmentId}`}
+          environmentId={environment.environmentId}
+          online={online}
         />
       ) : null}
       {environment !== null ? (

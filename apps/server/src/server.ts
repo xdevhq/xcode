@@ -1,3 +1,6 @@
+import * as ChannelDeliveryStore from "./channels/ChannelDeliveryStore.ts";
+import * as ChannelService from "./channels/ChannelService.ts";
+import * as GuardedNotificationHttp from "./notifications/GuardedNotificationHttp.ts";
 import * as SkillDeployment from "./skills/SkillDeploymentService.ts";
 import * as ResourceInstructionComposition from "./orchestration-v2/ResourceInstructionComposition.ts";
 import * as SkillCatalog from "./skills/SkillCatalogService.ts";
@@ -760,6 +763,11 @@ const layerTaskFolders = TaskFolders.layer.pipe(
   Layer.provide(layerGitWorkflow),
 );
 
+const layerChannels = ChannelService.layer.pipe(
+  Layer.provide(Layer.merge(ChannelDeliveryStore.layer, GuardedNotificationHttp.layer)),
+  Layer.tap((context) => Context.get(context, ChannelService.ChannelService).start),
+);
+
 const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
   Layer.provideMerge(layerServerEnvironment),
   Layer.provideMerge(layerMcpCatalogRuntime),
@@ -946,6 +954,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
 )
   .pipe(
     Layer.provideMerge(layerOrchestrationApplication),
+    Layer.provideMerge(layerChannels),
     Layer.provideMerge(
       ResourceInstructionComposition.layer.pipe(Layer.provideMerge(layerSkillCatalog)),
     ),

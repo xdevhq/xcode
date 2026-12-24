@@ -2649,6 +2649,16 @@ export function summarizeXcodeToolCalls(
           );
       break;
     }
+    case "notify-search-recipients":
+      label = resolve(
+        done
+          ? msg`Searched for notification recipients`
+          : msg`Tried to find notification recipients`,
+      );
+      break;
+    case "notify-imessage":
+      label = resolve(done ? msg`Sent an iMessage` : msg`Tried to send an iMessage`);
+      break;
     case "watch-ci-run":
       label = resolve(
         done

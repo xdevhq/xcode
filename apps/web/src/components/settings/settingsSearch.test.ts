@@ -204,7 +204,14 @@ describe("searchSettings", () => {
 
 describe("movedSettingsPath", () => {
   it("sends old links to the page their row moved to", () => {
-    expect(movedSettingsPath("/settings/integrations", "notifications")).toBe("/settings/devices");
+    expect(movedSettingsPath("/settings/integrations", "notifications")).toBe(
+      "/settings/notifications",
+    );
+    expect(movedSettingsPath("/settings/devices", "notifications")).toBe("/settings/notifications");
+    expect(movedSettingsPath("/settings/devices", "external-notifications")).toBe(
+      "/settings/notifications",
+    );
+    expect(movedSettingsPath("/settings/devices", "devices")).toBeNull();
     expect(movedSettingsPath("/settings/general", "project-work")).toBe("/settings/threads");
     expect(movedSettingsPath("/settings/general", "agents")).toBe("/settings/threads");
   });

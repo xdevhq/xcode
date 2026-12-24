@@ -86,6 +86,7 @@ import {
   withInlineContext,
 } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
+import { ChannelsToolkit } from "../../apps/server/src/mcp/toolkits/channels/tools.ts";
 import { CiRunsToolkit } from "../../apps/server/src/mcp/toolkits/ciRuns/tools.ts";
 import { TerminalToolkit } from "../../apps/server/src/mcp/toolkits/terminal/tools.ts";
 import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.ts";
@@ -518,6 +519,7 @@ export const McpToolUseCase = Schema.Struct({
      * are gone, as on the harnesses X Code lists it for.
      */
     webSearch: Schema.optional(Schema.Boolean),
+    notifications: Schema.optional(Schema.Boolean),
     /** Plugins installed and enabled in the environment, whose agent tools X Code's catalog lists. */
     plugins: Schema.optional(Schema.Array(Schema.Literals(PLUGIN_NAMES))),
     /** The thread's runtime mode. Defaults to X Code's default, full access. */
@@ -696,6 +698,7 @@ const xcodeSourceTools: ReadonlyArray<Tool.Any> = [
   WorktreeToolkit,
   PullRequestsToolkit,
   CiRunsToolkit,
+  ChannelsToolkit,
   PreviewToolkit,
   IssuesToolkit,
   DeviceToolkit,
@@ -760,6 +763,7 @@ const pastedSecret = (name: string, input: Readonly<Record<string, unknown>>) =>
 const hiddenFromSubagents = enabledWhen(McpInvocationContext.hiddenFromSubagents);
 // The view image tool starts off, and X Code lists it only while it is on with a vision model.
 const hiddenWhileViewImageOff = enabledWhen(McpInvocationContext.visibleWhileViewImageOn);
+const hiddenWhileNotificationsOff = enabledWhen(McpInvocationContext.visibleWhileNotificationsOn);
 const terminalNames = new Set(
   Object.values(TerminalToolkit.tools).map((tool) => `${XCODEAPP_PREFIX}${tool.name}`),
 );
@@ -789,6 +793,7 @@ const visibleXcodeTools = (options: {
   readonly subagent?: boolean;
   readonly viewImage?: boolean;
   readonly webSearch?: boolean;
+  readonly notifications?: boolean;
   readonly plugins?: ReadonlyArray<PluginName>;
   readonly forge?: boolean;
   readonly agentFeedback?: Contracts.AgentFeedbackMode;
@@ -799,6 +804,7 @@ const visibleXcodeTools = (options: {
       (options.ompSimulation === true || !terminalNames.has(tool.name)) &&
       !(options.arm === "raw" && forgeToolNames.has(tool.name)) &&
       (options.viewImage === true || !hiddenWhileViewImageOff.has(tool.name)) &&
+      (options.notifications === true || !hiddenWhileNotificationsOff.has(tool.name)) &&
       ((options.webSearch === true && options.ompSimulation !== true) ||
         !hiddenWhileWebSearchOff.has(tool.name)) &&
       ((options.agentFeedback ?? defaultAgentFeedback) !== "off" ||
@@ -935,6 +941,7 @@ export const buildBase = (
     readonly subagent?: boolean;
     readonly viewImage?: boolean;
     readonly webSearch?: boolean;
+    readonly notifications?: boolean;
     readonly plugins?: ReadonlyArray<PluginName>;
     readonly forge?: boolean;
     /** A native subagent starts from its task: X Code appends nothing to its system prompt. */
@@ -1077,6 +1084,7 @@ const buildCodexBase = (
     readonly subagent?: boolean;
     readonly viewImage?: boolean;
     readonly webSearch?: boolean;
+    readonly notifications?: boolean;
     readonly plugins?: ReadonlyArray<PluginName>;
     readonly forge?: boolean;
     /** false: the thread has no agent device access, so X Code's text leaves devices out. */
@@ -3932,6 +3940,7 @@ const main = Effect.gen(function* () {
     readonly browserAccess: boolean;
     readonly viewImage: boolean;
     readonly webSearch: boolean;
+    readonly notifications: boolean;
     readonly plugins: ReadonlyArray<PluginName>;
     readonly ompSimulation: boolean;
     readonly forge: boolean;
@@ -3943,6 +3952,7 @@ const main = Effect.gen(function* () {
     browserAccess,
     viewImage,
     webSearch,
+    notifications,
     plugins,
     ompSimulation,
     forge,
@@ -3959,6 +3969,7 @@ const main = Effect.gen(function* () {
               subagent: role === "delegated-child",
               viewImage,
               webSearch,
+              notifications,
               plugins,
               forge,
               deviceAccess,
@@ -3977,6 +3988,7 @@ const main = Effect.gen(function* () {
               nativeSubagent: role === "native-subagent",
               viewImage,
               webSearch,
+              notifications,
               plugins,
               forge,
               deviceAccess,
@@ -3998,6 +4010,7 @@ const main = Effect.gen(function* () {
     browserAccess: setup.world?.browserAgentAccess !== false,
     viewImage: setup.viewImage === true,
     webSearch: setup.webSearch === true,
+    notifications: setup.notifications === true,
     plugins: setup.plugins ?? [],
     ompSimulation: setup.ompSimulation === true,
     forge: setup.forge !== false,
@@ -4010,6 +4023,7 @@ const main = Effect.gen(function* () {
       options.browserAccess,
       options.viewImage,
       options.webSearch,
+      options.notifications,
       options.plugins,
       options.ompSimulation,
       options.forge,
@@ -4022,6 +4036,7 @@ const main = Effect.gen(function* () {
     browserAccess: true,
     viewImage: false,
     webSearch: false,
+    notifications: false,
     plugins: [],
     ompSimulation: false,
     forge: true,

@@ -4,7 +4,6 @@ import { DeviceToolVersions } from "../device/DeviceToolVersions";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { DeviceSourcesSettings } from "./DeviceSourcesSettings";
-import { ExternalNotificationsSettings } from "./ExternalNotificationsSettings";
 import {
   AuthSettingsWriteScope,
   BrowserImportFailureReason,
@@ -1732,7 +1731,6 @@ export function DevicesSettingsPanel() {
   return (
     <SettingsPageContainer>
       <DeviceIntegrationSettings />
-      <ExternalNotificationsSettings />
     </SettingsPageContainer>
   );
 }

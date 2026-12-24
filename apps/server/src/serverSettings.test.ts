@@ -992,6 +992,76 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
   );
 
   it.effect(
+    "protects channel secrets, preserves older-client edits and clears a redirected key",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const config = yield* ServerConfig.ServerConfig;
+        const fs = yield* FileSystem.FileSystem;
+        const client = { secretReferences: true };
+        const initial = {
+          url: "https://relay.example.com",
+          account: "owner@example.com",
+          apiKey: "test-imessage-api-key",
+          signingSecret: "test-imessage-signing-secret",
+          enabled: true,
+          agentAccess: "saved" as const,
+          recipients: [],
+        };
+        yield* service.updateSettings({ notificationChannels: { imessage: initial } });
+        const tokens = yield* Effect.all(
+          [service.imessageWebhookToken(false), service.imessageWebhookToken(false)],
+          { concurrency: "unbounded" },
+        );
+        assert.match(tokens[0], /^[A-Za-z0-9_-]{43}$/);
+        assert.equal(tokens[0], tokens[1]);
+        const token = yield* service.imessageWebhookToken(true);
+        assert.notEqual(token, tokens[0]);
+        assert.equal(yield* service.imessageWebhookToken(false), token);
+        const raw = yield* fs.readFileString(config.settingsPath);
+        const read = service.getSettings.pipe(
+          Effect.map((settings) =>
+            ServerSettingsModule.redactServerSettingsForClient(settings, client),
+          ),
+        );
+        const settings = yield* read;
+        const snapshot = yield* Effect.fromNullishOr(settings.notificationChannels?.imessage);
+        for (const secret of [initial.apiKey, initial.signingSecret, token]) {
+          assert.notInclude(raw, secret);
+          assert.notInclude(JSON.stringify(settings), secret);
+        }
+        assert.isTrue(snapshot.apiKeyConfigured);
+        assert.isTrue(snapshot.signingSecretConfigured);
+        assert.isString(snapshot.revision);
+
+        yield* service.updateSettings({ defaultAutoPull: false }, { secretReferences: false });
+        assert.equal(
+          (yield* service.getSettings).notificationChannels?.imessage?.apiKey,
+          initial.apiKey,
+        );
+        yield* service.updateSettings({
+          notificationChannels: { imessage: { ...snapshot, apiKey: "rotated-key" } },
+        });
+        const stale = yield* Effect.flip(
+          service.updateSettings({
+            notificationChannels: { imessage: { ...snapshot, enabled: false } },
+          }),
+        );
+        assert.equal(stale.operation, "stale-notification-channels");
+
+        const latest = yield* Effect.fromNullishOr((yield* read).notificationChannels?.imessage);
+        const moved = yield* service.updateSettings({
+          notificationChannels: {
+            imessage: { ...latest, url: "https://new-relay.example.com" },
+          },
+        });
+        assert.equal(moved.notificationChannels?.imessage?.apiKey, "");
+        assert.equal(moved.notificationChannels?.imessage?.signingSecret, initial.signingSecret);
+        assert.equal(yield* service.imessageWebhookToken(false), token);
+      }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+  );
+
+  it.effect(
     "uses the same secret lifecycle for provider config, environment, host tokens, and quota keys",
     () =>
       Effect.gen(function* () {

@@ -1,4 +1,5 @@
 import { expect, it } from "@effect/vitest";
+import { ChannelService } from "../channels/ChannelService.ts";
 import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -1922,6 +1923,98 @@ it.effect("offers agent feedback tools only while the setting is on, to every cl
           error: { code: -32602, message: "Tool 'xcode_feedback' not found" },
         });
       }
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("advertises and calls notification tools only for configured thread sessions", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const registryContext = yield* Layer.build(layerSessionRegistry);
+      const registry = Context.get(registryContext, McpSessionRegistry.McpSessionRegistry);
+      const issued = yield* registry.issue({
+        threadId,
+        harnessInstanceId: HarnessInstanceId.make("codex"),
+        capabilities: new Set(["orchestration"]),
+      });
+      const headers = {
+        accept: "application/json, text/event-stream",
+        authorization: issued.config.authorizationHeader,
+      };
+      let access: "off" | "any" = "off";
+      const queries: string[] = [];
+      const serviceLayer = Layer.succeed(ChannelService, {
+        agentAccess: () => Effect.sync(() => access),
+        search: () => Effect.die("unused"),
+        searchForAgent: (query) =>
+          Effect.sync(() => {
+            queries.push(query);
+            return [{ id: "group-id", displayName: "Launch", participants: [], isGroup: true }];
+          }),
+        sendForAgent: () => Effect.die("unused"),
+        notify: () => Effect.die("unused"),
+        test: () => Effect.die("unused"),
+        webhookUrl: () => Effect.die("unused"),
+        start: Effect.die("unused"),
+      });
+      const serverLayer = McpHttpServer.layerMcpTransport(McpHttpServer.layerChannelsToolkit).pipe(
+        Layer.provide(serviceLayer),
+        Layer.provide(ServerSettings.layerTest()),
+        Layer.provide(Layer.succeedContext(registryContext)),
+        Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
+      );
+      yield* HttpRouter.serve(serverLayer, { disableListenLog: true, disableLogger: true }).pipe(
+        Layer.build,
+      );
+      const http = yield* HttpClient.HttpClient;
+      const initialize = yield* http.post("/mcp", {
+        headers,
+        body: HttpBody.text(
+          `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1.0.0"}}}`,
+          "application/json",
+        ),
+      });
+      const rpc = (method: string, params: object) =>
+        http
+          .post("/mcp", {
+            headers: {
+              ...headers,
+              "mcp-session-id": initialize.headers["mcp-session-id"]!,
+              "mcp-protocol-version": "2025-06-18",
+            },
+            body: HttpBody.text(
+              JSON.stringify({ jsonrpc: "2.0", id: 2, method, params }),
+              "application/json",
+            ),
+          })
+          .pipe(Effect.flatMap((response) => response.json));
+      const list = rpc("tools/list", {});
+      const search = rpc("tools/call", {
+        name: "notify_search_recipients",
+        arguments: { query: "Launch" },
+      });
+
+      expect(yield* list).toMatchObject({ result: { tools: [] } });
+      expect(yield* search).toMatchObject({
+        error: { code: -32602, message: "Tool 'notify_search_recipients' not found" },
+      });
+      access = "any";
+      expect(yield* list).toMatchObject({
+        result: {
+          tools: expect.arrayContaining([
+            expect.objectContaining({ name: "notify_search_recipients" }),
+            expect.objectContaining({ name: "notify_imessage" }),
+          ]),
+        },
+      });
+      expect(yield* search).toMatchObject({
+        result: {
+          structuredContent: {
+            chats: [{ id: "group-id", displayName: "Launch", participants: [], isGroup: true }],
+          },
+        },
+      });
+      expect(queries).toEqual(["Launch"]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

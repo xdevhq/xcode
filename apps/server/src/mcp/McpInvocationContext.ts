@@ -173,6 +173,7 @@ export interface McpInvocationScope {
   readonly viewImage?: boolean;
   /** True while web search is on with a model and the caller's harness has no search of its own. */
   readonly webSearch?: boolean;
+  readonly notifications?: boolean;
   /** The Agent feedback mode here; `/mcp` reads it per request. Unset is off. */
   readonly agentFeedback?: AgentFeedbackMode;
   /** The broadest runtime mode an administrator lets a thread run in here. Unset is full access. */
@@ -307,6 +308,13 @@ export const visibleWhileWebSearchOn = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return hiddenFromOutsideClients() && scope?.webSearch === true;
+};
+
+/** `McpSchema.EnabledWhen` for a thread's configured notification tools. */
+export const visibleWhileNotificationsOn = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope?.thread !== undefined && scope.notifications === true;
 };
 
 /** `McpSchema.EnabledWhen` for agent feedback tools, for every client including `xcode-cli feedback`. */

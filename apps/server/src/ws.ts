@@ -1,3 +1,4 @@
+import * as Channels from "./channels/ChannelService.ts";
 import * as ExternalNotificationGateway from "./notifications/ExternalNotificationGateway.ts";
 import * as ThreadHistoryService from "./orchestration-v2/ThreadHistoryService.ts";
 import { ThreadHistoryRpcError } from "@xcode/contracts";
@@ -4154,6 +4155,7 @@ const layerRemainingWsRpc = (
   settingsClient: ServerSettings.SettingsClient,
   /** A direct connection can upload files above the usual limit. */
   directFileAttachments?: ExecutionEnvironmentCapabilities["fileAttachments"],
+  channels?: Channels.ChannelService["Service"],
 ) =>
   Layer.mergeAll(
     layerServerConfigWsRpc({
@@ -4312,6 +4314,20 @@ const layerRemainingWsRpc = (
           currentSession.scopes.includes(requiredScope)
             ? effect
             : Effect.fail(rpcAuthorizationError(requiredScope));
+
+        const runChannelSettings = <A>(
+          run: (
+            channel: Channels.ChannelService["Service"],
+          ) => Effect.Effect<A, Channels.ChannelServiceError>,
+        ) =>
+          authorizeEffect(
+            AuthSettingsWriteScope,
+            channels !== undefined
+              ? run(channels)
+              : Effect.fail(
+                  new Channels.ChannelServiceError({ message: "iMessage is unavailable." }),
+                ),
+          );
 
         const listAcpRegistryProviders = Effect.fn("ws.acpRegistry.listProviders")(function* (
           input: AcpRegistryListProvidersInput,
@@ -5081,6 +5097,14 @@ const layerRemainingWsRpc = (
           [WS_METHODS.serverGetDatabaseStorage]: () => databaseStorage.status,
           [WS_METHODS.serverTestExternalNotification]: (input) =>
             externalNotifications.test(input, currentSessionId),
+          [WS_METHODS.serverSearchImessageChats]: ({ query }) =>
+            runChannelSettings((channel) =>
+              channel.search(query).pipe(Effect.map((chats) => ({ chats }))),
+            ),
+          [WS_METHODS.serverTestImessageChannel]: () =>
+            runChannelSettings((channel) => channel.test()),
+          [WS_METHODS.serverImessageWebhookUrl]: ({ rotate }) =>
+            runChannelSettings((channel) => channel.webhookUrl(rotate)),
           [WS_METHODS.serverReclaimDatabaseSpace]: () => databaseStorage.requestReclaim,
           [WS_METHODS.peerLinksList]: (_input) =>
             peerLinks.list.pipe(Effect.map((links) => ({ links }))),
@@ -5894,6 +5918,7 @@ export const layerWsRpc = (
   mcpOAuthRedirectOrigin?: string,
   /** A direct connection can upload files above the usual limit. */
   directFileAttachments?: ExecutionEnvironmentCapabilities["fileAttachments"],
+  channels?: Channels.ChannelService["Service"],
 ) => {
   const principal: ProjectWorkGateway.ProjectWorkPrincipal = {
     actor: { kind: "human", id: currentSession.subject },
@@ -5982,6 +6007,7 @@ export const layerWsRpc = (
       reportProfiles,
       settingsClient,
       directFileAttachments,
+      channels,
     ),
     // Nested: one call merging every handler layer at once loses its inferred type.
     Layer.mergeAll(
@@ -6349,6 +6375,7 @@ export const makeWsRoute = <E, R>(
 
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
+    const channels = yield* Effect.serviceOption(Channels.ChannelService);
     const projectWork = yield* ProjectWorkGateway.ProjectWorkGateway;
     const skillCatalog = yield* SkillCatalog.SkillCatalogService;
     const skillDeployment = yield* SkillDeployment.SkillDeploymentService;
@@ -6387,6 +6414,7 @@ export const layer = Layer.unwrap(
                   connection.settingsClient,
                   connection.mcpOAuthRedirectOrigin,
                   connection.directFileAttachments,
+                  Option.getOrUndefined(channels),
                 ),
               ),
             ).pipe(

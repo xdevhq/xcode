@@ -1,4 +1,5 @@
 export * from "./externalNotifications.ts";
+export * from "./notificationChannels.ts";
 export * from "./baseSchemas.ts";
 export * from "./canonicalDigest.ts";
 export * from "./assistantCitations.ts";

@@ -52,6 +52,38 @@ it("reserves the built-in catalog gateway's MCP server name", () => {
   });
 });
 
+it("only accepts public channel settings and separately supplied credentials in a patch", () => {
+  const imessage = {
+    url: "https://relay.example.com/imessage",
+    account: "owner@example.com",
+    enabled: true,
+    agentAccess: "off",
+    recipients: [],
+    apiKey: "new-api-key",
+    signingSecret: "new-signing-secret",
+  };
+  expect(
+    decodeServerSettingsPatch({
+      notificationChannels: {
+        imessage: { ...imessage, webhookToken: "forged", apiKeyConfigured: false },
+      },
+    }),
+  ).toEqual({ notificationChannels: { imessage } });
+  expect(requiredScopesForServerSettingsPatch({ notificationChannels: {} })).toEqual([
+    "settings:write",
+  ]);
+  for (const url of [
+    "https://password@relay.example.com",
+    "https://relay.example.com/?key=secret",
+    "https://relay.example.com/#secret",
+    "file:///tmp/relay",
+  ]) {
+    expect(() =>
+      decodeServerSettingsPatch({ notificationChannels: { imessage: { ...imessage, url } } }),
+    ).toThrow(/relay URL/);
+  }
+});
+
 describe("storage cleanup settings", () => {
   it("keeps cleanup disabled for existing installations", () => {
     expect(decodeServerSettings({}).worktreeCleanup).toBeNull();

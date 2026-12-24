@@ -95,6 +95,8 @@ export type XcodeMcpToolSummaryAction =
   | "ci-rerun"
   | "watch-ci-run"
   | "unwatch-ci-run"
+  | "notify-search-recipients"
+  | "notify-imessage"
   | "browser"
   | "device"
   | "html-preview"
@@ -225,6 +227,11 @@ const XCODE_MCP_TOOL_DEFINITIONS = {
     "unwatch-ci-run",
     "pull-request",
   ),
+  notify_search_recipients: tool(
+    ["Find", "Finding", "Found", "notification recipients"],
+    "notify-search-recipients",
+  ),
+  notify_imessage: tool(["Send", "Sending", "Sent", "an iMessage"], "notify-imessage"),
   ci_rerun: tool(["Re-run", "Re-running", "Re-ran", "CI"], "ci-rerun", "pull-request"),
   pull_request_merge: tool(
     ["Merge", "Merging", "Merged", "a pull request"],

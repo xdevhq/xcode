@@ -1,0 +1,142 @@
+import { expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as TestClock from "effect/testing/TestClock";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as Settings from "../serverSettings.ts";
+import * as Sqlite from "../persistence/Sqlite.ts";
+import * as Transport from "../notifications/GuardedNotificationHttp.ts";
+import * as Deliveries from "./ChannelDeliveryStore.ts";
+import * as Channels from "./ChannelService.ts";
+
+const chat = {
+  guid: "iMessage;+;chat-1",
+  displayName: "Engineering",
+  isGroup: true,
+  participants: [{ address: "+15555550123", contactName: "Alex" }],
+};
+
+const fact = {
+  eventType: "completion",
+  occurrenceId: "test-1",
+  environmentId: "local",
+  environmentName: "Workstation",
+  timestamp: "1970-01-01T00:00:00.000Z",
+  title: "Build finished",
+} as const;
+
+const withRelay = (respond: (request: Request) => Response | Promise<Response>) =>
+  Channels.layer.pipe(
+    Layer.provideMerge(Deliveries.layer.pipe(Layer.provide(Sqlite.layerMemory))),
+    Layer.provideMerge(
+      Settings.ServerSettingsService.layerTest({
+        notificationChannels: {
+          imessage: {
+            url: "https://example.test",
+            account: "account",
+            apiKey: "relay-key",
+            agentAccess: "saved",
+            enabled: true,
+            recipients: [
+              { chatId: chat.guid, label: "Engineering", enabled: true, events: ["completion"] },
+            ],
+          },
+        },
+      }),
+    ),
+    Layer.provide(
+      Layer.effect(
+        Transport.GuardedNotificationHttp,
+        Effect.gen(function* () {
+          const client = yield* HttpClient.HttpClient.pipe(
+            Effect.provide(FetchHttpClient.layer),
+            Effect.provideService(FetchHttpClient.Fetch, (url, init) =>
+              Promise.resolve(respond(new Request(url, init))),
+            ),
+          );
+          return Transport.GuardedNotificationHttp.of({ use: (run) => run(client, () => true) });
+        }),
+      ),
+    ),
+  );
+
+it.effect(
+  "searches all pages for saved chat participants and enforces server-side agent access",
+  () => {
+    const requests: Request[] = [];
+    return Effect.gen(function* () {
+      const channels = yield* Channels.ChannelService;
+      const matches = yield* channels.searchForAgent("alex");
+      expect(matches).toEqual([
+        {
+          id: chat.guid,
+          displayName: chat.displayName,
+          participants: [{ address: "+15555550123", displayName: "Alex" }],
+          isGroup: true,
+        },
+      ]);
+      expect(
+        (yield* channels.sendForAgent({ chatId: "other", text: "hello" }).pipe(Effect.flip))
+          .message,
+      ).toContain("saved recipients");
+      expect(requests).toHaveLength(2);
+      expect(requests.every((request) => request.method === "GET")).toBe(true);
+    }).pipe(
+      Effect.provide(
+        withRelay((request) => {
+          requests.push(request);
+          const params = new URL(request.url).searchParams;
+          const data =
+            params.get("offset") === "0"
+              ? Array.from({ length: 500 }, (_, index) => ({ ...chat, guid: `unlisted-${index}` }))
+              : [{ ...chat, lastMessage: { text: "private message history" } }];
+          return Response.json({ data });
+        }),
+      ),
+    );
+  },
+);
+
+it.effect("waits for a successful history read before retrying an uncertain alert", () => {
+  let sends = 0;
+  let readHistory = false;
+  return Effect.gen(function* () {
+    const channels = yield* Channels.ChannelService;
+    const store = yield* Deliveries.ChannelDeliveryStore;
+    yield* channels.start;
+    yield* channels.notify(fact);
+    yield* channels.notify(fact);
+    expect(sends).toBe(1);
+    yield* TestClock.adjust("18 minutes");
+    expect(sends).toBe(1);
+    expect((yield* store.listUncertain()).map(({ status }) => status)).toEqual(["uncertain"]);
+    readHistory = true;
+    yield* TestClock.adjust("2 minutes");
+    expect(sends).toBe(2);
+    expect(yield* store.listUncertain()).toEqual([]);
+    yield* channels.notify(fact);
+    expect(sends).toBe(2);
+  }).pipe(
+    Effect.provide(
+      withRelay((request) => {
+        const path = new URL(request.url).pathname;
+        if (request.method === "GET" && path.endsWith("/messages")) {
+          return readHistory ? Response.json({ data: [] }) : new Response(null, { status: 503 });
+        }
+        if (request.method === "GET") return Response.json({ data: chat });
+        sends += 1;
+        return sends === 1
+          ? new Response(null, { status: 502 })
+          : Response.json({
+              data: {
+                guid: "confirmed-message",
+                date: "1970-01-01T00:20:00.000Z",
+                isFromMe: true,
+                status: "sent",
+              },
+            });
+      }),
+    ),
+  );
+});

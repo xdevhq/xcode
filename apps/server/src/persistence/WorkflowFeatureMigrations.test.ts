@@ -72,6 +72,7 @@ it.effect(
           { migration_id: 20, name: "McpCatalogAliases" },
           { migration_id: 21, name: "ExternalNotificationOccurrences" },
           { migration_id: 22, name: "CiRunWatchIndex" },
+          { migration_id: 23, name: "ChannelDeliveries" },
         ],
       );
     }).pipe(Effect.provide(Sqlite.layerMemory)),
@@ -105,6 +106,7 @@ it.effect("keeps feature history independent on a populated database and repeate
       [20, "McpCatalogAliases"],
       [21, "ExternalNotificationOccurrences"],
       [22, "CiRunWatchIndex"],
+      [23, "ChannelDeliveries"],
       [Math.max(...workflowFeatureMigrations.map((migration) => migration.id)) + 1, "Fixture"],
     ]);
     assert.deepStrictEqual(yield* runWorkflowFeatureMigrations(manifest), []);

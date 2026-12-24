@@ -129,6 +129,9 @@ import * as WorktreeMcpService from "./WorktreeMcpService.ts";
 import * as PullRequestsHandlers from "./toolkits/pullRequests/handlers.ts";
 import * as ToolSearchHandlers from "./toolkits/toolSearch/handlers.ts";
 import { ToolSearchToolkit } from "./toolkits/toolSearch/tools.ts";
+import { ChannelService } from "../channels/ChannelService.ts";
+import * as ChannelHandlers from "./toolkits/channels/handlers.ts";
+import { ChannelsToolkit } from "./toolkits/channels/tools.ts";
 import * as CiRunWatchService from "../ciRuns/CiRunWatchService.ts";
 import * as CiRunsHandlers from "./toolkits/ciRuns/handlers.ts";
 import { CiRunsToolkit } from "./toolkits/ciRuns/tools.ts";
@@ -358,25 +361,34 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     { error: "linked_environments_off", message: linksDisabled },
     { status: 403, headers: { "cache-control": "no-store" } },
   );
+  const channels = yield* Effect.serviceOption(ChannelService);
   const settingFlags = (thread: McpInvocationContext.McpThreadCaller | undefined) =>
     serverSettings.getSettings.pipe(
-      Effect.map((settings) => ({
-        viewImage: settings.viewImageToolEnabled && settings.visionModelSelection !== null,
-        webSearch:
-          settings.webSearchToolEnabled &&
-          settings.webSearchModelSelection !== null &&
-          thread !== undefined &&
-          // A default instance id is its driver.
-          !NATIVE_WEB_SEARCH_DRIVERS.has(
-            settings.harnessInstances[thread.harnessInstanceId]?.driver ?? thread.harnessInstanceId,
-          ),
-        agentFeedback: settings.agentFeedback.mode,
-        workflows: settings.workflowsEnabled,
-        threadGroups: settings.threadGroupsEnabled,
-      })),
+      Effect.zipWith(
+        thread === undefined || Option.isNone(channels)
+          ? Effect.succeed("off" as const)
+          : channels.value.agentAccess(),
+        (settings, access) => ({
+          notifications: access !== "off",
+          viewImage: settings.viewImageToolEnabled && settings.visionModelSelection !== null,
+          webSearch:
+            settings.webSearchToolEnabled &&
+            settings.webSearchModelSelection !== null &&
+            thread !== undefined &&
+            // A default instance id is its driver.
+            !NATIVE_WEB_SEARCH_DRIVERS.has(
+              settings.harnessInstances[thread.harnessInstanceId]?.driver ??
+                thread.harnessInstanceId,
+            ),
+          agentFeedback: settings.agentFeedback.mode,
+          workflows: settings.workflowsEnabled,
+          threadGroups: settings.threadGroupsEnabled,
+        }),
+      ),
       Effect.orElseSucceed(() => ({
         viewImage: false,
         webSearch: false,
+        notifications: false,
         agentFeedback: "off" as const,
         workflows: false,
         threadGroups: false,
@@ -1733,6 +1745,11 @@ export const layerPullRequestsToolkit = servedToolkitRegistration(
   PullRequestsHandlers.layer,
 ).pipe(Layer.provide(PullRequestWatchService.layer));
 
+export const layerChannelsToolkit = servedToolkitRegistration(
+  ChannelsToolkit,
+  ChannelHandlers.layer,
+);
+
 export const layerCiRunsToolkit = servedToolkitRegistration(
   CiRunsToolkit,
   CiRunsHandlers.layer,
@@ -1806,6 +1823,7 @@ export const layerTools = Layer.mergeAll(
   layerWorktreeToolkitRegistration,
   layerPullRequestsToolkit,
   layerCiRunsToolkit,
+  layerChannelsToolkit,
   layerIssuesToolkit,
   layerDeviceToolkit,
   layerHtmlToolkit,

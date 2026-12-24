@@ -26,6 +26,9 @@ import { SELF_HOSTED_RELAY_ADMIN_ACCESS_WRITES } from "./selfHostedRelayAdmin.ts
 /** Incremental client enforcement; the server still authorizes every request. */
 export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.serverTestExternalNotification]: AuthSettingsWriteScope,
+  [WS_METHODS.serverSearchImessageChats]: AuthSettingsWriteScope,
+  [WS_METHODS.serverTestImessageChannel]: AuthSettingsWriteScope,
+  [WS_METHODS.serverImessageWebhookUrl]: AuthSettingsWriteScope,
   [WS_METHODS.threadHistoryRecover]: AuthOrchestrationOperateScope,
   [WS_METHODS.threadHistoryRestoreFiles]: AuthOrchestrationOperateScope,
   [WS_METHODS.threadHistoryRelease]: AuthOrchestrationOperateScope,

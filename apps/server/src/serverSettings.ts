@@ -25,6 +25,7 @@ import {
   globalIdleCompaction,
   isSecretReference,
   type SecretReference,
+  type ImessageNotificationChannel,
   withIdleCompaction,
 } from "@xcode/contracts";
 import * as Cache from "effect/Cache";
@@ -222,6 +223,44 @@ function checkNotificationRevision(
       );
 }
 
+function imessageRevision(channel: ImessageNotificationChannel | undefined): string {
+  return NodeCrypto.createHmac("sha256", notificationRevisionKey)
+    .update(
+      JSON.stringify(
+        channel === undefined
+          ? null
+          : [
+              channel.url,
+              channel.account,
+              channel.enabled,
+              channel.agentAccess,
+              channel.recipients,
+              channel.apiKey ?? "",
+              channel.signingSecret ?? "",
+            ],
+      ),
+    )
+    .digest("base64url");
+}
+
+function checkImessageRevision(settings: ServerSettings, expected: string, settingsPath: string) {
+  return imessageRevision(settings.notificationChannels?.imessage) === expected
+    ? Effect.void
+    : Effect.fail(
+        new ServerSettingsError({ settingsPath, operation: "stale-notification-channels" }),
+      );
+}
+
+function clientImessageChannel(channel: ImessageNotificationChannel): ImessageNotificationChannel {
+  const { apiKey, signingSecret, webhookToken: _webhookToken, ...config } = channel;
+  return {
+    ...config,
+    apiKeyConfigured: Boolean(apiKey),
+    signingSecretConfigured: Boolean(signingSecret),
+    revision: imessageRevision(channel),
+  };
+}
+
 export function redactServerSettingsForClient(
   settings: ServerSettings,
   client: SettingsClient,
@@ -237,6 +276,7 @@ export function redactServerSettingsForClient(
     : mapSettingsSecretValues(redacted, (value) =>
         isSecretReference(value) ? SECRET_REDACTED : value,
       );
+  const imessage = settings.notificationChannels?.imessage;
   return redactMcpServerSecrets({
     ...shaped,
     observability: mapObservabilityUrls(shaped.observability, redactConfiguredUrl),
@@ -246,6 +286,9 @@ export function redactServerSettingsForClient(
         usageLimitSourceKindsFor(client).has(source.kind),
       ),
     ),
+    ...(imessage === undefined
+      ? {}
+      : { notificationChannels: { imessage: clientImessageChannel(imessage) } }),
     externalNotifications:
       client.genericWebhookDestinations === false
         ? {
@@ -287,7 +330,18 @@ function applySettingsPatchForClient(
   patch: ServerSettingsPatch,
   client?: SettingsClient,
 ): ServerSettings {
-  const updated = applyServerSettingsPatch(current, patch);
+  const { notificationChannels, ...otherPatch } = patch;
+  const imessagePatch = notificationChannels?.imessage;
+  const patched = applyServerSettingsPatch(current, otherPatch);
+  const updated =
+    imessagePatch === undefined
+      ? patched
+      : {
+          ...patched,
+          notificationChannels: {
+            imessage: applyImessagePatch(current.notificationChannels?.imessage, imessagePatch),
+          },
+        };
   if (patch.externalNotifications?.destinations === undefined) return updated;
 
   const previous = current.externalNotifications.destinations;
@@ -319,6 +373,57 @@ function applySettingsPatchForClient(
         : destinations,
     },
   };
+}
+
+type ImessagePatch = NonNullable<
+  NonNullable<ServerSettingsPatch["notificationChannels"]>["imessage"]
+>;
+
+function applyImessagePatch(
+  current: ImessageNotificationChannel | undefined,
+  patch: ImessagePatch,
+): ImessageNotificationChannel {
+  const { url, account, enabled, agentAccess, recipients } = patch;
+  const apiKey = patch.apiKey ?? current?.apiKey;
+  const signingSecret = patch.signingSecret ?? current?.signingSecret;
+  const webhookToken = current?.webhookToken;
+  return {
+    url,
+    account,
+    enabled,
+    agentAccess,
+    recipients,
+    ...(apiKey === undefined ? {} : { apiKey }),
+    ...(signingSecret === undefined ? {} : { signingSecret }),
+    ...(webhookToken === undefined ? {} : { webhookToken }),
+  };
+}
+
+function updateImessageWebhookToken(
+  current: ServerSettings,
+  rotate: boolean,
+  settingsPath: string,
+) {
+  const imessage = current.notificationChannels?.imessage;
+  if (imessage === undefined) {
+    return Effect.fail(
+      new ServerSettingsError({ settingsPath, operation: "unconfigured-notification-channel" }),
+    );
+  }
+  if (!rotate && imessage.webhookToken) return Effect.succeed(current);
+  return Effect.sync(() => ({
+    ...current,
+    notificationChannels: {
+      imessage: { ...imessage, webhookToken: NodeCrypto.randomBytes(32).toString("base64url") },
+    },
+  }));
+}
+
+function readImessageWebhookToken(settings: ServerSettings, settingsPath: string) {
+  const token = settings.notificationChannels?.imessage?.webhookToken;
+  return token && /^[A-Za-z0-9_-]{43}$/.test(token)
+    ? Effect.succeed(token)
+    : Effect.fail(new ServerSettingsError({ settingsPath, operation: "read-secret" }));
 }
 
 /** A client shown a reference as a saved secret sends that marker back; it keeps the reference. */
@@ -499,6 +604,8 @@ export class ServerSettingsService extends Context.Service<
       client?: SettingsClient,
     ) => Effect.Effect<ServerSettings, ServerSettingsError>;
 
+    readonly imessageWebhookToken: (rotate: boolean) => Effect.Effect<string, ServerSettingsError>;
+
     readonly updateHarnessInstance: (
       mutation: HarnessInstanceMutation,
       patch?: ServerSettingsPatch,
@@ -566,7 +673,11 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
         const expected = patch.externalNotifications?.revision;
         if (expected !== undefined)
           yield* checkNotificationRevision(current, expected, "test settings");
+        const expectedImessage = patch.notificationChannels?.imessage?.revision;
+        if (expectedImessage !== undefined)
+          yield* checkImessageRevision(current, expectedImessage, "test settings");
         return yield* update(current).pipe(
+          Effect.map((next) => withoutRedirectedSecrets(current, next)),
           Effect.flatMap(normalizeServerSettings),
           Effect.tap((nextSettings) => Ref.set(currentSettingsRef, nextSettings)),
           Effect.map(resolveTextGenerationHarness),
@@ -584,6 +695,10 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
       updateTestSettings(patch, (currentSettings) =>
         Effect.succeed(applySettingsPatchForClient(currentSettings, patch, client)),
       ),
+    imessageWebhookToken: (rotate) =>
+      updateTestSettings({}, (current) =>
+        updateImessageWebhookToken(current, rotate, "test settings"),
+      ).pipe(Effect.flatMap((settings) => readImessageWebhookToken(settings, "test settings"))),
     updateHarnessInstance: (mutation, patch = {}, client) =>
       updateTestSettings(patch, (currentSettings) =>
         Effect.gen(function* () {
@@ -1724,6 +1839,7 @@ const make = Effect.gen(function* () {
   const updateAndPersistSettings = (
     patch: ServerSettingsPatch,
     update: (current: ServerSettings) => Effect.Effect<ServerSettings, ServerSettingsError>,
+    skipUnchanged = false,
   ): Effect.Effect<ServerSettings, ServerSettingsError> =>
     writeSemaphore.withPermits(1)(
       Effect.gen(function* () {
@@ -1743,14 +1859,27 @@ const make = Effect.gen(function* () {
           });
           yield* checkNotificationRevision(managed.applyLocks(snapshot), expected, settingsPath);
         }
+        const expectedImessage = patch.notificationChannels?.imessage?.revision;
+        if (expectedImessage !== undefined) {
+          const snapshot = yield* materializeSettingsSecrets({
+            ...DEFAULT_SERVER_SETTINGS,
+            ...(current.notificationChannels === undefined
+              ? {}
+              : { notificationChannels: current.notificationChannels }),
+          });
+          yield* checkImessageRevision(
+            managed.applyLocks(snapshot),
+            expectedImessage,
+            settingsPath,
+          );
+        }
+        const nextSettings = yield* update(current);
+        if (skipUnchanged && nextSettings === current) return yield* getMaterializedSettings;
         // An older client echoes a reference as the redacted marker; restore it before vetting so
         // a removed provider's reference is cleared below rather than restored by persistence.
         const updated = withoutRedirectedSecrets(
           current,
-          withEchoedObservabilityUrls(
-            current,
-            withEchoedSecretReferences(current, yield* update(current)),
-          ),
+          withEchoedObservabilityUrls(current, withEchoedSecretReferences(current, nextSettings)),
         );
         // Vet before secrets: a variable the policy hides from clients is not one they removed.
         const vetted = managed.vetWrite(current, yield* normalizeServerSettings(updated), patch);
@@ -1976,6 +2105,12 @@ const make = Effect.gen(function* () {
           Effect.as(applySettingsPatchForClient(current, patch, client)),
         ),
       ),
+    imessageWebhookToken: (rotate) =>
+      updateAndPersistSettings(
+        {},
+        (current) => updateImessageWebhookToken(current, rotate, settingsPath),
+        true,
+      ).pipe(Effect.flatMap((settings) => readImessageWebhookToken(settings, settingsPath))),
     updateHarnessInstance: (mutation, patch = {}, client) =>
       updateAndPersistSettings(patch, (current) =>
         Effect.gen(function* () {

@@ -138,6 +138,10 @@
       "types": "./src/assistantPresentation.ts",
       "default": "./src/assistantPresentation.ts"
     },
+    "./imessage-settings-draft": {
+      "types": "./src/imessageSettingsDraft.ts",
+      "default": "./src/imessageSettingsDraft.ts"
+    },
     "./external-notification-presentation": {
       "types": "./src/externalNotificationPresentation.ts",
       "default": "./src/externalNotificationPresentation.ts"
@@ -317,6 +321,7 @@
       "types": "./src/state/agentsList.ts",
       "default": "./src/state/agentsList.ts"
     },
+    "./state/imessage": "./src/state/imessageCommands.ts",
     "./state/external-notifications": {
       "types": "./src/state/externalNotificationCommands.ts",
       "default": "./src/state/externalNotificationCommands.ts"

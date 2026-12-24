@@ -1,3 +1,5 @@
+import * as Channels from "../channels/ChannelService.ts";
+import * as Option from "effect/Option";
 import type { ExternalNotificationEvent, ExternalNotificationTestResult } from "@xcode/contracts";
 import { makeExternalNotificationDispatcher } from "@xcode/external-notifications/dispatcher";
 import * as Context from "effect/Context";
@@ -53,6 +55,8 @@ const make = Effect.gen(function* () {
   );
   const { send } = yield* Transport.ExternalNotificationTransport;
   const relayFeed = yield* SelfHostedActivityFeed;
+  const channels = yield* Effect.serviceOption(Channels.ChannelService);
+  const channelQueue = yield* Queue.dropping<ExternalNotificationEvent>(64);
   const dispatcher = makeExternalNotificationDispatcher({
     readDestinations: (sourceId) =>
       sourceId === environmentId
@@ -107,6 +111,14 @@ const make = Effect.gen(function* () {
   return ExternalNotificationDispatcher.of({
     start: Effect.gen(function* () {
       if (yield* Ref.getAndSet(started, true)) return;
+      if (Option.isSome(channels)) {
+        const { notify } = channels.value;
+        yield* Queue.take(channelQueue).pipe(
+          Effect.flatMap(notify),
+          Effect.forever,
+          Effect.forkScoped,
+        );
+      }
       for (const [queue, selection] of queues) {
         yield* Queue.take(queue).pipe(
           Effect.flatMap((pending) => dispatch(pending, selection)),
@@ -126,6 +138,7 @@ const make = Effect.gen(function* () {
         liveOnly: liveOnly === true,
         ...(legacyIdentity === undefined ? {} : { legacyIdentity }),
       };
+      if (Option.isSome(channels)) yield* Queue.offer(channelQueue, pending.event);
       yield* Queue.offer(generic, pending);
       yield* offerHomeAssistant(pending);
       // Only newly committed facts reach this method, so the relay never sees catch-up alerts.

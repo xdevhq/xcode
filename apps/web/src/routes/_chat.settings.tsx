@@ -207,6 +207,7 @@ function SettingsRouteLayout() {
         pathname === "/settings/resources" ||
         pathname === "/settings/plugins" ||
         pathname === "/settings/secrets" ||
+        pathname === "/settings/notifications" ||
         pathname === "/settings/tools"
       }
       deviceOnly={SETTINGS_DEVICE_ONLY_PATHS.has(pathname)}

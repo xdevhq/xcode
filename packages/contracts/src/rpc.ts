@@ -1,3 +1,4 @@
+import { ChannelServiceError, ImessageChat } from "./notificationChannels.ts";
 import { AssistantResolveThreadInput, AssistantResolveThreadResult } from "./assistantUi.ts";
 import {
   ExternalNotificationTestInput,
@@ -989,6 +990,9 @@ export const WS_METHODS = {
   serverGetSettings: "server.getSettings",
   serverUpdateSettings: "server.updateSettings",
   serverTestExternalNotification: "server.testExternalNotification",
+  serverSearchImessageChats: "server.searchImessageChats",
+  serverTestImessageChannel: "server.testImessageChannel",
+  serverImessageWebhookUrl: "server.imessageWebhookUrl",
   serverDiscoverSourceControl: "server.discoverSourceControl",
   serverCheckSecretSource: "server.checkSecretSource",
   serverSearchAcpRegistry: "server.searchAcpRegistry",
@@ -1503,6 +1507,23 @@ const WsServerTestExternalNotificationRpc = Rpc.make(WS_METHODS.serverTestExtern
   payload: ExternalNotificationTestInput,
   success: ExternalNotificationTestResult,
   error: EnvironmentAuthorizationError,
+});
+
+const channelRpcError = Schema.Union([ChannelServiceError, EnvironmentAuthorizationError]);
+const WsServerSearchImessageChatsRpc = Rpc.make(WS_METHODS.serverSearchImessageChats, {
+  payload: Schema.Struct({ query: Schema.String.check(Schema.isMaxLength(512)) }),
+  success: Schema.Struct({ chats: Schema.Array(ImessageChat) }),
+  error: channelRpcError,
+});
+const WsServerTestImessageChannelRpc = Rpc.make(WS_METHODS.serverTestImessageChannel, {
+  payload: Schema.Struct({}),
+  success: Schema.Struct({ webhookVerified: Schema.Boolean }),
+  error: channelRpcError,
+});
+const WsServerImessageWebhookUrlRpc = Rpc.make(WS_METHODS.serverImessageWebhookUrl, {
+  payload: Schema.Struct({ rotate: Schema.Boolean }),
+  success: Schema.Struct({ url: Schema.String }),
+  error: channelRpcError,
 });
 
 // No in-tree caller; installed Swift TestFlight builds still request it.
@@ -3772,6 +3793,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerReclaimDatabaseSpaceRpc,
   WsServerUpdateSettingsRpc,
   WsServerTestExternalNotificationRpc,
+  WsServerSearchImessageChatsRpc,
+  WsServerTestImessageChannelRpc,
+  WsServerImessageWebhookUrlRpc,
   WsPeerLinksListRpc,
   WsPeerLinksNamesRpc,
   WsThreadHandoffOptionsRpc,
