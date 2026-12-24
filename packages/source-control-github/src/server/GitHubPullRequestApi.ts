@@ -98,7 +98,10 @@ import {
   decodeCommitFilesJson,
   pullRequestChecksFromContexts,
   decodeWorkflowRunsJson,
+  decodeCiRunJson,
+  decodeCiRunsJson,
   decodeUnfinishedWorkflowRunsJson,
+  type GitHubCiRun,
   type GitHubPullRequestCore,
   type GitHubPullRequestFileStat,
   type GitHubPullRequestWatchFingerprint,
@@ -172,6 +175,8 @@ import {
   type HarnessArtifactsInput,
   type ProviderCheckReference,
   type ProviderCheckRerun,
+  type ProviderCiRun,
+  type ProviderCiRunSelector,
   type ProviderListCursor,
 } from "@xcode/source-control-core/server/PullRequestProvider";
 
@@ -923,6 +928,12 @@ export class GitHubPullRequestApi extends Context.Service<
       readonly checks: ReadonlyArray<ProviderCheckReference>;
       readonly tailLines: number;
     }) => Effect.Effect<ReadonlyArray<ProviderCheckLog>, GitHubPullRequestApiError>;
+    readonly getCiRun: (input: {
+      readonly cwd: string;
+      readonly host: string;
+      readonly repository: string;
+      readonly run: ProviderCiRunSelector;
+    }) => Effect.Effect<ProviderCiRun | null, GitHubPullRequestApiError>;
     readonly rerunChecks: (input: {
       readonly host: string;
       readonly repository: string;
@@ -1049,6 +1060,28 @@ const decodeCheckRunAnnotations = Schema.decodeEffect(
     ),
   ),
 );
+/** The newest run of the named workflow, by display name, file path or file name. */
+function newestCiRun(
+  runs: ReadonlyArray<GitHubCiRun>,
+  wanted: { readonly workflow: string; readonly since: string },
+): GitHubCiRun | null {
+  const workflow = wanted.workflow.trim().toLowerCase();
+  const since = Date.parse(wanted.since);
+  return runs
+    .filter(
+      (run) =>
+        Date.parse(run.createdAt) >= since &&
+        [run.name, run.path, run.path?.split("/").at(-1)].some(
+          (name) => name?.toLowerCase() === workflow,
+        ),
+    )
+    .reduce<GitHubCiRun | null>(
+      (newest, run) =>
+        newest === null || Date.parse(run.createdAt) > Date.parse(newest.createdAt) ? run : newest,
+      null,
+    );
+}
+
 const FAILED_CONCLUSIONS = new Set(["failure", "cancelled", "timed_out", "startup_failure"]);
 const ONE_JOB_AT_A_TIME =
   "GitHub re-runs one job of a run at a time. Re-run this one after the other finishes.";
@@ -3779,6 +3812,33 @@ export const make = Effect.gen(function* () {
         },
         { concurrency: 4 },
       );
+    }),
+
+    getCiRun: Effect.fn("GitHubPullRequestApi.getCiRun")(function* (input) {
+      const { owner, name } = parseRepositorySelector(input.repository);
+      const root = `repos/${owner}/${name}/actions/runs`;
+      const { run } = input;
+      const target = { cwd: input.cwd, host: input.host };
+      const found =
+        "runId" in run
+          ? yield* revalidatedRestRead({
+              ...target,
+              operation: "getCiRun",
+              path: `${root}/${run.runId}`,
+              decode: decodeCiRunJson,
+            })
+          : newestCiRun(
+              yield* revalidatedRestRead({
+                ...target,
+                operation: "findCiRun",
+                path: `${root}?head_sha=${encodeURIComponent(run.headSha)}&per_page=100`,
+                decode: decodeCiRunsJson,
+              }),
+              run,
+            );
+      if (found === null) return null;
+      const { path: _path, createdAt: _createdAt, ...ciRun } = found;
+      return ciRun;
     }),
 
     rerunChecks: Effect.fn("GitHubPullRequestApi.rerunChecks")(function* (input) {

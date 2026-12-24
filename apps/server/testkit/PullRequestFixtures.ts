@@ -153,6 +153,7 @@ export function pullRequestServiceTestLayer(
     changeBreakdown: unused("PullRequestService.changeBreakdown"),
     runAction: unused("PullRequestService.runAction"),
     checkLogs: unused("PullRequestService.checkLogs"),
+    ciRun: unused("PullRequestService.ciRun"),
     rerunChecks: unused("PullRequestService.rerunChecks"),
     update: unused("PullRequestService.update"),
     comment: unused("PullRequestService.comment"),

@@ -118,6 +118,8 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         workflowRun: _workflowRun,
         handoff: _handoff,
         movedSubagentBranches: _movedSubagentBranches,
+        // Both threads would wake.
+        ciRuns: _ciRuns,
         // The source's rewind is not the fork's to wait on.
         rollbackRequestId: _rollbackRequestId,
         // A side chat or a hidden fork joins no group, and no fork does while Thread groups is off.

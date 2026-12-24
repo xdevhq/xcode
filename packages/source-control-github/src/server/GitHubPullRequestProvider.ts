@@ -816,6 +816,7 @@ export const make = Effect.gen(function* () {
         .pipe(Effect.mapError(fail("runAction"))),
 
     getCheckLogs: (input) => cli.readCheckLogs(input).pipe(Effect.mapError(fail("getCheckLogs"))),
+    getCiRun: (input) => cli.getCiRun(input).pipe(Effect.mapError(fail("getCiRun"))),
     rerunChecks: (input) => cli.rerunChecks(input).pipe(Effect.mapError(fail("rerunChecks"))),
 
     updateChangeRequest: (input) =>
@@ -941,6 +942,7 @@ export const make = Effect.gen(function* () {
     setLabels: inRepository(provider.setLabels),
     runAction: inRepository(provider.runAction),
     getCheckLogs: inRepository(provider.getCheckLogs),
+    getCiRun: inRepository(provider.getCiRun),
     rerunChecks: inRepository(provider.rerunChecks),
     updateChangeRequest: inRepository(provider.updateChangeRequest),
     comment: inRepository(provider.comment),

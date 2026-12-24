@@ -43,7 +43,10 @@ import {
   dedupeChecks,
   rollupCheckStatuses,
 } from "@xcode/source-control-core/server/pullRequestChecks";
-import type { ProviderChangeRequestSummary } from "@xcode/source-control-core/server/PullRequestProvider";
+import type {
+  ProviderChangeRequestSummary,
+  ProviderCiRun,
+} from "@xcode/source-control-core/server/PullRequestProvider";
 
 import type * as GitHubSchema from "../../schema/github.graphql.ts";
 import type {
@@ -1350,6 +1353,44 @@ export function decodeUnfinishedWorkflowRunsJson(
       })),
   );
 }
+
+const RawCiRunSchema = Schema.Struct({
+  id: Schema.Int,
+  name: Schema.optional(Schema.NullOr(Schema.String)),
+  path: Schema.optional(Schema.NullOr(Schema.String)),
+  html_url: Schema.String,
+  status: Schema.optional(Schema.NullOr(Schema.String)),
+  conclusion: Schema.optional(Schema.NullOr(Schema.String)),
+  created_at: Schema.String,
+});
+const decodeCiRun = decodeJsonResult(RawCiRunSchema);
+const decodeCiRuns = decodeJsonResult(
+  Schema.Struct({ workflow_runs: Schema.Array(RawCiRunSchema) }),
+);
+
+export interface GitHubCiRun extends ProviderCiRun {
+  /** The workflow's file, such as `.github/workflows/ci.yml`, without the ref GitHub may append. */
+  readonly path: string | null;
+  readonly createdAt: string;
+}
+
+const toCiRun = (run: typeof RawCiRunSchema.Type): GitHubCiRun => ({
+  id: run.id,
+  name: trimmed(run.name) ?? `Workflow run ${run.id}`,
+  url: run.html_url,
+  finished: run.status === "completed",
+  conclusion: trimmed(run.conclusion),
+  path: trimmed(run.path)?.replace(/@.*$/, "") ?? null,
+  createdAt: run.created_at,
+});
+
+export const decodeCiRunJson = (raw: string): Result.Result<GitHubCiRun, DecodeFailure> =>
+  Result.map(decodeCiRun(raw), toCiRun);
+
+export const decodeCiRunsJson = (
+  raw: string,
+): Result.Result<ReadonlyArray<GitHubCiRun>, DecodeFailure> =>
+  Result.map(decodeCiRuns(raw), (page) => page.workflow_runs.map(toCiRun));
 
 export function toPullRequestHeads(result: PullRequestHeads.Result): {
   readonly heads: ReadonlyArray<GitHubPullRequestHead>;

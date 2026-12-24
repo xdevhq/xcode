@@ -34,6 +34,7 @@ import { useProject } from "../../state/entities";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { useEnvironmentQuery } from "../../state/query";
 import { vcsEnvironment } from "../../state/vcs";
+import { ThreadCiRunRows } from "./ThreadCiRunRows";
 import { ThreadDetailsThreadPrRows } from "./ThreadDetailsPrRows";
 import { cn } from "../../lib/utils";
 import { Menu, MenuPopup } from "../ui/menu";
@@ -356,6 +357,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                       project={project}
                       composerTarget={props.composerDraftTarget}
                     />
+                    <ThreadCiRunRows threadRef={activeThreadRef} />
                     <ThreadDetailsThreadIssueRows threadRef={activeThreadRef} />
                   </>
                 ) : null}

@@ -918,6 +918,59 @@ layer("GitHubPullRequestApi.layer", (it) => {
     }),
   );
 
+  it.effect("finds the newest matching CI run since a time, or reads one by its ID", () =>
+    Effect.gen(function* () {
+      const run = (id: number, created_at: string, overrides: object = {}) => ({
+        id,
+        name: "Release",
+        path: ".github/workflows/release.yml@refs/heads/main",
+        html_url: `https://github.com/octo/repo/actions/runs/${id}`,
+        status: "in_progress",
+        conclusion: null,
+        created_at,
+        ...overrides,
+      });
+      mockedExecute.mockImplementation((call) =>
+        Effect.succeed(
+          output(
+            encodeJson(
+              call.kind === "rest" && call.path.endsWith("/actions/runs/5")
+                ? run(5, "2026-12-01T09:00:00Z", { status: "completed", conclusion: "failure" })
+                : {
+                    workflow_runs: [
+                      run(1, "2026-12-01T09:59:59Z"),
+                      run(3, "2026-12-01T10:02:00Z"),
+                      run(2, "2026-12-01T10:01:00Z"),
+                      run(4, "2026-12-01T10:03:00Z", { name: "CI", path: "ci.yml" }),
+                    ],
+                  },
+            ),
+          ),
+        ),
+      );
+      const api = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      const repository = { cwd: "/w", host: "github.com", repository: "octo/repo" };
+      const lookup = { headSha: "abc", since: "2026-12-01T10:00:00.000Z" };
+      const find = (workflow: string) =>
+        api.getCiRun({ ...repository, run: { ...lookup, workflow } });
+      for (const workflow of ["release", "release.yml", ".github/workflows/release.yml"]) {
+        expect(yield* find(workflow)).toEqual({
+          id: 3,
+          name: "Release",
+          url: "https://github.com/octo/repo/actions/runs/3",
+          finished: false,
+          conclusion: null,
+        });
+      }
+      expect(yield* find("deploy")).toBeNull();
+      expect(yield* api.getCiRun({ ...repository, run: { runId: 5 } })).toMatchObject({
+        id: 5,
+        finished: true,
+        conclusion: "failure",
+      });
+    }),
+  );
+
   it.effect.each(["mixed", "merges", "unavailable", "uncounted"] as const)(
     "reads stats only for displayed non-merge commits, and complete ones once (%s)",
     (kind) =>

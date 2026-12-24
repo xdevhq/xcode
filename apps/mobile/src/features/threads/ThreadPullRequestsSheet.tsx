@@ -16,6 +16,7 @@ import {
   linkedPullRequestKey,
   useLinkedPullRequestLines,
 } from "./LinkedPullRequestList";
+import { ThreadCiRunRows } from "./ThreadCiRunRows";
 import { useLinkedPullRequestActions } from "./useLinkedPullRequestActions";
 
 export function ThreadPullRequestsSheet(
@@ -79,11 +80,14 @@ export function ThreadPullRequestsSheet(
           paddingHorizontal: 8,
         }}
         ListHeaderComponent={
-          lines.length > 0 ? (
-            <Text className="px-4 pt-2 pb-1 text-xs text-foreground-muted">
-              {gt`${{ open: openCount }} open · ${{ linked: lines.length }} linked`}
-            </Text>
-          ) : null
+          <>
+            <ThreadCiRunRows thread={selectedThread} />
+            {lines.length > 0 ? (
+              <Text className="px-4 pt-2 pb-1 text-xs text-foreground-muted">
+                {gt`${{ open: openCount }} open · ${{ linked: lines.length }} linked`}
+              </Text>
+            ) : null}
+          </>
         }
         ListEmptyComponent={
           <Text className="pt-6 text-center text-sm text-foreground-muted">

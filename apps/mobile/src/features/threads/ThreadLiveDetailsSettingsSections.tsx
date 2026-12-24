@@ -57,6 +57,7 @@ import {
   linkedPullRequestKey,
   useLinkedPullRequestLines,
 } from "./LinkedPullRequestList";
+import { ThreadCiRunRows } from "./ThreadCiRunRows";
 import { LiveSection, SummaryRing, SummaryText } from "./ThreadLiveDetailsSection";
 import { threadAutomations, usageAccountsToShow } from "./threadLiveDetails.logic";
 import { useThreadGitPanelItems } from "./ThreadGitControls";
@@ -479,7 +480,13 @@ export function ThreadSourceControlSection(props: {
     project: selectedThreadProject,
     runtime: selectedEnvironmentRuntime,
   });
-  if (selectedThreadCwd === null && lines.length === 0) return null;
+  if (
+    selectedThreadCwd === null &&
+    lines.length === 0 &&
+    (selectedThread?.ciRuns ?? []).length === 0
+  ) {
+    return null;
+  }
   const data = status.data;
   const isRepo = data?.isRepo === true;
   const totals = isRepo ? resolveChangesTotals(data) : null;
@@ -545,6 +552,7 @@ export function ThreadSourceControlSection(props: {
           </View>
         </View>
       ) : null}
+      <ThreadCiRunRows thread={selectedThread} />
       {lines.map((line) => (
         <View key={linkedPullRequestKey(line)} className="border-t border-border-subtle">
           <LinkedPullRequestRow

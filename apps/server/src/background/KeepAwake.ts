@@ -15,6 +15,7 @@ import type { OrchestrationV2DomainEvent } from "@xcode/contracts";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 
+import { CI_RUN_WATCH_CONDITION } from "../orchestration-v2/ciRunWatch.ts";
 import { PULL_REQUEST_WATCH_CANDIDATE_CONDITION } from "../orchestration-v2/pullRequestWatch.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import { windowsPowerShellPath } from "@xcode/shared/windowsSystem";
@@ -183,7 +184,7 @@ const pendingBackgroundWork = (sql: SqlClient.SqlClient) => sql`
       )
 `;
 
-// An active run, background work `backgroundWorkHoldsCompletion` holds a thread for, or a pull
+// An active run, a CI run watch, background work `backgroundWorkHoldsCompletion` holds a thread for, or a pull
 // request watch with checks running (or unanswered after a push). One waiting on a person must not
 // hold: it can stay open for days. Payload filters match their partial indexes; json_each throws on
 // a payload that is not JSON, which would stop run detection too.
@@ -215,6 +216,11 @@ export const hasActiveWork = Effect.gen(function* () {
               AND json_extract(link.value, '$.source') IS NOT 'stack-dismissed'
               AND IFNULL(json_extract(link.value, '$.watch.checksPending'), 1) = 1
           )
+      )
+      OR EXISTS (
+        SELECT 1 FROM orchestration_v2_projection_threads
+          INDEXED BY xcode_workflow_v2_projection_threads_ci_runs_idx
+        WHERE ${sql.literal(CI_RUN_WATCH_CONDITION)}
       )
     ) AS active
   `.pipe(NodeSqliteClient.readOnly);

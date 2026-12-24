@@ -86,6 +86,7 @@ import {
   withInlineContext,
 } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
+import { CiRunsToolkit } from "../../apps/server/src/mcp/toolkits/ciRuns/tools.ts";
 import { TerminalToolkit } from "../../apps/server/src/mcp/toolkits/terminal/tools.ts";
 import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.ts";
 import { FeedbackToolkit } from "../../apps/server/src/mcp/toolkits/feedback/tools.ts";
@@ -694,6 +695,7 @@ const xcodeSourceTools: ReadonlyArray<Tool.Any> = [
   PreviewControlsToolkit,
   WorktreeToolkit,
   PullRequestsToolkit,
+  CiRunsToolkit,
   PreviewToolkit,
   IssuesToolkit,
   DeviceToolkit,
@@ -775,7 +777,7 @@ const hiddenWithoutForge = enabledWhen(McpInvocationContext.hiddenWithoutForge);
 export const ARMS = ["tools", "raw"] as const;
 export type Arm = (typeof ARMS)[number];
 const forgeToolNames = new Set(
-  [PullRequestsToolkit, IssuesToolkit].flatMap((toolkit) =>
+  [PullRequestsToolkit, CiRunsToolkit, IssuesToolkit].flatMap((toolkit) =>
     Object.values(toolkit.tools).map((tool: Tool.Any) => `${XCODEAPP_PREFIX}${tool.name}`),
   ),
 );
@@ -2063,6 +2065,25 @@ export const xcodeDefault = (
       return { ...pr(), watching: true, wasWatching: false };
     case "unwatch_pull_request":
       return { ...pr(), watching: false, wasWatching: true };
+    case "watch_ci_run": {
+      const url = typeof input.url === "string" ? input.url : null;
+      const runId =
+        Number(input.runId ?? /\/actions\/runs\/(\d+)/.exec(url ?? "")?.[1] ?? 0) || null;
+      return {
+        status: "watching",
+        watchId: "ci-run-1",
+        runId,
+        name: input.workflow ?? null,
+        url: url ?? (runId && `https://github.com/${sample.repo}/actions/runs/${runId}`),
+        conclusion: null,
+        next:
+          runId === null
+            ? "No matching run exists yet. X Code looks for it for 10 minutes. End your turn; X Code wakes you when it finishes or does not appear."
+            : "End your turn. X Code wakes you when the run finishes.",
+      };
+    }
+    case "unwatch_ci_run":
+      return { stopped: [input.watchId ?? "ci-run-1"] };
     case "list_thread_pull_requests": {
       const states = Array.isArray(input.states) ? input.states : undefined;
       const layers =

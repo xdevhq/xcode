@@ -4,6 +4,7 @@ import type {
   OrchestrationV2Run,
   OrchestrationV2ThreadShell,
   OrchestrationV2TurnItem,
+  ThreadCiRunWatch,
   ThreadId,
   ThreadPullRequestLink,
 } from "@xcode/contracts";
@@ -126,9 +127,18 @@ const PULL_REQUEST_WATCH_TASK_ID = "pull-request-watch:";
 export const isPullRequestWatchTask = (task: Pick<PendingBackgroundWorkTask, "taskId">) =>
   task.taskId.startsWith(PULL_REQUEST_WATCH_TASK_ID);
 
+const CI_RUN_WATCH_TASK_ID = "ci-run-watch:";
+
+export const isCiRunWatchTask = (task: Pick<PendingBackgroundWorkTask, "taskId">) =>
+  task.taskId.startsWith(CI_RUN_WATCH_TASK_ID);
+
+export const ciRunWatchIdOfTask = (task: Pick<PendingBackgroundWorkTask, "taskId">) =>
+  isCiRunWatchTask(task) ? task.taskId.slice(CI_RUN_WATCH_TASK_ID.length) : null;
+
 /**
  * A monitor wakes the agent once per line, so a progress wake run's completion waits for the
- * monitor to end. A pull request watch wakes only on news and holds while its checks run.
+ * monitor to end. A pull request watch wakes only on news and holds while its checks run, and a CI
+ * run watch wakes once, at its end.
  */
 export function monitorHoldsWakeCompletion(
   thread: Pick<OrchestrationV2ThreadShell, "latestRunBackgroundWake" | "pendingBackgroundTasks">,
@@ -136,7 +146,7 @@ export function monitorHoldsWakeCompletion(
   return (
     thread.latestRunBackgroundWake === true &&
     (thread.pendingBackgroundTasks ?? []).some(
-      (task) => task.kind === "monitor" && !isPullRequestWatchTask(task),
+      (task) => task.kind === "monitor" && !isPullRequestWatchTask(task) && !isCiRunWatchTask(task),
     )
   );
 }
@@ -281,6 +291,7 @@ export function derivePendingBackgroundWork(input: {
   /** Excludes rolled-back runs; optional only when the caller already filtered them, as SQL shell reads do. */
   readonly runs?: ReadonlyArray<PendingBackgroundWorkRun>;
   readonly pullRequests?: ReadonlyArray<PendingBackgroundWorkPullRequest> | undefined;
+  readonly ciRuns?: ReadonlyArray<ThreadCiRunWatch> | undefined;
 }): ReadonlyArray<PendingBackgroundWorkTask> {
   const hasActiveRun =
     input.hasActiveRun ??
@@ -291,10 +302,12 @@ export function derivePendingBackgroundWork(input: {
   if (hasActiveRun) {
     return [];
   }
-  // A rewind leaves the thread's pull request watches in place.
-  if (input.latestRun == null || input.latestRun.status === "rolled_back") {
-    return pullRequestWatchTasks(input.pullRequests);
-  }
+  const watchTasks = [
+    ...pullRequestWatchTasks(input.pullRequests),
+    ...ciRunWatchTasks(input.ciRuns),
+  ];
+  // A rewind leaves the thread's watches in place.
+  if (input.latestRun == null || input.latestRun.status === "rolled_back") return watchTasks;
   if (!SETTLED_FOR_BACKGROUND_WAIT_RUN_STATUSES.has(input.latestRun.status)) {
     return [];
   }
@@ -363,7 +376,7 @@ export function derivePendingBackgroundWork(input: {
     }
   }
 
-  for (const task of pullRequestWatchTasks(input.pullRequests)) byTaskId.set(task.taskId, task);
+  for (const task of watchTasks) byTaskId.set(task.taskId, task);
 
   // Follow-up tasks can share a child thread; the pending list counts agents, not messages.
   const childKeys = new Set<string>();
@@ -464,4 +477,18 @@ function pullRequestWatchTasks(
           },
         ],
   );
+}
+
+const ciRunWatchTaskId = (watch: Pick<ThreadCiRunWatch, "id">) =>
+  `${CI_RUN_WATCH_TASK_ID}${watch.id}`;
+
+function ciRunWatchTasks(
+  ciRuns: ReadonlyArray<ThreadCiRunWatch> | undefined,
+): Array<PendingBackgroundWorkTask> {
+  return (ciRuns ?? []).map((watch) => ({
+    taskId: ciRunWatchTaskId(watch),
+    description: `Waiting for CI: ${watch.name ?? watch.workflow ?? watch.repository}`,
+    kind: "monitor",
+    awaited: true,
+  }));
 }

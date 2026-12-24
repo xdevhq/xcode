@@ -1080,3 +1080,33 @@ it.effect.each(["stopped", "not-running", "unsupported-runtime"] as const)(
       expect(calls).toEqual(state === "unsupported-runtime" ? [] : ["exec-dev-server"]);
     }),
 );
+
+it.effect("stops a CI run watch itself instead of asking the agent", () =>
+  Effect.gen(function* () {
+    const threadId = ThreadId.make("thread:ci-run-stop");
+    const dispatched: Array<unknown> = [];
+    const layerTest = ThreadManagementService.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.mock(Orchestrator.OrchestratorV2)({
+            dispatch: (command) =>
+              Effect.sync(() => {
+                dispatched.push(command);
+                return { sequence: 1, storedEvents: [] };
+              }),
+          }),
+          Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({}),
+        ),
+      ),
+      Layer.provide(ServerSettings.layerTest()),
+      Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
+    );
+    yield* Effect.gen(function* () {
+      const service = yield* ThreadManagementService.ThreadManagementService;
+      yield* service.stopBackgroundTask({ threadId, taskId: "ci-run-watch:watch-1" });
+    }).pipe(Effect.provide(Layer.merge(layerTest, ThreadCommandExecutor.layer)));
+    expect(dispatched).toMatchObject([
+      { type: "thread.ci-run.unwatch", threadId, watchId: "watch-1" },
+    ]);
+  }),
+);

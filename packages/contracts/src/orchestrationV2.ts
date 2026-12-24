@@ -78,6 +78,7 @@ import {
   ThreadPullRequestWatch,
   PullRequestWatchUntil,
 } from "./threadPullRequest.ts";
+import { ThreadCiRunWatch } from "./threadCiRun.ts";
 import {
   HarnessApprovalDecision,
   HarnessApprovalFullAccessOverride,
@@ -655,6 +656,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   worktreePath: Schema.NullOr(NonBlankString),
   linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
   pullRequests: Schema.optional(Schema.Array(ThreadPullRequestLink)),
+  /** CI runs the thread waits on; optional so older servers still decode. */
+  ciRuns: Schema.optional(Schema.Array(ThreadCiRunWatch)),
   branchPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
   /** Issues linked to this thread; optional so pre-linking servers still decode. */
   issues: Schema.optional(Schema.Array(ThreadIssueLink)),
@@ -2834,6 +2837,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   worktreePath: Schema.NullOr(NonBlankString),
   linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
   pullRequests: Schema.optional(Schema.Array(ThreadPullRequestLink)),
+  /** CI runs the thread waits on; optional so older servers still decode. */
+  ciRuns: Schema.optional(Schema.Array(ThreadCiRunWatch)),
   branchPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
   /** Issues linked to this thread; optional so pre-linking servers still decode. */
   issues: Schema.optional(Schema.Array(ThreadIssueLink)),
@@ -2933,6 +2938,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   worktreePath: Schema.optionalKey(OrchestrationV2ThreadShell.fields.worktreePath),
   linkedPullRequest: OrchestrationV2ThreadShell.fields.linkedPullRequest,
   pullRequests: OrchestrationV2ThreadShell.fields.pullRequests,
+  ciRuns: OrchestrationV2ThreadShell.fields.ciRuns,
   branchPullRequest: OrchestrationV2ThreadShell.fields.branchPullRequest,
   issues: OrchestrationV2ThreadShell.fields.issues,
   lineage: Schema.optionalKey(OrchestrationV2ThreadShell.fields.lineage),
@@ -3948,6 +3954,13 @@ export const OrchestrationV2Command = Schema.Union([
       }),
     ),
   }),
+  /** Clients can only stop a CI run watch. An agent starts one through its own tool. */
+  Schema.Struct({
+    type: Schema.Literal("thread.ci-run.unwatch"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    watchId: TrimmedNonEmptyString,
+  }),
   Schema.Struct({
     type: Schema.Literal("thread.pull-request.sync"),
     commandId: CommandId,
@@ -4353,6 +4366,27 @@ const OrchestrationV2InternalCommand = Schema.Union([
     turnItemId: TurnItemId,
     sourceMessageId: Schema.optional(MessageId),
     notification: OrchestrationV2Notification,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("thread.ci-run-watch.start"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    watch: ThreadCiRunWatch,
+  }),
+  /** Records what a read found. Refused once the watch ended, so a wake is sent at most once. */
+  Schema.Struct({
+    type: Schema.Literal("thread.ci-run-watch.sync"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    watchId: TrimmedNonEmptyString,
+    watch: Schema.NullOr(ThreadCiRunWatch),
+    wake: Schema.optional(
+      Schema.Struct({
+        messageId: MessageId,
+        text: Schema.String,
+        notification: OrchestrationV2Notification,
+      }),
+    ),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.pull-request-watch.sync"),

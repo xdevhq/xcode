@@ -2649,6 +2649,44 @@ export function summarizeXcodeToolCalls(
           );
       break;
     }
+    case "watch-ci-run":
+      label = resolve(
+        done
+          ? msg`${plural(
+              { count: selected.length },
+              {
+                one: part`Watched ${{ count: selected.length }} CI run`,
+                other: part`Watched ${{ count: selected.length }} CI runs`,
+              },
+            )}`
+          : msg`${plural(
+              { count: selected.length },
+              {
+                one: part`Tried to watch ${{ count: selected.length }} CI run`,
+                other: part`Tried to watch ${{ count: selected.length }} CI runs`,
+              },
+            )}`,
+      );
+      break;
+    case "unwatch-ci-run":
+      label = resolve(
+        done
+          ? msg`${plural(
+              { count: selected.length },
+              {
+                one: part`Stopped watching ${{ count: selected.length }} CI run`,
+                other: part`Stopped watching ${{ count: selected.length }} CI runs`,
+              },
+            )}`
+          : msg`${plural(
+              { count: selected.length },
+              {
+                one: part`Tried to stop watching ${{ count: selected.length }} CI run`,
+                other: part`Tried to stop watching ${{ count: selected.length }} CI runs`,
+              },
+            )}`,
+      );
+      break;
     case "ci-rerun": {
       // A host can refuse a check it cannot re-run, such as one outside its CI.
       const outcomes = selected.flatMap((call) =>

@@ -65,6 +65,7 @@ export const THREAD_SHELL_WIRE_POLICY = {
   worktreePath: "null",
   linkedPullRequest: "keep",
   pullRequests: "keep",
+  ciRuns: "keep",
   branchPullRequest: "keep",
   issues: "keep",
   lineage: "derived",

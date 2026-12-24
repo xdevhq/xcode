@@ -55,6 +55,7 @@ import {
   useLinkedPullRequestLines,
 } from "../LinkedPullRequestList";
 import { useLinkedPullRequestActions } from "../useLinkedPullRequestActions";
+import { ThreadCiRunRows } from "../ThreadCiRunRows";
 
 type GitOverviewSheetProps = StaticScreenProps<
   {
@@ -436,6 +437,7 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
           ))}
         </ListSection>
       ) : null}
+      {repository === undefined ? <ThreadCiRunRows thread={selectedThread} /> : null}
 
       {sheetMenuItems.length > 0 || behindCount > 0 ? (
         <ListSection>

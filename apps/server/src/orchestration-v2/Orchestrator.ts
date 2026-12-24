@@ -137,6 +137,7 @@ import {
   backgroundWorkNeedsUserAction,
   derivePendingBackgroundWork,
   hasPendingBackgroundSubagent,
+  isCiRunWatchTask,
   isPullRequestWatchTask,
   pendingBackgroundTurnItems,
 } from "@xcode/shared/orchestrationV2PendingBackgroundWork";
@@ -858,6 +859,9 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.pull-request.watch":
     case "thread.pull-request-watch.sync":
     case "thread.pull-request-watch.checks-reopen":
+    case "thread.ci-run.unwatch":
+    case "thread.ci-run-watch.start":
+    case "thread.ci-run-watch.sync":
     case "thread.pull-request.sync":
     case "thread.title.regeneration.complete":
     case "thread.workspace.move":
@@ -1099,6 +1103,25 @@ function isLiveRun(run: OrchestrationV2Run): boolean {
 function hasLiveRun(projection: Pick<OrchestrationV2ThreadProjection, "runs">): boolean {
   return projection.runs.some(isLiveRun);
 }
+
+/** Settled, archived or moved away, so nothing may wake it. */
+function isInactiveThread(
+  thread: Pick<
+    OrchestrationV2AppThread,
+    "archivedAt" | "settledOverride" | "settledAt" | "handoff"
+  >,
+): boolean {
+  return (
+    thread.archivedAt !== null ||
+    thread.settledOverride === "settled" ||
+    thread.settledAt !== null ||
+    thread.handoff?.state === "departing" ||
+    thread.handoff?.state === "departed"
+  );
+}
+
+const withoutCiRuns = (thread: Pick<OrchestrationV2AppThread, "ciRuns">) =>
+  thread.ciRuns === undefined ? {} : { ciRuns: [] };
 
 function withPullRequestWatch(
   link: ThreadPullRequestLink,
@@ -5308,13 +5331,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         );
         return { entry, key, link };
       });
-      const inactive =
-        thread.archivedAt !== null ||
-        thread.settledOverride === "settled" ||
-        thread.settledAt !== null ||
-        thread.handoff?.state === "departing" ||
-        thread.handoff?.state === "departed" ||
-        isHarnessNativeSubagentThread(thread);
+      const inactive = isInactiveThread(thread) || isHarnessNativeSubagentThread(thread);
       // An idle thread dispatches immediately, bypassing queued-wake validation.
       const outdated = entries.map(
         ({ entry, link }) =>
@@ -5391,6 +5408,48 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
     },
   );
+
+  // The watch ends and its thread wakes in one commit, so a restart can neither lose nor repeat it.
+  const dispatchCiRunWatchSync = Effect.fn("orchestrationV2.dispatch.ciRunWatchSync")(function* (
+    command: Extract<OrchestrationV2ServerCommand, { readonly type: "thread.ci-run-watch.sync" }>,
+    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+    effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
+  ) {
+    const thread = yield* projectionStore
+      .getThread(command.threadId)
+      .pipe(
+        Effect.mapError(
+          (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+        ),
+      );
+    const { wake } = command;
+    if (
+      !thread.ciRuns?.some((watch) => watch.id === command.watchId) ||
+      (wake !== undefined && (isInactiveThread(thread) || isHarnessNativeSubagentThread(thread)))
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "The CI run watch ended or its thread became inactive while the run was read.",
+      });
+    }
+    yield* dispatchThreadMutation(command, events, effects);
+    if (wake === undefined) return;
+    yield* dispatchMessage(
+      {
+        type: "message.dispatch",
+        commandId: command.commandId,
+        threadId: command.threadId,
+        ...wake,
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "agent",
+        creationSource: "server",
+      },
+      events,
+      effects,
+    );
+  });
 
   // Deleted after the share change commits: the files of waiting messages it dismissed or dropped.
   const releaseGuestAttachments = (
@@ -5529,6 +5588,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           | "thread.pull-request.watch"
           | "thread.pull-request-watch.sync"
           | "thread.pull-request-watch.checks-reopen"
+          | "thread.ci-run.unwatch"
+          | "thread.ci-run-watch.start"
+          | "thread.ci-run-watch.sync"
           | "thread.pull-request.sync"
           | "thread.title.regeneration.complete"
           | "thread.runtime-mode.set"
@@ -5601,6 +5663,38 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandType: command.type,
         cause: `Thread ${command.threadId} is settled or archived and cannot watch pull requests.`,
       });
+    }
+    if (command.type === "thread.ci-run-watch.start") {
+      if (isHarnessNativeSubagentThread(thread)) {
+        return yield* new OrchestratorSubagentThreadReadOnlyError({
+          commandId: command.commandId,
+          threadId: command.threadId,
+        });
+      }
+      const latest = latestExecutedRun(
+        (yield* projectionStore
+          .getThreadRecords(command.threadId, ["runs"], {
+            runStatuses: [],
+            includeLatestExecutedRun: true,
+          })
+          .pipe(mapDispatchError(command))).runs,
+      );
+      const refused =
+        thread.lineage.relationshipToParent === "subagent"
+          ? "is a subagent; its parent thread watches CI runs."
+          : isInactiveThread(thread)
+            ? "is settled, archived or moved and cannot watch CI runs."
+            : // Catches a call racing Stop.
+              latest !== null && (yield* stopReachedRun(command, command.threadId, latest.id))
+              ? "was stopped."
+              : undefined;
+      if (refused !== undefined) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: `Thread ${command.threadId} ${refused}`,
+        });
+      }
     }
     // Child tasks report to their parent, which owns PR monitoring; child watches would cause unrelated wakes.
     if (
@@ -6292,6 +6386,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             titleRegeneration: null,
             guestShare: null,
             pullRequests: thread.pullRequests?.map((link) => withPullRequestWatch(link, undefined)),
+            ...withoutCiRuns(thread),
             updatedAt: now,
           };
         case "thread.unarchive":
@@ -6309,6 +6404,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               ? { ...thread.limitRecovery, autoResume: false, snooze: false }
               : thread.limitRecovery,
             pullRequests: thread.pullRequests?.map((link) => withPullRequestWatch(link, undefined)),
+            ...withoutCiRuns(thread),
             // A settled group origin keeps anchoring its group by its reopen time, unless a later
             // drag placed it instead: then the reopen time would lift the group above that drop.
             unsettledAt: thread.activeOrderKey == null ? (thread.unsettledAt ?? null) : null,
@@ -6709,6 +6805,25 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           });
           return changed ? { ...thread, pullRequests } : thread;
         }
+        case "thread.ci-run-watch.start":
+          return {
+            ...thread,
+            ciRuns: [...(thread.ciRuns ?? []), command.watch],
+            updatedAt: now,
+          };
+        case "thread.ci-run.unwatch":
+        case "thread.ci-run-watch.sync": {
+          const ciRuns = thread.ciRuns ?? [];
+          if (!ciRuns.some((watch) => watch.id === command.watchId)) return thread;
+          const next = command.type === "thread.ci-run.unwatch" ? null : command.watch;
+          return {
+            ...thread,
+            ciRuns: ciRuns.flatMap((watch) =>
+              watch.id !== command.watchId ? [watch] : next === null ? [] : [next],
+            ),
+            updatedAt: command.type === "thread.ci-run.unwatch" ? now : thread.updatedAt,
+          };
+        }
         case "thread.pull-request.watch":
         case "thread.pull-request-watch.sync": {
           const key = normalizeThreadPullRequestKey(command);
@@ -6926,7 +7041,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
       return;
     }
-    if (command.type === "thread.pull-request.watch" && updatedThread === thread) return;
+    if (
+      (command.type === "thread.pull-request.watch" || command.type === "thread.ci-run.unwatch") &&
+      updatedThread === thread
+    ) {
+      return;
+    }
     const eventType = (() => {
       switch (command.type) {
         case "thread.archive":
@@ -6968,6 +7088,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         case "thread.pull-request.unlink":
         case "thread.pull-request.watch":
         case "thread.pull-request.sync":
+        // Carries the whole thread, and older clients already decode it.
+        case "thread.ci-run.unwatch":
+        case "thread.ci-run-watch.start":
+        case "thread.ci-run-watch.sync":
           return "thread.pull-request-synced" as const;
         case "thread.issue.link":
         case "thread.issue.unlink":
@@ -16418,7 +16542,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
     const pullRequests = thread.pullRequests ?? [];
-    if (pullRequests.some((link) => link.watch !== undefined)) {
+    if (pullRequests.some((link) => link.watch !== undefined) || thread.ciRuns?.length) {
       const stoppedAt = DateTime.formatIso(input.now);
       yield* emitEvent({
         type: "thread.pull-request-synced",
@@ -16432,6 +16556,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               ? link
               : withPullRequestWatch({ ...link, watch: { ...link.watch, stoppedAt } }, undefined),
           ),
+          ...withoutCiRuns(thread),
         },
       });
     }
@@ -19469,6 +19594,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.issue.link":
       case "thread.issue.unlink":
       case "thread.pull-request.watch":
+      case "thread.ci-run.unwatch":
+      case "thread.ci-run-watch.start":
       case "thread.pull-request.sync":
       case "thread.title.regeneration.complete":
       case "thread.workspace.move":
@@ -19523,6 +19650,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "thread.pull-request-watch.sync":
         yield* dispatchPullRequestWatchSync(command, events, effects);
+        break;
+      case "thread.ci-run-watch.sync":
+        yield* dispatchCiRunWatchSync(command, events, effects);
         break;
       case "thread.guest-share.open":
       case "thread.guest-share.redeem":
@@ -20078,6 +20208,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           command.type === "thread.pull-request-watch.checks-reopen" ||
           // Stopping an unlinked or already-stopped watch, or repeating an active watch, changes nothing.
           command.type === "thread.pull-request.watch" ||
+          command.type === "thread.ci-run.unwatch" ||
           command.type === "thread.interrupt.unresponsive" ||
           command.type === "thread.stop" ||
           (command.type === "run.interrupt" && command.allowAlreadySettled === true) ||
@@ -20539,7 +20670,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         return true;
       const shell = yield* projectionStore.getThreadShell(threadId);
       return backgroundWorkHoldsCompletion(
-        (shell?.pendingBackgroundTasks ?? []).filter((task) => !isPullRequestWatchTask(task)),
+        (shell?.pendingBackgroundTasks ?? []).filter(
+          (task) => !isPullRequestWatchTask(task) && !isCiRunWatchTask(task),
+        ),
       );
     },
     (effect, threadId) =>

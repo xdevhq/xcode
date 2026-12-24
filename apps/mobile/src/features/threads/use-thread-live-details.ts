@@ -26,7 +26,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { makeQueuedMessageMetadata } from "../../lib/commandMetadata";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { uuidv4 } from "../../lib/uuid";
-import { composerModelDisplay } from "../../components/ComposerModelControl";
+import { useComposerModelDisplay } from "../../components/ComposerModelControl";
 import { buildModelOptions, serverConfigForCwd } from "../../lib/modelOptions";
 import { useEnvironmentServerConfig, useThreadReportedModelSelection } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
@@ -113,30 +113,33 @@ export function useThreadModelDisplay(target: LiveDetailsTarget) {
   const reportedSelection = useThreadReportedModelSelection(
     scopeThreadRef(target.environmentId, target.threadId),
   );
-  if (shell === null) return null;
-  const selection = shell.modelSelection;
+  const selection = shell?.modelSelection ?? null;
   const modelOption =
-    buildModelOptions(
-      serverConfigForCwd(serverConfig, selectedThreadCwd),
-      selection,
-      selection.instanceId,
-      shell.projectId,
-    ).find(
-      (option) =>
-        option.selection.instanceId === selection.instanceId &&
-        option.selection.model === selection.model,
-    ) ?? null;
+    shell === null || selection === null
+      ? null
+      : (buildModelOptions(
+          serverConfigForCwd(serverConfig, selectedThreadCwd),
+          selection,
+          selection.instanceId,
+          shell.projectId,
+        ).find(
+          (option) =>
+            option.selection.instanceId === selection.instanceId &&
+            option.selection.model === selection.model,
+        ) ?? null);
   const harness = serverConfig?.harnesses.find(
-    (entry) => entry.instanceId === selection.instanceId,
+    (entry) => entry.instanceId === selection?.instanceId,
   );
+  const display = useComposerModelDisplay({
+    modelOption,
+    selection,
+    harness: harness?.driver,
+    reportedSelection,
+    prompt: "",
+  });
+  if (shell === null) return null;
   return {
-    ...composerModelDisplay({
-      modelOption,
-      selection,
-      harness: harness?.driver,
-      reportedSelection,
-      prompt: "",
-    }),
+    ...display,
     harnessDriver: modelOption?.harnessDriver ?? harness?.driver,
     harnessIconUrl: modelOption?.harnessIconUrl,
   };

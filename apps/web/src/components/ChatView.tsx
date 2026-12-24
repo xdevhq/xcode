@@ -2508,7 +2508,9 @@ export default function ChatView(props: ChatViewProps) {
     isServerThread && supportsThreadPullRequests && visiblePullRequestCount > 0;
   const linkedItemsSurfaceAvailable =
     pullRequestsSurfaceAvailable ||
-    (isServerThread && (activeThreadShell?.issues?.length ?? 0) > 0);
+    (isServerThread &&
+      ((activeThreadShell?.issues?.length ?? 0) > 0 ||
+        (activeThreadShell?.ciRuns?.length ?? 0) > 0));
   const { eligible: projectedSubagents, rolledBackOnlyChildThreadIds } =
     partitionProjectionSubagents(serverProjection);
   const pendingSubagentTasks = (activeThreadShell?.pendingBackgroundTasks ?? []).flatMap((task) =>

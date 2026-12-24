@@ -129,6 +129,9 @@ import * as WorktreeMcpService from "./WorktreeMcpService.ts";
 import * as PullRequestsHandlers from "./toolkits/pullRequests/handlers.ts";
 import * as ToolSearchHandlers from "./toolkits/toolSearch/handlers.ts";
 import { ToolSearchToolkit } from "./toolkits/toolSearch/tools.ts";
+import * as CiRunWatchService from "../ciRuns/CiRunWatchService.ts";
+import * as CiRunsHandlers from "./toolkits/ciRuns/handlers.ts";
+import { CiRunsToolkit } from "./toolkits/ciRuns/tools.ts";
 import { PullRequestsToolkit } from "./toolkits/pullRequests/tools.ts";
 import * as IssuesHandlers from "./toolkits/issues/handlers.ts";
 import { IssuesToolkit } from "./toolkits/issues/tools.ts";
@@ -1730,6 +1733,11 @@ export const layerPullRequestsToolkit = servedToolkitRegistration(
   PullRequestsHandlers.layer,
 ).pipe(Layer.provide(PullRequestWatchService.layer));
 
+export const layerCiRunsToolkit = servedToolkitRegistration(
+  CiRunsToolkit,
+  CiRunsHandlers.layer,
+).pipe(Layer.provide(CiRunWatchService.layer));
+
 const layerIssuesToolkit = servedToolkitRegistration(IssuesToolkit, IssuesHandlers.layer);
 
 const layerDeviceStandardToolkitRegistration = servedToolkitRegistration(
@@ -1797,6 +1805,7 @@ export const layerTools = Layer.mergeAll(
   layerPreviewControlsRegistration,
   layerWorktreeToolkitRegistration,
   layerPullRequestsToolkit,
+  layerCiRunsToolkit,
   layerIssuesToolkit,
   layerDeviceToolkit,
   layerHtmlToolkit,

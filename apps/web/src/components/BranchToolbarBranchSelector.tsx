@@ -49,6 +49,7 @@ import { useAtomCommand } from "../state/use-atom-command";
 import { vcsEnvironment } from "../state/vcs";
 import { cn } from "../lib/utils";
 import { THREAD_DETAILS_PANEL_ICON_CLASS } from "./chat/threadDetailsPanelStyles";
+import { ThreadCiRunRows } from "./chat/ThreadCiRunRows";
 import { ThreadDetailsThreadPrRows } from "./chat/ThreadDetailsPrRows";
 import { ThreadDetailsThreadIssueRows } from "./chat/ThreadDetailsIssueRows";
 import { parsePullRequestReference } from "@xcode/client-runtime/pull-request-link-input";
@@ -1062,6 +1063,7 @@ export function BranchToolbarBranchSelector({
             composerTarget={composerTarget}
           />
         ) : null}
+        {displayMode === "panel" ? <ThreadCiRunRows threadRef={threadRef} /> : null}
         {displayMode === "panel" ? <ThreadDetailsThreadIssueRows threadRef={threadRef} /> : null}
       </div>
     </BranchPicker>

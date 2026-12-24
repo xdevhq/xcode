@@ -1495,6 +1495,20 @@ export const watchThreadPullRequest = Effect.fn("EnvironmentCommands.watchThread
     });
   },
 );
+export type UnwatchThreadCiRunInput = Omit<
+  Extract<OrchestrationV2Command, { type: "thread.ci-run.unwatch" }>,
+  "type" | "commandId"
+> &
+  CommandMetadata;
+export const unwatchThreadCiRun = Effect.fn("EnvironmentCommands.unwatchThreadCiRun")(function* (
+  input: UnwatchThreadCiRunInput,
+) {
+  return yield* dispatch({
+    ...input,
+    type: "thread.ci-run.unwatch",
+    commandId: yield* allocateCommandId(input),
+  });
+});
 export const unlinkThreadPullRequest = Effect.fn("EnvironmentCommands.unlinkThreadPullRequest")(
   function* (input: UnlinkThreadPullRequestInput) {
     return yield* dispatch({

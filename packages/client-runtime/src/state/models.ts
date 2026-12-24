@@ -251,6 +251,8 @@ export interface EnvironmentThreadShell {
   readonly activeOrderAt?: string | null;
   readonly group?: OrchestrationV2ThreadShell["group"];
   readonly pullRequests: ReadonlyArray<import("@xcode/contracts").ThreadPullRequestLink>;
+  /** Absent when the server is older or the thread never watched a CI run. */
+  readonly ciRuns?: ReadonlyArray<import("@xcode/contracts").ThreadCiRunWatch>;
   readonly linkedPullRequest?: ThreadLinkedPullRequest | null;
   readonly branchPullRequest?: ThreadLinkedPullRequest | null;
   /** Absent from rows built before issue linking; the server sends an empty list. */
@@ -389,6 +391,7 @@ export function presentThreadShell(
       branchPullRequest && !isThreadPullRequestDismissed(pullRequests, branchPullRequest.url)
         ? branchPullRequest
         : null,
+    ...(thread.ciRuns === undefined ? {} : { ciRuns: thread.ciRuns }),
     issues: thread.issues ?? [],
     lineage: thread.lineage,
     forkedFrom: thread.forkedFrom,

@@ -11,7 +11,7 @@ import { ComposerInlineControl } from "./ComposerToolbar";
 import { HarnessIcon, HarnessInstanceIcon, harnessInstanceNameLabel } from "./HarnessIcon";
 
 /** The model, provider instance and reasoning summary the composer's model button shows. */
-export function composerModelDisplay(props: {
+export function useComposerModelDisplay(props: {
   readonly modelOption: ModelOption | null;
   readonly selection: ModelSelection | null;
   readonly harness: HarnessDriverKind | undefined;
@@ -64,7 +64,7 @@ export function ComposerModelControl(props: {
   readonly onPress: () => void;
 }) {
   const gt = useGT();
-  const { summary, badge, label, harnessNameLabel, shortLabel } = composerModelDisplay(props);
+  const { summary, badge, label, harnessNameLabel, shortLabel } = useComposerModelDisplay(props);
   return (
     <ComposerInlineControl
       accessibilityLabel={[

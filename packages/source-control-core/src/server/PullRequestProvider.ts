@@ -229,6 +229,20 @@ export interface ProviderCheckLog {
   readonly detail: string | null;
 }
 
+/** A run by its ID, or the newest one of a workflow on a commit created at or after `since`. */
+export type ProviderCiRunSelector =
+  | { readonly runId: number }
+  | { readonly workflow: string; readonly headSha: string; readonly since: string };
+
+export interface ProviderCiRun {
+  readonly id: number;
+  readonly name: string;
+  readonly url: string;
+  readonly finished: boolean;
+  /** The host's own word for how it ended, such as `success` or `timed_out`. */
+  readonly conclusion: string | null;
+}
+
 export interface ProviderCheckRerun {
   readonly name: string;
   readonly rerun: boolean;
@@ -659,6 +673,11 @@ export interface PullRequestProviderApi {
       readonly tailLines: number;
     },
   ) => Effect.Effect<ReadonlyArray<ProviderCheckLog>, PullRequestProviderError>;
+
+  /** Null when no run matches the workflow, commit and time yet. */
+  readonly getCiRun?: (
+    input: ProviderRepositoryRef & { readonly run: ProviderCiRunSelector },
+  ) => Effect.Effect<ProviderCiRun | null, PullRequestProviderError>;
 
   /** Re-runs the named checks' jobs. A check the host cannot re-run gets a `detail`. */
   readonly rerunChecks?: (

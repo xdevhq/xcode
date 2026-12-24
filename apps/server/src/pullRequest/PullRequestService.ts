@@ -102,6 +102,8 @@ import {
   type HarnessRemarkCursor,
   type ProviderCheckLog,
   type ProviderCheckRerun,
+  type ProviderCiRun,
+  type ProviderCiRunSelector,
   type ProviderDiffFilePaths,
   type ProviderFilterOptionPage,
   type ProviderListCursor,
@@ -322,6 +324,10 @@ export class PullRequestService extends Context.Service<
     readonly checkLogs: (
       input: PullRequestRef & { readonly check?: string; readonly tailLines: number },
     ) => Effect.Effect<ReadonlyArray<ProviderCheckLog>, PullRequestError>;
+    /** One CI run in a repository. Null when no run matches yet. */
+    readonly ciRun: (
+      input: Omit<PullRequestRef, "number"> & { readonly run: ProviderCiRunSelector },
+    ) => Effect.Effect<ProviderCiRun | null, PullRequestError>;
     /** Re-runs the failing checks, or only the named check. */
     readonly rerunChecks: (
       input: PullRequestRef & { readonly check?: string },
@@ -777,6 +783,7 @@ function withRateLimitBackoff(
     ...(api.getCheckLogs === undefined
       ? {}
       : { getCheckLogs: interactive("getCheckLogs", api.getCheckLogs) }),
+    ...(api.getCiRun === undefined ? {} : { getCiRun: wrap("getCiRun", api.getCiRun) }),
     ...(api.rerunChecks === undefined
       ? {}
       : { rerunChecks: interactive("rerunChecks", api.rerunChecks) }),
@@ -1395,7 +1402,9 @@ const make = Effect.gen(function* () {
   });
 
   // Azure derives organization from the checkout; require the matching repository.
-  const requireProject = (ref: PullRequestRef): Effect.Effect<SupportedProject, PullRequestError> =>
+  const requireProject = (
+    ref: Omit<PullRequestRef, "number">,
+  ): Effect.Effect<SupportedProject, PullRequestError> =>
     listWorkspaceProjects({ projectId: ref.projectId }).pipe(
       Effect.flatMap(({ supported }): Effect.Effect<SupportedProject, PullRequestError> => {
         const own = supported[0];
@@ -5023,6 +5032,25 @@ const make = Effect.gen(function* () {
     ];
   });
 
+  const ciRun: PullRequestService["Service"]["ciRun"] = Effect.fn("PullRequestService.ciRun")(
+    function* (input) {
+      const project = yield* requireProject(input);
+      const read = project.api.getCiRun;
+      if (read === undefined) {
+        return yield* new PullRequestOperationError({
+          operation: "ciRun",
+          detail: "This host's CI runs cannot be watched. Only GitHub Actions is supported.",
+        });
+      }
+      return yield* read({
+        cwd: project.project.workspaceRoot,
+        repository: project.repository,
+        host: project.host,
+        run: input.run,
+      }).pipe(Effect.mapError(toPullRequestError("ciRun")));
+    },
+  );
+
   const rerunChecks: PullRequestService["Service"]["rerunChecks"] = Effect.fn(
     "PullRequestService.rerunChecks",
   )(function* (input) {
@@ -5321,6 +5349,7 @@ const make = Effect.gen(function* () {
     ),
     runAction: runActionAndInvalidate,
     checkLogs,
+    ciRun,
     rerunChecks,
     update: invalidatedByMutation(update),
     comment: invalidatedByMutation(comment),

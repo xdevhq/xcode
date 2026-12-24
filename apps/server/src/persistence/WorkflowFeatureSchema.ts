@@ -11,6 +11,7 @@ import { projectTeamDispatchMigration } from "./ProjectTeamDispatchMigration.ts"
 import { projectWorkDeliveryMigration } from "./ProjectWorkDeliveryMigration.ts";
 import { projectMemoryMigration } from "./ProjectMemoryMigration.ts";
 import { projectMemoryProcessingMigration } from "./ProjectMemoryProcessingMigration.ts";
+import { ciRunWatchMigration } from "./CiRunWatchMigration.ts";
 import { managedSkillsMigration } from "./ManagedSkillsMigration.ts";
 import { projectTerminalMigration } from "./ProjectTerminalMigration.ts";
 import { mcpCatalogMigration } from "./McpCatalogMigration.ts";
@@ -67,6 +68,7 @@ export const workflowFeatureMigrations: ReadonlyArray<WorkflowFeatureMigration> 
   assistantRoutineMigration,
   mcpCatalogAliasMigration,
   externalNotificationOccurrenceMigration,
+  ciRunWatchMigration,
 ];
 
 export const isWorkflowFeatureName = (name: string) =>

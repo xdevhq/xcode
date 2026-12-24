@@ -1100,6 +1100,16 @@
   ],
   "2356c8d5dd6540f1": [["count", "plural", { "few": ["Odczytano logi CI ", ["count"], " razy"], "many": ["Odczytano logi CI ", ["count"], " razy"], "one": ["Odczytano logi CI ", ["count"], " raz"], "other": ["Odczytano logi CI ", ["count"], " razy"] }]],
   "c4c0a742fff35d79": [["count", "plural", { "few": ["Próbowano odczytać logi CI ", ["count"], " razy"], "many": ["Próbowano odczytać logi CI ", ["count"], " razy"], "one": ["Próbowano odczytać logi CI ", ["count"], " raz"], "other": ["Próbowano odczytać logi CI ", ["count"], " razy"] }]],
+  "b21ec6a949a6e052": [["count", "plural", { "few": ["Obserwowano ", ["count"], " przebiegi CI"], "many": ["Obserwowano ", ["count"], " przebiegów CI"], "one": ["Obserwowano ", ["count"], " przebieg CI"], "other": ["Obserwowano ", ["count"], " przebiegu CI"] }]],
+  "fb8063f71e7a1294": [["count", "plural", { "few": ["Próbowano obserwować ", ["count"], " przebiegi CI"], "many": ["Próbowano obserwować ", ["count"], " przebiegów CI"], "one": ["Próbowano obserwować ", ["count"], " przebieg CI"], "other": ["Próbowano obserwować ", ["count"], " przebiegu CI"] }]],
+  "f0252be59f0b1e50": [["count", "plural", { "few": ["Zakończono obserwację ", ["count"], " przebiegów CI"], "many": ["Zakończono obserwację ", ["count"], " przebiegów CI"], "one": ["Zakończono obserwację ", ["count"], " przebiegu CI"], "other": ["Zakończono obserwację ", ["count"], " przebiegów CI"] }]],
+  "9a42e0bf7721394a": [
+    [
+      "count",
+      "plural",
+      { "few": ["Próbowano zakończyć obserwację ", ["count"], " przebiegów CI"], "many": ["Próbowano zakończyć obserwację ", ["count"], " przebiegów CI"], "one": ["Próbowano zakończyć obserwację ", ["count"], " przebiegu CI"], "other": ["Próbowano zakończyć obserwację ", ["count"], " przebiegów CI"] }
+    ]
+  ],
   "9eda63067b2c880e": [["count", "plural", { "few": ["Próbowano ponownie uruchomić CI ", ["count"], " razy"], "many": ["Próbowano ponownie uruchomić CI ", ["count"], " razy"], "one": ["Próbowano ponownie uruchomić CI ", ["count"], " raz"], "other": ["Próbowano ponownie uruchomić CI ", ["count"], " razy"] }]],
   "6c49a7f003b216bf": "Nie znaleziono nieudanych sprawdzeń do ponownego uruchomienia",
   "9455d93e2466d900": [["count", "plural", { "few": ["Ponownie uruchomiono CI ", ["count"], " razy"], "many": ["Ponownie uruchomiono CI ", ["count"], " razy"], "one": ["Ponownie uruchomiono CI ", ["count"], " raz"], "other": ["Ponownie uruchomiono CI ", ["count"], " razy"] }]],
@@ -5764,6 +5774,8 @@
   "d93c0db04f4c8e46": "Edytuj automatyzację",
   "3fe420ed9b5bdb75": "Uruchom teraz",
   "8fb82cd39825c13e": ["Nie udało się wczytać automatyzacji: ", { "i": 1, "v": "v" }],
+  "75e3f4e9bf00e13e": "Obserwowane przebiegi CI",
+  "7e059703774e529a": ["Zakończ obserwację ", ["name"]],
   "6cfcdea92cfd773f": "Kontrola wersji",
   "913eaa8bec3d6292": "Aby podnieść blok, naciśnij Spację lub Enter. Przesuwaj go strzałkami, upuść Spacją lub Enterem, a anuluj Escape.",
   "aef65e1ba59f67a4": ["Podniesiono: ", ["item"], "."],
@@ -8380,6 +8392,8 @@
   ],
   "3050b8972fc460c8": ["Akcje dla #", ["number"]],
   "37cf0f199f9afac1": "Przestań obserwować",
+  "85d14ede1192ac1e": "Oczekuje na rozpoczęcie",
+  "622a159ad0eabdcb": "W toku",
   "7d81dfc4935197f7": "Obserwuj zmiany",
   "4b45e056cfaefaf6": "Odrzuć z wątku",
   "5f029a6440de2840": "Powiązane elementy są niedostępne",

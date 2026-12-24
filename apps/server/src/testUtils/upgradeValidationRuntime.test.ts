@@ -163,6 +163,7 @@ function assertOnlyDeclaredWorkflowObjectsAdded(
         { migration_id: 19, name: "AssistantRoutines" },
         { migration_id: 20, name: "McpCatalogAliases" },
         { migration_id: 21, name: "ExternalNotificationOccurrences" },
+        { migration_id: 22, name: "CiRunWatchIndex" },
       ],
     );
     const declarations = [

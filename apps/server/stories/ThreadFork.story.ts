@@ -107,12 +107,13 @@ describe("Spec: Thread Fork, Side Chats & Merge Back", () => {
     );
   });
 
-  it.effect("leaves PR watching on the parent when a thread is forked", () => {
+  it.effect("leaves PR and CI run watching on the parent when a thread is forked", () => {
     const parent = Thread.ref("fork-pr-parent");
     const child = Thread.ref("fork-pr-child");
     return story(
       Story.when(Thread.create(parent)),
       Story.when(Thread.watchPr(parent, 99)),
+      Story.when(Thread.watchCiRun(parent, 91)),
       Story.when(Thread.send(parent, "work on PR")),
       Story.turnStarts(parent, "work on PR"),
       Story.emit(Provider.turnCompleted(parent)),
@@ -121,10 +122,12 @@ describe("Spec: Thread Fork, Side Chats & Merge Back", () => {
       Story.projection(parent, (p) => {
         const watched = (p.thread.pullRequests ?? []).filter((link) => link.watch !== undefined);
         assert.equal(watched.length, 1);
+        assert.equal(p.thread.ciRuns?.length, 1);
       }),
       Story.projection(child, (p) => {
         const watched = (p.thread.pullRequests ?? []).filter((link) => link.watch !== undefined);
         assert.deepEqual(watched, []);
+        assert.isUndefined(p.thread.ciRuns);
       }),
     );
   });

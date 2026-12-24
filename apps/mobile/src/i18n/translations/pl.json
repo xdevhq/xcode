@@ -1087,6 +1087,16 @@
   ],
   "2356c8d5dd6540f1": [["count", "plural", { "few": ["Przeczytano logi CI ", ["count"], " razy"], "many": ["Przeczytano logi CI ", ["count"], " razy"], "one": ["Przeczytano logi CI ", ["count"], " raz"], "other": ["Przeczytano logi CI ", ["count"], " razy"] }]],
   "c4c0a742fff35d79": [["count", "plural", { "few": ["Próbowano przeczytać logi CI ", ["count"], " razy"], "many": ["Próbowano przeczytać logi CI ", ["count"], " razy"], "one": ["Próbowano przeczytać logi CI ", ["count"], " raz"], "other": ["Próbowano przeczytać logi CI ", ["count"], " razy"] }]],
+  "b21ec6a949a6e052": [["count", "plural", { "few": ["Obserwowano ", ["count"], " przebiegi CI"], "many": ["Obserwowano ", ["count"], " przebiegów CI"], "one": ["Obserwowano ", ["count"], " przebieg CI"], "other": ["Obserwowano ", ["count"], " przebiegu CI"] }]],
+  "fb8063f71e7a1294": [["count", "plural", { "few": ["Próbowano obserwować ", ["count"], " przebiegi CI"], "many": ["Próbowano obserwować ", ["count"], " przebiegów CI"], "one": ["Próbowano obserwować ", ["count"], " przebieg CI"], "other": ["Próbowano obserwować ", ["count"], " przebiegu CI"] }]],
+  "f0252be59f0b1e50": [["count", "plural", { "few": ["Zakończono obserwację ", ["count"], " przebiegów CI"], "many": ["Zakończono obserwację ", ["count"], " przebiegów CI"], "one": ["Zakończono obserwację ", ["count"], " przebiegu CI"], "other": ["Zakończono obserwację ", ["count"], " przebiegów CI"] }]],
+  "9a42e0bf7721394a": [
+    [
+      "count",
+      "plural",
+      { "few": ["Próbowano zakończyć obserwację ", ["count"], " przebiegów CI"], "many": ["Próbowano zakończyć obserwację ", ["count"], " przebiegów CI"], "one": ["Próbowano zakończyć obserwację ", ["count"], " przebiegu CI"], "other": ["Próbowano zakończyć obserwację ", ["count"], " przebiegów CI"] }
+    ]
+  ],
   "9eda63067b2c880e": [["count", "plural", { "few": ["Próbowano ponownie uruchomić CI ", ["count"], " razy"], "many": ["Próbowano ponownie uruchomić CI ", ["count"], " razy"], "one": ["Próbowano ponownie uruchomić CI ", ["count"], " raz"], "other": ["Próbowano ponownie uruchomić CI ", ["count"], " razy"] }]],
   "6c49a7f003b216bf": "Nie znaleziono nieudanych sprawdzeń do ponownego uruchomienia",
   "9455d93e2466d900": [["count", "plural", { "few": ["Ponownie uruchomiono CI ", ["count"], " razy"], "many": ["Ponownie uruchomiono CI ", ["count"], " razy"], "one": ["Ponownie uruchomiono CI ", ["count"], " raz"], "other": ["Ponownie uruchomiono CI ", ["count"], " razy"] }]],
@@ -6549,6 +6559,10 @@
   "f23bdd9e60895d3b": ["Otwórz subagenta ", ["label"]],
   "c3ae82e703d6e80b": "Nic nie działa w tle.",
   "ece450a743ee54dc": ["Czeka na ciebie · ", { "i": 1, "v": "v" }],
+  "4915b8d168eb12c5": "Nie udało się zakończyć obserwacji",
+  "26690e6582440adc": "Oczekuje na rozpoczęcie",
+  "b6fea551275342cd": ["Przebieg CI ", ["name"], ", ", ["status"]],
+  "7e059703774e529a": ["Zakończ obserwację ", ["name"]],
   "ea582287833b8fde": "Kolejka",
   "0f9ee33c83dbc5da": "Steruj teraz",
   "ddc0929c7efc970d": "Uruchom wymianę ponownie",

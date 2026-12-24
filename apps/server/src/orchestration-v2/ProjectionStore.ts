@@ -102,6 +102,7 @@ import {
   CheckpointScopeId,
   CheckpointId,
   EnvironmentId,
+  ThreadCiRunWatch,
   ThreadId,
   TurnItemId,
   NodeId,
@@ -141,6 +142,7 @@ import {
   JAVASCRIPT_TRIM_WHITESPACE,
 } from "./deferredCommandMessage.ts";
 import { cjkSearchPairs, readableSearchText } from "./messageSearchIndex.ts";
+import { CI_RUN_WATCH_CONDITION } from "./ciRunWatch.ts";
 import { PULL_REQUEST_WATCH_CANDIDATE_CONDITION } from "./pullRequestWatch.ts";
 import {
   OPEN_REMOTE_DELEGATED_TASK,
@@ -278,6 +280,8 @@ export type ProjectionThreadPullRequests = Pick<
   OrchestrationV2AppThread,
   "id" | "projectId" | "lineage" | "settledOverride" | "settledAt" | "pullRequests" | "handoff"
 >;
+
+export type ProjectionThreadCiRuns = typeof CiRunsThread.Type;
 
 export type ProjectionSettlementCandidate = Pick<
   OrchestrationV2ThreadShell,
@@ -1076,6 +1080,11 @@ export interface ProjectionStoreV2Shape {
     threadId?: ThreadId,
     options?: { readonly includeArchived?: boolean },
   ) => Effect.Effect<ReadonlyArray<ProjectionThreadPullRequests>, ProjectionStoreV2Error>;
+  /** Active threads waiting on a CI run. */
+  readonly getThreadsWithCiRuns: Effect.Effect<
+    ReadonlyArray<ProjectionThreadCiRuns>,
+    ProjectionStoreV2Error
+  >;
   /** Titles of the given threads that exist, archived ones included. */
   readonly getThreadLinkMetadata: (
     threadIds: ReadonlyArray<ThreadId>,
@@ -2092,6 +2101,13 @@ const PullRequestThread = OrchestrationV2AppThreadJsonSchema.mapFields(
     pullRequests,
   }),
 );
+const CiRunsThread = Schema.Struct({
+  id: OrchestrationV2AppThreadJsonSchema.fields.id,
+  projectId: OrchestrationV2AppThreadJsonSchema.fields.projectId,
+  handoff: OrchestrationV2AppThreadJsonSchema.fields.handoff,
+  ciRuns: Schema.Array(ThreadCiRunWatch),
+});
+const decodeCiRunsThread = Schema.decodeUnknownEffect(Schema.fromJsonString(CiRunsThread));
 const decodePullRequestThread = Schema.decodeUnknownEffect(
   Schema.fromJsonString(PullRequestThread),
 );
@@ -2103,6 +2119,7 @@ const decodeSubagentThreadIds = Schema.decodeUnknownEffect(
 const SweepThread = OrchestrationV2AppThreadJsonSchema.mapFields((fields) => ({
   ...PullRequestThread.fields,
   handoff: fields.handoff,
+  ciRuns: fields.ciRuns,
   activeHarnessThreadId: fields.activeHarnessThreadId,
   delegatedFrom: fields.delegatedFrom,
   guestShare: fields.guestShare,
@@ -2637,6 +2654,7 @@ export function threadShellFromProjection(
     activeHarnessThreadId: projection.thread.activeHarnessThreadId,
     runs,
     pullRequests: projection.thread.pullRequests,
+    ciRuns: projection.thread.ciRuns,
   });
   const runningSubagentCount = deriveRunningSubagentCount({
     latestRun,
@@ -2658,6 +2676,7 @@ export function threadShellFromProjection(
     branch: projection.thread.branch,
     worktreePath: projection.thread.worktreePath,
     pullRequests: threadPullRequestsOf(projection.thread),
+    ...(projection.thread.ciRuns === undefined ? {} : { ciRuns: projection.thread.ciRuns }),
     ...(projection.thread.linkedPullRequest === undefined
       ? {}
       : { linkedPullRequest: projection.thread.linkedPullRequest }),
@@ -2966,6 +2985,7 @@ function shellFromState(input: {
     branch: input.state.thread.branch,
     worktreePath: input.state.thread.worktreePath,
     pullRequests: threadPullRequestsOf(input.state.thread),
+    ...(input.state.thread.ciRuns === undefined ? {} : { ciRuns: input.state.thread.ciRuns }),
     ...(input.state.thread.linkedPullRequest === undefined
       ? {}
       : { linkedPullRequest: input.state.thread.linkedPullRequest }),
@@ -13595,6 +13615,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                     activeHarnessThreadId: thread.activeHarnessThreadId,
                     hasActiveRun: false,
                     pullRequests: thread.pullRequests,
+                    ciRuns: thread.ciRuns,
                   }),
                 } satisfies ProjectionSettlementCandidate;
               }),
@@ -13632,6 +13653,16 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       active: new Set<string>(),
       includeArchived: new Set<string>(),
     };
+    const getThreadsWithCiRuns: ProjectionStoreV2Shape["getThreadsWithCiRuns"] = sql<PayloadRow>`
+      SELECT payload_json FROM orchestration_v2_projection_threads
+        INDEXED BY xcode_workflow_v2_projection_threads_ci_runs_idx
+      WHERE ${sql.literal(CI_RUN_WATCH_CONDITION)}
+      ORDER BY thread_id
+    `.pipe(
+      Effect.flatMap(Effect.forEach((row) => decodeCiRunsThread(row.payload_json))),
+      Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
+    );
+
     const getThreadsWithPullRequests: ProjectionStoreV2Shape["getThreadsWithPullRequests"] =
       Effect.fn("ProjectionStore.getThreadsWithPullRequests")(
         function* (threadId, options) {
@@ -13997,6 +14028,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             activeHarnessThreadId: thread.activeHarnessThreadId,
             hasActiveRun: row.active_run_id !== null,
             pullRequests: thread.pullRequests,
+            ciRuns: thread.ciRuns,
           }),
         ];
         const runningSubagentCount = deriveRunningSubagentCount({
@@ -14291,6 +14323,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               WHERE json_type(link.value, '$.watch') IS NOT NULL
             )
             ELSE 0 END
+      )
+      OR t.thread_id IN (
+        SELECT thread_id FROM orchestration_v2_projection_threads
+          INDEXED BY xcode_workflow_v2_projection_threads_ci_runs_idx
+        WHERE ${sql.literal(CI_RUN_WATCH_CONDITION)}
       )
     `;
 
@@ -14939,6 +14976,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       findThread: readOnReader(findThread),
       getSettlementCandidates: readOnReader(getSettlementCandidates),
       getThreadsWithPullRequests: readOnReader(getThreadsWithPullRequests),
+      getThreadsWithCiRuns: getThreadsWithCiRuns.pipe(NodeSqliteClient.readOnly),
       getThreadTitles: readOnReader(getThreadTitles),
       getThreadLinkMetadata: readOnReader(getThreadLinkMetadata),
       getThreadWorktreePaths: readOnReader(getThreadWorktreePaths),

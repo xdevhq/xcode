@@ -65,6 +65,7 @@ import {
   stopThreadSession,
   unarchiveThread,
   unlinkThreadPullRequest,
+  unwatchThreadCiRun,
   unlinkThreadIssue,
   unpinThread,
   unsettleThread,
@@ -284,6 +285,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     updateMetadata: threadCommand("update-metadata", updateThreadMetadata),
     linkPullRequest: threadCommand("link-pull-request", linkThreadPullRequest),
     unlinkPullRequest: threadCommand("unlink-pull-request", unlinkThreadPullRequest),
+    unwatchCiRun: threadCommand("unwatch-ci-run", unwatchThreadCiRun),
     watchPullRequest: threadCommand("watch-pull-request", watchThreadPullRequest),
     setModelSelection: threadCommand(
       "set-model-selection",

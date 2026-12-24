@@ -5,6 +5,7 @@ import {
   type MessageId,
   type ModelSelection,
   type OrchestrationV2Command,
+  type OrchestrationV2ServerCommand,
   type OrchestrationV2LinkedSender,
   type OrchestrationV2Notification,
   type OrchestrationV2StoredEvent,
@@ -34,7 +35,7 @@ export interface CommandContext {
   readonly nextMessageId: (prefix: string) => MessageId;
 }
 
-type Built = Effect.Effect<OrchestrationV2Command, StepFailed>;
+type Built = Effect.Effect<OrchestrationV2ServerCommand, StepFailed>;
 
 interface CommandBuilderBase {
   readonly _tag: "CommandBuilder";
@@ -650,6 +651,26 @@ export const Thread = {
         watching: true,
         link: { url: `https://github.com/northwind/xcode/pull/${number}`, source: "agent" },
       }),
+  }),
+
+  watchCiRun: (threadId: ThreadId, runId: number): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: `watchCiRun (${runId})`,
+    threadId,
+    build: (ctx, tid) =>
+      Effect.map(DateTime.now, (now) => ({
+        type: "thread.ci-run-watch.start",
+        commandId: ctx.nextCommandId("watch-ci-run"),
+        threadId: tid,
+        watch: {
+          id: `ci-run-${runId}`,
+          host: "github.com",
+          repository: "northwind/xcode",
+          runId,
+          startedAt: DateTime.formatIso(now),
+          since: DateTime.formatIso(now),
+        },
+      })),
   }),
 
   unwatchPr: (threadId: ThreadId, number: number): CommandBuilder => ({

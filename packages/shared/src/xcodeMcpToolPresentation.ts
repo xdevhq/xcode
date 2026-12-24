@@ -93,6 +93,8 @@ export type XcodeMcpToolSummaryAction =
   | "review-pr"
   | "ci-logs"
   | "ci-rerun"
+  | "watch-ci-run"
+  | "unwatch-ci-run"
   | "browser"
   | "device"
   | "html-preview"
@@ -217,6 +219,12 @@ const XCODE_MCP_TOOL_DEFINITIONS = {
     "pull-request",
   ),
   ci_logs: tool(["Read", "Reading", "Read", "CI logs"], "ci-logs", "pull-request"),
+  watch_ci_run: tool(["Watch", "Watching", "Watched", "a CI run"], "watch-ci-run", "pull-request"),
+  unwatch_ci_run: tool(
+    ["Stop", "Stopping", "Stopped", "watching a CI run"],
+    "unwatch-ci-run",
+    "pull-request",
+  ),
   ci_rerun: tool(["Re-run", "Re-running", "Re-ran", "CI"], "ci-rerun", "pull-request"),
   pull_request_merge: tool(
     ["Merge", "Merging", "Merged", "a pull request"],

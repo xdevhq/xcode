@@ -55,7 +55,10 @@ import {
   delegatedTaskProgress,
   delegatedTaskReportRuns,
 } from "@xcode/harness-core/server/subagentProjection";
-import { derivePendingBackgroundWork } from "@xcode/shared/orchestrationV2PendingBackgroundWork";
+import {
+  ciRunWatchIdOfTask,
+  derivePendingBackgroundWork,
+} from "@xcode/shared/orchestrationV2PendingBackgroundWork";
 import { latestUnheldRun, runRanAfter } from "@xcode/shared/orchestrationV2ThreadError";
 import { threadTranscriptHeader } from "@xcode/shared/threadTranscript";
 import { AgentScope } from "@xcode/shared/AgentScope";
@@ -1744,6 +1747,12 @@ const make = Effect.gen(function* () {
         )
       )
         return true;
+      if (
+        records.thread.ciRuns?.some(
+          (watch) => !DateTime.isLessThan(DateTime.makeUnsafe(watch.startedAt), requestedAt),
+        )
+      )
+        return true;
       const later = records.runs.filter((candidate) => candidate.ordinal > run.ordinal);
       const cancelledMessageIds = later
         .filter((candidate) => candidate.status === "cancelled")
@@ -2303,6 +2312,21 @@ const make = Effect.gen(function* () {
         reason,
         ...(cause === undefined ? {} : { cause }),
       });
+    // X Code runs CI watches itself, so the agent has no such task to stop.
+    const ciRunWatchId = ciRunWatchIdOfTask(input);
+    if (ciRunWatchId !== null) {
+      yield* orchestrator
+        .dispatch({
+          type: "thread.ci-run.unwatch",
+          commandId: CommandId.make(
+            `server:stop-background-task:${input.threadId}:${input.taskId}`,
+          ),
+          threadId: input.threadId,
+          watchId: ciRunWatchId,
+        })
+        .pipe(Effect.mapError((cause) => fail("stop-failed", cause)));
+      return;
+    }
     const records = yield* orchestrator
       .getThreadRecords(input.threadId, ["harnessThreads"])
       .pipe(Effect.mapError((cause) => fail("unavailable", cause)));
@@ -2435,6 +2459,7 @@ const make = Effect.gen(function* () {
       hasPendingRecovery ||
       child.thread.limitRecovery?.autoResume === true ||
       (child.thread.pullRequests ?? []).some((link) => link.watch !== undefined) ||
+      (child.thread.ciRuns ?? []).length > 0 ||
       derivePendingBackgroundWork({
         latestRun,
         harnessThreads: child.harnessThreads,
