@@ -53,11 +53,11 @@ const seed = Effect.fn("McpCatalogTest.seed")(function* () {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`CREATE TABLE orchestration_v2_projection_runs(status TEXT,thread_id TEXT,run_id TEXT)`;
   yield* sql`CREATE TABLE orchestration_events(stream_id TEXT,metadata_json TEXT,sequence INTEGER,aggregate_kind TEXT,command_id TEXT)`;
+  yield* sql`CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT PRIMARY KEY,project_id TEXT NOT NULL,deleted_at TEXT,archived_at TEXT,payload_json TEXT)`;
   yield* runWorkflowFeatureMigrations();
   yield* sql`CREATE TABLE projection_projects(project_id TEXT PRIMARY KEY, deleted_at TEXT)`;
-  yield* sql`CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT PRIMARY KEY,project_id TEXT NOT NULL,deleted_at TEXT)`;
   yield* sql`INSERT INTO projection_projects VALUES(${projectId},NULL),('other',NULL)`;
-  yield* sql`INSERT INTO orchestration_v2_projection_threads VALUES(${threadId},${projectId},NULL),('other-thread','other',NULL)`;
+  yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,deleted_at) VALUES(${threadId},${projectId},NULL),('other-thread','other',NULL)`;
   return yield* McpCatalogService;
 });
 it.effect("P7 expectedRevision is checked in durable state across fresh service construction", () =>

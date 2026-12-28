@@ -86,11 +86,11 @@ it.effect(
         const sql = yield* SqlClient.SqlClient;
         yield* sql`CREATE TABLE orchestration_v2_projection_runs(status TEXT,thread_id TEXT,run_id TEXT)`;
         yield* sql`CREATE TABLE orchestration_events(stream_id TEXT,metadata_json TEXT,sequence INTEGER,aggregate_kind TEXT,command_id TEXT)`;
+        yield* sql`CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT PRIMARY KEY,project_id TEXT NOT NULL,deleted_at TEXT,archived_at TEXT,payload_json TEXT)`;
         yield* runWorkflowFeatureMigrations();
         yield* sql`CREATE TABLE projection_projects(project_id TEXT PRIMARY KEY, deleted_at TEXT)`;
-        yield* sql`CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT PRIMARY KEY,project_id TEXT NOT NULL,deleted_at TEXT)`;
         yield* sql`INSERT INTO projection_projects VALUES(${projectId},NULL)`;
-        yield* sql`INSERT INTO orchestration_v2_projection_threads VALUES(${threadId},${projectId},NULL)`;
+        yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,deleted_at) VALUES(${threadId},${projectId},NULL)`;
         const catalog = yield* McpCatalogService;
         const sessions = yield* McpHarnessSessions;
         const application = yield* McpCatalogApplicationService;
@@ -302,7 +302,7 @@ it.effect(
         );
         assert.equal((yield* catalog.pendingApplications()).length, 0);
         const unrelatedThread = ThreadId.make("unrelated-thread");
-        yield* sql`INSERT INTO orchestration_v2_projection_threads VALUES(${unrelatedThread},${projectId},NULL)`;
+        yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,deleted_at) VALUES(${unrelatedThread},${projectId},NULL)`;
         yield* catalog.materializeSession({
           threadId: unrelatedThread,
           projectId,
@@ -365,12 +365,12 @@ it.effect(
         const sql = yield* SqlClient.SqlClient;
         yield* sql`CREATE TABLE orchestration_v2_projection_runs(status TEXT,thread_id TEXT,run_id TEXT)`;
         yield* sql`CREATE TABLE orchestration_events(stream_id TEXT,metadata_json TEXT,sequence INTEGER,aggregate_kind TEXT,command_id TEXT)`;
+        yield* sql`CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT PRIMARY KEY,project_id TEXT NOT NULL,deleted_at TEXT,archived_at TEXT,payload_json TEXT)`;
         yield* runWorkflowFeatureMigrations();
         yield* sql`CREATE TABLE projection_projects(project_id TEXT PRIMARY KEY, deleted_at TEXT)`;
-        yield* sql`CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT PRIMARY KEY,project_id TEXT NOT NULL,deleted_at TEXT)`;
         yield* sql`INSERT INTO projection_projects VALUES(${projectId},NULL)`;
         for (const threadId of threadIds)
-          yield* sql`INSERT INTO orchestration_v2_projection_threads VALUES(${threadId},${projectId},NULL)`;
+          yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,deleted_at) VALUES(${threadId},${projectId},NULL)`;
         const catalog = yield* McpCatalogService;
         yield* catalog.write(
           {

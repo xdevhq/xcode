@@ -380,7 +380,9 @@ const processFixture = Effect.fn("test.ompProcessFixture")(function* (variant: s
       Effect.promise(async () => {
         try {
           const stat = await fs.readFile(`/proc/${pid}/stat`, "utf8");
-          return !["Z", "X"].includes(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[0]!);
+          const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+          // Linux sets PF_EXITING (0x4) before it closes the socket that `closed` waits for.
+          return !["Z", "X"].includes(fields[0]!) && (Number(fields[6]) & 0x4) === 0;
         } catch (error) {
           if (["ENOENT", "ESRCH"].includes((error as NodeJS.ErrnoException).code ?? ""))
             return false;
@@ -406,8 +408,8 @@ it.live.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
       assert.equal(descendant.type, "descendant");
       assert.isNumber(descendant.pid);
       yield* c.terminate;
-      assert.isFalse(yield* fixture.running(descendant.pid!));
       yield* Deferred.await(fixture.closed);
+      assert.isFalse(yield* fixture.running(descendant.pid!));
       assert.isTrue(fixture.termSeen());
       assert.isTrue(yield* Deferred.isDone(result));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -443,6 +445,7 @@ it.live.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
         assert.include(String(error), "exited with code 0");
       }
       yield* c.terminate;
+      yield* Deferred.await(fixture.closed);
       assert.isFalse(yield* fixture.running(descendant.pid!));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
@@ -476,8 +479,8 @@ it.live.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
       assert.include(error.message, "exited with code 0");
       const descendant = yield* Queue.take(fixture.messages);
       assert.equal(descendant.type, "descendant");
-      assert.isFalse(yield* fixture.running(descendant.pid!));
       yield* Deferred.await(fixture.closed);
+      assert.isFalse(yield* fixture.running(descendant.pid!));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -502,8 +505,8 @@ it.live.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
       assert.include(error.message, "stdout");
       assert.equal(yield* c.exited, 23);
       yield* c.terminate;
-      assert.isFalse(yield* fixture.running(descendant.pid!));
       yield* Deferred.await(fixture.closed);
+      assert.isFalse(yield* fixture.running(descendant.pid!));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 it.live.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
@@ -521,7 +524,7 @@ it.live.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
       const error = yield* Fiber.join(opening);
       assert.equal(error._tag, "OmpRpcError");
       assert.include(error.message, "stdout");
-      assert.isFalse(yield* fixture.running(descendant.pid!));
       yield* Deferred.await(fixture.closed);
+      assert.isFalse(yield* fixture.running(descendant.pid!));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
