@@ -3,18 +3,17 @@ import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import "~/index.css";
-
 import { render } from "../../../test/render";
-
 import { OwnerWindowContext } from "~/lib/ownerWindow";
 import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
+import ReadOnlySourcePreview from "./ReadOnlySourcePreview";
+import { makeThreadOverlayAtom } from "~/components/chat/ChatOverlayHosts";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 
 // The pool starts its workers before showing any code, which can outlast a cold CI browser.
 vi.mock(import("~/components/DiffWorkerPoolProvider"), () => ({
   DiffWorkerPoolProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
 }));
-
-import ReadOnlySourcePreview from "./ReadOnlySourcePreview";
 
 const LINE_COUNT = 301;
 const text = `${Array.from({ length: LINE_COUNT }, (_, index) => `line ${index + 1}`).join("\n")}\n`;
@@ -215,12 +214,16 @@ describe("ReadOnlySourcePreview", () => {
       return button!;
     });
 
+    const dialog = makeThreadOverlayAtom<true>("test-file-dialog");
+    appAtomRegistry.set(dialog, { threadKey: "environment:thread", value: true });
     await userEvent.click(quoteButton);
     expect(onQuoteSelection).toHaveBeenCalledWith({
       startLine: 2,
       endLine: 4,
       contents: source,
     });
+    // The quote moves the cursor to the message box, so an open dialog would hide what is typed.
+    expect(appAtomRegistry.get(dialog)).toBeNull();
     await vi.waitFor(() =>
       expect(document.querySelector("[data-file-selection-toolbar]")).toBeNull(),
     );

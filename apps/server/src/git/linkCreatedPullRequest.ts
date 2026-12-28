@@ -1,8 +1,8 @@
-import {
-  type CommandId,
-  type GitRunStackedActionResult,
-  type RepositoryIdentity,
-  type ThreadId,
+import type {
+  CommandId,
+  GitRunStackedActionResult,
+  RepositoryIdentity,
+  ThreadId,
 } from "@xcode/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";

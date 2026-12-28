@@ -1,12 +1,9 @@
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
-
 import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
-
 import { Radio as RadioPrimitive } from "@base-ui/react/radio";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
-import type { MessageResolver } from "../../i18n/messages";
+import { T, useGT, useMessages, Var } from "gt-react";
 import {
   deriveAvailableInstanceId,
   deriveInstanceId,
@@ -19,19 +16,16 @@ import {
   HarnessInstanceId,
   HarnessDriverKind,
   type EnvironmentId,
-  type HarnessInstanceConfig,
   type HarnessInstanceEnvironmentVariable,
   isManagedDriverAllowed,
 } from "@xcode/contracts";
-
 import {
   useEnvironmentSettings,
   usePersistEnvironmentHarnessInstanceMutation,
 } from "../../hooks/useSettings";
-
 import { cn } from "../../lib/utils";
-import { normalizeHarnessAccentColor } from "../../harnessInstances";
-import { managedInstanceLocks, useManagedPolicy } from "../../state/managedPolicy";
+import { managedInstanceLocks } from "@xcode/client-runtime/harness-instance-settings";
+import { useManagedPolicy } from "../../state/managedPolicy";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -44,7 +38,8 @@ import { harnessClients } from "./harnessDriverMeta";
 import { HarnessAccentColorPicker } from "./HarnessAccentColorPicker";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingsRow } from "./settingsLayout";
-import { HarnessSettingsForm, deriveHarnessSettingsFields } from "./HarnessSettingsForm";
+import { HarnessSettingsForm } from "./HarnessSettingsForm";
+import { deriveHarnessSettingsFields } from "@xcode/client-runtime/harness-settings-form";
 import { WizardPanel, WizardPopup, WizardHeader, WizardFooter } from "../ui/wizard";
 import {
   ADD_HARNESS_WIZARD_STEPS,
@@ -59,38 +54,27 @@ import {
 import { AddHarnessInstanceWizardSteps } from "./AddHarnessInstanceWizardSteps";
 import { AcpRegistrySearchStep, useAcpRegistrySearch } from "./AcpRegistrySearchStep";
 import { HarnessWizardAuthenticationStep } from "./HarnessWizardAuthenticationStep";
-import { resolveOfficialAcpRegistryIconUrl } from "./AcpRegistryIcon";
 import { AddManagedCodexAccountDialog } from "./CodexSetupSection";
 import { MultipleAccountsNote } from "./MultipleAccountsNote";
 import { HarnessEnvironmentSection } from "./HarnessInstanceCard";
 import { useSecretSources } from "./SecretSourceInput";
+import { acpRegistryAgentConfig } from "@xcode/client-runtime/acp-agents";
+import {
+  NEW_HARNESS_DEFINITIONS,
+  newHarnessInstance,
+  newHarnessInstanceId,
+  newHarnessInstanceIdProblem,
+  takenHarnessInstanceIds,
+} from "@xcode/client-runtime/new-harness";
 
-const INSTANCE_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
 const DEFAULT_DRIVER_KIND = HarnessDriverKind.make("codex");
 const ACP_REGISTRY_DRIVER_KIND = HarnessDriverKind.make("acpRegistry");
 const DEFAULT_DRIVER_OPTION = harnessClients.definitions[0]!;
-const DRIVER_OPTIONS = harnessClients.definitions.filter(
-  (option) => option.driverKind !== ACP_REGISTRY_DRIVER_KIND,
+const FEATURED_DRIVER_OPTIONS = NEW_HARNESS_DEFINITIONS.filter(
+  (option) => option.featured !== false,
 );
-const FEATURED_DRIVER_OPTIONS = DRIVER_OPTIONS.filter((option) => option.featured !== false);
-const MORE_DRIVER_OPTIONS = DRIVER_OPTIONS.filter((option) => option.featured === false);
+const MORE_DRIVER_OPTIONS = NEW_HARNESS_DEFINITIONS.filter((option) => option.featured === false);
 const EMPTY_CONFIG_DRAFT: Record<string, unknown> = {};
-function validateInstanceId(
-  id: string,
-  existing: ReadonlySet<string>,
-  resolve: MessageResolver,
-): string | null {
-  if (id.length === 0) return resolve(msg("Instance ID is required."));
-  if (id.length > 64) return resolve(msg("Instance ID must be 64 characters or fewer."));
-  if (!INSTANCE_ID_PATTERN.test(id)) {
-    return resolve(
-      msg("Instance ID must start with a letter and use only letters, digits, '-', or '_'."),
-    );
-  }
-  if (existing.has(id)) return resolve(msg`An instance named '${{ id }}' already exists.`);
-  return null;
-}
-
 function HarnessOptionGrid({
   options,
   value,
@@ -202,13 +186,7 @@ export function AddHarnessInstanceDialog({
   const [isSaving, setIsSaving] = useState(false);
   const [createdInstanceId, setCreatedInstanceId] = useState<HarnessInstanceId | null>(null);
 
-  // Reserve Codex/Claude default ids because they run before configuration; other unconfigured slots are
-  // available.
-  const existingIds = new Set([
-    "codex",
-    "claudeAgent",
-    ...Object.keys(settings.harnessInstances ?? {}),
-  ]);
+  const existingIds = takenHarnessInstanceIds(settings);
 
   const driverOption = harnessClients.get(driver) ?? DEFAULT_DRIVER_OPTION;
   const isAcpRegistry = driver === ACP_REGISTRY_DRIVER_KIND;
@@ -226,19 +204,9 @@ export function AddHarnessInstanceDialog({
     instanceIdOverride: null,
   };
   const { label, accentColor, instanceIdOverride } = identityByDriver[driver] ?? defaultIdentity;
-  const instanceId =
-    instanceIdOverride ??
-    deriveAvailableInstanceId(
-      (candidateLabel) => {
-        const fallback = isAcpRegistry ? `${driver}_custom` : driver;
-        if (candidateLabel === driverOption.label) return fallback;
-        return deriveInstanceId(driver, candidateLabel) || fallback;
-      },
-      label,
-      existingIds,
-    );
+  const instanceId = newHarnessInstanceId({ driver, label, instanceIdOverride }, existingIds);
   const driverSettingsFields = deriveHarnessSettingsFields(driverOption, undefined, m);
-  const instanceIdError = validateInstanceId(instanceId, existingIds, m);
+  const instanceIdError = newHarnessInstanceIdProblem(instanceId, existingIds, m);
   const showInstanceIdError = hasAttemptedSubmit && instanceIdError !== null;
   const identityStep = 1;
   const previewLabel = label.trim() || gt`${{ harness: driverOption.label }} Workspace`;
@@ -318,7 +286,6 @@ export function AddHarnessInstanceDialog({
   const handleAcpPrepared = (agent: AcpRegistrySearchAgent) => {
     setDriver(ACP_REGISTRY_DRIVER_KIND);
     const nextLabel = agent.name;
-    const registryIconUrl = resolveOfficialAcpRegistryIconUrl(agent.icon);
     const nextInstanceId = deriveAvailableInstanceId(
       (candidateLabel) => deriveInstanceId(ACP_REGISTRY_DRIVER_KIND, candidateLabel),
       nextLabel,
@@ -334,11 +301,7 @@ export function AddHarnessInstanceDialog({
     );
     setConfigByDriver((existing) => ({
       ...existing,
-      [ACP_REGISTRY_DRIVER_KIND]: {
-        agentId: agent.id,
-        distribution: "auto",
-        ...(registryIconUrl ? { registryIconUrl } : {}),
-      },
+      [ACP_REGISTRY_DRIVER_KIND]: acpRegistryAgentConfig(agent),
     }));
     setHasAttemptedSubmit(false);
     setWizardStep(1);
@@ -390,21 +353,14 @@ export function AddHarnessInstanceDialog({
     setHasAttemptedSubmit(true);
     if (instanceIdError !== null || (isAcpRegistry && acpSelectionError !== null)) return;
 
-    const config =
-      driver === "codex"
-        ? { ...configByDriver[driver], setupMode: "existing" }
-        : (configByDriver[driver] ?? {});
-    const hasConfig = Object.keys(config).length > 0;
-    const normalizedAccentColor = normalizeHarnessAccentColor(accentColor);
-
-    const nextInstance: HarnessInstanceConfig = {
+    const nextInstance = newHarnessInstance({
       driver,
-      enabled: true,
-      ...(label.trim().length > 0 ? { displayName: label.trim() } : {}),
-      ...(normalizedAccentColor ? { accentColor: normalizedAccentColor } : {}),
-      ...(hasConfig ? { config } : {}),
-      ...(isLocalAcp && localEnvironment.length > 0 ? { environment: localEnvironment } : {}),
-    };
+      label,
+      accentColor,
+      instanceIdOverride,
+      config: configByDriver[driver],
+      environment: isLocalAcp ? localEnvironment : [],
+    });
     const brandedId = HarnessInstanceId.make(instanceId);
     setIsSaving(true);
     const result = await persistHarnessInstance({

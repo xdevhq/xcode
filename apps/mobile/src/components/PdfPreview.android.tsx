@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { Atom, AsyncResult } from "effect/reactivity";
 import { msg, useGT, useMessages } from "gt-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useEffectEvent } from "react";
 import { View } from "react-native";
 import Pdf from "react-native-pdf-jsi";
 
@@ -14,6 +14,7 @@ import { pdfInitialPage, pdfLinkUrl, preparePdfPreview } from "../lib/pdfPreview
 import { tryOpenExternalUrl } from "../lib/openExternalUrl";
 import { ControlPill } from "./ui/ControlPill";
 import type { PdfPreviewProps } from "./PdfPreview";
+import { isFileResponseMismatch } from "../lib/attachmentDownload";
 
 const preparedPdfAtom = Atom.family((uri: string) =>
   Atom.make(
@@ -57,6 +58,7 @@ export function PdfPreview(props: PdfPreviewProps) {
       key={uri}
       uri={uri}
       refreshUri={props.refreshUri}
+      onNotPdf={props.onNotPdf}
       onRefreshedUri={(next) => setRetried({ from: props.uri, uri: next })}
     />
   );
@@ -65,6 +67,7 @@ export function PdfPreview(props: PdfPreviewProps) {
 function PdfPreviewSession(props: {
   readonly uri: string;
   readonly refreshUri: PdfPreviewProps["refreshUri"];
+  readonly onNotPdf: PdfPreviewProps["onNotPdf"];
   readonly onRefreshedUri: (uri: string) => void;
 }) {
   const gt = useGT();
@@ -96,12 +99,19 @@ function PdfPreviewSession(props: {
     null,
   );
   const [attempt, setAttempt] = useState<{ file: typeof file; password: string } | null>(null);
+  const failed = prepared._tag === "Failure" && !prepared.waiting;
+  const failure = failed ? Option.getOrNull(AsyncResult.error(prepared))?.cause : undefined;
+  const notPdf = props.onNotPdf !== undefined && isFileResponseMismatch(failure);
+  const onNotPdf = useEffectEvent(() => props.onNotPdf?.(failure));
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- hands a link that served a web page to the browser once
+  useEffect(() => {
+    if (notPdf) onNotPdf();
+  }, [notPdf]);
   const error =
     file !== null && unrenderable === file
       ? gt`The PDF could not be rendered. It may be damaged.`
-      : prepared._tag === "Failure" && !prepared.waiting
-        ? (errorDisplayMessage(Option.getOrNull(AsyncResult.error(prepared))?.cause, m) ??
-          m(msg("The PDF could not be loaded.")))
+      : failed && !notPdf
+        ? (errorDisplayMessage(failure, m) ?? m(msg("The PDF could not be loaded.")))
         : null;
   const localUri = file?.uri ?? null;
 

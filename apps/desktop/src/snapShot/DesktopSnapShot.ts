@@ -1,6 +1,5 @@
 // oxlint-disable effecttsgo/global-timers -- Capture timeouts and Electron overlay animation timers run at native callback boundaries outside Effect fibers.
 
-import { pipe } from "effect/Function";
 import {
   DEFAULT_CLIENT_SETTINGS,
   DesktopPendingSnapShot,
@@ -94,6 +93,7 @@ import {
 } from "./snapShot.ts";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { readImageDimensions } from "@xcode/shared/imageDimensions";
+import * as Function from "effect/Function";
 
 const isCaptureSetupRequiredError = Schema.is(CaptureSetupRequiredError);
 
@@ -292,7 +292,11 @@ export class DesktopSnapShotSetupError extends Schema.TaggedError<DesktopSnapSho
 
 function macCommandFailure(cause: unknown) {
   const failure = Predicate.isObject(cause) ? cause : {};
-  if ("killed" in failure && failure.killed === true) return { status: "timed-out" } as const;
+  if (
+    ("killed" in failure && failure.killed === true) ||
+    ("code" in failure && failure.code === "ABORT_ERR")
+  )
+    return { status: "timed-out" } as const;
   return "code" in failure && typeof failure.code === "number"
     ? ({ status: "exited", exitCode: failure.code } as const)
     : ({ status: "failed" } as const);
@@ -1330,7 +1334,7 @@ export const make = Effect.gen(function* () {
             snapShotShortcutModifierPair(shortcut),
             onCurrentShortcut,
             () => {
-              void pipe(
+              void Function.pipe(
                 snapShotShortcutRegistrationFailureMessage(shortcut, environment.platform),
                 setShortcutFailure,
                 runPromise,

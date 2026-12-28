@@ -57,6 +57,8 @@ import {
   latestHarnessVersionCacheKeys,
 } from "@xcode/harness-core/server/maintenanceResolver";
 import type { HarnessSnapshotSource } from "./builtInHarnessCatalog.ts";
+import * as MutableRef from "effect/MutableRef";
+import { runUnlessUpdating } from "./harnessMaintenanceCommandCoordinator.ts";
 
 export type HarnessMaintenanceActionKind = "update";
 
@@ -662,7 +664,8 @@ export const layer = Layer.effect(
       readonly instance: HarnessInstance;
       readonly cwd: string;
     }>();
-    const maintenanceActionStatesRef = yield* Ref.make<
+    // Mutable so a harness commit can read and clear it in the same synchronous step.
+    const maintenanceActionStatesRef = MutableRef.make<
       ReadonlyMap<
         HarnessInstanceId,
         { readonly update?: ServerHarnessUpdateState; readonly targetVersion?: string | undefined }
@@ -672,9 +675,11 @@ export const layer = Layer.effect(
     const liveSubsRef = yield* Ref.make<ReadonlyMap<HarnessInstanceId, HarnessInstance>>(new Map());
     const syncSemaphore = yield* Semaphore.make(1);
 
+    // The row each instance's cache file should end up with, set in commit order.
+    const latestToPersist = new Map<HarnessInstanceId, ServerHarness>();
     const persistHarness = Effect.fn("HarnessRegistry.persistHarness")(function* (
       harness: ServerHarness,
-    ) {
+    ): Effect.fn.Return<void> {
       const key = snapshotInstanceKey(harness);
       const filePath = yield* resolveHarnessStatusCachePath({
         cacheDir: config.harnessStatusCacheDir,
@@ -691,13 +696,15 @@ export const layer = Layer.effect(
         Effect.tapError(Effect.logError),
         Effect.ignore,
       );
+      // Writes can overlap, so this older one may have just replaced a newer commit's file.
+      const latest = latestToPersist.get(key);
+      if (latest !== undefined && latest !== harness) yield* persistHarness(latest);
     });
 
-    const applyHarnessUpdateState = Effect.fn("applyHarnessUpdateState")(function* (
-      harness: ServerHarness,
-    ) {
-      const maintenanceActionStates = yield* Ref.get(maintenanceActionStatesRef);
-      const updateState = maintenanceActionStates.get(harness.instanceId)?.update;
+    const applyHarnessUpdateState = (harness: ServerHarness): ServerHarness => {
+      const updateState = MutableRef.get(maintenanceActionStatesRef).get(
+        harness.instanceId,
+      )?.update;
       if (!updateState) {
         const { updateState: _updateState, ...harnessWithoutUpdateState } = harness;
         return harnessWithoutUpdateState;
@@ -706,7 +713,38 @@ export const layer = Layer.effect(
         ...harness,
         updateState,
       };
+    };
+
+    // Latest-version status cannot resolve a failed recommended-version install.
+    const clearResolvedUpdateState = (harness: ServerHarness) => {
+      if (harness.versionAdvisory?.status !== "current") return;
+      const previous = MutableRef.get(maintenanceActionStatesRef);
+      const action = previous.get(harness.instanceId);
+      if (
+        action?.targetVersion !== undefined ||
+        (action?.update?.status !== "unchanged" && action?.update?.status !== "failed")
+      ) {
+        return;
+      }
+      const next = new Map(previous);
+      next.delete(harness.instanceId);
+      MutableRef.set(maintenanceActionStatesRef, next);
+    };
+
+    // Orders an instance's snapshots by arrival; `checkedAt` cannot, because the clock can move back.
+    type SnapshotSource = { readonly instance: HarnessInstance; readonly seq: number };
+    let lastSnapshotSeq = 0;
+    const committedSnapshotSeqs = new WeakMap<HarnessInstance, number>();
+    const nextSnapshotSource = (instance: HarnessInstance): SnapshotSource => ({
+      instance,
+      seq: ++lastSnapshotSeq,
     });
+    // Stamped before the read, so a snapshot streamed in meanwhile counts as newer.
+    const readInstanceSnapshot = (instance: HarnessInstance) =>
+      Effect.suspend(() => {
+        const source = nextSnapshotSource(instance);
+        return instance.snapshot.getSnapshot.pipe(Effect.map((harness) => ({ harness, source })));
+      });
 
     const upsertHarnesses = Effect.fn("upsertHarnesses")(function* (
       nextHarnesses: ReadonlyArray<ServerHarness>,
@@ -714,25 +752,32 @@ export const layer = Layer.effect(
         readonly publish?: boolean;
         readonly persist?: boolean;
         readonly replace?: boolean;
+        readonly source?: SnapshotSource;
       },
     ) {
       const manifest = yield* manifestService.current;
-      const nextHarnessesWithUpdateState = yield* Effect.forEach(
-        nextHarnesses,
-        applyHarnessUpdateState,
-        {
-          concurrency: "unbounded",
-        },
-      );
-      const [previousHarnesses, harnesses, harnessesToPersist] = yield* Ref.modify(
+      const { changed, harnesses, harnessesToPersist } = yield* Ref.modify(
         harnessesRef,
         (previousHarnesses) => {
+          const source = options?.source;
+          if (source !== undefined) {
+            if (source.seq < (committedSnapshotSeqs.get(source.instance) ?? 0)) {
+              const harnessesToPersist: Array<ServerHarness> = [];
+              return [
+                { changed: false, harnesses: previousHarnesses, harnessesToPersist },
+                previousHarnesses,
+              ];
+            }
+            committedSnapshotSeqs.set(source.instance, source.seq);
+            nextHarnesses.forEach(clearResolvedUpdateState);
+          }
           const mergedHarnesses = new Map(
             previousHarnesses.map((harness) => [snapshotInstanceKey(harness), harness] as const),
           );
           const updatedKeys = new Set<HarnessInstanceId>();
 
-          for (const harness of nextHarnessesWithUpdateState) {
+          for (const rawHarness of nextHarnesses) {
+            const harness = applyHarnessUpdateState(rawHarness);
             const key = snapshotInstanceKey(harness);
             updatedKeys.add(key);
             mergedHarnesses.set(
@@ -748,20 +793,23 @@ export const layer = Layer.effect(
               classifyCompatibility(harness, manifest),
             ),
           );
-          const harnessesToPersist = harnesses.filter((harness) =>
-            updatedKeys.has(snapshotInstanceKey(harness)),
-          );
-          return [[previousHarnesses, harnesses, harnessesToPersist] as const, harnesses];
+          const changed = haveHarnessesChanged(previousHarnesses, harnesses);
+          const harnessesToPersist =
+            changed && options?.persist !== false
+              ? harnesses.filter((harness) => updatedKeys.has(snapshotInstanceKey(harness)))
+              : [];
+          for (const harness of harnessesToPersist) {
+            latestToPersist.set(snapshotInstanceKey(harness), harness);
+          }
+          return [{ changed, harnesses, harnessesToPersist }, harnesses];
         },
       );
 
-      if (haveHarnessesChanged(previousHarnesses, harnesses)) {
-        if (options?.persist !== false) {
-          yield* Effect.forEach(harnessesToPersist, persistHarness, {
-            concurrency: "unbounded",
-            discard: true,
-          });
-        }
+      if (changed) {
+        yield* Effect.forEach(harnessesToPersist, persistHarness, {
+          concurrency: "unbounded",
+          discard: true,
+        });
         if (options?.publish !== false) {
           // A newer upsert may have committed and published during the cache write; never republish an older array.
           yield* PubSub.publish(changesPubSub, yield* Ref.get(harnessesRef));
@@ -784,26 +832,9 @@ export const layer = Layer.effect(
     });
     const syncHarness = Effect.fn("syncHarness")(function* (
       harness: ServerHarness,
-      options?: {
-        readonly publish?: boolean;
-      },
+      source: SnapshotSource,
     ) {
-      // Latest-version status cannot resolve a failed recommended-version install.
-      if (harness.versionAdvisory?.status === "current") {
-        yield* Ref.update(maintenanceActionStatesRef, (previous) => {
-          const action = previous.get(harness.instanceId);
-          if (
-            action?.targetVersion !== undefined ||
-            (action?.update?.status !== "unchanged" && action?.update?.status !== "failed")
-          ) {
-            return previous;
-          }
-          const next = new Map(previous);
-          next.delete(harness.instanceId);
-          return next;
-        });
-      }
-      const harnesses = yield* upsertHarnesses([harness], options);
+      const harnesses = yield* upsertHarnesses([harness], { source });
       yield* refreshCompatibility;
       return harnesses;
     });
@@ -819,7 +850,7 @@ export const layer = Layer.effect(
         if (targetIds.size === 0) {
           return yield* Ref.get(harnessesRef);
         }
-        yield* Ref.update(maintenanceActionStatesRef, (previous) => {
+        MutableRef.update(maintenanceActionStatesRef, (previous) => {
           const next = new Map(previous);
           for (const instanceId of targetIds) {
             if (input.state === null || input.state.status === "idle") {
@@ -831,20 +862,16 @@ export const layer = Layer.effect(
           return next;
         });
 
-        const existingHarnesses = yield* Ref.get(harnessesRef);
-        const matchingHarnesses = existingHarnesses.filter((candidate) =>
-          targetIds.has(candidate.instanceId),
-        );
-        if (matchingHarnesses.length === 0) {
-          return existingHarnesses;
+        const [previousHarnesses, harnesses] = yield* Ref.modify(harnessesRef, (prev) => {
+          const next = prev.map((candidate) =>
+            targetIds.has(candidate.instanceId) ? applyHarnessUpdateState(candidate) : candidate,
+          );
+          return [[prev, next] as const, next];
+        });
+        if (haveHarnessesChanged(previousHarnesses, harnesses)) {
+          yield* PubSub.publish(changesPubSub, yield* Ref.get(harnessesRef));
         }
-
-        const nextHarnesses = yield* Effect.forEach(matchingHarnesses, applyHarnessUpdateState, {
-          concurrency: "unbounded",
-        });
-        return yield* upsertHarnesses(nextHarnesses, {
-          persist: false,
-        });
+        return harnesses;
       },
     );
 
@@ -857,16 +884,16 @@ export const layer = Layer.effect(
       const harnessSource = buildSnapshotSource(instance);
       // Enrichment can publish a newer snapshot before refresh returns its pre-enrichment probe.
       const probe = yield* harnessSource.refresh.pipe(
-        Effect.andThen(harnessSource.getSnapshot),
+        Effect.andThen(readInstanceSnapshot(instance)),
         Effect.exit,
       );
       // Settings can replace or remove the instance mid-probe; its late result or failure is stale.
       if (!(yield* isCurrentInstance(instance))) {
         return yield* Ref.get(harnessesRef);
       }
-      const nextHarness = yield* probe;
-      return yield* correlateSnapshotWithSource(harnessSource, nextHarness).pipe(
-        Effect.flatMap(syncHarness),
+      const { harness, source } = yield* probe;
+      return yield* correlateSnapshotWithSource(harnessSource, harness).pipe(
+        Effect.flatMap((next) => syncHarness(next, source)),
       );
     });
 
@@ -1213,11 +1240,18 @@ export const layer = Layer.effect(
         // Subscribe before reading so a probe completing mid-sync is observed by at least one path.
         for (const [, instance] of newlyAdded) {
           const source = buildSnapshotSource(instance);
+          // Stamped on arrival: a slow cache write holds up the consumer, not the order.
+          const updates = yield* source.streamChanges.pipe(
+            Stream.map((harness) => ({ harness, source: nextSnapshotSource(instance) })),
+            Stream.toQueue({ capacity: "unbounded" }),
+          );
           // A replaced instance stays open while its sessions drain; its snapshots are stale.
-          yield* Stream.runForEach(source.streamChanges, (harness) =>
+          yield* Stream.runForEach(Stream.fromQueue(updates), (update) =>
             Effect.gen(function* () {
               if (!(yield* isCurrentInstance(instance))) return;
-              yield* correlateSnapshotWithSource(source, harness).pipe(Effect.flatMap(syncHarness));
+              yield* correlateSnapshotWithSource(source, update.harness).pipe(
+                Effect.flatMap((next) => syncHarness(next, update.source)),
+              );
             }),
           ).pipe(Effect.forkScoped);
           if (instance.workspaceRescans) {
@@ -1232,8 +1266,7 @@ export const layer = Layer.effect(
           newlyAdded,
           ([, instance]) =>
             Effect.gen(function* () {
-              const source = buildSnapshotSource(instance);
-              const harness = yield* source.getSnapshot;
+              const { harness, source } = yield* readInstanceSnapshot(instance);
               // Boot shows the cached status until this instance's first check publishes a result.
               if (
                 awaitingBootInstances.has(instance) &&
@@ -1241,7 +1274,9 @@ export const layer = Layer.effect(
               ) {
                 return yield* refreshCompatibility;
               }
-              yield* correlateSnapshotWithSource(source, harness).pipe(Effect.flatMap(syncHarness));
+              yield* correlateSnapshotWithSource(buildSnapshotSource(instance), harness).pipe(
+                Effect.flatMap((next) => syncHarness(next, source)),
+              );
             }).pipe(Effect.ignoreCause({ log: true })),
           { concurrency: "unbounded", discard: true },
         );
@@ -1255,13 +1290,13 @@ export const layer = Layer.effect(
             Effect.gen(function* () {
               // Its first check publishes the new label anyway; the placeholder must not replace the cache.
               if (yield* instance.snapshot.isAwaitingFirstCheck ?? Effect.succeed(false)) return;
-              const harness = yield* instance.snapshot.getSnapshot;
+              const { harness, source } = yield* readInstanceSnapshot(instance);
               const previous = published.get(instance.instanceId);
               if (
                 previous?.displayName !== harness.displayName ||
                 previous?.accentColor !== harness.accentColor
               ) {
-                yield* syncHarness(harness);
+                yield* syncHarness(harness, source);
               }
             }).pipe(Effect.ignoreCause({ log: true })),
           { concurrency: "unbounded", discard: true },
@@ -1291,7 +1326,7 @@ export const layer = Layer.effect(
         if (haveHarnessesChanged(previousHarnesses, harnesses)) {
           yield* PubSub.publish(changesPubSub, harnesses);
         }
-        yield* Ref.update(maintenanceActionStatesRef, (previous) => {
+        MutableRef.update(maintenanceActionStatesRef, (previous) => {
           const next = new Map(previous);
           for (const instanceId of previous.keys()) {
             if (!knownInstanceIds.has(instanceId)) {
@@ -1601,14 +1636,23 @@ export const layer = Layer.effect(
                 ? [
                     [
                       maintenance.refreshLatestVersionSource.key,
-                      maintenance.refreshLatestVersionSource.run,
+                      maintenance.refreshLatestVersionSource,
                     ] as const,
                   ]
                 : [],
             ),
           ),
-          ([key, run]) => latestVersions.cached(key, Effect.as(run, null)),
-          { concurrency: "unbounded", discard: true },
+          ([key, { lockKey, run }]) =>
+            latestVersions.cached(
+              key,
+              runUnlessUpdating(lockKey, run).pipe(
+                // A skipped refresh must not count as done, or the next check would skip it too.
+                Effect.flatMap((ran) => (ran ? Effect.void : latestVersions.invalidate(key))),
+                Effect.as(null),
+              ),
+            ),
+          // One at a time: two Homebrews share a lock, and the second would skip its refresh.
+          { discard: true },
         );
       }
       yield* Effect.forEach(
@@ -1639,7 +1683,7 @@ export const layer = Layer.effect(
       const harnessSource = buildSnapshotSource(instance);
       const result = yield* instance.snapshot
         .refreshUsage({ fresh })
-        .pipe(Effect.andThen(harnessSource.getSnapshot), Effect.exit);
+        .pipe(Effect.andThen(readInstanceSnapshot(instance)), Effect.exit);
       if (!(yield* isCurrentInstance(instance))) return;
       if (Exit.isFailure(result)) {
         if (Cause.hasInterruptsOnly(result.cause)) return yield* Effect.interrupt;
@@ -1651,8 +1695,9 @@ export const layer = Layer.effect(
         );
         return;
       }
-      yield* correlateSnapshotWithSource(harnessSource, result.value).pipe(
-        Effect.flatMap(syncHarness),
+      const { harness, source } = result.value;
+      yield* correlateSnapshotWithSource(harnessSource, harness).pipe(
+        Effect.flatMap((next) => syncHarness(next, source)),
       );
     });
 

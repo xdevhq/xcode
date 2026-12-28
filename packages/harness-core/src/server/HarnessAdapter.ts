@@ -132,6 +132,7 @@ export const HarnessAdapterTurnMessage = Schema.Struct({
   attachments: Schema.Array(ChatAttachment),
   createdBy: OrchestrationV2ConversationMessage.fields.createdBy,
   creationSource: OrchestrationV2ConversationMessage.fields.creationSource,
+  delegatedCompletion: OrchestrationV2ConversationMessage.fields.delegatedCompletion,
   scheduledTaskId: OrchestrationV2ConversationMessage.fields.scheduledTaskId,
   senderThreadId: OrchestrationV2ConversationMessage.fields.senderThreadId,
   /** Pending steers included in this prompt, in delivery order. */
@@ -155,6 +156,8 @@ export const HarnessAdapterEvent = Schema.Union([
     driver: HarnessDriverKind,
     appThread: OrchestrationV2AppThread,
     createOnly: Schema.optional(Schema.Boolean),
+    /** The run that shows this child, which takes it in even after its root turn ended. */
+    runId: Schema.optional(RunId),
   }),
   Schema.Struct({
     type: Schema.Literal("harness_session.updated"),
@@ -255,6 +258,10 @@ export const HarnessAdapterEvent = Schema.Union([
     chunk: Schema.String,
     /** Replace any retained live tail before appending (e.g., cursor-zero shell recovery). */
     replace: Schema.optional(Schema.Boolean),
+    /** In-process recovery after hub eviction. Includes this chunk, never sent to clients. */
+    snapshot: Schema.optional(
+      Schema.declare<() => string>((value): value is () => string => typeof value === "function"),
+    ),
   }),
   /** Unpersisted predicted next prompt for the run; empty `text` withdraws it. */
   Schema.Struct({
@@ -285,6 +292,10 @@ export const HarnessAdapterEvent = Schema.Union([
     status: Schema.Literals(["completed", "interrupted", "cancelled"]),
     failure: Schema.Null,
     reason: Schema.optional(Schema.String),
+    /** An answer-only interrupt leaves background agents reporting to this run. */
+    childTurnsContinue: Schema.optional(Schema.Literal(true)),
+    /** The turn ended on tool calls the harness blocked without asking the user. */
+    permissionDenied: Schema.optional(Schema.Literal(true)),
     threadDisposition: Schema.Literals(["reusable", "broken"]),
     /** The provider dropped this turn's request before persisting it to native history. */
     promptDropped: Schema.optional(Schema.Literal(true)),
@@ -650,6 +661,11 @@ export interface HarnessAdapterOpenSessionInput {
   readonly backgroundCompaction?: Effect.Effect<boolean>;
   readonly resumeFromSession?: OrchestrationV2HarnessSession;
   readonly initialNativeThreadId?: string;
+  /**
+   * Fail when `initialNativeThreadId` cannot be loaded instead of opening another session. For a
+   * caller with nothing to carry into a replacement: a history read, or an import X Code holds no copy of.
+   */
+  readonly requireExistingSession?: boolean;
   readonly initialHarnessItemIdentityVersion?: 2;
 }
 
@@ -695,6 +711,22 @@ export interface HarnessAdapterTurnInput {
   readonly message: HarnessAdapterTurnMessage;
   /** Leading characters of `message.text` that are inline handoff context, not the user's words. */
   readonly inlineContextLength?: number;
+  /**
+   * Run right before the prompt can first reach the harness, after every wait that sends nothing.
+   * A start interrupted before this delivered nothing, so the native session stays usable. If it
+   * fails, fail the start without sending the prompt.
+   */
+  readonly onPromptOffer?: Effect.Effect<void, HarnessAdapterTurnStartError>;
+  /**
+   * Set when `message` carries pending context and the user's own text probably names a grouped
+   * command such as `/git/hello`. An adapter whose harness has that command now sends this text
+   * with no files instead, marks its harness turn `contextDeferred`, and runs `onSend` in place of
+   * `onPromptOffer`. Otherwise it sends `message` as usual.
+   */
+  readonly bareCommand?: {
+    readonly text: string;
+    readonly onSend: Effect.Effect<void>;
+  };
   readonly modelSelection: ModelSelection;
   readonly runtimePolicy: HarnessAdapterRuntimePolicy;
   readonly appContext?: ReadonlyArray<{
@@ -784,14 +816,19 @@ export interface HarnessAdapterRollbackThreadInput {
   readonly harnessThread: OrchestrationV2HarnessThread;
   readonly target: HarnessAdapterRollbackTarget;
   readonly harnessThreadTurns: ReadonlyArray<OrchestrationV2HarnessTurn>;
+  /** Whether files are restored next, which background work left running could overwrite. */
+  readonly restoreFiles?: boolean;
 }
 
 export interface HarnessAdapterForkThreadInput {
   readonly sourceHarnessThread: OrchestrationV2HarnessThread;
   readonly sourceHarnessTurns?: ReadonlyArray<OrchestrationV2HarnessTurn>;
   readonly harnessTurnId?: HarnessTurnId;
+  /** Whether the boundary run saved a reply. Omitted means unknown, so adapters must not skip it. */
+  readonly sourceRunHasAssistantMessage?: Effect.Effect<boolean>;
   /** The message that started the run `harnessTurnId` belongs to. */
-  readonly message?: Pick<OrchestrationV2ConversationMessage, "role" | "text" | "attachments">;
+  readonly message?: Pick<OrchestrationV2ConversationMessage, "role" | "text" | "attachments"> &
+    Partial<Pick<OrchestrationV2ConversationMessage, "createdBy" | "creationSource">>;
   readonly targetThreadId: ThreadId;
   readonly ownerNodeId?: NodeId;
   readonly modelSelection?: ModelSelection;
@@ -910,12 +947,25 @@ export interface HarnessAdapterSessionRuntime {
     accept?: (event: HarnessAdapterEvent) => boolean,
   ) => Effect.Effect<HarnessAdapterEventSubscription>;
   readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
+  /**
+   * Whether the process holds hooks of a skill, which a resume does not restore. Only the idle
+   * release waits for them: they are not work, so a thread can still settle or detach.
+   */
+  readonly holdsSkillHooks?: Effect.Effect<boolean>;
   /** A command can still report its exit after its wait expires. Do not pin idle sessions for it. */
   readonly hasRunningDetachedCommand?: Effect.Effect<boolean>;
   /** Root-subscription probe; replacement checks opt in to subagents owned by the live process. */
   readonly hasPendingBackgroundWorkForThread?: (
     harnessThread: OrchestrationV2HarnessThread,
     options?: { readonly includeSubagents?: boolean },
+  ) => Effect.Effect<boolean>;
+  /** Snapshot of which native tasks may still be running after Stop, excluding reports in flight. */
+  readonly backgroundTaskProbeAfterStop?: (
+    harnessThread: OrchestrationV2HarnessThread,
+  ) => Effect.Effect<(nativeTaskId: string) => boolean>;
+  /** Work ended but its wake turn has not started; the stored roster still lists it as running. */
+  readonly owesBackgroundWake?: (
+    harnessThread: OrchestrationV2HarnessThread,
   ) => Effect.Effect<boolean>;
   /**
    * Set only if all session background tasks and tool calls end with its process. Releasing the
@@ -929,6 +979,13 @@ export interface HarnessAdapterSessionRuntime {
    * resume the conversation, and X sees the background work and dev servers it started.
    */
   readonly releaseOnNetworkChange?: Effect.Effect<boolean>;
+  /** Whether something outside X Code deleted or replaced the program this process runs. */
+  readonly programReplaced?: Effect.Effect<boolean>;
+  /**
+   * Called before Force stop closes the session. Set it when the process can outlive its session,
+   * so that this one ends with it and serves no later session.
+   */
+  readonly retireProcess?: Effect.Effect<void>;
   /** A steering interrupt can leave session-owned work that an explicit Stop must end. */
   readonly closeSessionOnStop?: true;
   readonly getModelContextWindow?: (
@@ -959,6 +1016,18 @@ export interface HarnessAdapterSessionRuntime {
     /** The run this load is for, when it continues a run a server restart cut off. */
     readonly restartContinuationRunId?: RunId;
   }) => Effect.Effect<OrchestrationV2HarnessThread, HarnessAdapterError>;
+  /**
+   * How a native subagent's first run since `startedAt` ended, waiting for it if it still runs.
+   * Undefined if the session itself tracks the subagent, is already asked, unloads `harnessThread`,
+   * or gets only errors for minutes.
+   */
+  readonly subagentOutcome?: (input: {
+    /** The loaded parent thread. */
+    readonly harnessThread: OrchestrationV2HarnessThread;
+    readonly subagentId: OrchestrationV2Subagent["id"];
+    readonly nativeThreadId: string;
+    readonly startedAt: NonNullable<OrchestrationV2Subagent["startedAt"]>;
+  }) => Effect.Effect<HarnessAdapterSubagentOutcome | undefined, HarnessAdapterError>;
   /**
    * Stops what a restart load keeps running for `runId`, once that run ended for good before
    * its turn started. A load for another run is left alone.
@@ -1007,6 +1076,10 @@ export interface HarnessAdapterSessionRuntime {
     readonly harnessThread: OrchestrationV2HarnessThread;
     readonly modelSelection: ModelSelection;
   }) => Effect.Effect<HarnessAdapterPreparedCompaction | null, HarnessAdapterError, Scope.Scope>;
+  /** The source still owns work that switching to a copy would end. The caller keeps the copy. */
+  readonly preparedCompactionBlocked?: (
+    harnessThread: OrchestrationV2HarnessThread,
+  ) => Effect.Effect<boolean>;
   /**
    * Called only while no turn runs on the provider thread. Adds what the source session gained
    * after the cut to the copy and returns the same provider thread on the copy, or null when the
@@ -1070,8 +1143,12 @@ export interface HarnessAdapterSessionRuntime {
   }) => Effect.Effect<
     {
       readonly matched: ReadonlyArray<string>;
-      /** For analytics when nothing matched: whether this session ever listed one of the ids. */
-      readonly unmatchedKind?: "finished" | "never_listed";
+      /**
+       * Why nothing matched. `foreground_subagent`: the tasks run and were marked, but stop when the
+       * subagent that owns them ends its turn, so they cannot wake it. The others are for analytics:
+       * whether this session ever listed one of the ids.
+       */
+      readonly unmatchedKind?: "finished" | "never_listed" | "foreground_subagent";
     },
     HarnessAdapterError
   >;
@@ -1150,7 +1227,7 @@ export class HarnessAdapter extends Context.Service<
     readonly requiresInstallationWhileRunning?: boolean;
     /** Start importing code in the background without constructing a session or running the CLI. */
     readonly preload?: Effect.Effect<void>;
-    /** Captured before opening each shared runtime. */
+    /** Captured before opening each runtime. */
     readonly viewedIdlePolicy?: () => ViewedIdlePolicy;
     readonly getCapabilities: () => Effect.Effect<
       OrchestrationV2HarnessCapabilities,
@@ -1162,6 +1239,7 @@ export class HarnessAdapter extends Context.Service<
     /**
      * True when `steerTurn` on the provider thread's running turn would decline this text, so
      * promoting it can only run it next. Runs inside a command decision, so it must not do I/O.
+     * `text` is the expanded prompt `steerTurn` would receive, not the stored message.
      */
     readonly needsOwnTurn?: (input: {
       readonly text: string;

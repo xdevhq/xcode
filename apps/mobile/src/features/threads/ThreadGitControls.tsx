@@ -25,7 +25,7 @@ import {
   threadPullRequestKeyOf,
 } from "@xcode/client-runtime/thread-pull-requests";
 import { StackActions, useNavigation } from "@react-navigation/native";
-import { resolveCheckoutBranch } from "@xcode/client-runtime/checkout-branch";
+import { resolveCheckoutBranch, compactBranchLabel } from "@xcode/client-runtime/checkout-branch";
 import { sourceControlClients } from "@xcode/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
 
@@ -39,7 +39,6 @@ import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { buildThreadTerminalMenu, type TerminalMenuSession } from "../terminal/terminalMenu";
 import {
-  compactMenuBranchLabel,
   compactMenuStatus,
   linkedPullRequestMenuIcon,
   linkedPullRequestMenuSubtitle,
@@ -390,7 +389,7 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
           : [
               {
                 id: "git-status",
-                title: compactMenuBranchLabel(props.currentBranch),
+                title: compactBranchLabel(props.currentBranch),
                 icon: "point.topleft.down.curvedto.point.bottomright.up",
                 disabled: true,
                 subtitle: gt`Repository worktrees`,
@@ -400,7 +399,7 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
         : [
             {
               id: "git-status",
-              title: compactMenuBranchLabel(model.currentBranchLabel),
+              title: compactBranchLabel(model.currentBranchLabel),
               icon: "point.topleft.down.curvedto.point.bottomright.up",
               disabled: true,
               subtitle: compactMenuStatus(props.gitStatus, messages),
@@ -548,7 +547,7 @@ export function useThreadGitPanelItems(props: ThreadGitMenuProps): ReadonlyArray
   return [
     {
       id: "git-status",
-      title: compactMenuBranchLabel(model.currentBranchLabel),
+      title: compactBranchLabel(model.currentBranchLabel),
       icon: "point.topleft.down.curvedto.point.bottomright.up",
       disabled: true,
       subtitle: compactMenuStatus(status, messages),

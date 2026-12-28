@@ -3,7 +3,7 @@ import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { useAtomValue } from "@effect/atom-react";
 import {
   HarnessDriverKind,
-  HarnessInstanceId,
+  type HarnessInstanceId,
   type EnvironmentId,
   type ServerHarness,
 } from "@xcode/contracts";
@@ -21,6 +21,7 @@ import { Input } from "../ui/input";
 import { WizardFooter, WizardHeader, WizardPanel, WizardPopup } from "../ui/wizard";
 import { MultipleAccountsNote } from "./MultipleAccountsNote";
 import { SettingsRow } from "./settingsLayout";
+import { newChatGptAccount, newChatGptAccountId } from "@xcode/client-runtime/new-harness";
 
 const CODEX_DRIVER_KIND = HarnessDriverKind.make("codex");
 
@@ -45,7 +46,8 @@ export function AddCodexAccountDialog({
   const [name, setName] = useState(
     () => gt({ context: "default name for a ChatGPT account" })`Personal`,
   );
-  const displayName = `ChatGPT - ${name.trim()}`;
+  const account = newChatGptAccount(name);
+  const displayName = account.displayName!;
   const [instanceId, setInstanceId] = useState<HarnessInstanceId | null>(null);
   const [pending, setPending] = useState(false);
   const harness = useAtomValue(harnessesIgnoringCheckedAtAtom(environmentId), (harnesses) =>
@@ -59,19 +61,14 @@ export function AddCodexAccountDialog({
     if (pending || !name.trim() || !readEnvironmentScope(environmentId, AuthHarnessesManageScope))
       return;
     setPending(true);
-    const id = HarnessInstanceId.make(`codex_${randomUUID()}`);
+    const id = newChatGptAccountId(randomUUID());
     const result = await update({
       environmentId,
       input: {
         patch: {
           harnessInstances: {
             ...settings.harnessInstances,
-            [id]: {
-              driver: CODEX_DRIVER_KIND,
-              displayName,
-              enabled: true,
-              config: { enabled: true, setupMode: "managed" },
-            },
+            [id]: account,
           },
         },
       },

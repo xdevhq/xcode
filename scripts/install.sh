@@ -176,13 +176,46 @@ fi
 
 version="${XCODEAPP_VERSION:-}"
 if [ -z "$version" ]; then
+  # GitHub can return an entire release page on one line. Match fields in API order.
+  first_release_version() {
+    LC_ALL=C tr '{},' '\n\n\n' < "$tmp_index" |
+      LC_ALL=C sed -n 's/^[[:space:]]*"tag_name"[[:space:]]*:[[:space:]]*"v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)"[[:space:]]*$/\1/p' |
+      head -n 1
+  }
   tmp_index="$(mktemp)"
   # release.yml marks only plain stable releases latest. This is a github.com
   # page, so it is not cut off by the API quota.
   fetch "https://github.com/${repo}/releases/latest" "$tmp_index" application/json
-  version="$(sed -n 's/.*"tag_name": *"v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)".*/\1/p' "$tmp_index" | head -n 1)"
+  version="$(first_release_version)"
   rm -f "$tmp_index"
   [ -n "$version" ] || fail "could not find a release; set XCODEAPP_VERSION"
+fi
+
+# True when release $1 (X.Y.Z) is newer than $2. macOS sort may lack -V.
+newer_release() (
+  IFS=.
+  set -- $1 $2
+  [ "$1" -eq "$4" ] || { [ "$1" -gt "$4" ]; exit; }
+  [ "$2" -eq "$5" ] || { [ "$2" -gt "$5" ]; exit; }
+  [ "$3" -gt "$6" ]
+)
+# An older xcode-cli cannot open a database the desktop app's newer build has migrated, so the
+# default run keeps the app's xcode-cli command. A chosen version still replaces it.
+if [ -z "${XCODEAPP_VERSION:-}" ] &&
+  [ "$(readlink "${bin_dir}/xcode-cli" 2>/dev/null || true)" = "${xcode_home}/bin/xcode-cli" ]; then
+  # Under `curl | sh` stdin is this script, so the launcher must not read it.
+  desktop_version="$(NO_COLOR=1 "${bin_dir}/xcode-cli" --version </dev/null 2>/dev/null | sed -n 's/^xcode-cli v\([0-9].*\)$/\1/p')"
+  desktop_release="$(printf '%s\n' "$desktop_version" | sed -n 's/^\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)\(-.*\)\{0,1\}$/\1/p')"
+  # The latest release is always plain X.Y.Z, which is newer than its own prereleases.
+  if [ -n "$desktop_release" ] && newer_release "$desktop_release" "$version"; then
+    if "$interactive"; then printf '\r\033[2K' >&2; fi
+    printf '  Kept the xcode-cli command from your desktop app: it runs %s, newer than %s.\n  To replace it anyway, set XCODEAPP_VERSION=%s and run this again.\n\n' "$desktop_version" "$version" "$version" >&2
+    case ":${PATH}:" in
+      *":${bin_dir}:"* | *":${bin_dir}/:"*) ;;
+      *) printf '  %s is not on your PATH yet. Add it in the desktop app under Settings > About > xcode-cli command.\n\n' "$bin_dir" ;;
+    esac
+    exit 0
+  fi
 fi
 
 stem="xcode-cli-${version}-${platform}-${arch}"

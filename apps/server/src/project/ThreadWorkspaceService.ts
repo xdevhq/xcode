@@ -16,16 +16,17 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-
 import {
   OrchestratorDispatchError,
   threadHasUnfinishedWork,
+  UNFINISHED_WORK_RECORD_FILTER,
 } from "../orchestration-v2/Orchestrator.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ManagedProjectFolders from "./ManagedProjectFolders.ts";
 import * as ProjectService from "./ProjectService.ts";
+import { isUnreachableFolder } from "../workspace/WorkspacePaths.ts";
 
 export class ThreadWorkspaceError extends Schema.TaggedError<ThreadWorkspaceError>()(
   "ThreadWorkspaceError",
@@ -133,7 +134,7 @@ const make = Effect.gen(function* () {
 
     for (const candidate of moveSet.values()) {
       const records = yield* threads
-        .getThreadRecords(candidate.id, ["runs", "runtimeRequests"], { turnItemTypes: [] })
+        .getThreadRecords(candidate.id, ["runs", "runtimeRequests"], UNFINISHED_WORK_RECORD_FILTER)
         .pipe(Effect.mapError(fail(`Could not read "${candidate.title}".`)));
       if (threadHasUnfinishedWork(records)) {
         return yield* new ThreadWorkspaceError({
@@ -214,9 +215,7 @@ const make = Effect.gen(function* () {
         return yield* new ThreadWorkspaceError({ reason: "Side chats cannot change projects." });
       }
       const blocker = yield* threads
-        .getThreadRecords(threadId, ["runs", "runtimeRequests"], {
-          turnItemTypes: [],
-        })
+        .getThreadRecords(threadId, ["runs", "runtimeRequests"], UNFINISHED_WORK_RECORD_FILTER)
         .pipe(
           Effect.flatMap(threads.getWorkspaceMoveBlocker),
           Effect.mapError(fail("Could not read the thread's activity.")),
@@ -282,9 +281,11 @@ const make = Effect.gen(function* () {
           const candidateBlocker = yield* (
             candidate.archivedAt === null
               ? threads
-                  .getThreadRecords(candidate.id, ["runs", "runtimeRequests"], {
-                    turnItemTypes: [],
-                  })
+                  .getThreadRecords(
+                    candidate.id,
+                    ["runs", "runtimeRequests"],
+                    UNFINISHED_WORK_RECORD_FILTER,
+                  )
                   .pipe(Effect.flatMap(threads.getWorkspaceMoveBlocker))
               : threads
                   .hasUnsettledCheckpointCapture(candidate.id)
@@ -345,7 +346,7 @@ const make = Effect.gen(function* () {
           const exists = yield* fileSystem.stat(existingPath).pipe(
             Effect.map((stat) => stat.type === "Directory"),
             Effect.catch((error) =>
-              error.reason._tag === "NotFound"
+              isUnreachableFolder(error)
                 ? Effect.succeed(false)
                 : Effect.fail(
                     new ThreadWorkspaceError({

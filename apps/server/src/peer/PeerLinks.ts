@@ -41,7 +41,6 @@ import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 import { isLocalLoopbackHost, isTailnetHost } from "@xcode/shared/hostClassification";
 import * as HostProcess from "@xcode/shared/HostProcess";
-
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -64,6 +63,11 @@ export const probeTimeout = (origin: string) =>
 /** How long a listing waits on a link's addresses. */
 const LIST_PROBE_TIMEOUT = Duration.seconds(3);
 const DIRECT_PROBE_TIMEOUT = Duration.seconds(2);
+/**
+ * One failing peer holds up the whole listing, so this is shorter than a real call's retry delay.
+ * It must still outlast a network drop of up to 0.4 s, or a live peer lists as unreachable.
+ */
+const LIST_PROBE_RETRY_DELAY = Duration.millis(500);
 
 /** Node's TLS verification code in a failed request's cause chain, if any. */
 const certificateErrorCode = (error: unknown) => {
@@ -232,6 +236,39 @@ const connectionCode = (cause: unknown) =>
     .map((error) => (Predicate.hasProperty(error, "code") ? error.code : undefined))
     .find(Predicate.isString);
 
+/** What a silent linked peer reads as, wherever it is told. */
+export const didNotAnswer = (peer: {
+  readonly label: string;
+  readonly urls: ReadonlyArray<string>;
+  readonly advice?: string | undefined;
+}) =>
+  `${peer.label} did not answer${peer.urls.length === 0 ? "" : ` at ${peer.urls.join(", ")}`}.${peer.advice === undefined ? "" : ` ${peer.advice}`}`;
+
+/**
+ * No route of a linked peer answered as that peer. It names the peer and the addresses tried,
+ * so a caller that says more about the failure builds its own sentence from them. Clients
+ * receive it as the `PeerLinkError` it is.
+ */
+export class LinkedPeerSilent extends PeerLinkError.extend<LinkedPeerSilent>("LinkedPeerSilent")({
+  label: Schema.String,
+  urls: Schema.Array(Schema.String),
+  advice: Schema.optionalKey(Schema.String),
+}) {
+  static at(
+    peer: { readonly label: string; readonly urls: ReadonlyArray<string> },
+    advice?: string,
+  ) {
+    return new LinkedPeerSilent({
+      reason: "unreachable",
+      message: didNotAnswer({ ...peer, advice }),
+      label: peer.label,
+      urls: peer.urls,
+      ...(advice === undefined ? {} : { advice }),
+    });
+  }
+}
+export const isLinkedPeerSilent = Schema.is(LinkedPeerSilent);
+
 /** Why `origin` did not answer as X Code, short enough for a toast. Never echoes a body. */
 const probeFailure = (
   origin: string,
@@ -353,14 +390,14 @@ const make = Effect.gen(function* () {
     );
 
   /** The environment answering at `origin`, or why nothing there answers as X Code. */
-  const probe = (route: PeerRoute, retries = 1) => {
+  const probe = (route: PeerRoute, retries = 1, retryDelay = Duration.seconds(1)) => {
     const timeout = routeProbeTimeout(route);
     return clientFor(route).pipe(
       Effect.flatMap((client) => client.metadata.descriptor()),
       // A brief network drop must not list a live peer as down; the timeout still bounds both tries.
       Effect.retry({
         times: retries,
-        schedule: Schedule.spaced("1 second"),
+        schedule: Schedule.spaced(retryDelay),
         while: (error) => certificateErrorCode(error) === undefined,
       }),
       Effect.timeout(timeout),
@@ -374,8 +411,9 @@ const make = Effect.gen(function* () {
     route: PeerRoute,
     environmentId: EnvironmentId,
     retries?: number,
+    retryDelay?: Duration.Duration,
   ) {
-    const found = yield* probe(route, retries).pipe(Effect.option);
+    const found = yield* probe(route, retries, retryDelay).pipe(Effect.option);
     return Option.filter(found, (peer) => peer.environmentId === environmentId);
   });
 
@@ -860,6 +898,7 @@ const make = Effect.gen(function* () {
   const reach = Effect.fn("PeerLinks.reach")(function* (
     link: PeerLink,
     canonicalOrigin: string | undefined,
+    retryDelay?: Duration.Duration,
   ) {
     const approvedUrl = link.urls[0];
     if (approvedUrl === undefined) return Option.none();
@@ -881,7 +920,7 @@ const make = Effect.gen(function* () {
       }
       const peer = yield* withProbePermit(
         link.environmentId,
-        answersAs(approved, link.environmentId),
+        answersAs(approved, link.environmentId, 1, retryDelay),
       );
       return Option.map(peer, (peer) => ({ route: approved, peer }));
     }
@@ -896,7 +935,7 @@ const make = Effect.gen(function* () {
       Effect.orElseSucceed(() => undefined),
     );
     if (credential === undefined) return { ...link, status: "unreachable" } as const;
-    const answered = yield* reach(link, credential.canonicalOrigin).pipe(
+    const answered = yield* reach(link, credential.canonicalOrigin, LIST_PROBE_RETRY_DELAY).pipe(
       Effect.timeoutOrElse({ duration: LIST_PROBE_TIMEOUT, orElse: () => Effect.succeedNone }),
     );
     if (Option.isNone(answered)) return { ...link, status: "unreachable" } as const;
@@ -1041,13 +1080,13 @@ const make = Effect.gen(function* () {
           message: `The link to ${link.label} lost its credential. Link it again.`,
         });
       }
-      const approvedUrl = link.urls[0];
       const reached = yield* reach(link, credential.canonicalOrigin);
       if (Option.isNone(reached)) {
-        return yield* new PeerLinkError({
-          reason: "unreachable",
-          message: `${link.label} did not answer${approvedUrl === undefined ? "" : ` at ${approvedUrl}`}.${link.urls.length > 1 ? " Link it again to approve an alternate address." : ""}`,
-        });
+        // Only the first address was approved for the token, so no other one is tried or named.
+        return yield* LinkedPeerSilent.at(
+          { label: link.label, urls: link.urls.slice(0, 1) },
+          link.urls.length > 1 ? "Link it again to approve an alternate address." : undefined,
+        );
       }
       const { route, peer } = reached.value;
       // A link made before the peer had to fence linked work, or a peer moved

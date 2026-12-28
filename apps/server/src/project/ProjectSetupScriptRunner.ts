@@ -258,7 +258,11 @@ function wrapCommandForCompletion(
         // Parse the script at run time: a syntax error or a throw would otherwise drop the sentinel.
         // Only the script itself sees its `$?`: record it at the end of its last block, inside a named block's braces.
         // A native success leaves `$LASTEXITCODE` at 0 through a later cmdlet failure, so a zero code defers to `$?`.
-        "try { $__t3a = [scriptblock]::Create($__t3s).Ast; $__t3e = @($__t3a.EndBlock, $__t3a.ProcessBlock, $__t3a.BeginBlock) | Where-Object { $_ } | Select-Object -First 1; if ($__t3e) { $__t3s = $__t3s.Insert($__t3e.Extent.EndOffset - [int](-not $__t3e.Unnamed), [char]13 + '$global:__t3ok = $?' + [char]13) }; & ([scriptblock]::Create($__t3s)); $__xcodec = if ($LASTEXITCODE) { $LASTEXITCODE } elseif ($false -eq $__t3ok) { 1 } else { 0 } } catch { $_ | Out-Host; $__xcodec = 1 }",
+        // `exit` ends this shell, so a script with one that fits a Windows command line runs in a child.
+        "try { $__xcodea = [scriptblock]::Create($__xcodes).Ast; $__xcodee = @($__xcodea.EndBlock, $__xcodea.ProcessBlock, $__xcodea.BeginBlock) | Where-Object { $_ } | Select-Object -First 1; if ($__xcodee) { $__xcodes = $__xcodes.Insert($__xcodee.Extent.EndOffset - [int](-not $__xcodee.Unnamed), [char]13 + '$global:__xcodeok = $?' + [char]13) };\r" +
+          // On macOS the terminal holds a line over 1,023 bytes until the shell reads raw. PowerShell then
+          // waits for a cursor reply and garbles the line when no viewer sends one, so keep each line shorter.
+          "$__xcodeq = $__xcodes -replace '[''\\u2018-\\u201b]', '$0$0'; if ($__xcodeq.Length -lt 10000 -and $__xcodea.Find({ $args[0] -is [System.Management.Automation.Language.ExitStatementAst] }, $true)) { & (Get-Process -Id $PID).Path -EncodedCommand ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes('$global:LASTEXITCODE = $null; try { & ([scriptblock]::Create(''' + $__xcodeq + ''')) } catch { $_ | Out-Host; exit 1 }; exit $(if ($LASTEXITCODE) { $LASTEXITCODE } elseif ($false -eq $global:__xcodeok) { 1 } else { 0 })'))) } else { & ([scriptblock]::Create($__xcodes)) }; $__xcodec = if ($LASTEXITCODE) { $LASTEXITCODE } elseif ($false -eq $__xcodeok) { 1 } else { 0 } } catch { $_ | Out-Host; $__xcodec = 1 }",
         `Write-Host "${sentinel}$__xcodec"`,
       ].join("; ");
     }

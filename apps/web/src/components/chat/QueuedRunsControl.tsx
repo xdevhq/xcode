@@ -11,7 +11,6 @@ import {
   assistantCitationsToPlainText,
   collectAssistantCitations,
 } from "@xcode/shared/assistantCitations";
-import { collectComposerModelMentions } from "@xcode/client-runtime/composer-model-mentions";
 import { isSlashCommand } from "@xcode/shared/composerTrigger";
 import {
   isAttachmentOnlyBootstrapPrompt,
@@ -68,6 +67,7 @@ import { ModelMentionChip } from "./ModelMentionChip";
 import { TimelineRowTimestamp } from "./TimelineRowParts";
 import { FoldedMessageHeader, useScheduledTaskTitle } from "./TimelineUserMessageRow";
 import { buildExpandedImagePreview, type ExpandedImagePreview } from "./ExpandedImagePreview";
+import { collectModelMentionsOutsideCodeBlocks } from "@xcode/client-runtime/composer-model-mentions";
 
 export interface EditQueuedRunRequest {
   readonly runId: RunId;
@@ -577,7 +577,7 @@ function QueuedMessageText(props: {
   for (const { citation, start, end } of collectAssistantCitations(text)) {
     chips.push({ start, end, node: <AssistantCitationChip key={start} citation={citation} /> });
   }
-  for (const mention of collectComposerModelMentions(text)) {
+  for (const mention of collectModelMentionsOutsideCodeBlocks(text)) {
     chips.push({
       start: mention.start,
       end: mention.end,

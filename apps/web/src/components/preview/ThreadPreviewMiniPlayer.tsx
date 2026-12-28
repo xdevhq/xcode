@@ -64,6 +64,7 @@ import {
   type PreviewMiniPlayerFrame,
   resolveDeviceMiniPlayerCornerRadius,
   resolveDeviceMiniPlayerSourceSize,
+  type PreviewMiniPlayerSourceSize,
 } from "./previewMiniPlayerLayout";
 import {
   miniPlayerDeviceViewId,
@@ -71,6 +72,7 @@ import {
   useBrowserMiniPlayerSource,
   useHeldSourceSize,
   useStreamedSourceSize,
+  useControlBarHeight,
 } from "./threadPreviewMiniPlayerState";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 
@@ -236,6 +238,7 @@ function BrowserMiniPlayer({
                   true,
                 )
               }
+              onControlBarHeight={(height) => useControlBarHeight.setState(height, true)}
               onPopup={(popupTabId) =>
                 foreign
                   ? whenPreviewTabKnown(threadRef, popupTabId, () =>
@@ -353,7 +356,7 @@ function MiniPlayerShell({
 }: {
   readonly threadRef: ScopedThreadRef;
   readonly miniPlayer: PreviewMiniPlayerState;
-  readonly sourceSize: PreviewMiniPlayerSize;
+  readonly sourceSize: PreviewMiniPlayerSourceSize;
   readonly label: string;
   /** Absent for another thread's browser, which the host's panel cannot hold. */
   readonly onOpenInPanel: (() => void) | undefined;

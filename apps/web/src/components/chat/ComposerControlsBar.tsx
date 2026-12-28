@@ -11,13 +11,13 @@ import {
   ComposerModelPicker,
   type RuntimeModeOption,
 } from "./ComposerFooterControls";
-import {
-  type EnvironmentId,
-  type ModelSelection,
-  type HarnessDriverKind,
-  type HarnessInstanceId,
-  type RuntimeMode,
-  type ServerHarness,
+import type {
+  EnvironmentId,
+  ModelSelection,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  RuntimeMode,
+  ServerHarness,
 } from "@xcode/contracts";
 import type { EffortDisplay } from "@xcode/contracts/settings";
 import { cn } from "~/lib/utils";

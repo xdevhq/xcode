@@ -26,7 +26,6 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
@@ -227,6 +226,11 @@ interface SubagentWait extends SubagentRequestAwareness {
 const waitingUser = (thread: AgentAwarenessThread | null) =>
   thread !== null && thread.archivedAt === null ? subagentUserWait(thread) : null;
 
+const hasSideChatResult = (environmentId: EnvironmentId, thread: AgentAwarenessThread) =>
+  thread.lineage.sideChat === true &&
+  thread.archivedAt === null &&
+  projectThreadAwarenessV2({ environmentId, project: { title: "" }, thread }) !== null;
+
 function resolveAgentAwarenessRelayPublishSnapshot(input: {
   readonly environmentId: EnvironmentId;
   readonly thread: Option.Option<AgentAwarenessThread>;
@@ -405,8 +409,17 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     yield* trackSubagentRequest(threadId, threadShell);
     const publishedStateByThread = yield* Ref.get(publishedStateByThreadRef);
     const relayMayHoldRow = hasLivePublishedState(publishedStateByThread, threadId);
-    if (threadShell !== null && !isListedThreadLineage(threadShell.lineage) && !relayMayHoldRow) {
-      // Subagents and side chats have no relay rows to clear; per-event tombstones would needlessly redeliver user aggregates.
+    if (
+      threadShell !== null &&
+      !isListedThreadLineage(threadShell.lineage) &&
+      !relayMayHoldRow &&
+      (!heldCompletions.has(threadId) || threadShell.activeRunId !== null) &&
+      !hasSideChatResult(environmentId, threadShell)
+    ) {
+      // Subagents and unfinished side chats have no relay rows to clear; per-event tombstones would needlessly redeliver user aggregates.
+      // A side chat that resumes during the hold drops the result the relay never saw.
+      publishConfirmDeadlines.delete(threadId);
+      heldCompletions.delete(threadId);
       return;
     }
     const thread =
@@ -455,9 +468,14 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     }
 
     // Confirm tombstones over live state to avoid removing active cards.
-    // Confirm completion: a run can end moments before its continuation starts, and the relay
-    // alerts on every move into completed.
-    const requiresConfirmation = snapshot.state === null || snapshot.state?.phase === "completed";
+    // Confirm completion: a run can end moments before its continuation starts.
+    // A running side chat clears its old result, so the next one is a new move and alerts.
+    const sideChatResumed =
+      Option.isSome(thread) &&
+      thread.value.lineage.sideChat === true &&
+      thread.value.activeRunId !== null;
+    const requiresConfirmation =
+      snapshot.state === null ? !sideChatResumed : snapshot.state.phase === "completed";
     if (requiresConfirmation) {
       if (snapshot.state?.phase === "completed") heldCompletions.add(threadId);
       const nowMs = (yield* DateTime.now).epochMilliseconds;

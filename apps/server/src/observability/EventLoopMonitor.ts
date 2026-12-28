@@ -2,7 +2,6 @@ import * as NodeOS from "node:os";
 import * as NodePerfHooks from "node:perf_hooks";
 
 import type { ServerEventLoopStall } from "@xcode/contracts";
-import { RotatingFileSink, RotatingFileSinkError } from "@xcode/shared/logging";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -19,6 +18,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as ServerConfig from "../config.ts";
 import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
 import * as Metrics from "./Metrics.ts";
+import { makeAsyncRotatingFileSink } from "@xcode/shared/logging";
 
 // Lag is measured against this timer, so a stall can be undercounted by up to LAG_TIMER_MS.
 const LAG_TIMER_MS = 1000;
@@ -167,20 +167,10 @@ const layerWith = (
       const latestNoticeableStall = yield* Ref.make<
         { readonly stall: ServerEventLoopStall; readonly detectedAtMs: number } | undefined
       >(undefined);
-      const stallSink = yield* Effect.try({
-        try: () =>
-          new RotatingFileSink({
-            filePath: stallLog.filePath,
-            maxBytes: stallLog.maxBytes,
-            maxFiles: 1,
-            throwOnError: true,
-          }),
-        catch: (cause) =>
-          new RotatingFileSinkError({
-            operation: "initialize",
-            filePath: stallLog.filePath,
-            cause,
-          }),
+      const stallSink = yield* makeAsyncRotatingFileSink({
+        filePath: stallLog.filePath,
+        maxBytes: stallLog.maxBytes,
+        maxFiles: 1,
       }).pipe(
         Effect.catch(() =>
           Effect.logWarning("event loop stall log unavailable", {
@@ -233,17 +223,7 @@ const layerWith = (
         }
         if (stallSink !== undefined) {
           yield* encodeStallLine({ time: detectedAt, ...attributes }).pipe(
-            Effect.flatMap((line) =>
-              Effect.try({
-                try: () => stallSink.write(`${line}\n`),
-                catch: (cause) =>
-                  new RotatingFileSinkError({
-                    operation: "write",
-                    filePath: stallLog.filePath,
-                    cause,
-                  }),
-              }),
-            ),
+            Effect.flatMap((line) => stallSink.write(`${line}\n`)),
             Effect.catch(() =>
               Effect.logWarning("event loop stall log write failed", {
                 filePath: stallLog.filePath,

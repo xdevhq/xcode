@@ -1,5 +1,4 @@
 import * as DateTime from "effect/DateTime";
-
 import type {
   ConnectionAttemptError,
   ConnectionFailureCause,
@@ -32,6 +31,7 @@ export interface ConnectionDiagnosisInput {
   readonly hostLabel: string;
   readonly state: SupervisorConnectionState;
   readonly clientVersion?: string | undefined;
+  /** From the last connection; the host may have been updated since. */
   readonly serverVersion?: string | null | undefined;
 }
 
@@ -74,6 +74,8 @@ function headline(
       return resolve(msg`This device's access to ${{ host }} was revoked`);
     case "missing_credential":
       return resolve(msg`X Code on ${{ host }} did not receive this device's sign-in`);
+    case "server_error":
+      return resolve(msg`X Code on ${{ host }} returned an error`);
     case "hosted_relay_admission_required":
       return resolve(msg("Relay access could not be confirmed. Request a fresh operator ticket."));
     case null:
@@ -115,6 +117,13 @@ function steps(
       return [
         resolve(
           msg`This device's access to ${{ host }} was revoked. Pair it again with a new pairing link from ${{ host }}.`,
+        ),
+      ];
+    case "server_error":
+      return [
+        resolve(msg`Retry. If it keeps failing, restart X Code on ${{ host }}.`),
+        resolve(
+          msg`If that doesn't help, copy the diagnostics and check X Code's log on ${{ host }} for the trace ID.`,
         ),
       ];
     case "missing_credential":
@@ -227,7 +236,7 @@ export function presentConnectionDiagnosis(
       : resolve(msg({ context: "connection route" })`Direct`),
   );
   add(resolve(msg("App version")), input.clientVersion);
-  add(resolve(msg("Host version")), input.serverVersion);
+  add(resolve(msg("Last known host version")), input.serverVersion);
   add(resolve(msg({ context: "diagnostics field label" })`Error`), failure?.detail);
   add(resolve(msg("Trace ID")), failure?.traceId);
 

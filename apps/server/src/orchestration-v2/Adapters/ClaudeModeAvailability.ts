@@ -5,11 +5,8 @@ import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-
-import {
-  ClaudeAgentSdkQueryRunnerError,
-  readClaudeLaunchArgSettings,
-} from "./ClaudeAdapterSupport.ts";
+import { ClaudeAgentSdkQueryRunnerError } from "./ClaudeAdapterSupport.ts";
+import { readClaudeLaunchArgSettings } from "../../harness/Drivers/ClaudeSkills.ts";
 
 export interface ClaudeBypassAvailability {
   readonly bypassDisabled: boolean;

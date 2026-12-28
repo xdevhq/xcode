@@ -43,6 +43,10 @@ import {
   issueFilterLabelChoices,
   matchesIssueFilterQuery,
 } from "./IssueListFilterPickers.logic";
+import { useAtomValue } from "@effect/atom-react";
+import { selectProjectGroupingSettings } from "@xcode/client-runtime/state/project-grouping";
+import { useClientSettings } from "~/hooks/useSettings";
+import { projectIconFallbacksByKeyAtom } from "~/state/projects";
 
 /** Every issue list filter behind one button, as the pull request page keeps its own. */
 export function IssueFiltersMenu(props: {
@@ -108,7 +112,10 @@ export function IssueFiltersMenu(props: {
                   ? gt`All projects`
                   : gt`${plural(
                       { hidden: props.hiddenProjects.size },
-                      { other: part`${{ hidden: props.hiddenProjects.size }} hidden` },
+                      {
+                        one: part`${{ hidden: props.hiddenProjects.size }} hidden`,
+                        other: part`${{ hidden: props.hiddenProjects.size }} hidden`,
+                      },
                     )}`}
               </span>
             </MenuSubTrigger>
@@ -187,6 +194,8 @@ function ProjectChoices(props: {
   onChange: (hidden: ReadonlyArray<readonly [EnvironmentId, ProjectId]>) => void;
 }) {
   const gt = useGT();
+  const groupingSettings = useClientSettings(selectProjectGroupingSettings);
+  const iconFallbacksByKey = useAtomValue(projectIconFallbacksByKeyAtom(groupingSettings));
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
   const visible = props.projects.filter((project) =>
@@ -226,7 +235,13 @@ function ProjectChoices(props: {
             }}
           >
             <span className="flex min-w-0 items-center gap-2">
-              <ProjectFavicon project={project} className="size-3.5" />
+              <ProjectFavicon
+                project={project}
+                fallbackProjects={
+                  iconFallbacksByKey.get(`${project.environmentId}:${project.id}`) ?? []
+                }
+                className="size-3.5"
+              />
               <span className="min-w-0 flex-1 truncate" dir={textDirection(project.title)}>
                 {project.title}
               </span>

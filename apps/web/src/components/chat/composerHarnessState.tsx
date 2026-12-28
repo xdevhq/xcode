@@ -1,12 +1,12 @@
 import { type M, mSource } from "gt-react";
-import {
-  type ModelCapabilities,
-  type ModelSelection,
-  type HarnessDriverKind,
-  type HarnessInstanceId,
-  type HarnessOptionSelection,
-  type ScopedThreadRef,
-  type ServerHarnessModel,
+import type {
+  ModelCapabilities,
+  ModelSelection,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessOptionSelection,
+  ScopedThreadRef,
+  ServerHarnessModel,
 } from "@xcode/contracts";
 import {
   buildExplicitHarnessOptionSelectionsFromDescriptors,

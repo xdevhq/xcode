@@ -188,6 +188,13 @@ import { deriveLayout } from "./lib/layout";
 import { useNativeLayoutMetrics } from "./native/native-layout-metrics";
 import { isPresentedRoute } from "./native/workspace-stack-projection";
 import { workspaceDetailRouter } from "./features/layout/workspace/workspace-detail-selection";
+import { SettingsHarnessEnvironmentsRouteScreen } from "./features/settings/SettingsHarnessEnvironmentsRouteScreen";
+import { SettingsHarnessModelsRouteScreen } from "./features/settings/SettingsHarnessModelsRouteScreen";
+import { SettingsHarnessRouteScreen } from "./features/settings/SettingsHarnessRouteScreen";
+import { SettingsHarnessSessionsRouteScreen } from "./features/settings/SettingsHarnessSessionsRouteScreen";
+import { SettingsTextGeneratorModelsRouteScreen } from "./features/settings/SettingsTextGeneratorModelsRouteScreen";
+import { SettingsTextGeneratorRouteScreen } from "./features/settings/SettingsTextGeneratorRouteScreen";
+import { SettingsToolsServerRouteScreen } from "./features/settings/SettingsToolsServerRouteScreen";
 
 const settingsPage = () => pageRoute({ itemStyle: "standard" });
 
@@ -209,6 +216,11 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsWorktrees: msg("Worktrees"),
   SettingsLabs: msg("Labs"),
   SettingsHarnessAccounts: msg("Harnesses"),
+  SettingsHarnessEnvironments: msg("Account"),
+  SettingsTextGenerator: msg("Text generator"),
+  SettingsHarnessModels: msg("Models"),
+  SettingsHarnessSessions: msg("Native sessions"),
+  SettingsHarness: msg({ context: "settings page of one coding agent harness" })`Harness`,
   SettingsEnvironmentMaintenance: msg("Maintenance"),
   SettingsNotifications: msg("Notifications"),
   SettingsRelay: msg("Relay"),
@@ -229,6 +241,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsFollowUp: msg({ context: "noun, settings page title" })`Chat`,
   SettingsScheduledTasks: msg("Automations"),
   SettingsTools: msg("Tools"),
+  SettingsToolsServer: msg("MCP server"),
   SettingsScheduledTaskNew: msg("New scheduled task"),
   SettingsScheduledTaskEdit: msg("Edit scheduled task"),
   SettingsScheduledTaskBranch: msg("Base branch"),
@@ -340,6 +353,26 @@ const SETTINGS_SCREENS = {
     linking: "settings/harness-accounts",
     options: settingsPage(),
   }),
+  SettingsHarnessEnvironments: createNativeStackScreen({
+    screen: SettingsHarnessEnvironmentsRouteScreen,
+    options: settingsPage(),
+  }),
+  SettingsTextGenerator: createNativeStackScreen({
+    screen: SettingsTextGeneratorRouteScreen,
+    options: settingsPage(),
+  }),
+  SettingsHarnessSessions: createNativeStackScreen({
+    screen: SettingsHarnessSessionsRouteScreen,
+    options: settingsPage(),
+  }),
+  SettingsHarness: createNativeStackScreen({
+    screen: SettingsHarnessRouteScreen,
+    options: settingsPage(),
+  }),
+  SettingsHarnessModels: createNativeStackScreen({
+    screen: SettingsHarnessModelsRouteScreen,
+    options: settingsPage(),
+  }),
   SettingsEnvironmentMaintenance: createNativeStackScreen({
     screen: SettingsEnvironmentMaintenanceRouteScreen,
     linking: "settings/maintenance",
@@ -425,6 +458,10 @@ const SETTINGS_SCREENS = {
     linking: "settings/voice/advanced",
     options: settingsPage(),
   }),
+  SettingsTextGeneratorModels: createNativeStackScreen({
+    screen: SettingsTextGeneratorModelsRouteScreen,
+    options: SEARCH_SHEET_ROUTE,
+  }),
   SettingsVoiceModels: createNativeStackScreen({
     screen: SettingsVoiceModelsRouteScreen,
     options: SEARCH_SHEET_ROUTE,
@@ -437,6 +474,10 @@ const SETTINGS_SCREENS = {
   SettingsTools: createNativeStackScreen({
     screen: SettingsToolsRouteScreen,
     linking: "settings/tools",
+    options: settingsPage(),
+  }),
+  SettingsToolsServer: createNativeStackScreen({
+    screen: SettingsToolsServerRouteScreen,
     options: settingsPage(),
   }),
   SettingsScheduledTasks: createNativeStackScreen({

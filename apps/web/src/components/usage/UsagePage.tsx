@@ -89,7 +89,8 @@ import {
   WorkspaceBreadcrumbText,
 } from "../WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
-import { UsageAccessQuestion, type UsageAccessPrompt } from "./UsageAccessDialog";
+import { UsageAccessQuestion } from "./UsageAccessDialog";
+import type { UsageAccessPrompt } from "@xcode/client-runtime/state/usage-access";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageHarnessChart } from "./UsageHarnessChart";

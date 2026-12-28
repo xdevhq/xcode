@@ -29,6 +29,7 @@ import {
 import { resolveSidebarState, type ResponsiveSidebarState } from "./sidebarState";
 import * as Schema from "effect/Schema";
 import { announceSidebarVisibility } from "~/lib/accessibilityAnnouncements";
+import { closeOpenPopups } from "~/components/ui/open-popups";
 
 const SIDEBAR_WIDTH = "16rem";
 const SIDEBAR_WIDTH_MOBILE = "calc(100vw - var(--spacing) * 3)";
@@ -123,6 +124,15 @@ function useMobileSidebarSheetMounted() {
   return context !== null && context.isMobile && context.mobileSheetMounted;
 }
 
+/** Closes the mobile sidebar sheet when `open` turns true, so it cannot hide what just opened. */
+function useCloseMobileSidebarOnOpen(open: boolean) {
+  const setOpenMobile = React.use(SidebarMobileContext)?.setOpenMobile;
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- shortcuts, menus and agents all open panels through stores, so no single handler sees every open
+  React.useEffect(() => {
+    if (open) setOpenMobile?.(false);
+  }, [open, setOpenMobile]);
+}
+
 // The `max-md` breakpoint, also read when a shortcut fires.
 const SIDEBAR_MOBILE_QUERY = "(max-width: 767px)";
 
@@ -182,13 +192,23 @@ function createSidebarOpenStore(defaultOpen: boolean, storageKey: string | undef
     if (storageKey) writeLocalStorageValue(storageKey, open, defaultOpen, Schema.Boolean);
   };
   const setOpenMobile = (openMobile: boolean) => {
-    if (openMobile !== state.openMobile) publish({ ...state, openMobile });
+    if (openMobile === state.openMobile) return;
+    // Popups stack above the sheet, and a keyboard shortcut gives them no outside press.
+    if (openMobile) closeOpenPopups();
+    publish({ ...state, openMobile });
   };
   return {
     subscribe: (listener: () => void) => {
       listeners.add(listener);
+      const mobileQuery = window.matchMedia(SIDEBAR_MOBILE_QUERY);
+      // Otherwise a sheet left open reappears over the page when the window narrows again.
+      const closeSheetWhenWidened = () => {
+        if (!mobileQuery.matches) setOpenMobile(false);
+      };
+      mobileQuery.addEventListener("change", closeSheetWhenWidened);
       return () => {
         listeners.delete(listener);
+        mobileQuery.removeEventListener("change", closeSheetWhenWidened);
       };
     },
     getSnapshot: () => state,
@@ -354,6 +374,7 @@ function Sidebar({
           {/* Children stay mounted while closed so their window shortcuts, like thread jumps, keep working. */}
           <SheetPopup
             keepMounted
+            layer="navigation"
             {...(panelAnimationsActive ? {} : { transitionDurationMs: 0 })}
             className={cn("w-(--sidebar-width) max-w-none p-0", className)}
             data-mobile="true"
@@ -1034,6 +1055,7 @@ export {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
+  useCloseMobileSidebarOnOpen,
   useMobileSidebarSheetMounted,
   useSidebar,
   useSidebarMobile,

@@ -5,8 +5,6 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import { Command, Flag } from "effect/cli";
-
-import packageJson from "../../package.json" with { type: "json" };
 import { installedLauncherVersion, runServicePreflight } from "../cloud/servicePreflight.ts";
 import {
   decodeServiceLauncherContext,
@@ -17,6 +15,8 @@ import { migrationPrefetchBytes } from "../persistence/Migrations.ts";
 import { AGENT_THREAD_ENV } from "../preview/PortScanner.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { hostShellWord } from "./invocation.ts";
+
+import packageJson from "../../package.json" with { type: "json" };
 
 // Remote and local updates pass the same arguments. Only the server's own request runs here
 // with its launcher's context and no agent thread. X Code terminals and most agents name their thread.

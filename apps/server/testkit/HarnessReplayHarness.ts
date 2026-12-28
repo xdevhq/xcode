@@ -18,9 +18,7 @@ import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import type * as Scope from "effect/Scope";
 import type * as SqlClient from "effect/sql/SqlClient";
-import type { MigrationError } from "effect/sql/Migrator";
-import type { SqlError } from "effect/sql/SqlError";
-
+import type * as SqlError from "effect/sql/SqlError";
 import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
 import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
@@ -66,6 +64,7 @@ import {
   type OrchestratorV2ScenarioResult,
 } from "./OrchestratorScenario.ts";
 import { makeHarnessReplayGate, type HarnessReplayGate } from "@xcode/harness-testing/replayGate";
+import type * as Migrator from "effect/sql/Migrator";
 
 export function makeReplayServerConfig(
   scenario: string,
@@ -203,7 +202,7 @@ export interface HarnessReplayLayerOptions {
   readonly baseDir?: string;
   readonly databaseLayer?: Layer.Layer<
     SqlClient.SqlClient,
-    MigrationError | PlatformError.PlatformError | SqlError
+    Migrator.MigrationError | PlatformError.PlatformError | SqlError.SqlError
   >;
   /** Runs the effect worker's daemon; tests that leave it off claim work with `runOnce`. */
   readonly runEffectWorker?: boolean;
@@ -245,9 +244,9 @@ export function runOrchestratorV2HarnessReplayScenario<
   | Orchestrator.OrchestratorV2Error
   | OrchestratorV2ScenarioStepError
   | Error
-  | MigrationError
+  | Migrator.MigrationError
   | PlatformError.PlatformError
-  | SqlError,
+  | SqlError.SqlError,
   never
 > {
   const replayGate = makeHarnessReplayGate(
@@ -279,7 +278,7 @@ export function layerHarnessReplay<Transcript extends HarnessReplayTranscript, E
   | EventSink.EventSinkV2
   | CommandOutputRecorder.CommandOutputRecorder
   | HarnessSessionManager.HarnessSessionManagerV2,
-  Error | MigrationError | PlatformError.PlatformError | SqlError
+  Error | Migrator.MigrationError | PlatformError.PlatformError | SqlError.SqlError
 > {
   const layerRegistry = harness.makeHarnessAdapterRegistryLayer(
     scenario.transcript,

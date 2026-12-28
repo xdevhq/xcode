@@ -16,7 +16,7 @@ import { makeState, runPromise, test, WEB } from "./xcode.ts";
 
 const HOST = "github.scenario.invalid";
 const SCOPE = "scenario/demo";
-const HOME = `${XCODEAPP_HOME}-github-issue-links`;
+const HOME = `${XCODEAPP_HOME}/github-issue-links`;
 
 // Install only on the isolated server. The real GitHub adapter still builds and decodes requests.
 const upstream = String.raw`

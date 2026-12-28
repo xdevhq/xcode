@@ -1,6 +1,4 @@
 // Generate endpoints return 403 on the free tier; use and remove a temporary prompt session.
-import * as NodeURL from "node:url";
-
 import { AbsolutePath, Location, Model, Provider, Session } from "@opencode/client/effect";
 import { TextGenerationError } from "@xcode/contracts";
 import * as Deferred from "effect/Deferred";
@@ -8,12 +6,13 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-
 import { isHarnessNativeImageAttachment } from "@xcode/harness-core/server/attachmentPrompt";
 import * as HarnessHost from "@xcode/harness-core/server/HarnessHost";
 import * as OpenCode2Server from "./OpenCode2Server.ts";
 import * as OpenCodeRuntime from "../OpenCodeRuntime.ts";
 import * as TextGenerationOperations from "@xcode/harness-core/server/textGenerationOperations";
+import * as PromptImages from "./promptImages.ts";
+import { httpFailureDetail, isServerFault } from "../requestFailure.ts";
 
 const isTextGenerationError = Schema.is(TextGenerationError);
 
@@ -27,41 +26,46 @@ type Outcome =
   | { readonly _tag: "text"; readonly text: string }
   | { readonly _tag: "failed"; readonly detail: string; readonly cause?: unknown };
 
-const LIMIT_TYPES = new Set([
-  "provider.rate-limit",
-  "harness.go-limit",
-  "provider.chatgpt-limit",
-  "provider.chatgpt-workspace-limit",
-  "harness.budget-limit",
-  "harness.model-budget-limit",
-]);
+const USAGE_LIMIT =
+  "Your usage limit with the model provider was reached. Switch models or try again later.";
 
 const failedExecutionDetail = (error: {
   readonly type: string;
   readonly status?: number | undefined;
+  readonly response?: { readonly body?: string | undefined } | undefined;
 }) => {
-  if (error.type === "harness.free-limit") {
-    return "OpenCode's free usage limit was reached. Connect a provider in OpenCode or switch models.";
+  switch (error.type) {
+    case "provider.free-limit":
+      return "OpenCode's free usage limit was reached. Connect a provider in OpenCode or switch models.";
+    case "provider.go-active":
+      return "OpenCode's free usage limit was reached. Switch to an OpenCode Go model.";
+    case "provider.go-limit":
+      return "Your OpenCode Go usage limit was reached. Try again later or switch to a free model.";
+    case "provider.chatgpt-workspace-limit":
+      return "Your ChatGPT workspace limit was reached. Ask your workspace admin to raise it.";
+    case "provider.budget-limit":
+      return "Your OpenCode workspace spending limit was reached. All workspace models are paused until it resets.";
+    case "provider.model-budget-limit":
+      return "This model's spending limit was reached. Switch to another model.";
+    case "provider.chatgpt-limit":
+      return USAGE_LIMIT;
+    case "provider.quota":
+      // An empty balance is a quota error too, told apart only by its HTTP 402.
+      return error.status === 402 ? httpFailureDetail(402) : USAGE_LIMIT;
+    case "provider.auth":
+    case "provider.go-access":
+      return httpFailureDetail(401);
+    case "provider.rate-limit":
+      return httpFailureDetail(429, isServerFault(error.response?.body));
+    case "provider.no-route":
+      return "The selected model is not available. Choose another model.";
+    case "aborted":
+      return "OpenCode stopped the generation.";
+    default:
+      return error.status === undefined
+        ? "OpenCode could not generate the text."
+        : httpFailureDetail(error.status, isServerFault(error.response?.body));
   }
-  if (
-    error.type === "harness.auth" ||
-    error.type === "harness.go-access" ||
-    error.status === 401 ||
-    error.status === 403
-  ) {
-    return "The model provider rejected the credentials. Check the provider's sign-in or API key in OpenCode.";
-  }
-  if (LIMIT_TYPES.has(error.type) || error.status === 429) {
-    return "The model provider's usage or rate limit was reached. Try again later.";
-  }
-  if (error.type === "harness.no-route") {
-    return "The selected model is not available. Choose another model.";
-  }
-  if (error.type === "aborted") return "OpenCode stopped the generation.";
-  if (error.status !== undefined) {
-    return `The model provider failed the request (HTTP ${error.status}).`;
-  }
-  return "OpenCode could not generate the text.";
 };
 
 const runOnServer = Effect.fn("Opencode2TextGeneration.runOnServer")(function* (
@@ -172,7 +176,7 @@ const runOnServer = Effect.fn("Opencode2TextGeneration.runOnServer")(function* (
         .remove({ sessionID: session.id })
         .pipe(Effect.timeout("5 seconds"), Effect.ignore({ log: true })),
     );
-    const images: Array<{ uri: string; name: string }> = [];
+    const images: Array<PromptImages.PromptImage> = [];
     // As in the adapter: an external server may not share X Code's attachment directory, and
     // OpenCode rejects the whole prompt if an attached file is missing.
     for (const attachment of connection.external ? [] : (input.attachments ?? [])) {
@@ -180,19 +184,21 @@ const runOnServer = Effect.fn("Opencode2TextGeneration.runOnServer")(function* (
       const path = resolveAttachmentPath(attachment);
       if (path === null) continue;
       const exists = yield* fileSystem.exists(path).pipe(Effect.orElseSucceed(() => false));
-      if (exists) images.push({ uri: NodeURL.pathToFileURL(path).href, name: attachment.name });
+      if (exists) images.push({ path, name: attachment.name });
     }
     for (const file of input.imageFiles ?? []) {
-      images.push({
-        uri: NodeURL.pathToFileURL(file.path).href,
-        name: `image.${file.mimeType.slice("image/".length)}`,
-      });
+      images.push({ path: file.path, name: `image.${file.mimeType.slice("image/".length)}` });
     }
-    yield* client.session.prompt({
-      sessionID: session.id,
-      text: input.prompt,
-      ...(images.length === 0 ? {} : { files: images }),
-    });
+    const send = (sent: ReadonlyArray<PromptImages.PromptImage>) =>
+      client.session.prompt({
+        sessionID: session.id,
+        text: input.prompt,
+        ...PromptImages.promptImageFiles(sent),
+      });
+    // The reply to an image file is about that image, so a damaged one fails instead.
+    yield* (input.imageFiles ?? []).length > 0
+      ? send(images)
+      : PromptImages.promptWithoutDamagedImages(images, ({ images }) => send(images));
     return yield* Deferred.await(outcome);
   });
   const result = yield* generate.pipe(

@@ -10,9 +10,7 @@ import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import type * as Scope from "effect/Scope";
-
 import type * as SqlClient from "effect/sql/SqlClient";
-
 import type * as HarnessSessionManager from "../../src/orchestration-v2/HarnessSessionManager.ts";
 import type * as ProjectionStore from "../../src/orchestration-v2/ProjectionStore.ts";
 import type * as Orchestrator from "../../src/orchestration-v2/Orchestrator.ts";
@@ -42,7 +40,11 @@ export type StoryServices =
   | SqlClient.SqlClient;
 
 export type Step =
-  | { readonly _tag: "When"; readonly commands: ReadonlyArray<CommandBuilder> }
+  | {
+      readonly _tag: "When";
+      readonly commands: ReadonlyArray<CommandBuilder>;
+      readonly beforeEffects?: HarnessEventBuilder;
+    }
   | { readonly _tag: "Rejected"; readonly errorTag: RejectionTag; readonly message?: RegExp }
   | { readonly _tag: "Call"; readonly op: HarnessOp; readonly args?: unknown }
   | {
@@ -84,6 +86,7 @@ export type Step =
       readonly label: string;
       readonly effect: Effect.Effect<void, never, StoryServices | Scope.Scope>;
     }
+  | { readonly _tag: "FailWrites"; readonly failing: boolean | "refused" }
   | { readonly _tag: "Advance"; readonly by: Duration.Input }
   | {
       readonly _tag: "Reconcile";
@@ -100,6 +103,13 @@ export const anyHarness = makeHarnessOps();
 export const when = (...commands: readonly [CommandBuilder, ...Array<CommandBuilder>]): Step => ({
   _tag: "When",
   commands,
+});
+
+/** Emits `event` after `command` commits and before any effect it queued, such as a turn start, runs. */
+export const whenBeforeEffects = (command: CommandBuilder, event: HarnessEventBuilder): Step => ({
+  _tag: "When",
+  commands: [command],
+  beforeEffects: event,
 });
 
 /** Dispatch errors only differ by cause, so they need a message pattern. */
@@ -185,6 +195,8 @@ export const use = (
   label: string,
   effect: Effect.Effect<void, never, StoryServices | Scope.Scope>,
 ): Step => ({ _tag: "Use", label, effect });
+/** While `failing`, every event write fails with SQLITE_FULL, or with a constraint when "refused". */
+export const failWrites = (failing: boolean | "refused"): Step => ({ _tag: "FailWrites", failing });
 
 export const advance = (by: Duration.Input): Step => ({ _tag: "Advance", by });
 

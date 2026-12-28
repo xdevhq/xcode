@@ -1,12 +1,7 @@
 import { useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
 
-import {
-  type EnvironmentId,
-  type HarnessInteractionMode,
-  type RunId,
-  type RuntimeMode,
-} from "@xcode/contracts";
+import type { EnvironmentId, HarnessInteractionMode, RunId, RuntimeMode } from "@xcode/contracts";
 import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/shell";
 import {
   isAtomCommandInterrupted,

@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "@effect/vitest";
-
 import {
   makeUsageDayFormatter,
   preAggregateFileRecords,

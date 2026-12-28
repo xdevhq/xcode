@@ -1,5 +1,4 @@
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
-
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -15,9 +14,7 @@ import type {
 } from "@xcode/contracts";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { lazy, Suspense, useRef, useState } from "react";
-import { CopyIcon } from "lucide-react";
-
-import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
+import { CopyIcon, CheckIcon } from "lucide-react";
 import { isWebUrl } from "@xcode/shared/url";
 import { ensureLocalApi } from "../../localApi";
 import { useEnvironmentQuery } from "../../state/query";
@@ -30,6 +27,9 @@ import { SettingsRow } from "./settingsLayout";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { readHarnessAuthCallbackMode } from "./harnessSignInRouting";
+import { plaintextStorageQuestion } from "@xcode/client-runtime/harness-sign-in";
+import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
+import { textDirection } from "../../textDirection";
 
 const HarnessAuthTerminal = lazy(() => import("./HarnessAuthTerminal"));
 
@@ -65,6 +65,18 @@ export function HarnessAuthenticationSection({
   const terminalSending = useRef(false);
   const auth = query.data;
   const interaction = auth?.interaction;
+  const { copyToClipboard, isCopied } = useCopyToClipboard({
+    target: {
+      target: "Harness sign-in link",
+      unavailableMessage: msg("Clipboard API is unavailable while copying Harness sign-in link."),
+      failureMessage: msg("Failed to copy Harness sign-in link to the clipboard."),
+    },
+    onCopy: () => {
+      if (interaction?.type === "browser" && interaction.requiresConsent)
+        void send({ type: "browser", action: "accept" });
+    },
+    onError: () => setError(gt`Could not copy the sign-in link.`),
+  });
   const active =
     auth?.phase === "starting" || auth?.phase === "waiting" || auth?.phase === "verifying";
   const signedIn =
@@ -96,7 +108,9 @@ export function HarnessAuthenticationSection({
             ? gt`Complete sign-in in the terminal below.`
             : interaction?.type === "credentials"
               ? gt`Enter your credentials below.`
-              : gt`Finish signing in in your browser.`))
+              : interaction?.type === "plaintextStorage"
+                ? gt`Choose how to save your sign-in below.`
+                : gt`Finish signing in in your browser.`))
     : signedIn
       ? gt`Signed in.`
       : isDiscovering
@@ -139,6 +153,10 @@ export function HarnessAuthenticationSection({
     setPending(false);
     return succeeded;
   }
+
+  const storageQuestion = m(
+    plaintextStorageQuestion(harness.displayName ?? harness.driver, environmentLabel),
+  );
 
   async function send(response: HarnessAuthResponse) {
     if (!auth?.flowId || !interaction) return false;
@@ -246,37 +264,18 @@ export function HarnessAuthenticationSection({
               <SharedTooltipTrigger
                 render={
                   <Button
-                    aria-label={gt`Copy sign-in link`}
+                    aria-label={isCopied ? gt`Copied` : gt`Copy sign-in link`}
                     size="icon-sm"
                     variant="ghost-muted"
                     disabled={disabled}
-                    onClick={() => {
-                      // Copy during the click to retain clipboard activation; consent must still be
-                      // recorded before use.
-                      const copied = writeTextToClipboard(url, {
-                        target: "Provider sign-in link",
-                        unavailableMessage: msg(
-                          "Clipboard API is unavailable while copying Harness sign-in link.",
-                        ),
-                        failureMessage: msg(
-                          "Failed to copy Harness sign-in link to the clipboard.",
-                        ),
-                      });
-                      void (async () => {
-                        await copied;
-                        if (interaction?.type === "browser" && interaction.requiresConsent)
-                          await send({ type: "browser", action: "accept" });
-                      })().catch(() => setError(gt`Could not copy the sign-in link.`));
-                    }}
+                    // Copy during the click to retain clipboard activation; consent must still be
+                    // recorded before use.
+                    onClick={() => copyToClipboard(url, undefined)}
                   >
-                    <CopyIcon />
+                    {isCopied ? <CheckIcon /> : <CopyIcon />}
                   </Button>
                 }
-                label={
-                  <>
-                    <T>Copy sign-in link</T>
-                  </>
-                }
+                label={isCopied ? gt`Copied` : gt`Copy sign-in link`}
               />
             </>
           ) : null}
@@ -342,10 +341,9 @@ export function HarnessAuthenticationSection({
                 variant="ghost"
                 disabled={disabled || !auth}
                 onClick={() => {
+                  const question = gt`Sign out of ${{ harness: harness.displayName ?? harness.driver }} on ${{ environment: environmentLabel }}? This stops running threads that share this sign-in. Thread history is kept.`;
                   void ensureLocalApi()
-                    .dialogs.confirm(
-                      gt`Sign out of ${{ harness: harness.displayName ?? harness.driver }} on ${{ environment: environmentLabel }}? This stops running threads that share this sign-in. Thread history is kept.`,
-                    )
+                    .dialogs.confirm(question)
                     .then((confirmed) => {
                       if (confirmed) void run(() => logout(target));
                     });
@@ -360,6 +358,7 @@ export function HarnessAuthenticationSection({
     >
       {interaction?.type === "terminal" ||
       interaction?.type === "credentials" ||
+      interaction?.type === "plaintextStorage" ||
       interaction?.type === "deviceCode" ||
       (url && (interaction?.type === "browser" ? interaction.acceptsCallback : !interaction)) ||
       error ||
@@ -440,6 +439,16 @@ export function HarnessAuthenticationSection({
               onSubmit={(credentials) => send({ type: "credentials", values: credentials })}
             />
           ) : null}
+          {interaction?.type === "plaintextStorage" ? (
+            <div className="grid gap-2 py-2 text-sm text-muted-foreground">
+              <p dir={textDirection(storageQuestion)}>{storageQuestion}</p>
+              <HarnessAuthPlaintextChoice
+                size="sm"
+                disabled={disabled}
+                onChoose={(allow) => void send({ type: "plaintextStorage", allow })}
+              />
+            </div>
+          ) : null}
           {url && (interaction?.type === "browser" ? interaction.acceptsCallback : !interaction) ? (
             <form
               className="grid gap-2 py-2 text-sm leading-normal"
@@ -493,6 +502,28 @@ export function HarnessAuthenticationSection({
         </>
       ) : null}
     </SettingsRow>
+  );
+}
+
+/** Whether the harness may save the sign-in in a file without encryption. */
+export function HarnessAuthPlaintextChoice({
+  size,
+  disabled,
+  onChoose,
+}: {
+  readonly size: "xs" | "sm";
+  readonly disabled: boolean;
+  readonly onChoose: (allow: boolean) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button size={size} variant="outline" disabled={disabled} onClick={() => onChoose(true)}>
+        <T>Save without encryption</T>
+      </Button>
+      <Button size={size} variant="ghost" disabled={disabled} onClick={() => onChoose(false)}>
+        <T>Don't save</T>
+      </Button>
+    </div>
   );
 }
 

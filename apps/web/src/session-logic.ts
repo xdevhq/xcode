@@ -61,6 +61,8 @@ import type { MessageResolver } from "./i18n/messages";
 import * as DateTime from "effect/DateTime";
 import * as Equal from "effect/Equal";
 import { shallow } from "zustand/vanilla/shallow";
+import { systemNoticeLabel } from "@xcode/client-runtime/contract-labels";
+import { nodesKeepAttempts } from "@xcode/client-runtime/work-log/attempt-nodes";
 
 export { workEntryDisplayIndicatesToolFailure } from "@xcode/client-runtime/work-log/presentation";
 
@@ -266,7 +268,9 @@ const TASK_LIST_LIVE_RUN_STATUSES = new Set<OrchestrationV2RunStatus>([
 // The server never closes a todo list when its run ends, so a step of an ended run that was
 // still running is shown as not started. A later turn can update a list an earlier run wrote;
 // lists from older servers do not name that run, so they count as live while any run is.
-export function findLatestTaskList(projection: ThreadStructure | null): TaskListPlan | null {
+export function findLatestTaskList(
+  projection: Pick<ThreadStructure, "runs" | "plans"> | null,
+): TaskListPlan | null {
   if (projection === null) return null;
   const runOrdinals = new Map<RunId | null, number>(
     projection.runs.map((run) => [run.id, run.ordinal]),
@@ -467,7 +471,7 @@ function projectedWorkEntry(
     case "system_notice":
       return {
         ...common,
-        label: item.message,
+        label: systemNoticeLabel(item.message, resolve),
         ...(item.level === "info" ? {} : { sourceActivityKind: "runtime.warning" }),
       };
     case "error": {
@@ -1012,7 +1016,7 @@ function reuseTimelineEntries(
     !shallow(input.anchoredMessages, before.anchoredMessages) ||
     !shallow(input.attachmentUrlById, before.attachmentUrlById) ||
     !shallow(input.attempts, before.attempts) ||
-    !shallow(input.nodes, before.nodes) ||
+    !nodesKeepAttempts(before.nodes, input.nodes, before.visibleTurnItems) ||
     !samePlanStatuses(input.plans, before.plans) ||
     input.resolve !== before.resolve
   ) {

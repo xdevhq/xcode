@@ -1,6 +1,5 @@
 import { trimAsciiWhitespace } from "@xcode/contracts";
 import { resolveCheckoutBranch } from "@xcode/client-runtime/checkout-branch";
-import { sanitizeFeatureBranchName } from "@xcode/shared/git";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
@@ -19,6 +18,7 @@ import { useSelectedThreadWorktree } from "../../../state/use-selected-thread-wo
 import { vcsEnvironment } from "../../../state/vcs";
 import { useRefreshBranchesOnFocus } from "../use-refresh-branches-on-focus";
 import { SheetActionButton } from "./gitSheetComponents";
+import { sanitizeNewRefName } from "@xcode/shared/git";
 
 type GitBranchesSheetProps = StaticScreenProps<{
   readonly environmentId: string;
@@ -94,6 +94,8 @@ export function GitBranchesSheet(_props: GitBranchesSheetProps) {
           value={newBranchName}
           onChangeText={setNewBranchName}
           placeholder="feature/mobile-polish"
+          autoCapitalize="none"
+          autoCorrect={false}
           accessibilityLabel={gt`New branch name`}
         />
         <SheetActionButton
@@ -102,7 +104,7 @@ export function GitBranchesSheet(_props: GitBranchesSheetProps) {
           tone="primary"
           disabled={!canChangeThreadBranch || busy || newBranchName.trim().length === 0}
           onPress={() => {
-            const branch = sanitizeFeatureBranchName(newBranchName.trim());
+            const branch = sanitizeNewRefName(newBranchName);
             if (branch.length === 0) return;
             void gitActions.onCreateSelectedThreadBranch(branch).then((result) => {
               if (result === null || !navigation.isFocused()) return;
@@ -126,6 +128,8 @@ export function GitBranchesSheet(_props: GitBranchesSheetProps) {
           value={worktreeBranchName}
           onChangeText={setWorktreeBranchName}
           placeholder="feature/mobile-thread"
+          autoCapitalize="none"
+          autoCorrect={false}
           accessibilityLabel={gt`Worktree branch name`}
         />
         <SheetActionButton

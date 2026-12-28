@@ -113,6 +113,7 @@ import * as FeedbackStore from "../feedback/FeedbackStore.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as AgentSourceControlEnvironment from "../sourceControl/AgentSourceControlEnvironment.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
+import * as AgentPullRequestEnds from "./AgentPullRequestEnds.ts";
 
 export const layerEventInfrastructure = Layer.mergeAll(
   OrchestrationEventStore.layer,
@@ -145,8 +146,8 @@ const layerStores = Layer.mergeAll(
   TurnItemPositionStore.layer,
 );
 
-export const layerAssistantPersistence = AssistantRepository.layer;
-export const layerAssistantRoutinePersistence = AssistantRoutineRepository.layer.pipe(
+const layerAssistantPersistence = AssistantRepository.layer;
+const layerAssistantRoutinePersistence = AssistantRoutineRepository.layer.pipe(
   Layer.provide(layerAssistantPersistence),
 );
 export const layerRunAdmission = AssistantAdmission.layer.pipe(
@@ -207,9 +208,11 @@ const layerContextHandoffServiceProvided = ContextHandoffService.layer.pipe(
   Layer.provide(IdAllocator.layer),
 );
 
+// The server provides this same layer to PullRequestWatchReactor; memoized, they share one map.
 const layerHarnessSessionManagerProvided = HarnessSessionManager.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
+      AgentPullRequestEnds.layer,
       layerEventSink,
       IdAllocator.layer,
       layerHarnessEventIngestorProvided,
@@ -414,7 +417,7 @@ const layerSecretRequestsProvided = SecretRequests.layer.pipe(
 const layerFeedbackStoreProvided = FeedbackStore.layer.pipe(
   Layer.provide(layerThreadManagementProvided),
 );
-export const layerScheduledTaskProvided = ScheduledTaskService.layer.pipe(
+const layerScheduledTaskProvided = ScheduledTaskService.layer.pipe(
   Layer.provide(AssistantEventBus.layer),
   Layer.provide(layerOrchestratorProvided),
   Layer.provide(Layer.merge(layerAssistantRoutinePersistence, layerAssistantPersistence)),
@@ -556,7 +559,7 @@ export const layerCore = Layer.mergeAll(
   layerThreadTitleRegenerationProvided,
 );
 
-export const layerAssistantRuntime = AssistantRuntime.layer.pipe(
+const layerAssistantRuntime = AssistantRuntime.layer.pipe(
   Layer.provide(AssistantThreadOwnerRead.layer),
   Layer.provide(AssistantEventBus.layer),
   Layer.provide(layerAssistantRoutinePersistence),
@@ -592,7 +595,7 @@ export const layerAssistantMemoryGateway = AssistantMemoryGateway.layer.pipe(
   Layer.provide(AssistantMemoryActivity.layer),
 );
 
-export const layerHistoryRecovery = ThreadHistoryRecovery.layer.pipe(
+const layerHistoryRecovery = ThreadHistoryRecovery.layer.pipe(
   Layer.provide(
     ThreadHistoryRecoveryAssistantPolicy.layer.pipe(
       Layer.provide(AssistantMemoryLayers.layerHandoffEpoch),
@@ -609,19 +612,19 @@ export const layerHistoryRecovery = ThreadHistoryRecovery.layer.pipe(
   ),
 );
 
-export const layerHistory = ThreadHistoryService.layer.pipe(
+const layerHistory = ThreadHistoryService.layer.pipe(
   Layer.provide(Layer.merge(layerHistoryArchive, layerHistoryRecovery)),
 );
 
-export const layerAssistantActivity = AssistantActivity.layer.pipe(
+const layerAssistantActivity = AssistantActivity.layer.pipe(
   Layer.provide(layerAssistantPersistence),
 );
-export const layerAssistantRosterStream = AssistantRosterStream.layer.pipe(
+const layerAssistantRosterStream = AssistantRosterStream.layer.pipe(
   Layer.provideMerge(layerAssistantActivity),
   Layer.provide(AssistantEventBus.layer),
   Layer.provide(layerEventSink),
 );
-export const layerAssistantRoutines = AssistantRoutines.layer.pipe(
+const layerAssistantRoutines = AssistantRoutines.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       layerAssistantPersistence,
@@ -631,7 +634,7 @@ export const layerAssistantRoutines = AssistantRoutines.layer.pipe(
     ),
   ),
 );
-export const layerAssistantRoutineGateway = AssistantRoutineGateway.layer.pipe(
+const layerAssistantRoutineGateway = AssistantRoutineGateway.layer.pipe(
   Layer.provideMerge(layerAssistantRoutines),
   Layer.provideMerge(layerAssistantPersistence),
   Layer.provide(AssistantEventBus.layer),

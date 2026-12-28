@@ -27,6 +27,7 @@ import { EpubMediaDialog } from "./EpubMediaDialog";
 import { Button } from "~/components/ui/button";
 import { hasRightToLeftLetter, textDirection } from "~/textDirection";
 import { previewFailureText } from "./previewFailureMessages";
+import { focusFullscreenVideo } from "~/lib/videoFullscreenFocus";
 
 type Book = Extract<OfficeWorkerResult, { type: "epub" }>;
 type PageResponse = Extract<OfficeWorkerResult, { type: "epub-page" }>;
@@ -129,6 +130,8 @@ function ReadingFrame(props: {
               const doc = event.currentTarget.contentDocument;
               if (!doc?.body) return;
               prepareEpubDocument(doc);
+              for (const video of doc.querySelectorAll("video"))
+                video.onfullscreenchange = () => focusFullscreenVideo(video);
               // WKWebView can only start media from controls in the parent of this sandbox.
               if ("ReactNativeWebView" in window && "webkit" in window) {
                 setMedia(

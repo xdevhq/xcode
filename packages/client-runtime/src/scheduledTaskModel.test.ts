@@ -96,4 +96,40 @@ describe("scheduledTaskDefaultModel", () => {
       model: "listed",
     });
   });
+
+  it("skips a saved default the user hid, unless it is a custom model", () => {
+    const withSavedDefault = (isCustom: boolean) =>
+      ({
+        settings: {
+          ...DEFAULT_SERVER_SETTINGS,
+          defaultModelSelection: { instanceId: codex, model: "hidden" },
+          harnessModelPreferences: { [codex]: { hiddenModels: ["hidden"], modelOrder: [] } },
+        },
+        harnesses: [
+          harness(claude, [{ slug: "other-harness", isDefault: true }]),
+          harness(codex, [
+            { slug: "hidden", isCustom },
+            { slug: "listed", isDefault: true },
+          ]),
+        ],
+      }) as unknown as ServerConfig;
+    expect(scheduledTaskDefaultModel(withSavedDefault(true), null)?.model).toBe("hidden");
+    expect(scheduledTaskDefaultModel(withSavedDefault(false), null)?.model).toBe("listed");
+  });
+
+  it("keeps a hidden default saved as a custom model before the harness reports it", () => {
+    const customModels = ["gpt-team"];
+    const beforeRefresh = {
+      settings: {
+        ...DEFAULT_SERVER_SETTINGS,
+        defaultModelSelection: { instanceId: codex, model: "gpt-team" },
+        harnessModelPreferences: { [codex]: { hiddenModels: ["gpt-team"], modelOrder: [] } },
+        harnessInstances: {
+          [codex]: { driver: "codex", enabled: true, config: { customModels } },
+        },
+      },
+      harnesses: [harness(codex, [{ slug: "gpt-other", isDefault: true }])],
+    } as unknown as ServerConfig;
+    expect(scheduledTaskDefaultModel(beforeRefresh, null)?.model).toBe("gpt-team");
+  });
 });

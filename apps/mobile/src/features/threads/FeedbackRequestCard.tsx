@@ -1,5 +1,4 @@
 import { T, msg, useMessages, useGT } from "gt-react-native";
-import { pipe } from "effect/Function";
 import {
   feedbackCardPreview,
   feedbackConversationHint,
@@ -29,6 +28,7 @@ import { Button } from "../../components/ui/Button";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import * as Function from "effect/Function";
 
 const TITLE = msg("Feedback for the X Code team");
 const LOCK_SYMBOL: AppSymbolName = { ios: "lock", android: "lock" };
@@ -107,7 +107,7 @@ function PendingFeedbackRequest(props: {
       setSubmitting(false);
     });
     if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
-    pipe(
+    Function.pipe(
       squashAtomCommandFailure(result),
       (failure) => feedbackRequestFailureMessage(failure, m),
       setError,

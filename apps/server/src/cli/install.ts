@@ -10,8 +10,6 @@ import * as Schema from "effect/Schema";
 import { Command, Prompt } from "effect/cli";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-
-import packageJson from "../../package.json" with { type: "json" };
 import {
   generatedWindowsShimTarget,
   isVersionExecutable,
@@ -25,6 +23,9 @@ import {
   resolveCliCommand,
   resolveEntryPath,
 } from "./invocation.ts";
+import * as CliError from "effect/cli/CliError";
+
+import packageJson from "../../package.json" with { type: "json" };
 
 export class CliInstallError extends Schema.TaggedError<CliInstallError>()("CliInstallError", {
   reason: Schema.String,
@@ -286,7 +287,17 @@ const reportInstalled = Effect.fn("cli.install.report")(function* (
 
 export const installCommand = Command.make("install").pipe(
   Command.withDescription("Install this version as the `xcode-cli` command."),
-  Command.withHandler(() => installCli().pipe(Effect.flatMap(reportInstalled))),
+  Command.withHandler(() =>
+    installCli().pipe(
+      Effect.flatMap(reportInstalled),
+      // Without a cause, the message is the whole story: print it, not a stack.
+      Effect.catchIf(
+        (error) => error.cause === undefined,
+        (error) =>
+          Effect.fail(new CliError.UserError({ cause: error, userMessage: error.message })),
+      ),
+    ),
+  ),
 );
 
 /** Saying no lasts until the next minor release: `0.2` covers `0.2.5` and `0.2.6`. */

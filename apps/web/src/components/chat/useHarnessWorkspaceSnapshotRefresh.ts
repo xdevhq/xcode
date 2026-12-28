@@ -1,5 +1,5 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import { type EnvironmentId, type HarnessInstanceId } from "@xcode/contracts";
+import type { EnvironmentId, HarnessInstanceId } from "@xcode/contracts";
 import {
   createHarnessWorkspaceSnapshotRefreshAtomFamily,
   isHarnessWorkspaceSnapshotScanning,

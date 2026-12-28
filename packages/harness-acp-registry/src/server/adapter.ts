@@ -64,6 +64,7 @@ import {
   type AcpAdapterFlavor,
   type AcpAdapterRuntimeInput,
 } from "@xcode/harness-acp/server/adapter";
+import * as DateTime from "effect/DateTime";
 
 export const ACP_REGISTRY_HARNESS = HarnessDriverKind.make("acpRegistry");
 export const ACP_REGISTRY_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(ACP_REGISTRY_HARNESS);
@@ -86,6 +87,21 @@ export interface AcpRegistryAdapterOptions {
   readonly continuationRequests?: Parameters<typeof makeAcpAdapter>[0]["continuationRequests"];
   readonly assertComplete?: Effect.Effect<void, EffectAcpErrors.AcpError>;
 }
+
+// ACP added this error in schema-v1.36.0 (unstable), after the pinned schema.
+const ACP_QUOTA_EXCEEDED = -32003;
+// Without an offset the time would be read in the server's zone, and Date rolls February 30 into March.
+const hasQuotaReset = Schema.is(
+  Schema.Struct({
+    resetsAt: Schema.String.check(
+      Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i),
+      Schema.makeFilter((value) => {
+        const day = value.slice(0, 10);
+        return Option.exists(DateTime.make(day), (date) => DateTime.formatIsoDateUtc(date) === day);
+      }),
+    ),
+  }),
+);
 
 // Mistral Vibe's application rate-limit code, outside ACP.
 const MISTRAL_VIBE_RATE_LIMITED = -31001;
@@ -119,18 +135,18 @@ export function registerMistralVibeAcpExtensions(context: AcpAdapterExtensionCon
 }
 
 export function acpRegistryPromptFailure(agentId: string, cause: unknown) {
+  if (!isAcpRequestError(cause)) return makeHarnessFailure({ cause, class: "harness_error" });
+
+  const quotaExceeded = cause.code === ACP_QUOTA_EXCEEDED;
   return makeHarnessFailure({
     cause,
-    ...(isAcpRequestError(cause)
-      ? {
-          message: cause.errorMessage,
-          code: String(cause.code),
-          class:
-            agentId === "mistral-vibe" && cause.code === MISTRAL_VIBE_RATE_LIMITED
-              ? ("usage_limit" as const)
-              : ("harness_error" as const),
-        }
-      : { class: "harness_error" as const }),
+    message: cause.errorMessage,
+    code: String(cause.code),
+    class:
+      quotaExceeded || (agentId === "mistral-vibe" && cause.code === MISTRAL_VIBE_RATE_LIMITED)
+        ? "usage_limit"
+        : "harness_error",
+    resetAt: quotaExceeded && hasQuotaReset(cause.data) ? cause.data.resetsAt : null,
   });
 }
 
@@ -424,6 +440,7 @@ export const makeAcpRegistryAdapter = Effect.fn("makeAcpRegistryAdapter")(functi
     instanceId: options.instanceId,
     flavor,
     selfInvocation: options.selfInvocation,
+    environment: options.environment,
     ...(options.continuationRequests === undefined
       ? {}
       : { continuationRequests: options.continuationRequests }),

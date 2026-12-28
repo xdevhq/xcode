@@ -35,7 +35,6 @@ import {
   withLinkedComposerPullRequestsFirst,
 } from "@xcode/shared/composerPullRequestMatches";
 import { formatHarnessSkillDisplayName } from "@xcode/shared/inlineSkills";
-
 import type { ComposerTrigger } from "../../composer-logic";
 import type { DraftId } from "../../composerDraftStore";
 import { basenameOfPath } from "../../pierre-icons";
@@ -55,10 +54,8 @@ import {
 } from "~/state/pullRequests";
 import { useEnvironmentQuery } from "~/state/query";
 import { useComposerPathSearch, useDebouncedValue, useThreadSearch } from "~/state/queries";
-import {
-  matchesPullRequestQuery,
-  rankPullRequestMatches,
-} from "../pullRequest/pullRequestList.logic";
+import { matchesPullRequestQuery } from "@xcode/shared/pullRequestComposerTrigger";
+import { rankPullRequestMatches } from "../pullRequest/pullRequestList.logic";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
 import { matchComposerModelItems } from "./composerModelMentions";
 import type { ModelEsque } from "./harnessIconUtils";
@@ -68,6 +65,11 @@ import {
   slashCommandItemsForPromptPosition,
 } from "./composerSlashCommandSearch";
 import { threadOpens } from "~/state/threadOpens";
+import { projectPanelPath } from "@xcode/client-runtime/project-entry-path";
+import {
+  composerSearchQuery,
+  settleComposerSearch,
+} from "@xcode/client-runtime/composer-editor/trigger-continuation";
 
 const COMPOSER_PULL_REQUEST_LIST_LIMIT = 99;
 const COMPOSER_PULL_REQUEST_RESULT_LIMIT = 12;
@@ -144,7 +146,8 @@ export function useComposerMenuItems({
   // Thread mentions rank by recency as of when the composer mounted.
   const [now] = useState(() => Date.now());
   const composerTriggerKind = composerTrigger?.kind ?? null;
-  const pathTriggerQuery = composerTrigger?.kind === "path" ? composerTrigger.query : "";
+  const pathTriggerQuery =
+    composerTrigger?.kind === "path" ? composerSearchQuery(composerTrigger) : "";
   const pullRequestTriggerQuery =
     composerTrigger?.kind === "pull-request" ? composerTrigger.query : "";
   const pullRequestTextQuery =
@@ -161,7 +164,7 @@ export function useComposerMenuItems({
   const projects = useProjects();
   // Mounts older settled threads matching the mention, here and on linked machines, which shells
   // may leave out.
-  useThreadSearch(
+  const { isPending: isThreadSearchPending } = useThreadSearch(
     isPathTrigger ? [environmentId, ...linkedEnvironments.keys()] : [],
     pathTriggerQuery,
     { titlesOnly: true },
@@ -288,7 +291,7 @@ export function useComposerMenuItems({
     machine: environmentMachines.get(identity.environmentId) ?? ("server" as const),
   }));
 
-  const items = ((): ComposerCommandItem[] => {
+  const results = ((): ComposerCommandItem[] => {
     if (!composerTrigger) return [];
     if (composerTrigger.kind === "path") {
       return [
@@ -298,7 +301,7 @@ export function useComposerMenuItems({
             environmentId,
             linkedEnvironments,
             excludeThreadId: activeThreadId,
-            query: composerTrigger.query,
+            query: pathTriggerQuery,
             now,
             threadOpens,
           },
@@ -311,7 +314,7 @@ export function useComposerMenuItems({
                 environments: mentionableEnvironments,
                 linkedEnvironments,
                 environmentId,
-                query: composerTrigger.query,
+                query: pathTriggerQuery,
               },
               messages,
             )
@@ -320,21 +323,21 @@ export function useComposerMenuItems({
           instanceEntries: modelMentions.instanceEntries,
           modelOptionsByInstance: modelMentions.modelOptionsByInstance,
           preferences: modelMentions.preferences,
-          query: composerTrigger.query,
+          query: pathTriggerQuery,
         }),
         ...matchComposerProjectItems({
           projects,
           environmentId,
-          query: composerTrigger.query,
+          query: pathTriggerQuery,
         }).map((item) => ({
           ...item,
           pathKind: "directory" as const,
-          searchTarget: { environmentId, cwd: gitCwd, query: composerTrigger.query.trim() },
+          searchTarget: { environmentId, cwd: gitCwd, query: pathTriggerQuery.trim() },
         })),
         ...workspaceEntries.entries.map((entry) => ({
           id: `path:${entry.kind}:${entry.path}`,
           type: "path" as const,
-          path: entry.path,
+          path: projectPanelPath(entry.path),
           pathKind: entry.kind,
           searchTarget: workspaceEntries.searchedTarget,
           label: basenameOfPath(entry.path).normalize("NFC"),
@@ -574,7 +577,11 @@ export function useComposerMenuItems({
     }
     return [];
   })();
-
+  const { items, trigger: settledTrigger } = settleComposerSearch({
+    trigger: composerTrigger,
+    results,
+    isPending: workspaceEntries.isPending || isThreadSearchPending,
+  });
   const isLoading =
     (composerTriggerKind === "path" && workspaceEntries.isPending) ||
     (composerTriggerKind === "issue" &&
@@ -624,5 +631,5 @@ export function useComposerMenuItems({
       : gt`No matching command.`;
   })();
 
-  return { items, isLoading, emptyState, resourceTarget };
+  return { items, settledTrigger, isLoading, emptyState, resourceTarget };
 }

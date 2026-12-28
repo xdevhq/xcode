@@ -5,11 +5,13 @@ import {
   htmlRenderFileName,
   htmlRenderFitHeight,
   type HtmlRenderReference,
+  clampHtmlRenderFitHeight,
+  HTML_RENDER_MAX_FIT_HEIGHT,
+  HTML_RENDER_SELECTION_PARAM,
 } from "@xcode/shared/htmlRender";
 import { T, useGT, Var } from "gt-react";
 import { Maximize2Icon } from "lucide-react";
 import { type ComponentProps, useEffect, useState } from "react";
-
 import { useAssetGrantRefresh } from "~/assets/assetUrls";
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
 import { hostedAdmissionRequired } from "~/connection/hostedRelayAdmission";
@@ -18,7 +20,6 @@ import {
   verifyPreviewIssuer,
 } from "~/browser/readVerifiedPreviewAsset";
 import { useOpenAssetUrlState } from "~/assets/openAssetUrl";
-
 import { HtmlRenderDocument, OfflineHtmlFile } from "../files/BrowserDocumentFrame";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
@@ -29,12 +30,17 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const MIN_URL_LIFE_MS = 5 * 60_000;
 
-function fullscreenSource(source: HtmlRenderSource): HtmlRenderSource {
+function previewSrc(url: string, fullscreen: boolean) {
   // A hosted source is also the URL its original downloads from, so it stays as issued.
-  if ("file" in source || hostedAdmissionRequired(source.src)) return source;
-  const src = new URL(source.src, window.location.href);
-  src.searchParams.set(HTML_RENDER_FULLSCREEN_PARAM, "");
-  return { ...source, src: src.href };
+  if (hostedAdmissionRequired(url)) return url;
+  const src = new URL(url, window.location.href);
+  src.searchParams.set(HTML_RENDER_SELECTION_PARAM, "");
+  if (fullscreen) src.searchParams.set(HTML_RENDER_FULLSCREEN_PARAM, "");
+  return src.href;
+}
+
+function fullscreenSource(source: HtmlRenderSource): HtmlRenderSource {
+  return "file" in source ? source : { ...source, src: previewSrc(source.src, true) };
 }
 
 /** The full-screen page. One that a dropped connection left unfinished loads again afterwards. */
@@ -70,6 +76,8 @@ function ExpandedHtmlRender(
 }
 
 export function HtmlRenderFrame(props: {
+  readonly onAskInSideChat?: ((text: string) => boolean) | undefined;
+  readonly onCite?: ((text: string) => boolean) | undefined;
   readonly environmentId: EnvironmentId;
   readonly htmlRender: HtmlRenderReference;
   readonly threadRef: ScopedThreadRef | undefined;
@@ -86,11 +94,9 @@ export function HtmlRenderFrame(props: {
   };
   const [contentHeight, setContentHeight] = useState<number>();
   const [remembered] = useState(readRenderHeights);
-  const height = htmlRenderFitHeight(
-    props.htmlRender,
-    width,
-    contentHeight ?? remembered.get(renderHeightKey(props.environmentId, attachmentId, width)),
-  );
+  const knownHeight =
+    contentHeight ?? remembered.get(renderHeightKey(props.environmentId, attachmentId, width));
+  const height = htmlRenderFitHeight(props.htmlRender, width, knownHeight);
   const fileName = htmlRenderFileName(title);
   const resource = {
     _tag: "attachment" as const,
@@ -160,18 +166,23 @@ export function HtmlRenderFrame(props: {
             </div>
           ) : (
             <HtmlRenderDocument
-              src={source.src}
+              src={previewSrc(source.src, false)}
               verified={"verified" in source ? source.verified : undefined}
               title={title}
               threadRef={props.threadRef}
               environmentId={environmentId}
+              onAskInSideChat={props.onAskInSideChat}
+              onCite={props.onCite}
               className="block size-full"
               containScroll
+              awaitingHeight={knownHeight === undefined}
               onContentHeight={(displayHeight, measured) => {
+                // A held page asks for more than it gets, so its height would reopen it taller.
+                const held = displayHeight < clampHtmlRenderFitHeight(measured.height);
                 // Older published pages only send a height.
                 rememberRenderHeight(
                   renderHeightKey(environmentId, attachmentId, measured.width ?? width),
-                  measured.height,
+                  held ? HTML_RENDER_MAX_FIT_HEIGHT : measured.height,
                 );
                 setContentHeight(displayHeight);
               }}
@@ -221,6 +232,8 @@ export function HtmlRenderFrame(props: {
               source={expandedSource}
               htmlRender={props.htmlRender}
               threadRef={props.threadRef}
+              onAskInSideChat={props.onAskInSideChat}
+              onCite={props.onCite}
               onClose={() => setExpandedSource(null)}
             />
           ) : null}

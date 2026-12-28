@@ -3,7 +3,6 @@ import { verificationRequiredFor } from "../connection/verified-route";
 import { SecureWebView } from "../native/secureWebView";
 import { useState } from "react";
 import { View } from "react-native";
-
 import { FilePreviewLoading, FilePreviewNotice } from "../features/files/FilePreviewFeedback";
 import { useVerifiedLocalAsset } from "../lib/useVerifiedLocalAsset";
 import { webViewDecelerationRate } from "../lib/webViewDecelerationRate";
@@ -14,6 +13,8 @@ export interface PdfPreviewProps {
   readonly refreshUri?: () => Promise<string | null>;
   /** The URI is already a downloaded copy of a verified asset. */
   readonly verifiedLocal?: boolean;
+  /** Android: replaces the error when the URL serves something else, such as a web page. */
+  readonly onNotPdf?: (error: unknown) => void;
 }
 
 export function PdfPreview(props: PdfPreviewProps) {

@@ -182,7 +182,7 @@ function WorkflowMemberRow(props: {
           </span>
           {member.cached || member.startedAt ? (
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-              <WorkflowMemberElapsed member={member} />
+              <WorkflowMemberElapsed environmentId={props.environmentId} member={member} />
             </span>
           ) : null}
           {threadId !== null ? (
@@ -204,7 +204,7 @@ function WorkflowMemberRow(props: {
             )}
             harnesses={props.harnesses}
             driver={props.driver}
-            elapsed={<WorkflowMemberElapsed member={member} />}
+            elapsed={<WorkflowMemberElapsed environmentId={props.environmentId} member={member} />}
             status={member.status}
             result={member.result ?? member.error}
             progress={member.progress}

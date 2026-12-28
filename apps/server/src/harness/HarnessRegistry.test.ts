@@ -89,6 +89,7 @@ import * as SecretResolver from "@xcode/secret-provider-core/server/SecretResolv
 import * as HarnessHostPathWatcher from "./HarnessHostPathWatcher.ts";
 import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
 import { harnessHostEnvironment } from "../policy/managedHarnesses.ts";
+import { runUnlessUpdating } from "./harnessMaintenanceCommandCoordinator.ts";
 
 const decodeServerHarness = Schema.decodeSync(ServerHarness);
 const encodeServerHarness = Schema.encodeSync(ServerHarness);
@@ -625,6 +626,35 @@ it.layer(
   Layer.mergeAll(layerTestNodeServices, ServerSettingsModule.layerTest(), layerTestHttpClient),
 )("HarnessRegistry", (it) => {
   describe("checkCodexHarnessStatus", () => {
+    it.effect.each([
+      { reasoningEffort: "low", expected: "low" },
+      { reasoningEffort: "none", expected: "high" },
+    ])(
+      "uses a configured Codex effort of $reasoningEffort only on models that advertise it",
+      ({ reasoningEffort, expected }) =>
+        Effect.gen(function* () {
+          const status = yield* checkCodexHarnessStatus(
+            decodeCodexSettings({ customModels: ["private-model"] }),
+            () => Effect.succeed(makeCodexProbeSnapshot({ reasoningEffort })),
+          );
+          const defaults = status.models.map((model) => {
+            const effort = model.capabilities?.optionDescriptors?.find(
+              (descriptor) => descriptor.id === "reasoningEffort",
+            );
+            assert.ok(effort?.type === "select");
+            return [
+              model.slug,
+              effort.currentValue,
+              effort.options.filter((option) => option.isDefault).map((option) => option.id),
+            ];
+          });
+          assert.deepEqual(defaults, [
+            ["gpt-live-codex", expected, [expected]],
+            ["private-model", "high", ["high"]],
+          ]);
+        }),
+    );
+
     it.effect("uses the app-server account and model list for provider status", () =>
       Effect.gen(function* () {
         const status = yield* checkCodexHarnessStatus(defaultCodexSettings, () =>
@@ -2215,6 +2245,8 @@ it.layer(
         const updateEvents = yield* Ref.make<ReadonlyArray<string>>([]);
         const hookFails = yield* Ref.make(false);
         const installerRefreshes = yield* Ref.make(0);
+        // The lock is machine-wide, so another run of this test must not share it.
+        const installerLockKey = `shared-installer-${process.pid}`;
         const settings = yield* ServerSettingsModule.ServerSettingsService;
         const makeInstance = (name: string) =>
           Effect.gen(function* () {
@@ -2258,7 +2290,17 @@ it.layer(
                       // Both instances sit on one installation.
                       refreshLatestVersionSource: {
                         key: "shared-installer",
-                        run: Ref.update(installerRefreshes, (count) => count + 1),
+                        lockKey: installerLockKey,
+                        // Counts twice if the refresh does not hold the lock, so an updater could start.
+                        run: Ref.update(installerRefreshes, (count) => count + 1).pipe(
+                          Effect.andThen(
+                            runUnlessUpdating(
+                              installerLockKey,
+                              Ref.update(installerRefreshes, (count) => count + 1),
+                            ),
+                          ),
+                          Effect.asVoid,
+                        ),
                       },
                     }),
                   ),
@@ -2432,6 +2474,16 @@ it.layer(
             refreshed.map((harness) => harness.instanceId),
             first.instance.instanceId,
           );
+
+          // A check during an update leaves the installer alone; the next one refreshes it.
+          yield* HarnessLatestVersions.HarnessLatestVersions.use((versions) =>
+            versions.invalidate("shared-installer"),
+          );
+          const refreshesBefore = yield* Ref.get(installerRefreshes);
+          yield* runUnlessUpdating(installerLockKey, registry.invalidateModelCaches({}));
+          assert.strictEqual(yield* Ref.get(installerRefreshes), refreshesBefore);
+          yield* registry.invalidateModelCaches({});
+          assert.strictEqual(yield* Ref.get(installerRefreshes), refreshesBefore + 1);
         }).pipe(
           Effect.provide(
             HarnessRegistry.layer.pipe(
@@ -2984,6 +3036,167 @@ it.layer(
           assert.strictEqual(yield* Ref.get(refreshCalls), 4);
         }).pipe(Effect.provide(runtimeServices));
       }),
+    );
+
+    it.effect(
+      "keeps a post-update refresh snapshot when an older streamed snapshot is queued behind a slow cache write",
+      () =>
+        Effect.gen(function* () {
+          const driver = HarnessDriverKind.make("antigravity");
+          const instanceId = HarnessInstanceId.make("antigravity");
+          const make = (version: string, second: number): ServerHarness => ({
+            instanceId,
+            driver,
+            status: "ready",
+            enabled: true,
+            installed: true,
+            auth: { status: "authenticated" },
+            checkedAt: `2026-06-10T00:00:0${second}.000Z`,
+            version,
+            models: [],
+            slashCommands: [],
+            skills: [],
+          });
+          const snapshotRef = yield* Ref.make<ServerHarness>(make("1.6.2", 0));
+          const changes = yield* PubSub.unbounded<ServerHarness>();
+          const publish = (harness: ServerHarness) =>
+            Ref.set(snapshotRef, harness).pipe(Effect.andThen(PubSub.publish(changes, harness)));
+          const instance = {
+            instanceId,
+            driverKind: driver,
+            continuationIdentity: { driverKind: driver, continuationKey: "antigravity" },
+            displayName: undefined,
+            enabled: true,
+            snapshot: {
+              resolveMaintenance: () =>
+                Effect.succeed(
+                  makeManualOnlyHarnessMaintenanceCapabilities({
+                    harness: driver,
+                    packageName: null,
+                  }),
+                ),
+              getSnapshot: Ref.get(snapshotRef),
+              refresh: Effect.suspend(() => {
+                const fresh = make("1.6.3", 3);
+                return publish(fresh).pipe(Effect.as(fresh));
+              }),
+              streamChanges: Stream.fromPubSub(changes),
+              applyUsageLimits: () => Effect.void,
+            },
+            orchestrationAdapter: {} as HarnessInstance["orchestrationAdapter"],
+            textGeneration: {} as HarnessInstance["textGeneration"],
+          } satisfies HarnessInstance;
+
+          const gated = yield* Ref.make(false);
+          const writes = yield* Queue.unbounded<Deferred.Deferred<void>>();
+          const layerSlowDisk = Layer.effect(
+            FileSystem.FileSystem,
+            Effect.map(FileSystem.FileSystem, (fs) => ({
+              ...fs,
+              makeTempDirectory: (
+                ...args: Parameters<FileSystem.FileSystem["makeTempDirectory"]>
+              ) =>
+                Effect.gen(function* () {
+                  if (yield* Ref.get(gated)) {
+                    const release = yield* Deferred.make<void>();
+                    yield* Queue.offer(writes, release);
+                    yield* Deferred.await(release);
+                  }
+                  return yield* fs.makeTempDirectory(...args);
+                }),
+            })),
+          ).pipe(Layer.provide(NodeServices.layer));
+
+          const lookupsUntilHold = yield* Ref.make(Infinity);
+          const staleDrained = yield* Deferred.make<void>();
+          yield* Effect.gen(function* () {
+            const registry = yield* HarnessRegistry.HarnessRegistry;
+            assert.strictEqual((yield* registry.getHarnesses)[0]?.version, "1.6.2");
+            yield* Ref.set(gated, true);
+            yield* publish(make("1.6.2", 1));
+            const streamWrite = yield* Queue.take(writes);
+            yield* publish({
+              ...make("1.6.2", 2),
+              versionAdvisory: {
+                status: "current",
+                currentVersion: "1.6.2",
+                latestVersion: "1.6.2",
+                updateCommand: null,
+                canUpdate: true,
+                checkedAt: "2026-06-10T00:00:02.000Z",
+                message: null,
+              },
+            });
+
+            const update = yield* registry
+              .refreshAfterUpdate(driver, instanceId)
+              .pipe(Effect.forkChild);
+            const probeWrite = yield* Queue.take(writes);
+            assert.strictEqual((yield* registry.getHarnesses)[0]?.version, "1.6.3");
+            const failedUpdate = {
+              status: "failed",
+              startedAt: "2026-06-10T00:00:03.000Z",
+              finishedAt: "2026-06-10T00:00:04.000Z",
+              message: "update failed",
+              output: null,
+            } satisfies ServerHarnessUpdateState;
+            yield* registry.setHarnessMaintenanceActionState({
+              instanceIds: [instanceId],
+              action: "update",
+              state: failedUpdate,
+            });
+
+            // The older cache write finishes last, then the queued stale snapshot is handled.
+            yield* Ref.set(gated, false);
+            yield* Deferred.succeed(probeWrite, undefined);
+            assert.strictEqual((yield* Fiber.join(update))[0]?.version, "1.6.3");
+            // Only the stream looks the instance up from here: the stale entry, then the probe's.
+            yield* Ref.set(lookupsUntilHold, 2);
+            yield* Deferred.succeed(streamWrite, undefined);
+            yield* Deferred.await(staleDrained);
+            const finalHarness = (yield* registry.getHarnesses)[0];
+            assert.strictEqual(finalHarness?.version, "1.6.3");
+            // The dropped snapshot says "current", which would otherwise clear the failure.
+            assert.deepStrictEqual(finalHarness?.updateState, failedUpdate);
+            const { harnessStatusCacheDir } = yield* ServerConfig.ServerConfig;
+            const cached = yield* readHarnessStatusCache(
+              yield* resolveHarnessStatusCachePath({
+                cacheDir: harnessStatusCacheDir,
+                instanceId,
+              }),
+            );
+            assert.strictEqual(cached?.version, "1.6.3");
+          }).pipe(
+            Effect.provide(
+              HarnessRegistry.layer.pipe(
+                Layer.provide(layerUnusedMutator),
+                Layer.provideMerge(
+                  Layer.succeed(HarnessInstanceRegistry.HarnessInstanceRegistry, {
+                    getInstance: (id) =>
+                      Effect.gen(function* () {
+                        if (id !== instanceId) return undefined;
+                        // Hold the streamed probe, or it would repair an overwritten version.
+                        if ((yield* Ref.updateAndGet(lookupsUntilHold, (n) => n - 1)) === 0) {
+                          yield* Deferred.succeed(staleDrained, undefined);
+                          return yield* Effect.never;
+                        }
+                        return instance;
+                      }),
+                    listInstances: Effect.succeed([instance]),
+                    listUnavailable: Effect.succeed([]),
+                    streamChanges: Stream.empty,
+                    subscribeChanges: Effect.flatMap(PubSub.unbounded<void>(), PubSub.subscribe),
+                  }),
+                ),
+                Layer.provideMerge(
+                  ServerConfig.layerTest(process.cwd(), { prefix: "xcode-stale-snapshot-" }),
+                ),
+                Layer.provideMerge(layerSlowDisk),
+                Layer.provideMerge(NodeServices.layer),
+              ),
+            ),
+          );
+        }),
     );
 
     it.effect("keeps an enriched snapshot that streams in before a manual refresh returns", () =>
@@ -3729,6 +3942,40 @@ it.layer(
   });
 
   describe("checkClaudeHarnessStatus", () => {
+    it.effect("explains a missing Claude binary without exposing wrapper output", () =>
+      Effect.gen(function* () {
+        for (const [stderr, missing] of [
+          ["Error: claude native binary not installed.\nprivate-token", true],
+          ["private-token", false],
+        ] as const) {
+          const status = yield* checkClaudeHarnessStatus(defaultClaudeSettings).pipe(
+            Effect.provide(layerMockSpawner(() => ({ stdout: "", stderr, code: 1 }))),
+          );
+          assert.strictEqual(status.status, "error");
+          assert.strictEqual(
+            status.message?.startsWith("Error: claude native binary not installed."),
+            missing,
+          );
+          assert.ok(!status.message?.includes("private-token"));
+        }
+      }),
+    );
+
+    it.effect("reports an unexecutable Claude launcher without disclosing its path", () =>
+      Effect.gen(function* () {
+        const spawner = ChildProcessSpawner.make(() =>
+          Effect.die(Object.assign(new Error("spawn /private/path"), { code: "ENOEXEC" })),
+        );
+        const status = yield* checkClaudeHarnessStatus(defaultClaudeSettings).pipe(
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        );
+        assert.strictEqual(status.status, "error");
+        assert.strictEqual(status.installed, true);
+        assert.ok(status.message?.includes("ENOEXEC"));
+        assert.ok(!status.message?.includes("/private/path"));
+      }),
+    );
+
     it.effect("runs the Claude version and capabilities checks concurrently (#40141)", () =>
       Effect.gen(function* () {
         const versionStarted = yield* Deferred.make<void>();
@@ -3926,7 +4173,7 @@ it.layer(
       ),
     );
 
-    it.effect("uses the settings endpoint before the process endpoint", () =>
+    it.effect.each(["firstParty", "gateway"])("uses the settings endpoint: %s", (apiProvider) =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -3948,7 +4195,7 @@ it.layer(
           claudeCapabilities({
             tokenSource: "ANTHROPIC_AUTH_TOKEN",
             apiKeySource: "none",
-            apiProvider: "firstParty",
+            apiProvider,
           }),
           { ANTHROPIC_BASE_URL: "https://api.anthropic.com" },
           stateDir,

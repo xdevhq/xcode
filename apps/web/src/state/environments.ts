@@ -19,6 +19,7 @@ import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import {
   harnessUpdateCandidatesByEnvironmentAtom,
   harnessesByEnvironmentIgnoringCheckedAtAtom,
+  uncheckedProvidersByEnvironmentAtom,
 } from "./server";
 import { usePreparedConnection } from "./session";
 
@@ -72,6 +73,11 @@ export function useEnvironmentHarnessesIgnoringCheckedAt() {
 /** One-click harness update targets per environment, ignoring checkedAt-only refreshes. */
 export function useHarnessUpdateCandidates() {
   return useAtomValue(harnessUpdateCandidatesByEnvironmentAtom);
+}
+
+/** Harnesses X Code could update, by environment, whose latest version it could not look up. */
+export function useUncheckedHarnesses() {
+  return useAtomValue(uncheckedProvidersByEnvironmentAtom);
 }
 
 export function readEnvironmentHarnesses(environmentId: EnvironmentId) {

@@ -1,6 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- joins fixture repo paths inline where yielding Path would only add noise
 import * as NodePath from "node:path";
-
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
@@ -12,7 +11,6 @@ import * as Layer from "effect/Layer";
 import * as PlatformError from "effect/PlatformError";
 import * as Scope from "effect/Scope";
 import { describe, expect } from "vite-plus/test";
-
 import * as Base64Url from "effect/encoding/Base64Url";
 import { parseTurnDiffFilesFromNumstat } from "./Diffs.ts";
 import * as CheckpointStore from "./CheckpointStore.ts";
@@ -684,6 +682,11 @@ it.layer(layerTest)("CheckpointStore.layer", (it) => {
         const copy = { cwd: tmp, fromCheckpointRef: captured };
 
         yield* checkpointStore.captureCheckpoint({ cwd: tmp, checkpointRef: captured });
+        yield* checkpointStore.markCheckpointScope({
+          cwd: tmp,
+          checkpointRef: captured,
+          markRef: ref("mark"),
+        });
         yield* checkpointStore.captureHeadCheckpoint({ cwd: tmp, checkpointRef: ref("2"), head });
         expect(
           yield* checkpointStore.copyCheckpointRef({ ...copy, toCheckpointRef: ref("3") }),
@@ -696,7 +699,7 @@ it.layer(layerTest)("CheckpointStore.layer", (it) => {
         ).toBe(true);
         yield* checkpointStore.deleteCheckpointRefs({
           cwd: tmp,
-          checkpointRefs: [captured, ref("2")],
+          checkpointRefs: [captured, ref("2"), ref("mark")],
         });
         // An invalid name aborts the batch, so the others are deleted one by one.
         yield* checkpointStore.deleteCheckpointRefs({

@@ -40,6 +40,7 @@ import { MediaActions, type MediaActionSource } from "../media/MediaActions";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { markdownImageGallery, markdownImageItems } from "./markdownImageGallery";
+import { projectPanelPath } from "@xcode/client-runtime/project-entry-path";
 
 const CHAT_MARKDOWN_MEDIA_MAX_WIDTH_CLASS_NAME = "max-w-[min(100%,30rem)]";
 const CHAT_MARKDOWN_MEDIA_BOUNDS_CLASS_NAME = cn(
@@ -478,7 +479,10 @@ export function assetMediaActionsSource(input: {
             const target = { environmentId, threadId: resource.threadId };
             useRightPanelStore
               .getState()
-              .openFile(target, resolvePanelFilePath(target, relativePath, input.workspaceRoot));
+              .openFile(
+                target,
+                resolvePanelFilePath(target, projectPanelPath(relativePath), input.workspaceRoot),
+              );
           },
         }
       : {}),

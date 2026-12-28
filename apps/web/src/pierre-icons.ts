@@ -5,8 +5,8 @@ import {
 } from "@pierre/trees";
 import { XCODEAPP_FILE_ICON_SPRITE, XCODEAPP_PIERRE_ICONS } from "@xcode/shared/fileTreeIcons";
 import { fileIconPathForMimeType } from "@xcode/shared/mediaPreview";
-
 import type { ContextChipAccentKind } from "~/lib/contextChipAccents";
+import { fileBasename } from "@xcode/shared/path";
 
 export interface PierreIconResolution {
   name: string;
@@ -67,16 +67,15 @@ export function resolvePierreIconForEntry(
 ): PierreIconResolution | null {
   if (kind === "directory") return null;
   const icon = resolveFileIcon(pathValue);
-  if (icon?.name === "file-tree-builtin-image" && icon.token === undefined)
-    return { ...icon, token: "image" };
   return icon?.token === "default" && mimeType
     ? resolveFileIcon(fileIconPathForMimeType(pathValue, mimeType))
     : icon;
 }
 
 function resolveFileIcon(pathValue: string) {
-  const icon = completeIconResolver.resolveIcon("file-tree-icon-file", pathValue);
-  // @pierre/trees reads extensions from plain objects, so `.constructor` resolves to Object.prototype.
+  // @pierre/trees only splits paths on `/` and reads extensions from plain objects
+  // (so `.constructor` resolves to Object.prototype).
+  const icon = completeIconResolver.resolveIcon("file-tree-icon-file", fileBasename(pathValue));
   const token: unknown = icon?.token;
   return token === undefined || typeof token === "string"
     ? icon

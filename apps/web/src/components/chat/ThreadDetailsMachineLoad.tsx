@@ -15,22 +15,12 @@ import { serverEnvironment } from "../../state/server";
 import { HiddenThreadContext } from "./backgroundThread";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { UsageRow, type UsageTone } from "./ThreadDetailsUsageRows";
+import { isPageInView, subscribePageInView } from "../../lib/documentActivity";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 
 const IDLE_HOST_RESOURCES_ATOM = Atom.make(
   AsyncResult.initial<HostResourcesSnapshot, never>(),
 ).pipe(Atom.withLabel("thread-details:machine-load:idle"));
-
-function subscribeDocumentVisibility(onStoreChange: () => void): () => void {
-  if (typeof document === "undefined") return () => {};
-  document.addEventListener("visibilitychange", onStoreChange);
-  return () => document.removeEventListener("visibilitychange", onStoreChange);
-}
-
-function readDocumentVisible(): boolean {
-  return typeof document === "undefined" || document.visibilityState !== "hidden";
-}
-
-const readServerDocumentVisible = () => true;
 
 const toneOf = (level: HostPressureLevel | undefined): UsageTone =>
   level === "severe" ? "error" : level === "elevated" ? "warning" : null;
@@ -152,12 +142,12 @@ export function ThreadDetailsMachineLoad({
 }) {
   const gt = useGT();
   const hiddenThread = use(HiddenThreadContext);
-  const documentVisible = useSyncExternalStore(
-    subscribeDocumentVisibility,
-    readDocumentVisible,
-    readServerDocumentVisible,
+  const view = useOwnerWindow();
+  const inView = useSyncExternalStore(
+    (listener) => subscribePageInView(listener, view),
+    () => isPageInView(view),
   );
-  const pollingActive = !hiddenThread && documentVisible;
+  const pollingActive = !hiddenThread && inView;
   const result = useAtomValue(
     pollingActive
       ? serverEnvironment.liveHostResources({ environmentId, input: {} })

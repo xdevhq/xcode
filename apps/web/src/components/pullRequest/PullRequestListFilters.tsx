@@ -26,7 +26,6 @@ import {
 } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { type ElementType, useState } from "react";
-
 import { textDirection } from "~/textDirection";
 import { getSourceControlPresentationForKind } from "~/sourceControlPresentation";
 import { useDebouncedValue } from "~/state/queries";
@@ -34,7 +33,6 @@ import { type EnvironmentQueryTarget, usePullRequestFilterOptions } from "~/stat
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { Button } from "../ui/button";
-
 import {
   Menu,
   MenuCheckboxItem,
@@ -67,12 +65,23 @@ import { PullRequestActorAvatar } from "./pullRequestPresentation";
 import { PullRequestGlyph } from "./pullRequestIcons";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import type { Unresolved } from "~/i18n/messages";
+import { selectProjectGroupingSettings } from "@xcode/client-runtime/state/project-grouping";
+import { useClientSettings } from "~/hooks/useSettings";
+import { useProjectIconFallbacks } from "~/state/projects";
+
+type ProjectFilterProject = ProjectFaviconProject & { readonly id: ProjectId };
+
+function ProjectFilterIcon({ project }: { project: ProjectFilterProject }) {
+  const groupingSettings = useClientSettings(selectProjectGroupingSettings);
+  const iconFallbacks = useProjectIconFallbacks(project, groupingSettings);
+  return <ProjectFavicon project={project} fallbackProjects={iconFallbacks} className="size-3.5" />;
+}
 
 export interface PullRequestFilterOption<Value extends string> {
   readonly value: Value;
   readonly label: string;
   readonly Icon: ElementType<{ className?: string }>;
-  readonly project?: ProjectFaviconProject;
+  readonly project?: ProjectFilterProject;
   readonly unavailable?: string | undefined;
 }
 
@@ -82,7 +91,7 @@ export function PullRequestFilterOptionIcon<Value extends string>({
   option: PullRequestFilterOption<Value>;
 }) {
   return option.project ? (
-    <ProjectFavicon project={option.project} className="size-3.5" />
+    <ProjectFilterIcon project={option.project} />
   ) : (
     <option.Icon aria-hidden className="size-3.5" />
   );
@@ -494,7 +503,10 @@ function PullRequestLabelChoices({
                   className="size-2.5 shrink-0 rounded-full bg-muted-foreground"
                   {...(dot ? { style: { backgroundColor: dot } } : {})}
                 />
-                <span className="min-w-0 flex-1 truncate" dir={textDirection(option.name)}>
+                <span
+                  className="min-w-0 flex-1 truncate text-left"
+                  dir={textDirection(option.name)}
+                >
                   {option.name}
                 </span>
                 {option.count > 0 ? (
@@ -599,7 +611,7 @@ export function PullRequestFiltersMenu({
   server: EnvironmentId | undefined;
   serverOptions: ReadonlyArray<PullRequestFilterOption<string>>;
   onServer: (server: EnvironmentId | undefined) => void;
-  projects: ReadonlyArray<ProjectFaviconProject & { readonly id: ProjectId }>;
+  projects: ReadonlyArray<ProjectFilterProject>;
   projectId: ProjectId | undefined;
   projectEnvironmentId: EnvironmentId | undefined;
   unavailable: ReadonlyMap<string, string>;

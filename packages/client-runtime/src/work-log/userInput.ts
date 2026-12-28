@@ -1,7 +1,4 @@
-import {
-  type OrchestrationV2TurnItem,
-  type UserInputAttachmentAnswerPayload,
-} from "@xcode/contracts";
+import type { OrchestrationV2TurnItem, UserInputAttachmentAnswerPayload } from "@xcode/contracts";
 import { questionAnswerEntries } from "@xcode/shared/questionAnswers";
 import { mSource, msg, type M } from "gt-i18n";
 

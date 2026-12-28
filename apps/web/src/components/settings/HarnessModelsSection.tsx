@@ -7,96 +7,30 @@ import {
   StarIcon,
   XIcon,
 } from "lucide-react";
-import { msg, T, useGT, useMessages, plural, part } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { memo, useEffect, useId, useRef, useState } from "react";
-import {
-  HarnessDriverKind,
-  type HarnessInstanceId,
-  modelProviderFor,
-  type ServerHarnessModel,
-} from "@xcode/contracts";
-import { isReasoningControl } from "@xcode/client-runtime/model-traits";
-import { type CustomModelDefinition, normalizeCustomModelSlug } from "@xcode/shared/model";
+import type { HarnessDriverKind, HarnessInstanceId, ServerHarnessModel } from "@xcode/contracts";
+import type { CustomModelDefinition } from "@xcode/shared/model";
 import { enabledModelMentions } from "@xcode/shared/serverSettings";
-import { foldSearchText } from "@xcode/shared/path";
-
 import { useStableCallback } from "../../hooks/useStableCallback";
-import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
-import { sortModelsForHarnessInstance } from "../../modelOrdering";
-import { MAX_CUSTOM_MODEL_LENGTH } from "../../modelSelection";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
 import { CustomModelEditor } from "./CustomModelEditor";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-
-const CUSTOM_MODEL_PLACEHOLDER_BY_KIND: Partial<Record<HarnessDriverKind, string>> = {
-  [HarnessDriverKind.make("codex")]: "gpt-6.7-codex-ultra-preview",
-  [HarnessDriverKind.make("claudeAgent")]: "claude-sonnet-5",
-  [HarnessDriverKind.make("cursor")]: "claude-sonnet-4-6",
-  [HarnessDriverKind.make("opencode")]: "openai/gpt-5",
-  [HarnessDriverKind.make("pi")]: "anthropic/claude-sonnet-5",
-};
-
-const FILTER_THRESHOLD = 8;
-
-const HARNESS_ALIAS_SLUGS = new Set(["default", "auto"]);
-
-function hasReasoningControl(model: ServerHarnessModel): boolean {
-  return (model.capabilities?.optionDescriptors ?? []).some(isReasoningControl);
-}
-
-// Reasoning is the norm, so only its absence is labeled, and only when other models have it.
-// Custom and null capabilities are fallbacks or user-written, not discovered, so they prove nothing.
-// Alias slugs ("default", Cursor's "auto") defer to the provider's own model choice, so reasoning is unknown.
-function describeModelCapabilities(
-  model: ServerHarnessModel,
-  flagMissingReasoning: boolean,
-  resolve: MessageResolver,
-): string[] {
-  const descriptors = model.capabilities?.optionDescriptors ?? [];
-  const labels: string[] = [];
-  const hasFastMode = descriptors.some(
-    (descriptor) =>
-      descriptor.id === "fastMode" ||
-      (descriptor.id === "serviceTier" &&
-        descriptor.type === "select" &&
-        descriptor.options.some((option) => option.id === "fast" || option.label === "Fast")),
-  );
-  if (hasFastMode) labels.push(resolve(msg("Fast mode")));
-  if (
-    flagMissingReasoning &&
-    !model.isCustom &&
-    model.capabilities &&
-    !HARNESS_ALIAS_SLUGS.has(model.slug) &&
-    !hasReasoningControl(model)
-  ) {
-    labels.push(resolve(msg("No reasoning")));
-  }
-  return labels;
-}
-
-function groupModelsForDisplay<T extends { readonly slug: string; readonly isCustom: boolean }>(
-  models: ReadonlyArray<T>,
-  options: {
-    readonly favoriteModels: ReadonlySet<string>;
-    readonly hiddenModels: ReadonlySet<string>;
-    readonly modelOrder: ReadonlyArray<string>;
-  },
-): T[] {
-  const ordered = sortModelsForHarnessInstance(models, {
-    favoriteModels: options.favoriteModels,
-    groupFavorites: true,
-    modelOrder: options.modelOrder,
-  });
-  const isHidden = (model: T) => !model.isCustom && options.hiddenModels.has(model.slug);
-  return [
-    ...ordered.filter((model) => options.favoriteModels.has(model.slug)),
-    ...ordered.filter((model) => !options.favoriteModels.has(model.slug) && !isHidden(model)),
-    ...ordered.filter((model) => !options.favoriteModels.has(model.slug) && isHidden(model)),
-  ];
-}
+import {
+  customModelPlaceholder,
+  customModelSlugProblem,
+  supportsCustomModels,
+} from "@xcode/client-runtime/custom-model-editor";
+import {
+  describeModelCapabilities,
+  type ListedModel,
+  listHarnessModels,
+  moveHarnessModel,
+  harnessModelCounts,
+} from "@xcode/client-runtime/harness-models";
 
 function nextHiddenModelsForBulkToggle(
   models: ReadonlyArray<Pick<ServerHarnessModel, "slug" | "isCustom">>,
@@ -155,6 +89,7 @@ export function HarnessModelsSection({
   onModelOrderChange,
 }: HarnessModelsSectionProps) {
   const gt = useGT();
+  const m = useMessages();
   const [input, setInput] = useState("");
   const [isAdding, setIsAdding] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -170,51 +105,20 @@ export function HarnessModelsSection({
   const [heldPlacements, setHeldPlacements] = useState<ReadonlyMap<string, boolean>>(
     () => new Map(),
   );
-  const hiddenModelSet = new Set(hiddenModels);
-  const favoriteModelSet = new Set(favoriteModels);
   const mentionModels = enabledModelMentions(favoriteModels, modelMentionOverrides);
-  const reportedSlugs = new Set(models.map((model) => model.slug));
-  // A favorite the provider no longer reports (disabled, signed out, model removed)
-  // still needs a row, or its star could never be cleared.
-  const unreportedFavoriteModels = favoriteModels.flatMap((slug): ServerHarnessModel[] =>
-    reportedSlugs.has(slug)
-      ? []
-      : [
-          {
-            slug,
-            name: slug,
-            provider: driverKind === null ? slug : modelProviderFor(driverKind, slug),
-            isCustom: false,
-            capabilities: null,
-          },
-        ],
+  const listing = listHarnessModels(
+    { driver: driverKind, models, hiddenModels, favoriteModels, modelOrder },
+    heldPlacements,
+    filter,
   );
-  const listedModels = [...models, ...unreportedFavoriteModels];
-  const placedHiddenSet = new Set(
-    listedModels
-      .filter((model) => heldPlacements.get(model.slug) ?? hiddenModelSet.has(model.slug))
-      .map((model) => model.slug),
-  );
-  const displayModels = groupModelsForDisplay(listedModels, {
-    favoriteModels: favoriteModelSet,
-    hiddenModels: placedHiddenSet,
-    modelOrder,
-  });
-  const favoriteCount = displayModels.filter((model) => favoriteModelSet.has(model.slug)).length;
-  const hiddenCount = displayModels.filter(
-    (model) => !model.isCustom && hiddenModelSet.has(model.slug),
-  ).length;
-  const flagMissingReasoning = models.some(hasReasoningControl);
-  const showFilter = models.length > FILTER_THRESHOLD;
-  const normalizedFilter = foldSearchText(filter.trim());
-  const isFiltering = showFilter && normalizedFilter.length > 0;
-  const visibleModels = isFiltering
-    ? displayModels.filter(
-        (model) =>
-          foldSearchText(model.name).includes(normalizedFilter) ||
-          foldSearchText(model.slug).includes(normalizedFilter),
-      )
-    : displayModels;
+  const {
+    rows,
+    shown,
+    favoriteCount,
+    flagMissingReasoning,
+    filterable: showFilter,
+    filtering: isFiltering,
+  } = listing;
 
   // A model added or moved lands in a later commit, so each commit looks for the pending row.
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- scrolls the pending model's DOM row into view once a later commit renders it
@@ -229,28 +133,17 @@ export function HarnessModelsSection({
     row.scrollIntoView({ block: "nearest" });
   });
 
-  // Derive after the effect and use hiddenModels directly to preserve the editor's option-array cache.
+  // Not from the listing: the editor's option-array cache needs it derived after the effect.
   const builtInModels = models.filter((model) => !model.isCustom);
   const allBuiltInModelsHidden =
     builtInModels.length > 0 && builtInModels.every((model) => hiddenModels.includes(model.slug));
 
   const handleAdd = async () => {
-    if (!canManageCustomModels || driverKind === "antigravity" || isSaving) return;
-    const normalized = normalizeCustomModelSlug(input);
-    if (!normalized) {
-      setError(gt`Enter a model slug.`);
-      return;
-    }
-    if (models.some((model) => !model.isCustom && model.slug === normalized)) {
-      setError(gt`That model is already built in.`);
-      return;
-    }
-    if (normalized.length > MAX_CUSTOM_MODEL_LENGTH) {
-      setError(gt`Model slugs must be ${{ max: MAX_CUSTOM_MODEL_LENGTH }} characters or less.`);
-      return;
-    }
-    if (customModels.some((entry) => entry.slug === normalized)) {
-      setError(gt`That custom model is already saved.`);
+    if (!canManageCustomModels || !supportsCustomModels(driverKind) || isSaving) return;
+    const normalized = input.trim();
+    const problem = customModelSlugProblem(normalized, models, customModels, m);
+    if (problem !== null) {
+      setError(problem);
       return;
     }
 
@@ -301,9 +194,10 @@ export function HarnessModelsSection({
   };
 
   const setHidden = (slug: string, hidden: boolean) => {
-    if (!canWritePreferences || hidden === hiddenModelSet.has(slug)) return;
+    const wasHidden = hiddenModels.includes(slug);
+    if (!canWritePreferences || hidden === wasHidden) return;
     setHeldPlacements((current) =>
-      current.has(slug) ? current : new Map(current).set(slug, hiddenModelSet.has(slug)),
+      current.has(slug) ? current : new Map(current).set(slug, wasHidden),
     );
     onHiddenModelsChange(
       hidden ? [...hiddenModels, slug] : hiddenModels.filter((model) => model !== slug),
@@ -316,21 +210,10 @@ export function HarnessModelsSection({
     onToggleFavorite(slug);
   };
 
-  const groupOf = (model: (typeof displayModels)[number]) =>
-    favoriteModelSet.has(model.slug)
-      ? "favorite"
-      : !model.isCustom && placedHiddenSet.has(model.slug)
-        ? "hidden"
-        : "visible";
   const handleMove = (slug: string, direction: -1 | 1) => {
     if (!canWritePreferences) return;
-    const index = displayModels.findIndex((model) => model.slug === slug);
-    const nextIndex = index + direction;
-    if (index < 0 || nextIndex < 0 || nextIndex >= displayModels.length) return;
-    if (groupOf(displayModels[index]!) !== groupOf(displayModels[nextIndex]!)) return;
-    const next = displayModels.map((model) => model.slug);
-    [next[index], next[nextIndex]] = [next[nextIndex]!, next[index]!];
-    onModelOrderChange(next);
+    const next = moveHarnessModel(rows, slug, direction === -1 ? "up" : "down");
+    if (next !== null) onModelOrderChange(next);
   };
 
   const handleToggleEdit = useStableCallback((slug: string) => {
@@ -347,20 +230,18 @@ export function HarnessModelsSection({
     onRemove: useStableCallback(handleRemove),
   };
 
-  const renderRow = (model: (typeof displayModels)[number]) => {
-    const group = groupOf(model);
-    const index = displayModels.indexOf(model);
-    const previousModel = displayModels[index - 1];
-    const nextModel = displayModels[index + 1];
+  const renderRow = (row: ListedModel) => {
+    const { model, group } = row;
+    const index = rows.indexOf(row);
     return (
       <HarnessModelRow
         key={`${instanceId}:${model.slug}`}
         model={model}
-        isHidden={!model.isCustom && hiddenModelSet.has(model.slug)}
+        isHidden={row.hidden}
         isFavorite={group === "favorite"}
         isMentionEnabled={mentionModels.has(model.slug)}
-        canMoveUp={!isFiltering && previousModel !== undefined && groupOf(previousModel) === group}
-        canMoveDown={!isFiltering && nextModel !== undefined && groupOf(nextModel) === group}
+        canMoveUp={!isFiltering && rows[index - 1]?.group === group}
+        canMoveDown={!isFiltering && rows[index + 1]?.group === group}
         isFiltering={isFiltering}
         flagMissingReasoning={flagMissingReasoning}
         canWritePreferences={canWritePreferences}
@@ -415,33 +296,10 @@ export function HarnessModelsSection({
             </Button>
           ) : null}
           <span className="text-xs text-muted-foreground">
-            {gt`${plural(
-              { count: models.length },
-              {
-                one: part`${{ count: models.length }} model`,
-                other: part`${{ count: models.length }} models`,
-              },
-            )}`}
-            {favoriteCount > 0
-              ? ` · ${gt`${plural(
-                  { count: favoriteCount },
-                  {
-                    one: part`${{ count: favoriteCount }} favorite`,
-                    other: part`${{ count: favoriteCount }} favorites`,
-                  },
-                )}`}`
-              : ""}
-            {hiddenCount > 0
-              ? ` · ${gt`${plural(
-                  { count: hiddenCount },
-                  {
-                    other: part`${{ count: hiddenCount }} hidden`,
-                  },
-                )}`}`
-              : ""}
+            {harnessModelCounts(models, listing, m)}
           </span>
         </div>
-        {driverKind !== "antigravity" && !isAdding ? (
+        {supportsCustomModels(driverKind) && !isAdding ? (
           <Button
             type="button"
             size="xs-multiline"
@@ -459,15 +317,14 @@ export function HarnessModelsSection({
         ref={listRef}
         className="mt-2 -mx-2 max-h-64 overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1"
       >
-        {visibleModels.length === 0 ? (
+        {shown.length === 0 ? (
           <p className="px-2 py-2 text-xs text-muted-foreground">
             {isFiltering ? gt`No models match.` : gt`No models reported for this provider yet.`}
           </p>
         ) : null}
-        {visibleModels.map((model, index) => {
-          const group = groupOf(model);
-          const previous = visibleModels[index - 1];
-          const startsGroup = previous === undefined || groupOf(previous) !== group;
+        {shown.map((row, index) => {
+          const { model, group } = row;
+          const startsGroup = shown[index - 1]?.group !== group;
           const editingEntry =
             canManageCustomModels && model.isCustom && editingSlug === model.slug
               ? customModels.find((entry) => entry.slug === model.slug)
@@ -483,7 +340,7 @@ export function HarnessModelsSection({
               {startsGroup && group === "hidden"
                 ? groupLabel(gt`Hidden from picker`, index === 0)
                 : null}
-              {renderRow(model)}
+              {renderRow(row)}
               {editingEntry ? (
                 <CustomModelEditor
                   key={`${instanceId}:${model.slug}:editor`}
@@ -506,7 +363,7 @@ export function HarnessModelsSection({
         })}
       </div>
 
-      {driverKind === "antigravity" || !canManageCustomModels ? null : isAdding ? (
+      {!supportsCustomModels(driverKind) || !canManageCustomModels ? null : isAdding ? (
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           <Input
             id={`harness-instance-${instanceId}-custom-model`}
@@ -533,7 +390,7 @@ export function HarnessModelsSection({
               event.preventDefault();
               void handleAdd();
             }}
-            placeholder={driverKind ? CUSTOM_MODEL_PLACEHOLDER_BY_KIND[driverKind] : "model-slug"}
+            placeholder={customModelPlaceholder(driverKind)}
             spellCheck={false}
           />
           <div className="flex shrink-0 gap-2">
@@ -547,7 +404,7 @@ export function HarnessModelsSection({
         </div>
       ) : null}
 
-      {driverKind !== "antigravity" && error ? (
+      {supportsCustomModels(driverKind) && error ? (
         <p id={errorId} role="alert" className="mt-2 text-xs text-destructive">
           {error}
         </p>

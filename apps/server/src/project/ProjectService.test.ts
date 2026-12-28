@@ -45,6 +45,7 @@ import * as ProjectEnrichmentService from "./ProjectEnrichmentService.ts";
 import * as ProjectFaviconResolver from "./ProjectFaviconResolver.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as RepositoryIdentityResolver from "./RepositoryIdentityResolver.ts";
+import * as PlatformError from "effect/PlatformError";
 
 const layerTestEnvironment = Layer.succeed(ServerEnvironment.ServerEnvironment, {
   getEnvironmentId: Effect.succeed(EnvironmentId.make("env")),
@@ -915,6 +916,47 @@ it.effect("keeps project snapshots available when optional metadata enrichment f
       assert.isNull(snapshot.projects[0]?.faviconPath ?? null);
     }).pipe(Effect.provide(layerTestFor(layerFailingMetadata)));
   }),
+);
+
+it.effect("repairs a project whose folder is on a disconnected drive, not one it cannot read", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const root = "/work/mapped-drive";
+    let failure: "Unknown" | "PermissionDenied" = "PermissionDenied";
+    const service = yield* ProjectService.make.pipe(
+      Effect.provideService(FileSystem.FileSystem, {
+        ...fileSystem,
+        stat: (path) =>
+          path === root
+            ? Effect.fail(
+                PlatformError.systemError({
+                  _tag: failure,
+                  module: "FileSystem",
+                  method: "stat",
+                  pathOrDescriptor: path,
+                }),
+              )
+            : fileSystem.stat(path),
+      }),
+    );
+    const projectId = ProjectId.make("project:mapped-drive");
+    yield* service.create({
+      commandId: CommandId.make("command:mapped-drive:create"),
+      projectId,
+      title: "Mapped drive",
+      workspaceRoot: root,
+    });
+    const repair = (attempt: string) =>
+      service.update({
+        commandId: CommandId.make(`command:mapped-drive:${attempt}`),
+        projectId,
+        workspaceRoot: "/work/local",
+        expectedMissingWorkspaceRoot: root,
+      });
+    assert.equal((yield* repair("denied").pipe(Effect.flip))._tag, "ProjectInvalidError");
+    failure = "Unknown";
+    assert.equal((yield* repair("disconnected")).workspaceRoot, "/work/local");
+  }).pipe(Effect.provide(layerProjectServiceDependencies)),
 );
 
 it.effect("serializes two projects claiming the same workspace root", () =>

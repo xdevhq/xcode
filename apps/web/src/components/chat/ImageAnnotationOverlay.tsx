@@ -23,6 +23,7 @@ import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { ZoomableImageNaturalSize } from "./ZoomableImage";
 import { isPressMove } from "~/lib/pressPointer";
 import { textDirection } from "~/textDirection";
+import { useCloseOnBack } from "../ui/open-popups";
 
 const TOOL_SHORTCUTS = { d: "draw", e: "erase", a: "arrow", t: "text" } as const;
 type AnnotationTool = (typeof TOOL_SHORTCUTS)[keyof typeof TOOL_SHORTCUTS];
@@ -339,6 +340,12 @@ export function ImageAnnotationOverlay({
     onStatusChange({ dirty: marks.length > 0, saving });
   };
 
+  const dismissLabel = () => {
+    cancelLabel();
+    doneButtonRef.current?.focus({ preventScroll: true });
+  };
+  useCloseOnBack(labelDraft !== null, dismissLabel);
+
   const selectTool = (next: AnnotationTool) => {
     finishLabel();
     setTool(next);
@@ -381,8 +388,7 @@ export function ImageAnnotationOverlay({
     if (event.key === "Escape" && labelDraft && !isContextMenuOpen()) {
       event.preventDefault();
       event.stopPropagation();
-      cancelLabel();
-      doneButtonRef.current?.focus({ preventScroll: true });
+      dismissLabel();
       return;
     }
     const targetTag = isElementOfAnyWindow(event.target) ? event.target.tagName : null;

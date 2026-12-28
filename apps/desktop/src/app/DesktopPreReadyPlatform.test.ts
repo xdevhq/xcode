@@ -4,6 +4,8 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { beforeEach, vi } from "vite-plus/test";
+import * as DesktopConfig from "./DesktopConfig.ts";
+import * as DesktopPreReadyPlatform from "./DesktopPreReadyPlatform.ts";
 
 const {
   appendSwitchMock,
@@ -64,9 +66,6 @@ vi.mock("node:fs", () => ({
 vi.mock("node:child_process", () => ({
   execFileSync: execFileSyncMock,
 }));
-
-import * as DesktopConfig from "./DesktopConfig.ts";
-import * as DesktopPreReadyPlatform from "./DesktopPreReadyPlatform.ts";
 
 describe("DesktopPreReadyPlatform", () => {
   beforeEach(() => {
@@ -264,8 +263,32 @@ describe("DesktopPreReadyPlatform", () => {
         });
         assert.deepEqual(events, ["pre-ready", "launch"]);
         assert.equal(registerSchemesMock.mock.calls.length, 1);
-        assert.equal(appendSwitchMock.mock.calls.length, 0);
+        assert.deepEqual(
+          appendSwitchMock.mock.calls.map(([name]) => name),
+          ["disable-features"],
+        );
         assert.equal(setDesktopNameMock.mock.calls.length, 0);
       }),
   );
+
+  it.effect("ignores a relative XDG_DATA_HOME for the Linux desktop entry", () => {
+    vi.stubEnv("VITE_DEV_SERVER_URL", "");
+    getSwitchValueMock.mockReturnValue("");
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        yield* Layer.build(
+          DesktopPreReadyPlatform.layer.pipe(
+            Layer.provide(Layer.succeed(HostProcess.Platform, "linux")),
+            Layer.provide(Layer.succeed(HostProcess.HomeDirectory, "/home/alice")),
+            Layer.provide(DesktopConfig.layerTest({ XDG_DATA_HOME: "data" })),
+          ),
+        );
+        const entryPath = writeFileSyncMock.mock.calls.find(([path]) =>
+          path.endsWith(".desktop"),
+        )?.[0];
+        assert.equal(entryPath, "/home/alice/.local/share/applications/com.xcode.XCode.desktop");
+      }),
+    ).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())));
+  });
 });

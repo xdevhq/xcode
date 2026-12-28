@@ -1,5 +1,5 @@
 import { managedUpdatesDenial } from "@xcode/client-runtime/contract-labels";
-import type { ServerUpdateState } from "@xcode/client-runtime/state/server";
+import { type ServerUpdateState, refusedUpdateReason } from "@xcode/client-runtime/state/server";
 import {
   type EnvironmentId,
   HARNESS_DISPLAY_NAMES,
@@ -8,7 +8,6 @@ import {
 } from "@xcode/contracts";
 import { formatConjunctionList } from "@xcode/client-runtime/list-format";
 import { getLocale, type M, mSource, msg, plural, part } from "gt-react";
-
 import type { MessageResolver } from "~/i18n/messages";
 import {
   resolveServerSelfUpdateCapability,
@@ -18,7 +17,7 @@ import {
 import {
   countUpdatedHarnesses,
   type HarnessUpdateRunOutcome,
-} from "../HarnessUpdateLaunchNotification.logic";
+} from "@xcode/client-runtime/harness-update-all";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
 
 export interface UpdateEverythingMachine {
@@ -28,6 +27,7 @@ export interface UpdateEverythingMachine {
     readonly environment: ServerConfig["environment"];
     readonly settings: Pick<ServerConfig["settings"], "continueThreadsAfterServerUpdate">;
     readonly managedPolicy?: ServerConfig["managedPolicy"];
+    readonly refusedUpdates?: NonNullable<ServerConfig["refusedUpdates"]>;
   } | null;
   readonly connected: boolean;
   /** Why the connection is down, when it says, in the active language. */
@@ -88,9 +88,12 @@ export function collectServerUpdateTargets(
 ): {
   readonly targets: ServerUpdateTarget[];
   readonly skipped: SkippedMachine[];
+  /** A server refused this release itself, so nothing else tells the user it is behind. */
+  readonly hasRefusal: boolean;
 } {
   const targets: ServerUpdateTarget[] = [];
   const skipped: SkippedMachine[] = [];
+  let hasRefusal = false;
   for (const machine of machines) {
     const config = machine.serverConfig;
     if (machine.hostedByThisApp) continue;
@@ -123,6 +126,12 @@ export function collectServerUpdateTargets(
       skip(resolve(UPDATE_ON_THAT_MACHINE));
       continue;
     }
+    const refusal = refusedUpdateReason(config, targetVersion);
+    if (refusal !== null) {
+      skip(refusal);
+      hasRefusal = true;
+      continue;
+    }
     const target: ServerUpdateTarget = {
       environmentId: machine.environmentId,
       serverLabel: machine.label,
@@ -133,7 +142,7 @@ export function collectServerUpdateTargets(
     };
     targets.push(target);
   }
-  return { targets, skipped };
+  return { targets, skipped, hasRefusal };
 }
 
 function unavailableReason(

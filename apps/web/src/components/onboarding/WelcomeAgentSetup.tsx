@@ -44,10 +44,16 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { waitForQuerySettled } from "../../state/waitForQuerySettled";
 import { CommandBlock } from "../CommandBlock";
 import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
-import { HarnessAuthCredentialsForm } from "../settings/HarnessAuthenticationSection";
+import {
+  HarnessAuthCredentialsForm,
+  HarnessAuthPlaintextChoice,
+} from "../settings/HarnessAuthenticationSection";
 import { readHarnessAuthCallbackMode } from "../settings/harnessSignInRouting";
 import { Button, InlineButton } from "../ui/button";
 import { Input } from "../ui/input";
+import { textDirection } from "~/textDirection";
+import { plaintextStorageQuestion } from "@xcode/client-runtime/harness-sign-in";
+import { vendorInstallerNote } from "@xcode/client-runtime/harness-install";
 
 type ComputerSettings = Pick<ServerSettings, "harnessInstances" | "projectSettingsOverrides">;
 type Platform = "darwin" | "linux" | "windows" | "unknown";
@@ -511,12 +517,13 @@ function openSignInPage(url: string) {
 const megabytes = (bytes: number) => Math.round(bytes / 1_000_000);
 
 /**
- * A first-class agent's row on the Welcome page. Closed, it is one line with a status and an
+ * A guided agent's row on the Welcome page. Closed, it is one line with a status and an
  * action. Open, it lists the numbered steps to set the agent up, with one main action on the
  * current step.
  */
 export function SetupAgentRow({
   environmentId,
+  environmentLabel,
   harness,
   settings,
   phase,
@@ -531,6 +538,7 @@ export function SetupAgentRow({
   settingsLink,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
   readonly harness: ServerHarness;
   readonly settings: ComputerSettings | null | undefined;
   readonly phase: WelcomeSetupStep;
@@ -622,6 +630,7 @@ export function SetupAgentRow({
     <OpenAgentSetup
       key={auth?.flowId ?? "no-flow"}
       environmentId={environmentId}
+      environmentLabel={environmentLabel}
       harness={harness}
       phase={phase}
       install={install}
@@ -647,6 +656,7 @@ function InstallProgressText({ install }: { readonly install: HarnessInstallStat
 // Keyed by the sign-in flow, so what the user did on one sign-in never carries to the next.
 function OpenAgentSetup({
   environmentId,
+  environmentLabel,
   harness,
   phase,
   install,
@@ -660,6 +670,7 @@ function OpenAgentSetup({
   onOpenTerminal,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
   readonly harness: ServerHarness;
   readonly phase: WelcomeSetupStep;
   readonly install: HarnessInstallState | null;
@@ -729,6 +740,7 @@ function OpenAgentSetup({
               step={step}
               status={index < current ? "done" : index === current ? "current" : "todo"}
               environmentId={environmentId}
+              environmentLabel={environmentLabel}
               harness={harness}
               install={install}
               auth={auth}
@@ -790,8 +802,18 @@ function StepTitle({ children, done }: { readonly children: ReactNode; readonly 
   );
 }
 
-function StepText({ children }: { readonly children: ReactNode }) {
-  return <p className="mt-0.5 text-muted-foreground">{children}</p>;
+function StepText({
+  children,
+  dir,
+}: {
+  readonly children: ReactNode;
+  readonly dir?: ReturnType<typeof textDirection>;
+}) {
+  return (
+    <p dir={dir} className="mt-0.5 text-muted-foreground">
+      {children}
+    </p>
+  );
 }
 
 function StepActions({ children }: { readonly children: ReactNode }) {
@@ -802,6 +824,7 @@ function StepBody({
   step,
   status,
   environmentId,
+  environmentLabel,
   harness,
   install,
   auth,
@@ -818,6 +841,7 @@ function StepBody({
   readonly step: AgentSetupStep;
   readonly status: StepStatus;
   readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
   readonly harness: ServerHarness;
   readonly install: HarnessInstallState | null;
   readonly auth: HarnessAuthState | null;
@@ -951,6 +975,7 @@ function StepBody({
       const running = isInstallRunning(install);
       const startError = setup.installErrors.get(instanceId) ?? null;
       const failed = startError !== null || install?.phase === "failed";
+      const installerNote = vendorInstallerNote(harness, install);
       const command = isFirstClassAgentDriver(harness.driver)
         ? vendorCliInstallCommand(harness.driver, platform)
         : null;
@@ -972,15 +997,18 @@ function StepBody({
               {startError ?? install?.message ?? gt`Could not install.`}
             </p>
           ) : (
-            <StepText>
+            <>
               {running ? (
-                <InstallProgressText install={install} />
+                <StepText>
+                  <InstallProgressText install={install} />
+                </StepText>
               ) : setup.preparing.has(instanceId) ? (
-                gt`Starting the official installer…`
-              ) : (
-                gt`Installs with the official installer.`
-              )}
-            </StepText>
+                <StepText>{gt`Starting the official installer…`}</StepText>
+              ) : null}
+            </>
+          )}
+          {installerNote === null ? null : (
+            <StepText dir={textDirection(m(installerNote))}>{m(installerNote)}</StepText>
           )}
           <StepActions>
             {!running && !setup.preparing.has(instanceId) ? (
@@ -1251,6 +1279,37 @@ function StepBody({
             }
           />
           <StepActions>{otherWays}</StepActions>
+          {errorLine}
+        </>
+      );
+    }
+    case "plaintextStorage": {
+      const title = <StepTitle done={done}>{gt`Save your sign-in`}</StepTitle>;
+      if (!current || flowId === null) return title;
+      const question = m(plaintextStorageQuestion(name, environmentLabel));
+      return (
+        <>
+          {title}
+          <StepText dir={textDirection(question)}>{question}</StepText>
+          <StepActions>
+            <HarnessAuthPlaintextChoice
+              size="xs"
+              disabled={disabled}
+              onChoose={(allow) =>
+                void send(() =>
+                  respond({
+                    environmentId,
+                    input: {
+                      instanceId,
+                      flowId,
+                      interactionId: step.interactionId,
+                      response: { type: "plaintextStorage", allow },
+                    },
+                  }),
+                )
+              }
+            />
+          </StepActions>
           {errorLine}
         </>
       );

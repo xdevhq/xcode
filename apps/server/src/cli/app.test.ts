@@ -3,7 +3,6 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
@@ -16,8 +15,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { describe, expect } from "vite-plus/test";
-
 import { runCliWith } from "../binCli.ts";
+import * as CliError from "effect/cli/CliError";
 
 // Node reads this variable itself, so the test must set the real process environment.
 const setProcessEnv = (name: string, value: string) => {
@@ -198,6 +197,9 @@ describe("xcode-cli app", () => {
                 _tag: "Failure",
                 failure: { _tag: "DesktopAppUnreachableError" },
               });
+              // The directory problem keeps its cause in the report, not only "start the desktop app".
+              assert(result._tag === "Failure");
+              expect(CliError.getUserMessage(result.failure)).toBeUndefined();
             }).pipe(Effect.scoped),
           "/tmp",
         );

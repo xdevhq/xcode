@@ -1,7 +1,11 @@
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react-native";
 import { useNavigation } from "@react-navigation/native";
 import { SettingsRow } from "./components/SettingsRow";
-import { AuthSettingsWriteScope, codexMcpToolApprovalKey } from "@xcode/contracts";
+import {
+  AuthSettingsWriteScope,
+  codexMcpToolApprovalKey,
+  resolveEnvironmentMachineKind,
+} from "@xcode/contracts";
 import { readEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -57,6 +61,7 @@ import {
   revokeToolApprovalWrites,
   supportsSharedSettingsSync,
 } from "@xcode/client-runtime/state/shared-settings";
+import { ENVIRONMENT_MACHINE_SYMBOLS } from "../../components/EnvironmentMachineSymbol";
 
 type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
 
@@ -655,7 +660,11 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     {selectedTargets.map((target) => (
                       <SettingsRow
                         key={target.environmentId}
-                        icon="server.rack"
+                        icon={
+                          ENVIRONMENT_MACHINE_SYMBOLS[
+                            resolveEnvironmentMachineKind(target.serverConfig)
+                          ]
+                        }
                         label={target.label}
                         value={gt`Server and harness updates`}
                         onPress={() =>

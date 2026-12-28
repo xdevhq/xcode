@@ -1,5 +1,6 @@
 import type { ServerHarnessSkill } from "@xcode/contracts";
 import { SKILL_MENTION_PATTERN } from "@xcode/shared/composerInlineTokens";
+import { userTextOfExpandedCitations } from "@xcode/shared/assistantCitations";
 
 /**
  * Claude expands one skill per message only when `/name` starts the text block.
@@ -18,6 +19,17 @@ export interface ClaudeSkillDispatch {
   readonly leadingText: string | undefined;
   /** `/name` plus the trailing text, ready to be the message's last text block. */
   readonly commandText: string;
+}
+
+/** A skill named only in a quoted reply is not invoked. Quotes are removed only after a match. */
+export function steerInvokesClaudeSkill(
+  text: string,
+  skills: ReadonlyMap<string, ClaudeSkillTarget>,
+): boolean {
+  return (
+    planClaudeSkillDispatch(text, skills) !== undefined &&
+    planClaudeSkillDispatch(userTextOfExpandedCitations(text), skills) !== undefined
+  );
 }
 
 export function planClaudeSkillDispatch(

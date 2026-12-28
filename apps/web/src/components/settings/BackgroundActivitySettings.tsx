@@ -25,8 +25,8 @@ import {
 } from "../ui/dialog";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
+import { backgroundActivityOverrideSettings } from "@xcode/client-runtime/harness-advanced";
 import {
-  backgroundActivityOverrideSettings,
   backgroundActivitySharedPolicySettings,
   durationToSeconds,
   HARNESS_HEALTH_INTERVAL_STEP_SECONDS,

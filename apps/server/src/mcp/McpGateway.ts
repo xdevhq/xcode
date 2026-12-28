@@ -1,12 +1,12 @@
-// Labs: agents reach the HTTP MCP servers X signed in to through a's own endpoint,
-// /mcp/up/<name>. Provider config holds only that URL and the session's X bearer; X adds
+// Labs: agents reach the HTTP MCP servers X Code signed in to through X Code's own endpoint,
+// /mcp/up/<name>. Harness config holds only that URL and the session's X Code bearer; X Code adds
 // the upstream's token on the last hop (McpGatewayHttp).
-import {
-  type McpHttpTransport,
-  type HarnessInstanceId,
-  type ResolvedMcpServer,
-  type ServerSettings,
-  type ThreadId,
+import type {
+  McpHttpTransport,
+  HarnessInstanceId,
+  ResolvedMcpServer,
+  ServerSettings,
+  ThreadId,
 } from "@xcode/contracts";
 import type { McpHarnessSessionTools } from "@xcode/harness-core/server/mcpSession";
 import * as Context from "effect/Context";
@@ -14,13 +14,12 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
-
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as McpClientOAuth from "./McpClientOAuth.ts";
 import { gatewayStillAllows } from "./mcpGatewayPolicy.ts";
 import type { McpThreadInvocationScope } from "./McpInvocationContext.ts";
 import { parseCredentialDestination } from "./mcpUpstreamDestination.ts";
-import { StdioRoutes } from "./StdioMcp.ts";
+import { StdioRoutes, type StdioServer } from "./StdioMcp.ts";
 import { agentTools } from "./resolveAgentTools.ts";
 
 export const MCP_GATEWAY_PATH_PREFIX = "/mcp/up/";
@@ -79,7 +78,7 @@ export class McpGateway extends Context.Service<
      * for pointed at the gateway. Off, or for another provider, the tools come back unchanged.
      */
     readonly route: (input: McpGatewayRouteInput) => Effect.Effect<McpHarnessSessionTools>;
-    /** Only the Claude adapter registers command servers, once it knows the CLI environment. */
+    /** Command servers join once their adapter knows what environment the agent gives them. */
     readonly stdio: (
       threadId: ThreadId,
       credentialId: string,
@@ -286,7 +285,11 @@ const make = Effect.gen(function* () {
         for (const route of stdio.values()) yield* route.reset;
         continue;
       }
-      stdio.closeWhere((command) => !gatewayStillAllows(settings, thread, command));
+      const refused = (command: StdioServer) => !gatewayStillAllows(settings, thread, command);
+      stdio.closeWhere((route) => !route.shared && refused(route));
+      // Claude restarts without a route it lost. Other agents keep theirs, so only the process
+      // stops: requests are refused until the server is switched on again.
+      for (const route of stdio.values()) if (refused(route)) yield* route.reset;
     }
   });
 

@@ -1,9 +1,16 @@
-import type { McpServerConfig } from "@xcode/contracts";
+import { type McpServerConfig, ProjectId } from "@xcode/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
-
-import { draftConfig, draftOf, draftProblem, saveServerDraft } from "./mcpServerForm.ts";
+import {
+  draftConfig,
+  draftOf,
+  draftProblem,
+  saveServerDraft,
+  initialDraft,
+} from "./mcpServerForm.ts";
+import { DEFAULT_SERVER_SETTINGS } from "@xcode/contracts/settings";
+import { newArgumentRow } from "./argumentRows.ts";
 
 const saved: McpServerConfig = {
   enabled: false,
@@ -39,9 +46,13 @@ describe("MCP server form", () => {
     const args = ["--label", "", "two\nlines"];
     const draft = draftOf("notes", { type: "stdio", command: "notes-mcp", args, env: [] });
     expect(draftConfig(draft).transport).toMatchObject({ args });
-    expect(draftConfig({ ...draft, args: "--label\nnew" }).transport).toMatchObject({
-      args: ["--label", "new"],
-    });
+    const edited = draft.args.map((row) =>
+      row.value === "--label" ? { ...row, value: " x " } : row,
+    );
+    expect(
+      draftConfig({ ...draft, args: [...edited, newArgumentRow("last"), newArgumentRow(" ")] })
+        .transport,
+    ).toMatchObject({ args: [" x ", "two\nlines", "last"] });
   });
 
   it("saves a registered OAuth client, keeping its saved secret", () => {
@@ -124,6 +135,7 @@ describe("MCP server form", () => {
       },
       save,
       hasServer: () => true,
+      canSetStartup: true,
     });
     expect(steps).toEqual(["sign out tracker", "save"]);
 
@@ -132,6 +144,7 @@ describe("MCP server form", () => {
       signOut: async () => AsyncResult.failure(Cause.fail("offline")),
       save,
       hasServer: () => true,
+      canSetStartup: true,
     });
     expect(result?._tag).toBe("Failure");
     expect(steps).toEqual([]);
@@ -144,8 +157,64 @@ describe("MCP server form", () => {
       },
       save,
       hasServer: () => exists,
+      canSetStartup: true,
     });
     expect(removed.result).toBeNull();
     expect(steps).toEqual([]);
+  });
+
+  it("saves how a command server starts with the server, unless a policy decides it", async () => {
+    const mode = {
+      kind: "edit" as const,
+      name: "files",
+      config: {
+        enabled: true,
+        transport: { type: "stdio" as const, command: "files-mcp", args: [], env: [] },
+      },
+    };
+    const patches: Array<object> = [];
+    const commands = {
+      signOut: async () => AsyncResult.success(undefined),
+      save: async (patch: object) => {
+        patches.push(patch);
+        return AsyncResult.success(undefined);
+      },
+      hasServer: () => true,
+    };
+    const projectId = ProjectId.make("project");
+    const settings = {
+      ...DEFAULT_SERVER_SETTINGS,
+      eagerMcpServers: ["files"],
+      projectSettingsOverrides: {
+        [projectId]: { mcpServers: { files: { ...mode.config, eager: false } } },
+      },
+    };
+    const draft = initialDraft(mode, settings);
+    expect(draft.eager).toBe(true);
+    const mcpServers = { files: mode.config };
+    const off = { ...draft, eager: false };
+    await saveServerDraft(mode, off, { ...commands, canSetStartup: true });
+    await saveServerDraft(mode, off, { ...commands, canSetStartup: false });
+    expect(patches).toEqual([
+      { mcpServers, setMcpServerEager: { name: "files", eager: false } },
+      { mcpServers },
+    ]);
+    // A project's own server has its own choice, saved with it.
+    patches.length = 0;
+    const own = { ...mode, projectId };
+    const ownDraft = initialDraft(own, settings);
+    expect(ownDraft.eager).toBe(false);
+    await saveServerDraft(own, { ...ownDraft, eager: true }, { ...commands, canSetStartup: true });
+    expect(patches).toEqual([
+      {
+        setProjectMcpServer: { projectId, name: "files", server: { ...mode.config, eager: true } },
+      },
+    ]);
+    // Unchanged or locked by policy, the choice is left out so the environment keeps its own.
+    patches.length = 0;
+    await saveServerDraft(own, ownDraft, { ...commands, canSetStartup: true });
+    await saveServerDraft(own, { ...ownDraft, eager: true }, { ...commands, canSetStartup: false });
+    const kept = { setProjectMcpServer: { projectId, name: "files", server: mode.config } };
+    expect(patches).toEqual([kept, kept]);
   });
 });

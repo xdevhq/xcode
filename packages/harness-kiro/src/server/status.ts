@@ -81,8 +81,8 @@ const snapshot = (
   probe: HarnessProbeResult,
   listed?: ReadonlyArray<ServerHarnessModel>,
   agents?: HarnessOptionDescriptor,
-) =>
-  buildServerHarness({
+): ServerHarnessDraft => ({
+  ...buildServerHarness({
     // Gives the snapshot its version advisory; Kiro runs no enrichment pass.
     driver: KIRO_DRIVER_KIND,
     presentation: KIRO_PRESENTATION,
@@ -92,7 +92,9 @@ const snapshot = (
     // `/compact` runs `_kiro/session/compact`; see kiroCompactSession.
     slashCommands: [COMPACT_SLASH_COMMAND],
     probe,
-  });
+  }),
+  supportsTextGeneration: false,
+});
 
 export const buildInitialKiroHarnessSnapshot = Effect.fn(
   "KiroHarness.buildInitialKiroHarnessSnapshot",

@@ -64,6 +64,9 @@ import { getServerOwners } from "./telemetry/Identify.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import { headlessServeOutput, resolveLocalOrigin } from "./startupAccess.ts";
+import { replaceHiddenModel } from "@xcode/shared/listedModels";
+import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
+import * as HarnessRegistry from "./harness/HarnessRegistry.ts";
 
 export class ServerRuntimeStartupError extends Schema.TaggedError<ServerRuntimeStartupError>()(
   "ServerRuntimeStartupError",
@@ -382,14 +385,18 @@ const resolveAutoBootstrapWelcomeTargets = Effect.gen(function* () {
     if (existingThreadId === null) {
       const serverSettings = yield* ServerSettings.ServerSettingsService;
       const settings = yield* serverSettings.getSettings;
+      const harnesses = yield* (yield* HarnessRegistry.HarnessRegistry).getHarnesses;
       const launched = yield* threadLaunch
         .launch({
           commandId: CommandId.make(yield* randomUUID),
           projectId: project.id,
           title: "New thread",
           modelSelection:
-            resolveProjectSettings(settings, project.id, project).settings.defaultModelSelection ??
-            threadModelSelection,
+            replaceHiddenModel(
+              { settings, harnesses },
+              project.id,
+              resolveProjectSettings(settings, project.id, project).settings.defaultModelSelection,
+            ) ?? threadModelSelection,
           interactionMode: DEFAULT_HARNESS_INTERACTION_MODE,
           runtimeMode: resolveProjectSettings(settings, project.id, project).settings
             .defaultRuntimeMode,
@@ -541,6 +548,7 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
   const legacyV1ThreadImporter = yield* LegacyV1ThreadImporter.LegacyV1ThreadImporter;
   const harnessRuntimeRecovery = yield* HarnessRuntimeRecovery.HarnessRuntimeRecoveryService;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
+  const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
   const harnessSessions = yield* HarnessSessionManager.HarnessSessionManagerV2;
   const devices = yield* DeviceService.DeviceService;
   const agentAwarenessRelay = yield* AgentAwarenessRelay.AgentAwarenessRelay;
@@ -654,13 +662,21 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
         "orchestration-v2.delegated-tasks.recover",
         orchestrator.recoverDelegatedTasks,
       ),
+      // Recovery can rebind a thread to the folder it was launched with, and the worker starts turns.
       startEffectWorker: runStartupPhase(
-        "orchestration-v2.effect-worker.start",
-        startEffectWorkerWithRelay({
-          runWorker: EffectWorker.runDaemon,
-          startRelay: agentAwarenessRelay.start(),
-          workerFiberRef: effectWorkerFiber,
-        }),
+        "projects.relocate-scratch",
+        managedFolders.relocateScratchProject,
+      ).pipe(
+        Effect.andThen(
+          runStartupPhase(
+            "orchestration-v2.effect-worker.start",
+            startEffectWorkerWithRelay({
+              runWorker: EffectWorker.runDaemon,
+              startRelay: agentAwarenessRelay.start(),
+              workerFiberRef: effectWorkerFiber,
+            }),
+          ),
+        ),
       ),
       autoBootstrap: (serverConfig.autoBootstrapProjectFromCwd
         ? runStartupPhase(

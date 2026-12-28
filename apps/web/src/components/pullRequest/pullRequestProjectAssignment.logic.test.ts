@@ -1,8 +1,4 @@
-import {
-  type EnvironmentId,
-  type ProjectId,
-  type PullRequestProviderSummary,
-} from "@xcode/contracts";
+import type { EnvironmentId, ProjectId, PullRequestProviderSummary } from "@xcode/contracts";
 import {
   assignProjectsToEnvironments,
   rememberPullRequestHosts,

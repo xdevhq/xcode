@@ -8,6 +8,7 @@ import {
   createAttachmentUploadRegistry,
   type AttachmentUploadError,
   type AttachmentUploadStatus,
+  ATTACHMENT_UPLOADS_PER_ENVIRONMENT,
 } from "@xcode/client-runtime/state/attachment-uploads";
 import { verifyPersistedAttachmentUpload } from "@xcode/client-runtime/state/attachments";
 import { Atom } from "effect/reactivity";
@@ -422,7 +423,7 @@ const createComposerUploadRegistry = () =>
   createAttachmentUploadRegistry<ComposerAttachmentUploadRequest>({
     key: (request) => composerAttachmentUploadKey(request.environmentId, request.attachment.id),
     environmentId: (request) => request.environmentId,
-    concurrencyPerEnvironment: 3,
+    concurrencyPerEnvironment: ATTACHMENT_UPLOADS_PER_ENVIRONMENT,
     address: ({ environmentId }) =>
       Option.getOrUndefined(
         appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(environmentId)),

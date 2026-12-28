@@ -1,6 +1,6 @@
 import { useBroadcastMode } from "~/hooks/useBroadcastMode";
 import { reportClientError } from "~/lib/clientErrorReporting";
-import { type ServerLifecycleWelcomePayload } from "@xcode/contracts";
+import type { ServerLifecycleWelcomePayload } from "@xcode/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@xcode/client-runtime/environment";
 import {
   Outlet,
@@ -19,7 +19,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { APP_DISPLAY_NAME, APP_VERSION } from "../branding";
 import { AppSidebarLayout } from "../components/AppSidebarLayout";
-import { CommandPalette } from "../components/CommandPalette";
+import { CommandPalette } from "../components/CommandPaletteHost";
 import { ThreadHistoryDialogHost } from "../components/thread-history/ThreadHistoryDialog";
 import { CustomSnoozeDialogHost, UseInAnotherAppDialogHost } from "../components/LazyRootDialogs";
 import { AddProjectToMachineDialogHost } from "../components/AddProjectToMachineDialog";

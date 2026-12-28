@@ -16,6 +16,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { cn } from "~/lib/utils";
 import type { MessageResolver } from "~/i18n/messages";
+import { startPanelOpen } from "~/rightPanelStore";
 
 const platformName = (platform: DevicePlatform) => (platform === "ios" ? "iOS" : "Android");
 
@@ -202,9 +203,10 @@ export function DeviceSetup(props: {
   ) => {
     if (!readEnvironmentScope(props.environmentId, AuthSettingsWriteScope)) return;
     setPending(kind);
+    const openPanel = startPanelOpen();
     const result = await configure({ environmentId: props.environmentId, input });
     setPending(null);
-    if (kind === "complete" && result._tag === "Success") props.onComplete?.();
+    if (kind === "complete" && result._tag === "Success") openPanel(() => props.onComplete?.());
   };
 
   return (

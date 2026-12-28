@@ -188,6 +188,7 @@ export interface OpenHarnessOptions {
   readonly backgroundCompaction?: Effect.Effect<boolean>;
   readonly resumeFromSession?: HarnessAdapter.HarnessAdapterOpenSessionInput["resumeFromSession"];
   readonly initialNativeThreadId?: string;
+  readonly requireExistingSession?: boolean;
   readonly initialHarnessItemIdentityVersion?: 2;
 }
 
@@ -207,6 +208,8 @@ export interface StartTurnOptions {
   readonly runtimePolicy?: Partial<HarnessAdapter.HarnessAdapterRuntimePolicy>;
   readonly appContext?: HarnessAdapter.HarnessAdapterTurnInput["appContext"];
   readonly inlineContextLength?: number;
+  readonly onPromptOffer?: HarnessAdapter.HarnessAdapterTurnInput["onPromptOffer"];
+  readonly bareCommand?: HarnessAdapter.HarnessAdapterTurnInput["bareCommand"];
   readonly nativeThreadHasTurns?: boolean;
   readonly restartContinuationOfRunId?: RunId;
   readonly carriedSteerMessageIds?: ReadonlyArray<MessageId>;
@@ -409,6 +412,7 @@ export const open = Effect.fn("AdapterHarness.open")(function* (
     ...(options.initialNativeThreadId === undefined
       ? {}
       : { initialNativeThreadId: options.initialNativeThreadId }),
+    ...(options.requireExistingSession === true ? { requireExistingSession: true } : {}),
     ...(options.initialHarnessItemIdentityVersion === undefined
       ? {}
       : { initialHarnessItemIdentityVersion: options.initialHarnessItemIdentityVersion }),
@@ -754,6 +758,12 @@ export const open = Effect.fn("AdapterHarness.open")(function* (
           ...(turnOptions.inlineContextLength === undefined
             ? {}
             : { inlineContextLength: turnOptions.inlineContextLength }),
+          ...(turnOptions.onPromptOffer === undefined
+            ? {}
+            : { onPromptOffer: turnOptions.onPromptOffer }),
+          ...(turnOptions.bareCommand === undefined
+            ? {}
+            : { bareCommand: turnOptions.bareCommand }),
           ...(turnOptions.nativeThreadHasTurns === undefined
             ? {}
             : { nativeThreadHasTurns: turnOptions.nativeThreadHasTurns }),

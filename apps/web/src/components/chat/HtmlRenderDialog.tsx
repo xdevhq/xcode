@@ -8,14 +8,12 @@ import {
 import { useGT } from "gt-react";
 import { DownloadIcon, MinusIcon, PlusIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
-
 import { hostedAdmissionRequired } from "~/connection/hostedRelayAdmission";
 import { readVerifiedPreviewAsset } from "~/browser/readVerifiedPreviewAsset";
 import { saveBlob } from "~/lib/saveBlob";
 import { toastManager } from "~/components/ui/toast";
 import { observeResize } from "~/lib/observeResize";
 import { textDirection } from "~/textDirection";
-
 import { HtmlRenderDocument, OfflineHtmlFile } from "../files/BrowserDocumentFrame";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
@@ -25,6 +23,8 @@ export type HtmlRenderSource =
   | { readonly file: Blob };
 
 export function HtmlRenderDialog(props: {
+  readonly onAskInSideChat?: ((text: string) => boolean) | undefined;
+  readonly onCite?: ((text: string) => boolean) | undefined;
   readonly source: HtmlRenderSource;
   readonly environmentId?: EnvironmentId;
   readonly htmlRender: HtmlRenderReference;
@@ -78,7 +78,7 @@ export function HtmlRenderDialog(props: {
           {/* Keep the measured width fixed when a page reflows just enough to toggle the scrollbar. */}
           <div className="max-h-[min(86vh,calc(100vh-160px))] scrollbar-gutter-stable overflow-y-auto overscroll-contain rounded-lg bg-background p-4 shadow-2xl ring-1 ring-border/70">
             <div ref={measureBox}>
-              <div style={{ zoom, height }}>
+              <div className="relative" style={{ zoom, height }}>
                 {"file" in props.source ? (
                   <div className="flex size-full flex-col">
                     <OfflineHtmlFile file={props.source.file} title={title} />
@@ -93,8 +93,12 @@ export function HtmlRenderDialog(props: {
                     threadRef={props.threadRef}
                     environmentId={environmentId}
                     className="block size-full outline-none"
+                    awaitingHeight={contentHeight === undefined}
                     onContentHeight={(height) => setContentHeight(height)}
                     {...(props.onComplete ? { onComplete: props.onComplete } : {})}
+                    onCite={props.onCite}
+                    onAskInSideChat={props.onAskInSideChat}
+                    onSelectionHandled={props.onClose}
                     onUnhandledEscape={props.onClose}
                   />
                 )}

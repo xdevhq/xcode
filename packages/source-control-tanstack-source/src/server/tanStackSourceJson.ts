@@ -1,11 +1,11 @@
-import {
-  type PullRequestActor,
-  type PullRequestCheck,
-  type PullRequestChecksState,
-  type PullRequestComment,
-  type PullRequestReviewCommentDraft,
-  type PullRequestReviewThread,
-  type PullRequestState,
+import type {
+  PullRequestActor,
+  PullRequestCheck,
+  PullRequestChecksState,
+  PullRequestComment,
+  PullRequestReviewCommentDraft,
+  PullRequestReviewThread,
+  PullRequestState,
 } from "@xcode/contracts";
 import { sortChecks } from "@xcode/source-control-core/server/pullRequestChecks";
 import type {

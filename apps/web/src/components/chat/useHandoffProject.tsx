@@ -12,6 +12,7 @@ import { useLogicalProjectEnvironments } from "~/hooks/useLogicalProjectEnvironm
 import { useProject, useProjects, useThreadWorkspace } from "~/state/entities";
 import { openAddProjectToMachine } from "../AddProjectToMachineDialog";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { projectsWithRepository } from "@xcode/shared/repositoryProjects";
 
 export function useHandoffProject(
   threadRef: ScopedThreadRef,
@@ -39,10 +40,7 @@ export function useHandoffProject(
         ]
       : synced;
   const key = source?.repositoryIdentity?.canonicalKey;
-  const matches =
-    key && !projectChoices
-      ? synced.filter((project) => project.repositoryIdentity?.canonicalKey === key)
-      : [];
+  const matches = key && !projectChoices ? projectsWithRepository(synced, key) : [];
   const project =
     candidates.find(
       (candidate) => picked?.environmentId === targetId && picked?.projectId === candidate.id,

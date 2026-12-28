@@ -12,7 +12,7 @@ import {
 import { scopeProjectRef } from "@xcode/client-runtime/environment";
 import type { EnvironmentProject } from "@xcode/client-runtime/state/shell";
 import { act, render, stubGlobal } from "../../test/render";
-import { CommandPalette } from "./CommandPalette";
+import { CommandPalette } from "./CommandPaletteHost";
 import { openCommandPalette, pickFileInCommandPalette } from "../commandPaletteBus";
 import { toastManager } from "./ui/toast";
 import { DraftId } from "../composerDraftStore";

@@ -64,6 +64,11 @@ export const HarnessAuthInteraction = Schema.Union([
       }),
     ).check(Schema.isMaxLength(16)),
   }),
+  // The computer has no system keychain, so the harness asks before it saves the login in a file.
+  Schema.Struct({
+    type: Schema.Literal("plaintextStorage"),
+    id: SetupOperationId,
+  }),
 ]);
 export type HarnessAuthInteraction = typeof HarnessAuthInteraction.Type;
 
@@ -89,6 +94,10 @@ export const HarnessAuthResponse = Schema.Union([
     values: Schema.Record(SetupOperationId, Schema.String.check(Schema.isMaxLength(16_384))).check(
       Schema.isMaxProperties(16),
     ),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("plaintextStorage"),
+    allow: Schema.Boolean,
   }),
 ]);
 export type HarnessAuthResponse = typeof HarnessAuthResponse.Type;

@@ -28,10 +28,9 @@ import { environmentAtomList } from "./environmentAtomList";
 import { primaryEnvironmentIdAtom, localEnvironmentIdAtom } from "./primaryEnvironment";
 import { environmentSession } from "./session";
 import { reuseHarnessesIgnoringCheckedAt } from "./serverHarnesses.logic";
-import {
-  reuseHarnessUpdateCandidates,
-  type HarnessUpdateCandidate,
-} from "../components/HarnessUpdateLaunchNotification.logic";
+import { reuseHarnessUpdateCandidates } from "../components/HarnessUpdateLaunchNotification.logic";
+import type { HarnessUpdateCandidate } from "@xcode/client-runtime/harness-update-all";
+import { uncheckedHarnessNames } from "@xcode/client-runtime/harness-update-all";
 
 export const serverEnvironment = createServerEnvironmentAtoms(connectionAtomRuntime, {
   initialConfigValueAtom: environmentSession.initialConfigValueAtom,
@@ -237,9 +236,9 @@ export const themeServerSettingsAtom = Atom.make(
   (get): ServerSettings => get(themeServerConfigAtom)?.settings ?? DEFAULT_SERVER_SETTINGS,
 ).pipe(Atom.withLabel("web-theme-server-settings"));
 
-function sameHarnessMaps(
-  left: ReadonlyMap<EnvironmentId, ReadonlyArray<ServerHarness>>,
-  right: ReadonlyMap<EnvironmentId, ReadonlyArray<ServerHarness>>,
+function sameHarnessMaps<T>(
+  left: ReadonlyMap<EnvironmentId, T>,
+  right: ReadonlyMap<EnvironmentId, T>,
 ): boolean {
   if (left.size !== right.size) return false;
   for (const [environmentId, harnesses] of left) {
@@ -295,6 +294,26 @@ export const harnessUpdateCandidatesByEnvironmentAtom = Atom.make((get) => {
   );
   return previous !== null && sameHarnessMaps(previous, next) ? previous : next;
 }).pipe(Atom.withLabel("web-harness-update-candidates-by-environment"));
+
+// A string per environment, so usage, model and progress pushes do not re-render its readers.
+const environmentUncheckedProvidersAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get): string =>
+    uncheckedHarnessNames(
+      get(serverEnvironment.harnessesValueAtom(environmentId)) ?? EMPTY_SERVER_HARNESSES,
+    ),
+  ).pipe(Atom.withLabel(`web-unchecked-harnesses:${environmentId}`)),
+);
+
+/** Harnesses X Code could update, by environment, whose latest version it could not look up. */
+export const uncheckedProvidersByEnvironmentAtom = Atom.make((get) => {
+  const next = new Map<EnvironmentId, string>();
+  for (const environmentId of get(environmentCatalog.catalogValueAtom).entries.keys()) {
+    const names = get(environmentUncheckedProvidersAtom(environmentId));
+    if (names !== "") next.set(environmentId, names);
+  }
+  const previous = Option.getOrNull(get.self<ReadonlyMap<EnvironmentId, string>>());
+  return previous !== null && sameHarnessMaps(previous, next) ? previous : next;
+}).pipe(Atom.withLabel("web-unchecked-harnesses-by-environment"));
 
 export const harnessesByEnvironmentIgnoringCheckedAtAtom = Atom.make((get) => {
   const next = new Map<EnvironmentId, ReadonlyArray<ServerHarness>>();

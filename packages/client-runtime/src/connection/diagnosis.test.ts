@@ -1,6 +1,9 @@
-import { EnvironmentAuthInvalidError, EnvironmentScopeRequiredError } from "@xcode/contracts";
+import {
+  EnvironmentAuthInvalidError,
+  EnvironmentScopeRequiredError,
+  EnvironmentInternalError,
+} from "@xcode/contracts";
 import { describe, expect, it } from "@effect/vitest";
-
 import { presentConnectionDiagnosis } from "./diagnosis.ts";
 import { hostedRelayAdmissionBlockedError, mapRemoteEnvironmentError } from "./errors.ts";
 import {
@@ -55,6 +58,19 @@ describe("presentConnectionDiagnosis", () => {
       "Relay:failed",
       "X Code on Mac mini:unchecked",
     ]);
+  });
+
+  it("says the host returned an error when it answered with an internal error", () => {
+    const failure = mapRemoteEnvironmentError(
+      new EnvironmentInternalError({
+        code: "internal_error",
+        reason: "internal_error",
+        traceId: "trace-500",
+      }),
+    );
+    const diagnosis = diagnose(backoff(failure));
+    expect(diagnosis?.headline).toBe("X Code on Mac mini returned an error");
+    expect(diagnosis?.facts).toContainEqual(["Trace ID", "trace-500"]);
   });
 
   it("tells a host that refused this device's login to sign in again, not to start X Code", () => {

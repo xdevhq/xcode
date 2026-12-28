@@ -6,8 +6,6 @@ import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 import * as Fiber from "effect/Fiber";
 import { HttpClient } from "effect/http";
-
-import { __resetDesktopPrimaryAuthForTests } from "./desktopAuth";
 import * as PrimaryEnvironmentHttpLayer from "./httpLayer";
 import { __resetDesktopPrimaryAttachmentForTests } from "./target";
 
@@ -21,7 +19,6 @@ function createSignal<A>() {
 
 describe("primary environment HTTP layer", { concurrent: false }, () => {
   afterEach(() => {
-    __resetDesktopPrimaryAuthForTests();
     __resetDesktopPrimaryAttachmentForTests();
     Reflect.deleteProperty(globalThis, "window");
     vi.unstubAllGlobals();

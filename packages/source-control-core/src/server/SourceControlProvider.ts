@@ -185,6 +185,11 @@ export interface GuardedPublicationApi {
   }) => Effect.Effect<GuardedPublicationRecord, SourceControlProviderError>;
 }
 
+export interface CreatedChangeRequest extends ChangeRequest {
+  /** Whether the base is the repository's default branch; absent when the reply does not say. */
+  readonly intoDefaultBranch?: boolean;
+}
+
 export class SourceControlProvider extends Context.Service<
   SourceControlProvider,
   {
@@ -251,6 +256,11 @@ export class SourceControlProvider extends Context.Service<
     /** True when `createChangeRequest` opens the change request as a draft when asked. */
     readonly createsDraftChangeRequests?: boolean;
     /**
+     * True when `createChangeRequest` fails and opens nothing while a change request from the same
+     * head into the same base is open, so a caller need not look for one first.
+     */
+    readonly refusesDuplicateChangeRequests?: boolean;
+    /**
      * The private companion of the checkout's repository, made when it has none. The branch of
      * a private change request is pushed to `url` and never to the repository itself, which
      * everyone can read. Absent on a host without private change requests.
@@ -294,7 +304,7 @@ export class SourceControlProvider extends Context.Service<
       readonly draft?: boolean;
       /** Asked only of a provider with `privateChangeRequestRemote`, which holds the head. */
       readonly private?: boolean;
-    }) => Effect.Effect<ChangeRequest | void, SourceControlProviderError>;
+    }) => Effect.Effect<CreatedChangeRequest | void, SourceControlProviderError>;
     readonly getRepositoryCloneUrls: (input: {
       readonly cwd: string;
       readonly context?: SourceControlProviderContext;

@@ -10,7 +10,6 @@ import type {
 } from "@xcode/contracts";
 import { isOrchestrationV2WorkActive, RunId } from "@xcode/contracts";
 import * as Predicate from "effect/Predicate";
-
 import { resolveXcodeMcpToolId } from "./xcodeMcpToolPresentation.ts";
 
 const BACKGROUND_TURN_ITEM_TYPES = new Set<OrchestrationV2TurnItem["type"]>([
@@ -28,12 +27,13 @@ const EXECUTION_TURN_ITEM_TYPES = new Set<OrchestrationV2TurnItem["type"]>([
   "compaction",
 ]);
 
-// waiting is completed work awaiting checkpoints; exclude rolled_back entirely because provider threads are not run-tied.
+// waiting is completed work awaiting checkpoints. rolled_back passes rollbackEndedBackgroundWork first.
 const SETTLED_FOR_BACKGROUND_WAIT_RUN_STATUSES = new Set<OrchestrationV2Run["status"]>([
   "cancelled",
   "completed",
   "failed",
   "interrupted",
+  "rolled_back",
   "waiting",
 ]);
 
@@ -162,7 +162,7 @@ type PendingBackgroundWorkPullRequest = Pick<
 
 type PendingBackgroundWorkHarnessThread = Pick<
   OrchestrationV2HarnessThread,
-  "id" | "pendingBackgroundTasks"
+  "id" | "pendingBackgroundTasks" | "rollbackKeptBackgroundWork"
 > & { readonly harnessInstanceId?: OrchestrationV2HarnessThread["harnessInstanceId"] };
 
 type PendingBackgroundWorkTurnItem = {
@@ -282,6 +282,19 @@ export function pendingBackgroundTurnItems<Item extends PendingBackgroundWorkTur
   );
 }
 
+/** Rosters are not run-tied, so after a rollback only the provider can say its work still runs. */
+function rollbackEndedBackgroundWork(input: {
+  readonly latestRun?: PendingBackgroundWorkRun | null | undefined;
+  readonly harnessThreads: ReadonlyArray<PendingBackgroundWorkHarnessThread>;
+  readonly activeHarnessThreadId?: string | null;
+}): boolean {
+  return (
+    input.latestRun?.status === "rolled_back" &&
+    input.harnessThreads.find((thread) => thread.id === input.activeHarnessThreadId)
+      ?.rollbackKeptBackgroundWork !== true
+  );
+}
+
 export function derivePendingBackgroundWork(input: {
   readonly latestRun: PendingBackgroundWorkRun | null | undefined;
   readonly harnessThreads: ReadonlyArray<PendingBackgroundWorkHarnessThread>;
@@ -307,7 +320,7 @@ export function derivePendingBackgroundWork(input: {
     ...ciRunWatchTasks(input.ciRuns),
   ];
   // A rewind leaves the thread's watches in place.
-  if (input.latestRun == null || input.latestRun.status === "rolled_back") return watchTasks;
+  if (input.latestRun == null || rollbackEndedBackgroundWork(input)) return watchTasks;
   if (!SETTLED_FOR_BACKGROUND_WAIT_RUN_STATUSES.has(input.latestRun.status)) {
     return [];
   }
@@ -399,7 +412,7 @@ export function deriveRunningSubagentCount(input: {
   /** Excludes rolled-back runs; optional only when the caller already filtered them, as SQL shell reads do. */
   readonly runs?: ReadonlyArray<PendingBackgroundWorkRun>;
 }): number {
-  if (input.latestRun?.status === "rolled_back") {
+  if (rollbackEndedBackgroundWork(input)) {
     return 0;
   }
 

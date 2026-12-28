@@ -76,17 +76,29 @@ export function deniedBy(
   return policy.document?.limits?.[capability] === false ? policy.document.organization : undefined;
 }
 
-/** Links were once a setting; a policy that locked it off still switches them off. */
-const withRetiredLinksSetting = (document: ManagedPolicyDocument): ManagedPolicyDocument => {
-  const retired = document.settings?.linkedEnvironmentsEnabled;
-  if (retired === undefined) return document;
-  const { linkedEnvironmentsEnabled: _retired, ...settings } = document.settings ?? {};
+/**
+ * Settings since removed. A policy that locked one off still applies: links become a limit, and
+ * Simlock pools a locked empty list.
+ */
+const withRetiredSettings = (document: ManagedPolicyDocument): ManagedPolicyDocument => {
+  const {
+    linkedEnvironmentsEnabled: links,
+    simlockDeviceHostsEnabled: simlock,
+    ...settings
+  } = document.settings ?? {};
+  if (links === undefined && simlock === undefined) return document;
+  const lockedOff = (entry: typeof links) => entry?.locked === true && entry.value === false;
+  const limits = {
+    ...(lockedOff(links) ? { linkedEnvironments: false } : {}),
+    ...document.limits,
+  };
   return {
     ...document,
-    settings,
-    ...(retired.locked && retired.value === false
-      ? { limits: { linkedEnvironments: false, ...document.limits } }
-      : {}),
+    settings: {
+      ...settings,
+      ...(lockedOff(simlock) ? { simlockDeviceHosts: { value: [], locked: true } } : {}),
+    },
+    ...(Object.keys(limits).length === 0 ? {} : { limits }),
   };
 };
 
@@ -95,7 +107,7 @@ export const fromDocument = Effect.fn("ManagedPolicy.fromDocument")(function* (
   path: string,
   input: ManagedPolicyDocument | undefined,
 ) {
-  const document = input === undefined ? undefined : withRetiredLinksSetting(input);
+  const document = input === undefined ? undefined : withRetiredSettings(input);
   if (document === undefined) {
     return ManagedPolicy.of({
       path,
@@ -154,6 +166,7 @@ function summarizeLimits(
     previewTunnel,
     worktreeLayoutCommands,
     linkedEnvironments,
+    mcpGateway,
     harnesses,
     updates,
   } = document.limits ?? {};
@@ -166,6 +179,7 @@ function summarizeLimits(
     ...(previewTunnel === undefined ? {} : { previewTunnel }),
     ...(worktreeLayoutCommands === undefined ? {} : { worktreeLayoutCommands }),
     ...(linkedEnvironments === undefined ? {} : { linkedEnvironments }),
+    ...(mcpGateway === undefined ? {} : { mcpGateway }),
     ...(harnesses?.allowedDrivers === undefined && Object.keys(lockedInstanceFields).length === 0
       ? {}
       : {

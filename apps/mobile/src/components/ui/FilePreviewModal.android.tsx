@@ -1,12 +1,10 @@
 import { T, useGT } from "gt-react-native";
-
 import { Button } from "./Button";
 import * as Dialog from "./Dialog";
 import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect } from "react";
 import { Modal, View } from "react-native";
 import ImageViewing from "react-native-image-viewing";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
 import { openAttachmentInViewer } from "../../lib/attachmentDownload";
 import { nativeSvgPreviewUri } from "../../lib/svgDataUrl";
 import { useRefreshAssetUrl } from "../../state/assets";
@@ -19,19 +17,20 @@ import type {
 } from "./FilePreviewModal.types";
 import { FilePreviewSession } from "./FilePreviewSession";
 import { MediaPreviewHeader } from "../MediaPreviewHeader";
+import { PdfPreview } from "../PdfPreview";
+import { SheetHeader } from "./SheetHeader";
+import { AppText as Text } from "./AppText";
 
 export type {
   FilePreviewItem,
   FilePreviewSource,
   ResolvedFilePreviewSource,
 } from "./FilePreviewModal.types";
-import { PdfPreview } from "../PdfPreview";
-import { SheetHeader } from "./SheetHeader";
-import { AppText as Text } from "./AppText";
 
 function PdfDocumentPreview(props: {
   readonly source: ResolvedFilePreviewDocument;
   readonly onRequestClose: () => void;
+  readonly onOpenError?: (error: unknown) => void;
   readonly onAttachFile?: FilePreviewViewerProps["onAttachFile"];
 }) {
   const gt = useGT();
@@ -98,6 +97,14 @@ function PdfDocumentPreview(props: {
                 },
               }
             : {})}
+          onNotPdf={
+            props.source.webLink
+              ? (error) => {
+                  props.onOpenError?.(error);
+                  props.onRequestClose();
+                }
+              : undefined
+          }
         />
       </View>
     </Modal>
@@ -134,6 +141,7 @@ function DocumentPreview(props: {
           (props.source.kind === "pdf" ? "application/pdf" : "application/octet-stream"),
       },
       signal: controller.signal,
+      webLink: props.source.webLink,
     };
     const opened = openAttachmentInViewer(input);
     void opened
@@ -145,7 +153,7 @@ function DocumentPreview(props: {
         if (!controller.signal.aborted) onRequestClose();
       });
     return () => controller.abort();
-  }, [uri, name, props.source.mimeType, props.source.kind, retain]);
+  }, [uri, name, props.source.mimeType, props.source.kind, props.source.webLink, retain]);
   return (
     <Modal transparent animationType="fade" onRequestClose={props.onRequestClose}>
       <View className="flex-1 items-center justify-center bg-backdrop p-6">

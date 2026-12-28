@@ -13,6 +13,7 @@ import * as EffectAcpAgent from "effect-acp/agent";
 import * as AcpError from "effect-acp/errors";
 import type * as AcpSchema from "effect-acp/schema";
 import type * as AcpCompat from "effect-acp/compat";
+import * as Config from "effect/Config";
 
 const requestLogPath = process.env.XCODEAPP_ACP_REQUEST_LOG_PATH;
 const listedAdditionalDirectory = process.env.XCODE_ACP_LIST_ADDITIONAL_DIRECTORY;
@@ -229,6 +230,10 @@ function modelState(): AcpCompat.SessionModelState {
 }
 
 const program = Effect.gen(function* () {
+  // While the load reply is delayed, send one more replay update this often, like a long history.
+  const loadReplayIntervalMs = yield* Config.Number("XCODE_ACP_LOAD_REPLAY_INTERVAL_MS").pipe(
+    Config.withDefault(0),
+  );
   const agent = yield* EffectAcpAgent.AcpAgent;
   const nativeCancelRequested = yield* Deferred.make<void>();
   const nativeCancelRelease = yield* Deferred.make<void>();
@@ -428,7 +433,22 @@ const program = Effect.gen(function* () {
         },
       });
       if (Number.isFinite(loadReplyDelayMs) && loadReplyDelayMs > 0) {
-        yield* Effect.sleep(`${loadReplyDelayMs} millis`);
+        if (loadReplayIntervalMs > 0) {
+          for (let sent = 0; sent * loadReplayIntervalMs < loadReplyDelayMs; sent++) {
+            yield* Effect.sleep(`${loadReplayIntervalMs} millis`);
+            writeJsonRpcNotification("session/update", {
+              _meta: { isReplay: true },
+              sessionId: requestedSessionId,
+              update: {
+                sessionUpdate: "agent_message_chunk",
+                messageId: `mock-replay-${sent}`,
+                content: { type: "text", text: "replayed history" },
+              },
+            });
+          }
+        } else {
+          yield* Effect.sleep(`${loadReplyDelayMs} millis`);
+        }
       }
       sessionsLoading.delete(requestedSessionId);
       return { configOptions: configOptions() };

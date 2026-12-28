@@ -4,6 +4,7 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2ThreadProjection,
   type ThreadId,
+  HARNESS_SEND_TURN_MAX_INPUT_CHARS,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
@@ -21,8 +22,18 @@ import type * as Orchestrator from "./Orchestrator.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import { delegatedCompletionText, isUndeliveredMailboxSteer } from "./NotificationMailbox.ts";
 import { forkParked } from "../serverActivation.ts";
+import { expandAssistantCitationsForHarness } from "@xcode/shared/assistantCitations";
+import { graphemePrefix } from "@xcode/shared/graphemes";
 
 const CONTINUATION_MESSAGE_TEXT = "Background task completed.";
+
+// The harness already has a buffered wake's text, so the stored copy can be cut to fit a message.
+function bufferedWakeText(text: string): string {
+  const expanded = expandAssistantCitationsForHarness(text);
+  if (expanded.length <= HARNESS_SEND_TURN_MAX_INPUT_CHARS) return text;
+  const note = `\n\n[Shortened from ${expanded.length.toLocaleString("en-US")} characters. The agent received the full text.]`;
+  return `${graphemePrefix(expanded, HARNESS_SEND_TURN_MAX_INPUT_CHARS - note.length)}${note}`;
+}
 
 function currentDelegatedCompletionDelivery(
   projection: Pick<OrchestrationV2ThreadProjection, "messages" | "runs" | "harnessTurns">,
@@ -291,13 +302,14 @@ export const layer = Layer.effectDiscard(
             ordinal: projection.messages.length + 1,
           }));
         const commandId = CommandId.make(`harness-continuation:${messageId}`);
+        const detail = request.detail ?? CONTINUATION_MESSAGE_TEXT;
         const dispatch = threads
           .dispatch({
             type: "message.dispatch",
             commandId,
             threadId: request.threadId,
             messageId,
-            text: request.detail ?? CONTINUATION_MESSAGE_TEXT,
+            text: request.delivery === "message_text" ? detail : bufferedWakeText(detail),
             notification: request.notification ?? {
               source: { kind: "background_task" },
               outcome: "updated",

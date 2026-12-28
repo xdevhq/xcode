@@ -65,7 +65,6 @@ import {
   groupWelcomeAgents,
   isBrokenVersion,
   isFirstClassAgentDriver,
-  turnedOnInstance,
   welcomeAgentState,
 } from "../../onboarding/welcomePage.logic";
 import {
@@ -82,7 +81,11 @@ import { newProjectId, randomUUID } from "../../lib/utils";
 import { agentSessionImport } from "../../state/agentSessions";
 import { readProjects, useProjects, waitForProject } from "../../state/entities";
 import { useEnvironmentIdentities, usePrimaryEnvironmentId } from "../../state/environments";
-import { managedInstanceLocks, useManagedPolicy } from "../../state/managedPolicy";
+import {
+  managedInstanceLocks,
+  withHarnessEnabled,
+} from "@xcode/client-runtime/harness-instance-settings";
+import { useManagedPolicy } from "../../state/managedPolicy";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useProjectScans } from "../../onboarding/useProjectScans";
 import { projectEnvironment } from "../../state/projects";
@@ -95,7 +98,7 @@ import {
 import { terminalEnvironment } from "../../state/terminal";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { getHarnessSummary } from "../settings/harnessStatus";
+import { getHarnessSummary } from "@xcode/client-runtime/harness-status";
 import { AddHarnessInstanceDialog } from "../settings/AddHarnessInstanceDialog";
 import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
@@ -692,7 +695,7 @@ function AgentsSection({
       instanceId: harness.instanceId,
       instance: setUp
         ? setUpInstance(instance, setupModeLocked(harness))
-        : turnedOnInstance(instance),
+        : withHarnessEnabled(instance, true),
     });
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
@@ -722,7 +725,9 @@ function AgentsSection({
     setupModeLocked,
     turnOn: (harness) => turnOn(harness, true),
     finished: (instanceId) =>
-      firstClass.some((harness) => harness.instanceId === instanceId && stepOf(harness) === "done"),
+      firstClass.some(
+        (harness) => harness.instanceId === instanceId && stepOf(harness) === "done",
+      ) || found.some((harness) => harness.instanceId === instanceId),
     onCancel: closeTerminalFor,
   });
   const canSetUp = canManageHarnesses && serverConfig !== null;
@@ -837,6 +842,7 @@ function AgentsSection({
             <SetupAgentRow
               key={harness.instanceId}
               environmentId={environmentId}
+              environmentLabel={label}
               harness={harness}
               settings={settings}
               phase={stepOf(harness)}
@@ -1955,8 +1961,9 @@ function ProjectPathText({
 }) {
   const { name, parent } = splitOnboardingProjectPath(path);
   return (
-    <span className={cn("flex min-w-0 items-baseline font-mono", className)}>
-      {parent.length > 0 ? <span className="truncate">{parent}</span> : null}
+    // The parent takes only leftover width, so a wrapping row breaks on the folder name alone.
+    <span className={cn("flex min-w-0 grow items-baseline font-mono", className)}>
+      {parent.length > 0 ? <span className="w-0 max-w-max grow truncate">{parent}</span> : null}
       <span className="max-w-full shrink-0 truncate">{name}</span>
     </span>
   );
@@ -1986,7 +1993,7 @@ function ImportCandidateRow({
     >
       <Checkbox checked={checked} onCheckedChange={(value) => onCheckedChange(value === true)} />
       <SharedTooltipTrigger
-        render={<span className="flex min-w-0 flex-1 items-baseline gap-2 truncate" />}
+        render={<span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 truncate" />}
         label={candidate.path}
         variant="path"
       >

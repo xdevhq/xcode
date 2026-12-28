@@ -4,19 +4,19 @@ import {
   resolveHarnessSkillSourceKind,
   type HarnessSkillSourceKind,
 } from "@xcode/client-runtime/harnessSkills";
-import {
-  type EnvironmentId,
-  type EnvironmentMachineKind,
-  type IssueSearchEntry,
-  type ManagedTextResourceSummary,
-  type ProjectEntry,
-  type HarnessDriverKind,
-  type HarnessInstanceId,
-  type PullRequestContextMetadata,
-  type SkillManagedCatalogSummary,
-  type ScopedThreadRef,
-  type ServerHarnessSkill,
-  type ServerHarnessSlashCommand,
+import type {
+  EnvironmentId,
+  EnvironmentMachineKind,
+  IssueSearchEntry,
+  ManagedTextResourceSummary,
+  ProjectEntry,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  PullRequestContextMetadata,
+  SkillManagedCatalogSummary,
+  ScopedThreadRef,
+  ServerHarnessSkill,
+  ServerHarnessSlashCommand,
 } from "@xcode/contracts";
 import {
   BlocksIcon,
@@ -143,6 +143,7 @@ export type ComposerCommandItem =
       acpRegistryIconUrl: string | undefined;
       label: string;
       description: string;
+      modelSearchText: string;
     };
 
 const HIDDEN_BY_MODAL = '[aria-hidden="true"], [inert]';

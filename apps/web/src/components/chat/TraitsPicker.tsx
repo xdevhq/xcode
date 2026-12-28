@@ -6,14 +6,14 @@ import {
   selectableHarnessOptionChoices,
   isReasoningSelect,
 } from "@xcode/client-runtime/model-traits";
-import {
-  type ModelSelection,
-  type HarnessDriverKind,
-  type HarnessInstanceId,
-  type HarnessOptionDescriptor,
-  type HarnessOptionSelection,
-  type ScopedThreadRef,
-  type ServerHarnessModel,
+import type {
+  ModelSelection,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessOptionDescriptor,
+  HarnessOptionSelection,
+  ScopedThreadRef,
+  ServerHarnessModel,
 } from "@xcode/contracts";
 import {
   buildHarnessOptionSelectionsFromDescriptors,

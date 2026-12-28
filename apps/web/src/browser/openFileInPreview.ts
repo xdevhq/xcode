@@ -12,7 +12,6 @@ import { type AtomCommandResult, mapAtomCommandResult } from "@xcode/client-runt
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import { AsyncResult } from "effect/reactivity";
-
 import { requiresAdmittedAsset } from "~/assets/admittedAssetSource";
 import { resolveAssetUrl } from "~/assets/assetUrls";
 import { isPreviewAvailableFor, previewRuntimeFor } from "~/browser/previewRuntime";
@@ -27,8 +26,8 @@ import {
   rightPanelHostRef,
   selectSelectedRightPanelSurface,
   useRightPanelStore,
+  startPanelOpen,
 } from "~/rightPanelStore";
-
 import { resolveBrowserDefaults } from "./browserDefaults";
 import { getMessages, msg } from "gt-react";
 import {
@@ -37,7 +36,6 @@ import {
   messageFromError,
   translatableMessage,
 } from "@xcode/client-runtime/errors";
-
 import { isRelayDocumentPath } from "./filePreviewOpenMode";
 import {
   prepareVerifiedPreviewSource,
@@ -76,6 +74,8 @@ export async function openUrlInPreview<E>(
     readonly openPreview: OpenPreviewMutation<E>;
     readonly profileId?: PreviewOpenInput["profileId"];
     readonly background?: boolean;
+    /** From `startPanelOpen`, when the open began before this call. */
+    readonly openPanel?: ReturnType<typeof startPanelOpen>;
   } & (
     | { readonly url: string; readonly verifiedAssetUrl?: never }
     | { readonly url?: never; readonly verifiedAssetUrl: string }
@@ -83,6 +83,7 @@ export async function openUrlInPreview<E>(
 ): Promise<AtomCommandResult<void, E | BrowserSettingsReadError>> {
   // Read before any await: a side chat pane that unmounts meanwhile drops its host mapping.
   const threadRef = rightPanelHostRef(input.threadRef);
+  const openPanel = input.openPanel ?? startPanelOpen();
   const defaults = await resolveBrowserDefaults().catch(
     (cause: unknown) => new BrowserSettingsReadError({ cause }),
   );
@@ -126,7 +127,7 @@ export async function openUrlInPreview<E>(
       return;
     }
     applyPreviewServerSnapshot(threadRef, snapshot);
-    useRightPanelStore.getState().openBrowser(threadRef, snapshot.tabId);
+    openPanel(() => useRightPanelStore.getState().openBrowser(threadRef, snapshot.tabId));
   });
 }
 
@@ -150,6 +151,7 @@ export async function openFileInPreview<AssetError, PreviewError>(input: {
   >
 > {
   const hostRef = rightPanelHostRef(input.threadRef);
+  const openPanel = startPanelOpen();
   const insideWorkspace =
     mediaFileReference(input.filePath, input.workspaceRoot).relativePath !== undefined;
   const resource = {
@@ -180,10 +182,12 @@ export async function openFileInPreview<AssetError, PreviewError>(input: {
     );
   }
   if (admitted && (kind === "audio" || kind === "video")) {
-    useRightPanelStore.getState().openLocalFilePreview(hostRef, input.filePath, {
-      environmentId: input.threadRef.environmentId,
-      resource,
-    });
+    openPanel(() =>
+      useRightPanelStore.getState().openLocalFilePreview(hostRef, input.filePath, {
+        environmentId: input.threadRef.environmentId,
+        resource,
+      }),
+    );
     return AsyncResult.success(undefined);
   }
   if (assetResult.value.learnedRoute || admitted) {
@@ -193,7 +197,9 @@ export async function openFileInPreview<AssetError, PreviewError>(input: {
       const issuer = URL.parse(issuedUrl)?.origin;
       if (admittedDocument) {
         await verifyPreviewIssuer(environmentId, issuedUrl);
-        useRightPanelStore.getState().openLocalFilePreview(hostRef, input.filePath, issuedUrl);
+        openPanel(() =>
+          useRightPanelStore.getState().openLocalFilePreview(hostRef, input.filePath, issuedUrl),
+        );
         return AsyncResult.success(undefined);
       }
       if (
@@ -206,6 +212,7 @@ export async function openFileInPreview<AssetError, PreviewError>(input: {
         return openUrlInPreview<PreviewError | BrowserPreviewUnavailableError>({
           threadRef: hostRef,
           verifiedAssetUrl: issuedUrl,
+          openPanel,
           openPreview: async (request) => {
             const result = await input.openPreview(request);
             if (result._tag === "Failure" || result.value.verifiedAsset) return result;
@@ -225,7 +232,9 @@ export async function openFileInPreview<AssetError, PreviewError>(input: {
         kind === "html" || kind === "pdf" || kind === "audio" || kind === "video"
           ? await prepareVerifiedPreviewSource(environmentId, issuedUrl, { html: kind === "html" })
           : await readVerifiedPreviewAsset(environmentId, issuedUrl);
-      useRightPanelStore.getState().openLocalFilePreview(hostRef, input.filePath, source);
+      openPanel(() =>
+        useRightPanelStore.getState().openLocalFilePreview(hostRef, input.filePath, source),
+      );
       return AsyncResult.success(undefined);
     } catch (error) {
       return AsyncResult.failure(
@@ -260,5 +269,6 @@ export async function openFileInPreview<AssetError, PreviewError>(input: {
     threadRef: hostRef,
     url: assetUrl,
     openPreview: input.openPreview,
+    openPanel,
   });
 }

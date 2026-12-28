@@ -2,11 +2,10 @@ import {
   formatHarnessSubagentStatus,
   type HarnessSubagentStatus,
 } from "@xcode/client-runtime/state/thread-execution";
-import { isOrchestrationV2WorkActive } from "@xcode/contracts";
+import { isOrchestrationV2WorkActive, type EnvironmentId } from "@xcode/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { ArrowUpLeftIcon } from "lucide-react";
 import type { ReactNode } from "react";
-
 import { tickTextContent } from "~/lib/tickTextContent";
 import type { HarnessInstanceEntry } from "../../harnessInstances";
 import { Button } from "../ui/button";
@@ -16,19 +15,21 @@ import {
   ReadOnlyComposerLead,
   ReadOnlyComposerStatus,
 } from "./ReadOnlyComposerBar";
+import { toServerClock } from "@xcode/client-runtime/clock";
 
 export function HarnessSubagentBar(props: {
   readonly harness: HarnessInstanceEntry | null;
   readonly showInstanceBadge: boolean;
   readonly modelLabel: string;
   readonly effortLabel: string | null;
+  readonly environmentId: EnvironmentId;
   /** Retained work in the child's latest turn, from rows already loaded. */
   readonly workLabel?: string | null;
   readonly status: HarnessSubagentStatus | null;
   readonly onOpenParent: (() => void) | null;
   readonly actions?: ReactNode;
 }) {
-  const { status } = props;
+  const { environmentId, status } = props;
   const gt = useGT();
   const messages = useMessages();
   const live = status !== null && isOrchestrationV2WorkActive(status.status);
@@ -87,7 +88,11 @@ export function HarnessSubagentBar(props: {
         ) : null}
       </ReadOnlyComposerLead>
       <ReadOnlyComposerStatus
-        ref={tickTextContent((nowMs) => formatHarnessSubagentStatus(status, nowMs, messages), live)}
+        ref={tickTextContent(
+          (nowMs) =>
+            formatHarnessSubagentStatus(status, toServerClock(environmentId, nowMs), messages),
+          live,
+        )}
         aria-hidden
       />
     </ReadOnlyComposerBar>

@@ -3,9 +3,8 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Metric from "effect/Metric";
-import { dual } from "effect/Function";
-
 import { compactMetricAttributes, outcomeFromExit } from "./Attributes.ts";
+import * as Function from "effect/Function";
 
 export const rpcRequestsTotal = Metric.counter("xcode_rpc_requests_total", {
   description: "Total RPC requests handled by the websocket RPC server.",
@@ -212,7 +211,7 @@ export const withMetrics: {
     options: WithMetricsOptions,
   ): <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
   <A, E, R>(effect: Effect.Effect<A, E, R>, options: WithMetricsOptions): Effect.Effect<A, E, R>;
-} = dual(2, withMetricsImpl);
+} = Function.dual(2, withMetricsImpl);
 
 // Shaped as an `Effect.fn` combinator: the command is the instrumented function's argument.
 export const withCommandMetrics = <A, E, R>(

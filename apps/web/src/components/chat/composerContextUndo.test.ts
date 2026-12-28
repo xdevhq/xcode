@@ -1,4 +1,4 @@
-import { type PreviewAnnotationPayload } from "@xcode/contracts";
+import type { PreviewAnnotationPayload } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { ComposerImageAttachment } from "../../composerDraftStore";

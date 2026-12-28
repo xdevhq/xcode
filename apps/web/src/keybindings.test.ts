@@ -5,11 +5,11 @@ import {
   mergeWithDefaultKeybindings,
 } from "@xcode/shared/keybindings";
 
-import {
-  type KeybindingCommand,
-  type KeybindingShortcut,
-  type KeybindingWhenNode,
-  type ResolvedKeybindingsConfig,
+import type {
+  KeybindingCommand,
+  KeybindingShortcut,
+  KeybindingWhenNode,
+  ResolvedKeybindingsConfig,
 } from "@xcode/contracts";
 import {
   findStepFromShortcut,

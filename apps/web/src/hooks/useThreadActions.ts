@@ -2,6 +2,7 @@ import {
   markedTextEnglish,
   type MarkedText,
   thrownErrorMessage,
+  gitCommandErrorDetail,
 } from "@xcode/client-runtime/errors";
 import {
   parseScopedThreadKey,
@@ -896,7 +897,10 @@ export function useThreadActions() {
     if (cleanupFailure) {
       const removalFailed = removeResult._tag === "Failure";
       const error = squashAtomCommandFailure(cleanupFailure);
-      const message = thrownErrorMessage(error, m) ?? m(msg("An error occurred."));
+      const message =
+        gitCommandErrorDetail(error) ??
+        thrownErrorMessage(error, m) ??
+        m(msg("An error occurred."));
       console.error("Worktree cleanup failed after thread deletion", {
         threadId: threadRef.threadId,
         projectCwd: threadProject.workspaceRoot,

@@ -28,6 +28,7 @@ import {
   type SpeechSynthesisModelInstall,
   type SpeechSynthesisProvider,
   WORD_TIMING_MODEL_ID,
+  resolveEnvironmentMachineKind,
 } from "@xcode/contracts";
 import { foldSearchText } from "@xcode/shared/path";
 import {
@@ -44,7 +45,6 @@ import {
   CheckIcon,
   DownloadIcon,
   KeyRoundIcon,
-  MonitorIcon,
   StarIcon,
   Trash2Icon,
   UnplugIcon,
@@ -79,6 +79,7 @@ import { preferredSpeechLanguages } from "../../speech/preferredSpeechLanguages"
 import { ReadAloudKeyDialog } from "./ReadAloudKeyDialog";
 import { SpeechProviderIcon } from "./SpeechProviderIcon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 
 function LocalSpeechModel({
   prepared,
@@ -742,7 +743,13 @@ export function ReadAloudSettingsSection() {
                     <SelectValue>
                       <span className="flex min-w-0 items-center gap-2">
                         {settings.provider === "local" ? (
-                          <MonitorIcon aria-hidden className="size-4" />
+                          <EnvironmentMachineIcon
+                            aria-hidden
+                            kind={resolveEnvironmentMachineKind(
+                              selectedEnvironment?.serverConfig ?? null,
+                            )}
+                            className="size-4"
+                          />
                         ) : (
                           <SpeechProviderIcon provider={settings.provider} />
                         )}
@@ -798,7 +805,11 @@ export function ReadAloudSettingsSection() {
                             value={`local:${environment.environmentId}`}
                           >
                             <span className="flex items-center gap-2">
-                              <MonitorIcon aria-hidden className="size-4" />
+                              <EnvironmentMachineIcon
+                                aria-hidden
+                                kind={resolveEnvironmentMachineKind(environment.serverConfig)}
+                                className="size-4"
+                              />
                               {environment.label}
                             </span>
                           </SelectItem>

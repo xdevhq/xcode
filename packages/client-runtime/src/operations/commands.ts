@@ -56,6 +56,7 @@ import {
 } from "../rpc/client.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { findRevertCheckpoint } from "../state/threadCheckpoints.ts";
+import { EnvironmentThreads } from "../state/environmentThreads.ts";
 
 interface CommandMetadata {
   readonly commandId?: CommandId;
@@ -399,7 +400,7 @@ const nextSession = (
   supervisor: EnvironmentSupervisor.EnvironmentSupervisor["Service"],
   previous: Option.Option<RpcSession>,
 ) =>
-  Effect.raceFirst(
+  Effect.raceAllFirst([
     SubscriptionRef.changes(supervisor.session).pipe(
       Stream.filter(
         (session) =>
@@ -412,7 +413,8 @@ const nextSession = (
       Stream.runHead,
       Effect.as(Option.none()),
     ),
-  );
+    (supervisor.closed ?? Effect.never).pipe(Effect.as(Option.none())),
+  ]);
 
 const awaitSession = Effect.fn("EnvironmentCommands.awaitSession")(function* () {
   const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
@@ -439,6 +441,9 @@ const resendAfterSocketLoss = Effect.fn("EnvironmentCommands.resendAfterSocketLo
 });
 export { resendAfterSocketLoss };
 
+// Checking a thread's items on every update costs too much for a send whose reply is on time.
+const LATE_REPLY_DELAY = "1 second";
+
 const dispatchMessage = Effect.fn("EnvironmentCommands.dispatchMessage")(function* (
   command: Extract<OrchestrationV2Command, { type: "message.dispatch" }>,
   resend: boolean,
@@ -459,7 +464,40 @@ const dispatchMessage = Effect.fn("EnvironmentCommands.dispatchMessage")(functio
         ),
     }),
   );
-  return yield* resend ? resendAfterSocketLoss(attempt) : attempt;
+  const send = resend ? resendAfterSocketLoss(attempt) : attempt;
+  if (command.deliveryIntent !== "steer" && command.deliveryIntent !== "auto") return yield* send;
+
+  // The host commits a native steer before the harness reads it. The run keeps
+  // its original message ID. A restart has no harness turn on its steering item.
+  const threads = yield* Effect.serviceOption(EnvironmentThreads);
+  if (Option.isNone(threads)) return yield* send;
+  const ref = { environmentId: supervisor.target.environmentId, threadId: command.threadId };
+  const recorded = threads.value.changes(ref, { onlyIfOpen: true }).pipe(
+    Stream.filter(
+      (state) =>
+        state.status === "live" &&
+        Option.exists(state.data, (thread) =>
+          thread.turnItems.some(
+            (item) =>
+              item.type === "user_message" &&
+              item.threadId === command.threadId &&
+              item.messageId === command.messageId &&
+              item.inputIntent === "steer" &&
+              item.harnessTurnId !== null &&
+              (item.status === "pending" || item.status === "completed"),
+          ),
+        ),
+    ),
+    Stream.runHead,
+    Effect.flatMap(
+      Option.match({
+        onNone: () => Effect.never,
+        onSome: ({ sequence }) => Effect.succeed({ sequence }),
+      }),
+    ),
+    Effect.delay(LATE_REPLY_DELAY),
+  );
+  return yield* Effect.raceFirst(send, recorded);
 });
 
 const getProjection = (

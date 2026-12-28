@@ -16,3 +16,4 @@ export const FILE_PREVIEW_SCROLL_METHOD = "xcode/notifications/file-preview-scro
 export const FILE_PREVIEW_RESTORE_SCROLL_METHOD = "xcode/file-preview/restore-scroll";
 export const FILE_PREVIEW_SCROLL_RESTORED_METHOD =
   "xcode/notifications/file-preview-scroll-restored";
+export const SELECTION_METHOD = "xcode/notifications/selection";

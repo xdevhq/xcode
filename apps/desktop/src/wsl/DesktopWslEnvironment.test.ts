@@ -24,7 +24,14 @@ import {
   windowsToWslPathImpl,
   WslServiceRegistry,
   type WslServiceRegistryReader,
+  DesktopWslEnvironment,
+  layer as wslEnvironmentLayer,
 } from "./DesktopWslEnvironment.ts";
+// oxlint-disable effecttsgo/node-builtin-import -- the executed suite runs the generated install script through a real POSIX shell.
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import * as DesktopConfig from "../app/DesktopConfig.ts";
+import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 
 // The install script only fails the way this file cares about when a real shell
 // runs it, so find one that has the tools it needs: bash directly on Linux, and
@@ -461,6 +468,62 @@ describe("makeIsAvailable", () => {
       assert.isFalse(yield* isAvailable(undefined, [], brokenReader));
     }),
   );
+});
+
+describe("recheckAvailability", () => {
+  it.effect("keeps using the in-process registry reader after the layer is built", () => {
+    const spawned: Array<string> = [];
+    const recordingSpawner = ChildProcessSpawner.make((command) => {
+      if (command._tag === "StandardCommand") {
+        spawned.push([command.command, ...command.args].join(" "));
+      }
+      return registrySpawner([STORE_SERVICE]).spawn(command);
+    });
+    const { reader } = fakeKoffiRegistry({
+      "SYSTEM\\CurrentControlSet\\Services": 0,
+      "SYSTEM\\CurrentControlSet\\Services\\WSLService": 0,
+    });
+    const environmentLayer = DesktopEnvironment.layer({
+      dirname: "/repo/apps/desktop/src",
+      homeDirectory: "/home/test",
+      platform: "win32",
+      processArch: "x64",
+      appVersion: "1.2.3",
+      appPath: "/repo",
+      isPackaged: true,
+      resourcesPath: "/missing/resources",
+      runningUnderArm64Translation: false,
+    }).pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          NodeServices.layer,
+          DesktopConfig.layerTest({ XCODEAPP_HOME: "/home/test/.xcode" }),
+        ),
+      ),
+    );
+    // The reader reaches only the layer's construction, as in main.ts.
+    const testLayer = wslEnvironmentLayer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          environmentLayer,
+          FileSystem.layerNoop({ exists: () => Effect.succeed(true) }),
+          DesktopManagedPolicy.layerTest(),
+          Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, recordingSpawner),
+          Layer.succeed(HostProcess.Environment, { WINDIR: "/windows" }),
+          Layer.succeed(WslServiceRegistry, reader),
+        ),
+      ),
+    );
+
+    return Effect.gen(function* () {
+      const wsl = yield* DesktopWslEnvironment;
+      assert.isTrue(yield* wsl.isAvailable);
+      assert.deepStrictEqual(spawned, []);
+
+      assert.isTrue(yield* wsl.recheckAvailability);
+      assert.deepStrictEqual(spawned, []);
+    }).pipe(Effect.provide(testLayer));
+  });
 });
 
 describe("windowsToWslPathImpl", () => {

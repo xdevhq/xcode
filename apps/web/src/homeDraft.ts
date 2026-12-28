@@ -17,6 +17,7 @@ import { readProjects, readThreadShell, readVisibleThreadShells } from "./state/
 import { readEnvironment, readPrimaryEnvironmentId } from "./state/environments";
 import { environmentSummaries } from "./state/presentation";
 import { resolveThreadRouteTarget } from "./threadRoutes";
+import { countPreparingComposerImages } from "./components/chat/preparingComposerImages";
 
 /** The project whose draft the home page opens. */
 export function pickHomeProject(input: {
@@ -73,6 +74,7 @@ export function isHomeDraftOpen(router: AnyRouter): boolean {
     draft.promotedTo == null &&
     readThreadShell(scopeThreadRef(draft.environmentId, draft.threadId)) === null &&
     !hasPendingKeys(target.draftId) &&
+    countPreparingComposerImages(target.draftId) === 0 &&
     !composerDraftHasUserContent(getComposerDraft(target.draftId))
   );
 }

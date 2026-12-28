@@ -35,6 +35,7 @@ import {
   enrichedModelReference,
   enrichedLinkVariantPattern,
 } from "../lib/enrichedLinkPresentation";
+import { markdownWithWholeDisplayMath } from "@xcode/shared/markdownDisplayMath";
 
 function enrichedStyle(
   style: SelectableMarkdownTextProps["textStyle"],
@@ -195,7 +196,10 @@ function codeBlockElement(
     return block.isComplete ? (
       <EnrichedMarkdownText
         // A blank line would end the paragraph, and so the math, early.
-        markdown={`$$\n${block.code.replace(/\n\s*\n/g, "\n").trim()}\n$$`}
+        markdown={markdownWithWholeDisplayMath(
+          `$$\n${block.code.replace(/\n\s*\n/g, "\n").trim()}\n$$`,
+          true,
+        )}
         markdownStyle={markdownStyle}
         md4cFlags={{ latexMath: true }}
         containerStyle={{ flexShrink: 1, minWidth: 0 }}

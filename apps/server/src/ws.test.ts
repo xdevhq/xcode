@@ -100,7 +100,6 @@ import {
   mergeShellSnapshotProjects,
 } from "../../../packages/client-runtime/src/state/shellReducer.ts";
 import * as Statement from "effect/sql/Statement";
-
 import { layerTestAnalytics, makeTestAnalytics } from "../testkit/AnalyticsFixtures.ts";
 import { AnalyticsService } from "./telemetry/AnalyticsService.ts";
 import {
@@ -228,7 +227,6 @@ import * as HomeWidgets from "./homeWidgets.ts";
 import * as ThreadWorkspaceService from "./project/ThreadWorkspaceService.ts";
 import { USAGE_LIMITS_COMMAND } from "@xcode/shared/usageLimits";
 import * as ServerSettings from "./serverSettings.ts";
-
 import { CodexHarnessCapabilities } from "./orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
@@ -256,6 +254,16 @@ import {
   subscribeOrchestrationV2Thread,
   WS_RPC_SERVER_OPTIONS,
 } from "./ws.ts";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- FIFOs and a client outside this process's libuv pool.
+import * as NodeChildProcess from "node:child_process";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Parks libuv workers in open().
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Builds FIFO paths outside Effect services.
+import * as NodePath from "node:path";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as SqlError from "effect/sql/SqlError";
 
 it("sameHarnessesIgnoringCheckedAt ignores volatile check stamps but catches real and legacy snapshot changes", () => {
   const base: ServerHarness = {
@@ -513,6 +521,7 @@ const makeLayerConfigSources = () => {
   );
   const platform = Layer.mergeAll(
     FeatureFlags.layer,
+    ServerSelfUpdate.layerRefusedUpdates,
     McpHarnessSessions.layer,
     EventLoopMonitor.layer,
     Keybindings.layer,
@@ -592,7 +601,7 @@ const layerServerConfigRpcServices = (id: string, analytics = makeTestAnalytics(
           label: id,
           platform: { os: "linux", arch: "x64" },
           serverVersion: "1.0.0",
-          capabilities: { repositoryIdentity: false },
+          capabilities: { repositoryIdentity: false, serverUpdateStaging: true },
         }),
       }),
     ),
@@ -1629,6 +1638,31 @@ it.effect("shares each live event item across subscribers and dedupes bodies per
   }).pipe(Effect.scoped, Effect.provide(ReplayTestLayer)),
 );
 
+it.effect("a thread subscription that reads a corrupt database reports the recovery advice", () =>
+  Effect.gen(function* () {
+    const cause = Object.assign(new Error("database disk image is malformed"), {
+      code: "ERR_SQLITE_ERROR",
+      errcode: 11,
+    });
+    const error = yield* subscribeOrchestrationV2Thread({
+      threadId: ThreadId.make("thread-corrupt"),
+    }).pipe(
+      provideServiceOverride(ThreadManagement.ThreadManagementService, {
+        ensureLegacyTranscript: () => Effect.void,
+        getThreadSnapshot: (threadId) =>
+          Effect.fail(
+            new Orchestrator.OrchestratorProjectionError({
+              threadId,
+              cause: new SqlError.SqlError({ reason: SqlError.classifySqliteError(cause) }),
+            }),
+          ),
+      }),
+      Effect.flip,
+    );
+    assert.include(error.message, "SQLITE_CORRUPT");
+  }).pipe(Effect.scoped, Effect.provide(ReplayTestLayer)),
+);
+
 it.effect("shell enrichment loads only projects at refreshed workspace roots", () =>
   Effect.gen(function* () {
     const projects = yield* ProjectStore.make;
@@ -2009,10 +2043,7 @@ it.effect("metadata overflow fails only the slow reader without blocking termina
   }),
 );
 
-it.live.each([
-  { subject: "desktop-bootstrap", extensions: "" },
-  { subject: "one-time-token", extensions: "permessage-deflate" },
-])("negotiates compression for $subject sessions", ({ subject, extensions }) =>
+const serveWebSocketRoute = (subject: string) =>
   Effect.gen(function* () {
     const services = Layer.mergeAll(
       overrideService(EnvironmentAuth.EnvironmentAuth, {
@@ -2046,16 +2077,17 @@ it.live.each([
     );
     const server = Context.get(context, HttpServer.HttpServer);
     const origin = HttpServer.formatAddress(server.address).replace(/^http/, "ws");
+    return `${origin}/ws?${ORCHESTRATION_PROTOCOL_QUERY_PARAM}=${ORCHESTRATION_PROTOCOL_VERSION}`;
+  });
+
+it.live.each([
+  { subject: "desktop-bootstrap", extensions: "" },
+  { subject: "one-time-token", extensions: "permessage-deflate" },
+])("negotiates compression for $subject sessions", ({ subject, extensions }) =>
+  Effect.gen(function* () {
+    const url = yield* serveWebSocketRoute(subject);
     const socket = yield* Effect.acquireRelease(
-      Effect.sync(
-        () =>
-          new WebSocket(
-            `${origin}/ws?${ORCHESTRATION_PROTOCOL_QUERY_PARAM}=${ORCHESTRATION_PROTOCOL_VERSION}`,
-            {
-              origin: "xcodeapp://app",
-            },
-          ),
-      ),
+      Effect.sync(() => new WebSocket(url, { origin: "xcodeapp://app" })),
       (socket) => Effect.sync(() => socket.terminate()),
     );
     yield* Effect.promise(
@@ -2067,6 +2099,70 @@ it.live.each([
     );
     assert.equal(socket.extensions, extensions);
   }).pipe(Effect.scoped),
+);
+
+// Pings over one plain and one compressed socket each time it reads a line.
+const PING_CLIENT = `
+import { WebSocket } from "@effect/platform-node/NodeWS";
+const open = (perMessageDeflate) => new Promise((resolve, reject) => {
+  const socket = new WebSocket(process.argv[1], { perMessageDeflate });
+  socket.once("open", () => resolve(socket));
+  socket.once("error", reject);
+});
+Promise.all([open(false), open(true)]).then((sockets) => {
+  const ping = () => sockets.forEach((socket) => {
+    socket.once("message", () => console.log(socket.extensions || "plain"));
+    socket.send('{"_tag":"Ping"}');
+  });
+  process.stdin.on("data", ping);
+  ping();
+});
+`;
+
+it.live.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
+  "answers pings on compressed sockets while file reads block every libuv worker",
+  () =>
+    Effect.gen(function* () {
+      const url = yield* serveWebSocketRoute("one-time-token");
+      const client = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          NodeChildProcess.spawn(
+            process.execPath,
+            ["--input-type=module", "-e", PING_CLIENT, url],
+            {
+              cwd: import.meta.dirname,
+              stdio: ["pipe", "pipe", "inherit"],
+            },
+          ),
+        ),
+        (child) => Effect.sync(() => child.kill()),
+      );
+      const pongs = yield* Queue.unbounded<string>();
+      client.stdout.on("data", (chunk) =>
+        Queue.offerAllUnsafe(pongs, String(chunk).trim().split("\n")),
+      );
+      const takePongs = Queue.takeN(pongs, 2).pipe(Effect.map((names) => names.toSorted()));
+      assert.deepEqual(yield* takePongs, ["permessage-deflate", "plain"]);
+
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-ws-wedge-"));
+          const fifos = Array.from({ length: 4 }, (_, index) => NodePath.join(dir, `${index}`));
+          NodeChildProcess.execFileSync("mkfifo", fifos);
+          for (const fifo of fifos) NodeFS.open(fifo, "r", () => {});
+          return { dir, fifos };
+        }),
+        ({ dir, fifos }) =>
+          Effect.sync(() => {
+            // Opening read-write never blocks on Linux and releases the parked reader.
+            for (const fifo of fifos) NodeFS.closeSync(NodeFS.openSync(fifo, "r+"));
+            NodeFS.rmSync(dir, { recursive: true, force: true });
+          }),
+      );
+      client.stdin.write("\n");
+      const blocked = yield* takePongs.pipe(Effect.timeoutOption("2 seconds"));
+      assert.deepEqual(Option.getOrUndefined(blocked), ["permessage-deflate", "plain"]);
+    }).pipe(Effect.scoped),
 );
 
 it.effect.each([
@@ -2479,6 +2575,15 @@ it.effect(
       assert.equal(recovered.config.scratchWorkspaceRoot, "/xcode/scratch");
       assert.deepEqual(recovered.config.observability.telemetry, off);
       assert.isFalse(recovered.config.observability.relayTracingAllowed);
+      yield* acknowledge;
+
+      const refusedUpdates = [{ targetVersion: "1.1.0", reason: "old launcher" }];
+      yield* SubscriptionRef.set(yield* ServerSelfUpdate.RefusedUpdates, refusedUpdates);
+      assert.deepEqual(yield* Queue.take(responses), {
+        version: 1,
+        type: "discoveryUpdated",
+        payload: { refusedUpdates },
+      });
       yield* acknowledge;
 
       yield* server.write(0, { _tag: "Interrupt", requestId, interruptors: [] });

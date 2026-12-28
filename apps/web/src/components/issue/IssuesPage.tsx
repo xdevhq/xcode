@@ -114,6 +114,7 @@ import {
   useRightPanelStore,
   type PullRequestSurface,
   type RightPanelSurface,
+  isRightPanelOpen,
 } from "~/rightPanelStore";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
@@ -124,6 +125,7 @@ import { environmentSummaries } from "~/state/presentation";
 import { useDebouncedValue } from "~/state/queries";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "~/components/chat/composerFocusRedirect";
+import { readPagePanelRef } from "~/state/pagePanel";
 
 export interface IssuesSearch extends IssueListPreferences {
   readonly selectedEnvironmentId?: EnvironmentId | undefined;
@@ -168,6 +170,7 @@ function getShortcutContext() {
     terminalOpen: false,
     previewFocus: false,
     previewOpen: false,
+    rightPanelOpen: isRightPanelOpen(readPagePanelRef("/issues")),
     modelPickerOpen: false,
     isWeb: !isElectron,
     isDesktop: isElectron,
@@ -584,7 +587,7 @@ export function IssuesPage() {
   const onRightPanelKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || isCommandPaletteOpen() || panelSurface === null) return;
     const command = resolveShortcutCommand(event, keybindings, {
-      context: { ...getShortcutContext(), rightPanelOpen: rightPanelState.isOpen },
+      context: getShortcutContext(),
     });
     if (command === "thread.copyReference") {
       const target = readActiveCopyTarget();

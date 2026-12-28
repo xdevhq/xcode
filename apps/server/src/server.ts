@@ -37,7 +37,6 @@ import * as OrchestrationMilestones from "./milestones/OrchestrationMilestones.t
 // Effect wraps this raw Node HTTP server after its startup and write-error guards attach.
 // oxlint-disable effecttsgo/node-builtin-import
 import * as NodeHttp from "node:http";
-
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -56,7 +55,6 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
-
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as HostPowerMonitor from "./background/HostPowerMonitor.ts";
 import * as KeepAwake from "./background/KeepAwake.ts";
@@ -302,6 +300,11 @@ import * as ProjectHttp from "./project/http.ts";
 import * as NetService from "@xcode/shared/Net";
 import { manageTailscaleServe } from "@xcode/tailscale";
 import * as ServerActivation from "./serverActivation.ts";
+import * as AgentPullRequestEnds from "./orchestration-v2/AgentPullRequestEnds.ts";
+import * as HostTimeZone from "./scheduling/HostTimeZone.ts";
+import * as WatchWorker from "./process/WatchWorker.ts";
+import * as LaunchNotices from "./mcp/LaunchNotices.ts";
+import * as CommandRelay from "./mcp/CommandRelay.ts";
 
 // Escaped MCP handoff provenance can exceed find-my-way's 100-character segment default.
 export const HTTP_ROUTER_CONFIG = {
@@ -398,7 +401,10 @@ const layerResourceDiagnostics = Layer.mergeAll(
 
 // NodeServices and NodeHttpServer each output Node's own spawner and file system, so each is
 // followed by these.
-const layerFileSystem = AsarSafeFileSystem.layer.pipe(Layer.provide(NodeServices.layer));
+const layerFileSystem = WatchWorker.layer.pipe(
+  Layer.provide(AsarSafeFileSystem.layer),
+  Layer.provide(NodeServices.layer),
+);
 
 export const layerApplicationHttpServer = Layer.unwrap(
   Effect.gen(function* () {
@@ -918,10 +924,18 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   layerRepoMergePoller,
   AgentAwarenessRelay.layer,
   HarnessHostPathWatcher.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
+  HostTimeZone.layer,
   layerThreadSettlementWorker,
   layerIdleCompactionWorker,
   StorageCleanup.layer.pipe(
-    Layer.provide(Layer.merge(ProjectionStoreV2.layer, ThreadCommandExecutor.layer)),
+    Layer.provide(
+      Layer.mergeAll(
+        ProjectionStoreV2.layer,
+        ThreadCommandExecutor.layer,
+        RuntimeLayer.layerEventSink,
+        IdAllocator.layer,
+      ),
+    ),
   ),
   WorkspaceTrash.layerSweeper,
   DatabaseStorage.layer.pipe(
@@ -958,6 +972,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     }),
   ).pipe(
     Layer.provide(PullRequestWatchReactor.layer),
+    Layer.provide(AgentPullRequestEnds.layer),
     Layer.provide(layerPullRequestService),
     Layer.provide(ProjectionStoreV2.layer),
   ),
@@ -1240,8 +1255,14 @@ const layerMakeRoutes = Layer.mergeAll(
       PullRequestReviewGuideService.layer.pipe(Layer.provide(PullRequestReviewGuides.layer)),
     ),
     Layer.provide(ProjectWorkRuntime.executionLayer),
-    // delegate_task to a linked environment, from /mcp and the follower above.
-    Layer.provide(RemoteDelegation.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
+    // delegate_task to a linked environment, from /mcp and the follower above, and what
+    // xcode_thread_launch owes its caller when the launch ends.
+    Layer.provide(
+      Layer.merge(
+        RemoteDelegation.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
+        LaunchNotices.layer,
+      ),
+    ),
     // Links agents ask for: shown in a thread from /mcp, answered over WebSocket.
     Layer.provide(PeerLinkRequests.layer),
     Layer.provide(
@@ -1295,6 +1316,7 @@ const layerMakeRoutes = Layer.mergeAll(
       ServerSelfUpdate.layer.pipe(
         Layer.provide(layerDesktopAppUpdate),
         Layer.provide(ServerSecretStore.layer),
+        Layer.provideMerge(ServerSelfUpdate.layerRefusedUpdates),
       ),
     ),
     Layer.provide(HarnessMaintenanceRunner.layer),
@@ -1457,7 +1479,8 @@ export const layerApplication = Layer.unwrap(
       Layer.merge(layerTailscaleServe),
       // One gateway for the sessions that route through it and the /mcp/up route that serves them.
       Layer.provideMerge(
-        McpGateway.layer.pipe(
+        CommandRelay.layer.pipe(
+          Layer.provideMerge(McpGateway.layer),
           Layer.provideMerge(McpClientOAuth.layer.pipe(Layer.provide(ServerSecretStore.layer))),
         ),
       ),

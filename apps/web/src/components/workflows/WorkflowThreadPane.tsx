@@ -1,4 +1,4 @@
-import { type EnvironmentId, type ScopedThreadRef } from "@xcode/contracts";
+import type { EnvironmentId, ScopedThreadRef } from "@xcode/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 
@@ -17,6 +17,8 @@ import { useOpenThreadFamily } from "../ThreadRouteView";
 import { BackgroundThreadContext } from "../chat/backgroundThread";
 import { LinkedThread } from "../chat/LinkedThreadPane";
 import { useWorkflowThreadOpen } from "./useWorkflowThreadOpen";
+import { useEffect, useEffectEvent } from "react";
+import { showPanelOnPage } from "../../rightPanelStore";
 
 /** Opens the thread as a full thread view; `linked` reads it through `viaEnvironmentId`. */
 export function useOpenThreadPage(): (
@@ -93,6 +95,15 @@ function ConnectedWorkflowThreadPane({
     runShellCommand: openFull,
     composerContextStrip,
   };
+  // So does the side panel: a subagent or folder opened in it would stay out of sight here.
+  const showPanel = useEffectEvent(openFull);
+  const { environmentId, threadId } = threadRef;
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- registers this thread's page with the panel store while the run shows the thread
+  useEffect(() => {
+    // A popped-out thread shows its own panel.
+    if (poppedOut) return;
+    return showPanelOnPage({ environmentId, threadId }, () => showPanel());
+  }, [environmentId, poppedOut, threadId]);
   if (poppedOut) return <PoppedOutThreadState threadRef={threadRef} />;
   return shell === null ? (
     <p className="p-3 text-xs text-muted-foreground" role="status">

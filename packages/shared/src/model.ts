@@ -167,6 +167,16 @@ function resolveDescriptorChoiceValue(
   return descriptor.currentValue ?? descriptor.options.find((option) => option.isDefault)?.id;
 }
 
+// Prompt-injected levels such as Ultrathink still work when typed, but pickers and agents' option
+// lists do not offer them.
+export function selectableHarnessOptionChoices(
+  descriptor: Extract<HarnessOptionDescriptor, { type: "select" }>,
+) {
+  return descriptor.options.filter(
+    (option) => !descriptor.promptInjectedValues?.includes(option.id),
+  );
+}
+
 function cloneDescriptor(descriptor: HarnessOptionDescriptor): HarnessOptionDescriptor {
   return descriptor.type === "select"
     ? {

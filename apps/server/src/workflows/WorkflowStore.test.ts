@@ -26,6 +26,7 @@ import WorkflowExpiryIndexesMigration from "../persistence/Migrations/156_Workfl
 import WorkflowRunsParentWaitIndexMigration from "../persistence/Migrations/159_WorkflowRunsParentWaitIndex.ts";
 import * as MilestoneHub from "../milestones/MilestoneHub.ts";
 import * as WorkflowStore from "./WorkflowStore.ts";
+import WorkflowStepMessageMigration from "../persistence/Migrations/184_WorkflowStepMessage.ts";
 
 const sender = { answeredBy: "xcode-cli CLI", answeredAt: "2026-01-01T00:00:00.000Z" };
 
@@ -56,6 +57,7 @@ const withStore = <A, E>(
         Effect.andThen(WorkflowRunsByWorkflowIndexMigration),
         Effect.andThen(WorkflowExpiryIndexesMigration),
         Effect.andThen(WorkflowRunsParentWaitIndexMigration),
+        Effect.andThen(WorkflowStepMessageMigration),
       ),
     );
     return yield* Effect.provide(

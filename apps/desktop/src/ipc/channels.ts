@@ -4,7 +4,6 @@ export const SET_NOTIFICATION_BADGE_CHANNEL = "desktop:set-notification-badge";
 export const PICK_PROJECT_FAVICON_CHANNEL = "desktop:pick-project-favicon";
 export const PICK_THEME_FILES_CHANNEL = "desktop:pick-theme-files";
 export const SET_THEME_CHANNEL = "desktop:set-theme";
-export const CONTEXT_MENU_CHANNEL = "desktop:context-menu";
 export const OPEN_EXTERNAL_CHANNEL = "desktop:open-external";
 export const GET_VERIFIED_ROUTE_BINDING_CHANNEL = "desktop:get-verified-route-binding";
 export const READ_MEDIA_CHANNEL = "desktop:read-media";
@@ -112,6 +111,7 @@ export const PREVIEW_STOP_FIND_IN_PAGE_CHANNEL = "desktop:preview-stop-find-in-p
 export const PREVIEW_SET_SHOWN_CHANNEL = "desktop:preview-set-shown";
 export const PREVIEW_SET_CAPTURE_DRAWN_CHANNEL = "desktop:preview-set-capture-drawn";
 export const PREVIEW_OPEN_DEVTOOLS_CHANNEL = "desktop:preview-open-devtools";
+export const PREVIEW_CLOSE_DEVTOOLS_CHANNEL = "desktop:preview-close-devtools";
 export const PREVIEW_CLEAR_COOKIES_CHANNEL = "desktop:preview-clear-cookies";
 export const PREVIEW_CLEAR_CACHE_CHANNEL = "desktop:preview-clear-cache";
 export const PREVIEW_GET_CONFIG_CHANNEL = "desktop:preview-get-config";
@@ -158,6 +158,7 @@ export const PREVIEW_ANNOTATION_VOICE_STATE_CHANNEL = "desktop:preview-annotatio
 
 export const RECEIVE_HARNESS_AUTH_CALLBACK_CHANNEL = "desktop:receive-harness-auth-callback";
 export const CANCEL_HARNESS_AUTH_CALLBACK_CHANNEL = "desktop:cancel-harness-auth-callback";
+export const FLUSH_LOCAL_STORAGE_CHANNEL = "desktop:flush-local-storage";
 
 export const GET_PRIMARY_BACKEND_STATE_CHANNEL = "desktop:get-primary-backend-state";
 export const ATTACH_PRIMARY_BACKEND_CHANNEL = "desktop:attach-primary-backend";

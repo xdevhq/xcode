@@ -108,9 +108,12 @@ export function createSidebarCollisionDetection(
   { items }: { items?: readonly SidebarListItem[] } = {},
 ): CollisionDetection {
   const validity = new Map<string, boolean>();
+  const settledId = sidebarMarkerId("settled-header");
   return (args) => {
-    const { active } = args;
-    const source = items?.find((item) => item.kind === "group" && item.key === active.id);
+    const { active, pointerCoordinates: pointer, droppableRects: rects } = args;
+    const source = items?.find(
+      (item): item is Row => item.kind !== "marker" && item.key === active.id,
+    );
     const valid = (id: string) => {
       const known = validity.get(id) ?? isValidTarget(id);
       validity.set(id, known);
@@ -122,6 +125,18 @@ export function createSidebarCollisionDetection(
     const nearest = closestCenter(args)[0]?.id;
     if (nearest === undefined) return [];
     if (nearest === active.id || valid(String(nearest))) return [{ id: nearest }];
+    // In a short list the card stops at the list's end with its middle still nearer to the shelf
+    // above Settled, which takes no drops. The pointer reaches Settled where the card cannot.
+    // Settled moves up into the row's own place while it is the target, so that place is left out.
+    if (pointer && source && source.section !== "settled" && valid(settledId)) {
+      const settledTop = args.droppableContainers
+        .find((container) => container.id === settledId)
+        ?.node.current?.getBoundingClientRect().top;
+      const home = rects.get(active.id);
+      const atHome = home !== undefined && pointer.y >= home.top && pointer.y <= home.bottom;
+      if (settledTop !== undefined && pointer.y >= settledTop && !atHome)
+        return [{ id: settledId }];
+    }
     // A target that cannot take the drop leaves the row over itself.
     return args.droppableContainers.some((container) => container.id === active.id)
       ? [{ id: active.id }]

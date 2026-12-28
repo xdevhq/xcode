@@ -42,7 +42,7 @@ import * as HarnessInstanceRegistry from "../harness/HarnessInstanceRegistry.ts"
 import { UsageLimitResetFallback } from "../usage/UsageLimitSources.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import { isLaunchNoticeItem } from "./NotificationMailbox.ts";
+import { isLaunchNoticeItem, isDelegatedResultItem } from "./NotificationMailbox.ts";
 import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import { makeHarnessFailureTurnItem } from "@xcode/harness-core/server/failure";
@@ -227,6 +227,8 @@ export interface HarnessEventIngestInput {
   readonly nodeId?: NodeId;
   readonly rawEventId?: RawEventId;
   readonly event: HarnessAdapter.HarnessAdapterEvent;
+  /** When the event arrived, for a write that a storage outage may hold until later. */
+  readonly observedAt?: DateTime.Utc;
   readonly analyticsContext?: HarnessTurnAnalyticsContext;
 }
 
@@ -236,6 +238,8 @@ export interface HarnessEventIngestorV2Shape {
   ) => Effect.Effect<ReadonlyArray<OrchestrationV2DomainEvent>, HarnessEventIngestorV2Error>;
   readonly ingestNormalized: (
     input: HarnessEventIngestInput & {
+      /** The event may be stale: drop it if it would reopen work that ended after its snapshot. */
+      readonly keepLaterEnd?: boolean;
       readonly writeIfRunCurrent?: {
         readonly runId: RunId;
         readonly activeAttemptId: RunAttemptId;
@@ -407,6 +411,63 @@ export const layer: Layer.Layer<
           Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.undefined }),
         );
 
+    /** Stop and session release end stored work directly, without passing through the event stream. */
+    const endedAfterSnapshot = Effect.fn("HarnessEventIngestor.endedAfterSnapshot")(function* (
+      input: HarnessEventIngestInput,
+    ) {
+      const { event } = input;
+      const endedTurn =
+        event.type === "turn.terminal"
+          ? { threadId: input.threadId, id: event.harnessTurnId, status: event.status }
+          : event.type === "harness_turn.updated" && isEndedHarnessTurn(event.harnessTurn.status)
+            ? {
+                threadId: event.threadId ?? input.threadId,
+                id: event.harnessTurn.id,
+                status: event.harnessTurn.status,
+              }
+            : undefined;
+      if (endedTurn !== undefined) {
+        const stored = yield* storedHarnessTurn(endedTurn.threadId, endedTurn.id);
+        return stored?.status === "interrupted" && endedTurn.status !== "interrupted";
+      }
+      const snapshot =
+        event.type === "subagent.updated"
+          ? event.subagent
+          : event.type === "node.updated"
+            ? event.node
+            : event.type === "turn_item.updated"
+              ? event.turnItem
+              : event.type === "harness_turn.updated"
+                ? event.harnessTurn
+                : undefined;
+      if (snapshot === undefined || !isOrchestrationV2WorkActive(snapshot.status)) return false;
+      const takenAt = "updatedAt" in snapshot ? snapshot.updatedAt : snapshot.startedAt;
+      if (takenAt === null) return false;
+      const stored =
+        event.type === "subagent.updated"
+          ? (yield* projections.getThreadRecords(event.subagent.threadId, ["subagents"], {
+              subagentIds: [event.subagent.id],
+            })).subagents[0]
+          : event.type === "node.updated"
+            ? (yield* projections.getThreadRecords(event.node.threadId, ["nodes"], {
+                nodeIds: [event.node.id],
+              })).nodes[0]
+            : event.type === "turn_item.updated"
+              ? yield* projections.getTurnItem({
+                  threadId: event.turnItem.threadId,
+                  itemId: event.turnItem.id,
+                })
+              : event.type === "harness_turn.updated"
+                ? yield* storedHarnessTurn(event.threadId ?? input.threadId, event.harnessTurn.id)
+                : undefined;
+      return (
+        stored != null &&
+        !isOrchestrationV2WorkActive(stored.status) &&
+        stored.completedAt !== null &&
+        DateTime.isGreaterThan(stored.completedAt, takenAt)
+      );
+    });
+
     /** The root turn's `turn.terminal` ends its stored harness turn; adapters need not repeat it. */
     const endRootHarnessTurn = Effect.fn("HarnessEventIngestor.endRootHarnessTurn")(function* (
       input: HarnessEventIngestInput,
@@ -429,7 +490,7 @@ export const layer: Layer.Layer<
           payload: {
             ...stored,
             status: terminal.status,
-            completedAt: stored.completedAt ?? (yield* DateTime.now),
+            completedAt: stored.completedAt ?? input.observedAt ?? (yield* DateTime.now),
             ...(promptDropped ? { promptDropped: true } : {}),
           },
         }),
@@ -863,14 +924,19 @@ export const layer: Layer.Layer<
                 threadId: input.event.threadId,
                 itemId: idAllocator.derive.userTurnItem({ messageId: input.event.messageId }),
               });
+              // A delegated result the harness dropped unread is still owed when the run ends.
+              const status =
+                input.event.status === "cancelled" && item !== null && isDelegatedResultItem(item)
+                  ? "pending"
+                  : input.event.status;
               // A steered delegated completion or notification is shown as a notification item.
               if (
                 (item?.type !== "user_message" && item?.type !== "notification") ||
                 item.runId !== input.event.runId ||
-                item.status === input.event.status ||
+                item.status === status ||
                 (item.status !== "pending" && item.status !== "completed") ||
                 // A launch notice the provider dropped unread stays pending so it is requeued.
-                (input.event.status === "cancelled" && isLaunchNoticeItem(item))
+                (status === "cancelled" && isLaunchNoticeItem(item))
               ) {
                 return [];
               }
@@ -881,8 +947,8 @@ export const layer: Layer.Layer<
                   threadId: item.threadId,
                   payload: {
                     ...item,
-                    status: input.event.status,
-                    completedAt: input.event.status === "pending" ? null : occurredAt,
+                    status,
+                    completedAt: status === "pending" ? null : occurredAt,
                     updatedAt: occurredAt,
                   },
                   runId: item.runId,
@@ -1038,6 +1104,12 @@ export const layer: Layer.Layer<
                     ...(input.runId === undefined ? {} : { runId: input.runId }),
                   },
                   ...(compareAtCommit && { skipUnchangedNode: true }),
+                  ...(input.keepLaterEnd === true && {
+                    onlyIf: endedAfterSnapshot(input).pipe(
+                      Effect.map((ended) => !ended),
+                      Effect.orDie,
+                    ),
+                  }),
                   ...(events.every((event) => decodedEvents.has(event)) && { decoded: true }),
                   guardPendingRequestCancellations,
                   ...(input.commandId === undefined ? {} : { commandId: input.commandId }),

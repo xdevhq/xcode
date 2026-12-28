@@ -1081,7 +1081,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
       JSON.stringify({ version: 1, pid: process.pid, port, origin }),
     );
   }
-  console.log(port);
+  console.log(String(port));
 });
 `;
   const target = { alias: "devbox", hostname: "devbox", username: null, port: null } as const;
@@ -1473,8 +1473,11 @@ const canBind = (port) =>
           Effect.map((pid) => [...launchedPids, pid]),
           Effect.orElseSucceed(() => [...launchedPids]),
           Effect.map((pids) => {
-            for (const pid of pids) {
-              if (isAlive(pid)) process.kill(pid, "SIGKILL");
+            // The managed PID is usually also in launchedPids, and it can exit between checks.
+            for (const pid of new Set(pids)) {
+              try {
+                process.kill(pid, "SIGKILL");
+              } catch {}
             }
           }),
         ),

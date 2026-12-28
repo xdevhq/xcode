@@ -32,6 +32,7 @@ import {
 } from "../projectWork/memory/ProjectMemoryRepository.ts";
 import { runMigrations } from "../persistence/Migrations.ts";
 import { threadHistoryArchiveMigration } from "../persistence/ThreadHistoryArchiveMigration.ts";
+import * as ServerConfig from "../config.ts";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as Archive from "./ThreadHistoryArchiveService.ts";
 import * as Recovery from "./ThreadHistoryRecoveryService.ts";
@@ -88,6 +89,7 @@ const base = Layer.mergeAll(Archive.layer, Projects.layer, Policy.layer).pipe(
   Layer.provideMerge(Projection.layer),
   Layer.provideMerge(schema),
   Layer.provideMerge(Layer.mock(CheckpointStore.CheckpointStore)({})),
+  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-archive-policy-" })),
   Layer.provideMerge(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
 );
 const decodeThread = Schema.decodeUnknownEffect(OrchestrationV2AppThreadJson);

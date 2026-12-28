@@ -102,6 +102,9 @@ export function controlledGitArguments(input: ReadonlyArray<string>, cwd: string
     value !== undefined &&
     /^refs\/xcode\/orchestration-v2\/checkpoints\/[a-zA-Z0-9_/-]+$/.test(value) &&
     !value.includes("..");
+  // Trailers follow a blank line and never name another ref.
+  const checkpointMessageRef = (value: string | undefined) =>
+    value?.replace(/^xcode checkpoint ref=/, "").replace(/\n\nXcode-Captured-At: \d+[\s\S]*$/, "");
   const oid = (value: string | undefined) => value !== undefined && /^[a-f0-9]{40,64}$/.test(value);
   if (
     args[0] === "rev-parse" &&
@@ -118,10 +121,8 @@ export function controlledGitArguments(input: ReadonlyArray<string>, cwd: string
     return (
       (rest.length === 4 &&
         exact(rest.slice(0, 3), ["-p", "HEAD", "-m"]) &&
-        checkpointRef(rest[3]?.replace(/^xcode checkpoint ref=/, ""))) ||
-      (rest.length === 2 &&
-        rest[0] === "-m" &&
-        checkpointRef(rest[1]?.replace(/^xcode checkpoint ref=/, "")))
+        checkpointRef(checkpointMessageRef(rest[3]))) ||
+      (rest.length === 2 && rest[0] === "-m" && checkpointRef(checkpointMessageRef(rest[1])))
     );
   }
   return [

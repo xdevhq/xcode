@@ -1,6 +1,4 @@
 import {
-  ContextMenuItemSchema,
-  ContextMenuSource,
   DesktopAppBrandingSchema,
   DatabaseMigrationProgress,
   DesktopEnvironmentBootstrapSchema,
@@ -29,7 +27,6 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Ref from "effect/Ref";
 import * as DesktopState from "../../app/DesktopState.ts";
-
 import * as DesktopAttachedBackend from "../../backend/DesktopAttachedBackend.ts";
 import * as DesktopBackendConfiguration from "../../backend/DesktopBackendConfiguration.ts";
 import * as DesktopBackendManager from "../../backend/DesktopBackendManager.ts";
@@ -47,7 +44,6 @@ import * as DesktopWslEnvironment from "../../wsl/DesktopWslEnvironment.ts";
 import * as ElectronApp from "../../electron/ElectronApp.ts";
 import * as ElectronAudio from "../../electron/ElectronAudio.ts";
 import * as ElectronDialog from "../../electron/ElectronDialog.ts";
-import * as ElectronMenu from "../../electron/ElectronMenu.ts";
 import * as ElectronShell from "../../electron/ElectronShell.ts";
 import * as ElectronTheme from "../../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
@@ -70,17 +66,7 @@ import {
   resolveWslPickFolderDefaultPath,
   wslUncPathToLinuxPath,
 } from "../../wsl/wslPathParsing.ts";
-
-const ContextMenuPosition = Schema.Struct({
-  x: Schema.Number,
-  y: Schema.Number,
-});
-
-const ContextMenuInput = Schema.Struct({
-  items: Schema.Array(ContextMenuItemSchema),
-  position: Schema.optionalKey(ContextMenuPosition),
-  source: Schema.optionalKey(ContextMenuSource),
-});
+import * as ElectronClipboard from "../../electron/ElectronClipboard.ts";
 
 function toWebSocketBaseUrl(httpBaseUrl: URL): string {
   const url = new URL(httpBaseUrl.href);
@@ -310,10 +296,9 @@ const windowsPathToWsl = Effect.fn("desktop.ipc.window.windowsPathToWsl")(functi
   const linuxUncPath = wslUncPathToLinuxPath(windowsPath);
   if (linuxUncPath !== null) return Option.some(linuxUncPath);
   const wslEnvironment = yield* DesktopWslEnvironment.DesktopWslEnvironment;
-  return yield* wslEnvironment.windowsToWslPath(
-    extractDistroFromUncPath(windowsPath) ?? distro,
-    windowsPath,
-  );
+  return yield* wslEnvironment
+    .windowsToWslPath(extractDistroFromUncPath(windowsPath) ?? distro, windowsPath)
+    .pipe(Effect.orElseSucceed(() => Option.none<string>()));
 });
 
 // WSL-only mode runs the WSL backend as the primary instance, so a wsl:* target may not be pooled.
@@ -447,28 +432,6 @@ export const setTheme = DesktopIpc.makeIpcMethod({
   handler: Effect.fn("desktop.ipc.window.setTheme")(function* (theme) {
     const electronTheme = yield* ElectronTheme.ElectronTheme;
     yield* electronTheme.setSource(theme);
-  }),
-});
-
-export const showContextMenu = DesktopIpc.makeIpcMethod({
-  channel: IpcChannels.CONTEXT_MENU_CHANNEL,
-  payload: ContextMenuInput,
-  result: Schema.NullOr(Schema.String),
-  handler: Effect.fn("desktop.ipc.window.showContextMenu")(function* (input) {
-    const electronMenu = yield* ElectronMenu.ElectronMenu;
-    const electronWindow = yield* ElectronWindow.ElectronWindow;
-    const window = yield* electronWindow.focusedMainOrFirst;
-    if (Option.isNone(window)) {
-      return null;
-    }
-
-    const selectedItemId = yield* electronMenu.showContextMenu({
-      window: window.value,
-      items: input.items,
-      position: Option.fromNullishOr(input.position),
-      source: Option.fromNullishOr(input.source),
-    });
-    return Option.getOrNull(selectedItemId);
   }),
 });
 
@@ -655,13 +618,7 @@ export const writeClipboardPng = DesktopIpc.makeIpcMethod({
   payload: Schema.Uint8Array,
   result: Schema.Void,
   handler: Effect.fn("desktop.ipc.window.writeClipboardPng")(function* (png) {
-    yield* Effect.promise(() =>
-      Electron.clipboard.write([
-        new Electron.ClipboardItem({
-          "image/png": new Blob([Uint8Array.from(png)], { type: "image/png" }),
-        }),
-      ]),
-    );
+    yield* ElectronClipboard.writeClipboardPng(png);
   }),
 });
 
@@ -754,6 +711,18 @@ export const revealWindow = DesktopIpc.makeIpcMethod({
       return;
     }
     yield* electronWindow.reveal(window.value);
+  }),
+});
+
+export const flushLocalStorage = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.FLUSH_LOCAL_STORAGE_CHANNEL,
+  payload: Schema.Undefined,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.flushLocalStorage")(function* (_input, event) {
+    if (event === undefined) return;
+    yield* Effect.sync(() =>
+      Electron.webContents.fromId(event.sender.id)?.session.flushStorageData(),
+    );
   }),
 });
 

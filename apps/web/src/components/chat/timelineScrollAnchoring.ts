@@ -1,4 +1,6 @@
 import type { MessageId, RunId } from "@xcode/contracts";
+import type { RunAttemptId } from "@xcode/contracts";
+import type { RunFolds } from "@xcode/client-runtime/work-log/run-folds";
 
 export interface TimelineRunObservation {
   readonly threadKey: string | null;
@@ -32,7 +34,6 @@ export function observeTimelineRun(
   }
   return { observation, anchorMessageId: input.messageId };
 }
-import type { RunAttemptId } from "@xcode/contracts";
 
 // Match the titlebar fade inset so draft promotion preserves the first row's position.
 export const CHAT_TIMELINE_ANCHOR_OFFSET = 24;
@@ -97,7 +98,7 @@ export interface RememberedTimelinePosition {
   readonly scrollOffset: number;
   readonly atEnd: boolean;
   readonly disclosures?: {
-    readonly runs: ReadonlySet<RunId>;
+    readonly runs: RunFolds;
     readonly workGroups: ReadonlySet<string>;
     readonly attempts: ReadonlySet<RunAttemptId>;
     readonly workGroupState: {

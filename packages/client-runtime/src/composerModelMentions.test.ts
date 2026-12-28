@@ -32,7 +32,9 @@ const models = [
 ];
 
 function rank(query: string): string[] {
-  return rankComposerModelMentions(models, query, (model) => model).map((model) => model.id);
+  return rankComposerModelMentions(models, query, (model) => model).map(
+    ({ candidate }) => candidate.id,
+  );
 }
 
 describe("rankComposerModelMentions", () => {
@@ -51,8 +53,8 @@ describe("rankComposerModelMentions", () => {
       driverKind: "pi",
       harnessDisplayName: "Pi",
     };
-    expect(rankComposerModelMentions([candidate], candidate.slug, (model) => model)).toEqual([
-      candidate,
+    expect(rankComposerModelMentions([candidate], candidate.slug, (model) => model)).toMatchObject([
+      { candidate },
     ]);
   });
 
@@ -63,7 +65,9 @@ describe("rankComposerModelMentions", () => {
       { id: "cyrillic", name: "Х\u0308уз", driverKind: "pi", harnessDisplayName: "Pi" },
     ];
     const rankAccented = (query: string) =>
-      rankComposerModelMentions(accented, query, (model) => model).map((model) => model.id);
+      rankComposerModelMentions(accented, query, (model) => model).map(
+        ({ candidate }) => candidate.id,
+      );
     expect(rankAccented("cafe\u0301")).toEqual(["cafe"]);
     expect(rankAccented("уз")).toEqual([]);
   });
@@ -83,7 +87,7 @@ describe("rankComposerModelMentions", () => {
     };
     expect(
       rankComposerModelMentions([...models, spaced], "gpt-6.1", (model) => model).map(
-        (model) => model.id,
+        ({ candidate }) => candidate.id,
       ),
     ).toEqual(["traex:gpt", "opencode:traex-gpt", spaced.id]);
   });
@@ -94,7 +98,11 @@ describe("rankComposerModelMentions", () => {
       driverKind: "codex",
       harnessDisplayName: "Codex",
     }));
-    expect(rankComposerModelMentions(candidates, "gpt", (model) => model)).toEqual(candidates);
+    expect(
+      rankComposerModelMentions(candidates, "gpt", (model) => model).map(
+        ({ candidate }) => candidate,
+      ),
+    ).toEqual(candidates);
   });
 
   it("finds models by a slug that differs from the display name", () => {
@@ -104,9 +112,11 @@ describe("rankComposerModelMentions", () => {
       driverKind: "opencode",
       harnessDisplayName: "OpenCode",
     };
-    expect(rankComposerModelMentions([model], "anthropic/claude", (model) => model)).toEqual([
-      model,
-    ]);
+    expect(
+      rankComposerModelMentions([model], "anthropic/claude", (model) => model).map(
+        ({ candidate }) => candidate,
+      ),
+    ).toEqual([model]);
   });
 
   it.each(["g", "pus"])("does not offer models whose words only contain @%s", (query) => {

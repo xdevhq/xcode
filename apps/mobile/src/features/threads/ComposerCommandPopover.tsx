@@ -113,6 +113,7 @@ export type ComposerCommandItem =
       readonly option: ModelOption;
       readonly label: string;
       readonly description: string;
+      readonly modelSearchText: string;
     };
 
 interface ComposerCommandPopoverProps {

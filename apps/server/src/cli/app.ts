@@ -28,6 +28,7 @@ import { Argument, Command } from "effect/cli";
 
 import { expandHomePath, resolveBaseDir } from "../os-jank.ts";
 import { baseDirFlag } from "./config.ts";
+import * as CliError from "effect/cli/CliError";
 
 const CLI_RESPONSE_TIMEOUT_MS = 17_000;
 const SOCKET_RETRY_MS = 200;
@@ -41,6 +42,10 @@ export class DesktopAppSshUnsupportedError extends Schema.TaggedError<DesktopApp
   override get message(): string {
     return "`xcode-cli app` only controls a desktop app on the same machine. It cannot run over SSH.";
   }
+
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
 }
 
 export class DesktopAppPlatformUnsupportedError extends Schema.TaggedError<DesktopAppPlatformUnsupportedError>()(
@@ -49,6 +54,10 @@ export class DesktopAppPlatformUnsupportedError extends Schema.TaggedError<Deskt
 ) {
   override get message(): string {
     return `\`xcode-cli app\` is not supported on ${this.platform}.`;
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
   }
 }
 
@@ -79,6 +88,11 @@ export class DesktopAppRequestFailedError extends Schema.TaggedError<DesktopAppR
     return `X Code could not open ${this.workspaceRoot} (${this.code}).`;
   }
 }
+
+const isSocketUnavailable = (cause: unknown) =>
+  cause instanceof Error &&
+  "code" in cause &&
+  (cause.code === "ENOENT" || cause.code === "ECONNREFUSED");
 
 function isDesktopPlatform(platform: NodeJS.Platform): platform is DesktopAppActivationPlatform {
   return platform === "darwin" || platform === "linux" || platform === "win32";
@@ -268,7 +282,13 @@ const runAppCommand = Effect.fn("cli.app")(function* (flags: {
         workspaceRoot,
         cause,
       }),
-  });
+  }).pipe(
+    // A desktop app that is not running is an expected outcome: print its message, not a stack.
+    Effect.catchIf(
+      (error) => isSocketUnavailable(error.cause),
+      (error) => Effect.fail(new CliError.UserError({ cause: error, userMessage: error.message })),
+    ),
+  );
   if (!response.ok) {
     return yield* new DesktopAppRequestFailedError({
       code: response.code,

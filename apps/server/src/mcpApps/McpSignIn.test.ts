@@ -26,7 +26,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
-
 import * as HarnessReplayHarness from "../../testkit/HarnessReplayHarness.ts";
 import * as McpClientOAuth from "../mcp/McpClientOAuth.ts";
 import * as McpGateway from "../mcp/McpGateway.ts";
@@ -212,9 +211,15 @@ const seedThread = Effect.fn("seedSignInThread")(function* (options: {
   }
 });
 
+const gatewayOffPolicy = {
+  organization: "Acme",
+  lockedSettings: [],
+  limits: { mcpGateway: false },
+};
+
 const withHarness = <A, E>(
   options: {
-    readonly enabled: boolean;
+    readonly enabled: boolean | "denied";
     /** X Code's discovery finds no OAuth sign-in for the server. */
     readonly xcodeCantSignIn?: boolean;
     /** Xcode refused where the server sends its sign-in. */
@@ -266,18 +271,21 @@ const withHarness = <A, E>(
         }),
   };
   const layerDb = SqlitePersistence.layerMemory;
-  const layerSettings = ServerSettings.ServerSettingsService.layerTest({
-    harnessInstances: { [claude]: { driver, enabled: true } },
-    mcpGatewayEnabled: options.enabled,
-    mcpServers: options.removed
-      ? {}
-      : {
-          logs: {
-            enabled: true,
-            transport: { type: "http", url: "https://logs.example/mcp", headers: [] },
+  const layerSettings = ServerSettings.ServerSettingsService.layerTest(
+    {
+      harnessInstances: { [claude]: { driver, enabled: true } },
+      mcpGatewayEnabled: options.enabled !== false,
+      mcpServers: options.removed
+        ? {}
+        : {
+            logs: {
+              enabled: true,
+              transport: { type: "http", url: "https://logs.example/mcp", headers: [] },
+            },
           },
-        },
-  });
+    },
+    options.enabled === "denied" ? gatewayOffPolicy : undefined,
+  );
   const layerCore = HarnessReplayHarness.layerWithRegistry(
     { name: "mcp-sign-in" },
     HarnessAdapterRegistry.layerFromAdapters([
@@ -418,21 +426,27 @@ it.effect("signs a gateway server in through a, then reopens the idle agent thro
   }),
 );
 
-it.effect("keeps the agent's own sign-in when Labs is off or X can't sign the server in", () =>
-  Effect.gen(function* () {
-    for (const options of [{ enabled: false }, { enabled: true, xcodeCantSignIn: true }]) {
-      yield* withHarness(options, ({ service, calls }) =>
-        Effect.gen(function* () {
-          const started = yield* service.start(input);
-          assert.strictEqual(started.authorizationUrl, "https://agent.example/authorize");
-          yield* service.complete({ ...input, callbackUrl });
-          assert.deepStrictEqual(calls.native, ["start", "complete"]);
-          assert.deepStrictEqual(calls.xcodeCompleted, []);
-          assert.strictEqual(calls.released(), 0);
-        }),
-      );
-    }
-  }),
+it.effect(
+  "keeps the agent's own sign-in when the gateway is off or X Code can't sign the server in",
+  () =>
+    Effect.gen(function* () {
+      for (const options of [
+        { enabled: false },
+        { enabled: "denied" as const },
+        { enabled: true, xcodeCantSignIn: true },
+      ]) {
+        yield* withHarness(options, ({ service, calls }) =>
+          Effect.gen(function* () {
+            const started = yield* service.start(input);
+            assert.strictEqual(started.authorizationUrl, "https://agent.example/authorize");
+            yield* service.complete({ ...input, callbackUrl });
+            assert.deepStrictEqual(calls.native, ["start", "complete"]);
+            assert.deepStrictEqual(calls.xcodeCompleted, []);
+            assert.strictEqual(calls.released(), 0);
+          }),
+        );
+      }
+    }),
 );
 
 it.effect("finishes a sign-in only with the owner that started it", () =>
@@ -515,7 +529,7 @@ it.effect("keeps a provider session another thread still works on", () =>
 
 /** Settings → Tools: the environment's servers, with an OAuth double that remembers sign-ins. */
 const withToolsHarness = <A, E, R = never>(
-  enabled: boolean,
+  enabled: boolean | "denied",
   options: {
     readonly signOutFails?: boolean;
     readonly extraServers?: Readonly<Record<string, McpServerConfig>>;
@@ -543,49 +557,52 @@ const withToolsHarness = <A, E, R = never>(
     signedOut: [] as Array<ResolvedMcpServer>,
   };
   const layerDb = SqlitePersistence.layerMemory;
-  const layerSettings = ServerSettings.ServerSettingsService.layerTest({
-    harnessInstances: { [claude]: { driver, enabled: true } },
-    mcpGatewayEnabled: enabled,
-    ...(options.projectSettingsOverrides === undefined
-      ? {}
-      : { projectSettingsOverrides: options.projectSettingsOverrides }),
-    mcpServers: {
-      logs: {
-        enabled: true,
-        transport: {
-          type: "http",
-          url: "https://logs.example/mcp",
-          headers: [{ name: "X-Api-Key", value: "header-secret", sensitive: true }],
-          oauth: {
-            clientId: "client",
-            clientSecret: { value: "client-secret", sensitive: true },
+  const layerSettings = ServerSettings.ServerSettingsService.layerTest(
+    {
+      harnessInstances: { [claude]: { driver, enabled: true } },
+      mcpGatewayEnabled: enabled !== false,
+      ...(options.projectSettingsOverrides === undefined
+        ? {}
+        : { projectSettingsOverrides: options.projectSettingsOverrides }),
+      mcpServers: {
+        logs: {
+          enabled: true,
+          transport: {
+            type: "http",
+            url: "https://logs.example/mcp",
+            headers: [{ name: "X-Api-Key", value: "header-secret", sensitive: true }],
+            oauth: {
+              clientId: "client",
+              clientSecret: { value: "client-secret", sensitive: true },
+            },
+          },
+        },
+        docs: {
+          enabled: true,
+          transport: { type: "http", url: "https://docs.example/mcp", headers: [] },
+        },
+        old: {
+          enabled: false,
+          transport: { type: "http", url: "https://old.example/mcp", headers: [] },
+        },
+        plain: {
+          enabled: true,
+          transport: { type: "http", url: "http://plain.example/mcp", headers: [] },
+        },
+        ...options.extraServers,
+        files: {
+          enabled: true,
+          transport: {
+            type: "stdio",
+            command: "files-mcp",
+            args: [],
+            env: [{ name: "FILES_TOKEN", value: "env-secret", sensitive: true }],
           },
         },
       },
-      docs: {
-        enabled: true,
-        transport: { type: "http", url: "https://docs.example/mcp", headers: [] },
-      },
-      old: {
-        enabled: false,
-        transport: { type: "http", url: "https://old.example/mcp", headers: [] },
-      },
-      plain: {
-        enabled: true,
-        transport: { type: "http", url: "http://plain.example/mcp", headers: [] },
-      },
-      ...options.extraServers,
-      files: {
-        enabled: true,
-        transport: {
-          type: "stdio",
-          command: "files-mcp",
-          args: [],
-          env: [{ name: "FILES_TOKEN", value: "env-secret", sensitive: true }],
-        },
-      },
     },
-  });
+    enabled === "denied" ? gatewayOffPolicy : undefined,
+  );
   const layerCore = HarnessReplayHarness.layerWithRegistry(
     { name: "mcp-sign-in-tools" },
     HarnessAdapterRegistry.layerFromAdapters([makeSessionAdapter({})]),
@@ -737,7 +754,7 @@ it.effect("signs a server in and out from Settings, and only while X can serve i
         // Only that server's relays end.
         assert.deepStrictEqual(calls.serverChanged, ["logs"]);
 
-        // Nothing to sign in for a command server, plain HTTP off this machine, or with Labs off.
+        // Nothing to sign in for a command server, plain HTTP off this machine, or with the gateway off.
         for (const name of ["files", "plain"]) {
           const error = yield* Effect.flip(
             service.gatewaySignInStart({ server: McpServerName.make(name) }),
@@ -746,15 +763,20 @@ it.effect("signs a server in and out from Settings, and only while X can serve i
         }
       }),
     );
-    yield* withToolsHarness(false, {}, ({ service: off }) =>
-      Effect.gen(function* () {
-        assert.include((yield* Effect.flip(off.gatewaySignInStart(logs))).detail, "Turn on Labs");
-        assert.strictEqual(
-          (yield* off.gatewayServers({})).servers.find((s) => s.name === "logs")?.unavailable,
-          "labs-off",
-        );
-      }),
-    );
+    for (const [enabled, reason] of [
+      [false, "Turn on Labs"],
+      ["denied", "Acme's policy"],
+    ] as const) {
+      yield* withToolsHarness(enabled, {}, ({ service: off }) =>
+        Effect.gen(function* () {
+          assert.include((yield* Effect.flip(off.gatewaySignInStart(logs))).detail, reason);
+          assert.strictEqual(
+            (yield* off.gatewayServers({})).servers.find((s) => s.name === "logs")?.unavailable,
+            "labs-off",
+          );
+        }),
+      );
+    }
   }),
 );
 

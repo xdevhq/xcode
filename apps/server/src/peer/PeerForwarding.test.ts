@@ -1,5 +1,5 @@
 import * as DocumentText from "../harness/DocumentText.ts";
-import { NodeHttpServer } from "@effect/platform-node";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
@@ -17,6 +17,8 @@ import {
   type SourceControlCloneRepositoryInput,
   ThreadId,
   TurnItemId,
+  OrchestratorMcpThreadListItem,
+  Project,
 } from "@xcode/contracts";
 import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
 import { expect, it } from "@effect/vitest";
@@ -27,7 +29,8 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as SqlClient from "effect/sql/SqlClient";
-import { McpSchema, McpServer } from "effect/ai";
+import { McpSchema } from "effect/ai";
+import * as McpServer from "effect/ai/McpServer";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as HarnessReplayHarness from "../../testkit/HarnessReplayHarness.ts";
@@ -55,6 +58,7 @@ import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import * as PeerMcpClient from "./PeerMcpClient.ts";
 import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./PeerLinks.testkit.ts";
+import * as Schema from "effect/Schema";
 
 const laptop = descriptorOf("environment-laptop", "Laptop");
 const box = descriptorOf("environment-box", "Box");
@@ -181,13 +185,15 @@ const wrapBoxThreads = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
           real
             .listProjectThreads(input)
             .pipe(Effect.flatMap((threads) => Effect.forEach(threads, attachLinkOrigin))),
-        getShellSnapshot: () =>
+        readShellSnapshot: () =>
           real
-            .getShellSnapshot()
+            .readShellSnapshot()
             .pipe(
-              Effect.flatMap((snapshot) =>
-                Effect.forEach(snapshot.threads, attachLinkOrigin).pipe(
-                  Effect.map((threads) => ({ ...snapshot, threads })),
+              Effect.map(
+                Effect.flatMap((snapshot) =>
+                  Effect.forEach(snapshot.threads, attachLinkOrigin).pipe(
+                    Effect.map((threads) => ({ ...snapshot, threads })),
+                  ),
                 ),
               ),
             ),
@@ -601,7 +607,12 @@ const makeLaptop = Effect.gen(function* () {
       }),
       Effect.provideService(McpSchema.McpServerClient, mcpClient),
     );
-  return { links: Context.get(linking, PeerLinks.PeerLinks), call, callAsClient };
+  return {
+    links: Context.get(linking, PeerLinks.PeerLinks),
+    peers: Context.get(linking, PeerMcpClient.PeerMcpClient),
+    call,
+    callAsClient,
+  };
 });
 
 const setupLinked = (access: AuthMcpClientAccess = "auto") =>
@@ -640,8 +651,42 @@ it.effect("an agent here works on a linked environment's threads within its own 
       expect(threads.isError).toBe(false);
       expect(threads.structuredContent).toMatchObject({
         projectId: boxProject,
-        threads: [{ threadId: boxThread, runtimeMode: "auto" }],
+        threads: [
+          {
+            threadId: boxThread,
+            runtimeMode: "auto",
+            link: expect.any(String),
+            settledAt: null,
+            snoozedUntil: null,
+          },
+        ],
       });
+      const projects = yield* a.call("thread:laptop-full", "xcode_project_list", {
+        environmentId: box.environmentId,
+      });
+      expect(projects.structuredContent).toEqual({
+        projects: [{ id: boxProject, title: "xcode", workspaceRoot: "/box/xcode" }],
+        nextCursor: null,
+      });
+      expect(JSON.stringify(threads.structuredContent)).not.toMatch(
+        /"(latestRunId|settled|snoozed|pinned)"/,
+      );
+
+      // An older version there or here refuses a row without every field, so the link carries them.
+      const overLink = <S extends Schema.Decoder<unknown>>(tool: string, success: S) =>
+        a.peers.call({
+          environmentId: box.environmentId,
+          tool,
+          arguments: tool === "xcode_thread_list" ? { projectId: boxProject } : {},
+          limits: { runtimeMode: "auto", interactionMode: "default" },
+          success,
+        });
+      const full = yield* overLink(
+        "xcode_thread_list",
+        Schema.Struct({ threads: Schema.Array(OrchestratorMcpThreadListItem) }),
+      );
+      expect(full.threads).toMatchObject([{ threadId: boxThread, snoozed: false, pinned: false }]);
+      yield* overLink("xcode_project_list", Schema.Struct({ projects: Schema.Array(Project) }));
 
       // A full-access agent here is held to the link's `auto` there, which
       // the box's `auto` thread is within.
@@ -942,6 +987,19 @@ it.effect("runs any tool that takes a linked environment there", () =>
         { beforePosition: Number.MAX_SAFE_INTEGER, limit: 10, view: "messages" },
         { beforePosition: Number.MAX_SAFE_INTEGER, limit: 10, view: "messages" },
       ]);
+      // The link carries the full result, which an older version needs; the agent here gets it short.
+      const item = {
+        environmentId: box.environmentId,
+        threadId: boxThread,
+        itemId: "turn-item:box",
+      };
+      const itemRead = yield* a.call("thread:laptop-full", "xcode_thread_read", item);
+      expect(itemRead.structuredContent).toMatchObject({
+        thread: { threadId: boxThread, title: expect.any(String), link: expect.any(String) },
+      });
+      expect(JSON.stringify(itemRead.structuredContent)).not.toContain('"runtimeMode"');
+      const clientItemRead = yield* a.callAsClient("xcode_thread_read", item);
+      expect(clientItemRead.structuredContent).toMatchObject({ thread: { runtimeMode: "auto" } });
 
       // This environment's own id keeps the call here.
       const own = yield* a.call("thread:laptop-full", "xcode_thread_configure", {

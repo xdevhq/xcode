@@ -9,12 +9,12 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Path from "effect/Path";
-
 import { APP_DIR, XCODEAPP_HOME } from "../e2e.config.ts";
 import { ScenarioError } from "./shell.ts";
 import { prepareHome, SCENARIO_MACHINE_ENV, start } from "./start-app.ts";
 
-export const SECOND_HOME = `${XCODEAPP_HOME}-second-environment`;
+/** Inside the first home, so its Git repositories go when the app stops. */
+export const SECOND_HOME = `${XCODEAPP_HOME}/second-environment`;
 
 interface SecondServerOptions {
   /** Extra server environment. */

@@ -52,6 +52,7 @@ import * as NetService from "@xcode/shared/Net";
 import * as ServerHttp from "../http.ts";
 import { layerFixtureFilesystem } from "./upgradeFixtureFilesystem.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import * as ServerSelfUpdate from "../cloud/selfUpdate.ts";
 import * as AuthHttp from "../auth/http.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as AssetSigner from "../assets/AssetSigner.ts";
@@ -354,6 +355,7 @@ export function controlledUpgradeApplicationLayer(
     { disableLogger: true, routerConfig: HTTP_ROUTER_CONFIG },
   ).pipe(
     ServerHttp.withUntracedRequests,
+    Layer.provideMerge(ServerSelfUpdate.layerRefusedUpdates),
     Layer.provideMerge(consuming),
     Layer.provideMerge(
       layerApplicationHttpServer.pipe(

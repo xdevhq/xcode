@@ -1,6 +1,6 @@
 import type { EnvironmentId, ThreadGroup } from "@xcode/contracts";
-
 import { readEnvironmentThreadGroupsEnabled, readThreadShells } from "../state/entities";
+import { currentThreadGroup } from "@xcode/client-runtime/state/thread-groups";
 
 /**
  * The group a group draft's first send starts its thread in, under the group's current name.
@@ -11,8 +11,5 @@ export function draftSendGroup(
   environmentId: EnvironmentId,
 ): ThreadGroup | undefined {
   if (!group || !readEnvironmentThreadGroupsEnabled(environmentId)) return undefined;
-  const copies = readThreadShells().flatMap((thread) =>
-    thread.group?.id === group.id ? [thread.group] : [],
-  );
-  return copies.find((copy) => copy.icon) ?? copies[0] ?? group;
+  return currentThreadGroup(group, readThreadShells());
 }

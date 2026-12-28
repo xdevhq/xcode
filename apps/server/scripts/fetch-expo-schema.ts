@@ -4,7 +4,6 @@
  * without a credential. eas-cli generates its own client from the same
  * endpoint. Run `vp run generate` afterwards to regenerate the operations.
  */
-import { pipe } from "effect/Function";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
@@ -20,6 +19,7 @@ import {
   printSchema,
   type IntrospectionQuery,
 } from "graphql";
+import * as Function from "effect/Function";
 
 const EXPO_GRAPHQL_URL = "https://api.expo.dev/graphql";
 
@@ -37,7 +37,7 @@ const program = Effect.gen(function* () {
     Effect.flatMap(HttpClientResponse.schemaBodyJson(IntrospectionResponse)),
   );
   // Sorted so a refresh diffs by what Expo changed, not by its declaration order.
-  const sdl = pipe(
+  const sdl = Function.pipe(
     buildClientSchema(response.data as unknown as IntrospectionQuery),
     lexicographicSortSchema,
     printSchema,

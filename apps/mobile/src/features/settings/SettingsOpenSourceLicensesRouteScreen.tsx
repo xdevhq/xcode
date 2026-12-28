@@ -1,6 +1,5 @@
 import { T, useGT, useMessages } from "gt-react-native";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
-import { useSearchToolbarInset } from "../../components/ui/useBarInset";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { LegendList } from "@legendapp/list/react-native";
 import { type StaticScreenProps, useNavigation } from "@react-navigation/native";
@@ -12,16 +11,15 @@ import {
   type ThirdPartyLicenseEntry,
 } from "@xcode/shared/thirdPartyLicenses";
 import { useMemo, useState } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ListRow } from "../../components/ui/ListRow";
 import { SettingsScreen } from "./components/SettingsScreen";
-
 import { getMobileThirdPartyLicenses } from "./mobileThirdPartyLicenses";
+import { useSearchListBottomInset } from "../../components/ui/useBarInset";
 
 function useMobileThirdPartyLicenses() {
   const m = useMessages();
@@ -53,7 +51,6 @@ export function SettingsOpenSourceLicensesRouteScreen() {
   const gt = useGT();
   const messages = useMessages();
   const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
   const search = {
     value: query,
@@ -62,7 +59,7 @@ export function SettingsOpenSourceLicensesRouteScreen() {
     accessibilityLabel: gt`Search open-source licenses`,
     clearAccessibilityLabel: gt`Clear package search`,
   };
-  const searchInset = useSearchToolbarInset(search);
+  const paddingBottom = useSearchListBottomInset(search);
   const manifest = useMobileThirdPartyLicenses();
   const entries = manifest?.entries ?? [];
   const filteredEntries = filterThirdPartyLicenseEntries(entries, query, messages);
@@ -95,8 +92,7 @@ export function SettingsOpenSourceLicensesRouteScreen() {
         renderScrollComponent={NativeScrollView}
         className="flex-1"
         contentContainerStyle={{
-          paddingBottom:
-            searchInset + (Platform.OS === "ios" ? 18 : Math.max(insets.bottom, 18) + 18),
+          paddingBottom,
         }}
         contentInsetAdjustmentBehavior="automatic"
         data={filteredEntries}

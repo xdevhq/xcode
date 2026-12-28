@@ -20,6 +20,7 @@ import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { useProject, useProjects, useThreadShell } from "../../state/entities";
 import { useEnvironmentScope } from "../../state/session";
 import { SettingsSection } from "../settings/components/SettingsSection";
+import { projectsWithRepository } from "@xcode/shared/repositoryProjects";
 
 export function useHandoffProject(
   threadRef: ScopedThreadRef,
@@ -50,10 +51,7 @@ export function useHandoffProject(
         ]
       : synced;
   const key = source?.repositoryIdentity?.canonicalKey;
-  const matches =
-    key && !projectChoices
-      ? synced.filter((project) => project.repositoryIdentity?.canonicalKey === key)
-      : [];
+  const matches = key && !projectChoices ? projectsWithRepository(synced, key) : [];
   const project =
     candidates.find(
       (candidate) => picked?.environmentId === targetId && picked?.projectId === candidate.id,

@@ -1,11 +1,7 @@
 import { EnvironmentId } from "@xcode/contracts";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import {
-  __resetDesktopPrimaryAuthForTests,
-  attachedTargetForRequestUrl,
-  readDesktopPrimaryBearerToken,
-} from "./desktopAuth";
+import { attachedTargetForRequestUrl, readDesktopPrimaryBearerToken } from "./desktopAuth";
 import {
   __resetDesktopPrimaryAttachmentForTests,
   readPrimaryEnvironmentTarget,
@@ -46,12 +42,11 @@ function installDesktop(input: {
 
 describe("readDesktopPrimaryBearerToken", () => {
   afterEach(() => {
-    __resetDesktopPrimaryAuthForTests();
     __resetDesktopPrimaryAttachmentForTests();
     vi.unstubAllGlobals();
   });
 
-  it("keeps caching the managed bearer and asks without a target", async () => {
+  it("asks the main process for the managed bearer every time, without a target", async () => {
     const desktop = installDesktop({
       bootstrap: {
         id: "primary",
@@ -63,9 +58,8 @@ describe("readDesktopPrimaryBearerToken", () => {
     });
 
     await expect(readDesktopPrimaryBearerToken()).resolves.toBe("managed-1");
-    await expect(readDesktopPrimaryBearerToken()).resolves.toBe("managed-1");
-    expect(desktop.getLocalEnvironmentBearerToken).toHaveBeenCalledTimes(1);
-    expect(desktop.getLocalEnvironmentBearerToken).toHaveBeenCalledWith();
+    await expect(readDesktopPrimaryBearerToken()).resolves.toBe("managed-2");
+    expect(desktop.getLocalEnvironmentBearerToken.mock.calls).toEqual([[], []]);
   });
 
   it("asks the main process on every attached read with the captured attachment", async () => {

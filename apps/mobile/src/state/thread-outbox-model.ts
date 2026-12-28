@@ -21,6 +21,7 @@ import {
   type RuntimeMode as RuntimeModeType,
   type ServerHarness,
   type ServerHarnessModel,
+  ThreadGroup,
 } from "@xcode/contracts";
 import {
   shouldRetryThreadOutboxDelivery,
@@ -56,6 +57,7 @@ const QueuedThreadCreationSchema = Schema.Struct({
   pullRequestReference: Schema.optional(Schema.String),
   repositories: Schema.optional(Schema.Array(Schema.String)),
   startsFromRepositoryDefaults: Schema.optional(Schema.Boolean),
+  group: Schema.optional(ThreadGroup),
 });
 
 export const QueuedThreadMessageSchema = Schema.Struct({
@@ -76,6 +78,7 @@ export const QueuedThreadMessageSchema = Schema.Struct({
   interactionMode: Schema.optional(HarnessInteractionMode),
   settingsSource: Schema.optional(Schema.Literals(["agent"])),
   creation: Schema.optional(QueuedThreadCreationSchema),
+  sourceDraftKey: Schema.optional(Schema.String),
   createdAt: IsoDateTime,
 });
 
@@ -95,6 +98,8 @@ export interface QueuedThreadCreation {
   readonly repositories?: ReadonlyArray<string>;
   /** The project folder is no Git repository, so a new worktree needs no base branch. */
   readonly startsFromRepositoryDefaults?: boolean;
+  /** The group the new thread joins, as the draft stored it. */
+  readonly group?: ThreadGroup;
 }
 
 export interface QueuedThreadMessage {
@@ -118,6 +123,8 @@ export interface QueuedThreadMessage {
   /** Starts a new provider session (`/clear`). */
   readonly freshContext?: boolean;
   readonly creation?: QueuedThreadCreation;
+  /** The new-task draft this was sent from, so a relaunch can drop a copy the kill left on disk. */
+  readonly sourceDraftKey?: string;
   readonly createdAt: string;
 }
 

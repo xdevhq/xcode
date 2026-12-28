@@ -24,6 +24,8 @@ import { projectEnvironment } from "../../state/projects";
 import { environmentThreadShells } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useCanMoveThreadWorkspace, type useMissingWorkspace } from "./useThreadWorkspace";
+import { isMoveThreadTarget } from "@xcode/client-runtime/state/project-grouping";
+import { useProjectsInSidebarOrder } from "../home/projects-in-sidebar-order";
 
 type WorkspaceTarget = {
   readonly environmentId: EnvironmentId;
@@ -98,12 +100,10 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
     environmentThreadShells.threadWorkspaceAtom({ environmentId, threadId }),
   );
   const current = useProject(thread ? scopeProjectRef(environmentId, thread.projectId) : null);
-  const projects = useProjects().filter(
-    (project) =>
-      project.environmentId === environmentId &&
-      project.archivedAt == null &&
-      !project.isScratch &&
-      (project.id !== thread?.projectId || thread.worktreePath !== null),
+  const projects = useProjectsInSidebarOrder(
+    useProjects().filter(
+      (project) => !project.isScratch && isMoveThreadTarget(project, environmentId, thread),
+    ),
   );
   const move = useAtomCommand(projectEnvironment.moveThreadWorkspace, { reportFailure: false });
   const [selection, setSelection] = useState<ProjectId | "scratch" | null>(null);

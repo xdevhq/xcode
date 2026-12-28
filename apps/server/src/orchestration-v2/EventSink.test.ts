@@ -376,6 +376,57 @@ it.effect.each(["revoked", "expired"] as const)(
     }),
 );
 
+it.effect("guards sparse harness rows without ignoring changes or unknown fields", () =>
+  Effect.gen(function* () {
+    const sink = yield* EventSink.EventSinkV2;
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const sql = yield* SqlClient.SqlClient;
+    const now = yield* DateTime.now;
+    const id = ThreadId.make("guard");
+    const empty = makeHarnessThread(id, HarnessThreadId.make("guard-source"), now);
+    yield* sink.write({
+      events: [
+        threadCreatedEvent("create", makeThread(id, now)),
+        harnessThreadUpdatedEvent("source", {
+          ...empty,
+          pendingBackgroundTasks: [{ taskId: "work", kind: "background_task" }],
+        }),
+      ],
+    });
+    const {
+      harnessThreads: [expected],
+    } = yield* store.getThreadRecords(id, ["harnessThreads"]);
+    assert.isDefined(expected);
+    const clearTasks = sink.writeIfHarnessThreadUnchanged({
+      expected,
+      events: [harnessThreadUpdatedEvent("cleared", empty)],
+    });
+    const readPayload = sql<{ readonly payload_json: string }>`
+      SELECT payload_json FROM orchestration_v2_projection_harness_threads
+      WHERE harness_thread_id = ${empty.id}
+    `.pipe(Effect.map((rows) => rows[0]?.payload_json));
+    const original = yield* readPayload;
+    assert.isDefined(original);
+    assert.doesNotHaveAnyKeys(JSON.parse(original), ["contextUsage", "nativeMetadata", "goal"]);
+    assert.isNull(expected.nativeMetadata);
+    for (const field of [
+      "$.future",
+      "$.nativeMetadata.title",
+      "$.pendingBackgroundTasks[0].kind",
+    ]) {
+      yield* sql`UPDATE orchestration_v2_projection_harness_threads SET payload_json =
+        json_set(${original}, ${field}, 'new') WHERE harness_thread_id = ${empty.id}`;
+      const changed = yield* readPayload;
+      assert.notEqual(changed, original, field);
+      assert.isFalse((yield* clearTasks).committed, field);
+      assert.equal(yield* readPayload, changed);
+    }
+    yield* sql`UPDATE orchestration_v2_projection_harness_threads SET payload_json =
+      ${original} WHERE harness_thread_id = ${empty.id}`;
+    assert.isTrue((yield* clearTasks).committed);
+  }).pipe(Effect.provide(Layer.fresh(layerTest))),
+);
+
 it.effect("keeps usage reported after a turn settled over the run's older snapshots", () =>
   Effect.gen(function* () {
     const sink = yield* EventSink.EventSinkV2;
@@ -393,7 +444,9 @@ it.effect("keeps usage reported after a turn settled over the run's older snapsh
         harnessInstanceId,
         status: "active",
         contextUsage: { usedTokens: 22_468 },
-        nativeMetadata: null,
+        nativeMetadata: {
+          deliveredInstructions: { nativeThreadId: "late-usage-native", instructions: "digest" },
+        },
       },
     );
     const runId = RunId.make("late-usage-run");
@@ -428,7 +481,8 @@ it.effect("keeps usage reported after a turn settled over the run's older snapsh
     });
     const at = (milliseconds: number) => DateTime.add(settledAt, { milliseconds });
     // The run snapshots the thread while active (t=0) and at its close (t=10), both with
-    // 22,468 tokens; the agent reports 22,521 at t=11; the run settles at t=15.
+    // 22,468 tokens; the agent reports 22,521 at t=11, after a compaction dropped X Code's delivered
+    // instructions; the run settles at t=15.
     const runTurn = (name: string) => {
       const thread = { ...harnessThread, id: HarnessThreadId.make(name) };
       const write = (id: string, payload: OrchestrationV2HarnessThread, fromRun: boolean) =>
@@ -436,7 +490,13 @@ it.effect("keeps usage reported after a turn settled over the run's older snapsh
       return {
         report: write(
           "report",
-          { ...thread, status: "idle", contextUsage: { usedTokens: 22_521 }, updatedAt: at(11) },
+          {
+            ...thread,
+            status: "idle",
+            contextUsage: { usedTokens: 22_521 },
+            nativeMetadata: null,
+            updatedAt: at(11),
+          },
           false,
         ),
         active: write("active", thread, true),
@@ -452,13 +512,11 @@ it.effect("keeps usage reported after a turn settled over the run's older snapsh
             ),
           ],
         }),
-        storedUsage: projections
+        stored: projections
           .getThreadRecords(threadId, ["harnessThreads"])
           .pipe(
-            Effect.map(
-              ({ harnessThreads }) =>
-                harnessThreads.find((candidate) => candidate.id === thread.id)?.contextUsage
-                  ?.usedTokens,
+            Effect.map(({ harnessThreads }) =>
+              harnessThreads.find((candidate) => candidate.id === thread.id),
             ),
           ),
       };
@@ -470,7 +528,9 @@ it.effect("keeps usage reported after a turn settled over the run's older snapsh
     yield* reportFirst.active;
     yield* reportFirst.closing;
     yield* reportFirst.settle;
-    assert.equal(yield* reportFirst.storedUsage, 22_521);
+    const storedFirst = yield* reportFirst.stored;
+    assert.equal(storedFirst?.contextUsage?.usedTokens, 22_521);
+    assert.isUndefined(storedFirst?.nativeMetadata?.deliveredInstructions);
 
     // The run settles before the report is stored.
     const reportLast = runTurn("report-last");
@@ -478,7 +538,7 @@ it.effect("keeps usage reported after a turn settled over the run's older snapsh
     yield* reportLast.closing;
     yield* reportLast.settle;
     yield* reportLast.report;
-    assert.equal(yield* reportLast.storedUsage, 22_521);
+    assert.equal((yield* reportLast.stored)?.contextUsage?.usedTokens, 22_521);
 
     // A compaction resets usage in the closing snapshot, in the same tick as the run's last update.
     const compacted = runTurn("compacted");
@@ -498,7 +558,7 @@ it.effect("keeps usage reported after a turn settled over the run's older snapsh
       ],
     });
     yield* compacted.settle;
-    assert.isUndefined(yield* compacted.storedUsage);
+    assert.isUndefined((yield* compacted.stored)?.contextUsage?.usedTokens);
   }).pipe(Effect.provide(Layer.fresh(layerTest))),
 );
 
@@ -819,6 +879,9 @@ describe("EventSinkV2 batching and isolation", () => {
           const writeProgress = (event: typeof first) =>
             sink.write({ events: [event], skipUnchangedNode: true });
           assert.deepEqual(yield* writeProgress(repeat), []);
+          // The same event again must not read its payload from another insert.
+          assert.deepEqual(yield* writeProgress(first), []);
+          assert.isTrue(yield* projections.isNodeStored(first.payload));
 
           const acquired = yield* Deferred.make<void>();
           const release = yield* Deferred.make<void>();
@@ -866,6 +929,45 @@ describe("EventSinkV2 batching and isolation", () => {
               WHERE projection_name = 'thread-projections'`,
             [{ last_sequence: before + 1 }],
           );
+
+          // Settling keeps the node's IDs. A late parent changes one, so it takes the full update.
+          // Cleanup is not thread activity.
+          for (const [minutes, parentNodeId, cleanup] of [
+            [2, null, false],
+            [3, NodeId.make("node:late-parent"), false],
+            [4, null, true],
+          ] as const) {
+            const at = DateTime.add(now, { minutes });
+            const settled = {
+              ...first,
+              id: EventId.make(`settled:${minutes}`),
+              occurredAt: at,
+              ...(cleanup ? { cleanup } : {}),
+              payload: {
+                ...first.payload,
+                status: "completed" as const,
+                completedAt: at,
+                parentNodeId,
+              },
+            };
+            assert.lengthOf(yield* writeProgress(settled), 1);
+            assert.isTrue(yield* projections.isNodeStored(settled.payload));
+            assert.deepEqual(
+              yield* sql`SELECT status, completed_at, parent_node_id
+                FROM orchestration_v2_projection_nodes WHERE node_id = ${first.payload.id}`,
+              [
+                {
+                  status: "completed",
+                  completed_at: DateTime.formatIso(at),
+                  parent_node_id: parentNodeId,
+                },
+              ],
+            );
+            assert.deepEqual(
+              (yield* projections.getThread(first.threadId)).updatedAt,
+              cleanup ? DateTime.add(now, { minutes: 3 }) : at,
+            );
+          }
         }).pipe(Effect.provide(EventSink.layer.pipe(Layer.provideMerge(stores))));
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
@@ -1749,6 +1851,101 @@ it.layer(layerTest)("EventSinkV2 streaming, guards, and atomicity", (it) => {
       }),
   );
 
+  it.effect("keeps a prompt whose harness completion is already being stored", () =>
+    Effect.gen(function* () {
+      const sink = yield* EventSink.EventSinkV2;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread:stopped-history");
+      const runId = RunId.make("run:checked-start");
+      const activeAttemptId = RunAttemptId.make("attempt:checked-start");
+      const oldRun = RunId.make("run:previous");
+      const stopped = {
+        id: HarnessTurnId.make("turn:stopped"),
+        harnessThreadId: HarnessThreadId.make("harness-thread:stopped"),
+        nodeId: NodeId.make("node:stopped"),
+        runAttemptId: RunAttemptId.make("attempt:stopped"),
+        nativeTurnRef: null,
+        ordinal: 1,
+        status: "interrupted" as const,
+        startedAt: now,
+        completedAt: now,
+      };
+      const prior = {
+        id: EventId.make("event:stopped"),
+        type: "harness-turn.updated" as const,
+        threadId,
+        runId: oldRun,
+        occurredAt: now,
+        payload: stopped,
+      };
+      yield* sink.write({
+        events: [
+          threadCreatedEvent("stopped:thread", makeThread(threadId, now)),
+          runEvent(
+            "stopped:previous",
+            "run.created",
+            makeRun(threadId, oldRun, now, {
+              status: "interrupted",
+              activeAttemptId: stopped.runAttemptId,
+              completedAt: now,
+            }),
+          ),
+          runEvent(
+            "stopped:current",
+            "run.created",
+            makeRun(threadId, runId, now, { status: "starting", ordinal: 2, activeAttemptId }),
+          ),
+          prior,
+        ],
+      });
+      const received = yield* Deferred.make<void>();
+      const store = yield* Deferred.make<void>();
+      const finished = { ...stopped, status: "completed" as const };
+      const consumer = yield* sink
+        .consumeHarnessEvents(
+          Stream.make({
+            type: "harness_turn.updated",
+            driver: TEST_HARNESS_DRIVER,
+            harnessTurn: finished,
+          } satisfies HarnessAdapter.HarnessAdapterEvent),
+          ({ harnessTurn }) =>
+            Deferred.succeed(received, undefined).pipe(
+              Effect.andThen(Deferred.await(store)),
+              Effect.andThen(
+                sink.write({
+                  events: [{ ...prior, id: EventId.make("event:completed"), payload: harnessTurn }],
+                }),
+              ),
+              Effect.asVoid,
+            ),
+          Effect.succeed(true),
+          Effect.succeed(true),
+        )
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      yield* Deferred.await(received);
+      // Start recovery before letting the harness store the completion.
+      const marking = yield* sink
+        .writeIfRunCurrent({
+          threadId,
+          runId,
+          activeAttemptId,
+          expectedStatus: "starting",
+          whileHarnessTurnsStopped: [stopped.id],
+          events: [
+            {
+              ...prior,
+              id: EventId.make("event:lost"),
+              payload: { ...stopped, promptDropped: true },
+            },
+          ],
+        })
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      yield* Deferred.succeed(store, undefined);
+      yield* Fiber.join(consumer);
+      assert.isFalse((yield* Fiber.join(marking)).committed);
+    }),
+  );
+
   it.effect("does not publish a stale harness start after an interrupt wins", () =>
     Effect.gen(function* () {
       const eventSink = yield* EventSink.EventSinkV2;
@@ -2031,6 +2228,166 @@ it.layer(layerTest)("EventSinkV2 streaming, guards, and atomicity", (it) => {
       assert.equal(harnessThread?.status, "active");
       assert.deepEqual(harnessThread?.pendingBackgroundTasks ?? [], []);
     }),
+  );
+});
+
+describe("EventSinkV2 background roster before a newer turn", () => {
+  it.effect("stores only the older run's roster, and only until the newer turn exists", () =>
+    Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread:roster-before-turn");
+      const harnessThreadId = HarnessThreadId.make("harness-thread:roster-before-turn");
+      const rootNodeId = NodeId.make("node:roster-before-turn");
+      const oldAttemptId = RunAttemptId.make("attempt:roster-before-turn:1");
+      const newAttemptId = RunAttemptId.make("attempt:roster-before-turn:2");
+      const oldRun = makeRun(threadId, RunId.make("run:roster-before-turn:1"), now, {
+        harnessThreadId,
+        activeAttemptId: oldAttemptId,
+        status: "completed",
+      });
+      const newRun = makeRun(threadId, RunId.make("run:roster-before-turn:2"), now, {
+        ordinal: 2,
+        harnessThreadId,
+        activeAttemptId: newAttemptId,
+        status: "running",
+      });
+      const task = { taskId: "build", kind: "command" as const, runId: oldRun.id };
+      const claimed = makeHarnessThread(threadId, harnessThreadId, now, {
+        status: "active",
+        lastRunOrdinal: 2,
+        pendingBackgroundTasks: [task],
+      });
+      yield* eventSink.write({
+        events: [
+          threadCreatedEvent("event:roster-before-turn:thread", makeThread(threadId, now)),
+          runEvent("event:roster-before-turn:run-1", "run.created", oldRun),
+          runEvent("event:roster-before-turn:run-2", "run.created", newRun),
+          harnessThreadUpdatedEvent("event:roster-before-turn:claimed", claimed),
+        ],
+      });
+      const writeFromOldRun = (
+        suffix: string,
+        pendingBackgroundTasks: ReadonlyArray<typeof task>,
+      ) =>
+        eventSink.writeIfHarnessThreadOwner({
+          harnessThreadId,
+          runId: oldRun.id,
+          activeAttemptId: oldAttemptId,
+          expectedLastRunOrdinal: 1,
+          events: [
+            harnessThreadUpdatedEvent(`event:roster-before-turn:${suffix}`, {
+              ...claimed,
+              status: "idle",
+              lastRunOrdinal: 1,
+              pendingBackgroundTasks,
+            }),
+          ],
+        });
+      const stored = projectionStore
+        .getThreadProjection(threadId)
+        .pipe(Effect.map((projection) => projection.harnessThreads[0]));
+
+      assert.isTrue((yield* writeFromOldRun("clear", [])).committed);
+      const cleared = yield* stored;
+      assert.deepEqual(cleared?.pendingBackgroundTasks, []);
+      assert.equal(cleared?.lastRunOrdinal, 2);
+      assert.equal(cleared?.status, "active");
+
+      yield* eventSink.write({
+        events: [
+          {
+            id: EventId.make("event:roster-before-turn:turn"),
+            type: "harness-turn.updated",
+            threadId,
+            runId: newRun.id,
+            occurredAt: now,
+            payload: {
+              id: HarnessTurnId.make("harness-turn:roster-before-turn"),
+              harnessThreadId,
+              nodeId: rootNodeId,
+              runAttemptId: newAttemptId,
+              nativeTurnRef: null,
+              ordinal: 1,
+              status: "running",
+              startedAt: now,
+              completedAt: null,
+            },
+          },
+        ],
+      });
+      assert.isFalse((yield* writeFromOldRun("late", [task])).committed);
+      assert.deepEqual((yield* stored)?.pendingBackgroundTasks, []);
+    }).pipe(Effect.provide(Layer.fresh(layerTest))),
+  );
+});
+
+describe("EventSinkV2 background roster of a starting run", () => {
+  it.effect("applies what the harness load found and dropped to the stored roster", () =>
+    Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread:roster-load");
+      const harnessThreadId = HarnessThreadId.make("harness-thread:roster-load");
+      const attemptId = RunAttemptId.make("attempt:roster-load");
+      const run = makeRun(threadId, RunId.make("run:roster-load"), now, {
+        harnessThreadId,
+        activeAttemptId: attemptId,
+        status: "starting",
+      });
+      const task = (taskId: string) => ({ taskId, kind: "command" as const, runId: run.id });
+      const stored = makeHarnessThread(threadId, harnessThreadId, now, {
+        pendingBackgroundTasks: [task("kept"), task("dropped"), task("reported-since")],
+      });
+      yield* eventSink.write({
+        events: [
+          threadCreatedEvent("event:roster-load:thread", makeThread(threadId, now)),
+          runEvent("event:roster-load:run", "run.created", run),
+          harnessThreadUpdatedEvent("event:roster-load:stored", stored),
+        ],
+      });
+
+      const written = yield* eventSink.writeIfRunCurrent({
+        threadId,
+        runId: run.id,
+        activeAttemptId: attemptId,
+        expectedStatus: "starting",
+        loadedFromBackgroundTasks: [task("kept"), task("dropped"), task("ended-since")],
+        events: [
+          harnessThreadUpdatedEvent("event:roster-load:running", {
+            ...stored,
+            pendingBackgroundTasks: [task("kept"), task("ended-since"), task("found")],
+          }),
+        ],
+      });
+      assert.isTrue(written.committed);
+      const { harnessThreads } = yield* projectionStore.getThreadProjection(threadId);
+      assert.deepEqual(
+        harnessThreads[0]?.pendingBackgroundTasks?.map((entry) => entry.taskId),
+        ["kept", "reported-since", "found"],
+      );
+
+      yield* eventSink.writeIfRunCurrent({
+        threadId,
+        runId: run.id,
+        activeAttemptId: attemptId,
+        expectedStatus: "starting",
+        loadedFromBackgroundTasks: [],
+        events: [
+          harnessThreadUpdatedEvent("event:roster-load:empty", {
+            ...stored,
+            pendingBackgroundTasks: [],
+          }),
+        ],
+      });
+      assert.lengthOf(
+        (yield* projectionStore.getThreadProjection(threadId)).harnessThreads[0]
+          ?.pendingBackgroundTasks ?? [],
+        3,
+      );
+    }).pipe(Effect.provide(Layer.fresh(layerTest))),
   );
 });
 

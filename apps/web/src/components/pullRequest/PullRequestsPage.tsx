@@ -40,9 +40,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowDownUpIcon, LayersIcon, Plug2Icon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
-
 import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from "react";
-
 import {
   collectPullRequestListFacets,
   narrowPullRequestsToFilters,
@@ -127,6 +125,7 @@ import {
   useRightPanelStore,
   type PullRequestSurface,
   type RightPanelSurface,
+  isRightPanelOpen,
 } from "~/rightPanelStore";
 import { useSidebarProjectGroups } from "~/hooks/useSidebarProjectGroups";
 import {
@@ -145,8 +144,8 @@ import { primaryServerKeybindingsAtom } from "~/state/server";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 import { pullRequestLinkPanelTarget } from "~/lib/openPullRequestLink";
 import { getSourceControlPresentationForKind } from "~/sourceControlPresentation";
-
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "../chat/composerFocusRedirect";
+import { readPagePanelRef } from "~/state/pagePanel";
 
 function getShortcutContext() {
   return {
@@ -154,6 +153,7 @@ function getShortcutContext() {
     terminalOpen: false,
     previewFocus: false,
     previewOpen: false,
+    rightPanelOpen: isRightPanelOpen(readPagePanelRef("/pull-requests")),
     modelPickerOpen: false,
     isWeb: !isElectron,
     isDesktop: isElectron,
@@ -813,38 +813,33 @@ export function PullRequestsPage() {
   const shownHeldAuthored = usePendingListEntries(overlayInput, heldPartitions?.authored);
   const shownHeldReviewing = usePendingListEntries(overlayInput, heldPartitions?.reviewing);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const {
-    entries,
-    listedPullRequestTabStatuses,
-    groups,
-    entriesByStatsKey,
-    heldPullRequestsBySurface,
-  } = pullRequestGroups({
-    known: shownEntries,
-    // The baseline was read without typed qualifiers, and rows cannot be checked for `checks:`.
-    baseline:
-      typedParsed.filters.checks === undefined && baselineQuery.data !== null
-        ? shownBaseline
-        : undefined,
-    providers: baselineQuery.data?.providers ?? listData?.providers ?? [],
-    viewers,
-    involvement: search.involvement,
-    localFilters,
-    hasLocalFilters,
-    text: typedParsed.text,
-    answeredLocally: querySettled && !showingCarried,
-    baselineEmpty,
-    held:
-      heldPartitions === undefined
-        ? undefined
-        : {
-            authored: shownHeldAuthored,
-            reviewing: shownHeldReviewing,
-          },
-    authored: partitionsWanted && authoredQuery.data !== null ? shownAuthored : undefined,
-    reviewing: partitionsWanted && reviewingQuery.data !== null ? shownReviewing : undefined,
-    partitionsWanted,
-  });
+  const { listedPullRequestTabStatuses, groups, entriesByStatsKey, heldPullRequestsBySurface } =
+    pullRequestGroups({
+      known: shownEntries,
+      // The baseline was read without typed qualifiers, and rows cannot be checked for `checks:`.
+      baseline:
+        typedParsed.filters.checks === undefined && baselineQuery.data !== null
+          ? shownBaseline
+          : undefined,
+      providers: baselineQuery.data?.providers ?? listData?.providers ?? [],
+      viewers,
+      involvement: search.involvement,
+      localFilters,
+      hasLocalFilters,
+      text: typedParsed.text,
+      answeredLocally: querySettled && !showingCarried,
+      baselineEmpty,
+      held:
+        heldPartitions === undefined
+          ? undefined
+          : {
+              authored: shownHeldAuthored,
+              reviewing: shownHeldReviewing,
+            },
+      authored: partitionsWanted && authoredQuery.data !== null ? shownAuthored : undefined,
+      reviewing: partitionsWanted && reviewingQuery.data !== null ? shownReviewing : undefined,
+      partitionsWanted,
+    });
 
   const visibleStatsKeys = useRef({ key: filterKey, values: new Set<string>() });
   const [statsByRow, setStatsByRow] = useState<PullRequestDiffStats>(() => new Map());
@@ -1401,7 +1396,8 @@ export function PullRequestsPage() {
             search.host !== undefined
           }
           searching={typedQuery.length > 0 && (!querySettled || showingCarried)}
-          canLoadMore={listData?.truncated === true && (canContinue || pageSize < MAX_PAGE_SIZE)}
+          listErrors={answered?.errors ?? []}
+          canLoadMore={answered?.truncated === true && (canContinue || pageSize < MAX_PAGE_SIZE)}
           loadingMore={loadingMore}
           onClearQuery={() => updateListScope({ q: undefined })}
           onLoadMore={loadMore}
@@ -1445,7 +1441,7 @@ export function PullRequestsPage() {
           </div>
         </div>
       ) : null}
-      {listData?.truncated && entries.length > 0 ? (
+      {listData?.truncated && shownCount > 0 ? (
         <div className="flex justify-center py-3 text-xs text-muted-foreground">
           {loadingMore ? (
             <span className="flex items-center gap-2">

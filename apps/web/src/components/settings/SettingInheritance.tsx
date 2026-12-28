@@ -32,6 +32,8 @@ import {
 import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { textDirection } from "../../textDirection";
+import type { ServerSettingsPatch } from "@xcode/contracts/settings";
+import { useUpdateScopedSettings } from "./useScopedSettings";
 
 interface InheritanceLayer {
   readonly key: "project" | "environment" | "xcode.json" | "built-in";
@@ -256,6 +258,27 @@ export interface SettingOverridingProject extends ProjectOverrideEntry {
   readonly open: () => void;
 }
 
+function ApplyToAll({
+  settingKey,
+  field,
+  source,
+}: {
+  settingKey: keyof ServerSettings;
+  field: SettingField | undefined;
+  source: ScopedSettingsTarget;
+}) {
+  const updateSettings = useUpdateScopedSettings();
+  const value = settingValueForLayer(source.settings, settingKey);
+  const patch: ServerSettingsPatch = {
+    [settingKey]: pickSettingField(value, typeof field === "string" ? [field] : field),
+  };
+  return (
+    <Button size="xs" variant="outline" onClick={() => updateSettings(patch, { source })}>
+      <T>Apply to all</T>
+    </Button>
+  );
+}
+
 export function SettingInheritance({
   state,
   summary,
@@ -263,6 +286,7 @@ export function SettingInheritance({
   environments,
   keys,
   field,
+  canApplyToAll,
   overridingProjects = [],
   onClearOverrides,
 }: {
@@ -275,6 +299,7 @@ export function SettingInheritance({
   >[];
   keys: readonly (keyof ServerSettings)[];
   field?: SettingField | undefined;
+  canApplyToAll: boolean;
   overridingProjects?: readonly SettingOverridingProject[];
   onClearOverrides?: (entries: readonly ProjectOverrideEntry[]) => void;
 }) {
@@ -324,10 +349,13 @@ export function SettingInheritance({
         machine: resolveEnvironmentMachineKind(environment.serverConfig),
         layers,
         winningLayer,
+        source: isProjectScopedSettingKey(key) ? target.sources[key] : "environment",
         resolution: {
           winner: winningLayer?.key,
           layers: layers.map(({ key, value }) => [key, value]),
-          settings: keys.map((settingKey) => settingValueForLayer(target.settings, settingKey)),
+          settings: keys.map((settingKey) =>
+            pickSettingField(settingValueForLayer(target.settings, settingKey), field),
+          ),
         },
       },
     ];
@@ -497,6 +525,17 @@ export function SettingInheritance({
                     ) : null}
                   </>
                 )}
+                {canApplyToAll &&
+                chains.some(
+                  (other) =>
+                    other.source !== first.source ||
+                    !Equal.equals(other.resolution.settings, first.resolution.settings),
+                ) &&
+                winningLayer?.key === (target.projectId === null ? "environment" : "project") ? (
+                  <div className="px-2.5 pt-1.5">
+                    <ApplyToAll settingKey={key} field={field} source={target} />
+                  </div>
+                ) : null}
                 {(() => {
                   const overriding = overridingProjects.filter((project) =>
                     members.some((member) => member.target.environmentId === project.environmentId),

@@ -15,6 +15,7 @@ import {
   type ServerHarness,
   type ServerSettings,
   type ServerSettingsPatch,
+  type McpServerProjectOverride,
 } from "@xcode/contracts";
 import { isAgentMcpServerOff, isXcodeMcpServer } from "@xcode/shared/agentTools";
 import { fileDisplayName } from "@xcode/shared/path";
@@ -51,22 +52,11 @@ export interface GroupedMcpServers {
   readonly servers: ReadonlyArray<McpGatewayServer>;
 }
 
-/** Whether Settings → Tools has anything to show for an environment's settings. */
-export function hasToolsSettings(
-  settings: Pick<ServerSettings, "mcpGatewayEnabled" | "disabledAgentMcpServers" | "mcpServers">,
-): boolean {
-  return (
-    settings.mcpGatewayEnabled ||
-    settings.disabledAgentMcpServers.length > 0 ||
-    Object.keys(settings.mcpServers).length > 0
-  );
-}
-
 /** Own entries only: a name such as `constructor` would otherwise read `Object.prototype`. */
-export function configOf(
-  configs: Readonly<Record<string, McpServerConfig>>,
+export function configOf<Config extends McpServerConfig>(
+  configs: Readonly<Record<string, Config>>,
   name: string,
-): McpServerConfig | undefined {
+): Config | undefined {
   return Object.hasOwn(configs, name) ? configs[name] : undefined;
 }
 
@@ -74,14 +64,24 @@ export function configOf(
 export function projectMcpServerConfigs(
   settings: Pick<ServerSettings, "projectSettingsOverrides"> | null,
   projectId: ProjectId,
-): Readonly<Record<string, McpServerConfig>> {
+): Readonly<Record<string, McpServerConfig & Pick<McpServerProjectOverride, "eager">>> {
   return Object.fromEntries(
     Object.entries(settings?.projectSettingsOverrides[projectId]?.mcpServers ?? {}).flatMap(
-      ([name, { enabled, transport }]) =>
-        transport === undefined ? [] : [[name, { enabled, transport }]],
+      ([name, { transport, ...entry }]) =>
+        transport === undefined ? [] : [[name, { ...entry, transport }]],
     ),
   );
 }
+
+/** Saves one server: a project's own, or the environment's without `projectId`. */
+export const saveMcpServerPatch = (
+  name: string,
+  server: McpServerConfig & Pick<McpServerProjectOverride, "eager">,
+  projectId: ProjectId | undefined,
+): ServerSettingsPatch =>
+  projectId === undefined
+    ? { mcpServers: { [name]: server } }
+    : { setProjectMcpServer: { projectId, name, server } };
 
 /** An MCP server an agent couldn't start in a thread, and the provider that reported it. */
 export interface McpServerFailure extends McpStartupFailure {
@@ -255,7 +255,7 @@ export function projectCheckouts(
 }
 
 /**
- * The Labs gateway being off is stated once for the section, so rows still group by whether Xcode
+ * The gateway being off is stated once for the section, so rows still group by whether X Code
  * holds a sign-in or can sign in once the gateway is on.
  */
 export function classifyMcpServerGroup(server: McpGatewayServer): McpServerGroup {
@@ -359,7 +359,7 @@ export function groupMcpServers(servers: ReadonlyArray<McpGatewayServer>): {
   return { groups, showGroupHeaders };
 }
 
-/** Which OAuth-backed servers are affected while the Labs MCP gateway switch is off. */
+/** Which OAuth-backed servers are affected while the MCP gateway switch is off. */
 export function gatewayOffImpact(
   enabled: boolean,
   servers: ReadonlyArray<McpGatewayServer>,
@@ -422,7 +422,7 @@ function sameVariables(found: McpServerTransport, saved: McpServerTransport): bo
  * `-<n>` name an import picks when that one is taken; a different server sharing the name is still
  * offered.
  */
-export function isAgentMcpServerInT3(
+export function isAgentMcpServerInXcode(
   server: AgentMcpServer,
   configs: Readonly<Record<string, McpServerConfig>>,
 ): boolean {
@@ -436,31 +436,14 @@ export function isAgentMcpServerInT3(
   );
 }
 
-export function mcpServerStartup(
-  settings: ServerSettings | null,
+/** Whether the user picks which command servers start with every session. Without the gateway all do. */
+export const canSetMcpStartup = (
+  settings: Pick<ServerSettings, "mcpGatewayEnabled"> | null | undefined,
   policy: ManagedPolicySummary | undefined,
-  name: string,
-  server: McpServerConfig | AgentMcpServer | undefined,
-) {
-  if (!settings?.mcpGatewayEnabled || server?.transport?.type !== "stdio") return null;
-  const agent = "sources" in server;
-  if (
-    agent &&
-    !server.sources.some(
-      (source) => source.driver === "claudeAgent" && source.project === undefined,
-    )
-  ) {
-    return null;
-  }
-  return {
-    value: settings.eagerMcpServers?.includes(name) ?? false,
-    disabled:
-      isManagedSettingPath(policy, "eagerMcpServers") ||
-      (agent
-        ? isAgentMcpServerOff(settings, name)
-        : isManagedSettingPath(policy, `mcpServers.${name}`)),
-  };
-}
+) =>
+  settings?.mcpGatewayEnabled === true &&
+  policy?.limits?.mcpGateway !== false &&
+  !isManagedSettingPath(policy, "eagerMcpServers");
 
 function sortAgentMcpServers(
   servers: ReadonlyArray<AgentMcpServer>,
@@ -468,7 +451,7 @@ function sortAgentMcpServers(
 ): ReadonlyArray<AgentMcpServer> {
   const rank = (server: AgentMcpServer) => {
     if (server.transport === undefined) return 2;
-    return isAgentMcpServerInT3(server, configs) ? 1 : 0;
+    return isAgentMcpServerInXcode(server, configs) ? 1 : 0;
   };
   return [...servers].sort(
     (left, right) => rank(left) - rank(right) || left.name.localeCompare(right.name),

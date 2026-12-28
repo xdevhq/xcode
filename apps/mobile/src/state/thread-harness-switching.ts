@@ -1,6 +1,5 @@
 import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/shell";
 import { threadSupportsHarnessHandoff } from "@xcode/client-runtime/state/thread-workflows";
-import type { ThreadStructure } from "@xcode/client-runtime/state/models";
 
 type ThreadStartMarkers = Pick<
   EnvironmentThreadShell,
@@ -16,7 +15,7 @@ function threadShellHasStarted(thread: ThreadStartMarkers | null | undefined): b
 
 export function threadAllowsHarnessSwitch(input: {
   readonly thread: ThreadStartMarkers | null | undefined;
-  readonly projection: ThreadStructure | null | undefined;
+  readonly projection: Parameters<typeof threadSupportsHarnessHandoff>[0];
 }): boolean {
   return input.projection != null
     ? threadSupportsHarnessHandoff(input.projection)

@@ -691,3 +691,108 @@ describe("EnvironmentSupervisor routes", () => {
     }),
   );
 });
+
+const RELAY_ROUTE = { target: RELAY_TARGET, profile: Option.none() } satisfies ConnectionRoute;
+const LEARNED_ROUTE = {
+  target: new BearerConnectionTarget({
+    environmentId: TARGET.environmentId,
+    label: TARGET.label,
+    connectionId: "learned:environment-1:https://old.example.test",
+  }),
+  profile: Option.some(
+    new BearerConnectionProfile({
+      connectionId: "learned:environment-1:https://old.example.test",
+      environmentId: TARGET.environmentId,
+      label: TARGET.label,
+      httpBaseUrl: "https://old.example.test/",
+      wsBaseUrl: "wss://old.example.test/",
+      learned: true,
+    }),
+  ),
+} satisfies ConnectionRoute;
+
+it.effect("a resume does not adopt a route withdrawn while its replacement connected", () =>
+  Effect.gen(function* () {
+    const wakeups = yield* Queue.unbounded<ConnectionWakeups.ConnectionWakeup>();
+    const probed = yield* Deferred.make<void>();
+    const replacementDialing = yield* Deferred.make<void>();
+    const finishReplacement = yield* Deferred.make<void>();
+    const entry = entryWithRoutes(RELAY_ENTRY, [LEARNED_ROUTE, RELAY_ROUTE]);
+    const currentEntry = yield* Ref.make(entry);
+    let dials = 0;
+
+    const dependencies = Layer.mergeAll(
+      Layer.succeed(
+        Connectivity.Connectivity,
+        Connectivity.Connectivity.of({ status: Effect.succeed("online"), changes: Stream.never }),
+      ),
+      Layer.succeed(
+        ConnectionWakeups.ConnectionWakeups,
+        ConnectionWakeups.ConnectionWakeups.of({ changes: Stream.fromQueue(wakeups) }),
+      ),
+      Layer.succeed(
+        ConnectionDriver.ConnectionDriver,
+        ConnectionDriver.ConnectionDriver.of({
+          connect: () =>
+            Effect.gen(function* () {
+              dials += 1;
+              const dial = dials;
+              // The relay stops answering, so the resume's replacement falls back to the other route.
+              const target = dial === 2 ? LEARNED_ROUTE.target : RELAY_TARGET;
+              if (dial === 2) {
+                yield* Deferred.succeed(replacementDialing, undefined);
+                yield* Deferred.await(finishReplacement);
+              }
+              return {
+                prepared: {
+                  environmentId: TARGET.environmentId,
+                  label: TARGET.label,
+                  httpBaseUrl: "https://host.example.test",
+                  socketUrl: "wss://host.example.test/ws",
+                  httpAuthorization: null,
+                  target,
+                },
+                session: {
+                  client: TEST_RPC_CLIENT,
+                  initialConfig: Effect.never,
+                  subscribeServerConfig: () => Stream.never,
+                  ready: Effect.void,
+                  probe: Deferred.succeed(probed, undefined).pipe(Effect.andThen(Effect.never)),
+                  inboundFrames: Effect.succeed(0),
+                  awaitingReply: Effect.succeed(false),
+                  closed: Effect.never,
+                },
+                refusedRouteIds: [],
+              };
+            }),
+          preflight: () => Effect.succeed("silent"),
+          checkHost: () => Effect.succeed("unchecked"),
+        }),
+      ),
+    );
+
+    const supervisor = yield* EnvironmentSupervisor.make(entry, {
+      currentEntry,
+      initiallyDesired: true,
+      initialPreferredRouteId: Option.some(connectionRouteId(RELAY_TARGET)),
+    }).pipe(Effect.provide(dependencies));
+    const connected = (generation: number) =>
+      SubscriptionRef.changes(supervisor.state).pipe(
+        Stream.filter((state) => state.phase === "connected" && state.generation === generation),
+        Stream.runHead,
+      );
+
+    yield* connected(1);
+    yield* Queue.offer(wakeups, "application-active-probe");
+    yield* Deferred.await(probed);
+    yield* TestClock.adjust("150 millis");
+    yield* Deferred.await(replacementDialing);
+
+    yield* Ref.set(currentEntry, RELAY_ENTRY);
+    yield* Deferred.succeed(finishReplacement, undefined);
+    yield* connected(2);
+
+    const active = Option.getOrThrow(yield* SubscriptionRef.get(supervisor.prepared));
+    expect(connectionRouteId(active.target)).toBe(connectionRouteId(RELAY_TARGET));
+  }),
+);

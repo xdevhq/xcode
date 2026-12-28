@@ -1,17 +1,10 @@
 import type { EnvironmentMachineKind } from "@xcode/contracts";
 import { msg, useMessages, type Msg } from "gt-react-native";
-
 import { SymbolView, type AppSymbolName } from "./ui/AppSymbol";
+import { MACHINE_SYMBOLS } from "@xcode/client-runtime/machine-symbols";
 
-export const ENVIRONMENT_MACHINE_SYMBOLS = {
-  server: "server.rack",
-  cloud: "cloud",
-  linux: "terminal",
-  desktop: "desktopcomputer",
-  laptop: "laptopcomputer",
-  "mac-mini": "macmini",
-  "mac-studio": "macstudio",
-} as const satisfies Record<EnvironmentMachineKind, AppSymbolName>;
+export const ENVIRONMENT_MACHINE_SYMBOLS: typeof MACHINE_SYMBOLS &
+  Record<EnvironmentMachineKind, AppSymbolName> = MACHINE_SYMBOLS;
 
 const ENVIRONMENT_MACHINE_KIND_LABELS: Record<EnvironmentMachineKind, string | Msg> = {
   server: msg({ context: "machine type" })`Server`,

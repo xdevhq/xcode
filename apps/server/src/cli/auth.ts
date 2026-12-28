@@ -25,8 +25,8 @@ import { authScopesFlag } from "./authScopes.ts";
 import {
   authLocationFlags,
   type CliAuthLocationFlags,
-  DurationFromString,
   resolveCliAuthConfig,
+  TtlFromString,
 } from "./config.ts";
 import * as RunningServer from "./runningServer.ts";
 
@@ -60,7 +60,7 @@ const changeAccess = <A, E, R, E2, R2>(change: {
 }) => RunningServer.changeState({ scopes: [AuthAccessWriteScope], ...change });
 
 const ttlFlag = Flag.String("ttl").pipe(
-  Flag.withSchema(DurationFromString),
+  Flag.withSchema(TtlFromString),
   Flag.withDescription("TTL, for example `5m`, `1h`, `30d`, or `15 minutes`."),
   Flag.optional,
 );

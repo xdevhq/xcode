@@ -56,15 +56,17 @@ it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
           settings: {
             "storageCleanup.logsAfterDays": { value: 30, locked: true },
             defaultRuntimeMode: { value: "approval-required", locked: false },
-            // Removed since; locked off, it carries over as the limit.
+            // Removed since; locked off, it carries over as a limit.
             linkedEnvironmentsEnabled: { value: false, locked: true },
+            // Removed since; locked off, it carries over as a locked empty list.
+            simlockDeviceHostsEnabled: { value: false, locked: true },
           },
         }),
       );
       assert.deepEqual(policy.summary, {
         organization: "Example Corp",
         supportUrl: "https://it.example/xcode",
-        lockedSettings: ["storageCleanup.logsAfterDays"],
+        lockedSettings: ["storageCleanup.logsAfterDays", "simlockDeviceHosts"],
         limits: { linkedEnvironments: false },
       });
     }),

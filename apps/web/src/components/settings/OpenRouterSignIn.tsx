@@ -12,6 +12,7 @@ import { OpenRouterIcon } from "../Icons";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { subscribeDocumentReturn } from "../../lib/documentActivity";
 
 type Phase =
   | { readonly kind: "idle" }
@@ -58,7 +59,7 @@ export function OpenRouterSignIn({
     let checking = false;
     // Asks about this sign-in, not whether a key exists, so replacing a saved key works too.
     const check = () => {
-      if (checking || document.visibilityState !== "visible") return;
+      if (checking) return;
       checking = true;
       void runEnvironmentSpeech(getOpenRouterSignInStatus(prepared, waitingFor)).then(
         ({ status }) => {
@@ -80,12 +81,7 @@ export function OpenRouterSignIn({
         },
       );
     };
-    window.addEventListener("focus", check);
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      window.removeEventListener("focus", check);
-      document.removeEventListener("visibilitychange", check);
-    };
+    return subscribeDocumentReturn(check);
   }, [waitingFor, prepared, onSignedIn, gt]);
 
   const finish = async (state: string) => {

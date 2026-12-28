@@ -1,9 +1,6 @@
 import type { DesktopAttachedBackendTarget } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
-
 import { readPrimaryEnvironmentTarget } from "./target";
-
-let desktopBearerTokenPromise: Promise<string> | null = null;
 
 export class DesktopAttachedCredentialTargetMismatchError extends Schema.TaggedError<DesktopAttachedCredentialTargetMismatchError>()(
   "DesktopAttachedCredentialTargetMismatchError",
@@ -27,45 +24,27 @@ function sameAttachedTarget(
 }
 
 /**
- * Never caches an attached server's bearer: the main process refuses unless the bootstrap's
- * attachment is still the current, identity-verified one. `expected` pins the call to a target
- * the caller already used, so a newer attachment's token never answers for an older one;
- * `"managed"` pins it to the bundled server.
+ * Asks the main process every time: it renews the managed token and verifies the attachment.
+ * `expected` pins the target, so a newer attachment's token never answers for an older one.
  */
-export function readDesktopPrimaryBearerToken(
+export async function readDesktopPrimaryBearerToken(
   expected?: DesktopAttachedBackendTarget | "managed",
 ): Promise<string | null> {
-  if (typeof window === "undefined") {
-    return Promise.resolve(null);
-  }
-  const bridge = window.desktopBridge;
-  if (!bridge) {
-    return Promise.resolve(null);
-  }
+  const bridge = typeof window === "undefined" ? undefined : window.desktopBridge;
+  if (!bridge) return null;
 
-  let attached: DesktopAttachedBackendTarget | undefined;
-  try {
-    attached = readPrimaryEnvironmentTarget()?.attached;
-  } catch (error) {
-    return Promise.reject(error);
-  }
+  const attached = readPrimaryEnvironmentTarget()?.attached;
   if (
     expected === "managed"
       ? attached !== undefined
       : expected !== undefined &&
         (attached === undefined || !sameAttachedTarget(attached, expected))
-  )
-    return Promise.reject(new DesktopAttachedCredentialTargetMismatchError({}));
-  if (attached !== undefined) {
-    desktopBearerTokenPromise = null;
-    return bridge.getLocalEnvironmentBearerToken(attached);
+  ) {
+    throw new DesktopAttachedCredentialTargetMismatchError({});
   }
-
-  desktopBearerTokenPromise ??= bridge.getLocalEnvironmentBearerToken().catch((error) => {
-    desktopBearerTokenPromise = null;
-    throw error;
-  });
-  return desktopBearerTokenPromise;
+  return attached === undefined
+    ? bridge.getLocalEnvironmentBearerToken()
+    : bridge.getLocalEnvironmentBearerToken(attached);
 }
 
 /** The current attachment when `url` is addressed to it; undefined for managed targets. */
@@ -76,8 +55,4 @@ export function attachedTargetForRequestUrl(url: string): DesktopAttachedBackend
     throw new DesktopAttachedCredentialTargetMismatchError({});
   }
   return attached;
-}
-
-export function __resetDesktopPrimaryAuthForTests(): void {
-  desktopBearerTokenPromise = null;
 }

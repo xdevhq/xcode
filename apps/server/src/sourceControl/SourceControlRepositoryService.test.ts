@@ -9,13 +9,11 @@ import * as Path from "effect/Path";
 import * as Layer from "effect/Layer";
 import * as PlatformError from "effect/PlatformError";
 import { ChildProcessSpawner } from "effect/process";
-
 import {
   GitCommandError,
   SourceControlProviderError,
   type SourceControlCloneRepositoryInput,
 } from "@xcode/contracts";
-
 import * as ServerConfig from "../config.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";

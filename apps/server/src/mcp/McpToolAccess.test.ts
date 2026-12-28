@@ -25,7 +25,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
-import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
+import { McpSchema, Tool, Toolkit } from "effect/ai";
+import * as McpServer from "effect/ai/McpServer";
 
 import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
 

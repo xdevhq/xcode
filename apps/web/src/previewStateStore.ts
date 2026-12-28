@@ -1,12 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@xcode/client-runtime/environment";
-import {
-  type DesktopPreviewColorScheme,
-  type DesktopPreviewFavicon,
-  type PreviewEvent,
-  type PreviewListResult,
-  type PreviewSessionSnapshot,
-  type ScopedThreadRef,
+import type {
+  DesktopPreviewColorScheme,
+  DesktopPreviewFavicon,
+  PreviewEvent,
+  PreviewListResult,
+  PreviewSessionSnapshot,
+  ScopedThreadRef,
 } from "@xcode/contracts";
 import { Atom } from "effect/reactivity";
 

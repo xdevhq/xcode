@@ -34,11 +34,12 @@ import {
 import { liveNewTaskFlowKeys, newTaskFlowKey } from "./new-task-flow-state";
 import { AppBar } from "../../components/ui/AppBar";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";
-
 import { ThreadScreenFallback } from "./ThreadScreenHost";
 import { NewTaskDraftScreen } from "./NewTaskDraftScreen";
-
 import type { NewTaskDraftRouteParams } from "./thread-route-state";
+import { EnvironmentId } from "@xcode/contracts";
+import { useEnvironmentProjectsLoading } from "./use-environment-projects-loading";
+
 export type { NewTaskDraftRouteParams } from "./thread-route-state";
 
 const branchCheckouts = makeNewTaskBranchCheckouts({
@@ -144,6 +145,23 @@ export function NewTaskDraftRouteScreen({ route }: StaticScreenProps<NewTaskDraf
         catalogState.hasConnectingEnvironment &&
         catalogState.connectionError === null));
 
+  const incomingShareId = Array.isArray(params.incomingShareId)
+    ? params.incomingShareId[0]
+    : params.incomingShareId;
+  const routeEnvironmentLoading = useEnvironmentProjectsLoading(
+    incomingShareId && initialProjectRef.environmentId
+      ? EnvironmentId.make(initialProjectRef.environmentId)
+      : null,
+  );
+  // Other environments can load first; the draft would fall back to one of their projects.
+  const waitingForShareProject = Boolean(
+    incomingShareId &&
+    initialProjectRef.environmentId &&
+    initialProjectRef.projectId &&
+    !checkoutProject &&
+    routeEnvironmentLoading,
+  );
+
   // The checkout is keyed by its request, so a reconnect that drops and
   // restores the project reads the same checkout instead of running another.
   const flowKey = newTaskFlowKey(currentRoute);
@@ -205,23 +223,20 @@ export function NewTaskDraftRouteScreen({ route }: StaticScreenProps<NewTaskDraf
 
   return (
     <>
-      {preparingBranch ? (
+      {waitingForShareProject || preparingBranch ? (
         <ThreadScreenFallback header={<AppBar title={gt`New thread`} onBack={goBack} />}>
           <View className="flex-1 items-center justify-center bg-screen">
             <Text className="text-foreground">
-              <T>Switching branch...</T>
+              {waitingForShareProject ? gt`Connecting to environment` : <T>Switching branch...</T>}
             </Text>
           </View>
         </ThreadScreenFallback>
       ) : (
         <NewTaskDraftScreen
           initialProjectRef={preparedProjectRef}
-          incomingShareId={
-            Array.isArray(params.incomingShareId)
-              ? params.incomingShareId[0]
-              : params.incomingShareId
-          }
+          incomingShareId={incomingShareId}
           draftId={draftId}
+          group={params.group}
         />
       )}
     </>

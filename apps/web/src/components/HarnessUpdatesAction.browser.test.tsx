@@ -32,6 +32,7 @@ vi.mock(import("~/state/environments"), async () => {
   const { reuseHarnessUpdateCandidates } = await import("./HarnessUpdateLaunchNotification.logic");
   return {
     useEnvironments: (() => ({ environments: state.environments })) as never,
+    useUncheckedHarnesses: () => new Map(),
     useHarnessUpdateCandidates: () =>
       new Map(
         [...state.harnesses].map(([environmentId, harnesses]) => [
@@ -65,7 +66,7 @@ vi.mock(import("~/state/use-atom-command"), () => ({
         return AsyncResult.success(undefined);
       }
       state.checks.push({ environmentId, input });
-      return state.checkResult ?? AsyncResult.success(undefined);
+      return state.checkResult ?? AsyncResult.success({ harnesses: [] });
     }) as never,
 }));
 
@@ -169,7 +170,9 @@ it("provider updates and checks exclude connections without a confirmed manageme
     await check();
   });
   // A model refresh always drops the server's cached latest provider versions.
-  expect(state.checks).toEqual([{ environmentId: writableId, input: { refreshModels: true } }]);
+  expect(state.checks).toEqual([
+    { environmentId: writableId, input: { refreshModels: true, omitHarnesses: false } },
+  ]);
 
   using toast = vi.spyOn(toastManager, "add");
   state.checkResult = AsyncResult.failure(Cause.interrupt());
@@ -177,6 +180,17 @@ it("provider updates and checks exclude connections without a confirmed manageme
     await check();
   });
   expect(toast).not.toHaveBeenCalled();
+  // The machine answered, but could not look up the latest version itself.
+  const unchecked = {
+    ...harness,
+    versionAdvisory: { ...harness.versionAdvisory!, status: "unknown", checkFailed: true },
+  };
+  state.checkResult = AsyncResult.success({ harnesses: [unchecked] });
+  await act(async () => {
+    await check();
+  });
+  expect(toast).toHaveBeenCalledOnce();
+  toast.mockClear();
   state.checkResult = AsyncResult.failure(Cause.fail(new Error("offline")));
   await act(async () => {
     await check({ quiet: true });

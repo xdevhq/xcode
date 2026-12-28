@@ -1,16 +1,13 @@
 // oxlint-disable effecttsgo/global-timers -- Poll TCC only while the native permission helper is open.
 import * as Electron from "electron";
-import { msg } from "gt-i18n";
-
+import { msg, getLocale } from "gt-i18n";
 import { m } from "../i18n/messages.ts";
 import { MAC_PERMISSION_HELPER_CHANNEL } from "../ipc/channels.ts";
-
 import {
   settingsHelperBounds,
   watchMacSettingsWindow,
   type SettingsWindow,
 } from "./MacSettingsWindow.ts";
-
 import { MAC_PERMISSION_SETUP_TITLES, type MacPermission } from "./MacPermission.ts";
 import { escapeHtml, renderHtml } from "../DesktopHtml.ts";
 import helperTemplate from "./macPermissionHelper.html?raw";
@@ -30,6 +27,7 @@ function macAppBundlePath(executable: string): string | undefined {
 function helperHtml(permission: MacPermission, icon: string) {
   const title = escapeHtml(m(MAC_PERMISSION_SETUP_TITLES[permission]));
   return renderHtml(helperTemplate, {
+    locale: escapeHtml(getLocale()),
     title,
     icon: escapeHtml(icon),
     close: escapeHtml(m(msg("Close permission helper"))),

@@ -23,6 +23,7 @@ import type { Calls } from "./Calls.ts";
 import { makeHarnessSession, makeHarnessThread } from "../PersistenceFixtures.ts";
 
 export interface StoryHarnessConfig {
+  readonly enabled?: boolean;
   readonly driver?: string;
   readonly capabilities?: Partial<
     Omit<OrchestrationV2HarnessCapabilities, "turns" | "threads" | "sessions">
@@ -34,10 +35,14 @@ export interface StoryHarnessConfig {
   readonly scriptOpenSession?: boolean;
   readonly scriptEnsureThread?: boolean;
   readonly scriptResumeThread?: boolean;
+  readonly scriptNativeTurnKept?: boolean;
   readonly supportsResumeTurn?: boolean;
   readonly reportsSteerAcceptance?: boolean;
   readonly prefersMessageReferences?: boolean;
   readonly backgroundTasksEndWithProcess?: true;
+  readonly rollbackKeepsBackgroundWork?: true;
+  /** Commands the harness has when a turn starts, read as OpenCode reads its live list. */
+  readonly commands?: ReadonlyArray<string>;
   readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
   readonly hasRunningDetachedCommand?: Effect.Effect<boolean>;
   readonly idleTimeoutMs?: number;
@@ -70,6 +75,7 @@ export interface StubTurn {
   /** The turn this one replaced on the thread, so a story can replay its late events. */
   readonly previous: StubTurn | undefined;
   readonly carriedSteerMessageIds: ReadonlyArray<MessageId>;
+  readonly contextDeferred?: true;
 }
 
 const capabilitiesOf = (config: StoryHarnessConfig): OrchestrationV2HarnessCapabilities => ({
@@ -146,6 +152,7 @@ export const make = (input: {
       const rememberTurn = (
         turn: HarnessAdapter.HarnessAdapterTurnInput | HarnessAdapter.HarnessAdapterResumeTurnInput,
         startedAt: DateTime.Utc,
+        contextDeferred = false,
       ) => {
         const replaced = turns.get(turn.threadId);
         turns.set(turn.threadId, {
@@ -164,6 +171,7 @@ export const make = (input: {
           session: events,
           carriedSteerMessageIds:
             "message" in turn ? (turn.message.carriedSteerMessageIds ?? []) : [],
+          ...(contextDeferred ? { contextDeferred: true } : {}),
           previous: replaced === undefined ? undefined : { ...replaced, previous: undefined },
         });
       };
@@ -225,6 +233,14 @@ export const make = (input: {
           }
           return harnessThread;
         }),
+        ...(input.config.scriptNativeTurnKept
+          ? {
+              nativeTurnKept: ({ harnessThread, nativeTurnId }) =>
+                calls
+                  .suspend("nativeTurnKept", { ...threadOf(harnessThread), nativeTurnId })
+                  .pipe(Effect.map((kept) => kept ?? true)),
+            }
+          : {}),
         ...(input.config.supportsResumeTurn
           ? {
               resumeTurn: Effect.fn("Story.StubAdapter.resumeTurn")(function* (
@@ -238,19 +254,31 @@ export const make = (input: {
           : {}),
         startTurn: Effect.fn("Story.StubAdapter.startTurn")(function* (turn) {
           const startedAt = yield* DateTime.now;
+          const name = /^\/(\S+)/u.exec(turn.bareCommand?.text ?? "")?.[1];
+          const command =
+            name !== undefined && input.config.commands?.includes(name)
+              ? turn.bareCommand
+              : undefined;
           yield* calls.suspend("startTurn", {
             ...base,
             threadId: turn.threadId,
             runId: turn.runId,
             messageId: turn.message.messageId,
-            text: turn.message.text,
-            attachments: turn.message.attachments.map((attachment) => attachment.name),
+            text: command?.text ?? turn.message.text,
+            attachments:
+              command === undefined
+                ? turn.message.attachments.map((attachment) => attachment.name)
+                : [],
             model: turn.modelSelection.model,
             cwd: turn.runtimePolicy.cwd,
             harnessThreadId: turn.harnessThread.id,
+            pendingBackgroundTaskIds: (turn.harnessThread.pendingBackgroundTasks ?? []).map(
+              (task) => task.taskId,
+            ),
             raw: turn,
           });
-          rememberTurn(turn, startedAt);
+          yield* command?.onSend ?? turn.onPromptOffer ?? Effect.void;
+          rememberTurn(turn, startedAt, command !== undefined);
         }),
         compactThread: Effect.fn("Story.StubAdapter.compactThread")(function* (turn) {
           const startedAt = yield* DateTime.now;
@@ -273,6 +301,7 @@ export const make = (input: {
               messageId: steer.message.messageId,
               text: steer.message.text,
               requeuedIfUnread: steer.requeuedIfUnread === true,
+              delegatedCompletion: steer.message.delegatedCompletion !== undefined,
               raw: steer,
             })
             .pipe(Effect.asVoid),
@@ -326,7 +355,12 @@ export const make = (input: {
               Effect.map(
                 (snapshot) =>
                   snapshot ?? {
-                    harnessThread: rollback.harnessThread,
+                    harnessThread: {
+                      ...rollback.harnessThread,
+                      ...(input.config.rollbackKeepsBackgroundWork === true
+                        ? { rollbackKeptBackgroundWork: true as const }
+                        : {}),
+                    },
                     messages: [],
                     runtimeRequests: [],
                   },

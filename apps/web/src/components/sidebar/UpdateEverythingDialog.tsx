@@ -3,8 +3,7 @@ import { EnvironmentId } from "@xcode/contracts";
 import { Atom } from "effect/reactivity";
 import { ChevronRightIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part, Var } from "gt-react";
-import { Fragment, type RefObject, useRef } from "react";
-
+import { Fragment, type RefObject, useRef, type ReactNode } from "react";
 import { environmentThreadShells } from "~/state/threads";
 import {
   AlertDialog,
@@ -20,6 +19,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collaps
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { ScrollArea } from "../ui/scroll-area";
 import type { RestartingMachine, UpdateEverythingRow } from "./updateEverything.logic";
+import { ServerUpdateErrorText } from "../ServerUpdateAction";
 
 const isRunning = (status: string) =>
   status === "preparing" || status === "starting" || status === "running";
@@ -51,6 +51,7 @@ interface UpdateEverythingDialogProps {
   readonly restarts: ReadonlyArray<RestartingMachine>;
   readonly onConfirm: () => void;
   readonly notes?: ReadonlyArray<string>;
+  readonly releaseNotes?: ReactNode;
   /** Machines are still looking for provider updates, so more rows can appear. */
   readonly checking?: boolean;
 }
@@ -96,6 +97,7 @@ function UpdateEverythingDialogContent({
   restarts,
   onConfirm,
   notes = [],
+  releaseNotes = null,
   cancelRef,
   checking = false,
 }: UpdateEverythingDialogContentProps) {
@@ -122,7 +124,8 @@ function UpdateEverythingDialogContent({
   const updating = rows.filter((row) => row.app !== null || row.harnesses.length > 0);
   const skipped = rows.filter((row) => row.skipped !== null);
   const hasNothingToUpdate = updating.length === 0;
-  const hasBody = notes.length > 0 || updating.length > 0 || skipped.length > 0;
+  const hasBody =
+    notes.length > 0 || updating.length > 0 || skipped.length > 0 || releaseNotes !== null;
 
   return (
     <>
@@ -177,7 +180,7 @@ function UpdateEverythingDialogContent({
         <ScrollArea scrollFade>
           <div className="flex flex-col gap-3 px-6 pb-4">
             {notes.map((note) => (
-              <p key={note} className="text-muted-foreground text-sm">
+              <p key={note} className="text-muted-foreground text-sm wrap-anywhere">
                 {note}
               </p>
             ))}
@@ -259,12 +262,19 @@ function UpdateEverythingDialogContent({
                         <span className="max-w-32 min-w-0">
                           <MiddleTruncate value={row.label} />
                         </span>
-                        <span className="wrap-anywhere">{row.skipped}</span>
+                        <span className="wrap-anywhere">
+                          <ServerUpdateErrorText message={row.skipped ?? ""} />
+                        </span>
                       </Fragment>
                     ))}
                   </div>
                 </CollapsiblePanel>
               </Collapsible>
+            ) : null}
+            {releaseNotes !== null ? (
+              <section aria-label={gt`Update release notes`} className="border-t pt-3">
+                {releaseNotes}
+              </section>
             ) : null}
           </div>
         </ScrollArea>

@@ -3,7 +3,7 @@ import {
   CommandId,
   type OrchestrationV2Run,
   OrchestrationV2DomainEvent,
-  type OrchestrationV2HarnessThread,
+  OrchestrationV2HarnessThread,
   type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
   OrchestrationV2StoredEvent,
@@ -17,6 +17,9 @@ import {
   HarnessUserInputAnswers,
   ThreadId,
   ThreadTokenUsageSnapshot,
+  HarnessTurnId,
+  OrchestrationV2HarnessGoal,
+  OrchestrationV2HarnessThreadNativeMetadata,
 } from "@xcode/contracts";
 import * as HarnessCommitBatch from "./HarnessCommitBatch.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
@@ -35,13 +38,11 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
-
 import { validateHistoryArchiveCommit } from "./ThreadHistoryArchiveCommitGuard.ts";
 import { replayAndBufferProjectedLiveEvents } from "./LiveStreamBudget.ts";
 import type { UnsequencedProjectEvent } from "../persistence/OrchestrationEventStore.ts";
 import { projectStoredEventForWire } from "./WireProjection.ts";
 import { makeRunOutcomeRecorder, type RunOutcome } from "./RunMetrics.ts";
-
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventStore from "./EventStore.ts";
@@ -49,6 +50,8 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as RunAdmission from "./RunAdmission.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
+import * as NodeUtil from "node:util";
+import * as Struct from "effect/Struct";
 
 const encodeThreadIds = Schema.encodeSync(Schema.fromJsonString(Schema.Array(ThreadId)));
 
@@ -159,6 +162,8 @@ export interface EventSinkV2Shape {
     readonly commandId?: CommandId;
     readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
     readonly moveTurnItemToEnd?: OrchestrationV2TurnItem["id"];
+    /** Superseded harness-session.updated sequences deleted in the same transaction after insert. */
+    readonly replaceHarnessSessionSequences?: ReadonlyArray<number>;
   }) => Effect.Effect<ReadonlyArray<OrchestrationV2StoredEvent>, EventSinkV2Error>;
   readonly writeWithEffects: (input: {
     readonly advanceHarnessSessionRuntime?: HarnessSessionId;
@@ -210,8 +215,17 @@ export interface EventSinkV2Shape {
     readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
     readonly effects?: ReadonlyArray<EffectOutbox.PendingOrchestrationEffectV2>;
     readonly cancelUnsettledEffects?: EffectCancellation;
+    /**
+     * The roster the harness loaded this thread with, for a write in "starting". What the load
+     * added or dropped is applied to the stored roster; without it the stored roster stays.
+     */
+    readonly loadedFromBackgroundTasks?: OrchestrationV2HarnessThread["pendingBackgroundTasks"];
     /** Like writeWithEffects' keepStoredContextUsage. */
     readonly keepStoredContextUsage?: boolean;
+    /** Leaves out each harness-turn.updated whose stored turn has already ended. */
+    readonly keepEndedHarnessTurns?: boolean;
+    /** Let pending completions settle, then refuse unless each turn is still cancelled or interrupted. */
+    readonly whileHarnessTurnsStopped?: ReadonlyArray<HarnessTurnId>;
   }) => Effect.Effect<
     {
       readonly committed: boolean;
@@ -219,7 +233,11 @@ export interface EventSinkV2Shape {
     },
     EventSinkV2Error
   >;
-  /** Commits only if the expected attempt and ordinal still own the provider thread, protecting newer attempts. */
+  /**
+   * Commits only if the expected attempt and ordinal still own the harness thread, protecting newer attempts.
+   * Until a newer run that claimed the thread has a harness turn, only the older run hears about
+   * background work, so its roster still commits, onto the newer run's row.
+   */
   readonly writeIfHarnessThreadOwner: (input: {
     readonly guardPendingRequestCancellations?: boolean;
     readonly harnessEventOrigin?: HarnessEventOrigin;
@@ -236,7 +254,7 @@ export interface EventSinkV2Shape {
     },
     EventSinkV2Error
   >;
-  /** Commits only if the full provider row equals expected; some writers do not advance updatedAt. */
+  /** Compare the full row with missing defaults filled in. Some writers do not advance updatedAt. */
   readonly writeIfHarnessThreadUnchanged: (input: {
     readonly expected: OrchestrationV2HarnessThread;
     readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
@@ -377,6 +395,30 @@ class CommitCancellations extends Context.Reference<Array<string> | undefined>(
 class AdmissionDenied extends Schema.TaggedError<AdmissionDenied>()("AdmissionDenied", {
   reason: Schema.String,
 }) {}
+
+// Decode only the defaults. Decoding a stored row can discard unknown fields
+// or turn a newer task kind into "background_task".
+const harnessThreadDefaults = Schema.decodeSync(
+  OrchestrationV2HarnessThread.mapFields(
+    Struct.pick(["pendingBackgroundTasks", "contextUsage", "nativeMetadata", "goal"]),
+  ),
+)({});
+
+const harnessThreadWithDefaults = (json: string) => ({
+  ...harnessThreadDefaults,
+  ...(JSON.parse(json) as Record<string, unknown>),
+});
+
+const matchesHarnessThreadWithDefaults = (stored: string, expected: string) => {
+  try {
+    return NodeUtil.isDeepStrictEqual(
+      harnessThreadWithDefaults(stored),
+      harnessThreadWithDefaults(expected),
+    );
+  } catch {
+    return false;
+  }
+};
 
 const layerBase: Layer.Layer<
   EventSinkV2,
@@ -697,6 +739,11 @@ const layerBase: Layer.Layer<
     const decodeStoredContextUsage = Schema.decodeUnknownEffect(
       Schema.fromJsonString(ThreadTokenUsageSnapshot),
     );
+    const decodeStoredDeliveredInstructions = Schema.decodeUnknownEffect(
+      Schema.fromJsonString(
+        OrchestrationV2HarnessThreadNativeMetadata.fields.deliveredInstructions,
+      ),
+    );
     // The enclosing write span already traces this projection bookkeeping.
     const keepNewerContextUsage = Effect.fnUntraced(function* (
       event: OrchestrationV2DomainEvent,
@@ -707,10 +754,13 @@ const layerBase: Layer.Layer<
       }
       const rows = yield* sql<{
         readonly context_usage: string | null;
+        readonly delivered_instructions: string | null;
         readonly updated_at: string | null;
       }>`
         SELECT
           json_extract(payload_json, '$.contextUsage') AS context_usage,
+          json_extract(payload_json, '$.nativeMetadata.deliveredInstructions')
+            AS delivered_instructions,
           json_extract(payload_json, '$.updatedAt') AS updated_at
         FROM orchestration_v2_projection_harness_threads
         WHERE harness_thread_id = ${event.payload.id}
@@ -728,15 +778,102 @@ const layerBase: Layer.Layer<
         stored.context_usage === null
           ? null
           : yield* decodeStoredContextUsage(stored.context_usage);
+      const { deliveredInstructions: snapshotInstructions, ...nativeMetadata } =
+        event.payload.nativeMetadata ?? {};
+      // A compaction reported after the turn settled drops this record; an older one must not return.
+      const deliveredInstructions =
+        stored.delivered_instructions === null
+          ? undefined
+          : yield* decodeStoredDeliveredInstructions(stored.delivered_instructions);
       return {
         ...event,
         payload: {
           ...event.payload,
           contextUsage,
+          ...(snapshotInstructions === undefined && deliveredInstructions === undefined
+            ? {}
+            : {
+                nativeMetadata: {
+                  ...nativeMetadata,
+                  ...(deliveredInstructions === undefined ? {} : { deliveredInstructions }),
+                },
+              }),
           // Keep the stored report's time, or the next older snapshot would look newer.
           ...(olderSnapshot && storedUpdatedAt !== null ? { updatedAt: storedUpdatedAt } : {}),
         },
       };
+    });
+
+    const readStoredHarnessThread = Effect.fnUntraced(function* (id: HarnessThreadId) {
+      const rows = yield* sql<{ readonly payload_json: string }>`
+        SELECT payload_json
+        FROM orchestration_v2_projection_harness_threads
+        WHERE harness_thread_id = ${id}
+        LIMIT 1
+      `;
+      return rows[0] === undefined
+        ? undefined
+        : yield* ProjectionStore.decodeHarnessThreadPayload(rows[0].payload_json);
+    });
+
+    const decodeStoredGoal = Schema.decodeUnknownEffect(
+      Schema.fromJsonString(OrchestrationV2HarnessGoal),
+    );
+    // Stop settles from a snapshot it read before the agent's goal change was stored. Only the
+    // agent knows whether its goal survives Stop, so the stored goal wins.
+    const keepStoredGoal = Effect.fnUntraced(function* (
+      event: OrchestrationV2DomainEvent,
+    ): Effect.fn.Return<OrchestrationV2DomainEvent, unknown> {
+      if (event.type !== "harness-thread.updated" || event.payload.goal == null) return event;
+      const rows = yield* sql<{ readonly goal: string | null }>`
+        SELECT json_extract(payload_json, '$.goal') AS goal
+        FROM orchestration_v2_projection_harness_threads
+        WHERE harness_thread_id = ${event.payload.id}
+        LIMIT 1
+      `;
+      const stored = rows[0];
+      if (stored === undefined) return event;
+      const goal = stored.goal === null ? null : yield* decodeStoredGoal(stored.goal);
+      return { ...event, payload: { ...event.payload, goal } };
+    });
+
+    // Before a run's turn starts, an older run can still store the roster, so the snapshot that
+    // the starting run read earlier must not put ended work back.
+    const keepStoredBackgroundTasks = Effect.fnUntraced(function* (
+      event: OrchestrationV2DomainEvent,
+      loadedFrom: OrchestrationV2HarnessThread["pendingBackgroundTasks"],
+    ): Effect.fn.Return<OrchestrationV2DomainEvent, unknown> {
+      if (event.type !== "harness-thread.updated") return event;
+      const loaded = event.payload.pendingBackgroundTasks ?? [];
+      const stored = yield* readStoredHarnessThread(event.payload.id);
+      if (stored === undefined) return event;
+      const storedTasks = stored.pendingBackgroundTasks ?? [];
+      if (loaded.length === 0 && storedTasks.length === 0) return event;
+      const idsOf = (tasks: typeof loaded) => new Set(tasks.map((task) => task.taskId));
+      const before = idsOf(loadedFrom ?? loaded);
+      const loadedIds = idsOf(loaded);
+      const storedIds = idsOf(storedTasks);
+      return {
+        ...event,
+        payload: {
+          ...event.payload,
+          pendingBackgroundTasks: [
+            ...storedTasks.filter((task) => !before.has(task.taskId) || loadedIds.has(task.taskId)),
+            ...loaded.filter((task) => !before.has(task.taskId) && !storedIds.has(task.taskId)),
+          ],
+        },
+      };
+    });
+
+    const isStoredHarnessTurnEnded = Effect.fnUntraced(function* (id: HarnessTurnId) {
+      const rows = yield* sql<{ readonly status: string }>`
+        SELECT status
+        FROM orchestration_v2_projection_harness_turns
+        WHERE harness_turn_id = ${id}
+          AND status NOT IN ('pending', 'running')
+        LIMIT 1
+      `;
+      return rows.length > 0;
     });
 
     const normalizeEvents = (
@@ -1043,7 +1180,7 @@ const layerBase: Layer.Layer<
       input: Parameters<EventSinkV2Shape["writeWithEffects"]>[0] &
         Pick<
           Parameters<EventSinkV2Shape["write"]>[0],
-          "moveTurnItemToEnd" | "skipUnchangedNode" | "decoded"
+          "moveTurnItemToEnd" | "skipUnchangedNode" | "decoded" | "replaceHarnessSessionSequences"
         >,
     ) {
       yield* Effect.annotateCurrentSpan({
@@ -1062,6 +1199,7 @@ const layerBase: Layer.Layer<
         input.events.length === 1 &&
         input.effects.length === 0 &&
         input.onlyIf === undefined &&
+        input.replaceHarnessSessionSequences === undefined &&
         input.commandId === undefined &&
         input.unlessNativeThreadOwned === undefined &&
         input.expectedHarnessSessionRuntime === undefined &&
@@ -1249,6 +1387,18 @@ const layerBase: Layer.Layer<
             ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
             events: normalized,
           });
+          if (committed.length > 0 && input.replaceHarnessSessionSequences?.length) {
+            const minSeq = Math.min(...committed.map((stored) => stored.sequence));
+            const threads = [...new Set(committed.map((stored) => stored.event.threadId))];
+            yield* sql`
+              DELETE FROM orchestration_events
+              WHERE sequence IN ${sql.in(input.replaceHarnessSessionSequences)}
+                AND sequence < ${minSeq}
+                AND aggregate_kind = 'thread'
+                AND stream_id IN ${sql.in(threads)}
+                AND event_type = 'harness-session.updated'
+            `;
+          }
           const outcomes = yield* applyStoredEvents(committed, input.harnessEventOrigin);
           yield* effectOutbox.enqueue(input.effects);
           return { committed, outcomes };
@@ -1281,7 +1431,7 @@ const layerBase: Layer.Layer<
           "orchestration_v2.thread_id": input.threadId,
         });
 
-        return yield* commitThenPublish(
+        const write = commitThenPublish(
           [input.threadId, ...projectedThreadIds(input.events)],
           Effect.gen(function* () {
             const rows = yield* sql<{
@@ -1327,10 +1477,45 @@ const layerBase: Layer.Layer<
               }
             }
 
+            if (input.whileHarnessTurnsStopped !== undefined) {
+              const reported = yield* sql`
+                SELECT 1
+                FROM orchestration_v2_projection_harness_turns
+                WHERE harness_turn_id IN ${sql.in(input.whileHarnessTurnsStopped)}
+                  AND status NOT IN ('cancelled', 'interrupted')
+                LIMIT 1
+              `;
+              const reports =
+                reported.length > 0
+                  ? []
+                  : coordinator.pendingTurnReports(input.whileHarnessTurnsStopped);
+              if (reported.length > 0 || reports.length > 0) {
+                return {
+                  committed: false as const,
+                  storedEvents: [] as ReadonlyArray<OrchestrationV2StoredEvent>,
+                  reports,
+                };
+              }
+            }
+
+            const requested =
+              input.keepEndedHarnessTurns === true
+                ? yield* Effect.filter(input.events, (event) =>
+                    event.type === "harness-turn.updated"
+                      ? Effect.map(isStoredHarnessTurnEnded(event.payload.id), (ended) => !ended)
+                      : Effect.succeed(true),
+                  )
+                : input.events;
+            const events =
+              input.expectedStatus === "starting"
+                ? yield* Effect.forEach(requested, (event) =>
+                    keepStoredBackgroundTasks(event, input.loadedFromBackgroundTasks),
+                  )
+                : requested;
             const normalized = yield* normalizeEvents(
               input.guardPendingRequestCancellations === true
-                ? yield* guardRequestCancellations(input.events)
-                : input.events,
+                ? yield* guardRequestCancellations(events)
+                : events,
               undefined,
               input.keepStoredContextUsage,
             );
@@ -1361,8 +1546,54 @@ const layerBase: Layer.Layer<
               yield* publishStoredEvents(result.storedEvents, result.outcomes);
             }),
         );
+        // A completion needs this same writer. Outside the transaction wait for just one
+        // report, since a second subscriber may still be processing a copy of the same event.
+        let result = yield* write;
+        while (result.reports?.length) {
+          yield* Effect.raceAll(result.reports);
+          result = yield* write;
+        }
+        return result;
       },
     );
+
+    // The enclosing write span already traces this ownership check.
+    const rosterBeforeNewerTurn = Effect.fnUntraced(function* (
+      input: Parameters<EventSinkV2Shape["writeIfHarnessThreadOwner"]>[0],
+    ): Effect.fn.Return<ReadonlyArray<OrchestrationV2DomainEvent>, unknown> {
+      const waiting = yield* sql`
+        SELECT 1
+        FROM orchestration_v2_projection_harness_threads p
+        JOIN orchestration_v2_projection_runs r
+          ON r.thread_id = p.thread_id
+         AND r.ordinal = p.last_run_ordinal
+        WHERE p.harness_thread_id = ${input.harnessThreadId}
+          AND p.last_run_ordinal > ${input.expectedLastRunOrdinal}
+          AND NOT EXISTS (
+            SELECT 1
+            FROM orchestration_v2_projection_harness_turns t
+            WHERE t.run_attempt_id = json_extract(r.payload_json, '$.activeAttemptId')
+          )
+        LIMIT 1
+      `;
+      if (waiting.length === 0) return [];
+      const stored = yield* readStoredHarnessThread(input.harnessThreadId);
+      if (stored === undefined) return [];
+      return input.events.flatMap((event) =>
+        event.type === "harness-thread.updated" && event.payload.id === stored.id
+          ? [
+              {
+                ...event,
+                payload: {
+                  ...stored,
+                  pendingBackgroundTasks: event.payload.pendingBackgroundTasks,
+                  updatedAt: event.payload.updatedAt,
+                },
+              },
+            ]
+          : [],
+      );
+    });
 
     const writeIfHarnessThreadOwnerEffect = Effect.fn(
       "orchestrationV2.EventSink.writeIfHarnessThreadOwner",
@@ -1394,11 +1625,14 @@ const layerBase: Layer.Layer<
             LIMIT 1
           `;
           const current = rows[0];
-          if (
-            current === undefined ||
-            current.active_attempt_id !== input.activeAttemptId ||
-            current.last_run_ordinal !== input.expectedLastRunOrdinal
-          ) {
+          const owned =
+            current !== undefined && current.active_attempt_id === input.activeAttemptId;
+          const events = !owned
+            ? []
+            : current.last_run_ordinal === input.expectedLastRunOrdinal
+              ? input.events
+              : yield* rosterBeforeNewerTurn(input);
+          if (events.length === 0) {
             return {
               committed: false as const,
               storedEvents: [] as ReadonlyArray<OrchestrationV2StoredEvent>,
@@ -1407,8 +1641,8 @@ const layerBase: Layer.Layer<
 
           const normalized = yield* normalizeEvents(
             input.guardPendingRequestCancellations === true
-              ? yield* guardRequestCancellations(input.events)
-              : input.events,
+              ? yield* guardRequestCancellations(events)
+              : events,
           );
           const storedEvents = yield* eventStore.append({
             ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
@@ -1429,12 +1663,17 @@ const layerBase: Layer.Layer<
       readStoredPayload: Effect.Effect<ReadonlyArray<{ readonly payload_json: string }>, E>,
       expectedJson: string,
       events: ReadonlyArray<OrchestrationV2DomainEvent>,
+      matchesWithDefaults?: (stored: string, expected: string) => boolean,
     ) =>
       commitThenPublish(
         projectedThreadIds(events),
         Effect.gen(function* () {
           const rows = yield* readStoredPayload;
-          if (rows[0]?.payload_json !== expectedJson) {
+          const stored = rows[0]?.payload_json;
+          if (
+            stored === undefined ||
+            (stored !== expectedJson && !matchesWithDefaults?.(stored, expectedJson))
+          ) {
             return {
               committed: false as const,
               storedEvents: [] as ReadonlyArray<OrchestrationV2StoredEvent>,
@@ -1469,6 +1708,7 @@ const layerBase: Layer.Layer<
         `,
         expectedJson,
         input.events,
+        matchesHarnessThreadWithDefaults,
       );
     });
 
@@ -1906,10 +2146,14 @@ const layerBase: Layer.Layer<
             Effect.provideService(SqlClient.SqlClient, sql),
           );
           const runId = input.updateDelegatedCompletionOnlyRunId;
+          const events =
+            input.commandType === "thread.background-work.settle"
+              ? yield* Effect.forEach(input.events, keepStoredGoal)
+              : input.events;
           const normalized = yield* normalizeEvents(
             runId === undefined
-              ? input.events
-              : yield* updateDelegatedCompletionOnly(input.events, (id) => id === runId),
+              ? events
+              : yield* updateDelegatedCompletionOnly(events, (id) => id === runId),
           );
           const storedEvents = yield* eventStore.append({
             commandId: input.commandId,

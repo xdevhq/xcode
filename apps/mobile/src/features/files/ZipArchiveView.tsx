@@ -11,7 +11,12 @@ import {
   errorDisplayMessage,
   Marked,
 } from "@xcode/client-runtime/errors";
-import { formatAttachmentSize } from "@xcode/client-runtime/state/attachments";
+import {
+  formatAttachmentSize,
+  type AttachmentAddition,
+  beginAttachmentAddition,
+  endAttachmentAddition,
+} from "@xcode/client-runtime/state/attachments";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import {
   ARCHIVE_ENTRY_MAX_BYTES,
@@ -745,12 +750,25 @@ export function ZipArchiveView(props: {
   );
 }
 
-async function addZipEntryToDraft(input: {
-  readonly entry: ZipEntry;
-  readonly draftKey: string;
-  readonly maxBytes: number;
-  readonly signal: AbortSignal;
-}) {
+async function addZipEntryToDraft(input: Parameters<typeof addZipEntry>[0]) {
+  // Added when tapped: what joins the draft while the entry is written out goes behind it.
+  const addition = beginAttachmentAddition();
+  try {
+    await addZipEntry(input, addition);
+  } finally {
+    endAttachmentAddition(addition);
+  }
+}
+
+async function addZipEntry(
+  input: {
+    readonly entry: ZipEntry;
+    readonly draftKey: string;
+    readonly maxBytes: number;
+    readonly signal: AbortSignal;
+  },
+  addition: AttachmentAddition,
+) {
   const { entry, signal } = input;
   const file = await writeGeneratedAttachmentFile({
     bytes: entry.bytes,
@@ -770,7 +788,12 @@ async function addZipEntryToDraft(input: {
       signal.throwIfAborted();
     }
     // Rejected attachments are cleaned up by the draft store.
-    if (appendComposerDraftAttachments(input.draftKey, [attachment], { appendReference: true }))
+    if (
+      appendComposerDraftAttachments(input.draftKey, [attachment], {
+        appendReference: true,
+        addition,
+      })
+    )
       throw new Error(
         (await getMessages())(msg("This message already has as many attachments as it can hold.")),
       );

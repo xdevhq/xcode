@@ -18,6 +18,7 @@ import {
 } from "../../state/use-composer-drafts";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { fillPendingSecretRequest } from "./SecretRequestCard";
+import { leadingBoundary } from "@xcode/client-runtime/composer-editor/inline-context-references";
 
 type Paste = NonNullable<ReturnType<typeof pastedSecretsInEdit>>;
 
@@ -82,8 +83,7 @@ export function useSecurePastedKeys(input: {
     });
     if (operation.signal.aborted) return;
     if (references.length > 0) {
-      const before = removed[caret - 1];
-      const prefix = before !== undefined && !/\s/u.test(before) ? " " : "";
+      const prefix = leadingBoundary(removed, caret);
       insertComposerDraftText(draftKey, `${prefix}${references.join(" ")} `, {
         text: removed,
         start: caret,

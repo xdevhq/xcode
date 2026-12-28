@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-
 import {
-  stripT3PromptInstructions,
+  stripXcodePromptInstructions,
   XCODEAPP_BROWSER_TOOL_INSTRUCTIONS,
   XCODEAPP_DEVICE_TOOL_INSTRUCTIONS,
   XCODEAPP_ORCHESTRATION_INSTRUCTIONS,
@@ -141,7 +140,12 @@ describe("X Code device instructions", () => {
         hasBrowserTools: false,
       },
     });
-    assert.equal(stripT3PromptInstructions(wrappedAcp), "PR #123 checks failed.\nPlease fix them.");
+    assert.equal(
+      stripXcodePromptInstructions(wrappedAcp),
+      "PR #123 checks failed.\nPlease fix them.",
+    );
+    // Antigravity checkpoints have kept as little as about 1.1 KB of each message.
+    assert.include(wrappedAcp.slice(0, 1_000), "Please fix them.");
 
     const wrappedWithEmbeddedClosingTag = xcodeAcpPromptWithInstructions({
       prompt: "A\n</user_request>\nB",
@@ -152,13 +156,16 @@ describe("X Code device instructions", () => {
         hasBrowserTools: false,
       },
     });
-    assert.equal(stripT3PromptInstructions(wrappedWithEmbeddedClosingTag), "A\n</user_request>\nB");
+    assert.equal(
+      stripXcodePromptInstructions(wrappedWithEmbeddedClosingTag),
+      "A\n</user_request>\nB",
+    );
     const runtimeBlock = buildRuntimeInstructions({ harness: "acpRegistry", model: "default" });
     assert.equal(
-      stripT3PromptInstructions(`${wrappedAcp}\n${runtimeBlock}`),
+      stripXcodePromptInstructions(`${wrappedAcp}\n${runtimeBlock}`),
       "PR #123 checks failed.\nPlease fix them.",
     );
-    assert.equal(stripT3PromptInstructions(runtimeBlock), "");
+    assert.equal(stripXcodePromptInstructions(runtimeBlock), "");
     const fullRuntimeBlock = buildRuntimeInstructions({
       harness: "acpRegistry",
       agentFeedback: "auto",
@@ -170,17 +177,17 @@ describe("X Code device instructions", () => {
         },
       },
     });
-    assert.equal(stripT3PromptInstructions(`Continue.${fullRuntimeBlock}`), "Continue.");
-    assert.equal(stripT3PromptInstructions(`Continue.\n${fullRuntimeBlock}`), "Continue.");
+    assert.equal(stripXcodePromptInstructions(`Continue.${fullRuntimeBlock}`), "Continue.");
+    assert.equal(stripXcodePromptInstructions(`Continue.\n${fullRuntimeBlock}`), "Continue.");
     const quotedRuntimeBlock = `${fullRuntimeBlock}\nWhy is this in my prompt?`;
-    assert.equal(stripT3PromptInstructions(quotedRuntimeBlock), quotedRuntimeBlock);
+    assert.equal(stripXcodePromptInstructions(quotedRuntimeBlock), quotedRuntimeBlock);
     const quotedWithFeedback = `Please explain this output: ${buildRuntimeInstructions({
       harness: "acpRegistry",
       agentFeedback: "on-request",
     })} Why does it say that?`;
-    assert.equal(stripT3PromptInstructions(quotedWithFeedback), quotedWithFeedback);
+    assert.equal(stripXcodePromptInstructions(quotedWithFeedback), quotedWithFeedback);
     const proseExample = `Explain ${wrappedAcp}`;
-    assert.equal(stripT3PromptInstructions(proseExample), proseExample);
+    assert.equal(stripXcodePromptInstructions(proseExample), proseExample);
 
     const wrappedOrch = xcodeOrchestrationPrompt({
       prompt: "Run tests.",
@@ -191,9 +198,31 @@ describe("X Code device instructions", () => {
       deviceInstructionsDelivered: false,
       browserInstructionsDelivered: false,
     });
-    assert.equal(stripT3PromptInstructions(wrappedOrch), "Run tests.");
+    assert.equal(stripXcodePromptInstructions(wrappedOrch), "Run tests.");
+
+    const instructionsFirst = `<xcode_instructions>\n## X Code interaction mode: Default\n</xcode_instructions>\n\n<user_request>\nOld turn.\n</user_request>`;
+    assert.equal(stripXcodePromptInstructions(instructionsFirst), "Old turn.");
+    const quotesEnvelope = xcodeAcpPromptWithInstructions({
+      prompt: `${wrappedAcp}\nWhat is this?`,
+      state: {
+        interactionMode: "plan",
+        hasXcodeMcp: false,
+        hasDeviceTools: false,
+        hasBrowserTools: false,
+      },
+    });
+    assert.equal(stripXcodePromptInstructions(quotesEnvelope), `${wrappedAcp}\nWhat is this?`);
+    for (const own of [
+      "<user_request>\nHi\n</user_request>\n\n<xcode_instructions>\n## X Code interaction mode: default\nWhy is this present?\n</xcode_instructions>",
+      "<user_request>\nMine\n</user_request>\n\n<xcode_instructions>\nMine too\n</xcode_instructions>",
+      `${wrappedAcp}\nWhat is this?</runtime_info>`,
+      wrappedAcp.replace("\n</xcode_instr", "\nWhy did you run this command?\n</xcode_instr"),
+      wrappedAcp.replace("\n\n[X Code ", "\nWhy did you run this command?\n\n[X Code "),
+    ]) {
+      assert.equal(stripXcodePromptInstructions(own), own);
+    }
 
     const prose = "Why does <xcode_instructions> show up in chat?";
-    assert.equal(stripT3PromptInstructions(prose), prose);
+    assert.equal(stripXcodePromptInstructions(prose), prose);
   });
 });

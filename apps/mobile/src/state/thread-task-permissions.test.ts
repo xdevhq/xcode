@@ -177,11 +177,15 @@ vi.mock("./use-thread-selection", () => ({
   }),
 }));
 vi.mock("./use-thread-detail", () => ({
-  useSelectedThreadProjection: () =>
+  useSelectedThreadOutline: () =>
     state.projection === null ? null : { projection: state.projection },
-  useSelectedQuietThreadStructure: () =>
-    state.projection === null ? null : { projection: state.projection },
-  useSelectedQuietVisibleTurnItems: () => [],
+  useQuietThreadStructure: (ref: unknown) =>
+    ref === null || state.projection === null ? null : { projection: state.projection },
+  useQuietVisibleTurnItems: () => [],
+  useThreadStructureValue: <A>(ref: unknown, select: (structure: unknown) => A) =>
+    select(ref === null ? null : state.projection),
+  useQuietVisibleTurnItemsValue: <A>(_ref: unknown, select: (rows: ReadonlyArray<never>) => A) =>
+    select([]),
   useSelectedThreadPendingRequests: () => state.pendingRequests,
 }));
 vi.mock("./use-atom-command", () => ({ useAtomCommand: <A>(command: A) => command }));
@@ -227,6 +231,7 @@ vi.mock("./use-composer-drafts", async () => {
     setFreshSessionPending: state.setFreshPending,
     clearComposerDraftContent: state.clearDraft,
     clearComposerDraft: state.clearDraft,
+    flushComposerDrafts: async () => {},
     setComposerDraftText: (_key: string, text: string) => {
       state.draft.text = text;
     },

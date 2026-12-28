@@ -1,4 +1,3 @@
-import { pipe } from "effect/Function";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { HarnessReplayEntry, HarnessReplayTranscript } from "@xcode/contracts";
@@ -33,6 +32,7 @@ import {
   checkpointWorkspace,
   makeCheckpointWorkspace,
 } from "@xcode/harness-testing/replayWorkspace";
+import * as Function from "effect/Function";
 
 // Exclude user context; --approve lets the throwaway workspace's `.pi/settings.json` load.
 const HERMETIC_LAUNCH_ARGS =
@@ -104,7 +104,7 @@ function normalizeEntries(input: {
       .replaceAll(input.workspace, "<workspace>")
       .replaceAll(home.length > 1 ? home : "\0", "~")
       .replace(ISO_TIMESTAMP_PATTERN, (iso) =>
-        pipe(
+        Function.pipe(
           DateTime.makeUnsafe(iso),
           DateTime.toEpochMillis,
           shiftTime,

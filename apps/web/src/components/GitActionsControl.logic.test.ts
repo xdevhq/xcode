@@ -1,4 +1,4 @@
-import { type VcsStatusResult } from "@xcode/contracts";
+import type { VcsStatusResult } from "@xcode/contracts";
 import { resolveAutoFeatureBranchName } from "@xcode/shared/git";
 import { assert, describe, it } from "vite-plus/test";
 import {

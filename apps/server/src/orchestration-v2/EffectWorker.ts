@@ -1,4 +1,10 @@
-import { CommandId, type RunId } from "@xcode/contracts";
+import {
+  CommandId,
+  type RunId,
+  type ThreadId,
+  type OrchestrationV2HarnessThread,
+  type OrchestrationV2Run,
+} from "@xcode/contracts";
 import { causeErrorTag, errorTag } from "@xcode/shared/observability";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -14,7 +20,6 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SqlError from "effect/sql/SqlError";
-
 import {
   increment,
   metricAttributes,
@@ -37,6 +42,8 @@ import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationServic
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { continueRestartedRun } from "./RestartContinuation.ts";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
 
 const isHarnessTurnControlError = Schema.is(HarnessTurnControlService.HarnessTurnControlError);
 
@@ -166,6 +173,31 @@ export const layerExecutor: Layer.Layer<
             ),
         ),
       );
+    const failUnreleasedHandoff = Effect.fn("OrchestrationEffectExecutorV2.failUnreleasedHandoff")(
+      function* (
+        threadId: ThreadId,
+        run: OrchestrationV2Run | undefined,
+        cause: unknown,
+        unreleasedHarnessThread?: OrchestrationV2HarnessThread,
+      ) {
+        const attemptId = run?.activeAttemptId;
+        const rootNodeId = run?.rootNodeId;
+        if (run?.status !== "starting" || attemptId == null || rootNodeId == null) return;
+        yield* Effect.logWarning("Harness account handoff could not release the source thread", {
+          runId: run.id,
+          cause,
+        });
+        yield* harnessTurnStart.failStartingRun({
+          threadId,
+          runId: run.id,
+          attemptId,
+          rootNodeId,
+          message:
+            "The previous harness did not release this conversation. Wait a moment and try again.",
+          ...(unreleasedHarnessThread === undefined ? {} : { unreleasedHarnessThread }),
+        });
+      },
+    );
     return OrchestrationEffectExecutorV2.of({
       execute: Effect.fn("OrchestrationEffectExecutorV2.execute")(function (effect, options) {
         const willRetry = options?.willRetry ?? false;
@@ -189,6 +221,9 @@ export const layerExecutor: Layer.Layer<
               ...(effect.request.processLossCount === undefined
                 ? {}
                 : { processLossCount: effect.request.processLossCount }),
+              ...(effect.request.unheldQueuedRunIds === undefined
+                ? {}
+                : { unheldQueuedRunIds: effect.request.unheldQueuedRunIds }),
               ...(effect.request.cause === undefined ? {} : { cause: effect.request.cause }),
             }).pipe(
               Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
@@ -224,30 +259,9 @@ export const layerExecutor: Layer.Layer<
             return Effect.gen(function* () {
               if (handoffRunId === undefined) return yield* detach;
               const run = yield* projectionStore.getRun(effect.threadId, handoffRunId);
-              const attemptId = run?.activeAttemptId;
-              const rootNodeId = run?.rootNodeId;
-              if (run?.status !== "starting" || attemptId == null || rootNodeId == null) return;
+              if (run?.status !== "starting") return;
               yield* detach.pipe(
-                Effect.catch((cause) =>
-                  Effect.logWarning(
-                    "Provider account handoff could not release the source thread",
-                    {
-                      runId: handoffRunId,
-                      cause,
-                    },
-                  ).pipe(
-                    Effect.andThen(
-                      harnessTurnStart.failStartingRun({
-                        threadId: effect.threadId,
-                        runId: handoffRunId,
-                        attemptId,
-                        rootNodeId,
-                        message:
-                          "The previous provider did not release this conversation. Wait a moment and try again.",
-                      }),
-                    ),
-                  ),
-                ),
+                Effect.catch((cause) => failUnreleasedHandoff(effect.threadId, run, cause)),
               );
             }).pipe(
               Effect.mapError(
@@ -370,6 +384,9 @@ export const layerExecutor: Layer.Layer<
                           threadId: effect.threadId,
                           harnessThreadId: request.harnessThreadId,
                           harnessTurnId: request.harnessTurnId,
+                          ...(request.keepDelegatedTasks === undefined
+                            ? {}
+                            : { keepDelegatedTasks: request.keepDelegatedTasks }),
                         }),
                 ),
                 Effect.mapError(
@@ -435,6 +452,8 @@ export const layerExecutor: Layer.Layer<
                     const message = projection.messages.find((item) => item.id === messageId);
                     const run = projection.runs.find((item) => item.id === message?.runId);
                     if (message === undefined || run === undefined) return yield* error;
+                    // The end of the turn already requeued this steer as its own run.
+                    if (run.userMessageId === message.id) return;
                     // A turn can complete while Stop is in flight. Keep the source run so the
                     // orchestrator checks its Stop marker instead of treating this as a new send.
                     yield* threads
@@ -503,50 +522,55 @@ export const layerExecutor: Layer.Layer<
                     }),
                 ),
               );
-          case "harness-turn.restart":
-            return harnessTurnControl
-              .interruptAndAwaitTerminal({
-                threadId: effect.threadId,
-                harnessSessionId: effect.request.harnessSessionId,
-                harnessThreadId: effect.request.harnessThreadId,
-                harnessTurnId: effect.request.harnessTurnId,
-                interruptedAttemptId: effect.request.interruptedAttemptId,
-                ...(effect.request.sessionTransition?.type === "replace"
-                  ? {
-                      replacementHarnessSessionId:
-                        effect.request.sessionTransition.replacementHarnessSessionId,
-                    }
+          case "harness-turn.restart": {
+            const { request, threadId } = effect;
+            const transition = request.sessionTransition;
+            return Effect.gen(function* () {
+              yield* harnessTurnControl.interruptAndAwaitTerminal({
+                threadId,
+                harnessSessionId: request.harnessSessionId,
+                harnessThreadId: request.harnessThreadId,
+                harnessTurnId: request.harnessTurnId,
+                interruptedAttemptId: request.interruptedAttemptId,
+                ...(transition?.type === "replace"
+                  ? { replacementHarnessSessionId: transition.replacementHarnessSessionId }
                   : {}),
-              })
-              .pipe(
-                Effect.andThen(
-                  effect.request.sessionTransition?.type === "replace"
-                    ? harnessSessions.detach({
-                        harnessSessionId: effect.request.harnessSessionId,
-                        threadId: effect.threadId,
-                        detail: "Selection change requires a provider session restart.",
-                      })
-                    : effect.request.sessionTransition?.type === "detach"
-                      ? harnessSessions.detach({
-                          harnessSessionId: effect.request.harnessSessionId,
-                          threadId: effect.threadId,
-                          detail: "Provider thread handoff replaced this session binding.",
-                        })
-                      : Effect.void,
-                ),
-                Effect.andThen(
-                  // Failed interruption or detach must not report the old process stopped.
-                  startRun(effect, effect.request.runId, willRetry, options?.launchSlot),
-                ),
-                Effect.mapError(
-                  (cause) =>
-                    new OrchestrationEffectExecutionError({
-                      effectId: effect.id,
-                      effectType: effect.request.type,
-                      cause,
-                    }),
-                ),
-              );
+              });
+              if (transition?.type === "detach") {
+                yield* harnessSessions.detach({
+                  harnessSessionId: request.harnessSessionId,
+                  threadId,
+                  detail: "Harness thread handoff replaced this session binding.",
+                });
+              } else if (transition?.type === "replace") {
+                const handoff = transition.handoffHarnessThread;
+                const released = yield* Effect.result(
+                  harnessSessions.detach({
+                    harnessSessionId: request.harnessSessionId,
+                    threadId,
+                    detail: "Selection change requires a harness session restart.",
+                    ...(handoff === undefined ? {} : { handoffHarnessThread: handoff }),
+                  }),
+                );
+                if (Result.isFailure(released)) {
+                  if (handoff === undefined) return yield* released.failure;
+                  const run = yield* projectionStore.getRun(threadId, request.runId);
+                  return yield* failUnreleasedHandoff(threadId, run, released.failure, handoff);
+                }
+              }
+              // Failed interruption or detach must not report the old process stopped.
+              yield* startRun(effect, request.runId, willRetry, options?.launchSlot);
+            }).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new OrchestrationEffectExecutionError({
+                    effectId: effect.id,
+                    effectType: effect.request.type,
+                    cause,
+                  }),
+              ),
+            );
+          }
           case "runtime-request.respond": {
             const requestId = effect.request.requestId;
             return runtimeRequests
@@ -840,16 +864,27 @@ export class OrchestrationEffectWorkerError extends Schema.TaggedError<Orchestra
 
 const isOrchestrationEffectWorkerError = Schema.is(OrchestrationEffectWorkerError);
 
+const SQLITE_FULL = 13;
+
 // Only the claiming worker settles its row, and a running row blocks every later effect on its
 // thread until the server restarts. onError masks interruption, so retries must restore it.
-const isLockTimeout = (error: EffectOutbox.EffectOutboxError) =>
-  SqlError.isSqlError(error.cause) && error.cause.reason._tag === "LockTimeoutError";
-const lockRetrySchedule = Schedule.spaced(Duration.millis(100));
-const retryWhileLocked = <A>(settlement: Effect.Effect<A, EffectOutbox.EffectOutboxError>) =>
-  Effect.interruptible(
-    // oxlint-disable-next-line xcode/no-unbounded-retry -- an unsettled row blocks its thread until restart, so this waits out the lock
-    Effect.retry(settlement, { schedule: lockRetrySchedule, while: isLockTimeout }),
-  );
+const isLocked = ({ cause }: EffectOutbox.EffectOutboxError) =>
+  SqlError.isSqlError(cause) && cause.reason._tag === "LockTimeoutError";
+const isLockedOrFull = (error: EffectOutbox.EffectOutboxError) =>
+  isLocked(error) ||
+  (SqlError.isSqlError(error.cause) &&
+    Predicate.hasProperty(error.cause.reason.cause, "errcode") &&
+    error.cause.reason.cause.errcode === SQLITE_FULL);
+const settlementRetrySchedule = Schedule.spaced(Duration.millis(100));
+const retryWhile =
+  (waitsOut: (error: EffectOutbox.EffectOutboxError) => boolean) =>
+  <A>(settlement: Effect.Effect<A, EffectOutbox.EffectOutboxError>) =>
+    Effect.interruptible(
+      // oxlint-disable-next-line xcode/no-unbounded-retry -- an unsettled row blocks its thread until restart, so this waits out the lock or the full disk
+      Effect.retry(settlement, { schedule: settlementRetrySchedule, while: waitsOut }),
+    );
+const retryWhileLocked = retryWhile(isLocked);
+const retryWhileLockedOrFull = retryWhile(isLockedOrFull);
 
 type ClaimFilter = Omit<
   Parameters<EffectOutbox.EffectOutboxV2Shape["claimNext"]>[0],
@@ -917,7 +952,7 @@ export const layerWithOptions = (
                 delayMs: 0,
               })
               .pipe(
-                retryWhileLocked,
+                retryWhileLockedOrFull,
                 Effect.flatMap((requeued) =>
                   requeued
                     ? Effect.logWarning("Requeued effect after unexpected worker failure", {
@@ -949,7 +984,7 @@ export const layerWithOptions = (
             error: `Worker failed to settle a process-bound effect after execution started: ${Cause.pretty(cause)}`,
           })
           .pipe(
-            retryWhileLocked,
+            retryWhileLockedOrFull,
             Effect.flatMap((failed) =>
               failed
                 ? Effect.logError("Terminalized process-bound effect after settlement failure", {
@@ -1037,6 +1072,7 @@ export const layerWithOptions = (
               ? {
                   ...launchSlot,
                   setResendWaiting: (waiting: boolean) =>
+                    // Holds a launch slot, so it does not wait for disk space.
                     retryWhileLocked(
                       outbox.setResendWaiting({ effectId: effect.id, workerId, waiting }),
                     ),
@@ -1068,16 +1104,22 @@ export const layerWithOptions = (
               const completed =
                 rescheduleAt === undefined
                   ? yield* outbox.succeed({ effectId: effect.id, workerId })
-                  : yield* outbox.retry({
-                      effectId: effect.id,
-                      workerId,
-                      error: "Retained owner deadline is not due.",
-                      delayMs: Math.max(
-                        0,
-                        DateTime.toEpochMillis(DateTime.makeUnsafe(rescheduleAt)) -
-                          DateTime.toEpochMillis(yield* DateTime.now),
+                  : yield* DateTime.now.pipe(
+                      // Recomputed per attempt, so waiting out a full disk cannot push the deadline back.
+                      Effect.flatMap((now) =>
+                        outbox.retry({
+                          effectId: effect.id,
+                          workerId,
+                          error: "Retained owner deadline is not due.",
+                          delayMs: Math.max(
+                            0,
+                            DateTime.toEpochMillis(DateTime.makeUnsafe(rescheduleAt)) -
+                              DateTime.toEpochMillis(now),
+                          ),
+                        }),
                       ),
-                    });
+                      retryWhileLockedOrFull,
+                    );
               if (!completed) {
                 if (yield* wasCancelled(effect.id)) return true;
                 return yield* new OrchestrationEffectWorkerError({

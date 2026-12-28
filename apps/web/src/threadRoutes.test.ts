@@ -3,6 +3,7 @@ import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import {
   EMPTY_ENVIRONMENT_THREAD_STATE,
   ThreadSyncError,
+  type EnvironmentThreadState,
 } from "@xcode/client-runtime/state/threads";
 import { ThreadId } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
@@ -206,6 +207,31 @@ describe("threadRoutes", () => {
       ).toBe("missing");
     },
   );
+
+  it("opens a thread the saved list left out from its saved conversation while the list is not live", () => {
+    const projection = makeThreadProjectionFixture();
+    const removedAt = DateTime.makeUnsafe("2026-01-02T00:00:00Z");
+    const show = (detail: Partial<EnvironmentThreadState>, environmentUnreachable = false) =>
+      resolveThreadRouteRenderState({
+        bootstrapComplete: isThreadRouteSnapshotAuthoritative("cached"),
+        serverThreadExists: false,
+        serverThreadDeleted: false,
+        unlistedThreadDetail: { ...EMPTY_ENVIRONMENT_THREAD_STATE, ...detail },
+        draftThreadExists: false,
+        environmentUnreachable,
+      });
+    const saved = { status: "cached", data: Option.some(projection) } as const;
+    const savedArchived = {
+      status: "cached",
+      data: Option.some({ ...projection, thread: { ...projection.thread, archivedAt: removedAt } }),
+    } as const;
+
+    expect(show(saved)).toBe("ready");
+    // A listed thread of a switched-off environment opens too.
+    expect(show(saved, true)).toBe("ready");
+    expect(show(savedArchived)).toBe("loading");
+    expect(show(savedArchived, true)).toBe("unreachable");
+  });
 
   it("waits for the live shell before redirecting a deleted thread", () => {
     expect(

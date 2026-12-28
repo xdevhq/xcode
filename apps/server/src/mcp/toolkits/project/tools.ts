@@ -26,6 +26,8 @@ import {
   SourceControlCloneRepositoryResult,
   OrchestratorMcpThreadImportInput,
   OrchestratorMcpThreadImportResult,
+  NonBlankString,
+  RepositoryIdentity,
 } from "@xcode/contracts";
 import * as FileSystem from "effect/FileSystem";
 import * as DocumentText from "../../../harness/DocumentText.ts";
@@ -46,6 +48,8 @@ import * as ThreadManagementService from "../../../orchestration-v2/ThreadManage
 import * as SourceControlRepositoryService from "../../../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import * as Struct from "effect/Struct";
+import * as LaunchNotices from "../../LaunchNotices.ts";
 
 const shared = {
   success: Project,
@@ -59,6 +63,27 @@ const shared = {
     SecureRandom.SecureRandom,
   ],
 };
+/**
+ * A listed project. Clients outside a thread get every `Project` field. An agent's rows only
+ * identify the project; `xcode_project_read` returns the rest.
+ */
+const ProjectListRow = Schema.Struct({
+  ...Project.fields,
+  repositoryIdentity: Schema.optional(
+    Schema.NullOr(RepositoryIdentity.mapFields(Struct.mapPick(["locator"], Schema.optional))),
+  ),
+  ...Struct.map(
+    Struct.pick(Project.fields, [
+      "defaultModelSelection",
+      "scripts",
+      "createdAt",
+      "updatedAt",
+      "deletedAt",
+    ]),
+    Schema.optional,
+  ),
+});
+export type ProjectListRow = typeof ProjectListRow.Type;
 const ProjectListTool = Tool.make("xcode_project_list", {
   ...shared,
   description: "List projects. Pages can shift.",
@@ -68,7 +93,7 @@ const ProjectListTool = Tool.make("xcode_project_list", {
     limit: Schema.optional(clampedPositiveInt(100)),
   }),
   success: Schema.Struct({
-    projects: Schema.Array(Project),
+    projects: Schema.Array(ProjectListRow),
     nextCursor: Schema.NullOr(NonNegativeInt),
   }),
 })
@@ -153,7 +178,7 @@ const ThreadLaunchWorkspaceStrategy = Schema.Union([
     branch: Schema.optional(GitRefName),
     startFromOrigin: Schema.optional(Schema.Boolean),
     repositories: Schema.optional(
-      Schema.Array(Schema.Struct({ path: TrimmedNonEmptyString }))
+      Schema.Array(Schema.Struct({ path: NonBlankString }))
         .check(Schema.isMaxLength(PROJECT_TRACKED_FOLDERS_MAX))
         .annotate({
           description: "Tracked Git folders to give a worktree. Default: all, or none above 8.",
@@ -225,6 +250,7 @@ const ThreadLaunchTool = Tool.make("xcode_thread_launch", {
     ...shared.dependencies,
     ThreadLaunchService.ThreadLaunchService,
     RunAdmission.RunAdmission,
+    LaunchNotices.LaunchNotices,
     ManagedProjectFolders.ManagedProjectFolders,
     GitVcsDriver.GitVcsDriver,
     FileSystem.FileSystem,

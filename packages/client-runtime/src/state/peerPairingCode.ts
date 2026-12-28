@@ -3,10 +3,10 @@
  * a link card can be answered without fetching a code by hand. Each carries exactly what an
  * agent sign-in with the chosen access needs.
  */
-import {
-  type AuthCreatePairingCredentialInput,
-  type AuthMcpClientAccess,
-  type AuthPairingCredentialResult,
+import type {
+  AuthCreatePairingCredentialInput,
+  AuthMcpClientAccess,
+  AuthPairingCredentialResult,
 } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";

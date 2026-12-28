@@ -166,6 +166,7 @@ vi.mock(import("./UsageHarnessSettings"), async (original) => ({
 vi.mock(import("../HarnessUpdatesAction"), async (original) => ({
   ...(await original()),
   HarnessUpdatesAction: (() => null) as never,
+  UncheckedHarnessesNote: (() => null) as never,
 }));
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";

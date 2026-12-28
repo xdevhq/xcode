@@ -1,5 +1,5 @@
 import type { ModelSelection, HarnessInstanceId, RuntimeMode } from "@xcode/contracts";
-import { createModelSelection } from "@xcode/shared/model";
+import { createModelSelection, normalizeSelectionOptions } from "@xcode/shared/model";
 import { T, useGT, useMessages } from "gt-react";
 import { type ComponentProps, memo, use, useId, useRef, useState } from "react";
 
@@ -17,6 +17,7 @@ import {
   RuntimeModeLimitsTargetContext,
   useHarnessRuntimeModeLimits,
 } from "../../state/runtimeModeLimits";
+import { rememberedModelOptions } from "./useComposerSelection";
 
 export type RuntimeModeOption = ReturnType<typeof resolveRuntimeModeOption>;
 export const ComposerFooterModeControls = memo(function ComposerFooterModeControls(props: {
@@ -301,9 +302,9 @@ export function ComposerModelPicker({
   const { instanceEntries, modelOptionsByInstance } = pickerProps;
   const toggleModel = (instanceId: HarnessInstanceId, model: string) => {
     const current = multipleModelSelections ?? [selectedModelSelection];
+    const entry = instanceEntries.find((entry) => entry.instanceId === instanceId);
     const matchesModel = (selection: ModelSelection) => {
       if (selection.instanceId !== instanceId) return false;
-      const entry = instanceEntries.find((entry) => entry.instanceId === selection.instanceId);
       const resolvedModel = resolveModelPickerSelectedModel({
         driverKind: entry?.driverKind,
         model: selection.model,
@@ -314,7 +315,14 @@ export function ComposerModelPicker({
     const exists = current.some(matchesModel);
     const next = exists
       ? current.filter((selection) => !matchesModel(selection))
-      : [...current, createModelSelection(instanceId, model)];
+      : [
+          ...current,
+          normalizeSelectionOptions(
+            createModelSelection(instanceId, model, rememberedModelOptions(instanceId, model)),
+            entry?.driverKind,
+            entry?.models.find((candidate) => candidate.slug === model)?.capabilities,
+          ),
+        ];
     if (next.length > 1) {
       onMultipleModelSelectionsChange(next);
     } else {

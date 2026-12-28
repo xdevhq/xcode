@@ -10,7 +10,6 @@ import {
   threadTitleDeadline,
 } from "@xcode/client-runtime/state/thread-list";
 import { AuthOrchestrationOperateScope, EnvironmentId, ThreadId } from "@xcode/contracts";
-import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 
 import * as Dialog from "../../components/ui/Dialog";
@@ -47,6 +46,7 @@ import type { ThreadToolAction } from "./thread-tools-panel";
 import { ThreadToolsPanel } from "./ThreadToolsPanel";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useCanShareWithGuest } from "./useCanShareWithGuest";
+import { atomCommandFailureMessage } from "@xcode/client-runtime/state/runtime";
 
 export function ThreadHeader(props: {
   readonly thread?: EnvironmentThreadShell;
@@ -204,7 +204,7 @@ export function ThreadHeader(props: {
           input: { cwd: props.cwd, editor: "devin" },
         });
         if (AsyncResult.isFailure(result)) {
-          Dialog.alert(gt`Open in ${{ editor: "Devin" }}`, String(Cause.squash(result.cause)));
+          Dialog.alert(gt`Open in ${{ editor: "Devin" }}`, atomCommandFailureMessage(result, m));
         }
       },
     });

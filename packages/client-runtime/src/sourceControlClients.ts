@@ -45,7 +45,7 @@ export function pullRequestAuthenticationSettingsHarness(
   if (
     !isPullRequestUnavailable(failure) ||
     failure.reason !== "cli-unauthenticated" ||
-    failure.provider !== "bitbucket"
+    (failure.provider !== "bitbucket" && failure.provider !== "bitbucket-data-center")
   ) {
     return undefined;
   }

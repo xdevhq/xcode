@@ -8,12 +8,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import * as Option from "effect/Option";
-
 import * as Electron from "electron";
 import * as HostProcess from "@xcode/shared/HostProcess";
-
 import * as DesktopEarlyElectronStartup from "./DesktopEarlyElectronStartup.ts";
-import { trimmedString } from "./DesktopConfig.ts";
+import { trimmedString, xdgBaseDirectory } from "./DesktopConfig.ts";
 import { resolveDesktopAppBranding } from "./DesktopEnvironment.ts";
 import {
   appImageUrlHandlerPath,
@@ -28,8 +26,9 @@ import {
   parseVerifiedRouteEnrollments,
   type VerifiedRouteEnrollment,
 } from "../electron/VerifiedRoute.ts";
-
 import { loadDesktopRelayCredentials } from "../electron/DesktopRelayPolicy.ts";
+import * as NodeWorkerThreads from "node:worker_threads";
+import type { DesktopWaylandOutputWorkerData } from "./DesktopWaylandOutputWorker.ts";
 
 export interface DesktopPreReadyCommandLineReader {
   readonly hasSwitch: (switchName: string) => boolean;
@@ -60,6 +59,28 @@ function keepAliveAfterLastGpuFallback(_event: Electron.Event, details: Electron
   });
 }
 
+// Until the compositor advertises an output, Chromium's Wayland setup spins on this thread before
+// ready, and its platform is already fixed. Only another thread can notice and replace the process.
+function watchForWaylandWithoutOutputs(isDevelopment: boolean): void {
+  // Chromium uses an inherited WAYLAND_SOCKET instead of the named one, and it can't be shared.
+  if (process.env.WAYLAND_SOCKET) return;
+  try {
+    const worker = new NodeWorkerThreads.Worker(
+      NodePath.join(__dirname, "app", "DesktopWaylandOutputWorker.cjs"),
+      {
+        workerData: {
+          args: process.argv.slice(1),
+          // The dev runner owns restarts of the dev app.
+          canRestart: Boolean(process.env.DISPLAY) && !isDevelopment,
+        } satisfies DesktopWaylandOutputWorkerData,
+      },
+    );
+    worker.unref();
+    worker.on("error", () => undefined);
+    Electron.app.once("ready", () => void worker.terminate());
+  } catch {}
+}
+
 export const resolveEarlyLinuxElectronOptionsFromProcess = (
   homeDirectory: string,
 ): DesktopEarlyElectronStartup.EarlyLinuxElectronOptions =>
@@ -81,7 +102,7 @@ export class DesktopPreReadyElectronOptions extends Context.Service<
 >()("@xcode/desktop/app/DesktopPreReadyPlatform/DesktopPreReadyElectronOptions") {}
 
 const LinuxDesktopEntryConfig = Config.all({
-  xdgDataHome: trimmedString("XDG_DATA_HOME"),
+  xdgDataHome: xdgBaseDirectory("XDG_DATA_HOME"),
   xcodeHome: trimmedString("XCODEAPP_HOME"),
   launcherPath: trimmedString("XCODEAPP_DESKTOP_LAUNCHER_PATH"),
   appImagePath: trimmedString("APPIMAGE"),
@@ -226,23 +247,25 @@ export const make = Effect.gen(function* () {
       if (linux.passwordStore !== null && linuxPasswordStoreCommandLine === null) {
         Electron.app.commandLine.appendSwitch("password-store", linux.passwordStore);
       }
-      // Chromium keeps only the last --disable-features value, so pass the merged list.
-      const disableFeatures = DesktopEarlyElectronStartup.resolveLinuxDisableFeaturesSwitch({
-        env: process.env,
-        ozonePlatform: readCommandLineSwitchValue(Electron.app.commandLine, "ozone-platform"),
-        enableFeatures: readCommandLineSwitchValue(Electron.app.commandLine, "enable-features"),
-        disableFeatures: readCommandLineSwitchValue(Electron.app.commandLine, "disable-features"),
-        readHyprctlVersionJson: () =>
-          NodeChildProcess.execFileSync("hyprctl", ["version", "-j"], {
-            encoding: "utf8",
-            stdio: ["ignore", "pipe", "ignore"],
-            timeout: 1000,
-            maxBuffer: 64 * 1024,
-          }),
-      });
-      if (disableFeatures !== null) {
-        Electron.app.commandLine.appendSwitch("disable-features", disableFeatures);
-      }
+    }
+
+    // Chromium keeps only the last --disable-features value, so pass the merged list.
+    const disableFeatures = DesktopEarlyElectronStartup.resolveDisableFeaturesSwitch({
+      platform,
+      env: process.env,
+      ozonePlatform: readCommandLineSwitchValue(Electron.app.commandLine, "ozone-platform"),
+      enableFeatures: readCommandLineSwitchValue(Electron.app.commandLine, "enable-features"),
+      disableFeatures: readCommandLineSwitchValue(Electron.app.commandLine, "disable-features"),
+      readHyprctlVersionJson: () =>
+        NodeChildProcess.execFileSync("hyprctl", ["version", "-j"], {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "ignore"],
+          timeout: 1000,
+          maxBuffer: 64 * 1024,
+        }),
+    });
+    if (disableFeatures !== null) {
+      Electron.app.commandLine.appendSwitch("disable-features", disableFeatures);
     }
 
     const verifiedRoutes = parseVerifiedRouteEnrollments(
@@ -291,4 +314,18 @@ export const make = Effect.gen(function* () {
 export const layer = Layer.mergeAll(
   ElectronProtocol.layerSchemePrivileges,
   Layer.effect(DesktopPreReadyElectronOptions, make),
+);
+
+// Build only once the single-instance lock is held: a launch that lost it exits at once, and exiting
+// while the worker is still loading crashes inside Node. Must not yield, or Chromium blocks first.
+export const layerWaylandOutputWatch = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const { linux } = yield* DesktopPreReadyElectronOptions;
+    if (
+      linux !== null &&
+      readCommandLineSwitchValue(Electron.app.commandLine, "ozone-platform") === "wayland"
+    ) {
+      watchForWaylandWithoutOutputs(linux.isDevelopment);
+    }
+  }),
 );

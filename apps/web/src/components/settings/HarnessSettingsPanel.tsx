@@ -7,7 +7,7 @@ import {
 } from "@xcode/contracts";
 import { useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { connectionErrorText, connectionStatusTitle } from "@xcode/client-runtime/connection";
+import { connectionStatusTitle } from "@xcode/client-runtime/connection";
 import {
   errorDisplayMessage,
   safeErrorLogAttributes,
@@ -19,7 +19,6 @@ import {
   squashAtomCommandFailure,
 } from "@xcode/client-runtime/state/runtime";
 import {
-  defaultInstanceIdForDriver,
   type EnvironmentId,
   type AcpRegistryUrlAuthAction,
   HARNESS_DISPLAY_NAMES,
@@ -29,10 +28,9 @@ import {
   type HarnessInstanceId,
   type ServerHarness,
   resolveEnvironmentMachineKind,
-  resolveProjectHarnessInstanceEnabled,
   resolveHarnessInstanceEnabled,
 } from "@xcode/contracts";
-import { DEFAULT_UNIFIED_SETTINGS, type UnifiedSettings } from "@xcode/contracts/settings";
+import type { UnifiedSettings } from "@xcode/contracts/settings";
 import {
   getBackgroundActivityPresetSettings,
   resolveServerBackgroundActivitySettings,
@@ -44,7 +42,6 @@ import { PlusIcon } from "lucide-react";
 import { useContext, useRef, useState, type ReactNode } from "react";
 import { getMessages, msg, plural, T, useGT, useMessages, Var } from "gt-react";
 import { type MessageResolver } from "../../i18n/messages";
-
 import { isDesktopLocalConnectionTarget } from "../../connection/desktopLocal";
 import {
   useEnvironmentSettings,
@@ -57,7 +54,6 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { ensureLocalApi } from "../../localApi";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { cn } from "../../lib/utils";
-import { resolveAppModelSelectionState } from "../../modelSelection";
 import {
   useEnvironments,
   usePrimaryEnvironmentId,
@@ -80,12 +76,8 @@ import {
   connectionPhaseDotClassName,
   connectionPhasePingClassName,
 } from "../ConnectionStatusDot";
-import {
-  isHarnessSettingsUpdateCandidate,
-  isHarnessUpdateActive,
-  type HarnessSettingsUpdateCandidate,
-} from "../HarnessUpdateLaunchNotification.logic";
-import { HarnessUpdatesAction } from "../HarnessUpdatesAction";
+import { isHarnessUpdateActive } from "@xcode/client-runtime/harness-update";
+import { HarnessUpdatesAction, UncheckedHarnessesNote } from "../HarnessUpdatesAction";
 import { Button } from "../ui/button";
 import {
   Empty,
@@ -110,17 +102,27 @@ import { UsageHarnessSettings } from "./UsageHarnessSettings";
 import { HarnessSetupSection, readAntigravityAuthMethod } from "./HarnessSetupSection";
 import { HarnessAuthenticationSection } from "./HarnessAuthenticationSection";
 import { CodexSetupSection, CodexManagedRuntimeFields } from "./CodexSetupSection";
-import { readCodexSetupMode } from "./CodexSetupSection.logic";
-import { getHarnessReinstallCommand } from "./harnessStatus";
+import {
+  readCodexSetupMode,
+  canManageHarnessAccount,
+  canWriteHarnessOverride,
+  deriveHarnessInstanceRows,
+  planHarnessInstanceUpdate,
+  harnessEnvironmentUnavailableText,
+  harnessInstanceFailureText,
+  type HarnessInstanceRow as HarnessInstanceRowModel,
+  harnessInstanceRemovalPrompt,
+  removedInstanceManagedAgent,
+  resolveHarnessInstanceEnablement,
+  settleHarnessInstanceSave,
+  withCodexSetupMode,
+  withHarnessEnabled,
+} from "@xcode/client-runtime/harness-instance-settings";
 import { harnessClients } from "./harnessDriverMeta";
 import { useSearchableSetting } from "./settingsSearch";
 import { CompactIdleThreadsRow } from "./SettingsPanels";
-import {
-  backgroundActivityOverrideSettings,
-  buildHarnessInstanceUpdatePatch,
-  durationToSeconds,
-  HARNESS_HEALTH_INTERVAL_STEP_SECONDS,
-} from "./SettingsPanels.logic";
+import { backgroundActivityOverrideSettings } from "@xcode/client-runtime/harness-advanced";
+import { durationToSeconds, HARNESS_HEALTH_INTERVAL_STEP_SECONDS } from "./SettingsPanels.logic";
 import {
   PolicyTooltip,
   SettingResetButton,
@@ -131,30 +133,23 @@ import {
 } from "./settingsLayout";
 import {
   buildHarnessEnvironmentOptions,
+  compareHarnessEnvironmentBaseOrder,
+  resolveSelectedHarnessEnvironmentId,
+} from "./HarnessSettingsPanel.logic";
+import {
   buildHarnessInstanceOverridePatch,
   classifyHarnessEnvironmentAccess,
-  compareHarnessEnvironmentBaseOrder,
   isHarnessSettingsEnvironmentAvailable,
-  harnessInstanceFieldsDropped,
   type HarnessEnvironmentAccess,
   type HarnessOperateAccess,
   resolveRemoteOperateAccess,
-  resolveSelectedHarnessEnvironmentId,
-} from "./HarnessSettingsPanel.logic";
+} from "@xcode/client-runtime/harness-instance-settings";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-function harnessInstanceName(instance: HarnessInstanceConfig): string {
-  return (
-    instance.displayName?.trim() ||
-    harnessClients.get(instance.driver)?.label ||
-    String(instance.driver)
-  );
-}
-
-async function confirmHarnessInstanceRemoval(question: string, consequence = ""): Promise<boolean> {
-  const message = `${question}\n${(await getMessages())(msg("Its saved settings, including any custom binary path, will be removed."))}${consequence}`;
+async function confirmHarnessInstanceRemoval(row: HarnessInstanceRowModel): Promise<boolean> {
+  const { question, consequence } = harnessInstanceRemovalPrompt(row, await getMessages());
   const confirmed = await settlePromise(() =>
-    ensureLocalApi().dialogs.confirm(message, { variant: "destructive" }),
+    ensureLocalApi().dialogs.confirm(`${question}\n${consequence}`, { variant: "destructive" }),
   );
   return confirmed._tag === "Success" && confirmed.value;
 }
@@ -166,17 +161,6 @@ function modelListChanges(current: ReadonlyArray<string>, next: ReadonlyArray<st
     .filter((model) => currentSet.has(model) !== nextSet.has(model))
     .map((model) => ({ model, selected: nextSet.has(model) }));
 }
-
-function harnessConfigString(config: unknown, key: string): string | null {
-  if (config === null || typeof config !== "object") return null;
-  const value = (config as Record<string, unknown>)[key];
-  return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
-}
-
-const HARNESS_SETTINGS = harnessClients.definitions.map((definition) => ({
-  harness: definition.driverKind,
-  hasDefaultInstance: definition.hasDefaultInstance !== false,
-}));
 
 function configuredBinaryPath(config: unknown): string {
   if (config === null || typeof config !== "object" || !("binaryPath" in config)) return "";
@@ -281,20 +265,8 @@ function EnvironmentUnavailablePlaceholder({
   readonly access: Exclude<HarnessEnvironmentAccess, { kind: "editable" | "read-only" }>;
   readonly deviceTabs?: ReactNode;
 }) {
-  const gt = useGT();
   const m = useMessages();
-  const isLoading = access.kind === "loading";
-  const title = isLoading
-    ? gt`Loading provider settings`
-    : access.kind === "error"
-      ? gt`Could not connect to this device`
-      : gt`Harness settings are unavailable`;
-  const description = isLoading
-    ? access.reason === "permissions"
-      ? gt`Checking what this session is allowed to change.`
-      : gt`Waiting for ${{ environment: environment.label }}'s configuration.`
-    : connectionStatusTitle(environment.connection, m);
-  const error = isLoading ? null : connectionErrorText(environment.connection, m);
+  const { title, description, error } = harnessEnvironmentUnavailableText(access, environment, m);
   // Wedged devices can remain here indefinitely; a spinner would continuously repaint.
   return (
     <HarnessSettingsPlaceholder
@@ -584,6 +556,7 @@ export function EnvironmentHarnessSettings({
   // A policy that allows no provider leaves nothing to add.
   const canAddHarness = !readOnly && managedPolicy?.limits?.harnesses?.allowedDrivers?.length !== 0;
   const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const session = useEnvironmentSessionState(environmentId);
   const canManageHarnesses = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
   const canRefreshHarnesses = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
@@ -653,14 +626,6 @@ export function EnvironmentHarnessSettings({
     },
   );
 
-  const visibleHarnessSettings = HARNESS_SETTINGS.filter(
-    (harnessSettings) =>
-      harnessSettings.harness !== "cursor" ||
-      serverHarnesses.some(
-        (harness) =>
-          harness.instanceId === defaultInstanceIdForDriver(HarnessDriverKind.make("cursor")),
-      ),
-  );
   const resolvedBackgroundActivity = resolveServerBackgroundActivitySettings(settings);
   const harnessHealthPreset = getBackgroundActivityPresetSettings(
     resolvedBackgroundActivity.profile,
@@ -703,10 +668,7 @@ export function EnvironmentHarnessSettings({
   };
 
   const runHarnessUpdate = useStableCallback(
-    async (
-      candidate: Pick<HarnessSettingsUpdateCandidate, "driver" | "instanceId">,
-      targetVersion?: string,
-    ) => {
+    async (candidate: Pick<ServerHarness, "driver" | "instanceId">, targetVersion?: string) => {
       if (!readEnvironmentScope(environmentId, AuthHarnessesManageScope)) return;
       // Guard re-entry with a ref; deferred state updates cannot gate dispatch.
       if (updatingInstanceIdsRef.current.has(candidate.instanceId)) {
@@ -748,78 +710,7 @@ export function EnvironmentHarnessSettings({
     },
   );
 
-  interface InstanceRow {
-    readonly instanceId: HarnessInstanceId;
-    /** Undefined for a default slot the user never configured. */
-    readonly explicitInstance: HarnessInstanceConfig | undefined;
-    readonly driver: HarnessDriverKind;
-    readonly isDefault: boolean;
-    readonly isDirty?: boolean;
-  }
-
-  const instancesByDriver = new Map<
-    HarnessDriverKind,
-    Array<[HarnessInstanceId, HarnessInstanceConfig]>
-  >();
-  for (const [rawId, instance] of Object.entries(settings.harnessInstances ?? {})) {
-    const driver = instance.driver;
-    const list = instancesByDriver.get(driver) ?? [];
-    list.push([rawId as HarnessInstanceId, instance]);
-    instancesByDriver.set(driver, list);
-  }
-
-  const rows: InstanceRow[] = [];
-  const visibleDriverKinds = new Set<HarnessDriverKind>(
-    visibleHarnessSettings.map((harnessSettings) => harnessSettings.harness),
-  );
-
-  for (const harnessSettings of visibleHarnessSettings) {
-    const driver = harnessSettings.harness;
-    const defaultInstanceId = defaultInstanceIdForDriver(driver);
-    const explicitInstance = settings.harnessInstances?.[defaultInstanceId];
-    // An instance of another driver can own this id; it is listed under its own driver.
-    const slotTakenByOtherDriver =
-      explicitInstance !== undefined && explicitInstance.driver !== driver;
-    const isDirty = explicitInstance !== undefined;
-    const hasDefaultSlot = harnessSettings.hasDefaultInstance || explicitInstance !== undefined;
-    if (
-      hasDefaultSlot &&
-      !slotTakenByOtherDriver &&
-      (driver === "codex" ||
-        driver === "claudeAgent" ||
-        isDirty ||
-        resolveHarnessInstanceEnabled(explicitInstance ?? { driver }) ||
-        defaultInstanceId === targetInstanceId)
-    ) {
-      rows.push({
-        instanceId: defaultInstanceId,
-        explicitInstance,
-        driver,
-        isDefault: true,
-        isDirty,
-      });
-    }
-    for (const [id, instance] of instancesByDriver.get(harnessSettings.harness) ?? []) {
-      if (id === defaultInstanceId) continue;
-      rows.push({
-        instanceId: id,
-        explicitInstance: instance,
-        driver: instance.driver,
-        isDefault: false,
-      });
-    }
-  }
-  for (const [driver, list] of instancesByDriver) {
-    if (visibleDriverKinds.has(driver)) continue;
-    for (const [id, instance] of list) {
-      rows.push({
-        instanceId: id,
-        explicitInstance: instance,
-        driver: instance.driver,
-        isDefault: false,
-      });
-    }
-  }
+  const rows = deriveHarnessInstanceRows(settings, serverHarnesses, targetInstanceId);
 
   const targetInstanceMissing =
     targetInstanceId !== undefined &&
@@ -829,141 +720,73 @@ export function EnvironmentHarnessSettings({
     rows.find((row) => row.instanceId === selectedInstanceId) ??
     (targetInstanceMissing ? null : (rows[0] ?? null));
 
-  const persistInstance = async (
-    instanceId: HarnessInstanceId,
-    next: HarnessInstanceConfig,
-    textGenerationModelSelection?: Parameters<
-      typeof buildHarnessInstanceUpdatePatch
-    >[0]["textGenerationModelSelection"],
-  ) => {
-    const { harnessInstances: _harnessInstances, ...patch } = buildHarnessInstanceUpdatePatch({
-      settings,
-      instanceId,
-      instance: next,
-      textGenerationModelSelection,
-    });
-    const result = await persistHarnessInstance(
-      { operation: "upsert", instanceId, instance: next },
-      patch,
-    );
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      toastManager.add({
-        type: "error",
-        title: gt`Could not update harness instance`,
-        description:
-          error instanceof Error
-            ? (thrownErrorMessage(error, resolveNow) ?? error.message)
-            : gt`The settings update failed.`,
-      });
-      return false;
-    }
-    if (
-      result._tag === "Success" &&
-      harnessInstanceFieldsDropped(next, result.value.harnessInstances?.[instanceId])
-    ) {
-      toastManager.add({
-        type: "error",
-        title: gt`Could not update harness instance`,
-        description: gt`This environment does not support this setting. Update X Code on it.`,
-      });
-      return false;
-    }
-    return result._tag !== "Failure";
-  };
-
   const updateInstance = useStableCallback(
-    (
+    async (
       instanceId: HarnessInstanceId,
       previous: HarnessInstanceConfig,
       next: HarnessInstanceConfig,
     ) => {
-      const isDisabling = next.enabled === false && resolveHarnessInstanceEnabled(previous);
-      const shouldClearTextGen =
-        isDisabling &&
-        resolveAppModelSelectionState(settings, serverHarnesses).instanceId === instanceId &&
-        readEnvironmentScope(environmentId, AuthSettingsWriteScope);
-      return persistInstance(
+      const { patch, harnessInstanceMutation } = planHarnessInstanceUpdate({
+        settings,
+        harnesses: serverHarnesses,
         instanceId,
+        previous,
         next,
-        shouldClearTextGen ? DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection : undefined,
-      );
-    },
-  );
-
-  const enableInstance = useStableCallback(
-    (instanceId: HarnessInstanceId, next: HarnessInstanceConfig) =>
-      persistInstance(instanceId, next),
-  );
-
-  const deleteInstance = useStableCallback(
-    async (instanceId: HarnessInstanceId, instance: HarnessInstanceConfig) => {
-      const confirmed = await confirmHarnessInstanceRemoval(
-        gt`Remove the ${{ harness: harnessInstanceName(instance) }} harness instance?`,
-      );
-      if (!confirmed) return;
-      const updateResult = await persistHarnessInstance({
-        operation: "remove",
-        instanceId,
+        canWriteSettings: readEnvironmentScope(environmentId, AuthSettingsWriteScope),
       });
-      if (updateResult._tag === "Failure") {
-        const error = squashAtomCommandFailure(updateResult);
+      const save = settleHarnessInstanceSave(
+        await persistHarnessInstance(harnessInstanceMutation, patch),
+        harnessInstanceMutation,
+        resolveNow,
+      );
+      if (save.saved) return true;
+      if (save.error !== null) {
         toastManager.add({
           type: "error",
-          title: gt`Could not delete harness instance`,
-          description:
-            error instanceof Error
-              ? (thrownErrorMessage(error, resolveNow) ?? error.message)
-              : gt`The settings update failed.`,
-        });
-        return;
-      }
-
-      if (instance.driver !== HarnessDriverKind.make("acpRegistry")) return;
-      if (harnessConfigString(instance.config, "source") === "local") return;
-      const agentId = harnessConfigString(instance.config, "agentId");
-      if (agentId === null) return;
-
-      // Concurrent removals race client snapshots; let the server decide whether the agent remains in use.
-      const uninstallResult = await uninstallAcpRegistryManagedBinary({
-        environmentId,
-        input: { agentId },
-      });
-      if (uninstallResult._tag === "Failure" && !isAtomCommandInterrupted(uninstallResult)) {
-        const error = squashAtomCommandFailure(uninstallResult);
-        toastManager.add({
-          type: "warning",
-          title: gt`Harness deleted, but managed files remain`,
-          description:
-            error instanceof Error
-              ? (thrownErrorMessage(error, resolveNow) ?? error.message)
-              : gt`Managed binary cleanup failed.`,
+          title: gt`Could not update harness instance`,
+          description: save.error,
         });
       }
+      return false;
     },
   );
 
-  const resetDefaultInstance = useStableCallback(async (driverKind: HarnessDriverKind) => {
-    const instanceId = defaultInstanceIdForDriver(driverKind);
-    const instance = settings.harnessInstances?.[instanceId] ?? { driver: driverKind };
-    const turnsOff =
-      resolveHarnessInstanceEnabled(instance) &&
-      !resolveHarnessInstanceEnabled({ driver: driverKind });
-    const confirmed = await confirmHarnessInstanceRemoval(
-      gt`Reset the ${{ harness: harnessInstanceName(instance) }} provider to its defaults?`,
-      turnsOff ? ` ${gt`It will also be turned off.`}` : "",
-    );
-    if (!confirmed) return;
+  const removeInstance = useStableCallback(async (row: HarnessInstanceRowModel) => {
+    if (!(await confirmHarnessInstanceRemoval(row))) return;
+    const { instanceId } = row;
     const result = await persistHarnessInstance({ operation: "remove", instanceId });
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
+    if (result._tag === "Failure") {
+      const error = harnessInstanceFailureText(result, resolveNow);
+      if (error === null) return;
       toastManager.add({
         type: "error",
-        title: gt`Could not reset harness instance`,
+        title: row.isDefault
+          ? gt`Could not reset harness instance`
+          : gt`Could not delete harness instance`,
+        description: error,
+      });
+      return;
+    }
+    const agentId =
+      row.isDefault || row.explicitInstance === undefined
+        ? null
+        : removedInstanceManagedAgent(row.explicitInstance);
+    if (agentId === null) return;
+
+    // Concurrent removals race client snapshots; let the server decide whether the agent remains in use.
+    const uninstallResult = await uninstallAcpRegistryManagedBinary({
+      environmentId,
+      input: { agentId },
+    });
+    if (uninstallResult._tag === "Failure" && !isAtomCommandInterrupted(uninstallResult)) {
+      const error = squashAtomCommandFailure(uninstallResult);
+      toastManager.add({
+        type: "warning",
+        title: gt`Harness deleted, but managed files remain`,
         description:
           error instanceof Error
             ? (thrownErrorMessage(error, resolveNow) ?? error.message)
-            : gt`The settings update failed.`,
+            : gt`Managed binary cleanup failed.`,
       });
     }
   });
@@ -987,9 +810,7 @@ export function EnvironmentHarnessSettings({
     acceptUrlAuthentication,
     runHarnessUpdate,
     updateInstance,
-    enableInstance,
-    deleteInstance,
-    resetDefaultInstance,
+    removeInstance,
     writeProjectOverride,
     updateModelPreferences: stableUpdateModelPreferences,
     toggleModelFavorite: stableToggleModelFavorite,
@@ -998,10 +819,13 @@ export function EnvironmentHarnessSettings({
   // resolveModelPreferences falls back to a fresh `[]`; keep it stable for the rows.
   const favorites = settings.favorites.length > 0 ? settings.favorites : NO_FAVORITES;
 
-  const representativeProjectId = projectIds[0];
-  const renderHarnessInstance = (row: InstanceRow, mode: "list" | "editor") => {
-    const showProjectOverride =
-      representativeProjectId !== undefined && supportsProjectHarnessOverrides;
+  const renderHarnessInstance = (row: HarnessInstanceRowModel, mode: "list" | "editor") => {
+    const enablement = resolveHarnessInstanceEnablement(
+      settings,
+      row,
+      projectIds.length > 0 ? projectIds : null,
+      supportsProjectHarnessOverrides,
+    );
     return (
       <HarnessInstanceRow
         key={row.instanceId}
@@ -1011,29 +835,25 @@ export function EnvironmentHarnessSettings({
         driver={row.driver}
         explicitInstance={row.explicitInstance}
         isDefault={row.isDefault}
-        isDirty={row.isDirty === true}
         mode={mode}
         selected={mode === "list" && selectedRow?.instanceId === row.instanceId}
         readOnly={readOnly}
         canWriteSettings={canWriteSettings}
         liveHarness={serverHarnesses.find((candidate) => candidate.instanceId === row.instanceId)}
         isUpdateDispatching={updatingHarnessInstanceIds.has(row.instanceId)}
-        showProjectOverride={showProjectOverride}
-        projectOverrideValue={
-          showProjectOverride
-            ? settings.projectSettingsOverrides[representativeProjectId]?.harnessInstances?.[
-                row.instanceId
-              ]?.enabled
-            : undefined
-        }
-        projectOverrideEffectiveEnabled={
-          showProjectOverride
-            ? resolveProjectHarnessInstanceEnabled(
-                settings,
-                representativeProjectId,
-                row.instanceId,
-              )
-            : false
+        showProjectOverride={enablement.projectScoped}
+        projectOverridden={enablement.overridden}
+        projectOverrideMixed={enablement.mixed}
+        projectOverrideEffectiveEnabled={enablement.enabled}
+        projectOverrideDenied={enablement.projectDenial !== undefined}
+        projectOverrideDisabled={
+          enablement.projectDenial !== undefined ||
+          !canWriteHarnessOverride(
+            session.hasError ? null : session.data,
+            settings,
+            projectIds,
+            row.instanceId,
+          )
         }
         modelPreferences={settings.harnessModelPreferences?.[row.instanceId]}
         favorites={favorites}
@@ -1047,6 +867,7 @@ export function EnvironmentHarnessSettings({
       <SettingsSection
         {...searchableSetting("harnesses")}
         variant="plain"
+        description={<UncheckedHarnessesNote />}
         titleAction={
           canAddHarness ? (
             <SharedTooltipTrigger
@@ -1289,7 +1110,7 @@ interface HarnessInstanceRowActions {
     action: AcpRegistryUrlAuthAction,
   ) => void;
   readonly runHarnessUpdate: (
-    candidate: Pick<HarnessSettingsUpdateCandidate, "driver" | "instanceId">,
+    candidate: Pick<ServerHarness, "driver" | "instanceId">,
     targetVersion?: string,
   ) => Promise<void>;
   readonly updateInstance: (
@@ -1297,15 +1118,7 @@ interface HarnessInstanceRowActions {
     previous: HarnessInstanceConfig,
     next: HarnessInstanceConfig,
   ) => Promise<boolean>;
-  readonly enableInstance: (
-    instanceId: HarnessInstanceId,
-    next: HarnessInstanceConfig,
-  ) => Promise<boolean>;
-  readonly deleteInstance: (
-    instanceId: HarnessInstanceId,
-    instance: HarnessInstanceConfig,
-  ) => Promise<void>;
-  readonly resetDefaultInstance: (driverKind: HarnessDriverKind) => Promise<void>;
+  readonly removeInstance: (row: HarnessInstanceRowModel) => Promise<void>;
   readonly writeProjectOverride: (instanceId: HarnessInstanceId, next: boolean | undefined) => void;
   readonly updateModelPreferences: ReturnType<typeof useUpdateEnvironmentModelPreferences>;
   readonly toggleModelFavorite: ReturnType<typeof useToggleEnvironmentModelFavorite>;
@@ -1322,7 +1135,6 @@ function HarnessInstanceRow({
   driver,
   explicitInstance,
   isDefault,
-  isDirty,
   mode,
   selected,
   readOnly,
@@ -1330,8 +1142,11 @@ function HarnessInstanceRow({
   liveHarness,
   isUpdateDispatching,
   showProjectOverride,
-  projectOverrideValue,
+  projectOverridden,
+  projectOverrideMixed,
   projectOverrideEffectiveEnabled,
+  projectOverrideDenied,
+  projectOverrideDisabled,
   modelPreferences,
   favorites,
   actions,
@@ -1342,7 +1157,6 @@ function HarnessInstanceRow({
   readonly driver: HarnessDriverKind;
   readonly explicitInstance: HarnessInstanceConfig | undefined;
   readonly isDefault: boolean;
-  readonly isDirty: boolean;
   readonly mode: "list" | "editor";
   readonly selected: boolean;
   readonly readOnly: boolean;
@@ -1350,8 +1164,11 @@ function HarnessInstanceRow({
   readonly liveHarness: ServerHarness | undefined;
   readonly isUpdateDispatching: boolean;
   readonly showProjectOverride: boolean;
-  readonly projectOverrideValue: boolean | undefined;
+  readonly projectOverridden: boolean;
+  readonly projectOverrideMixed: boolean;
   readonly projectOverrideEffectiveEnabled: boolean;
+  readonly projectOverrideDenied: boolean;
+  readonly projectOverrideDisabled: boolean;
   readonly modelPreferences:
     | UnifiedSettings["harnessModelPreferences"][HarnessInstanceId]
     | undefined;
@@ -1366,15 +1183,8 @@ function HarnessInstanceRow({
       ? allProjects.filter((project) => project.environmentId === environmentId)
       : undefined;
   const instance = explicitInstance ?? { driver };
+  const row = { instanceId, driver, explicitInstance, isDefault };
   const driverOption = harnessClients.get(driver);
-  const updateCandidate =
-    liveHarness !== undefined &&
-    (isHarnessSettingsUpdateCandidate(liveHarness) ||
-      getHarnessReinstallCommand(liveHarness) !== null)
-      ? liveHarness
-      : undefined;
-  const isInstanceUpdateRunning =
-    isUpdateDispatching || (liveHarness !== undefined && isHarnessUpdateActive(liveHarness));
   const hiddenModels = modelPreferences?.hiddenModels ?? NO_MODELS;
   const modelOrder = modelPreferences?.modelOrder ?? NO_MODELS;
   const favoriteModels = Arr.filterMap(favorites, (favorite) =>
@@ -1383,21 +1193,18 @@ function HarnessInstanceRow({
   const resetLabel = driverOption?.label ?? String(driver);
   const projectOverride = showProjectOverride
     ? {
-        value: projectOverrideValue,
+        overridden: projectOverridden,
+        mixed: projectOverrideMixed,
         effectiveEnabled: projectOverrideEffectiveEnabled,
+        disabled: projectOverrideDisabled,
+        denial: projectOverrideDenied
+          ? gt`This environment does not support this setting. Update X Code on it.`
+          : undefined,
         onChange: (next: boolean) => actions.writeProjectOverride(instanceId, next),
         onReset: () => actions.writeProjectOverride(instanceId, undefined),
       }
     : undefined;
   const codexSetupMode = driver === "codex" ? readCodexSetupMode(instance.config) : null;
-  const recommendedVersion = liveHarness?.compatibilityAdvisory?.recommendedVersion;
-  const canInstallRecommended =
-    !readOnly &&
-    liveHarness !== undefined &&
-    Boolean(liveHarness.compatibilityAdvisory?.message) &&
-    Boolean(recommendedVersion) &&
-    liveHarness.versionAdvisory?.canInstallVersion === true;
-
   return (
     <HarnessInstanceCard
       environmentId={environmentId}
@@ -1436,7 +1243,9 @@ function HarnessInstanceRow({
             authMethod={readAntigravityAuthMethod(instance.config)}
             enabled={resolveHarnessInstanceEnabled(instance)}
             readOnly={readOnly}
-            onEnable={() => actions.enableInstance(instanceId, { ...instance, enabled: true })}
+            onEnable={() =>
+              actions.updateInstance(instanceId, instance, withHarnessEnabled(instance, true))
+            }
             displayName={driverOption?.label ?? "Antigravity"}
             managedRuntime
           />
@@ -1449,17 +1258,7 @@ function HarnessInstanceRow({
             enabled={resolveHarnessInstanceEnabled(instance)}
             readOnly={readOnly}
             onModeChange={(setupMode) =>
-              actions.enableInstance(instanceId, {
-                ...instance,
-                enabled: true,
-                config: {
-                  ...(instance.config !== null && typeof instance.config === "object"
-                    ? instance.config
-                    : {}),
-                  enabled: true,
-                  setupMode,
-                },
-              })
+              actions.updateInstance(instanceId, instance, withCodexSetupMode(instance, setupMode))
             }
           />
         ) : mode === "editor" && !readOnly && liveHarness?.setup?.canInstall ? (
@@ -1471,14 +1270,15 @@ function HarnessInstanceRow({
             harness={liveHarness}
             enabled={resolveHarnessInstanceEnabled(instance)}
             readOnly={readOnly}
-            onEnable={() => actions.enableInstance(instanceId, { ...instance, enabled: true })}
+            onEnable={() =>
+              actions.updateInstance(instanceId, instance, withHarnessEnabled(instance, true))
+            }
             displayName={driverOption?.label ?? liveHarness.displayName ?? String(driver)}
           />
         ) : mode === "editor" &&
           !readOnly &&
           liveHarness &&
-          (liveHarness.setup?.canAuthenticate ||
-            (liveHarness.driver === "acpRegistry" && liveHarness.installed)) ? (
+          canManageHarnessAccount(liveHarness) ? (
           <HarnessAuthenticationSection
             key={`${environmentId}:${instanceId}`}
             environmentId={environmentId}
@@ -1498,16 +1298,12 @@ function HarnessInstanceRow({
         ) : null
       }
       onUpdate={(next) => actions.updateInstance(instanceId, instance, next)}
-      onDelete={
-        mode === "editor" && !isDefault
-          ? () => actions.deleteInstance(instanceId, instance)
-          : undefined
-      }
+      onDelete={mode === "editor" && !isDefault ? () => actions.removeInstance(row) : undefined}
       headerAction={
-        mode === "editor" && isDefault && isDirty ? (
+        mode === "editor" && isDefault && explicitInstance !== undefined ? (
           <SettingResetButton
             ariaLabel={gt`Reset ${{ harness: resetLabel }} harness settings to default`}
-            onClick={() => actions.resetDefaultInstance(driver)}
+            onClick={() => actions.removeInstance(row)}
           />
         ) : null
       }
@@ -1547,21 +1343,16 @@ function HarnessInstanceRow({
           setHarnessModelOrder: { harness: instanceId, modelOrder: nextOrder },
         });
       }}
-      onInstallRecommended={
-        canInstallRecommended
-          ? () => {
-              void actions.runHarnessUpdate(liveHarness, recommendedVersion ?? undefined);
-            }
-          : undefined
-      }
       onRunUpdate={
-        !readOnly && updateCandidate
-          ? () => {
-              if (!isInstanceUpdateRunning) void actions.runHarnessUpdate(updateCandidate);
+        readOnly || liveHarness === undefined
+          ? undefined
+          : (targetVersion) => {
+              if (!isUpdateDispatching && !isHarnessUpdateActive(liveHarness)) {
+                void actions.runHarnessUpdate(liveHarness, targetVersion);
+              }
             }
-          : undefined
       }
-      isUpdating={isInstanceUpdateRunning}
+      isUpdateDispatching={isUpdateDispatching}
     />
   );
 }

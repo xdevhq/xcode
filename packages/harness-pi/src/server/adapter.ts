@@ -70,7 +70,11 @@ import {
   STREAMED_TOOL_JSON_SCAN_LIMIT,
 } from "@xcode/harness-core/server/mcpToolPresentation";
 import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
-import { parsePiCompactCommand, type PiCompactCommand } from "./commands.ts";
+import {
+  parsePiCompactCommand,
+  type PiCompactCommand,
+  parsePiDiscoveredCommands,
+} from "./commands.ts";
 import { mergeHarnessInstanceEnvironment } from "@xcode/harness-core/server/instanceEnvironment";
 import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
@@ -110,6 +114,7 @@ import {
   PI_XCODE_COMPACTION_POINT_STATUS,
   PI_XCODE_PREPARED_COMPACTION_COMMAND,
   PI_XCODEAPP_SERVICE_TIER_COMMAND,
+  PI_XCODE_INLINE_CONTEXT_COMMAND,
 } from "./mcpExtensionSource.ts";
 import { PI_STANDARD_SERVICE_TIER } from "./modelCapabilities.ts";
 
@@ -121,6 +126,7 @@ const PI_INHERIT_MODEL_SLUG = "default";
 
 const STREAM_FLUSH_MS = 50;
 const PI_REQUEST_TIMEOUT_MS = 15_000;
+const PI_BARE_COMMAND_LOOKUP_TIMEOUT_MS = 5_000;
 const PI_SUBAGENT_ASYNC_PREFIX = "PI_SUBAGENT_ASYNC_JSON:";
 const decodePiJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
 const encodePiJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
@@ -424,6 +430,7 @@ interface PiPromptSend {
   readonly kind: "turn_start" | "steer";
   readonly record: PiRpcRecord;
   readonly steer?: HarnessAdapter.HarnessAdapterTurnMessage;
+  readonly inlineContextLength?: number;
 }
 
 interface PiThreadState {
@@ -794,6 +801,14 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           return;
         }
         const id = `xcode-prompt-${nextPromptId++}`;
+        if (prompt.inlineContextLength !== undefined) {
+          // Pi runs an extension command before it reads the next record, so no reply is awaited.
+          yield* connection.send({
+            type: "prompt",
+            id: `${id}-inline-context`,
+            message: `/${PI_XCODE_INLINE_CONTEXT_COMMAND} ${prompt.inlineContextLength} ${String(prompt.record["message"]).length}`,
+          });
+        }
         yield* connection.send({ ...prompt.record, id });
         pendingPromptResponsesDrained ??= yield* Deferred.make<
           void,
@@ -2286,50 +2301,65 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
       });
 
       const listSessionEntries = (since: string | null, timeoutMs: number) =>
-        request({ type: "get_entries", ...(since === null ? {} : { since }) }, timeoutMs).pipe(
-          Effect.map(piSessionListing),
-          Effect.orElseSucceed(() => null),
-        );
+        (since === null
+          ? readAttachedListing(threadState?.harnessThread.nativeThreadRef?.nativeId, (record) =>
+              request(record, timeoutMs),
+            )
+          : request({ type: "get_entries", since }, timeoutMs).pipe(Effect.map(piSessionListing))
+        ).pipe(Effect.orElseSucceed(() => null));
 
       // get_entries includes abandoned branches in append order; follow leaf parentId ancestry instead.
-      const captureTurnTreeRefs = Effect.fnUntraced(function* (
-        timeoutMs = PI_REQUEST_TIMEOUT_MS,
-      ): Effect.fn.Return<PiTurnTreeRefs | null> {
-        const cursorWasStale = leafCursorStale;
-        const previousLeaf = lastKnownLeaf;
-        const fullListing = cursorWasStale || previousLeaf === null;
-        const listing = yield* listSessionEntries(fullListing ? null : previousLeaf, timeoutMs);
-        const turnWalk =
-          listing === null ? null : walkPiBranch(listing.entries, listing.leafId, previousLeaf);
-        const rewound = turnWalk !== null && previousLeaf !== null && !turnWalk.reachedStop;
-        // since ends at the previous leaf; rewound ancestry requires the whole tree.
-        const tree = rewound && !fullListing ? yield* listSessionEntries(null, timeoutMs) : listing;
-        if (listing === null || turnWalk === null || tree === null) {
-          leafCursorStale = true;
-          return null;
-        }
-        lastKnownLeaf = listing.leafId;
-        leafCursorStale = false;
-        const turnStartEntryId = turnWalk.userEntryIds.at(-1);
-        // Only a complete acyclic root walk proves all survivors.
-        // The old leaf must remain in this tree to prove rewind rather than session replacement.
-        const branch =
-          rewound && previousLeaf !== null && tree.entries.has(previousLeaf)
-            ? walkPiBranch(tree.entries, listing.leafId, null)
-            : undefined;
-        return {
-          // Stale cursors span earlier turns; keep a synthetic ref to avoid rolling back too far.
-          nativeTurnRef: cursorWasStale
-            ? undefined
-            : turnStartEntryId !== undefined
-              ? harnessRef(turnStartEntryId)
-              : turnWalk.entryCount === 0
-                ? null
-                : undefined,
-          leafId: listing.leafId,
-          retainedNativeTurnIds: branch?.reachedStop === true ? branch.userEntryIds : undefined,
-        };
-      });
+      const captureTurnTreeRefs = Effect.fnUntraced(
+        function* (timeoutMs = PI_REQUEST_TIMEOUT_MS): Effect.fn.Return<PiTurnTreeRefs | null> {
+          const cursorWasStale = leafCursorStale;
+          const previousLeaf = lastKnownLeaf;
+          const fullListing = cursorWasStale || previousLeaf === null;
+          const listing = yield* listSessionEntries(fullListing ? null : previousLeaf, timeoutMs);
+          const turnWalk =
+            listing === null ? null : walkPiBranch(listing.entries, listing.leafId, previousLeaf);
+          const rewound = turnWalk !== null && previousLeaf !== null && !turnWalk.reachedStop;
+          // since ends at the previous leaf; rewound ancestry requires the whole tree.
+          const tree =
+            rewound && !fullListing ? yield* listSessionEntries(null, timeoutMs) : listing;
+          if (listing === null || turnWalk === null || tree === null) {
+            leafCursorStale = true;
+            return null;
+          }
+          lastKnownLeaf = listing.leafId;
+          leafCursorStale = false;
+          const turnStartEntryId = turnWalk.userEntryIds.at(-1);
+          // Only a complete acyclic root walk proves all survivors.
+          // The old leaf must remain in this tree to prove rewind rather than session replacement.
+          const branch =
+            rewound && previousLeaf !== null && tree.entries.has(previousLeaf)
+              ? walkPiBranch(tree.entries, listing.leafId, null)
+              : undefined;
+          return {
+            // Stale cursors span earlier turns; keep a synthetic ref to avoid rolling back too far.
+            nativeTurnRef: cursorWasStale
+              ? undefined
+              : turnStartEntryId !== undefined
+                ? harnessRef(turnStartEntryId)
+                : turnWalk.entryCount === 0
+                  ? null
+                  : undefined,
+            leafId: listing.leafId,
+            retainedNativeTurnIds: branch?.reachedStop === true ? branch.userEntryIds : undefined,
+          };
+        },
+        // Stop waits for this. One deadline covers both listings and the session file read.
+        (effect, timeoutMs = PI_REQUEST_TIMEOUT_MS) =>
+          effect.pipe(
+            Effect.timeoutOrElse({
+              duration: timeoutMs,
+              orElse: () =>
+                Effect.sync(() => {
+                  leafCursorStale = true;
+                  return null;
+                }),
+            }),
+          ),
+      );
 
       const finalizeTurn = Effect.fnUntraced(function* (state: PiThreadState, readUsage = true) {
         const turn = state.activeTurn;
@@ -2368,7 +2398,9 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           );
         }
         const treeRefs =
-          turn.stopTreeRefs !== undefined ? turn.stopTreeRefs : yield* captureTurnTreeRefs();
+          turn.stopTreeRefs !== undefined
+            ? turn.stopTreeRefs
+            : yield* captureTurnTreeRefs(stopRequested ? 2_000 : PI_REQUEST_TIMEOUT_MS);
         const tokenUsage = readUsage ? yield* readTokenUsage(turn, completedAt) : undefined;
         const failure = interrupted ? null : (turn.rejectedPromptFailure ?? turn.failure);
         const status = interrupted ? "interrupted" : failure !== null ? "failed" : "completed";
@@ -3055,16 +3087,21 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               responseTurn !== null
             ) {
               heldPrompts.splice(rejectedHeldCount++, 0, pendingPrompt);
+              if (pendingPrompt.steer !== undefined)
+                yield* emitSteerStatus(responseTurn, pendingPrompt.steer.messageId, "pending");
               return;
             }
             const disposition = recordString(event["data"], "disposition");
             if (event["success"] === true && responseTurn !== null) {
               // Agent activity does not prove the model saw this turn's input: a buffered wake runs
               // without it, and an accepted steer can follow an initial prompt handled locally.
+              // A finished task's notice is not the user's input, so it changes neither.
               if (disposition !== "handled") {
-                responseTurn.hasModelPrompt = true;
-                if (pendingPrompt?.steer !== undefined)
-                  responseTurn.lastAcceptedSteer = pendingPrompt.steer;
+                if (pendingPrompt?.steer?.delegatedCompletion === undefined) {
+                  responseTurn.hasModelPrompt = true;
+                  if (pendingPrompt?.steer !== undefined)
+                    responseTurn.lastAcceptedSteer = pendingPrompt.steer;
+                }
               } else if (pendingPrompt?.kind === "turn_start")
                 responseTurn.promptMayBeCommandOnly = true;
             }
@@ -3076,13 +3113,14 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                 (pending) => pending.harnessTurnId === responseTurn.harnessTurn.id,
               );
             if (event["success"] === true) {
-              if (
-                pendingPrompt?.steer !== undefined &&
-                responseTurn !== null &&
-                disposition === "queued"
-              ) {
-                responseTurn.unreadSteers.push(pendingPrompt.steer.messageId);
-                yield* emitSteerStatus(responseTurn, pendingPrompt.steer.messageId, "pending");
+              if (pendingPrompt?.steer !== undefined && responseTurn !== null) {
+                const queued = disposition === "queued";
+                if (queued) responseTurn.unreadSteers.push(pendingPrompt.steer.messageId);
+                yield* emitSteerStatus(
+                  responseTurn,
+                  pendingPrompt.steer.messageId,
+                  queued ? "pending" : "completed",
+                );
               }
               // Consumed input may emit no agent_settled; probe idle behind preceding native events.
               if (
@@ -3387,9 +3425,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                 : yield* piForkEntry(
                     boundary,
                     harnessThreadCreatedAt,
-                    forkConnection
-                      .request({ type: "get_entries" })
-                      .pipe(Effect.map(piSessionListing)),
+                    readAttachedListing(sourceFile, forkConnection.request),
                   );
             if (beforeEntry !== null) {
               const result = yield* forkConnection.request({
@@ -3843,10 +3879,13 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
 
       // A long session's full listing can exceed the RPC record limit. Pi appends entries to its
       // file in listing order, so the persisted file plus `since` its last entry is the whole tree.
-      const readAttachedListing = Effect.fnUntraced(function* (file: string | null | undefined) {
+      const readAttachedListing = Effect.fnUntraced(function* (
+        file: string | null | undefined,
+        send: (record: PiRpcRecord) => ReturnType<typeof request> = request,
+      ) {
         const persisted = file == null ? null : yield* readSessionFile(path.resolve(cwd, file));
         if (persisted?.leafId != null) {
-          const tail = yield* request({ type: "get_entries", since: persisted.leafId }).pipe(
+          const tail = yield* send({ type: "get_entries", since: persisted.leafId }).pipe(
             Effect.map(piSessionListing),
             Effect.orElseSucceed(() => null),
           );
@@ -3857,7 +3896,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             } satisfies PiSessionListing;
           }
         }
-        return piSessionListing(yield* request({ type: "get_entries" }));
+        return piSessionListing(yield* send({ type: "get_entries" }));
       });
 
       const historicalSessionFiles = Effect.fnUntraced(function* (sessionFile: string) {
@@ -3978,10 +4017,10 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           const resumeId = existing?.nativeThreadRef?.nativeId;
           const needsNewSession = resumeId == null && registrationAttempted;
           registrationAttempted = true;
-          // This probe replaces switch_session as a resume's first request, so it keeps the lifecycle deadline.
+          // The first get_state waits for Pi to load extensions on both new and resumed threads.
           // It also recovers a failed spawn session before lifecycleRequest offers to its dead queue.
           let stateData =
-            resumeId != null || initialActivationPending
+            !needsNewSession || initialActivationPending
               ? yield* request({ type: "get_state" }, PI_SESSION_TIMEOUT_MS)
               : undefined;
           const liveSessionFile = stateSessionFile(stateData);
@@ -4119,11 +4158,11 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               supersededSessionFiles: new Set(),
             };
           }
-          const baselineEntries = yield* request({ type: "get_entries" }).pipe(
-            Effect.orElseSucceed(() => undefined),
+          const baseline = yield* readAttachedListing(nativeId).pipe(
+            Effect.orElseSucceed(() => null),
           );
-          lastKnownLeaf = recordString(baselineEntries, "leafId") ?? null;
-          leafCursorStale = baselineEntries === undefined;
+          lastKnownLeaf = baseline?.leafId ?? null;
+          leafCursorStale = baseline === null;
           if (publish)
             yield* emit({
               type: "harness_thread.updated",
@@ -4455,10 +4494,27 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             const compactCommand = continuation
               ? null
               : parsePiCompactCommand(turnInput.message.text);
+            // The offer came from a cached list; Pi's own list says whether the command still exists.
+            const bareCommand =
+              continuation || compactCommand !== null ? undefined : turnInput.bareCommand;
+            const bareCommandName = /^\s*\/(\S+)/u.exec(bareCommand?.text ?? "")?.[1];
+            const runsBareCommand =
+              bareCommand !== undefined &&
+              bareCommandName !== undefined &&
+              parsePiDiscoveredCommands(
+                yield* request({ type: "get_commands" }, PI_BARE_COMMAND_LOOKUP_TIMEOUT_MS).pipe(
+                  Effect.orElseSucceed(() => undefined),
+                ),
+              ).slashCommands.some((command) => command.name === bareCommandName);
             const payload =
-              !continuation && compactCommand === null
-                ? yield* resolvePromptPayload(turnInput.message.text, turnInput.message.attachments)
-                : null;
+              continuation || compactCommand !== null
+                ? null
+                : runsBareCommand
+                  ? yield* resolvePromptPayload(bareCommand.text, [])
+                  : yield* resolvePromptPayload(
+                      turnInput.message.text,
+                      turnInput.message.attachments,
+                    );
             const startedAt = yield* DateTime.now;
             const syntheticNativeTurnId = `${state.harnessThread.id}:attempt:${turnInput.attemptId}`;
             const harnessTurn: OrchestrationV2HarnessTurn = {
@@ -4477,6 +4533,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               status: "running",
               startedAt,
               completedAt: null,
+              ...(runsBareCommand ? { contextDeferred: true as const } : {}),
             };
             const activeTurn: ActivePiTurn = {
               turnInput,
@@ -4515,6 +4572,11 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             };
             // Lock only install/send/start events; correlated setup must leave the pump free for dialogs.
             while (true) {
+              if (pendingPromptResponsesDrained === null) {
+                yield* runsBareCommand
+                  ? bareCommand.onSend
+                  : (turnInput.onPromptOffer ?? Effect.void);
+              }
               const pendingAck = yield* Effect.gen(function* () {
                 if (
                   threadState !== state ||
@@ -4550,6 +4612,9 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                   yield* sendPrompt({
                     harnessTurnId: harnessTurn.id,
                     kind: "turn_start",
+                    ...(runsBareCommand || turnInput.inlineContextLength === undefined
+                      ? {}
+                      : { inlineContextLength: turnInput.inlineContextLength }),
                     record: {
                       type: "prompt",
                       message: payload.message,
@@ -4645,6 +4710,9 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                     kind: "steer",
                   });
                 } else if (payload !== null) {
+                  // Only this process holds the prompt until the compaction ends.
+                  if (nativeCompacting)
+                    yield* emitSteerStatus(turn, steerInput.message.messageId, "pending");
                   yield* sendPrompt({
                     harnessTurnId: turn.harnessTurn.id,
                     kind: "steer",

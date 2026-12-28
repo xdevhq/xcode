@@ -30,16 +30,7 @@ import type {
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { matchesKeybindingShortcut, resolveEventKeys } from "@xcode/shared/keybindings";
 import { normalizePreviewUrl } from "@xcode/shared/preview";
-import {
-  BrowserWindow,
-  ClipboardItem,
-  app,
-  type Session,
-  clipboard,
-  nativeImage,
-  shell,
-  webContents,
-} from "electron";
+import { BrowserWindow, app, type Session, nativeImage, shell, webContents } from "electron";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -99,6 +90,7 @@ import { captureFavicon, safeHttpOrigin, selectFaviconCandidates } from "./Favic
 import { DEFAULT_RECORDING_INPUT_OPTIONS, type RecordingInputOptions } from "./RecordingInput.ts";
 import { holdBackgroundThrottlingOff } from "../window/backgroundThrottling.ts";
 import pictureInPictureHtml from "./pictureInPicture.html?raw";
+import { writeClipboardPng } from "../electron/ElectronClipboard.ts";
 
 export type PreviewNavStatus =
   | { kind: "Idle" }
@@ -457,6 +449,17 @@ const IN_PLACE_DENIED_PROTOCOLS = new Set([
   "javascript:",
   "view-source:",
 ]);
+
+/**
+ * A detached DevTools window has no menu bar off macOS, so menu shortcuts miss it, and Electron
+ * emits no `before-input-event` for it. Only its own page sees the key.
+ */
+const CLOSE_DEVTOOLS_ON_CTRL_W = `addEventListener("keydown", (event) => {
+  if (event.key.toLowerCase() !== "w" || !event.ctrlKey) return;
+  if (event.altKey || event.shiftKey || event.metaKey) return;
+  event.preventDefault();
+  window.close();
+}, true)`;
 
 /** Popups bypass will-attach-webview hardening, so they are isolated and sandboxed here. */
 const POPUP_WINDOW_OPTIONS = {
@@ -1680,6 +1683,23 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           shiftKey: input.shift,
           altKey: input.alt,
         });
+      if (
+        hostPlatform !== "darwin" &&
+        input.type === "keyDown" &&
+        input.key === "F11" &&
+        !input.control &&
+        !input.meta &&
+        !input.shift &&
+        !input.alt &&
+        currentMainWindow &&
+        host === currentMainWindow.webContents &&
+        holdsKeyboardFocus(wc) &&
+        (input.isAutoRepeat || !forwarded || currentMainWindow.isFullScreen())
+      ) {
+        event.preventDefault();
+        if (!input.isAutoRepeat) currentMainWindow.setFullScreen(!currentMainWindow.isFullScreen());
+        return;
+      }
       if (forwarded && host) {
         // The page keeps these keys. Only the main-frame preload can report one it
         // left unhandled, so a focused iframe (e.g. Google Docs' input) keeps its own find or zoom.
@@ -1690,6 +1710,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
             forwarded.command === "workspace.focusNext" ||
             forwarded.command === "workspace.focusPrevious" ||
             forwarded.command === "preview.focusUrl" ||
+            forwarded.command === "rightPanel.toggle" ||
             forwarded.command === "thread.copyReference"
           ) {
             // DOM focus in the renderer cannot by itself release the guest's native keyboard focus.
@@ -2174,7 +2195,15 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
               return [Option.none<PreviewTabState>(), tabs] as const;
             }
             const { favicon: _favicon, ...currentWithoutFavicon } = current;
-            const next: PreviewTabState = { ...currentWithoutFavicon, webContentsId: null };
+            const next: PreviewTabState = {
+              ...currentWithoutFavicon,
+              webContentsId: null,
+              // Nothing is left to finish the load, so the toolbar must offer refresh instead of stop.
+              navStatus:
+                current.navStatus.kind === "Loading"
+                  ? { ...current.navStatus, kind: "Success" }
+                  : current.navStatus,
+            };
             return [
               Option.some(next),
               replaceMap(tabs, (copy) => {
@@ -2298,6 +2327,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     }
     yield* leaveBusyPage(wc);
     leavingGuests.add(wc.id);
+    browserHost.personTookPage(wc);
     if (wc.getURL() === url) {
       yield* attempt({ operation: "navigate.reload", tabId, webContentsId: wc.id }, () =>
         wc.reload(),
@@ -2333,6 +2363,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     yield* leaveBusyPage(wc);
     yield* attempt({ operation, tabId, webContentsId: wc.id }, () => {
       leavingGuests.add(wc.id);
+      browserHost.personTookPage(wc);
       use(wc);
     });
   });
@@ -2369,12 +2400,19 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       }),
     );
 
+  const closeDevTools = Effect.fn("PreviewManager.closeDevTools")(function* (tabId: string) {
+    const webContentsId = (yield* SynchronizedRef.get(tabsRef)).get(tabId)?.webContentsId;
+    if (webContentsId == null) return;
+    const wc = webContents.fromId(webContentsId);
+    if (!wc || wc.isDestroyed()) return;
+    // No isDevToolsOpened() check: it is false while DevTools is opening, and this cancels that.
+    yield* attempt({ operation: "closeDevTools", tabId, webContentsId }, () => wc.closeDevTools());
+  });
+
   const openDevTools = Effect.fn("PreviewManager.openDevTools")(function* (tabId: string) {
     const wc = yield* requireWebContents(tabId);
     if (wc.isDevToolsOpened()) {
-      yield* attempt({ operation: "openDevTools.focus", tabId, webContentsId: wc.id }, () =>
-        wc.devToolsWebContents?.focus(),
-      );
+      yield* closeDevTools(tabId);
       return;
     }
     yield* detachControlSession(wc.id);
@@ -2382,6 +2420,13 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       wc.once("devtools-closed", () => {
         if (!wc.isDestroyed()) runFork(restoreControlSession(tabId, wc));
       });
+      if (hostPlatform !== "darwin") {
+        wc.once("devtools-opened", () => {
+          void wc.devToolsWebContents
+            ?.executeJavaScript(CLOSE_DEVTOOLS_ON_CTRL_W)
+            .catch(() => undefined);
+        });
+      }
       wc.openDevTools({ mode: "detach" });
     });
   });
@@ -3685,14 +3730,15 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     if (image.isEmpty()) {
       return yield* new PreviewArtifactImageLoadError({ artifactPath: resolvedPath });
     }
-    yield* attemptPromise(
-      { operation: "copyArtifactToClipboard.write", artifactPath: resolvedPath },
-      () =>
-        clipboard.write([
-          new ClipboardItem({
-            "image/png": new Blob([Uint8Array.from(image.toPNG())], { type: "image/png" }),
+    yield* writeClipboardPng(image.toPNG()).pipe(
+      Effect.mapError(
+        (cause) =>
+          new PreviewOperationError({
+            operation: "copyArtifactToClipboard.write",
+            artifactPath: resolvedPath,
+            cause,
           }),
-        ]),
+      ),
     );
   });
 
@@ -3923,6 +3969,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     navigate,
     openPictureInPicture,
     openDevTools,
+    closeDevTools,
     pickElement,
     readArtifact,
     updateAnnotationVoice,
@@ -4174,7 +4221,9 @@ export class PreviewManager extends Context.Service<
     ) => Effect.Effect<void, PreviewManagerError>;
     readonly setShown: (tabId: string, shown: boolean) => Effect.Effect<void>;
     readonly setCaptureDrawn: (tabId: string, drawn: boolean) => Effect.Effect<void>;
+    /** Closes DevTools when they are already open. */
     readonly openDevTools: (tabId: string) => Effect.Effect<void, PreviewManagerError>;
+    readonly closeDevTools: (tabId: string) => Effect.Effect<void, PreviewManagerError>;
     readonly clearCookies: (
       partitions?: ReadonlyArray<string>,
     ) => Effect.Effect<void, PreviewManagerError>;
@@ -4340,6 +4389,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     setShown: operations.setShown,
     setCaptureDrawn: operations.setCaptureDrawn,
     openDevTools: operations.openDevTools,
+    closeDevTools: operations.closeDevTools,
     clearCookies: Effect.fn("PreviewManager.clearCookies")(function* (partitions) {
       yield* browserSession
         .clearCookies(partitions)

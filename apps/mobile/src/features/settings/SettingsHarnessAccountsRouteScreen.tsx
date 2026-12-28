@@ -1,53 +1,56 @@
-import { errorDisplayMessage } from "@xcode/client-runtime/errors";
-import { isHarnessCheckPending } from "@xcode/client-runtime/state/harness-instance-display";
-import { useMessages, T, useGT, Var } from "gt-react-native";
-import * as Dialog from "../../components/ui/Dialog";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-  type AtomCommandResult,
-} from "@xcode/client-runtime/state/runtime";
-import {
-  AuthHarnessesManageScope,
-  isManagedDriverAllowed,
-  HARNESS_DISPLAY_NAMES,
-  type HarnessAuthResponse,
-  type ServerHarness,
-} from "@xcode/contracts";
-import { useAtomValue } from "@effect/atom-react";
-import { useRef, useState } from "react";
-import { Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
-import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+import { useMessages, T, useGT } from "gt-react-native";
+import { useState } from "react";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-import type { MenuAction } from "@react-native-menu/menu";
-
-import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { HarnessIcon } from "../../components/HarnessIcon";
 import { AppText as Text } from "../../components/ui/AppText";
-import { ControlPill } from "../../components/ui/ControlPill";
-import { Menu } from "../../components/ui/Menu";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
-import { environmentPresentations } from "../../state/presentation";
-import { useEnvironmentQuery } from "../../state/query";
-import { serverEnvironment } from "../../state/server";
-import { useEnvironmentsWithScope } from "../../state/session";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { SettingsScreen } from "./components/SettingsScreen";
-import { SettingsSection } from "./components/SettingsSection";
-import { AddClaudeAccount, ClaudeAccount } from "./ClaudeAccounts";
-import { CLAUDE_DRIVER } from "./claude-accounts";
-import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
+import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
+import { newHarnessEnvironments, newHarnessOptions } from "@xcode/client-runtime/new-harness";
+import {
+  type HarnessAccountRow,
+  harnessCellKey,
+  harnessRowNote,
+  harnessesReadOnlyNote,
+} from "@xcode/client-runtime/harnesses-matrix";
+import { useNavigation } from "@react-navigation/native";
+import { EnvironmentMatrix } from "./components/EnvironmentMatrix";
+import { AddHarnessSheet } from "./AddHarnessSheet";
+import { TextGeneratorsSection } from "./TextGeneratorsSection";
+import { HarnessesAdvancedSection } from "./HarnessesAdvancedSection";
+import { UpdateAllHarnesses } from "./UpdateAllHarnesses";
+import { useHarnessAccounts } from "./harnesses";
+import { pushSettingsPage } from "./settings-navigation";
 
+/** Settings → Harnesses: every account once, with its state on each environment. */
 export function SettingsHarnessAccountsRouteScreen() {
   const gt = useGT();
+  const m = useMessages();
+  const navigation = useNavigation();
   const environmentMenu = useSettingsEnvironmentMenu();
-  const { selectedTargets, configPending } = useSettingsEnvironmentFilter();
-  const permittedEnvironments = useEnvironmentsWithScope(selectedTargets, AuthHarnessesManageScope);
-  const harnessesByEnvironment = useAtomValue(environmentPresentations.harnessesByEnvironmentAtom);
+  const { scopeConfigPending } = useSettingsEnvironmentFilter();
+  const { environments, online, rows, projectSelected } = useHarnessAccounts();
+  const { featured, more, agents } = newHarnessOptions(
+    newHarnessEnvironments(online, projectSelected),
+  );
+  const canAdd = featured.length + more.length + agents.length > 0;
+  const readOnly = harnessesReadOnlyNote(online);
+  const [adding, setAdding] = useState(false);
   const insets = useSafeAreaInsets();
+  const open = (row: HarnessAccountRow) => {
+    const [cell, ...others] = row.cells;
+    if (cell !== undefined && others.length === 0) {
+      pushSettingsPage(navigation, "SettingsHarness", {
+        environmentId: cell.environment.environmentId,
+        instanceId: cell.instance.instanceId,
+      });
+    } else {
+      pushSettingsPage(navigation, "SettingsHarnessEnvironments", { accountKeys: row.keys });
+    }
+  };
   return (
     <SettingsScreen title={gt`Harnesses`} menus={[environmentMenu]}>
       <ScreenScrollView
@@ -57,551 +60,91 @@ export function SettingsHarnessAccountsRouteScreen() {
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
-        {selectedTargets.length === 0 ? (
+        {online.length === 0 ? (
           <Text className="text-foreground-muted">
-            {configPending ? <T>Loading…</T> : <T>Select a connected environment.</T>}
+            {scopeConfigPending ? (
+              <T>Loading…</T>
+            ) : projectSelected ? (
+              gt`Select a project with a checkout on a connected environment.`
+            ) : (
+              <T>Select a connected environment.</T>
+            )}
           </Text>
         ) : (
-          selectedTargets.map((environment) => (
-            <SettingsSection key={environment.environmentId} title={environment.label}>
-              {!permittedEnvironments.has(environment.environmentId) ? (
-                <View className="gap-1 p-4">
-                  <Text className="text-base text-foreground">
-                    <T>Limited permissions</T>
-                  </Text>
-                  <Text className="text-sm text-foreground-muted">
-                    {gt`This session can view ${{ environment: environment.label }}'s harnesses but can't change their settings.`}
-                  </Text>
-                </View>
-              ) : (
-                <EnvironmentHarnesses
-                  environment={environment}
-                  harnesses={managedHarnesses(environment, harnessesByEnvironment)}
-                />
+          <>
+            {projectSelected ? null : (
+              <UpdateAllHarnesses
+                // A failure belongs to the environments it ran on.
+                key={environments.map(({ environmentId }) => environmentId).join()}
+                environments={online}
+              />
+            )}
+            <EnvironmentMatrix
+              rows={rows}
+              environments={online}
+              renderIcon={(row) => <HarnessAccountIcon row={row} />}
+              note={(row) => harnessRowNote(row, online, m)}
+              onOpen={open}
+              {...(readOnly === undefined ? {} : { footer: m(readOnly) })}
+            >
+              {rows.length > 0 ? null : (
+                <Text textRole="body" className="px-4 py-3 text-foreground-muted">
+                  {online.some(({ config }) => config === null)
+                    ? gt`Loading…`
+                    : gt`No harnesses configured.`}
+                </Text>
               )}
-            </SettingsSection>
-          ))
+              {canAdd ? (
+                <SettingsActionRow
+                  icon="plus"
+                  label={gt({ context: "verb, adds a harness" })`Add harness`}
+                  onPress={() => setAdding(true)}
+                />
+              ) : null}
+            </EnvironmentMatrix>
+          </>
         )}
+        <TextGeneratorsSection
+          environments={environments}
+          online={online}
+          hidden={online.length === 0 || projectSelected}
+        />
+        {projectSelected ? null : <HarnessesAdvancedSection online={online} />}
       </ScreenScrollView>
+      {adding ? (
+        <AddHarnessSheet
+          environments={environments}
+          // The sheet has left by now, so the new account's page can open.
+          onClose={(added, environmentIds) => {
+            setAdding(false);
+            const [environmentId, ...others] = environmentIds;
+            if (added === null || environmentId === undefined || !navigation.isFocused()) return;
+            const { instanceId } = added;
+            if (others.length === 0) {
+              pushSettingsPage(navigation, "SettingsHarness", { environmentId, instanceId });
+            } else {
+              pushSettingsPage(navigation, "SettingsHarnessEnvironments", {
+                accountKeys: environmentIds.map((id) => harnessCellKey(id, instanceId)),
+              });
+            }
+          }}
+        />
+      ) : null}
     </SettingsScreen>
   );
 }
 
-function EnvironmentHarnesses({
-  environment,
-  harnesses,
-}: {
-  readonly environment: SettingsTarget;
-  readonly harnesses: ReadonlyArray<ServerHarness>;
-}) {
-  const accounts = harnesses.filter(canManageHarness);
-  // Claude on an older server has no in-app sign-in; each account is its own instance on a signed-in config folder.
-  const claudeAccounts = harnesses.filter(
-    (harness) => harness.driver === CLAUDE_DRIVER && !canManageHarness(harness),
-  );
-  const canAddClaude = isManagedDriverAllowed(
-    environment.serverConfig.managedPolicy,
-    CLAUDE_DRIVER,
-  );
+/** An account's harness logo, with a dot in its accent color. */
+function HarnessAccountIcon({ row }: { readonly row: HarnessAccountRow }) {
   return (
-    <>
-      {accounts.map((harness, index) => (
-        <HarnessAccount
-          key={harness.instanceId}
-          environment={environment}
-          harness={harness}
-          divider={index > 0}
+    <View>
+      <HarnessIcon harness={row.driver} iconUrl={row.iconUrl} size={22} />
+      {row.accentColor === undefined ? null : (
+        <View
+          className="absolute -right-1 -bottom-1 size-2.5 rounded-full"
+          style={{ backgroundColor: row.accentColor }}
         />
-      ))}
-      {accounts.length === 0 && claudeAccounts.length === 0 ? (
-        <Text className="p-4 text-foreground-muted">
-          <T>Configure a harness with in-app sign-in in web or desktop Settings.</T>
-        </Text>
-      ) : null}
-      {claudeAccounts.map((harness, index) => (
-        <ClaudeAccount
-          key={harness.instanceId}
-          environment={environment}
-          harness={harness}
-          divider={accounts.length + index > 0}
-        />
-      ))}
-      {canAddClaude ? <AddClaudeAccount environment={environment} /> : null}
-    </>
-  );
-}
-
-/** Harnesses the environment's managed policy allows; the rest cannot run or sign in. */
-function managedHarnesses(
-  environment: SettingsTarget,
-  harnessesByEnvironment: ReadonlyMap<string, ReadonlyArray<ServerHarness>>,
-) {
-  return (harnessesByEnvironment.get(environment.environmentId) ?? []).filter((harness) =>
-    isManagedDriverAllowed(environment.serverConfig.managedPolicy, harness.driver),
-  );
-}
-
-function canManageHarness(harness: ServerHarness) {
-  return Boolean(
-    harness.setup?.canAuthenticate || (harness.driver === "acpRegistry" && harness.installed),
-  );
-}
-
-function HarnessAccount({
-  environment,
-  harness,
-  divider,
-}: {
-  readonly environment: SettingsTarget;
-  readonly harness: ServerHarness;
-  readonly divider: boolean;
-}) {
-  const m = useMessages();
-  const gt = useGT();
-  const environmentId = environment.environmentId;
-  const instanceId = harness.instanceId;
-  const target = { environmentId, input: { instanceId } };
-  const auth = useEnvironmentQuery(serverEnvironment.harnessAuthState(target));
-  const options = { reportFailure: false, reportDefect: false };
-  const start = useAtomCommand(serverEnvironment.startHarnessAuth, options);
-  const respond = useAtomCommand(serverEnvironment.respondHarnessAuth, options);
-  const complete = useAtomCommand(serverEnvironment.completeHarnessAuth, options);
-  const cancel = useAtomCommand(serverEnvironment.cancelHarnessAuth, options);
-  const logout = useAtomCommand(serverEnvironment.logoutHarnessAuth, options);
-  const removeMethod = useAtomCommand(serverEnvironment.removeHarnessAuthMethod, options);
-  const canRemoveMethod = useAtomValue(
-    serverEnvironment.removeHarnessAuthMethod.permissionAtom(environmentId),
-  );
-  // Matches ListRowLayout: large text stacks the action below instead of squeezing the status.
-  const stacked = useWindowDimensions().fontScale >= 1.5;
-  const [pending, setPending] = useState(false);
-  const pendingRef = useRef(false);
-  const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState({ id: "", values: {} as Record<string, string> });
-  const state = auth.data;
-  const interaction = state?.interaction;
-  const draftId = `${state?.flowId ?? ""}:${interaction?.id ?? ""}`;
-  const values = draft.id === draftId ? draft.values : {};
-  const active =
-    state?.phase === "starting" || state?.phase === "waiting" || state?.phase === "verifying";
-  const signedIn =
-    harness.auth.status === "authenticated" ||
-    (harness.auth.status === "unknown" && state?.phase === "succeeded");
-  const isDiscovering =
-    harness.driver === "acpRegistry" &&
-    !active &&
-    !signedIn &&
-    !auth.error &&
-    state?.methods === undefined;
-  const needsExternalSetup =
-    !active &&
-    !signedIn &&
-    (harness.setup?.canAuthenticate === false ||
-      (harness.driver === "acpRegistry" && state?.methods?.length === 0));
-  const url =
-    interaction?.type === "browser" || interaction?.type === "deviceCode"
-      ? interaction.url
-      : state?.authorizationUrl;
-  const disabled = pending || auth.error !== null || isDiscovering;
-  async function run(command: () => Promise<AtomCommandResult<unknown, unknown>>) {
-    if (pendingRef.current) return false;
-    pendingRef.current = true;
-    setPending(true);
-    setError(null);
-    const result = await command();
-    pendingRef.current = false;
-    setPending(false);
-    if (result._tag === "Success") return true;
-    if (!isAtomCommandInterrupted(result)) {
-      const failure = squashAtomCommandFailure(result);
-      setError(
-        failure instanceof Error
-          ? (errorDisplayMessage(failure, m) ?? failure.message)
-          : gt`Could not update harness sign-in.`,
-      );
-    }
-    return false;
-  }
-  function send(response: HarnessAuthResponse) {
-    if (!state?.flowId || !interaction) return Promise.resolve(false);
-    return run(() =>
-      respond({
-        environmentId,
-        input: { instanceId, flowId: state.flowId!, interactionId: interaction.id, response },
-      }),
-    );
-  }
-  const callbackIsCode = interaction?.type === "browser" && interaction.callbackKind === "code";
-  function field(name: string, label: string, secret: boolean) {
-    const oneTimeCode = name === "callback" && callbackIsCode;
-    return (
-      <TextInput
-        accessibilityLabel={label}
-        className="rounded-lg border border-border-subtle px-3 py-2 text-base text-foreground"
-        placeholderTextColorClassName="accent-foreground-muted"
-        placeholder={label}
-        secureTextEntry={secret}
-        autoComplete={oneTimeCode ? "off" : undefined}
-        textContentType={oneTimeCode ? "none" : undefined}
-        importantForAutofill={oneTimeCode ? "no" : undefined}
-        autoCapitalize="none"
-        autoCorrect={false}
-        editable={!disabled}
-        maxLength={secret && interaction?.type === "terminal" ? 4_095 : 16_384}
-        value={values[name] ?? ""}
-        onChangeText={(value) => setDraft({ id: draftId, values: { ...values, [name]: value } })}
-      />
-    );
-  }
-  const harnessName = HARNESS_DISPLAY_NAMES[harness.driver] ?? harness.driver;
-  const name = harness.displayName ?? harnessName;
-  const email = signedIn && !active && harness.enabled ? harness.auth.email?.trim() : undefined;
-  const methods = state?.methods ?? [];
-  // The status line says why a provider that is missing or turned off can't sign in.
-  const canSignIn =
-    !active &&
-    !needsExternalSetup &&
-    harness.setup?.canAuthenticate !== false &&
-    harness.enabled &&
-    harness.installed;
-  const signInDisabled = disabled || state === null;
-  const canSignOut =
-    !active && signedIn && (harness.auth.canLogout ?? harness.setup?.canAuthenticate);
-  const showCallback =
-    Boolean(url) && (interaction?.type === "browser" ? interaction.acceptsCallback : !interaction);
-  const usesCredentials =
-    harness.driver === "antigravity" &&
-    (harness.auth.type === "gemini-api-key" || harness.auth.type === "agent-platform");
-  const status =
-    active || state?.phase === "failed" || state?.phase === "cancelled"
-      ? state.message
-      : !harness.enabled
-        ? gt`Turned off`
-        : signedIn
-          ? gt`Signed in`
-          : isDiscovering
-            ? gt`Discovering sign-in methods…`
-            : needsExternalSetup
-              ? gt`No in-app sign-in advertised. Follow the provider's docs to finish setup.`
-              : isHarnessCheckPending(harness)
-                ? gt`Checking…`
-                : !harness.installed
-                  ? gt`Not installed`
-                  : usesCredentials
-                    ? gt`Connect to load models`
-                    : gt`Not signed in`;
-  // A provider with several sign-in methods picks one from a menu on the same control.
-  const methodActions: MenuAction[] = methods.map((method) => ({
-    id: `method:${method.id}`,
-    title: method.name,
-  }));
-  const removableMethods = methods.filter((method) => method.canRemove);
-  const removeActions: MenuAction[] = removableMethods.length
-    ? [
-        {
-          id: "remove",
-          title: gt`Remove incomplete connection`,
-          attributes: { disabled: disabled || active || !canRemoveMethod },
-          subactions: removableMethods.map((method) => ({
-            id: `remove:${method.id}`,
-            title: method.name,
-            attributes: { destructive: true, disabled: disabled || active || !canRemoveMethod },
-          })),
-        },
-      ]
-    : [];
-  function startSignIn(methodId?: string) {
-    void run(() => start(methodId ? { environmentId, input: { instanceId, methodId } } : target));
-  }
-  function signOut() {
-    Dialog.alert(
-      gt`Sign out?`,
-      gt`Running threads sharing this sign-in on ${{ environment: environment.label }} will stop. Thread history is kept.`,
-      [
-        { text: gt`Cancel`, style: "cancel" },
-        {
-          text: gt`Sign out`,
-          style: "destructive",
-          onPress: () => {
-            void run(() => logout(target));
-          },
-        },
-      ],
-    );
-  }
-  function onMenuAction(id: string) {
-    if (id === "signOut") signOut();
-    // iOS keeps a disabled submenu's children selectable, so sign-in guards here too.
-    else if (signInDisabled) return;
-    else if (id.startsWith("remove:")) {
-      if (active || !canRemoveMethod) return;
-      const methodId = id.slice("remove:".length);
-      if (!removableMethods.some((method) => method.id === methodId)) return;
-      void run(() => removeMethod({ environmentId, input: { instanceId, methodId } }));
-    } else if (id.startsWith("method:")) startSignIn(id.slice("method:".length));
-    else if (id === "change") startSignIn();
-  }
-  const accountActions: MenuAction[] = [
-    ...removeActions,
-    ...(canSignIn
-      ? [
-          {
-            id: "change",
-            title: gt`Change account`,
-            image: "person.crop.circle",
-            attributes: { disabled: signInDisabled },
-            ...(methodActions.length > 1
-              ? {
-                  subactions: methodActions.map((action) => ({
-                    ...action,
-                    attributes: { disabled: signInDisabled },
-                  })),
-                }
-              : {}),
-          },
-        ]
-      : []),
-    ...(canSignOut
-      ? [
-          {
-            id: "signOut",
-            title: gt`Sign out`,
-            image: "rectangle.portrait.and.arrow.right",
-            attributes: { destructive: true, disabled: disabled || state === null },
-          },
-        ]
-      : []),
-  ];
-  const trailing = pending ? (
-    <View className="h-11 w-11 items-center justify-center">
-      <AppActivityIndicator colorClassName="accent-icon" />
+      )}
     </View>
-  ) : needsExternalSetup && harness.setup?.documentationUrl ? (
-    <ControlPill
-      variant="pill"
-      label={gt`Docs`}
-      onPress={() => {
-        void tryOpenExternalUrl(harness.setup!.documentationUrl!).then((opened) => {
-          if (!opened) setError(gt`Could not open the provider docs.`);
-        });
-      }}
-    />
-  ) : active && state?.flowId ? (
-    <ControlPill
-      variant="pill"
-      label={gt`Cancel`}
-      accessibilityLabel={gt`Cancel ${{ harness: name }} sign-in`}
-      disabled={disabled}
-      onPress={() => {
-        void run(() => cancel({ environmentId, input: { instanceId, flowId: state.flowId! } }));
-      }}
-    />
-  ) : signedIn && !active && accountActions.length > 0 ? (
-    <Menu
-      accessible
-      accessibilityRole="button"
-      accessibilityLabel={gt`${{ harness: name }} account options`}
-      title={name}
-      actions={accountActions}
-      onPressAction={({ nativeEvent }) => onMenuAction(nativeEvent.event)}
-    >
-      <ControlPill icon="ellipsis" accessibilityLabel={gt`${{ harness: name }} account options`} />
-    </Menu>
-  ) : canSignIn && !signedIn && methodActions.length > 1 && !signInDisabled ? (
-    <Menu
-      accessible
-      accessibilityRole="button"
-      accessibilityLabel={gt`Sign in to ${{ harness: name }}`}
-      title={gt`Sign in with`}
-      actions={[...methodActions, ...removeActions]}
-      onPressAction={({ nativeEvent }) => onMenuAction(nativeEvent.event)}
-    >
-      <ControlPill
-        variant="primary"
-        label={gt`Sign in`}
-        accessibilityLabel={gt`Sign in to ${{ harness: name }}`}
-      />
-    </Menu>
-  ) : canSignIn && !signedIn ? (
-    <ControlPill
-      variant="primary"
-      label={usesCredentials ? gt`Connect` : gt`Sign in`}
-      accessibilityLabel={
-        usesCredentials ? gt`Connect to ${{ harness: name }}` : gt`Sign in to ${{ harness: name }}`
-      }
-      disabled={signInDisabled}
-      onPress={() => startSignIn()}
-    />
-  ) : null;
-  return (
-    <View className={divider ? "border-t border-border-subtle" : undefined}>
-      <View
-        className={
-          stacked
-            ? "min-h-16 items-start gap-3 px-4 py-3"
-            : "min-h-16 flex-row items-center gap-3 px-4 py-3"
-        }
-      >
-        <View className="min-w-0 shrink grow flex-row items-center gap-3">
-          <HarnessIcon harness={harness.driver} iconUrl={harness.iconUrl} size={22} />
-          <HarnessAccountSummary
-            key={email}
-            name={name}
-            status={
-              name === harnessName || harness.driver === "acpRegistry"
-                ? status
-                : [harnessName, status].filter(Boolean).join(" · ")
-            }
-            email={email}
-          />
-        </View>
-        {trailing}
-      </View>
-      {interaction?.type === "deviceCode" ||
-      interaction?.type === "terminal" ||
-      interaction?.type === "credentials" ||
-      showCallback ||
-      error ||
-      auth.error ? (
-        <View className="gap-2 px-4 pb-3">
-          {interaction?.type === "deviceCode" ? (
-            <Text selectable className="text-foreground">
-              <T>
-                Enter code <Var>{interaction.userCode}</Var> on the sign-in page.
-              </T>
-            </Text>
-          ) : null}
-          {interaction?.type === "terminal" ? (
-            <>
-              <ScrollView className="max-h-64" nestedScrollEnabled>
-                <Text selectable className="font-mono text-sm text-foreground">
-                  {interaction.output.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")}
-                </Text>
-              </ScrollView>
-              {field("input", gt`Terminal response`, true)}
-              <SettingsActionRow
-                icon="arrow.up"
-                label={gt`Send response`}
-                disabled={disabled}
-                onPress={() => {
-                  void send({ type: "terminal", data: `${values.input ?? ""}\r` }).then((sent) => {
-                    if (sent) setDraft({ id: "", values: {} });
-                  });
-                }}
-              />
-            </>
-          ) : null}
-          {interaction?.type === "credentials" ? (
-            <>
-              {interaction.fields.map((entry) => (
-                <View key={entry.name}>{field(entry.name, entry.label, entry.secret)}</View>
-              ))}
-              <SettingsActionRow
-                icon="person.crop.circle"
-                label={gt`Connect`}
-                disabled={disabled}
-                onPress={() => {
-                  void send({ type: "credentials", values }).then((sent) => {
-                    if (sent) setDraft({ id: "", values: {} });
-                  });
-                }}
-              />
-            </>
-          ) : null}
-          {showCallback ? (
-            <>
-              {callbackIsCode
-                ? field("callback", gt`Paste the code`, true)
-                : field("callback", gt`Final localhost URL`, false)}
-              <SettingsActionRow
-                icon="arrow.right"
-                label={gt`Continue`}
-                disabled={disabled || !values.callback?.trim()}
-                onPress={() => {
-                  if (!state?.flowId) return;
-                  void run(() =>
-                    complete({
-                      environmentId,
-                      input: { instanceId, flowId: state.flowId!, callbackUrl: values.callback! },
-                    }),
-                  ).then((sent) => {
-                    if (sent) setDraft({ id: "", values: {} });
-                  });
-                }}
-              />
-            </>
-          ) : null}
-          {error || auth.error ? (
-            <Text accessibilityRole="alert" className="text-danger-foreground">
-              {error ?? auth.error}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
-      {url ? (
-        <SettingsActionRow
-          icon="globe"
-          label={gt`Open sign-in page`}
-          disabled={disabled}
-          onPress={() => {
-            void (async () => {
-              if (
-                interaction?.type === "browser" &&
-                interaction.requiresConsent &&
-                !(await send({ type: "browser", action: "accept" }))
-              )
-                return;
-              if (!(await tryOpenExternalUrl(url, "provider-auth")))
-                setError(gt`Could not open the sign-in page.`);
-            })().catch(() => setError(gt`Could not open the sign-in page.`));
-          }}
-        />
-      ) : null}
-    </View>
-  );
-}
-
-function HarnessAccountSummary({
-  name,
-  status,
-  email,
-}: {
-  readonly name: string;
-  readonly status: string | null | undefined;
-  readonly email: string | undefined;
-}) {
-  const gt = useGT();
-  const [revealed, setRevealed] = useState(false);
-  const content = (
-    <>
-      <Text textRole="body" className="text-foreground" numberOfLines={1}>
-        {name}
-      </Text>
-      <Text accessibilityLiveRegion="polite" textRole="footnote" className="text-foreground-muted">
-        {email ? `${status} · ${revealed ? email : "••••••@••••••"}` : status}
-      </Text>
-    </>
-  );
-  if (!email) {
-    return (
-      <View
-        accessible
-        accessibilityLabel={[name, status].filter(Boolean).join(", ")}
-        className="min-w-0 shrink grow gap-0.5"
-      >
-        {content}
-      </View>
-    );
-  }
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[name, status, revealed ? email : null].filter(Boolean).join(", ")}
-      accessibilityHint={revealed ? gt`Hides the account email` : gt`Reveals the account email`}
-      onPress={() => setRevealed((value) => !value)}
-      className="min-w-0 shrink grow gap-0.5"
-    >
-      {content}
-    </Pressable>
   );
 }

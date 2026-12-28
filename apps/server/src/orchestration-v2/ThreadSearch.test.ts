@@ -626,6 +626,12 @@ it.layer(layerTest)("ThreadSearch filters before it ranks", (it) => {
             String.raw`Inspect [\_\_nested\_\_.py](https://example.test/Foo_(bar_(baz))) and [quoted-plan](https://example.test/double-hidden "say \"v2\"") now`,
           ),
           message(escaped, "heron-multiline-tail", "user", "Keep [c](https://x.dev/multi-kept\n)"),
+          message(
+            escaped,
+            "heron-prose",
+            "assistant",
+            "Edit \\_\\_prose\\_\\_.py and foo\\_bar\\_baz from C:\\Users\\me\\.xcode\\shot.png per \\d+\\.\\d+ or `raw\\_span`\n\n```\nfenced\\_kept\n```",
+          ),
         ],
         projections.apply,
         { discard: true },
@@ -653,7 +659,7 @@ it.layer(layerTest)("ThreadSearch filters before it ranks", (it) => {
       for (const [query, expectedSnippetPart] of [
         ["posts.$postId.tsx", "posts.$postId.tsx"],
         ["[[...slug]].tsx", "[[...slug]].tsx"],
-        ["esc.dev", String.raw`\[kept](https://esc.dev/x)`],
+        ["esc.dev", "[kept](https://esc.dev/x)"],
         ["retention", "[fix](retention)"],
         ["v1.2 #3", "v1.2 #3"],
         ["_badge_", "Open _badge_ now"],
@@ -662,6 +668,12 @@ it.layer(layerTest)("ThreadSearch filters before it ranks", (it) => {
         ["_secondparagraph_", "_secondparagraph_"],
         ["__nested__.py", "Inspect __nested__.py and quoted-plan now"],
         ["multi-kept", "[c](https://x.dev/multi-kept )"],
+        [
+          "__prose__.py",
+          String.raw`Edit __prose__.py and foo_bar_baz from C:\Users\me\.xcode\shot.png per \d+.\d+`,
+        ],
+        [String.raw`raw\_span`, String.raw`raw\_span fenced\_kept`],
+        [String.raw`fenced\_kept`, String.raw`fenced\_kept`],
       ] as const) {
         const hits = (yield* search.search({ query })).matches;
         assert.deepEqual(
@@ -686,6 +698,7 @@ it.layer(layerTest)("ThreadSearch filters before it ranks", (it) => {
         "secondhidden",
         "bar_(baz)",
         "double-hidden",
+        "fenced_kept",
       ]) {
         assert.deepEqual((yield* search.search({ query: hidden })).matches, [], hidden);
       }
@@ -1350,6 +1363,13 @@ it.effect("starts snippets a few words before the match so one line shows it", (
       snippet(`\`f(**a, ${"x".repeat(40)} needle **b)\` ok`, "needle"),
       "…needle **b) ok",
     );
+    assert.equal(
+      ThreadSearch.buildSearchSnippet(
+        '| Write marmot docs | <input type="checkbox" checked disabled> |',
+        0,
+      ),
+      "| Write marmot docs | |",
+    );
     // Short text still moves a late match into view.
     assert.equal(snippet(`${"word ".repeat(20)}needle`, "needle"), "…word word word word needle");
   }),
@@ -1553,4 +1573,13 @@ it("keeps bracketed source text intact and still resolves a trailing inline link
   assert.equal(plainSearchText(code), code);
   assert.isNull(readableSearchText(code));
   assert.equal(plainSearchText(code + " [docs](./guide.md)"), code + " docs");
+});
+
+it.each([
+  ["code over a line break", "`a\nb\\_c\nd` e\\_f", "`a\nb\\_c\nd` e_f"],
+  ["code over CRLF", "`a\r\nb\\_c\r\nd` e\\_f", "`a\r\nb\\_c\r\nd` e_f"],
+  ["a stray backtick before a blank line", "`a\n\nb\\_c`", "`a\n\nb_c`"],
+  ["a stray backtick in a heading", "# `a\nb\\_c`", "# `a\nb_c`"],
+])("decodes escapes outside inline code only: %s", (_name, text, expected) => {
+  assert.equal(plainSearchText(text), expected);
 });

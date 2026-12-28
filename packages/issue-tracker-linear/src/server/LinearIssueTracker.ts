@@ -5,19 +5,19 @@
  */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import {
-  type IssueActor,
-  type IssueCapabilities,
-  type IssueComment,
-  type IssueEvent,
-  type IssueExternalTemplate,
-  type IssueLinkedPullRequest,
-  type IssueReaction,
-  type IssueReactionContent,
-  type IssueState,
-  type IssueTemplate,
-  type IssueViewerPermissions,
-  type StandaloneIssueTrackerDescriptor,
+import type {
+  IssueActor,
+  IssueCapabilities,
+  IssueComment,
+  IssueEvent,
+  IssueExternalTemplate,
+  IssueLinkedPullRequest,
+  IssueReaction,
+  IssueReactionContent,
+  IssueState,
+  IssueTemplate,
+  IssueViewerPermissions,
+  StandaloneIssueTrackerDescriptor,
 } from "@xcode/contracts";
 import {
   IssueTrackerError,

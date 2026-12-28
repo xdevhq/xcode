@@ -2,7 +2,6 @@ import { rankComposerModelMentions } from "@xcode/client-runtime/composer-model-
 import type { HarnessInstanceId } from "@xcode/contracts";
 import type { ModelPreferences } from "@xcode/contracts/settings";
 import { enabledModelMentions } from "@xcode/shared/serverSettings";
-
 import { isHarnessInstancePickerReady, type HarnessInstanceEntry } from "../../harnessInstances";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
 import { getDisplayModelName, type ModelEsque } from "./harnessIconUtils";
@@ -38,7 +37,7 @@ export function matchComposerModelItems(input: {
     ...(option.provider ? { provider: option.provider } : {}),
     driverKind: entry.driverKind,
     harnessDisplayName: entry.displayName,
-  })).map(({ entry, option }) => ({
+  })).map(({ candidate: { entry, option }, searchText }) => ({
     id: `model:${entry.instanceId}:${option.slug}`,
     type: "model",
     instanceId: entry.instanceId,
@@ -49,5 +48,6 @@ export function matchComposerModelItems(input: {
     acpRegistryIconUrl: entry.acpRegistryIconUrl,
     label: getDisplayModelName(option),
     description: option.provider ?? entry.displayName,
+    modelSearchText: searchText,
   }));
 }

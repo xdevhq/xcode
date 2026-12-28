@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
 import { managedUpdatesDenial } from "@xcode/client-runtime/contract-labels";
-import { type DesktopBridge, type DesktopUpdateState } from "@xcode/contracts";
+import type { DesktopBridge, DesktopUpdateState } from "@xcode/contracts";
 import { CLI_RELEASES_PAGE_URL } from "@xcode/shared/cliRelease";
 import * as Schema from "effect/Schema";
 import { ArrowUpCircleIcon, TriangleAlertIcon } from "lucide-react";
@@ -61,6 +61,7 @@ import {
   useUpdateEverythingRun,
 } from "./updateEverythingRun";
 import { type ReportLocalUpdateError, useUpdateEverything } from "./useUpdateEverything";
+import { requestConfirmDialog } from "../../confirmDialog";
 
 type SidebarUpdatePopoverChangeDetails = Parameters<
   NonNullable<ComponentProps<typeof Popover>["onOpenChange"]>
@@ -215,9 +216,17 @@ export async function confirmAndInstallLocalUpdate(
   if (!version) return;
   const m = await getMessages();
   try {
-    const confirmed = await ensureLocalApi().dialogs.confirm(
+    const confirmed = await requestConfirmDialog(
       getDesktopUpdateInstallConfirmationMessage(state, m),
-      { initialFocus: "confirm" },
+      {
+        initialFocus: "confirm",
+        details:
+          state.releaseNotes.length > 0 ? (
+            <section aria-label={m(msg("Update release notes"))} className="border-t pt-3">
+              <SidebarUpdateReleaseNotes embedded shell={bridge} state={state} />
+            </section>
+          ) : null,
+      },
     );
     if (!confirmed) return;
   } catch (error) {
@@ -315,7 +324,10 @@ function SidebarUpdateControl() {
   const everything = useUpdateEverything(localUpdateVersion);
   const checkHarnessUpdates = useCheckHarnessUpdates();
   const harnessCheckFailed = useAtomValue(harnessUpdateCheckFailedAtom);
-  const runsEverything = everything.hasUpdates && !isDownloading;
+  // With nothing else to update, the button still opens the dialog that says why a server is behind.
+  const showsRefusalOnly =
+    everything.hasRefusedServer && !everything.hasUpdates && action === "none";
+  const runsEverything = (everything.hasUpdates || showsRefusalOnly) && !isDownloading;
   // A local update alone still confirms through the dialog when it would leave servers behind.
   const confirmsEverything =
     runsEverything ||
@@ -341,7 +353,9 @@ function SidebarUpdateControl() {
       ? getDesktopUpdateIdleTooltip(state, updatesDenial, messages)
       : null;
   const tooltip = runsEverything
-    ? everything.summary
+    ? showsRefusalOnly
+      ? gt`Update available`
+      : everything.summary
     : showUpdateDetails
       ? state
         ? getDesktopUpdateButtonTooltip(state, messages)
@@ -375,6 +389,8 @@ function SidebarUpdateControl() {
     if (isInteractionDisabled) return;
 
     if (confirmsEverything) {
+      // A screen reader's press can move focus to the dialog without Base UI closing the popover.
+      setReleaseNotesOpen(false);
       setIsConfirmingEverything(true);
       // Machines that still cache an older latest version add their rows while the dialog is open.
       setHarnessCheck("dialog");
@@ -400,6 +416,7 @@ function SidebarUpdateControl() {
     }
 
     if (action === "install") {
+      setReleaseNotesOpen(false);
       void confirmAndInstallLocalUpdate(bridge, state).finally(() => setIsActionPending(false));
       return;
     }
@@ -490,10 +507,16 @@ function SidebarUpdateControl() {
       serversOnly={localUpdateVersion === null}
       harnessCount={everything.harnessCount}
       rows={everything.rows}
-      notes={
-        manualVersion
+      notes={[
+        ...(manualVersion
           ? [gt`Update X Code to ${{ version: manualVersion }} manually on this machine.`]
-          : []
+          : []),
+        ...(everything.uncheckedHarnessesNote === null ? [] : [everything.uncheckedHarnessesNote]),
+      ]}
+      releaseNotes={
+        localUpdateVersion !== null && state && state.releaseNotes.length > 0 ? (
+          <SidebarUpdateReleaseNotes embedded shell={window.desktopBridge} state={state} />
+        ) : null
       }
       restarts={everything.restarts}
       checking={harnessCheck === "dialog"}

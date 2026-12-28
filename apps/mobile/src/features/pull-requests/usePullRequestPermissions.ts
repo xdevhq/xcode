@@ -4,7 +4,10 @@ import {
   canEditPullRequestComment,
   canEditPullRequestMaintainerEdits,
 } from "@xcode/client-runtime/pull-request-editing";
-import { canReactPullRequestComment } from "@xcode/client-runtime/pull-request-reactions";
+import {
+  canReactPullRequestComment,
+  canReactPullRequestDescription,
+} from "@xcode/client-runtime/pull-request-reactions";
 import type { PullRequestComment, PullRequestDetail } from "@xcode/contracts";
 import { usePullRequestConnected } from "./usePullRequestConnected";
 import { composerPullRequests } from "../../state/pull-requests";
@@ -57,7 +60,7 @@ export function usePullRequestPermissions(params: PullRequestParams, pr: PullReq
       connected && canUpdateComment && pr !== null && canEditPullRequestComment(pr, comment),
     canReactComment: (comment: Pick<PullRequestComment, "kind">) =>
       connected && canSetReaction && pr !== null && canReactPullRequestComment(pr, comment),
-    canReact: connected && canSetReaction && pr?.capabilities.reactions === true,
+    canReact: connected && canSetReaction && pr !== null && canReactPullRequestDescription(pr),
     canComment:
       connected && canComment && pr?.capabilities.comment === true && pr.viewerPermissions.comment,
     verdicts:

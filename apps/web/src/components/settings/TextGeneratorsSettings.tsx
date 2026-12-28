@@ -25,16 +25,18 @@ import { serverEnvironment } from "../../state/server";
 import {
   checkTextGeneratorConfig,
   rereadTextGeneratorModels,
-  nextTextGeneratorId,
   refreshTextGeneratorModels,
   testTextGeneratorModel,
   useTextGenerationTargets,
   useTextGeneratorModels,
+} from "../../textGenerators";
+import {
+  nextTextGeneratorId,
   TEXT_GENERATOR_PRESETS,
   type TextGeneratorPreset,
   textGeneratorBrand,
   textGeneratorDisplayName,
-} from "../../textGenerators";
+} from "@xcode/client-runtime/text-generators";
 import { getTextGenerationModelOptionsByInstance } from "../../modelSelection";
 import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
 import { HarnessModelPicker } from "../chat/HarnessModelPicker";

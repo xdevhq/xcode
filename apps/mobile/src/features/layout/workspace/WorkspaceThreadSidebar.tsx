@@ -1,5 +1,5 @@
 import type { EnvironmentProject, EnvironmentThreadShell } from "@xcode/client-runtime/state/shell";
-import { EnvironmentId, ThreadId } from "@xcode/contracts";
+import { EnvironmentId, ThreadId, type ScopedProjectRef, type ThreadGroup } from "@xcode/contracts";
 import { useNavigation, useNavigationState } from "@react-navigation/native";
 import { use } from "react";
 
@@ -61,6 +61,16 @@ export function WorkspaceThreadSidebar() {
       selectedThreadKey={selectedThread}
       onOpenSettings={() => openWorkspaceTab("settings")}
       onOpenEnvironmentSettings={() => openSettings(navigation, "SettingsEnvironments")}
+      onNewThreadInGroup={(group: ThreadGroup, projectRef: ScopedProjectRef) =>
+        selectThreadRoute({
+          draft: {
+            requestId: uuidv4(),
+            environmentId: String(projectRef.environmentId),
+            projectId: String(projectRef.projectId),
+            group,
+          },
+        })
+      }
       onNewThreadInProject={(folderProject: EnvironmentProject) => {
         const project = readNewThreadProject(folderProject);
         selectThreadRoute({

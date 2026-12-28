@@ -46,7 +46,6 @@ import { View } from "react-native";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
 import { HarnessIcon } from "../../components/HarnessIcon";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { useReduceMotionEnabled } from "../../lib/appState";
@@ -60,7 +59,8 @@ import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-con
 import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { usageAxisDayLabel, usageAxisHourLabel } from "./usageAxisLabels";
-import { UsageAccessCard, type UsageAccessPrompt } from "./UsageAccessCard";
+import { UsageAccessCard } from "./UsageAccessCard";
+import type { UsageAccessPrompt } from "@xcode/client-runtime/state/usage-access";
 import { UsageDailyChart } from "./UsageDailyChart";
 import { toggleUsageEnvironment } from "./usageEnvironmentSelection";
 import { useRefreshLimits } from "./UsageLimitsSection";
@@ -72,6 +72,7 @@ import {
   useHarnessColors,
   useUsageMixColors,
 } from "./usageHarnesses";
+import { useEnvironmentSymbol } from "../../state/environmentSymbol";
 
 type UsageView = UsageChartMetric | "limits";
 const VIEW_OPTIONS = [
@@ -265,6 +266,7 @@ function UsageScreen(props: {
       onPress: () => setHiddenHarnesses((hidden) => toggleUsageHarness(hidden, harness)),
     })),
   };
+  const symbolOf = useEnvironmentSymbol();
   const filterMenu = {
     title: showingLimits ? gt`Filter usage environments` : gt`Filters`,
     icon:
@@ -281,6 +283,7 @@ function UsageScreen(props: {
       ...environments.map((environment) => ({
         id: `environment:${environment.environmentId}`,
         title: environment.label,
+        icon: symbolOf(environment.environmentId),
         subtitle: usageEnvironmentStatus(environment, refreshingUsage, m),
         selected:
           selectedEnvironmentIds === null || selectedEnvironmentIds.has(environment.environmentId),

@@ -10,6 +10,7 @@ import * as PlatformError from "effect/PlatformError";
 
 import { expandHomePath } from "@xcode/harness-core/server/pathExpansion";
 import * as HostProcess from "@xcode/shared/HostProcess";
+import * as Stream from "effect/Stream";
 
 export interface CodexHomeLayout {
   readonly mode: "direct" | "authOverlay";
@@ -528,6 +529,19 @@ export const materializeCodexShadowHome = Effect.fn("materializeCodexShadowHome"
     effectiveHomePath,
   });
 });
+
+/** Edits of the shared config.toml. Watches its folder, because editors often replace the file. */
+export const codexSharedConfigChanges = (layout: CodexHomeLayout) =>
+  Stream.unwrap(
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      return fileSystem.watch(layout.sharedHomePath).pipe(
+        Stream.filter((event) => path.basename(event.path) === "config.toml"),
+        Stream.as(undefined),
+      );
+    }),
+  ).pipe(Stream.ignoreCause({ log: true }));
 
 export function codexContinuationIdentity(layout: CodexHomeLayout) {
   return {

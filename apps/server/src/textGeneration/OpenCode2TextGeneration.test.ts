@@ -157,7 +157,7 @@ it.layer(layer)("OpenCode2TextGeneration", (it) => {
                 data: {
                   sessionID: sessionId,
                   error: {
-                    type: "harness.free-limit",
+                    type: "provider.free-limit",
                     message:
                       "Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.",
                     status: 429,

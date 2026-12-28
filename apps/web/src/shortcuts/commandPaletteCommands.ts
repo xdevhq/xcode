@@ -1,7 +1,6 @@
 import type { ScopedThreadRef } from "@xcode/contracts";
 import type { AnyRouter } from "@tanstack/react-router";
 import { msg, mSource, select, type M } from "gt-react";
-
 import {
   dispatchCommandPalette,
   isCommandPaletteMounted,
@@ -16,6 +15,7 @@ import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "..
 import { type CommandHandler, type CommandScopeOptions, registerCommands } from "./dispatcher";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { resolveThreadRouteTarget } from "../threadRoutes";
+import { readPagePanelRef } from "../state/pagePanel";
 
 export function readThreadPanelShortcutContext(threadRef: ScopedThreadRef | null) {
   return {
@@ -137,8 +137,12 @@ export function installCommandPaletteCommands(
       when: isCommandPaletteShortcutEvent,
       context: () => {
         const target = readRouteTarget();
+        const threadRef = target?.kind === "server" ? target.threadRef : null;
         return {
-          ...readThreadPanelShortcutContext(target?.kind === "server" ? target.threadRef : null),
+          ...readThreadPanelShortcutContext(threadRef),
+          rightPanelOpen: isRightPanelOpen(
+            threadRef ?? readPagePanelRef(router.state.location.pathname),
+          ),
           usagePageOpen: router.state.location.pathname === "/usage",
           draftThreadRoute: target?.kind === "draft",
         };

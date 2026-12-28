@@ -14,14 +14,12 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-
 import { cn } from "~/lib/utils";
 import {
   trackSafePolygon,
   type SafePolygonLeaveEvent,
   type SafePolygonSide,
 } from "~/lib/safePolygon";
-
 import {
   Tooltip,
   TooltipPopup,
@@ -29,6 +27,7 @@ import {
   type TooltipVariant,
   useTooltipHoldPositionOnExit,
   useTooltipScrollTracker,
+  setAriaDescribedBy,
 } from "./tooltip";
 
 // Base UI's tooltip timing: open after a rest, reopen at once right after another closed.
@@ -90,17 +89,6 @@ function resolvePopupSide(popup: HTMLElement, fallback: SafePolygonSide): SafePo
     return side;
   }
   return fallback;
-}
-
-function setAriaDescribedBy(element: HTMLElement, id: string, present: boolean) {
-  const tokens = (element.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
-  const next = present
-    ? tokens.includes(id)
-      ? tokens
-      : [...tokens, id]
-    : tokens.filter((token) => token !== id);
-  if (next.length > 0) element.setAttribute("aria-describedby", next.join(" "));
-  else element.removeAttribute("aria-describedby");
 }
 
 // Sliding between unlike tooltips (a row's side card and its button's label) sweeps the popup across

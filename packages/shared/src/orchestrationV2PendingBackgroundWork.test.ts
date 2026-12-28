@@ -613,6 +613,23 @@ describe("deriveRunningSubagentCount", () => {
     expect(deriveRunningSubagentCount(input)).toBe(1);
   });
 
+  it("lists work the active harness kept running through a rollback", () => {
+    const input = {
+      latestRun: { id: "run-2" as never, ordinal: 2, status: "rolled_back" as const },
+      activeHarnessThreadId: "pt-1",
+      harnessThreads: [
+        {
+          id: "pt-1" as never,
+          rollbackKeptBackgroundWork: true as const,
+          pendingBackgroundTasks: [{ taskId: "kept-bg", kind: "subagent" as const }],
+        },
+      ],
+      turnItems: [],
+    };
+    expect(derivePendingBackgroundWork(input)).toMatchObject([{ taskId: "kept-bg" }]);
+    expect(deriveRunningSubagentCount(input)).toBe(1);
+  });
+
   it("returns 0 when the latest run is rolled back and skips items from rolled-back runs", () => {
     expect(
       deriveRunningSubagentCount({

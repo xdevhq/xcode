@@ -53,7 +53,6 @@ import Animated, {
   useReducedMotion,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { AppBar } from "../../components/ui/AppBar";
@@ -1343,14 +1342,15 @@ export function ExistingThreadSettingsRouteScreen({
       reportedModelSelection={reportedModelSelection}
       onSelectModel={(option) => {
         const selection = withStoredThreadModelOptions(option, selectedThread.modelSelection);
-        rememberModelOptions(selection.instanceId, selection.model, selection.options ?? []);
+        rememberModelOptions(selection);
         updateModelSelection(selection);
       }}
       restoreSelection={withRememberedModelOptions}
       onUpdateOptionSelections={(options) => {
         if (!acceptsDraftSettings) return;
-        rememberModelOptions(modelSelection.instanceId, modelSelection.model, options ?? []);
-        updateModelSelection({ ...modelSelection, options });
+        const selection = { ...modelSelection, options };
+        rememberModelOptions(selection);
+        updateModelSelection(selection);
       }}
       runtimeMode={
         (agentOwner.kind === "canonical" ? undefined : threadDraftSettings.runtimeMode) ??

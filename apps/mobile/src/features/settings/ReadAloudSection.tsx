@@ -15,6 +15,7 @@ import {
   type ReadAloudSettings,
   type SpeechSynthesisCatalog,
   WORD_TIMING_MODEL_ID,
+  resolveEnvironmentMachineKind,
 } from "@xcode/contracts";
 import {
   cancelSpeechSynthesisModelDownload,
@@ -44,6 +45,7 @@ import { CatalogPicker } from "./CatalogPicker";
 import { runSpeech } from "../voice-input/voiceDestination";
 import { readAloudController } from "../read-aloud/playback";
 import { useReadAloudSettings } from "../read-aloud/useReadAloudSettings";
+import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 
 export function ReadAloudSection() {
   const gt = useGT();
@@ -542,6 +544,13 @@ export function ReadAloudSection() {
                     {environments.map((environment) => (
                       <ListChoiceRow
                         key={environment.environmentId}
+                        leading={
+                          <EnvironmentMachineSymbol
+                            kind={resolveEnvironmentMachineKind(environment.serverConfig)}
+                            size={22}
+                            tintColorClassName="accent-icon-muted"
+                          />
+                        }
                         label={environment.label}
                         selected={
                           settings.provider === "local" &&

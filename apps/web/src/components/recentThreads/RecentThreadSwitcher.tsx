@@ -63,6 +63,7 @@ import {
   recordThreadVisit,
   setRecentThreadSwitcherOpen,
 } from "./recentThreadVisitsStore";
+import { readPagePanelRef } from "../../state/pagePanel";
 
 const SHOW_DELAY_MS = 200;
 const EMPTY_HARNESS_ENTRIES: ReadonlyMap<string, SidebarHarnessEntry> = new Map();
@@ -110,6 +111,8 @@ function createRecentThreadSwitcher(router: AnyRouter, registry: AtomRegistry.At
   };
 
   const routeThreadRef = () => resolveThreadRouteRef(router.state.matches.at(-1)?.params ?? {});
+  const readShortcutContext = () =>
+    threadShortcutContext(routeThreadRef() ?? readPagePanelRef(router.state.location.pathname));
 
   const navigateTo = (key: string) => {
     const ref = parseScopedThreadKey(key);
@@ -158,7 +161,7 @@ function createRecentThreadSwitcher(router: AnyRouter, registry: AtomRegistry.At
       matchCommand: (candidate) =>
         candidate === "thread.recent.next" || candidate === "thread.recent.previous",
       readContext: () => ({
-        ...threadShortcutContext(routeThreadRef()),
+        ...readShortcutContext(),
         editableFocus: isEditableFocused(event.target),
       }),
     });
@@ -211,7 +214,7 @@ function createRecentThreadSwitcher(router: AnyRouter, registry: AtomRegistry.At
         },
         {
           capture: true,
-          context: () => threadShortcutContext(routeThreadRef()),
+          context: readShortcutContext,
           keybindings: () => registry.get(primaryServerKeybindingsAtom),
         },
       ),

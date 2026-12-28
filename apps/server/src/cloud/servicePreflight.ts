@@ -3,8 +3,6 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-
-import packageJson from "../../package.json" with { type: "json" };
 import { recordedMigrations } from "../persistence/databaseMigrationHead.ts";
 import {
   BUILD_MIGRATION_HEAD,
@@ -32,6 +30,8 @@ import {
   type SupportedLauncherProtocol,
 } from "./serviceProtocol.ts";
 
+import packageJson from "../../package.json" with { type: "json" };
+
 // A staged runtime's cold start can take over a minute on a loaded, swapping host.
 const PREFLIGHT_TIMEOUT = Duration.minutes(3);
 // Protocol-3 launchers from before this release roll back a trial that is not prepared
@@ -50,6 +50,10 @@ export type ServicePreflightResult =
       readonly status: "blocked";
       readonly version: string;
       readonly reason: string;
+      /** Checking again gives the same answer until the service restarts. Clients stop offering the
+          release, so it is false when a probe or read failed or the answer can change. Undefined
+          from releases that predate it. */
+      readonly untilRestart: boolean | undefined;
     };
 
 /** What a trial risks under a launcher that may have a fixed deadline. Absent for a local
@@ -93,6 +97,7 @@ export function runServicePreflight(input: {
         `Check that \`xcode-cli --version\` prints ${version} and that \`which -a xcode-cli\` lists no older xcode-cli (such as an npm or nvm install) first, then run \`~/.local/bin/xcode-cli service install\` (the installer's default path).`,
         "Updating the desktop app does not update this CLI, and `xcode-cli service update` only repairs the service with whichever CLI runs it.",
       ].join(" "),
+      untilRestart: true,
     };
   }
 
@@ -102,14 +107,17 @@ export function runServicePreflight(input: {
       status: "blocked",
       version,
       reason: `Could not read this database to confirm xcode-cli@${version} supports it.`,
+      untilRestart: false,
     };
   }
-  if ("message" in recorded) return { status: "blocked", version, reason: recorded.message };
+  if ("message" in recorded) {
+    return { status: "blocked", version, reason: recorded.message, untilRestart: false };
+  }
   const { reason, latest = 0 } = checkMigrationHistory(
     // Startup drops this dev-build entry before it checks the history, so check what it will see.
     reconciledWebhookRelayReceiptsHistory(recorded),
   );
-  if (reason) return { status: "blocked", version, reason };
+  if (reason) return { status: "blocked", version, reason, untilRestart: true };
 
   const { trial } = input;
   if (trial === undefined || latest >= BUILD_MIGRATION_HEAD) {
@@ -136,6 +144,7 @@ export function runServicePreflight(input: {
         `xcode-cli@${version} has database migrations to run, and they can take longer than that.`,
         ...runLocally,
       ].join(" "),
+      untilRestart: true,
     };
   }
   if (lastUpdate?.status === "rolled-back" && lastUpdate.reason === "prepared-timeout") {
@@ -147,6 +156,7 @@ export function runServicePreflight(input: {
         `The background service's launcher does not confirm that it waits for a long database upgrade, so xcode-cli@${version} could be rolled back the same way.`,
         ...runLocally,
       ].join(" "),
+      untilRestart: true,
     };
   }
   if (
@@ -163,6 +173,7 @@ export function runServicePreflight(input: {
         "The background service's launcher does not confirm that it waits that long, so the update could be rolled back.",
         ...runLocally,
       ].join(" "),
+      untilRestart: false,
     };
   }
 
@@ -178,11 +189,20 @@ export const installedLauncherVersion = Effect.fn(
   const path = yield* Path.Path;
   const unitPath = yield* bootServiceUnitPath();
   if (unitPath === undefined) return undefined;
-  const program = yield* fs.readFile(unitPath).pipe(
-    Effect.map((bytes) => serviceUnitProgramOf(decodeServiceUnit(bytes))),
+  const unit = yield* fs.readFile(unitPath).pipe(
+    Effect.map(decodeServiceUnit),
     Effect.orElseSucceed(() => undefined),
   );
-  return program === undefined ? undefined : path.basename(path.dirname(program));
+  if (unit === undefined) return undefined;
+  const program = serviceUnitProgramOf(unit);
+  if (program === undefined) return undefined;
+  const directory = path.dirname(program);
+  if (path.basename(directory) !== "launcher") return path.basename(directory);
+  // A macOS launch agent runs a copy at a fixed path; the file beside it names its version.
+  return yield* fs.readFileString(path.join(directory, ".install-complete")).pipe(
+    Effect.map((version) => version.trim()),
+    Effect.orElseSucceed(() => undefined),
+  );
 });
 
 function decodeServicePreflightResult(
@@ -205,7 +225,12 @@ function decodeServicePreflightResult(
     typeof record.version === "string" &&
     typeof record.reason === "string"
   ) {
-    return { status: "blocked", version: record.version, reason: record.reason };
+    return {
+      status: "blocked",
+      version: record.version,
+      reason: record.reason,
+      untilRestart: typeof record.untilRestart === "boolean" ? record.untilRestart : undefined,
+    };
   }
   return undefined;
 }
@@ -271,6 +296,7 @@ export const runStagedServicePreflight = Effect.fn("cloud.service_preflight.run_
       return yield* new PinnedRuntimePreflightBlockedError({
         version: input.targetVersion,
         reason: preflight.reason,
+        untilRestart: preflight.untilRestart,
       });
     }
   },

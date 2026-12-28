@@ -9,6 +9,7 @@ import {
   type OrchestrationV2TurnItem,
   RunId,
   ThreadId,
+  CHECKPOINT_TOO_LARGE_NOTICE,
 } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -211,6 +212,11 @@ export const layer: Layer.Layer<
           ],
           { concurrency: 2 },
         );
+      const captured = [
+        checkpoint,
+        ...repositoryCaptures.flat().map((capture) => capture.checkpoint),
+      ];
+      const tooLarge = (yield* Effect.forEach(captured, checkpoints.hitSizeLimit)).includes(true);
       const commandId = CommandId.make(`command:effect:checkpoint.capture:${run.id}`);
       const checkpointEvent = (payload: OrchestrationV2Checkpoint) =>
         Effect.map(ids.allocate.event({ threadId: input.threadId, commandId }), (id) => ({
@@ -352,6 +358,42 @@ export const layer: Layer.Layer<
                   completedAt: capturedAt,
                 }),
               },
+              ...(!tooLarge
+                ? []
+                : [
+                    {
+                      id: yield* ids.allocate.event({ threadId: input.threadId, commandId }),
+                      type: "turn-item.updated" as const,
+                      threadId: input.threadId,
+                      runId: run.id,
+                      nodeId: rootNode.id,
+                      driver: harnessThread.driver,
+                      harnessInstanceId: run.harnessInstanceId,
+                      occurredAt: capturedAt,
+                      payload: {
+                        id: ids.derive.runSignalTurnItem({
+                          runId: run.id,
+                          signal: "checkpoint-too-large",
+                        }),
+                        threadId: input.threadId,
+                        runId: run.id,
+                        nodeId: rootNode.id,
+                        harnessThreadId: harnessThread.id,
+                        harnessTurnId: rootNode.harnessTurnId,
+                        nativeItemRef: null,
+                        parentItemId: null,
+                        ordinal: run.ordinal * 100 + 98,
+                        status: "completed" as const,
+                        title: "Checkpoint skipped",
+                        startedAt: capturedAt,
+                        completedAt: capturedAt,
+                        updatedAt: capturedAt,
+                        type: "system_notice" as const,
+                        level: "warning" as const,
+                        message: CHECKPOINT_TOO_LARGE_NOTICE,
+                      },
+                    },
+                  ]),
               ...(stopRequest?.type !== "run_interrupt_request"
                 ? []
                 : [

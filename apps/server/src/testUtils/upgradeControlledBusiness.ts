@@ -57,6 +57,7 @@ import * as AssistantThreadOwnerRead from "../assistants/AssistantThreadOwnerRea
 import * as AssistantOwnership from "../assistants/AssistantOwnership.ts";
 import * as AssistantMemoryGateway from "../assistants/AssistantMemoryGateway.ts";
 import * as AssistantMemoryActivity from "../assistants/AssistantMemoryActivity.ts";
+import * as AgentPullRequestEnds from "../orchestration-v2/AgentPullRequestEnds.ts";
 import * as Work from "../projectWork/ProjectWorkRuntime.ts";
 import * as Supervision from "../projectWork/ProjectTeamSupervisionGateway.ts";
 import * as WorkAdmission from "../projectWork/ProjectWorkRunAdmission.ts";
@@ -233,7 +234,9 @@ export function layerControlledBusiness(snapshot: UpgradeSnapshot) {
   const handoff = ContextHandoffService.layer.pipe(Layer.provideMerge(handoffEpoch));
   const policy = RuntimePolicy.layerFromProjectStore.pipe(Layer.provideMerge(handoff));
   const harness = layerControlledHarnesses.pipe(Layer.provideMerge(policy));
-  const hub = CommandOutputHub.layer.pipe(Layer.provideMerge(harness));
+  const hub = Layer.merge(CommandOutputHub.layer, AgentPullRequestEnds.layer).pipe(
+    Layer.provideMerge(harness),
+  );
   const ingest = HarnessEventIngestor.layer.pipe(Layer.provideMerge(hub));
   const mcp = Layer.mergeAll(McpHarnessSessions.layer, McpSessionRegistryTestkit.layer).pipe(
     Layer.provideMerge(ingest),

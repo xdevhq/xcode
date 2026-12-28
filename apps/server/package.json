@@ -58,6 +58,7 @@
     "@xcode/issue-tracker-linear": "workspace:*",
     "@xcode/source-control-azure-devops": "workspace:*",
     "@xcode/source-control-bitbucket": "workspace:*",
+    "@xcode/source-control-bitbucket-data-center": "workspace:*",
     "@xcode/source-control-core": "workspace:*",
     "@xcode/source-control-cursor-origin": "workspace:*",
     "@xcode/source-control-definitions": "workspace:*",

@@ -33,6 +33,7 @@ import {
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
 import { loadLocalAttachmentPreview } from "../lib/localAttachmentPreview";
 import { mediaLibraryKind, saveToMediaLibrary } from "../lib/saveToMediaLibrary";
+import { projectPanelPath } from "@xcode/client-runtime/project-entry-path";
 
 type MediaMenuActionId = MediaActionId | "add-to-chat";
 
@@ -269,7 +270,7 @@ export function useMediaActions(
                     navigation.navigate("ThreadFile", {
                       environmentId: String(source.environmentId),
                       threadId: String(threadId),
-                      path: relativePath.split("/"),
+                      path: projectPanelPath(relativePath).split("/"),
                     });
                   },
                 },

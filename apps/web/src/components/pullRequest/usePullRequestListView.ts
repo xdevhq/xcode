@@ -12,13 +12,13 @@ import {
   combinePullRequestFilters,
   parsePullRequestQuery,
 } from "@xcode/client-runtime/pull-request-query";
-import {
-  type EnvironmentId,
-  type ProjectId,
-  type PullRequestInvolvement,
-  type PullRequestListFilters,
-  type PullRequestListResult,
-  type PullRequestListState,
+import type {
+  EnvironmentId,
+  ProjectId,
+  PullRequestInvolvement,
+  PullRequestListFilters,
+  PullRequestListResult,
+  PullRequestListState,
 } from "@xcode/contracts";
 import { useEffect, useState } from "react";
 

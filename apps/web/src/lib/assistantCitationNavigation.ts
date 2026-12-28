@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import { parseThreadKey, threadKey } from "@xcode/client-runtime/state/entities";
-import { pipe } from "effect/Function";
 import { Atom } from "effect/reactivity";
 import type {
   AssistantCitation,
@@ -32,6 +31,7 @@ import {
 } from "../threadPopoutStore";
 import { environmentThreadShells } from "~/state/threads";
 import { randomUUID } from "./utils";
+import * as Function from "effect/Function";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -54,7 +54,7 @@ export function assistantCitationFromLocation(href: string) {
   const hash = href.slice(hashIndex + 1);
   if (!hash.startsWith(CITATION_HASH_PREFIX) || hash.length > MAX_CITATION_HASH_LENGTH) return null;
   try {
-    return pipe(
+    return Function.pipe(
       hash.slice(CITATION_HASH_PREFIX.length),
       Base64Url.decodeString,
       Result.getOrThrow,

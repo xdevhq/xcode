@@ -2,7 +2,6 @@ import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-
 import {
   homebrewOwnershipFromCommandPath,
   isNixStoreCommandPath,
@@ -12,6 +11,7 @@ import {
   resolveMacPortsOwner,
   resolveMiseHarnessMaintenance,
   type HarnessMaintenanceCapabilitiesResolver,
+  lookUpLatestVersion,
 } from "@xcode/harness-core/server/maintenanceResolver";
 import { FX_DRIVER_KIND } from "./constants.ts";
 
@@ -25,8 +25,7 @@ export const fetchLatestFxVersion = Effect.fn("fetchLatestFxVersion")(function* 
       response.status >= 200 && response.status < 300 ? response.text : Effect.succeed(""),
     ),
     Effect.map((body) => body.trim().match(/^v?(\d+\.\d+\.\d+)$/)?.[1] ?? null),
-    Effect.timeout(4_000),
-    Effect.orElseSucceed(() => null),
+    lookUpLatestVersion,
   );
 });
 

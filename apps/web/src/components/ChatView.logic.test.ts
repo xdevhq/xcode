@@ -10,6 +10,10 @@ import {
   reviewCommentContextRecord,
   terminalContextRecord,
   threadContextReference,
+  attachmentContextRecord,
+  previewAnnotationContextRecord,
+  previewAnnotationContextReference,
+  previewAnnotationFromRecord,
 } from "../lib/composerContextRecords";
 import {
   environmentContextRecord,
@@ -29,7 +33,7 @@ import {
   deriveProactiveSubagentsKey,
   reconcileProjectedSubagent,
 } from "./chat/threadSubagentsPanel.logic";
-import { NodeId, TurnItemId } from "@xcode/contracts";
+import { NodeId, TurnItemId, ChatAttachmentId, ComposerContextId } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import { HarnessDriverKind, type ServerHarness } from "@xcode/contracts";
 import { deriveHarnessInstanceEntries } from "../harnessInstances";
@@ -466,7 +470,7 @@ describe("waitForRevertedMessage", () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it("restores the rewound message's mentions, terminal excerpts and review comments beside the existing draft", async () => {
+  it("restores the rewound message's context and reply beside the existing draft", async () => {
     const { state, projection } = projectionAtom();
     vi.spyOn(session, "readPreparedConnection").mockReturnValue({
       httpBaseUrl: "http://localhost",
@@ -501,6 +505,44 @@ describe("waitForRevertedMessage", () => {
       text: "Verify the release date.",
       diff: "+New release note",
     });
+    const annotation = previewAnnotationContextRecord(
+      previewAnnotationFromRecord({
+        version: 1,
+        kind: "preview-annotation",
+        contextId: ComposerContextId.make("preview-annotation_button"),
+        label: "Button",
+        annotationId: "button",
+        pageUrl: "http://localhost:3000/",
+        pageTitle: "Home",
+        comment: "Make this button blue",
+        targetSummary: "",
+        styleChanges: [],
+      }),
+      { screenshotContextId: "button" },
+    );
+    const screenshot = {
+      type: "image" as const,
+      id: ChatAttachmentId.make("screenshot"),
+      name: "preview-annotation-button.png",
+      mimeType: "image/png",
+      sizeBytes: 3,
+    };
+    const reply = responseContextRecord({
+      citation: {
+        version: 1,
+        environmentId: threadRef.environmentId,
+        threadId: threadRef.threadId,
+        messageId: MessageId.make("sent-reply"),
+        text: "Earlier response",
+        start: 0,
+        end: 16,
+        prefix: "",
+        suffix: "",
+      },
+      itemId: TurnItemId.make("item:sent-reply"),
+      subagents: [],
+    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(new Uint8Array([1, 2, 3])));
     useComposerDraftStore.getState().addThreadContexts(threadRef, [drafted]);
     const draftPrompt = useComposerDraftStore.getState().getComposerDraft(threadRef)!.prompt;
     const sentPrompt = ensureInlineContextReferences("Review", [
@@ -508,6 +550,7 @@ describe("waitForRevertedMessage", () => {
       environmentContextReference(machine),
       { kind: "terminal", contextId: excerpt.contextId, label: excerpt.label },
       { kind: "review-comment", contextId: review.contextId, label: review.label },
+      previewAnnotationContextReference(previewAnnotationFromRecord(annotation)),
     ]).trim();
 
     const result = await rewindToMessage({
@@ -518,8 +561,24 @@ describe("waitForRevertedMessage", () => {
         streaming: false,
         createdAt: "2026-03-29T00:00:10.000Z",
         updatedAt: "2026-03-29T00:00:10.000Z",
-        text: sentPrompt,
-        context: { version: 1, records: [mentioned, machine, excerpt, review] },
+        text: `${formatInlineContextReference(responseContextReference(reply))} ${sentPrompt}`,
+        attachments: [screenshot],
+        context: {
+          version: 1,
+          records: [
+            mentioned,
+            machine,
+            excerpt,
+            review,
+            annotation,
+            attachmentContextRecord({
+              attachment: screenshot,
+              attachmentId: screenshot.id,
+              contextId: annotation.screenshotContextId!,
+            }),
+            reply,
+          ],
+        },
       },
       environmentId: threadRef.environmentId,
       routeThreadRef: threadRef,
@@ -529,9 +588,8 @@ describe("waitForRevertedMessage", () => {
       checkpoint: undefined,
       draftTarget: threadRef,
       composerHasPendingAttachments: false,
-      createAssetUrl: async () => {
-        throw new Error("No attachment expected");
-      },
+      createAssetUrl: async () =>
+        AsyncResult.success({ relativeUrl: "/api/assets/screenshot", expiresAt: 0 }),
       revertThreadCheckpoint: async () => {
         appAtomRegistry.set(state, {
           data: Option.some({
@@ -557,6 +615,10 @@ describe("waitForRevertedMessage", () => {
       environmentContexts: [machine],
       terminalContexts: [{ id: "excerpt", terminalId: "default", text: excerpt.text }],
       reviewComments: [{ id: "review", filePath: "notes.txt", text: review.text }],
+      previewAnnotations: [{ id: "button", comment: "Make this button blue" }],
+      // The annotation finds its screenshot by this shared id.
+      images: [{ id: "button", name: "preview-annotation-button.png" }],
+      replyTo: reply,
     });
   });
 

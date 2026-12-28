@@ -131,6 +131,8 @@ export const makeManagedServerHarness = Effect.fn("makeManagedServerHarness")(fu
   readonly awaitEnrichmentOnRefresh?: boolean;
   readonly refreshInterval?: Duration.Input;
   readonly refreshOnInterval?: boolean | ((snapshot: ServerHarness) => boolean);
+  /** Counts the first interval from the end of the startup check instead of from creation. */
+  readonly delayFirstInterval?: boolean;
   readonly checkHarnessOnSettingsChange?: (previous: Settings, next: Settings) => boolean;
   /** A published check this accepts is retried after 30 seconds instead of the full interval. */
   readonly retryCheckSoon?: (snapshot: ServerHarness) => boolean;
@@ -159,6 +161,7 @@ export const makeManagedServerHarness = Effect.fn("makeManagedServerHarness")(fu
   const settingsRef = yield* Ref.make(initialSettings);
   const recheckPendingRef = yield* Ref.make(false);
   const refreshIntervalChanges = yield* Queue.sliding<void>(1);
+  const firstCheck = yield* Deferred.make<void>();
   const enrichmentFiberRef = yield* Ref.make<Fiber.Fiber<void, unknown> | null>(null);
   const enrichmentBarrierRef = yield* Ref.make<{
     readonly generation: number;
@@ -741,6 +744,7 @@ export const makeManagedServerHarness = Effect.fn("makeManagedServerHarness")(fu
       Effect.ignoreCause({ log: true }),
     ),
   ).pipe(
+    (loop) => (input.delayFirstInterval ? Effect.andThen(Deferred.await(firstCheck), loop) : loop),
     // Runs for the provider's lifetime; under this span every check would join one endless trace.
     Effect.updateContext(Context.omit(Tracer.ParentSpan)<never>),
     Effect.forkScoped,
@@ -757,6 +761,7 @@ export const makeManagedServerHarness = Effect.fn("makeManagedServerHarness")(fu
       ),
     ),
     Effect.ignoreCause({ log: true }),
+    Effect.ensuring(Deferred.succeed(firstCheck, undefined)),
     Effect.forkScoped,
   );
 

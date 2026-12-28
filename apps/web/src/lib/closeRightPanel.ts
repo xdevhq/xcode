@@ -1,5 +1,4 @@
 import type { ScopedThreadRef } from "@xcode/contracts";
-
 import {
   floatPanelSurfaceOnClose,
   panelSurfaceMiniPlayerSource,
@@ -8,8 +7,12 @@ import { getClientSettings } from "../hooks/useSettings";
 import { readThreadPreviewState } from "../previewStateStore";
 import { type RightPanelSurface, useRightPanelStore } from "../rightPanelStore";
 import { readLoadedDeviceState } from "../state/device";
+import { closeThreadDevTools } from "../browser/desktopTabLifetime";
 
-/** Closes the thread's panel, floating the browser or device that `activeSurface` shows. */
+/**
+ * Closes the thread's panel and its tabs' DevTools, floating the browser or device that
+ * `activeSurface` shows.
+ */
 export function closeRightPanel(
   threadRef: ScopedThreadRef,
   activeSurface: RightPanelSurface | null,
@@ -22,6 +25,7 @@ export function closeRightPanel(
       deviceState: source.kind === "device" ? readLoadedDeviceState(threadRef.environmentId) : null,
     });
   }
+  closeThreadDevTools(threadRef);
   const panels = useRightPanelStore.getState();
   panels.setMaximized(threadRef, false);
   panels.close(threadRef);

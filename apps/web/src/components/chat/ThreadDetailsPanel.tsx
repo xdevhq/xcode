@@ -9,11 +9,9 @@ import type {
   ThreadId,
   UsageLimitSourceSnapshots,
 } from "@xcode/contracts";
-
 import { formatDiffCount } from "@xcode/client-runtime/diff-count";
 import { scopeProjectRef } from "@xcode/client-runtime/environment";
 import { isScratchProject } from "@xcode/client-runtime/state/projects";
-
 import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
 import { type EnvMode } from "../BranchToolbar.logic";
 import { BranchToolbar } from "../BranchToolbar";
@@ -71,7 +69,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { serverEnvironment } from "../../state/server";
 import { ThreadDetailsThreadIssueRows } from "./ThreadDetailsIssueRows";
-
 import {
   THREAD_DETAILS_PANEL_ICON_CLASS,
   THREAD_DETAILS_PANEL_LABEL_CLASS,
@@ -209,6 +206,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
     scratchWorkspaceRoot !== undefined &&
     project !== null &&
     !isScratchProject(project, scratchWorkspaceRoot);
+  // Until its new worktree exists, `gitCwd` is the project's checkout, whose changes it won't get.
+  const awaitsNewWorktree =
+    props.forceNewWorktree || (props.envMode === "worktree" && props.worktreePath === null);
+  const showChanges = visible.changes && !awaitsNewWorktree;
   // Version Control rows, so the section renders only when one of them does.
   const showVersionControl = {
     branch: offersGit && folderIsRepo && visible.branch,
@@ -220,7 +221,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       props.gitCwd !== null &&
       Boolean(props.activeProjectName) &&
       (folderIsRepo
-        ? visible.gitActions || visible.changes
+        ? visible.gitActions || showChanges
         : visible.gitActions && !tracksFolders && taskFolder === null),
     // Also for a project that tracks nothing: a thread can change a submodule.
     repositories: offersGit && visible.repositories,
@@ -260,7 +261,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       handle={props.handle}
       contentKey={`${order.join()}:${THREAD_DETAILS_ITEMS.filter((item) => visible[item.id])
         .map((item) => item.id)
-        .join(",")}`}
+        .join(",")}:${showChanges}`}
       // An agent home shows its own sections, which the item choices do not cover.
       {...(props.agent
         ? {}
@@ -368,7 +369,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               <GitActionsControl
                 displayMode="panel"
                 showActions={visible.gitActions}
-                showChanges={visible.changes}
+                showChanges={showChanges}
                 compact={density !== "full"}
                 gitCwd={props.gitCwd}
                 name={props.activeProjectName ?? ""}
@@ -482,7 +483,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 versionControlSummary={
                   <VersionControlSummary
                     threadRef={activeThreadRef}
-                    gitCwd={offersGit && folderIsRepo && visible.changes ? props.gitCwd : null}
+                    gitCwd={offersGit && folderIsRepo && showChanges ? props.gitCwd : null}
                     workspaceMutationId={props.workspaceMutationId}
                     branch={visible.branch ? props.branch : null}
                   />

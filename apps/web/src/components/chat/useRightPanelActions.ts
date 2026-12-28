@@ -7,12 +7,12 @@ import { formatFilePathForClipboard } from "@xcode/client-runtime/media-actions"
 import { resolveWorkspaceFilePath } from "@xcode/shared/path";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
-import {
-  type DeviceServiceState,
-  type ScopedThreadRef,
-  type PreviewSessionSnapshot,
-  type RunId,
-  type ServerSettings,
+import type {
+  DeviceServiceState,
+  ScopedThreadRef,
+  PreviewSessionSnapshot,
+  RunId,
+  ServerSettings,
 } from "@xcode/contracts";
 import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import { sideThreadComposer, sideThreadKindOf } from "@xcode/client-runtime/side-thread";
@@ -221,7 +221,16 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   };
   const keepFileSurfaceStable = useStableCallback(keepFileSurface);
   const closePreviewPanel = () => {
-    if (activeThreadRef) closeRightPanel(activeThreadRef, activeRightPanelSurface);
+    if (!activeThreadRef) return;
+    // A desktop page stays mounted and focused after the panel closes, so no focus loss is seen.
+    const focusedTabId = view.document.activeElement?.getAttribute("data-preview-server-tab");
+    if (
+      focusedTabId &&
+      activeRightPanelSurface?.kind === "preview" &&
+      activeRightPanelSurface.resourceId === focusedTabId
+    )
+      requestWorkspaceContentFocus(view.document);
+    closeRightPanel(activeThreadRef, activeRightPanelSurface);
   };
   const closePreviewPanelStable = useStableCallback(closePreviewPanel);
   const togglePreviewPanel = () => {

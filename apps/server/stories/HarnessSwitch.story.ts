@@ -10,6 +10,15 @@ import {
 import type { HarnessEventBuilder } from "../testkit/story/HarnessEvents.ts";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 import * as Effect from "effect/Effect";
+import * as HarnessRegistry from "../src/harness/HarnessRegistry.ts";
+
+const recording = ChatFileAttachment.make({
+  type: "file",
+  id: ChatAttachmentId.make("voice-note-12345678-1234-1234-1234-123456789abc"),
+  name: "recording.wav",
+  mimeType: "audio/wav",
+  sizeBytes: 1,
+});
 
 describe("Spec: Provider Switch & Context Handoff", () => {
   const codexModel = {
@@ -128,6 +137,33 @@ describe("Spec: Provider Switch & Context Handoff", () => {
     );
   });
 
+  it.effect("Send now on a queued answer keeps it for the session that asked", () => {
+    const t = Thread.ref("scheduled-ask-promote");
+    return story(
+      ...scheduledRunAsks(t),
+      Story.when(Thread.send(t, "keep planning")),
+      Story.turnStarts(t, /keep planning$/),
+      Story.when(Thread.queue(t, "then summarize")),
+      Story.when(Thread.respond(t, "ask", { answers: { q: "Yes" } })),
+      // A turn on another session can't take the answer, so Send now only moves it to the front.
+      Story.when(Thread.promoteQueued(t, 1)),
+      Story.when(Thread.promoteQueued(t)),
+      Story.rejected("OrchestratorDispatchError", /An answer to a scheduled task's question/),
+      Story.emit(Provider.turnCompleted(t)),
+      Story.turnStarts(t, /Delete these\?\nYes$/),
+      Story.emit(Provider.turnCompleted(t)),
+      Story.turnStarts(t, "then summarize"),
+      Story.projection(t, ({ runs, messages }) => {
+        const sessionOf = (prompt: RegExp) =>
+          runs.find((run) =>
+            prompt.test(messages.find((message) => message.id === run.userMessageId)?.text ?? ""),
+          )?.harnessThreadId;
+        assert.equal(sessionOf(/Delete these\?/), runs[1]?.harnessThreadId);
+        assert.equal(sessionOf(/^then summarize$/), runs[0]?.harnessThreadId);
+      }),
+    );
+  });
+
   it.effect("keeps the scheduled question through a refused reply until acceptance", () => {
     const t = Thread.ref("scheduled-question");
     return story(
@@ -207,6 +243,115 @@ describe("Spec: Provider Switch & Context Handoff", () => {
     );
   });
 
+  it.effect("Stop settles old-harness work while a new-harness turn waits", () => {
+    const thread = Thread.ref("stop-during-harness-handoff");
+    return story(
+      Story.runningTurn(thread, "start background work"),
+      Story.emit(Provider.commandItem(thread, { id: "cmd:background", command: "vp run dev" })),
+      Story.emit(Provider.turnCompleted(thread, { childTurnsContinue: true })),
+
+      Story.when(Thread.stop(thread)),
+      Story.call(Provider.interruptTurn, { threadId: thread }),
+
+      Story.when(
+        Thread.send(thread, "continue on the new harness", { modelSelection: claudeModel }),
+      ),
+      Story.projection(thread, ({ runs }) => {
+        assert.equal(runs.at(-1)?.status, "starting");
+        assert.notEqual(runs[0]?.harnessThreadId, runs.at(-1)?.harnessThreadId);
+      }),
+
+      Story.succeed(Provider.interruptTurn),
+      Story.projection(thread, ({ turnItems }) => {
+        assert.equal(turnItems.find((item) => item.id === "cmd:background")?.status, "interrupted");
+      }),
+
+      Story.call(codex.unloadThread, { threadId: thread }),
+      Story.succeed(codex.unloadThread),
+      Story.turnStarts(thread, /continue on the new harness/, {
+        harness: claude,
+        model: "claude-sonnet-4-6",
+      }),
+      Story.emit(Provider.turnCompleted(thread)),
+      Story.runs(thread, ["completed", "completed"]),
+    );
+  });
+
+  it.effect("Stop reaches roster-only work on the previous harness after a handoff", () => {
+    let claudeBusy = true;
+    const handoff = Story.make({
+      name: "stop-roster-during-handoff",
+      defaultModel: claudeModel,
+      harnesses: {
+        claude: {
+          driver: "claudeAgent",
+          capabilities: {
+            sessions: {
+              supportsRuntimeModeSwitchInSession: false,
+              supportsMultipleHarnessThreadsPerSession: false,
+            },
+          },
+          hasPendingBackgroundWork: Effect.sync(() => claudeBusy),
+        },
+        codex: { driver: "codex" },
+      },
+    });
+    const thread = Thread.ref("stop-roster-during-handoff");
+    return handoff(
+      Story.runningTurn(thread, "start background work"),
+      Story.emit(Provider.backgroundTasks(thread, [{ taskId: "nested-child", kind: "subagent" }])),
+      Story.when(
+        Thread.queue(thread, "continue on another harness", { modelSelection: codexModel }),
+      ),
+      Story.emit(Provider.turnCompleted(thread, { childTurnsContinue: true })),
+      Story.turnStarts(thread, /continue on another harness/, {
+        harness: handoff.harnesses.codex,
+      }),
+      Story.when(Thread.stop(thread)),
+      Story.turnInterrupts(thread, { harness: handoff.harnesses.codex }),
+      Story.call(handoff.harnesses.claude.interruptTurn, {
+        threadId: thread,
+      }),
+      Story.projection(thread, () => {
+        claudeBusy = false;
+      }),
+      Story.succeed(handoff.harnesses.claude.interruptTurn),
+      Story.shell(thread, (shell) => assert.deepEqual(shell.pendingBackgroundTasks, [])),
+    );
+  });
+
+  it.effect("the handoff ends its sources with the model used right before the switch", () => {
+    const t = Thread.ref("model-return-switch");
+    const miniModel = { ...codexModel, model: "gpt-5.4-mini" };
+    return story(
+      Story.runningTurn(t, "first"),
+      Story.emit(Provider.turnCompleted(t)),
+      Story.when(Thread.switchHarness(t, miniModel)),
+      Story.when(Thread.send(t, "second")),
+      Story.turnStarts(t, /second/),
+      Story.emit(Provider.turnCompleted(t)),
+      Story.when(Thread.switchHarness(t, codexModel)),
+      Story.when(Thread.send(t, "third")),
+      Story.turnStarts(t, /third/),
+      Story.emit(Provider.turnCompleted(t)),
+      Story.when(Thread.switchHarness(t, claudeModel)),
+      Story.when(Thread.send(t, "fourth")),
+      Story.call(codex.unloadThread, { threadId: t }),
+      Story.succeed(codex.unloadThread),
+      Story.turnStarts(t, /fourth/, { harness: claude, model: "claude-sonnet-4-6" }),
+      Story.emit(Provider.turnCompleted(t)),
+      Story.projection(t, ({ runs, turnItems }) => {
+        assert.deepEqual(
+          runs.map((run) => run.modelSelection.model),
+          ["gpt-5.4", "gpt-5.4-mini", "gpt-5.4", "claude-sonnet-4-6"],
+        );
+        const handoff = turnItems.find((item) => item.type === "handoff");
+        assert(handoff?.type === "handoff");
+        assert.equal(handoff.fromModelSelections?.at(-1)?.model, "gpt-5.4");
+      }),
+    );
+  });
+
   it.effect("reads only the newest tool items of a long history for the new provider", () => {
     const t1 = Thread.ref("long-history-switch");
     const command = (index: number) =>
@@ -279,12 +424,31 @@ describe("Spec: Provider Switch & Context Handoff", () => {
     },
   );
 
-  const recording = ChatFileAttachment.make({
-    type: "file",
-    id: ChatAttachmentId.make("voice-note-12345678-1234-1234-1234-123456789abc"),
-    name: "recording.wav",
-    mimeType: "audio/wav",
-    sizeBytes: 1,
+  it.effect("a queued message steered onto another harness hands over every run in context", () => {
+    const t1 = Thread.ref("promote-across-harnesses");
+    return story(
+      Story.when(Thread.create(t1)),
+      // The handoff picks its runs from the fresh session on, so a run left unread is lost.
+      ...["first", "second", "third"].flatMap((name, index) => [
+        Story.when(Thread.send(t1, `${name} request`, index === 0 ? { freshContext: true } : {})),
+        Story.turnStarts(t1, new RegExp(`${name} request`)),
+        Story.emit(Provider.assistantMessage(t1, `${name} reply`)),
+        Story.emit(Provider.turnCompleted(t1)),
+      ]),
+      Story.when(Thread.send(t1, "active request")),
+      Story.turnStarts(t1, /active request/),
+      Story.when(Thread.queue(t1, "continue on Claude", { modelSelection: claudeModel })),
+      Story.when(Thread.promoteQueued(t1)),
+      Story.turnInterrupts(t1),
+      Story.call(codex.unloadThread, { threadId: t1 }),
+      Story.succeed(codex.unloadThread),
+      Story.turnStarts(
+        t1,
+        /first reply[\s\S]*second reply[\s\S]*third reply[\s\S]*continue on Claude/,
+        { harness: claude },
+      ),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
   });
 
   it.effect("carries an unanswered voice note to the new harness after a usage limit", () => {
@@ -1070,4 +1234,138 @@ describe("Regressions: Provider Switch & Fork Recovery", () => {
       );
     },
   );
+
+  it.effect("a grouped command runs bare and leaves history and files for the next prompt", () => {
+    const command = Thread.ref("grouped-command-handoff");
+    const path = Thread.ref("path-prompt-handoff");
+    const removed = Thread.ref("removed-command-handoff");
+    const withFile = Thread.ref("grouped-command-with-file");
+    const steered = Thread.ref("grouped-command-with-startup-steer");
+    const dropped = Thread.ref("dropped-file-before-command");
+    const switched = Thread.ref("dropped-file-before-switch");
+    const withCommands = Story.make({
+      name: "harness-switch-grouped-commands",
+      defaultModel: codexModel,
+      harnesses: {
+        codex: { driver: "opencode", commands: ["git/hello"] },
+        claude: { driver: "claudeAgent", commands: ["git/hello"], scriptEnsureThread: true },
+      },
+    });
+    // `git/removed` is still in X Code's cached list, but the harness no longer has it.
+    const cachedCommands = Effect.provideServiceEffect(
+      HarnessRegistry.HarnessRegistry,
+      Effect.map(HarnessRegistry.HarnessRegistry, (registry) => ({
+        ...registry,
+        getHarnesses: Effect.succeed(
+          [codexModel, claudeModel].map(({ instanceId }) => ({
+            instanceId,
+            driver: HarnessDriverKind.make("opencode"),
+            enabled: true,
+            installed: true,
+            version: null,
+            status: "ready" as const,
+            auth: { status: "authenticated" as const },
+            checkedAt: "2026-12-25T00:00:00.000Z",
+            models: [],
+            slashCommands: [{ name: "git/hello" }, { name: "git/removed" }],
+            skills: [],
+          })),
+        ),
+      })).pipe(Effect.provide(HarnessRegistry.layerEmpty)),
+    );
+    const switchToClaude = (
+      thread: ThreadId,
+      text: string,
+      options: {
+        readonly attachments?: ReadonlyArray<typeof recording>;
+        readonly steer?: string;
+      } = {},
+    ) => [
+      Story.when(Thread.switchHarness(thread, claudeModel)),
+      Story.when(
+        Thread.send(
+          thread,
+          text,
+          options.attachments === undefined ? {} : { attachments: options.attachments },
+        ),
+      ),
+      Story.call(codex.unloadThread, { threadId: thread }),
+      Story.succeed(codex.unloadThread),
+      Story.call(claude.ensureThread, { threadId: thread }),
+      ...(options.steer === undefined ? [] : [Story.when(Thread.steer(thread, options.steer))]),
+      Story.succeed(claude.ensureThread),
+    ];
+    const turn = (
+      thread: ThreadId,
+      harness: typeof codex,
+      prompt: { readonly text?: string | RegExp; readonly attachments?: ReadonlyArray<string> },
+    ) =>
+      [
+        Story.call(harness.startTurn, { threadId: thread, ...prompt }),
+        Story.succeed(harness.startTurn),
+        Story.emit(Provider.turnRunning(thread)),
+        Story.emit(Provider.turnCompleted(thread)),
+      ] as const;
+    const reviewed = (thread: ThreadId) =>
+      [
+        Story.runningTurn(thread, "Review the release plan"),
+        Story.emit(Provider.assistantMessage(thread, "Ship the cache fix first.")),
+        Story.emit(Provider.turnCompleted(thread)),
+      ] as const;
+    const droppedRecording = (thread: ThreadId) =>
+      [
+        Story.when(Thread.create(thread)),
+        Story.when(Thread.send(thread, "", { attachments: [recording] })),
+        Story.turnStarts(thread, ""),
+        Story.emit(Provider.turnInterrupted(thread, { promptDropped: true })),
+        Story.when(Thread.send(thread, "/git/hello WORLD")),
+        ...turn(thread, codex, { text: "/git/hello WORLD", attachments: [] }),
+      ] as const;
+    return withCommands(
+      ...reviewed(command),
+      ...switchToClaude(command, "/git/hello WORLD"),
+      ...turn(command, claude, { text: "/git/hello WORLD" }),
+      Story.when(Thread.send(command, "What changed?")),
+      ...turn(command, claude, { text: /Ship the cache fix first\.[\s\S]*What changed\?$/ }),
+      Story.when(Thread.send(command, "Thanks")),
+      ...turn(command, claude, { text: "Thanks" }),
+
+      // None of these can run as a command without losing something, so each takes the history.
+      ...reviewed(path),
+      ...switchToClaude(path, "/etc/hosts looks wrong"),
+      ...turn(path, claude, {
+        text: /Ship the cache fix first\.[\s\S]*\/etc\/hosts looks wrong$/,
+      }),
+      Story.when(Thread.send(path, "Thanks")),
+      ...turn(path, claude, { text: "Thanks" }),
+      ...reviewed(removed),
+      ...switchToClaude(removed, "/git/removed WORLD"),
+      ...turn(removed, claude, {
+        text: /Ship the cache fix first\.[\s\S]*\/git\/removed WORLD$/,
+      }),
+      Story.when(Thread.send(removed, "Thanks")),
+      ...turn(removed, claude, { text: "Thanks" }),
+      ...reviewed(withFile),
+      ...switchToClaude(withFile, "/git/hello WORLD", { attachments: [recording] }),
+      ...turn(withFile, claude, {
+        text: /Ship the cache fix first\.[\s\S]*\/git\/hello WORLD$/,
+        attachments: ["recording.wav"],
+      }),
+      ...reviewed(steered),
+      ...switchToClaude(steered, "/git/hello WORLD", { steer: "Also check the new files" }),
+      ...turn(steered, claude, {
+        text: /Ship the cache fix first\.[\s\S]*\/git\/hello WORLD\s+Also check the new files$/,
+      }),
+
+      ...droppedRecording(dropped),
+      Story.when(Thread.send(dropped, "continue")),
+      ...turn(dropped, codex, { attachments: ["recording.wav"] }),
+      Story.when(Thread.send(dropped, "Thanks")),
+      ...turn(dropped, codex, { text: "Thanks", attachments: [] }),
+
+      ...droppedRecording(switched),
+      ...switchToClaude(switched, "continue"),
+      ...turn(switched, claude, { attachments: ["recording.wav"] }),
+    ).pipe(cachedCommands);
+  });
 });

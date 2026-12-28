@@ -173,6 +173,37 @@ it("explains ACP sign-in and MCP startup failures without exposing agent details
   );
 });
 
+it("explains a session an ACP agent refuses because it was sent MCP servers", () => {
+  const messageFor = (error: { code: number; errorMessage: string; data?: unknown }) =>
+    makeHarnessFailure({
+      cause: new HarnessAdapter.HarnessAdapterOpenSessionError({
+        driver: HarnessDriverKind.make("acpRegistry"),
+        harnessSessionId: HarnessSessionId.make("harness-session:mcp-refused"),
+        cause: { _tag: "AcpRequestError", method: "session/new", ...error },
+      }),
+    }).message;
+
+  for (const refusal of [
+    {
+      code: -32602,
+      errorMessage: "Invalid params: session-level mcpServers declarations are not supported",
+    },
+    {
+      code: -32603,
+      errorMessage: "Internal error",
+      data: { details: "ACP bridge mode does not support per-session MCP servers. Private hint." },
+    },
+  ]) {
+    const message = messageFor(refusal);
+    assert.match(message, /does not accept the MCP servers/u);
+    assert.notMatch(message, /session-level|Private hint/u);
+  }
+  assert.notMatch(
+    messageFor({ code: -32602, errorMessage: "Invalid params: cwd is not supported" }),
+    /MCP/u,
+  );
+});
+
 it("surfaces Codex managed requirements rejections for simple and compound policy variants", () => {
   const codexRejection = (message: string) =>
     new HarnessAdapter.HarnessAdapterTurnStartError({

@@ -128,6 +128,7 @@ import * as WorkspacePaths from "../src/workspace/WorkspacePaths.ts";
 import * as HarnessReplayHarness from "../testkit/HarnessReplayHarness.ts";
 import { FLEET_PROJECT_IDENTITY } from "./TransferBudgetV2Fixture.integration.ts";
 import type { WireTransportMode } from "./WireTransferBenchmarkReport.integration.ts";
+import * as ServerSelfUpdate from "../src/cloud/selfUpdate.ts";
 
 const CODEX_HARNESS = HarnessDriverKind.make("codex");
 const CLAUDE_HARNESS = HarnessDriverKind.make("claudeAgent");
@@ -325,6 +326,7 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
       }),
     ),
     Layer.succeed(TerminalManager.TerminalManager, input.terminalManager),
+    ServerSelfUpdate.layerRefusedUpdates,
     Layer.succeed(
       HostResources.HostResources,
       HostResources.HostResources.of({

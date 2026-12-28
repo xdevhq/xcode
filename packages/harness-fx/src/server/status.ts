@@ -1,7 +1,7 @@
-import {
-  type ServerHarnessAuth,
-  type ServerHarnessModel,
-  type ServerHarnessProvider,
+import type {
+  ServerHarnessAuth,
+  ServerHarnessModel,
+  ServerHarnessProvider,
 } from "@xcode/contracts";
 import type { FxSettings } from "../settings.ts";
 import { createModelCapabilities } from "@xcode/shared/model";

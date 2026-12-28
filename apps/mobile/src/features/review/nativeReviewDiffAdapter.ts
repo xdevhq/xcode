@@ -6,7 +6,6 @@ import { isFileReviewSectionId } from "@xcode/shared/reviewCommentFormat";
 import type { NativeReviewDiffRow, NativeReviewDiffTheme } from "../diffs/nativeReviewDiffSurface";
 import type { NativeReviewDiffFile } from "../diffs/nativeReviewDiffTypes";
 import * as Arr from "effect/Array";
-import { pipe } from "effect/Function";
 import type { ResolvedMobileCodeSurface } from "../../lib/appearancePreferences";
 import { resolveHighlightLanguage } from "../../lib/highlightLanguage";
 import { type MobileThemeId, type MobileThemeVariables } from "../../lib/mobileTheme";
@@ -20,6 +19,7 @@ import {
 } from "./reviewModel";
 import type { ReviewInlineComment } from "./reviewCommentSelection";
 import { msg, mSource } from "gt-react-native";
+import * as Function from "effect/Function";
 
 const NATIVE_REVIEW_MAX_WORD_DIFF_RANGE_COUNT = 4;
 const NATIVE_REVIEW_MAX_WORD_DIFF_COVERAGE = 0.45;
@@ -345,7 +345,7 @@ function trimWordDiffRanges(
   content: string,
   ranges: NonNullable<NativeReviewDiffRow["wordDiffRanges"]>,
 ): NonNullable<NativeReviewDiffRow["wordDiffRanges"]> {
-  return pipe(
+  return Function.pipe(
     ranges,
     Arr.flatMap((range) => {
       let start = Math.max(0, range.start);

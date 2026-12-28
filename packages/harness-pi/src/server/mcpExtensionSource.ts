@@ -22,6 +22,8 @@ export const XCODEAPP_PI_INSTRUCTIONS_APPLIED_PREFIX = "xcode:instructions-appli
 export const XCODEAPP_PI_RUNTIME_MODE_ENV = "XCODEAPP_PI_RUNTIME_MODE";
 export const XCODEAPP_PI_MCP_EXTENSION_PATH_ENV = "XCODEAPP_PI_MCP_EXTENSION_PATH";
 export const PI_XCODEAPP_SERVICE_TIER_COMMAND = "xcode-service-tier";
+// Tells the extension how much of the next prompt is handed-off history: "<history length> <prompt length>".
+export const PI_XCODE_INLINE_CONTEXT_COMMAND = "xcode-inline-context";
 export const PI_XCODE_PREPARED_COMPACTION_COMMAND = "xcode-prepared-compaction";
 // Pi reports no compaction settings over RPC, so the extension reports its model's compaction
 // point as this status whenever a turn starts or the model changes.
@@ -118,6 +120,7 @@ export const piMcpConfig = {
   DELEGATE_ONLY_INSTRUCTIONS: xcodeCodeOrchestrationSections(false).join("\n\n"),
   PULL_REQUEST_LINKING_INSTRUCTIONS,
   SERVICE_TIER_COMMAND: PI_XCODEAPP_SERVICE_TIER_COMMAND,
+  INLINE_CONTEXT_COMMAND: PI_XCODE_INLINE_CONTEXT_COMMAND,
   PREPARED_COMPACTION_COMMAND: PI_XCODE_PREPARED_COMPACTION_COMMAND,
   COMPACTION_POINT_STATUS: PI_XCODE_COMPACTION_POINT_STATUS,
   COMPACTION_POINT_COMMAND: PI_XCODE_COMPACTION_POINT_COMMAND,

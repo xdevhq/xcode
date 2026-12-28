@@ -1,7 +1,6 @@
 import { normalizeHost } from "@xcode/source-control-core/server/pullRequestUtils";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import { dual } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -14,6 +13,7 @@ import { collectUint8StreamChunks, decodeUtf8 } from "@xcode/harness-core/server
 
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
+import * as Function from "effect/Function";
 
 const DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 /** Added to the answer, never sent: names the credential an errored answer was given to. */
@@ -369,16 +369,18 @@ export const call: {
     E | GitHubRequestPolicy.GitHubApiNotFoundError | GitHubRequestPolicy.GitHubApiResponseError,
     Exclude<R, GitHubGraphQlTarget>
   >;
-} = dual(2, <A, E, R>(effect: Effect.Effect<A, E, R>, target: GitHubGraphQlTarget["Service"]) =>
-  effect.pipe(
-    Effect.mapError((error) =>
-      GraphQLClientError.isGraphQLClientError(error)
-        ? (fromClientError(target, error) as
-            | E
-            | GitHubRequestPolicy.GitHubApiNotFoundError
-            | GitHubRequestPolicy.GitHubApiResponseError)
-        : error,
+} = Function.dual(
+  2,
+  <A, E, R>(effect: Effect.Effect<A, E, R>, target: GitHubGraphQlTarget["Service"]) =>
+    effect.pipe(
+      Effect.mapError((error) =>
+        GraphQLClientError.isGraphQLClientError(error)
+          ? (fromClientError(target, error) as
+              | E
+              | GitHubRequestPolicy.GitHubApiNotFoundError
+              | GitHubRequestPolicy.GitHubApiResponseError)
+          : error,
+      ),
+      Effect.provideService(GitHubGraphQlTarget, target),
     ),
-    Effect.provideService(GitHubGraphQlTarget, target),
-  ),
 );

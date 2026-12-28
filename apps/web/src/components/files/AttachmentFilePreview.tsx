@@ -35,7 +35,6 @@ import { useEffectEvent, lazy, Suspense, useEffect, useRef, useState } from "rea
 import { createPortal } from "react-dom";
 import { type MessageResolver } from "~/i18n/messages";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
-
 import {
   createAdmittedMediaSource,
   readAdmittedStaticAsset,
@@ -57,7 +56,6 @@ import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipb
 import { useClientSettings } from "~/hooks/useSettings";
 import { useFileContextMenu } from "~/fileContextMenu";
 import { cn } from "~/lib/utils";
-
 import type { AttachPreviewFile } from "../media/mediaContent";
 import { localFileUrl } from "./archiveImageUrl";
 import { BinaryFilePreview } from "./BinaryFilePreview";
@@ -65,7 +63,6 @@ import { previewFailureText } from "./previewFailureMessages";
 import { PreviewImage } from "./PreviewImage";
 import { AudioPreview, browserCanPlayAudio } from "./AudioPreview";
 import { BrowserDocumentFrame, OfflineHtmlFile } from "./BrowserDocumentFrame";
-import { DelimitedTablePreview } from "./DelimitedTablePreview";
 import {
   FILE_SURFACE_SUBHEADER_CLASS,
   FileSurfaceAction,
@@ -75,22 +72,20 @@ import {
   selectRenderedContentOnSelectAll,
 } from "./fileSurfaceChrome";
 import { RenderedMarkdownFind } from "./RenderedMarkdownFind";
-
-const LargeTextViewer = lazy(() => import("./LargeTextViewer"));
-
-const OfficeFilePreview = lazy(() =>
-  import("./OfficeFilePreview").then((module) => ({ default: module.OfficeFilePreview })),
-);
-
-const FontFilePreview = lazy(() =>
-  import("./FontFilePreview").then((module) => ({ default: module.FontFilePreview })),
-);
+import { lazyPanel } from "~/lib/lazyPanel";
+import { focusFullscreenVideo } from "~/lib/videoFullscreenFocus";
+import { LargeTextPreview } from "./LargeTextPreview";
+import { FontFilePreview } from "./FontFilePreview";
+import { OfficeFilePreview } from "./OfficeFilePreview";
 
 const MermaidFilePreview = lazy(() =>
   import("./MermaidFilePreview").then((module) => ({ default: module.MermaidFilePreview })),
 );
 
-const SourcePreview = lazy(() => import("./ReadOnlySourcePreview"));
+export const ReadOnlySourcePreview = lazyPanel(
+  () => import("./ReadOnlySourcePreview"),
+  <FileSurfaceLoading className="p-4" />,
+);
 
 const STALE_URL_MS = 5 * 60_000;
 const SMALL_MEDIA_BYTES = 8 * 1024 * 1024;
@@ -106,14 +101,6 @@ function blobKey(blob: Blob) {
   return key;
 }
 
-export function ReadOnlySourcePreview(props: { name: string; text: string; wordWrap?: boolean }) {
-  return (
-    <Suspense fallback={<FileSurfaceLoading className="p-4" />}>
-      <SourcePreview {...props} />
-    </Suspense>
-  );
-}
-
 function renderedToggleLabel(
   mode: "markdown" | "mermaid" | "html" | "table",
   rendered: boolean,
@@ -127,9 +114,10 @@ function renderedToggleLabel(
   return rendered ? resolve(msg("Show HTML source")) : resolve(msg("Show rendered page"));
 }
 
-// Removing a video leaves its download open. React can reattach the ref in the same commit.
-function cancelDetachedVideo(video: HTMLVideoElement | null) {
+function attachVideo(video: HTMLVideoElement | null) {
   if (!video) return;
+  video.onfullscreenchange = () => focusFullscreenVideo(video);
+  // Removing a video leaves its download open. React can reattach the ref in the same commit.
   return () =>
     queueMicrotask(() => {
       if (video.isConnected) return;
@@ -172,6 +160,7 @@ export function AttachmentFilePreview(props: {
    * renders its actions into this element. `null` while the host's slot is mounting.
    */
   actionsTarget?: HTMLElement | null | undefined;
+  hideSave?: boolean | undefined;
 }) {
   const isClientHost = useAtomValue(clientHostEnvironmentAtom(props.asset?.environmentId ?? null));
   const embedded = props.actionsTarget !== undefined;
@@ -523,30 +512,29 @@ export function AttachmentFilePreview(props: {
       }}
     />
   ) : streamsText && url ? (
-    <Suspense fallback={<FileSurfaceLoading />}>
-      <LargeTextViewer
-        key={`${url}:${rendered}:${revision}`}
-        name={props.name}
-        src={url}
-        sizeBytes={props.sizeBytes}
-        isLocalFile={isLocalFile}
-        onRetry={() => setRevision((value) => value + 1)}
-        onLoad={handleViewerLoad}
-        onDownloadError={() => {
-          if (retriedDownload.current) return;
-          retriedDownload.current = true;
-          setRevision((value) => value + 1);
-        }}
-        delimiter={rendered ? delimiter : null}
-        copyContents={copyContents}
-        wordWrap={wordWrap}
-      />
-    </Suspense>
+    <LargeTextPreview
+      key={`${url}:${rendered}:${revision}`}
+      name={props.name}
+      src={url}
+      sizeBytes={props.sizeBytes}
+      isLocalFile={isLocalFile}
+      onRetry={() => setRevision((value) => value + 1)}
+      onLoad={handleViewerLoad}
+      onDownloadError={() => {
+        if (retriedDownload.current) return;
+        retriedDownload.current = true;
+        setRevision((value) => value + 1);
+      }}
+      delimiter={rendered ? delimiter : null}
+      copyContents={copyContents}
+      wordWrap={wordWrap}
+    />
   ) : !url || (needsText && !content && !unsupported) ? (
     <FileSurfaceLoading />
   ) : needsText && content ? (
     delimiter && rendered ? (
-      <DelimitedTablePreview
+      <LargeTextPreview
+        key={props.name}
         name={props.name}
         text={content.text}
         truncated={content.truncated}
@@ -586,20 +574,16 @@ export function AttachmentFilePreview(props: {
       onLoad={handleViewerLoad}
     />
   ) : kind === "font" ? (
-    <Suspense fallback={<FileSurfaceLoading />}>
-      <FontFilePreview src={url} name={props.name} onLoad={handleViewerLoad} />
-    </Suspense>
+    <FontFilePreview src={url} name={props.name} onLoad={handleViewerLoad} />
   ) : officeKind ? (
-    <Suspense fallback={<FileSurfaceLoading />}>
-      <OfficeFilePreview
-        src={url}
-        name={props.name}
-        kind={officeKind}
-        sizeBytes={props.sizeBytes}
-        isLocalFile={isLocalFile}
-        onLoad={handleViewerLoad}
-      />
-    </Suspense>
+    <OfficeFilePreview
+      src={url}
+      name={props.name}
+      kind={officeKind}
+      sizeBytes={props.sizeBytes}
+      isLocalFile={isLocalFile}
+      onLoad={handleViewerLoad}
+    />
   ) : kind === "html" && rendered && verifiedLocal && file ? (
     <OfflineHtmlFile file={file} title={props.name} />
   ) : kind === "pdf" || (kind === "html" && rendered) ? (
@@ -633,7 +617,7 @@ export function AttachmentFilePreview(props: {
   ) : kind === "video" ? (
     <div className="flex min-h-0 flex-1 items-center justify-center bg-black">
       <video
-        ref={cancelDetachedVideo}
+        ref={attachVideo}
         controls
         playsInline
         src={url}
@@ -761,7 +745,7 @@ export function AttachmentFilePreview(props: {
           <FolderOpenIcon className="size-3.5" />
         </FileSurfaceAction>
       ) : null}
-      {url ? (
+      {url && !props.hideSave ? (
         <FileSurfaceAction
           label={saving ? gt`Preparing file…` : gt`Save file`}
           disabled={saving}

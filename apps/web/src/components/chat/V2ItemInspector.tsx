@@ -56,6 +56,7 @@ import {
 } from "./ToolCallDetail.logic";
 import type { TurnItemSource } from "./timelineRowContext";
 import { fileChangeInspectorPaths, fileReadNotFoundText } from "./V2ItemInspector.logic";
+import { systemNoticeLabel } from "@xcode/client-runtime/contract-labels";
 
 interface V2ItemInspectorProps {
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
@@ -760,7 +761,9 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
           output={outputState.output ?? (outputState.empty ? item.summary : null)}
         />
       ) : null}
-      {item.type === "system_notice" ? <StructuredValue value={item.message} /> : null}
+      {item.type === "system_notice" ? (
+        <StructuredValue value={systemNoticeLabel(item.message, m)} />
+      ) : null}
       {item.type === "error" ? (
         <StructuredValue value={harnessErrorPresentation(item, m, locale).detail} />
       ) : null}

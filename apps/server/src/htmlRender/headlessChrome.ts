@@ -12,8 +12,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-
 import { publicProxy } from "./publicProxy.ts";
+import * as HostProcess from "@xcode/shared/HostProcess";
 
 export class HtmlRenderBrowserError extends Schema.TaggedError<HtmlRenderBrowserError>()(
   "HtmlRenderBrowserError",
@@ -165,7 +165,8 @@ const consoleMessageFromEvent = (method: string, params: unknown): ConsoleMessag
       event.type === "dir"
         ? event.args.map(remoteObjectText).join(" ")
         : consoleArgsText(event.args);
-    return { level, text };
+    // Chrome sends only the message; its own console adds this prefix.
+    return { level, text: event.type === "assert" ? `Assertion failed: ${text}` : text };
   }
   if (method === "Runtime.exceptionThrown") {
     const details = Option.getOrUndefined(decodeExceptionThrown(params))?.exceptionDetails;
@@ -213,6 +214,7 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
   readonly profileDirectory: string;
 }) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const platform = yield* HostProcess.Platform;
   const proxy = yield* publicProxy.pipe(
     Effect.mapError(
       (cause) => new HtmlRenderBrowserError({ reason: "the preview proxy could not start", cause }),
@@ -237,6 +239,8 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
           "--proxy-bypass-list=<-loopback>",
           // WebRTC would otherwise send UDP, which no proxy carries.
           "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+          // The Linux headless shell dies on any WebAssembly trap unless V8 checks bounds itself.
+          ...(platform === "linux" ? ["--disable-features=WebAssemblyTrapHandler"] : []),
           ...(input.noSandbox ? ["--no-sandbox"] : []),
           `--user-data-dir=${input.profileDirectory}`,
           "about:blank",

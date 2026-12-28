@@ -80,7 +80,7 @@ import {
   pickThemeFiles,
   setTheme,
   syncHtmlFullscreen,
-  showContextMenu,
+  flushLocalStorage,
 } from "./methods/window.ts";
 import {
   acknowledgeSnapShot,
@@ -185,7 +185,6 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(pickProjectFavicon);
   yield* ipc.handle(pickThemeFiles);
   yield* ipc.handle(setTheme);
-  yield* ipc.handle(showContextMenu);
   yield* ipc.handle(openExternal);
   yield* ipc.handle(makeGetVerifiedRouteBinding(verifiedRoutes));
   if (relayReader === undefined) {
@@ -208,6 +207,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(appleSpeechPrepare);
   yield* ipc.handle(appleSpeechTranscribe);
   yield* ipc.handle(pasteAsText);
+  yield* ipc.handle(flushLocalStorage);
   yield* ipc.handle(revealWindow);
   yield* ipc.handle(allowThreadPopout);
   yield* ipc.handle(revealThreadPopout);

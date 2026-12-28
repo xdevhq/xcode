@@ -1,7 +1,7 @@
-import {
-  type ModelCapabilities,
-  type HarnessOptionChoice,
-  type HarnessOptionDescriptor,
+import type {
+  ModelCapabilities,
+  HarnessOptionChoice,
+  HarnessOptionDescriptor,
 } from "@xcode/contracts";
 import { createModelCapabilities } from "@xcode/shared/model";
 import * as Predicate from "effect/Predicate";

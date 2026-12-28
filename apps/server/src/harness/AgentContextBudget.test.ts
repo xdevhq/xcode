@@ -13,9 +13,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
-import { McpSchema, McpServer } from "effect/ai";
+import { McpSchema } from "effect/ai";
+import * as McpServer from "effect/ai/McpServer";
 import { HttpClient, HttpClientResponse } from "effect/http";
-
 import * as ThreadReplies from "../orchestration-v2/ChannelThreadReplies.ts";
 import { ChannelService } from "../channels/ChannelService.ts";
 import * as AuthSessions from "../persistence/AuthSessions.ts";
@@ -111,6 +111,8 @@ import * as ModelManifest from "./ModelManifest.ts";
 import * as HarnessInstallationGate from "./HarnessInstallationGate.ts";
 import * as HarnessInstanceRegistry from "./HarnessInstanceRegistry.ts";
 import * as HarnessRegistry from "./HarnessRegistry.ts";
+import * as LaunchNotices from "../mcp/LaunchNotices.ts";
+
 import budget from "./agentContextBudget.json" with { type: "json" };
 
 const layerOfflineHttpClient = Layer.succeed(
@@ -294,6 +296,7 @@ const layerPeerForwarding = PeerForwarding.layer.pipe(Layer.provideMerge(layerPe
 const layerPeersAndHandoff = Layer.mergeAll(
   PeerLinkRequests.layer,
   RemoteDelegation.layer,
+  LaunchNotices.layer,
   ThreadHandoff.layer,
   HandoffImport.layer,
   ThreadIssueService.layer,

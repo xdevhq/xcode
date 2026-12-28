@@ -75,7 +75,7 @@ it.effect(
           capabilities: null,
         },
       ];
-      const a = yield* chatGptModels("account-a", native).pipe(
+      const a = yield* chatGptModels("account-a", native, "high").pipe(
         Effect.provideService(HttpClient.HttpClient, http),
       );
       assert.deepEqual(
@@ -93,13 +93,13 @@ it.effect(
           label: "Reasoning",
           type: "select",
           options: [
-            { id: "low", label: "Low", isDefault: true },
-            { id: "high", label: "High" },
+            { id: "low", label: "Low" },
+            { id: "high", label: "High", isDefault: true },
           ],
-          currentValue: "low",
+          currentValue: "high",
         },
       ]);
-      const b = yield* chatGptModels("account-b", native).pipe(
+      const b = yield* chatGptModels("account-b", native, "high").pipe(
         Effect.provideService(HttpClient.HttpClient, http),
       );
       assert.deepEqual(

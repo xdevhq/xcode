@@ -7,8 +7,8 @@ import {
   normalizeFileMetadataPath,
   workspaceRelativeFilePath,
 } from "@xcode/shared/path";
-
 import { useRightPanelStore } from "./rightPanelStore";
+import { projectPanelPath } from "@xcode/client-runtime/project-entry-path";
 
 interface OpenDiffFilePrimaryActionInput {
   readonly threadRef: ScopedThreadRef | null;
@@ -130,7 +130,7 @@ export function openDiffFilePrimaryAction({
   if (!workspaceFilePath) return;
 
   if (threadRef) {
-    useRightPanelStore.getState().openFile(threadRef, workspaceFilePath);
+    useRightPanelStore.getState().openFile(threadRef, projectPanelPath(workspaceFilePath));
     return;
   }
 

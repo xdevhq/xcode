@@ -60,14 +60,25 @@ export function resolvePendingHandoff(
       (run.startedAt !== null || (run.status === "starting" && run.contextHandoffId !== null)),
   )?.modelSelection;
   if (from === undefined || selection == null) return null;
-  const source = harnesses.find((harness) => harness.instanceId === from.instanceId);
-  const target = harnesses.find((harness) => harness.instanceId === selection.instanceId);
-  const needsHandoff =
-    from.instanceId !== selection.instanceId &&
-    (source?.continuation?.groupKey === undefined ||
-      source.driver !== target?.driver ||
-      source.continuation.groupKey !== target.continuation?.groupKey);
-  return needsHandoff ? { from: [from], to: selection } : null;
+  return canContinueConversation(from.instanceId, selection.instanceId, harnesses)
+    ? null
+    : { from: [from], to: selection };
+}
+
+/** Whether `to` resumes a conversation held by `from`, instead of starting its own. */
+export function canContinueConversation(
+  from: HarnessInstanceId,
+  to: HarnessInstanceId,
+  harnesses: ReadonlyArray<ServerHarness>,
+): boolean {
+  if (from === to) return true;
+  const source = harnesses.find((harness) => harness.instanceId === from);
+  const target = harnesses.find((harness) => harness.instanceId === to);
+  return (
+    source?.continuation?.groupKey !== undefined &&
+    source.driver === target?.driver &&
+    source.continuation.groupKey === target.continuation?.groupKey
+  );
 }
 
 export function resolveHandoffEndpoints(

@@ -49,8 +49,8 @@ import {
   animateSidebarLayoutChanges,
   resolveThreadLastVisitedAt,
   type SidebarSection,
-  type ThreadGroupDestination,
 } from "../Sidebar.logic";
+import type { ThreadGroupDestination } from "@xcode/client-runtime/state/thread-groups";
 import {
   SIDEBAR_GROUP_DRAG_OFFSET,
   SIDEBAR_SORTABLE_DRAG_DISABLED,
@@ -91,6 +91,7 @@ interface Outline {
 const HEADING_STATUS_RANK: Partial<Record<ThreadListStatus, number>> = {
   input: 0,
   approval: 1,
+  action: 2,
   request: 2,
   limited: 2,
   failed: 3,

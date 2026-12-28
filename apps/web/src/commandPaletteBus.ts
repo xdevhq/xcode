@@ -1,10 +1,10 @@
 import type { EnvironmentId, PullRequestLinkedThreadsResult } from "@xcode/contracts";
-
 import {
   beginFilePick,
   dispatchCommandPalette,
   isCommandPaletteMounted,
   isCommandPalettePopupMounted,
+  useCommandPaletteStore,
 } from "./commandPaletteStore";
 import type { DraftId } from "./composerDraftStore";
 
@@ -56,5 +56,8 @@ export function pickFileInCommandPalette(environmentId: EnvironmentId): Promise<
  * in the main window only, so it never covers `view` when that is a thread pop-out.
  */
 export function isCommandPaletteOpen(view?: Window): boolean {
-  return (view === undefined || view === window) && isCommandPalettePopupMounted();
+  return (
+    (view === undefined || view === window) &&
+    (useCommandPaletteStore.getState().open || isCommandPalettePopupMounted())
+  );
 }

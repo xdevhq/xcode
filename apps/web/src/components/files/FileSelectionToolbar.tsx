@@ -21,6 +21,7 @@ import {
 
 import { Button } from "../ui/button";
 import { usePortalContainer } from "../ui/portal-container";
+import { dismissChatOverlaysIn } from "../chat/dismissChatOverlaysIn";
 
 export interface FileLineSelectionRange {
   readonly startLine: number;
@@ -234,7 +235,9 @@ export function FileSelectionToolbar({
     // A keystroke can change the selection before the pending refresh replaces this snapshot.
     const range = resolveSelection()?.range;
     dismiss();
-    if (range) onQuote(range);
+    if (!range) return;
+    onQuote(range);
+    dismissChatOverlaysIn(view);
   };
 
   const handleComment = () => {

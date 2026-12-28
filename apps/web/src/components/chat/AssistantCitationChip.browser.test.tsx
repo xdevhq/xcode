@@ -7,10 +7,9 @@ import { createRef, useState, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import "~/index.css";
-import { act, render } from "../../../test/render";
+import { act, render, fakeTimers } from "../../../test/render";
 import {
   ComposerPromptEditorTiptap,
   type ComposerPromptEditorHandle,
@@ -19,6 +18,9 @@ import { ComposerContextActionsContext } from "../composerContextActions";
 import { chooseAudioDestination } from "../../speech/voiceConsent";
 import { HiddenThreadContext } from "./backgroundThread";
 import { GlobalVoiceInputIndicator } from "./GlobalVoiceInputIndicator";
+import { AssistantCitationChip } from "./AssistantCitationChip";
+import { userEvent } from "vite-plus/test/browser";
+import { SharedTooltipProvider } from "../ui/shared-tooltip";
 
 const mocks = vi.hoisted(() => ({
   observeSource: vi.fn(),
@@ -120,8 +122,6 @@ vi.mock(import("@tanstack/react-router"), async (importOriginal) => ({
   Link: (({ children }: { children: ReactNode }) => <a>{children}</a>) as never,
 }));
 
-import { AssistantCitationChip } from "./AssistantCitationChip";
-
 const citation = {
   version: 1 as const,
   environmentId: EnvironmentId.make("environment"),
@@ -163,10 +163,10 @@ function mount(
     );
   }
   return render(
-    <>
+    <SharedTooltipProvider>
       <Composer />
       <button type="button">Outside</button>
-    </>,
+    </SharedTooltipProvider>,
   );
 }
 
@@ -233,6 +233,33 @@ describe("citation comment Enter shortcuts", () => {
 
     await press({});
     expect(onSave).toHaveBeenCalledExactlyOnceWith("draft");
+  });
+});
+
+it("keeps the Save tooltip off the comment when the pointer it opened under moves slightly", async () => {
+  using source = setup();
+  const save = () => document.querySelector<HTMLButtonElement>("[data-citation-save]")!;
+  {
+    // Leaves the pointer where Save appears, as clicking Cite does.
+    await using _placement = await mount(source.sourceAnchor, () => true);
+    await userEvent.hover(save(), { position: { x: 20, y: 10 } });
+  }
+  await using _screen = await mount(source.sourceAnchor, () => true);
+  {
+    using _timers = fakeTimers();
+    await userEvent.hover(save(), { position: { x: 22, y: 11 } });
+    expect(save().matches(":hover")).toBe(true);
+    await act(() => vi.advanceTimersByTime(1_000));
+  }
+  await typeComment("Please double check this part");
+
+  // The popup slides into place, so its box is only right once that transition ends.
+  await vi.waitFor(() => {
+    const popup = document.querySelector('[data-slot="tooltip-popup"]');
+    expect(popup).not.toBeNull();
+    expect(popup!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      textarea()!.getBoundingClientRect().bottom,
+    );
   });
 });
 

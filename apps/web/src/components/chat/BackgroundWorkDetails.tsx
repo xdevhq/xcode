@@ -3,11 +3,11 @@ import type { ThreadStructure } from "@xcode/client-runtime/state/shell";
 import type { CommandOutputView } from "@xcode/client-runtime/state/command-output";
 import { commandDisplayText } from "@xcode/client-runtime/work-log/command-label";
 import { formatSubagentDisplayTitle } from "@xcode/client-runtime/state/subagent-display";
-import {
-  type EnvironmentId,
-  type OrchestrationV2PendingBackgroundTask,
-  type ThreadId,
-  type TurnItemId,
+import type {
+  EnvironmentId,
+  OrchestrationV2PendingBackgroundTask,
+  ThreadId,
+  TurnItemId,
 } from "@xcode/contracts";
 import {
   backgroundWorkHoldsCompletion,
@@ -325,6 +325,7 @@ function BackgroundWorkDetailsContent(
                 const waiting = item?.status === "waiting" || backgroundWorkHoldsCompletion([task]);
                 const status = (
                   <BackgroundWorkStatus
+                    environmentId={props.environmentId}
                     label={
                       waiting
                         ? gt({ context: "status of background work" })`Waiting`

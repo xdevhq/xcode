@@ -134,10 +134,10 @@ describe("HtmlRenderFrame", () => {
 
   it("reopens at the page height it last measured", async () => {
     setup();
-    using page = (() => {
+    const page = (() => {
       const html = `<script>parent.postMessage(${JSON.stringify(sizeChanged(1500))}, "*");</script>`;
-      const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-      return { url, [Symbol.dispose]: () => URL.revokeObjectURL(url) };
+      // The open comment swallows the query the frame adds to the URL.
+      return { url: `data:text/html,${encodeURIComponent(`${html}<!--`)}` };
     })();
     const frame = () => (
       <HtmlRenderFrame

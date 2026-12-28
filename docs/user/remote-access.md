@@ -9,9 +9,17 @@ A [self-hosted relay](./self-hosted-relay.md) lists your environments for your p
 ## Attach a running server in Desktop
 
 In Desktop, open **Settings → Environments** and choose **Attach a running server** to use an X Code
-Code server already running on this computer. Paste an owner pairing link from that server; the
+server already running on this computer. Paste an owner pairing link from that server; the
 app restarts to connect. If you switch back with **Use bundled server**, the attached server keeps
 running with its agents and terminals. You can attach it again with a new pairing link.
+
+## Keep the desktop app's server running
+
+Closing the desktop app's last window stops its local server unless you turn on **Settings → Labs → Keep running in tray** on Windows or Linux; then X Code keeps running in the system tray until you choose **Quit** from the tray icon. Use the [background service](./background-service.md) for unattended access.
+
+On Linux, **Keep running in tray** needs a desktop with a system tray. Without one, closing the window quits X Code.
+
+While X Code is hidden in the tray, it can still notify you when a thread finishes or needs you. If notifications are off, choose **Turn on notifications** next to the setting.
 
 ### Name your environments
 

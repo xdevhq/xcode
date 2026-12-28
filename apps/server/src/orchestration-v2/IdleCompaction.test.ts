@@ -18,6 +18,8 @@ import {
   ThreadId,
   type OrchestrationV2DomainEvent,
   type ScheduledTask,
+  RunAttemptId,
+  TurnItemId,
 } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -26,7 +28,6 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as Tracer from "effect/Tracer";
-
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { CodexHarnessCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
@@ -34,7 +35,11 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
-import { idleCompactionWindow, type IdleCompactionRecords } from "./IdleCompaction.ts";
+import {
+  idleCompactionWindow,
+  type IdleCompactionRecords,
+  isStaleReturnCompaction,
+} from "./IdleCompaction.ts";
 import * as IdleCompactionService from "./IdleCompactionService.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -55,7 +60,7 @@ function scheduledTaskLookupLayer(tasks: ReadonlyMap<ScheduledTaskId, ScheduledT
   return Layer.succeed(
     ScheduledTaskService.ScheduledTaskService,
     ScheduledTaskService.ScheduledTaskService.of({
-      list: unsupported,
+      list: () => Effect.succeed({ tasks: [...tasks.values()] }),
       recordRepoMerge: unsupported,
       listRepoMergeProjectIds: unsupported,
       get: unsupported,
@@ -228,7 +233,81 @@ function seedEventsFromRecords(
       occurredAt,
       payload: turn,
     })),
+    ...data.turnItems.map((item, index): OrchestrationV2DomainEvent => ({
+      id: EventId.make(`${prefix}:item:${index}`),
+      type: "turn-item.updated",
+      threadId: data.thread.id,
+      occurredAt,
+      payload: item,
+    })),
   ];
+}
+
+/** A conversation on another harness, then a fresh-session schedule run on Claude. */
+function scheduledFreshRunAfterConversation(
+  usage: Parameters<typeof records>[0],
+): IdleCompactionRecords {
+  const data = records(usage);
+  const conversationId = HarnessThreadId.make("conversation-harness-thread");
+  const codex = HarnessInstanceId.make("codex");
+  const messageId = MessageId.make("message-2");
+  const scheduledTaskId = ScheduledTaskId.make("task-1");
+  const conversation = data.runs[0]!;
+  const session = data.harnessThreads[0]!;
+  const scheduledRun = {
+    ...conversation,
+    id: RunId.make("run-2"),
+    ordinal: 2,
+    userMessageId: messageId,
+    freshContext: true,
+  };
+  return {
+    ...data,
+    runs: [
+      { ...conversation, harnessInstanceId: codex, harnessThreadId: conversationId },
+      scheduledRun,
+    ],
+    messages: [
+      ...data.messages,
+      { ...data.messages[0]!, id: messageId, runId: scheduledRun.id, scheduledTaskId },
+    ],
+    harnessThreads: [
+      {
+        ...session,
+        id: conversationId,
+        driver: HarnessDriverKind.make("codex"),
+        harnessInstanceId: codex,
+        ownerNodeId: null,
+      },
+      { ...session, ownerNodeId: null, firstRunOrdinal: 2, lastRunOrdinal: 2 },
+    ],
+    turnItems: [
+      {
+        id: TurnItemId.make("item-1"),
+        type: "user_message",
+        threadId,
+        runId: scheduledRun.id,
+        nodeId: scheduledRun.rootNodeId,
+        harnessThreadId,
+        harnessTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: 1,
+        status: "completed",
+        title: null,
+        startedAt: at(-MINUTE_MS),
+        completedAt: at(-MINUTE_MS),
+        updatedAt: at(-MINUTE_MS),
+        createdBy: "agent",
+        creationSource: "server",
+        messageId,
+        scheduledTaskId,
+        inputIntent: "turn_start",
+        text: "Check the build",
+        attachments: [],
+      },
+    ],
+  };
 }
 
 function makeIdleCompactionRuntime(input: {
@@ -578,6 +657,39 @@ describe("IdleCompactionService", () => {
     { label: "after the cache expires", nextRunInMs: 2 * 60 * MINUTE_MS, dispatches: 1 },
     { label: "while the cache is warm", nextRunInMs: 30 * MINUTE_MS, dispatches: 0 },
     {
+      label: "after expiry, but another task continues the thread while the cache is warm",
+      nextRunInMs: 6 * 60 * MINUTE_MS,
+      otherTaskNextRunInMs: 30 * MINUTE_MS,
+      dispatches: 0,
+    },
+    {
+      label: "after expiry and the completed one-time task has no next run",
+      nextRunInMs: 60 * MINUTE_MS,
+      once: "retained",
+      otherTaskNextRunInMs: 6 * 60 * MINUTE_MS,
+      dispatches: 1,
+    },
+    {
+      label: "after expiry and the completed one-time task was removed",
+      nextRunInMs: 60 * MINUTE_MS,
+      once: "removed",
+      otherTaskNextRunInMs: 6 * 60 * MINUTE_MS,
+      dispatches: 1,
+    },
+    {
+      label: "unknown because a webhook starts it, though another task runs after expiry",
+      nextRunInMs: 60 * MINUTE_MS,
+      webhook: true,
+      otherTaskNextRunInMs: 6 * 60 * MINUTE_MS,
+      dispatches: 0,
+    },
+    {
+      label: "absent after the only one-time task finishes",
+      nextRunInMs: 60 * MINUTE_MS,
+      once: "removed",
+      dispatches: 0,
+    },
+    {
       label: "after expiry, but its checkpoint is still capturing",
       nextRunInMs: 2 * 60 * MINUTE_MS,
       capturing: true,
@@ -647,9 +759,34 @@ describe("IdleCompactionService", () => {
         lastRunError: null,
         runCount: 1,
       };
+      const tasks = new Map([[taskId, task]]);
+      if ("otherTaskNextRunInMs" in test) {
+        const otherTaskId = ScheduledTaskId.make("task-2");
+        tasks.set(otherTaskId, {
+          ...task,
+          id: otherTaskId,
+          schedule: { type: "interval", everyMs: test.otherTaskNextRunInMs },
+          nextRunAt: DateTime.formatIso(at(test.otherTaskNextRunInMs)),
+        });
+      }
+      if ("once" in test) {
+        tasks.set(taskId, {
+          ...task,
+          schedule: { type: "once", runAt: DateTime.formatIso(at(-MINUTE_MS)) },
+          nextRunAt: null,
+        });
+        if (test.once === "removed") tasks.delete(taskId);
+      }
+      if ("webhook" in test) {
+        tasks.set(taskId, {
+          ...task,
+          schedule: { type: "webhook", signature: null },
+          nextRunAt: null,
+        });
+      }
       const runtimeLayer = makeIdleCompactionRuntime({
         settings: { idleCompaction: "onReturn" },
-        tasks: new Map([[taskId, task]]),
+        tasks,
         onDispatch: () => {
           dispatches++;
         },
@@ -758,29 +895,45 @@ describe("IdleCompactionService", () => {
     }),
   );
 
-  // The service checks eligibility from a snapshot, then dispatches; a Snooze or Settle that
-  // commits in between must not be undone by the stale /compact.
+  // A Snooze or Settle that commits after the service's snapshot must not be undone by the stale
+  // /compact. After a fresh-session schedule run, the /compact would hand the other harness's
+  // conversation to an empty session, where it fails and marks the thread failed.
   it.effect.each([
     {
-      label: "snoozed",
+      label: "the user snoozed",
+      seed: records,
       command: { type: "thread.snooze", snoozedUntil: DateTime.formatIso(at(60 * MINUTE_MS)) },
     },
-    { label: "settled", command: { type: "thread.settle" } },
-  ] as const)("drops an idle compaction that reaches a thread the user $label", (test) =>
+    { label: "the user settled", seed: records, command: { type: "thread.settle" } },
+    {
+      label: "whose conversation is on another harness than its last scheduled run",
+      seed: scheduledFreshRunAfterConversation,
+      command: undefined,
+    },
+    // Losing this override lets a merged PR settle the thread over an open question.
+    {
+      label: "the user un-settled",
+      seed: records,
+      command: { type: "thread.unsettle", reason: "user" },
+    },
+  ] as const)("does not undo the state of a thread $label with an idle compaction", (test) =>
     Effect.gen(function* () {
       yield* TestClock.setTime(NOW_MS);
       const settings = { idleCompaction: "beforeCacheExpires" } as const;
-      const adapter = {
-        instanceId,
-        driver: HarnessDriverKind.make("claudeAgent"),
+      const adapterFor = (driver: string) => ({
+        instanceId: HarnessInstanceId.make(driver),
+        driver: HarnessDriverKind.make(driver),
         getCapabilities: () => Effect.succeed(CodexHarnessCapabilities),
         planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
         openSession: () => Effect.die("no harness session expected"),
-      } as unknown as Parameters<typeof HarnessAdapterRegistry.layerFromAdapters>[0][number];
+      });
+      const adapters = [adapterFor("claudeAgent"), adapterFor("codex")] as unknown as Parameters<
+        typeof HarnessAdapterRegistry.layerFromAdapters
+      >[0];
       const runtimeLayer = Layer.mergeAll(
         HarnessReplayHarness.layerWithRegistry(
           { name: "idle-compaction-stale" },
-          HarnessAdapterRegistry.layerFromAdapters([adapter]),
+          HarnessAdapterRegistry.layerFromAdapters(adapters),
           { databaseLayer: SqlitePersistence.layerMemory, runEffectWorker: false, settings },
         ),
         ServerSettings.layerTest(settings),
@@ -789,18 +942,20 @@ describe("IdleCompactionService", () => {
         const sink = yield* EventSink.EventSinkV2;
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const projections = yield* ProjectionStore.ProjectionStoreV2;
-        yield* sink.write({
-          events: seedEventsFromRecords(records({ cacheExpiresInMs: 2 * MINUTE_MS }), "stale"),
-        });
-        yield* orchestrator.dispatch({
-          ...test.command,
-          threadId,
-          commandId: CommandId.make("user-action"),
-        });
+        const data = test.seed({ cacheExpiresInMs: 2 * MINUTE_MS });
+        const latestRunId = data.runs.at(-1)!.id;
+        yield* sink.write({ events: seedEventsFromRecords(data, "stale") });
+        if (test.command !== undefined) {
+          yield* orchestrator.dispatch({
+            ...test.command,
+            threadId,
+            commandId: CommandId.make("user-action"),
+          });
+        }
         yield* orchestrator.dispatch({
           type: "message.dispatch",
-          commandId: CommandId.make(`server:idle-compact:${threadId}:${runId}`),
-          messageId: MessageId.make(`idle-compact:${threadId}:${runId}`),
+          commandId: CommandId.make(`server:idle-compact:${threadId}:${latestRunId}`),
+          messageId: MessageId.make(`idle-compact:${threadId}:${latestRunId}`),
           threadId,
           text: IDLE_COMPACTION_TEXT,
           attachments: [],
@@ -810,9 +965,132 @@ describe("IdleCompactionService", () => {
           dispatchMode: { type: "start_immediately" },
         });
         const after = yield* projections.getThreadProjection(threadId);
-        expect(after.runs.map((run) => run.id)).toEqual([runId]);
-        if (test.label === "snoozed") expect(after.thread.snoozedUntil).not.toBeNull();
-        else expect(after.thread.settledOverride).toBe("settled");
+        if (test.command?.type === "thread.unsettle") {
+          expect(after.runs).toHaveLength(data.runs.length + 1);
+          expect(after.thread.settledOverride).toBe("active");
+          return;
+        }
+        expect(after.runs.map((run) => run.id)).toEqual(data.runs.map((run) => run.id));
+        if (test.command?.type === "thread.snooze") {
+          expect(after.thread.snoozedUntil).not.toBeNull();
+        } else if (test.command?.type === "thread.settle") {
+          expect(after.thread.settledOverride).toBe("settled");
+        }
+      }).pipe(Effect.provide(runtimeLayer));
+    }),
+  );
+
+  // The client offers this /compact from its own copy of the thread, which is behind while it
+  // syncs. A /compact that failed reports no usage, so the conversation is still large and cold.
+  it.effect.each([
+    { label: "another device kept the cache warm", usage: {}, compacts: false },
+    { label: "a run is under way", usage: { idleMs: 80 * MINUTE_MS }, busy: true, compacts: false },
+    {
+      label: "another device already compacted",
+      usage: { idleMs: 80 * MINUTE_MS, usedTokens: 40_000 },
+      text: "/compact",
+      compacts: false,
+    },
+    {
+      label: "the last /compact failed",
+      usage: { idleMs: 80 * MINUTE_MS },
+      text: "/compact",
+      compacts: true,
+    },
+    { label: "the cache expired", usage: { idleMs: 80 * MINUTE_MS }, compacts: true },
+    { label: "the last run reported no usage", usage: null, compacts: true },
+  ] as const)("on return, when $label, compacting is $compacts", (test) =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW_MS);
+      const settings = { idleCompaction: "onReturn" } as const;
+      const adapter = {
+        instanceId,
+        driver: HarnessDriverKind.make("claudeAgent"),
+        getCapabilities: () => Effect.succeed(CodexHarnessCapabilities),
+        planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
+        openSession: () => Effect.die("no harness session expected"),
+      };
+      const runtimeLayer = Layer.mergeAll(
+        HarnessReplayHarness.layerWithRegistry(
+          { name: "return-compaction-stale" },
+          HarnessAdapterRegistry.layerFromAdapters([adapter] as unknown as Parameters<
+            typeof HarnessAdapterRegistry.layerFromAdapters
+          >[0]),
+          { databaseLayer: SqlitePersistence.layerMemory, runEffectWorker: false, settings },
+        ),
+        ServerSettings.layerTest(settings),
+      );
+      yield* Effect.gen(function* () {
+        const sink = yield* EventSink.EventSinkV2;
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const projections = yield* ProjectionStore.ProjectionStoreV2;
+        const data = records();
+        const attemptId = RunAttemptId.make("attempt-1");
+        const idleMs = test.usage?.idleMs ?? MINUTE_MS;
+        const run = {
+          ...data.runs[0]!,
+          activeAttemptId: attemptId,
+          completedAt: "busy" in test ? null : at(-idleMs),
+          status: "busy" in test ? ("running" as const) : ("completed" as const),
+        };
+        const turn = { ...data.harnessTurns[0]!, runAttemptId: attemptId };
+        const seed = {
+          ...data,
+          runs: [run],
+          messages: [{ ...data.messages[0]!, text: "text" in test ? test.text : "Explain" }],
+          harnessTurns: [
+            test.usage === null
+              ? { ...turn, tokenUsage: undefined }
+              : {
+                  ...turn,
+                  tokenUsage: {
+                    usedTokens: "usedTokens" in test.usage ? test.usage.usedTokens : 250_000,
+                    updatedAt: DateTime.formatIso(at(-idleMs)),
+                  },
+                },
+          ],
+        };
+        yield* sink.write({
+          events: [
+            ...seedEventsFromRecords(seed, "return"),
+            {
+              id: EventId.make("return:attempt"),
+              type: "run-attempt.created",
+              threadId,
+              runId,
+              occurredAt: at(-idleMs),
+              payload: {
+                id: attemptId,
+                runId,
+                attemptOrdinal: 1,
+                rootNodeId: turn.nodeId,
+                harnessInstanceId: instanceId,
+                harnessThreadId,
+                harnessTurnId: turn.id,
+                reason: "initial",
+                status: "busy" in test ? "running" : "completed",
+                startedAt: at(-idleMs),
+                completedAt: "busy" in test ? null : at(-idleMs),
+              },
+            },
+          ],
+        });
+        const stored = yield* projections.getThreadProjection(threadId);
+        expect(isStaleReturnCompaction(stored, NOW_MS)).toBe(!test.compacts);
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make("return-compact"),
+          messageId: MessageId.make("return-compact"),
+          threadId,
+          text: "/compact",
+          attachments: [],
+          createdBy: "user",
+          creationSource: "mobile",
+          idleCompaction: "onReturn",
+          dispatchMode: { type: "queue_after_active" },
+        });
+        const after = yield* projections.getThreadProjection(threadId);
+        expect(after.runs).toHaveLength(test.compacts ? 2 : 1);
       }).pipe(Effect.provide(runtimeLayer));
     }),
   );

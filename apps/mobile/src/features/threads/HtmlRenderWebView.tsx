@@ -2,7 +2,11 @@ import { SecureWebView } from "../../native/secureWebView";
 import { signedDocumentResources, useVerifiedWebResources } from "../../lib/verifiedWebResources";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { useNavigation } from "@react-navigation/native";
-import type { EnvironmentId, ThreadId } from "@xcode/contracts";
+import {
+  type EnvironmentId,
+  type ThreadId,
+  ASSISTANT_CITATION_MAX_TEXT_LENGTH,
+} from "@xcode/contracts";
 import {
   HTML_RENDER_NATIVE_OPEN_IMAGE_SCRIPT,
   htmlRenderFileName,
@@ -12,12 +16,21 @@ import {
   readHtmlRenderImageRequest,
   type HtmlRenderReference,
   type HtmlRenderTheme,
+  HTML_RENDER_NATIVE_SELECTION_SCRIPT,
+  HTML_RENDER_SELECTION_SCRIPT,
+  readHtmlRenderSelection,
 } from "@xcode/shared/htmlRender";
 import { T, useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, View, type ColorValue } from "react-native";
+import {
+  Platform,
+  Pressable,
+  View,
+  type ColorValue,
+  Dimensions,
+  type ViewInstance,
+} from "react-native";
 import { type WebView, type WebViewMessageEvent } from "react-native-webview";
-
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -34,6 +47,13 @@ import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { refreshAssetUrl, useAssetUrlState, useNewSession } from "../../state/assets";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
+import {
+  HTML_RENDER_CITE_HEIGHT,
+  htmlRenderCiteTop,
+} from "@xcode/client-runtime/html-render-citation";
+import { useBarOverlap } from "../../components/ui/useBarInset";
+import * as Dialog from "../../components/ui/Dialog";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 
 const ROW_BOTTOM_MARGIN = 8;
 const ACTION_ROW_HEIGHT = 32;
@@ -113,11 +133,17 @@ const withoutFragment = (url: string) => url.split("#", 1)[0];
 export function HtmlRenderWebView(props: {
   readonly uri: string;
   readonly title: string;
+  readonly onCite?: ((text: string) => boolean) | undefined;
   readonly nested: boolean;
   readonly onLoad?: () => void;
   readonly onLoadError?: () => void;
 }) {
   const gt = useGT();
+  const locale = useFormattingLocale();
+  const [selected, setSelected] = useState("");
+  const barOverlap = useBarOverlap();
+  const [citeTop, setCiteTop] = useState(8);
+  const container = useRef<ViewInstance>(null);
   const theme = useHtmlRenderTheme();
   const openLink = useOpenPullRequest();
   const [initialTheme] = useState(theme);
@@ -132,7 +158,7 @@ export function HtmlRenderWebView(props: {
   const document = useVerifiedWebDocument(
     props.uri,
     signedDocumentResources,
-    props.nested ? FRAMED_OVERFLOW_SCRIPT : undefined,
+    (props.nested ? FRAMED_OVERFLOW_SCRIPT : "") + HTML_RENDER_SELECTION_SCRIPT,
   );
   const isolated = document.kind === "local";
   const sandbox = isolated ? document.sandbox : undefined;
@@ -158,6 +184,7 @@ export function HtmlRenderWebView(props: {
       props.onLoadError?.();
       return;
     }
+    setSelected("");
     shownTheme.current = null;
     setLoaded(false);
     setOverflow(NO_OVERFLOW);
@@ -170,6 +197,8 @@ export function HtmlRenderWebView(props: {
   if (document.kind === "loading") return <AppActivityIndicator />;
   return (
     <View
+      ref={container}
+      collapsable={false}
       style={
         props.nested
           ? { flex: 1 }
@@ -199,6 +228,8 @@ export function HtmlRenderWebView(props: {
         // with vertical overflow hold vertical drags until they reach an edge.
         nestedScrollEnabled={props.nested && overflow.y}
         overScrollMode={props.nested ? "never" : "always"}
+        // iOS asks about subframes too, and the default list cancels srcdoc iframes.
+        originWhitelist={["http://*", "https://*", "about:srcdoc"]}
         onShouldStartLoadWithRequest={(request) =>
           request.isTopFrame === false ||
           withoutFragment(request.url) === withoutFragment(props.uri)
@@ -224,9 +255,9 @@ export function HtmlRenderWebView(props: {
         injectedJavaScript={
           sandbox !== undefined
             ? undefined
-            : props.nested
-              ? OVERFLOW_SCRIPT + HTML_RENDER_NATIVE_OPEN_IMAGE_SCRIPT
-              : HTML_RENDER_NATIVE_OPEN_IMAGE_SCRIPT
+            : (props.nested ? OVERFLOW_SCRIPT : "") +
+              HTML_RENDER_NATIVE_OPEN_IMAGE_SCRIPT +
+              HTML_RENDER_NATIVE_SELECTION_SCRIPT
         }
         onMessage={(event: WebViewMessageEvent) => {
           const data = event.nativeEvent.data;
@@ -238,11 +269,48 @@ export function HtmlRenderWebView(props: {
             setPreview(image);
             return;
           }
+          const selection = readHtmlRenderSelection(message);
+          if (selection !== undefined) setSelected(selection?.text ?? "");
+          if (selection && props.nested) {
+            container.current?.measureInWindow((_x, top, _width, height) =>
+              setCiteTop(
+                htmlRenderCiteTop({
+                  selection,
+                  frame: { top, height },
+                  screen: { top: 0, height: Dimensions.get("window").height },
+                }),
+              ),
+            );
+          }
           const next = props.nested ? readOverflowMessage(message) : null;
           if (next !== null) setOverflow(next);
         }}
       />
       <FilePreviewModal source={preview} onRequestClose={() => setPreview(null)} />
+      {props.onCite && selected ? (
+        <Pressable
+          accessibilityRole="button"
+          className="absolute right-3 justify-center rounded-lg bg-card px-4 py-2"
+          style={{
+            top: props.nested ? citeTop : barOverlap + 8,
+            minHeight: HTML_RENDER_CITE_HEIGHT,
+          }}
+          onPress={() => {
+            if (selected.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH) {
+              Dialog.alert(
+                gt`Quote is too long`,
+                gt`Select up to ${{ max: ASSISTANT_CITATION_MAX_TEXT_LENGTH.toLocaleString(locale) }} characters to cite.`,
+              );
+              return;
+            }
+            if (props.onCite?.(selected)) setSelected("");
+          }}
+        >
+          <Text className="text-foreground">{gt({
+            context: "verb, quote selected text",
+          })`Cite`}</Text>
+        </Pressable>
+      ) : null}
       {loaded ? null : (
         <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
           <AppActivityIndicator />
@@ -262,6 +330,8 @@ function NewSessionListener(props: {
 }
 
 export function ThreadHtmlRender(props: {
+  readonly onCite?: ((text: string) => boolean) | undefined;
+  readonly citeItemId: string | undefined;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly render: HtmlRenderReference;
@@ -325,6 +395,7 @@ export function ThreadHtmlRender(props: {
                 mimeType: "text/html",
                 sizeBytes: "0",
                 htmlRender: "1",
+                ...(props.citeItemId ? { citeItemId: props.citeItemId } : {}),
               })
             }
           >
@@ -343,6 +414,7 @@ export function ThreadHtmlRender(props: {
             key={`${uri}:${attempt}`}
             uri={uri}
             title={title}
+            onCite={props.onCite}
             nested
             onLoadError={handleLoadError}
           />

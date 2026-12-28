@@ -9,15 +9,21 @@ import {
 } from "@xcode/client-runtime/state/runtime";
 import { useRef, useState } from "react";
 import { useMessages, T, useGT } from "gt-react";
-
-import { useEnvironments, useHarnessUpdateCandidates } from "~/state/environments";
+import {
+  useEnvironments,
+  useHarnessUpdateCandidates,
+  useUncheckedHarnesses,
+} from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { useEnvironmentsWithScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import {
   getHarnessUpdateRunToastView,
   type HarnessUpdateRun,
-} from "./HarnessUpdateLaunchNotification.logic";
+  uncheckedHarnessNames,
+  uncheckedHarnessesNote,
+  updateHarnessesOn,
+} from "@xcode/client-runtime/harness-update-all";
 import { Button } from "./ui/button";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
@@ -41,7 +47,7 @@ export function useCheckHarnessUpdates() {
   const setCheckFailed = useAtomSet(harnessUpdateCheckFailedAtom);
 
   const check = async (quiet: boolean) => {
-    const failures = await Promise.all(
+    const results = await Promise.all(
       environments
         .filter(
           (environment) =>
@@ -49,23 +55,35 @@ export function useCheckHarnessUpdates() {
             manageableIds.has(environment.environmentId),
         )
         .map(async ({ environmentId, label }) => {
-          const result = await refreshHarnesses({ environmentId, input: { refreshModels: true } });
-          if (result._tag !== "Failure") return [];
+          const result = await refreshHarnesses({
+            environmentId,
+            // The pushed state lags this reply, so a check that reports failures reads the reply.
+            input: { refreshModels: true, ...(quiet ? {} : { omitHarnesses: false }) },
+          });
+          if (result._tag !== "Failure") {
+            const names = quiet ? "" : uncheckedHarnessNames(result.value.harnesses);
+            return { failed: [], unchecked: names === "" ? [] : [`${label}: ${names}`] };
+          }
           if (isAtomCommandInterrupted(result)) return null;
           const error = squashAtomCommandFailure(result);
-          return [`${label}: ${thrownErrorMessage(error, m) ?? gt`Refresh failed.`}`];
+          return {
+            failed: [`${label}: ${thrownErrorMessage(error, m) ?? gt`Refresh failed.`}`],
+            unchecked: [],
+          };
         }),
     );
-    const lines = failures.flatMap((failure) => failure ?? []);
-    if (lines.length > 0 || (failures.length > 0 && !failures.includes(null))) {
-      setCheckFailed(lines.length > 0);
+    const failed = results.flatMap((result) => result?.failed ?? []);
+    if (failed.length > 0 || (results.length > 0 && !results.includes(null))) {
+      setCheckFailed(failed.length > 0);
     }
+    const lines = [...failed, ...results.flatMap((result) => result?.unchecked ?? [])];
     if (quiet || lines.length === 0) return;
     toastManager.add(
       stackedThreadToast({
         type: "error",
         title: gt`Could not check harness updates`,
         description: <span className="whitespace-pre-line">{lines.join("\n")}</span>,
+        data: { copyText: lines.join("\n") },
       }),
     );
   };
@@ -112,31 +130,14 @@ export function useHarnessUpdates() {
       runs: readonly HarnessUpdateRun[],
     ) => void;
   } = {}) => {
-    const batches = await Promise.all(
-      machines.map(async ({ environmentId, label, candidates }) => {
-        const runs = await Promise.all(
-          candidates.map(async (candidate): Promise<HarnessUpdateRun> => ({
-            environmentId,
-            machineLabel: label,
-            driver: candidate.driver,
-            instanceId: candidate.instanceId,
-            result: await updateHarness({
-              environmentId,
-              input: { harness: candidate.driver, instanceId: candidate.instanceId },
-            }),
-          })),
-        );
-        onMachineFinished?.(environmentId, runs);
-        return runs;
-      }),
-    );
-    const runs = batches.flat();
+    const runs = await updateHarnessesOn(machines, updateHarness, onMachineFinished);
     const view = quiet ? null : getHarnessUpdateRunToastView(runs, m);
     if (view) {
       toastManager.add(
         stackedThreadToast({
           ...view,
           description: <span className="whitespace-pre-line">{view.description}</span>,
+          data: { copyText: view.description },
         }),
       );
     }
@@ -144,6 +145,27 @@ export function useHarnessUpdates() {
   };
 
   return { machines, updateAll };
+}
+
+/** Names the machines whose harness versions could not be checked, or null. */
+export function useUncheckedHarnessesNote() {
+  const m = useMessages();
+  const { environments } = useEnvironments();
+  const manageableIds = useEnvironmentsWithScope(environments, AuthHarnessesManageScope);
+  const uncheckedByEnvironment = useUncheckedHarnesses();
+  return uncheckedHarnessesNote(
+    environments.flatMap(({ environmentId, label, connection }) =>
+      connection.phase === "connected" && manageableIds.has(environmentId)
+        ? [{ label, names: uncheckedByEnvironment.get(environmentId) ?? "" }]
+        : [],
+    ),
+    m,
+  );
+}
+
+export function UncheckedHarnessesNote() {
+  const note = useUncheckedHarnessesNote();
+  return note === null ? null : <span className="wrap-anywhere">{note}</span>;
 }
 
 export function HarnessUpdatesAction() {

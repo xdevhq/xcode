@@ -25,7 +25,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import type { PlatformError } from "effect/PlatformError";
+import type * as PlatformError from "effect/PlatformError";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Schedule from "effect/Schedule";
@@ -270,7 +270,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
   // Windows briefly keeps handles on fresh runtime files after taskkill or an antivirus scan; retry for up to 10 seconds.
   const retryWhileWindowsHoldsHandles = <
     A,
-    E extends PlatformError | AntigravityInstallationError,
+    E extends PlatformError.PlatformError | AntigravityInstallationError,
     R,
   >(
     effect: Effect.Effect<A, E, R>,
@@ -290,7 +290,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
   const refreshLock = yield* Semaphore.make(1);
   const leases = new Map<string, number>();
   // Only the detached root falls outside future removals. Never sweep another server's trees.
-  let pendingRootRemoval: Effect.Effect<void, PlatformError> | undefined;
+  let pendingRootRemoval: Effect.Effect<void, PlatformError.PlatformError> | undefined;
   let running: { readonly operationId: string; readonly fiber: Fiber.Fiber<void> } | undefined;
   const state = yield* SubscriptionRef.make<HarnessInstallState>({
     driver: DRIVER,

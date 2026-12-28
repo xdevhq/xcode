@@ -1,5 +1,4 @@
 import * as NodeZlib from "node:zlib";
-
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import * as Mime from "effect/http/Mime";
 import { SELF_HOSTED_RELAY_ADMIN_BACKUP_ROUTE_PREFIX } from "@xcode/contracts/selfHostedRelayAdmin";
@@ -21,6 +20,8 @@ import {
   FILE_PREVIEW_SCROLL_SCRIPT,
   HTML_RENDER_ESCAPE_SCRIPT,
   HTML_RENDER_FULLSCREEN_PARAM,
+  HTML_RENDER_SELECTION_PARAM,
+  HTML_RENDER_SELECTION_SCRIPT,
 } from "@xcode/shared/htmlRender";
 import { hostPreviewMimeTypeFromExtension } from "@xcode/shared/filePreview";
 import { mediaMimeTypeFromExtension } from "@xcode/shared/mediaPreview";
@@ -66,7 +67,6 @@ import {
 import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import { OtlpTracer, OtlpSerialization } from "effect/observability";
-
 import * as ServerConfig from "./config.ts";
 import { ASSET_ROUTE_PREFIX, readMcpAppHtml, resolveAsset } from "./assets/AssetAccess.ts";
 import { sourceControlMediaResponse } from "./assets/sourceControlMediaResponse.ts";
@@ -103,6 +103,7 @@ import { matchesConditionalHeaders, matchesIfNoneMatch, weakFileEtag } from "./h
 import { allowLongUpload } from "./httpResponseErrorGuard.ts";
 import { requestUrl } from "./requestUrl.ts";
 import { WEBHOOK_ROUTE_PREFIX } from "./scheduledTasks/ScheduledTaskService.ts";
+import * as Hash from "effect/Hash";
 
 const OTLP_TRACES_PROXY_PATH = "/api/observability/v1/traces";
 const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "::1", "localhost"]);
@@ -295,7 +296,7 @@ export const assetFileResponse = Effect.fn("assetFileResponse")(function* (
     readonly file?: OpenMediaFile;
     readonly renderIntent?: "mcp-app" | "plugin-panel" | "file-preview";
     readonly mcpAppDocumentProof?: string;
-    readonly forwardHtmlEscape?: boolean;
+    readonly htmlRenderScript?: string;
   },
   rangeHeader?: string,
   ifRangeHeader?: string,
@@ -365,18 +366,31 @@ export const assetFileResponse = Effect.fn("assetFileResponse")(function* (
     }
   }
   if (
-    asset.forwardHtmlEscape &&
+    asset.htmlRenderScript &&
     !asset.download &&
     headers["Content-Type"] === "text/html; charset=utf-8"
   ) {
+    const fs = yield* FileSystem.FileSystem;
+    const info = yield* fs.stat(asset.path);
+    const modifiedAt = Option.getOrUndefined(info.mtime);
+    if (modifiedAt !== undefined) {
+      // The page is the file plus the script, so an X Code update that changes the script must miss.
+      const scriptHash = Hash.string(asset.htmlRenderScript).toString(16);
+      headers.ETag = weakFileEtag(info.size, modifiedAt.getTime(), `${scriptHash}-`);
+    }
+    if (matchesIfNoneMatch(conditionalHeaders?.ifNoneMatch, headers.ETag)) {
+      return HttpServerResponse.empty({
+        status: 304,
+        headers: { ...headers, Vary: "Accept-Encoding" },
+      });
+    }
     if (method === "HEAD") {
       return HttpServerResponse.stream(Stream.empty, { status: 200, headers });
     }
-    const fs = yield* FileSystem.FileSystem;
     return HttpServerResponse.stream(
       fs
         .stream(asset.path)
-        .pipe(Stream.concat(Stream.make(new TextEncoder().encode(HTML_RENDER_ESCAPE_SCRIPT)))),
+        .pipe(Stream.concat(Stream.make(new TextEncoder().encode(asset.htmlRenderScript)))),
       { headers },
     );
   }
@@ -1017,7 +1031,16 @@ const assetRoute = (validator: ReturnType<typeof makeMediaDownloadValidator>) =>
         );
       }
       return yield* assetFileResponse(
-        { ...asset, forwardHtmlEscape: url.value.searchParams.has(HTML_RENDER_FULLSCREEN_PARAM) },
+        {
+          ...asset,
+          htmlRenderScript:
+            (url.value.searchParams.has(HTML_RENDER_FULLSCREEN_PARAM)
+              ? HTML_RENDER_ESCAPE_SCRIPT
+              : "") +
+            (url.value.searchParams.has(HTML_RENDER_SELECTION_PARAM)
+              ? HTML_RENDER_SELECTION_SCRIPT
+              : ""),
+        },
         request.method === "GET" ? request.headers.range : undefined,
         request.headers["if-range"],
         request.method === "HEAD" ? "HEAD" : "GET",

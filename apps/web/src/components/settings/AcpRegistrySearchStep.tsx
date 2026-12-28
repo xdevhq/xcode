@@ -1,8 +1,4 @@
-import {
-  ACP_REGISTRY_MAX_AGENTS,
-  ACP_REGISTRY_SEARCH_QUERY_MAX_LENGTH,
-  AuthHarnessesManageScope,
-} from "@xcode/contracts";
+import { ACP_REGISTRY_SEARCH_QUERY_MAX_LENGTH, AuthHarnessesManageScope } from "@xcode/contracts";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import {
   isAtomCommandInterrupted,
@@ -26,10 +22,13 @@ import { Alert, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { ScrollArea } from "../ui/scroll-area";
-import { isConfiguredAcpRegistryAgent } from "./AddHarnessInstanceDialog.logic";
+import {
+  isConfiguredAcpRegistryAgent,
+  acpRegistrySearchInput,
+  isFirstClassAcpAgent,
+} from "@xcode/client-runtime/acp-agents";
 import { HarnessDriverKind } from "@xcode/contracts";
 import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
-import { harnessClients } from "./harnessDriverMeta";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 function errorMessage(error: unknown, m: M): string {
@@ -39,9 +38,6 @@ function errorMessage(error: unknown, m: M): string {
 }
 
 const ACP_REGISTRY_SEARCH_DEBOUNCE_MS = 300;
-const FIRST_CLASS_REGISTRY_AGENT_IDS = new Set(
-  harnessClients.definitions.flatMap((definition) => definition.acpRegistryAgentIds ?? []),
-);
 
 function applyAcpRegistryPrepareResult(
   agent: AcpRegistrySearchAgent,
@@ -78,9 +74,7 @@ export function useAcpRegistrySearch(environmentId: EnvironmentId, enabled: bool
     enabled
       ? serverEnvironment.searchAcpRegistry({
           environmentId,
-          input: submittedQuery
-            ? { query: submittedQuery }
-            : { query: "", limit: ACP_REGISTRY_MAX_AGENTS },
+          input: acpRegistrySearchInput(submittedQuery),
         })
       : null,
     m,
@@ -160,8 +154,7 @@ export function AcpRegistrySearchStep({
     void registry.prepare(agent, onPrepared);
   };
 
-  const results =
-    search.data?.agents.filter((agent) => !FIRST_CLASS_REGISTRY_AGENT_IDS.has(agent.id)) ?? null;
+  const results = search.data?.agents.filter((agent) => !isFirstClassAcpAgent(agent)) ?? null;
   const isInitialSearch = search.isPending && results === null;
   const isRefreshing = search.isPending && results !== null;
   const resultCount = results?.length ?? 0;

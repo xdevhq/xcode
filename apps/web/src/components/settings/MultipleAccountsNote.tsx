@@ -2,12 +2,9 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, HarnessDriverKind } from "@xcode/contracts";
 import { T, Var } from "gt-react";
 import { InfoIcon } from "lucide-react";
-
 import { harnessesIgnoringCheckedAtAtom } from "../../state/server";
 import { Alert, AlertDescription } from "../ui/alert";
-
-const MULTIPLE_ACCOUNTS_FAQ_URL =
-  "https://github.com/xdevhq/xcode/blob/main/docs/user/faq.md#can-i-add-a-bunch-of-accounts-for-one-harness";
+import { MULTIPLE_ACCOUNTS_FAQ_URL } from "@xcode/client-runtime/new-harness";
 
 const HARNESS_NAMES = new Map<string, string>([
   ["codex", "Codex"],

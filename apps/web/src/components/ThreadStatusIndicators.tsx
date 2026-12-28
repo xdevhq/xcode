@@ -19,14 +19,14 @@ import {
   visibleThreadPullRequests,
 } from "@xcode/shared/threadPullRequests";
 import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/shell";
-import {
-  type EnvironmentId,
-  type ProjectId,
-  type PullRequestSummary,
-  type ScopedThreadRef,
-  type ThreadLinkedPullRequest,
-  type ThreadPullRequestLink,
-  type VcsStatusResult,
+import type {
+  EnvironmentId,
+  ProjectId,
+  PullRequestSummary,
+  ScopedThreadRef,
+  ThreadLinkedPullRequest,
+  ThreadPullRequestLink,
+  VcsStatusResult,
 } from "@xcode/contracts";
 import { mSource, msg, T, useGT, useMessages, Var, plural, part, select } from "gt-react";
 import { FolderGit2Icon, TerminalIcon } from "lucide-react";

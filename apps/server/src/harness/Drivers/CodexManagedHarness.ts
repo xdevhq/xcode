@@ -31,11 +31,14 @@ import { turnScopedSelectionTransition } from "@xcode/harness-core/server/select
 import {
   codexViewedIdlePolicy,
   CodexHarnessCapabilities,
+  enabledSkillNames,
 } from "../../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import {
   checkCodexHarnessStatus,
   makePendingCodexHarness,
   probeCodexSkillsForCwd,
+  type CodexAppServerHarnessSnapshot,
+  probeCodexAppServerHarness,
 } from "../CodexHarness.ts";
 import { makeManagedServerHarness } from "@xcode/harness-core/server/managedHarness";
 import { mergeHarnessInstanceEnvironment } from "@xcode/harness-core/server/instanceEnvironment";
@@ -43,9 +46,11 @@ import {
   type HarnessDriverCreateInput,
   type HarnessInstance,
 } from "@xcode/harness-core/server/driver";
-import { codexContinuationIdentity } from "./CodexHomeLayout.ts";
+import { codexContinuationIdentity, codexSharedConfigChanges } from "./CodexHomeLayout.ts";
 import { withInstanceIdentity } from "@xcode/harness-core/server/instanceIdentity";
 import { HttpClient } from "effect/http";
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 const DRIVER = HarnessDriverKind.make("codex");
 const INSTALLING_PHASES: ReadonlySet<HarnessInstallState["phase"]> = new Set([
   "downloading",
@@ -161,6 +166,7 @@ export const makeManagedCodexHarness = Effect.fn("makeManagedCodexHarness")(func
       }),
     ),
   );
+  const sharedHomeReady = yield* Deferred.make<void>();
   const check = Effect.gen(function* () {
     const base = yield* pending;
     if (!enabled) return base;
@@ -221,9 +227,18 @@ export const makeManagedCodexHarness = Effect.fn("makeManagedCodexHarness")(func
     return yield* runtime.auth.controller.withAccess!(runtime.resolve).pipe(
       Effect.flatMap((effective) =>
         Effect.gen(function* () {
+          yield* Deferred.succeed(sharedHomeReady, undefined);
+          let configuredEffort: string | undefined;
           const draft = yield* checkCodexHarnessStatus(
             effective.config,
-            undefined,
+            (probeInput) =>
+              probeCodexAppServerHarness(probeInput).pipe(
+                Effect.tap((probed: CodexAppServerHarnessSnapshot) =>
+                  Effect.sync(() => {
+                    configuredEffort = probed.reasoningEffort;
+                  }),
+                ),
+              ),
             effective.environment,
             managedAuth,
           ).pipe(Effect.provideService(Scope.Scope, harnessScope));
@@ -239,9 +254,11 @@ export const makeManagedCodexHarness = Effect.fn("makeManagedCodexHarness")(func
               operation: "models",
               detail: "The ChatGPT connection changed while checking Codex. Retry.",
             });
-          const models = yield* chatGptModels(credentials.accessToken, draft.models).pipe(
-            Effect.provideService(HttpClient.HttpClient, http),
-          );
+          const models = yield* chatGptModels(
+            credentials.accessToken,
+            draft.models,
+            configuredEffort,
+          ).pipe(Effect.provideService(HttpClient.HttpClient, http));
           return { ...draft, models };
         }),
       ),
@@ -334,6 +351,16 @@ export const makeManagedCodexHarness = Effect.fn("makeManagedCodexHarness")(func
     Stream.runForEach(() => snapshot.refresh.pipe(Effect.ignoreCause({ log: true }))),
     Effect.forkScoped,
   );
+  // The first signed-in check creates the shared home; each later check links a new shared config.
+  yield* Deferred.await(sharedHomeReady).pipe(
+    Effect.andThen(
+      codexSharedConfigChanges(runtime.homeLayout).pipe(
+        Stream.debounce(Duration.millis(250)),
+        Stream.runForEach(() => snapshot.refresh.pipe(Effect.ignoreCause({ log: true }))),
+      ),
+    ),
+    Effect.forkScoped,
+  );
   // An update lookup or a finished update changes what is offered or installed.
   yield* installation.changes.pipe(
     Stream.changesWith(
@@ -348,6 +375,7 @@ export const makeManagedCodexHarness = Effect.fn("makeManagedCodexHarness")(func
   // Launch settings bind the refresh command to the signed-in profile. The registry
   // already wraps openSession in withAccess, so resolve without re-entering it.
   const models = snapshot.getSnapshot.pipe(Effect.map((value) => value.models));
+  const skillNamesByCwd = new Map<string, ReadonlySet<string>>();
   const orchestrationAdapter = yield* makeLazyHarnessAdapter({
     instanceId,
     driver: DRIVER,
@@ -356,12 +384,14 @@ export const makeManagedCodexHarness = Effect.fn("makeManagedCodexHarness")(func
     viewedIdlePolicy: codexViewedIdlePolicy,
     getCapabilities: () => Effect.succeed(CodexHarnessCapabilities),
     planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
+    hasNeedsOwnTurn: true,
     loadModule: () => import("../../orchestration-v2/Adapters/CodexAdapter.ts"),
     create: ({ createCodexAdapter }) =>
       createCodexAdapter(input, {
         onUsageLimits: (update) => snapshot.applyUsageLimits(update),
         models,
         resolveRuntime: runtime.resolve,
+        skillNamesByCwd,
       }),
   });
   const nativeGeneration = yield* makeCodexTextGeneration(
@@ -442,6 +472,9 @@ export const makeManagedCodexHarness = Effect.fn("makeManagedCodexHarness")(func
                   cwd,
                   environment: effective.environment,
                 }).pipe(
+                  Effect.tap((skills) =>
+                    Effect.sync(() => skillNamesByCwd.set(cwd, enabledSkillNames(skills))),
+                  ),
                   Effect.zipWith(snapshot.getSnapshot, (skills, draft) => ({ ...draft, skills })),
                 ),
             }),

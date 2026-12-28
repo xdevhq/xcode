@@ -9,7 +9,10 @@ export interface HarnessTextDeltaUpdate {
   readonly text: string;
   readonly completed: boolean;
   readonly discarded?: true;
+  readonly interrupted?: true;
 }
+
+type FlushAction = (itemId: string) => "complete" | "interrupt" | "discard" | "skip";
 
 export interface HarnessTextDeltaCoalescer {
   readonly append: (input: {
@@ -23,10 +26,7 @@ export interface HarnessTextDeltaCoalescer {
     readonly finalText?: string;
     readonly emitEmpty?: boolean;
   }) => Effect.Effect<string>;
-  readonly flushTurn: (
-    turnId: string,
-    discardItem?: (itemId: string) => boolean,
-  ) => Effect.Effect<void>;
+  readonly flushTurn: (turnId: string, action?: FlushAction) => Effect.Effect<void>;
 }
 
 interface BufferedHarnessText {
@@ -55,7 +55,7 @@ export const makeHarnessTextDeltaCoalescer = Effect.fn("makeHarnessTextDeltaCoal
       readonly completed: boolean;
       readonly onlyDirty: boolean;
       readonly releaseSchedule?: boolean;
-      readonly discardItem?: (itemId: string) => boolean;
+      readonly action?: FlushAction;
     }) =>
       flushLock.withPermit(
         Effect.gen(function* () {
@@ -65,14 +65,17 @@ export const makeHarnessTextDeltaCoalescer = Effect.fn("makeHarnessTextDeltaCoal
             if (!options.predicate(message) || (options.onlyDirty && !message.dirty)) {
               continue;
             }
+            const action = options.action?.(message.itemId);
+            if (action === "skip") continue;
             matchedKeys.push(key);
-            const discarded = options.discardItem?.(message.itemId) === true;
+            const discarded = action === "discard";
             updates.push({
               turnId: message.turnId,
               itemId: message.itemId,
               text: discarded ? "" : message.text,
               completed: options.completed,
               ...(discarded ? { discarded: true as const } : {}),
+              ...(action === "interrupt" ? { interrupted: true as const } : {}),
             });
           }
           const emitUpdates = Effect.forEach(updates, input.emit, { discard: true });
@@ -151,12 +154,12 @@ export const makeHarnessTextDeltaCoalescer = Effect.fn("makeHarnessTextDeltaCoal
             return text;
           }),
         ),
-      flushTurn: (turnId, discardItem) =>
+      flushTurn: (turnId, action) =>
         drain({
           predicate: (message) => message.turnId === turnId,
           completed: true,
           onlyDirty: false,
-          ...(discardItem ? { discardItem } : {}),
+          ...(action ? { action } : {}),
         }),
     };
   },

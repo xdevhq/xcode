@@ -1,15 +1,5 @@
 import type { ChatGptHandoffState, HarnessAuthState, HarnessInstallState } from "@xcode/contracts";
-
-export function readCodexSetupMode(config: unknown): "managed" | "existing" {
-  return config !== null &&
-    typeof config === "object" &&
-    "setupMode" in config &&
-    config.setupMode === "managed"
-    ? "managed"
-    : "existing";
-}
-
-const RUNNING_INSTALL_PHASES = new Set(["downloading", "extracting", "verifying"]);
+import { isHarnessInstallActive } from "@xcode/client-runtime/harness-install";
 
 /**
  * Whether the `started` install left a usable runtime; `undefined` until settled.
@@ -20,12 +10,12 @@ export function settleHarnessInstall(
   started: HarnessInstallState,
   current: HarnessInstallState | null,
 ): boolean | undefined {
-  const state = RUNNING_INSTALL_PHASES.has(started.phase)
+  const state = isHarnessInstallActive(started)
     ? current?.operationId === started.operationId
       ? current
       : null
     : started;
-  if (state === null || RUNNING_INSTALL_PHASES.has(state.phase)) return undefined;
+  if (state === null || isHarnessInstallActive(state)) return undefined;
   return state.phase !== "failed" && state.phase !== "cancelled" && state.installedVersion !== null;
 }
 

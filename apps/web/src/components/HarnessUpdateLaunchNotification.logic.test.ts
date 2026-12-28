@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
 import { HarnessDriverKind, HarnessInstanceId, type ServerHarness } from "@xcode/contracts";
-
 import {
   canOneClickUpdateHarnessCandidate,
-  getHarnessUpdateSidebarPillView,
   isHarnessUpdateCandidate,
-  isHarnessSettingsUpdateCandidate,
-  reuseHarnessUpdateCandidates,
   type HarnessUpdateCandidate,
+} from "@xcode/client-runtime/harness-update-all";
+import {
+  getHarnessUpdateSidebarPillView,
+  reuseHarnessUpdateCandidates,
 } from "./HarnessUpdateLaunchNotification.logic";
+import { canUpdateHarness } from "@xcode/client-runtime/harness-update";
 
 const checkedAt = "2026-04-23T10:00:00.000Z";
 const sessionStartedAt = "2026-04-23T09:59:00.000Z";
@@ -104,8 +105,8 @@ describe("provider update launch notification logic", () => {
 
     expect(canOneClickUpdateHarnessCandidate(candidate, [candidate])).toBe(true);
     expect(canOneClickUpdateHarnessCandidate(manual, [manual])).toBe(false);
-    expect(isHarnessSettingsUpdateCandidate(candidate)).toBe(true);
-    expect(isHarnessSettingsUpdateCandidate(manual)).toBe(false);
+    expect(canUpdateHarness(candidate)).toBe(true);
+    expect(canUpdateHarness(manual)).toBe(false);
   });
 
   it("shows a newer success before falling back to an older failure", () => {
@@ -171,6 +172,6 @@ it("does not offer incompatible latest versions and restores suggestions after p
     };
     const expected = latestVersionStatus === "supported" || latestVersionStatus === "unknown";
     expect(isHarnessUpdateCandidate(snapshot)).toBe(expected);
-    expect(isHarnessSettingsUpdateCandidate(snapshot)).toBe(expected);
+    expect(canUpdateHarness(snapshot)).toBe(expected);
   }
 });

@@ -21,6 +21,12 @@ Install `xcode-cli` first ([Command line](./install.md#command-line)), then run 
 - `xcode-cli update` asks before restarting (pass `--yes` in scripts). Pin a version with `xcode-cli update 0.0.42` or downgrade with `--allow-downgrade`.
 - The service is named `xcode.service` (systemd) and `com.xcode.xcode.service` (launchd). An existing X Code `xcode.service` is left alone; remove it with X Code's own `xcode-cli service uninstall` if you no longer need it.
 
+## Use the desktop app on the same computer
+
+Only one server can use an X Code home at a time. If the service is already running when you open the desktop app, choose **Turn off and open**. This turns off **Settings → Environments → Local environment** and leaves the service running.
+
+If your projects don't appear, run `xcode-cli pair` and add the link in **Settings → Environments**. To go back to the app's own server, run `xcode-cli service uninstall`, then turn **Local environment** back on.
+
 ## Local network access
 
 New services bind to localhost only. Other devices reach them through a [self-hosted relay](./self-hosted-relay.md), or directly: run `xcode-cli up --lan` (sets `XCODEAPP_LAN=true` in `service.env`) to listen on LAN and Tailscale addresses for direct desktop/mobile connections, or `xcode-cli up --no-lan` to disable it. Anyone on that network can reach the port (gated by pairing). `XCODEAPP_HOST` overrides `XCODEAPP_LAN`.
@@ -96,7 +102,7 @@ Messages, answers, plans, failed steps, checkpoints, rendered pages, side chats 
 
 With or without it, very long tool input and output is shortened when it is saved.
 
-Older databases that still hold freed space show a **Reclaim** button in **Settings → Maintenance** when at least 1 GiB is reclaimable (pauses the server/agents during repair).
+X Code returns freed space to the disk in the background while you keep working. With 1 GiB or more to return, that takes minutes to a few hours. To get it back at once, use **Reclaim** in **Settings → Maintenance** on any client. X Code on that machine goes offline for a few minutes, and running agents stop. Databases from older versions never shrink on their own until you do this once.
 
 For manually started servers (or CLI use), stop any hand-started server or desktop app and run:
 

@@ -1,4 +1,4 @@
-import { type AssistantCitation } from "@xcode/contracts";
+import type { AssistantCitation } from "@xcode/contracts";
 
 import { MARKDOWN_CHROME_SELECTOR, mathWrapperOf } from "@xcode/shared/markdownClipboard";
 

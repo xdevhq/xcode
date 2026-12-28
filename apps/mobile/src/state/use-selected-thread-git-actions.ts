@@ -16,7 +16,6 @@ import {
   EnvironmentAuthorizationError,
   type GitRunStackedActionResult,
 } from "@xcode/contracts";
-import { sanitizeFeatureBranchName } from "@xcode/shared/git";
 import * as Cause from "effect/Cause";
 import { type M, useMessages, msg } from "gt-react-native";
 import { AsyncResult } from "effect/reactivity";
@@ -40,6 +39,7 @@ import {
 } from "./use-vcs-action-state";
 import { useThreadSelection } from "./use-thread-selection";
 import { useSelectedThreadWorktree } from "./use-selected-thread-worktree";
+import { sanitizeNewRefName } from "@xcode/shared/git";
 
 function refreshFailureMessage(cause: Cause.Cause<unknown>, m: M): string {
   const error = Cause.squash(cause);
@@ -366,7 +366,7 @@ export function useSelectedThreadGitActions(repository?: GitRepositoryTarget) {
           input: {
             cwd: project.workspaceRoot,
             refName: nextWorktree.baseBranch,
-            newRefName: sanitizeFeatureBranchName(nextWorktree.newBranch),
+            newRefName: sanitizeNewRefName(nextWorktree.newBranch),
             path: null,
           },
         });

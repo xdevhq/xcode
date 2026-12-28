@@ -14,13 +14,9 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { fromYaml } from "@xcode/shared/schemaYaml";
 import { resolveSpawnCommand } from "@xcode/shared/shell";
-import rootPackageJson from "../package.json" with { type: "json" };
-import serverPackageJson from "../apps/server/package.json" with { type: "json" };
-
 import {
   createStagePatchedDependencies,
   createStageWorkspaceConfig,
@@ -28,12 +24,16 @@ import {
   pruneOnnxBindings,
   resolveFffNativeDependencies,
   STAGE_INSTALL_ARGS,
+  wslRuntimeArchiveStem,
 } from "./build-desktop-artifact.ts";
 import { assertLinuxArm64PageCompatibility } from "./lib/linux-arm64-sea.ts";
 import { selectCliRuntimeExternalDependencies } from "./lib/cli-external-packages.ts";
 import { signWithJsign } from "./lib/windows-jsign.ts";
 import { windowsSystemTar } from "./lib/windows-tar.ts";
 import { resolveCatalogDependencies } from "./lib/resolve-catalog.ts";
+
+import rootPackageJson from "../package.json" with { type: "json" };
+import serverPackageJson from "../apps/server/package.json" with { type: "json" };
 
 const BuildPlatform = Schema.Literals(["mac", "linux", "win"]);
 const BuildArch = Schema.Literals(["arm64", "x64"]);
@@ -562,7 +562,7 @@ const signWindowsExecutable = Effect.fn("signWindowsExecutable")(function* (
   }
   yield* stripStaleAuthenticodeEntry(executablePath);
   if ((yield* HostProcess.Platform) !== "win32") {
-    yield* signWithJsign(executablePath);
+    yield* signWithJsign([executablePath]);
     yield* Effect.log("[cli-archive] Signed xcode-cli.exe (Azure Trusted Signing via jsign).");
     return;
   }
@@ -583,6 +583,75 @@ const signWindowsExecutable = Effect.fn("signWindowsExecutable")(function* (
     "Invoke-TrustedSigning xcode-cli.exe",
   );
   yield* Effect.log("[cli-archive] Signed xcode-cli.exe (Azure Trusted Signing).");
+});
+
+// The server's ETags compare only size and mtime, so only web files with a content hash in their name
+// may get a fixed time.
+const HASHED_WEB_ASSET = /^client\/assets\/[^/]+-[\w-]{8}(\.[^/]+)?$/;
+const changesEveryRelease = (name: string) =>
+  name === "xcode-cli" ||
+  (/^client\/(?!assets$)/.test(name) &&
+    (!HASHED_WEB_ASSET.test(name) || /\.(js|css|json)$/.test(name)));
+const changesOften = (name: string) => /^node_modules\/@cursor(\/|$)/.test(name);
+
+/**
+ * gzip repeats the previous release's bytes only up to the first difference, so files that change
+ * often go last and Windows updates reuse everything before them.
+ */
+export const writeLinuxCliArchive = Effect.fn("writeLinuxCliArchive")(function* (input: {
+  readonly stageRoot: string;
+  readonly stem: string;
+  readonly archivePath: string;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const list = path.join(input.stageRoot, "members");
+  // Unlike a recursive readDirectory, find does not descend into symlinked directories.
+  yield* runCommand(
+    ChildProcess.make("find", [".", "-mindepth", "1", "-fprintf", list, "%P\\0"], {
+      cwd: path.join(input.stageRoot, input.stem),
+    }),
+    "find",
+  );
+  const members = (yield* fs.readFileString(list)).split("\0").filter(Boolean).sort();
+  const append = Effect.fn("append")(function* (
+    names: ReadonlyArray<string>,
+    ...args: ReadonlyArray<string>
+  ) {
+    yield* fs.writeFileString(list, names.map((name) => `${input.stem}/${name}\0`).join(""));
+    yield* runCommand(
+      ChildProcess.make(
+        "tar",
+        [
+          // npm rejects Linux hardlink entries.
+          "--hard-dereference",
+          "--no-recursion",
+          "--owner=0",
+          "--group=0",
+          "--numeric-owner",
+          ...args,
+          "-rf",
+          "archive.tar",
+          "--null",
+          "-T",
+          list,
+        ],
+        { cwd: input.stageRoot },
+      ),
+      "tar",
+    );
+  });
+  const reused = members.filter((name) => !changesEveryRelease(name));
+  yield* append(
+    [...reused.filter((name) => !changesOften(name)), ...reused.filter(changesOften)],
+    "--mtime=@946684800",
+  );
+  yield* append(members.filter(changesEveryRelease));
+  yield* runCommand(
+    ChildProcess.make("gzip", ["-n", "archive.tar"], { cwd: input.stageRoot }),
+    "gzip",
+  );
+  yield* fs.copyFile(path.join(input.stageRoot, "archive.tar.gz"), input.archivePath);
 });
 
 const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
@@ -631,7 +700,10 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
   );
   yield* requireInput(hostDir, "Build xcode-host or pass --host-dir.");
 
-  const stem = cliArchiveStem(input.version, input.platform, input.arch);
+  const stem =
+    input.platform === "linux"
+      ? wslRuntimeArchiveStem(input.arch)
+      : cliArchiveStem(input.version, input.platform, input.arch);
   const stageRoot = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-cli-archive-" });
   const contentDir = path.join(stageRoot, stem);
   yield* fs.makeDirectory(contentDir, { recursive: true });
@@ -695,17 +767,11 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
       ChildProcess.make(windowsSystemTar(), ["-a", "-c", "-f", archivePath, "-C", stageRoot, stem]),
       "tar (zip)",
     );
+  } else if (input.platform === "linux") {
+    yield* writeLinuxCliArchive({ stageRoot, stem, archivePath });
   } else {
-    // npm rejects Linux hardlink entries; macOS pnpm clones and bsdtar lacks this flag.
     yield* runCommand(
-      ChildProcess.make("tar", [
-        ...(input.platform === "linux" ? ["--hard-dereference"] : []),
-        "-czf",
-        archivePath,
-        "-C",
-        stageRoot,
-        stem,
-      ]),
+      ChildProcess.make("tar", ["-czf", archivePath, "-C", stageRoot, stem]),
       "tar (gzip)",
     );
   }

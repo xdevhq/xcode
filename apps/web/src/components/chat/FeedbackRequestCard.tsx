@@ -1,5 +1,4 @@
 import { T, msg, useMessages } from "gt-react";
-import { pipe } from "effect/Function";
 import {
   feedbackCardPreview,
   feedbackConversationHint,
@@ -29,6 +28,7 @@ import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Switch } from "../ui/switch";
 import { WorkLogButton } from "./WorkLog";
+import * as Function from "effect/Function";
 
 const TITLE = msg("Feedback for the X Code team");
 
@@ -109,7 +109,7 @@ function PendingFeedbackRequest(props: {
       setSubmitting(false);
     });
     if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
-    pipe(
+    Function.pipe(
       squashAtomCommandFailure(result),
       (failure) => feedbackRequestFailureMessage(failure, m),
       setError,

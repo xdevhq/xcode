@@ -18,6 +18,7 @@ import * as PeerNameLookup from "../peer/PeerNameLookup.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as WorkflowAgentLinks from "./WorkflowAgentLinks.ts";
+import * as Fiber from "effect/Fiber";
 
 const isFailure = Schema.is(OrchestratorMcpFailure);
 
@@ -406,7 +407,11 @@ it.effect("a turn someone stopped there is stopped, and a refused link fails at 
       ),
       stopped.layer,
     );
-    assert.deepInclude(stopped.calls.at(-1)?.arguments, { threadId: "thread-1", runId: "turn-1" });
+    assert.deepInclude(stopped.calls.at(-1)?.arguments, {
+      threadId: "thread-1",
+      runId: "turn-1",
+      reason: "Its workflow run was cancelled",
+    });
 
     const revoked = peer({
       xcode_thread_wait: [
@@ -421,6 +426,29 @@ it.effect("a turn someone stopped there is stopped, and a refused link fails at 
     ).pipe(Effect.flip);
     assert.match(error.reason, /link revoked/);
     assert.equal(revoked.calls.length, 1);
+    assert.equal(error.final, true);
+
+    // A link lost after the turn was seen at work is a new drop; one never reached is not.
+    const down = Array.from(
+      { length: 6 },
+      () => new OrchestratorMcpFailure({ code: "orchestration_error", message: "unreachable" }),
+    );
+    const working = { ...waited, status: "running", timedOut: true };
+    const finished = { ...waited, status: "completed", timedOut: false };
+    for (const { seen, ...answers } of [
+      { seen: false, xcode_thread_wait: down },
+      { seen: true, xcode_thread_wait: [working, ...down] },
+      { seen: false, xcode_thread_wait: [finished], xcode_thread_read: down },
+      { seen: true, xcode_thread_wait: [working, finished], xcode_thread_read: down },
+    ]) {
+      const links = yield* Effect.provide(WorkflowAgentLinks.make, peer(answers).layer);
+      const reading = yield* links
+        .result({ threadId: "thread-1", turnId: "turn-1" }, "env-b")
+        .pipe(Effect.flip, Effect.forkChild);
+      yield* TestClock.adjust("2 minutes");
+      const lost = yield* Fiber.join(reading);
+      assert.deepStrictEqual([lost.reached === true, lost.final === true], [seen, false]);
+    }
   }),
 );
 

@@ -514,6 +514,102 @@ it.effect.each([
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.effect.each([
+  { name: "ends work an earlier rewind kept", kept: true, rollbacks: 1 },
+  { name: "leaves work no rewind kept running", kept: false, rollbacks: 0 },
+])("restoring files with no run to discard $name", ({ kept, rollbacks }) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const parent = yield* fs.realPath(
+      yield* fs.makeTempDirectoryScoped({ prefix: "xcode-v2-restore-kept-" }),
+    );
+    const repoDir = path.join(parent, "repo");
+    const worktreesDir = path.join(parent, "worktrees");
+    const worktreePath = path.join(worktreesDir, "worktree");
+    const readme = path.join(worktreePath, "README.md");
+    const threadId = ThreadId.make("restore-kept");
+    const harnessThreadId = HarnessThreadId.make("restore-harness");
+    const harnessSessionId = HarnessSessionId.make("restore-session");
+    const instanceId = HarnessInstanceId.make("restore-instance");
+    const checkpointId = CheckpointId.make("restore-checkpoint");
+    const scopeId = CheckpointScopeId.make("restore-scope");
+    let harnessRollbackCalls = 0;
+
+    yield* Effect.gen(function* () {
+      const git = yield* initGitRepo(repoDir, { "README.md": "start\n" });
+      yield* fs.makeDirectory(worktreesDir, { recursive: true });
+      yield* git("worktree", "add", "-b", "feature", worktreePath);
+      yield* seedRealGitRollbackThread({
+        prefix: "kept",
+        threadId,
+        projectId: ProjectId.make("restore-project"),
+        workspaceRoot: repoDir,
+        instanceId,
+        harnessThreadId,
+        harnessSessionId,
+        scopeId,
+        checkpointId,
+        worktreePath,
+        branch: "feature",
+      });
+      yield* (yield* EventSink.EventSinkV2).write({
+        events: [
+          runEvent(
+            "seed:kept:run-discarded",
+            "run.updated",
+            makeRun(threadId, RunId.make("later-run"), NOW, {
+              ordinal: 1,
+              status: "rolled_back",
+              harnessInstanceId: instanceId,
+              modelSelection: { instanceId, model: "test" },
+              harnessThreadId,
+            }),
+          ),
+          harnessThreadUpdatedEvent(
+            "seed:kept:harness-thread-working",
+            makeHarnessThread(threadId, harnessThreadId, NOW, {
+              driver: DRIVER,
+              harnessInstanceId: instanceId,
+              harnessSessionId,
+              nativeThreadRef: {
+                driver: DRIVER,
+                nativeId: "kept-native-thread",
+                strength: "strong",
+              },
+              pendingBackgroundTasks: [{ taskId: "review", kind: "subagent" }],
+              ...(kept ? { rollbackKeptBackgroundWork: true } : {}),
+            }),
+          ),
+        ],
+      });
+      yield* fs.writeFileString(readme, "dirty\n");
+
+      const service = yield* CheckpointRollbackService.CheckpointRollbackServiceV2;
+      yield* service.execute({
+        threadId,
+        harnessThreadId,
+        checkpointId,
+        scopeId,
+        restoreFiles: true,
+      });
+      assert.equal(harnessRollbackCalls, rollbacks);
+      assert.equal(yield* fs.readFileString(readme), "start\n");
+    }).pipe(
+      Effect.provide(
+        makeRealGitRollbackLayer({
+          worktreesDir,
+          instanceId,
+          onRollbackThread: () =>
+            Effect.sync(() => {
+              harnessRollbackCalls += 1;
+            }),
+        }),
+      ),
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.effect("lets rollback recreate a worktree storage cleanup removed", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;

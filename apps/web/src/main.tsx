@@ -11,6 +11,7 @@ import { AppRoot } from "./AppRoot";
 import { isElectron } from "./env";
 import { whenLocaleReady } from "./i18n/runtime";
 import { chunkLoadState } from "./lib/chunkReloadGuard";
+import "./browserPolyfills";
 
 const stopTrackingKeyboardLayout = trackKeyboardLayout();
 import.meta.hot?.dispose(stopTrackingKeyboardLayout);

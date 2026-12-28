@@ -1,4 +1,4 @@
-import { type PullRequestReaction, type PullRequestReactionContent } from "@xcode/contracts";
+import type { PullRequestReaction, PullRequestReactionContent } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

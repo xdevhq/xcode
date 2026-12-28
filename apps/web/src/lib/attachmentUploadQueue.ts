@@ -12,6 +12,7 @@ import { resolveAssetUrl } from "@xcode/client-runtime/state/assets";
 import {
   attachmentUploadError,
   createAttachmentUploadRegistry,
+  ATTACHMENT_UPLOADS_PER_ENVIRONMENT,
 } from "@xcode/client-runtime/state/attachment-uploads";
 import {
   deletePendingAttachmentUpload,
@@ -25,7 +26,6 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
-
 import {
   DraftId,
   useComposerDraftStore,
@@ -48,8 +48,6 @@ import {
   uploadAttachmentBytes,
 } from "./attachmentUploadTransport";
 import { forgetVoiceRecording, readVoiceRecording } from "./voiceRecordingStore";
-
-const MAX_UPLOADS_PER_ENVIRONMENT = 3;
 
 interface AttachmentUploadStore {
   readonly uploadsByImageId: Readonly<Record<string, AttachmentUploadState>>;
@@ -343,7 +341,7 @@ const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: Uploa
 const uploads = createAttachmentUploadRegistry<UploadJob>({
   key: jobKey,
   environmentId: (job) => job.environmentId,
-  concurrencyPerEnvironment: MAX_UPLOADS_PER_ENVIRONMENT,
+  concurrencyPerEnvironment: ATTACHMENT_UPLOADS_PER_ENVIRONMENT,
   upload: (job) =>
     uploadJob(job).pipe(
       Effect.catchDefect((defect) =>

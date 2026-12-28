@@ -1,10 +1,22 @@
 import { RegistryContext } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/shell";
-import { EnvironmentId, ProjectId, ThreadId } from "@xcode/contracts";
+import { EnvironmentId, HarnessInstanceId, ProjectId, ThreadId } from "@xcode/contracts";
 import { Atom } from "effect/reactivity";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
+import * as Effect from "effect/Effect";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { useVisibleThreadShells } from "../../state/entities";
+import { projectEnvironment } from "../../state/projects";
+import { serverEnvironment } from "../../state/server";
+import { environmentThreadShells } from "../../state/threads";
+import {
+  composerContextImportsAtom,
+  getComposerDraftSnapshot,
+  setComposerContextImporting,
+} from "../../state/use-composer-drafts";
+import { useComposerCommandMenu } from "./use-composer-command-menu";
 
 vi.mock("react-native", () => ({ Alert: { alert: vi.fn() } }));
 vi.mock("../../state/orchestration", () => ({ orchestrationEnvironment: {} }));
@@ -21,9 +33,12 @@ vi.mock("../../state/threads", async () => {
   };
 });
 vi.mock("../../state/queries", () => ({
-  useComposerPathSearch: () => ({ entries: [], isPending: false }),
+  useComposerPathSearch: () => ({
+    entries: [{ path: "Foreign Subsidiaries", kind: "directory" }],
+    isPending: false,
+  }),
   useComposerPullRequestSearch: () => ({ entries: [], isPending: false, error: null }),
-  useThreadSearch: () => undefined,
+  useThreadSearch: () => ({ query: "", isPending: false, isSettled: false }),
   useDebouncedValue: (value: unknown) => value,
 }));
 vi.mock("../../state/use-composer-drafts", async () => {
@@ -58,19 +73,6 @@ vi.mock("../../state/server", async () => {
     },
   };
 });
-
-import * as Effect from "effect/Effect";
-import { appAtomRegistry } from "../../state/atom-registry";
-import { useVisibleThreadShells } from "../../state/entities";
-import { projectEnvironment } from "../../state/projects";
-import { serverEnvironment } from "../../state/server";
-import { environmentThreadShells } from "../../state/threads";
-import {
-  composerContextImportsAtom,
-  getComposerDraftSnapshot,
-  setComposerContextImporting,
-} from "../../state/use-composer-drafts";
-import { useComposerCommandMenu } from "./use-composer-command-menu";
 
 it.each([":", "$", ":range", ":timeout"])(
   "%s selects a skill without replacing a later selection",
@@ -234,6 +236,119 @@ it("follows the selected command across edits only while it remains eligible", a
   expect(onChangeDraftMessage).toHaveBeenCalledTimes(3);
   act(() => root.unmount());
 });
+
+it("keeps an active @ search open when text changes before selection catches up", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  let menu: ReturnType<typeof useComposerCommandMenu> | undefined;
+  function Probe({ text }: { text: string }) {
+    menu = useComposerCommandMenu({
+      draftMessage: text,
+      ownerKey: "draft",
+      environmentId: null,
+      projectCwd: null,
+      selectedHarnessStatus: null,
+      hasThread: true,
+      hasCompactableConversation: false,
+      onChangeDraftMessage: vi.fn(),
+      onOpenModelPicker: vi.fn(),
+    });
+    return null;
+  }
+
+  const root = createRoot(document.createElement("div"));
+  // Text follows the caret, so a stale caret is not clamped to the end of the draft.
+  const type = (query: string) =>
+    act(async () => root.render(<Probe text={`@${query}\nThanks`} />));
+  const reportCaret = (end: number) =>
+    act(async () => menu?.onSelectionChange({ start: end, end }));
+  const expectSearch = (query: string) =>
+    expect(menu?.trigger).toEqual({
+      kind: "path",
+      query,
+      rangeStart: 0,
+      rangeEnd: query.length + 1,
+    });
+
+  await type("Foreign");
+  await reportCaret(8);
+  await type("Foreign ");
+  await type("Foreign S");
+  expectSearch("Foreign S");
+  await reportCaret(10);
+  expectSearch("Foreign S");
+  await type("Foreign ");
+  await reportCaret(9);
+  expectSearch("Foreign ");
+  await type("Foreign policy ");
+  await type("Foreign policy i");
+  await type("Foreign policy is ");
+  expect(menu?.trigger).toBeNull();
+  act(() => root.unmount());
+});
+
+it.each(["openrouter kimi", "moonshotai kimi", "kimi openrouter"])(
+  "keeps offering a model for @%s, whose words match its name, ID and service",
+  async (query) => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    type MenuInput = Parameters<typeof useComposerCommandMenu>[0];
+    const modelHarnesses = [
+      {
+        instanceId: "opencode",
+        installed: true,
+        status: "ready",
+        auth: { status: "authenticated" },
+      },
+    ] as unknown as NonNullable<MenuInput["modelHarnesses"]>;
+    const modelOptions = [
+      {
+        key: "opencode:openrouter/moonshotai/kimi-k3",
+        slug: "openrouter/moonshotai/kimi-k3",
+        label: "Kimi K3",
+        subtitle: "OpenRouter",
+        harnessLabel: "OpenCode",
+        harnessDriver: "opencode",
+        selection: { instanceId: "opencode", model: "openrouter/moonshotai/kimi-k3" },
+      },
+    ] as unknown as NonNullable<MenuInput["modelOptions"]>;
+    let menu: ReturnType<typeof useComposerCommandMenu> | undefined;
+    function Probe({ text }: { text: string }) {
+      menu = useComposerCommandMenu({
+        draftMessage: text,
+        ownerKey: "draft",
+        environmentId: null,
+        projectCwd: null,
+        selectedHarnessStatus: null,
+        modelOptions,
+        modelHarnesses,
+        modelPreferences: {
+          favorites: [
+            {
+              harness: HarnessInstanceId.make("opencode"),
+              model: "openrouter/moonshotai/kimi-k3",
+            },
+          ],
+          harnessModelPreferences: {},
+        },
+        hasThread: true,
+        hasCompactableConversation: false,
+        onChangeDraftMessage: vi.fn(),
+        onOpenModelPicker: vi.fn(),
+      });
+      return null;
+    }
+
+    const root = createRoot(document.createElement("div"));
+    const offeredModels = async (text: string) => {
+      await act(async () => root.render(<Probe text={text} />));
+      return menu?.items.filter((item) => item.type === "model").map((item) => item.label);
+    };
+    expect(await offeredModels(`@${query.split(" ")[0]}`)).toEqual(["Kimi K3"]);
+    for (let end = query.indexOf(" ") + 1; end <= query.length; end += 1) {
+      expect(await offeredModels(`@${query.slice(0, end)}`)).toEqual(["Kimi K3"]);
+    }
+    act(() => root.unmount());
+  },
+);
 
 it("gates visible thread shell subscriptions until @ is typed and reflects live opens.score ranking", async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

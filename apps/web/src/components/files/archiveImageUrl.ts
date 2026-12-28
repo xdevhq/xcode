@@ -1,6 +1,7 @@
-import { hostPreviewMimeTypeFromExtension } from "@xcode/shared/filePreview";
+import { hostPreviewMimeTypeFromExtension, filePreviewKind } from "@xcode/shared/filePreview";
 import { isSvgAttachment } from "@xcode/shared/image";
 import * as Base64 from "effect/encoding/Base64";
+import { decodeUndeclaredUtf8Html } from "@xcode/client-runtime/file-preview";
 
 /**
  * A URL an `<img>` can show for an image taken out of an archive. SVG uses a data: URL, which
@@ -20,7 +21,10 @@ export function archiveImageUrl(
   return { url, revoke: () => URL.revokeObjectURL(url) };
 }
 
-/** A URL for a local file, such as a draft attachment: SVG as a data: URL, like archive images. */
+/**
+ * A URL for a local file, such as a draft attachment: SVG as a data: URL, like archive images.
+ * Browsers read a page that declares no encoding as Windows-1252, so undeclared UTF-8 is labeled.
+ */
 export async function localFileUrl(
   file: Blob,
   name: string,
@@ -29,6 +33,11 @@ export async function localFileUrl(
     const bytes = new Uint8Array(await file.arrayBuffer());
     return { url: `data:image/svg+xml;base64,${Base64.encode(bytes)}`, revoke: () => undefined };
   }
-  const url = URL.createObjectURL(file);
+  const needsUtf8Label =
+    filePreviewKind({ name, mimeType: file.type }) === "html" &&
+    decodeUndeclaredUtf8Html(await file.arrayBuffer()) !== null;
+  const url = URL.createObjectURL(
+    needsUtf8Label ? file.slice(0, file.size, "text/html;charset=utf-8") : file,
+  );
   return { url, revoke: () => URL.revokeObjectURL(url) };
 }

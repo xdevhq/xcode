@@ -8,10 +8,7 @@ import {
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useContext, useMemo } from "react";
 import { msg, useMessages } from "gt-react-native";
-
-import { deriveThreadCheckpointSummaries } from "@xcode/client-runtime/state/thread-checkpoints";
 import type { EnvironmentId, ReviewDiffPreviewSource, ThreadId } from "@xcode/contracts";
-
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useCheckpointDiff } from "../../state/queries";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -21,7 +18,6 @@ import { lastReviewGitSectionsAtom, reviewEnvironment } from "../../state/review
 import { reviewTurnDiffText } from "@xcode/client-runtime/state/thread-repositories";
 import { lastReviewTurnDiffsAtom } from "../../state/reviewTurnDiffs";
 import { environmentSession } from "../../state/session";
-import { useSelectedThreadProjection } from "../../state/use-thread-detail";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { vcsEnvironment } from "../../state/vcs";
@@ -36,10 +32,16 @@ import {
   type ReviewSectionItem,
 } from "./reviewModel";
 import { setReviewSelectedSectionId, type ReviewCacheForThread } from "./reviewState";
+import type { ThreadCheckpointSummary } from "@xcode/client-runtime/state/thread-checkpoints";
+import { environmentThreadDetails } from "../../state/threads";
 
 const NO_GIT_SECTIONS_ATOM = Atom.make<ReadonlyArray<ReviewDiffPreviewSource>>([]).pipe(
   Atom.keepAlive,
   Atom.withLabel("mobile:review:git-sections:null"),
+);
+const NO_CHECKPOINT_SUMMARIES_ATOM = Atom.make<ReadonlyArray<ThreadCheckpointSummary>>([]).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("mobile:review:checkpoints:null"),
 );
 const NO_TURN_DIFFS_ATOM = Atom.make<Readonly<Record<number, string>>>({}).pipe(
   Atom.keepAlive,
@@ -74,9 +76,13 @@ export function useReviewSections(input: {
     messages,
   );
   const { canReadFiles } = fileAccess;
-  const selectedThread = useSelectedThreadProjection();
   const { selectedThreadCwd } = useSelectedThreadWorktree();
-  const { selectedThreadProject } = useThreadSelection();
+  const { selectedThreadDetailRef, selectedThreadProject } = useThreadSelection();
+  const checkpointSummaries = useAtomValue(
+    selectedThreadDetailRef === null
+      ? NO_CHECKPOINT_SUMMARIES_ATOM
+      : environmentThreadDetails.checkpointSummariesAtom(selectedThreadDetailRef),
+  );
   const atomRegistry = useContext(RegistryContext);
   const diffPreviewQuery = (sourceKind: ReviewGitSectionKind) =>
     canReadFiles && enabled && environmentId !== undefined && selectedThreadCwd !== null
@@ -124,9 +130,7 @@ export function useReviewSections(input: {
       : NO_TURN_DIFFS_ATOM,
   );
 
-  const readyCheckpoints = getReadyReviewCheckpoints(
-    selectedThread === null ? [] : deriveThreadCheckpointSummaries(selectedThread.projection),
-  );
+  const readyCheckpoints = getReadyReviewCheckpoints(checkpointSummaries);
   const checkpointBySectionId = new Map(
     readyCheckpoints.map((checkpoint) => [getReviewSectionIdForCheckpoint(checkpoint), checkpoint]),
   );

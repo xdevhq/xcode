@@ -58,6 +58,7 @@ export async function attachVoiceRecording(input: {
     }
     const rejected = appendComposerDraftAttachments(input.draftKey, [attachment], {
       maxAttachments: HARNESS_SEND_TURN_MAX_ATTACHMENTS - existingCount,
+      addition: operation.addition,
     });
     if (rejected) {
       throw new VoiceTranscriptionError({

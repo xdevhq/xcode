@@ -1,7 +1,5 @@
 import type { UsageHarnessKind } from "@xcode/contracts";
-
 import { HARNESS_DISPLAY_NAMES, HarnessDriverKind } from "@xcode/contracts";
-
 import type { UsageMetric } from "./usageShortcuts";
 
 type UsageHarnessPresentation = {

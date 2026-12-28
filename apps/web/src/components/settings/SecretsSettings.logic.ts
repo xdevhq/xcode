@@ -12,10 +12,11 @@ import {
 import { getHarnessClient } from "@xcode/client-runtime/harness-clients";
 import { sourceControlClients } from "@xcode/client-runtime/source-control-clients";
 import { mSource, msg } from "gt-react";
-
 import type { MessageResolver } from "../../i18n/messages";
-
-import { deriveHarnessSettingsFields, type SettingsFormDefinition } from "./HarnessSettingsForm";
+import {
+  deriveHarnessSettingsFields,
+  type SettingsFormDefinition,
+} from "@xcode/client-runtime/harness-settings-form";
 
 type SecretUseSettings = Pick<
   ServerSettings,

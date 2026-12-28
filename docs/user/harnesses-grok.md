@@ -24,6 +24,26 @@ Threads from the retired Grok Build ACP integration remain readable in X Code. T
 - **Cloud agents**: Not yet supported—runs operate locally in your X Code workspace.
 - **Permissions**: **Full access** disables the SDK's sandbox; restricted modes enable it. On Windows, the Cursor SDK has no filesystem sandbox, so **Auto** and **Supervised** run without filesystem isolation when the SDK's Auto-review is enabled, while **Auto-accept edits** cannot start on Windows.
 
+## Sandbox blocked on Ubuntu
+
+Ubuntu 23.10 and later use AppArmor to block the sandbox that restricted modes need, so turns fail with "Grok Build could not start its command sandbox on this host". Allow it once on the machine that runs X Code:
+
+1. Save this as `/etc/apparmor.d/xcode-cursor-sandbox`:
+
+   ```text
+   abi <abi/4.0>,
+   include <tunables/global>
+
+   profile xcode-cursor-sandbox /**/node_modules/@cursor/sdk-linux-*/bin/cursorsandbox flags=(unconfined) {
+     userns,
+   }
+   ```
+
+2. Load it: `sudo apparmor_parser -r /etc/apparmor.d/xcode-cursor-sandbox`
+3. Restart X Code. Until then, turns keep failing.
+
+The profile keeps working after X Code updates and leaves Ubuntu's restriction on for other programs. It matches by path, so any program saved at a matching path is allowed too. To avoid the setup, use **Full access**, which runs without the sandbox.
+
 ## Skills, MCP servers and plugins
 
 Deploy Grok Build skills from **Settings → Resources**. The SDK uses the Cursor skill locations. Skills installed for the retired ACP harness under `.grok/skills` can be redeployed to a Grok Build instance.

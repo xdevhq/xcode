@@ -15,15 +15,11 @@ import {
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useNavigationState } from "@react-navigation/native";
-import { useAtomValue } from "@effect/atom-react";
 import { use, type ComponentProps } from "react";
 import { Platform, View } from "react-native";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { deriveProjectGroupLabel } from "@xcode/client-runtime/state/project-grouping";
-import { hasToolsSettings } from "@xcode/client-runtime/tools-settings";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-import { mcpFailuresByEnvironmentAtom } from "../../state/presentation";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection, SettingsSidebarContext } from "./components/SettingsSection";
@@ -208,7 +204,6 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
 function useSettingsIndexSections(): SettingsListSection[] {
   const gt = useGT();
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
-  const mcpFailures = useAtomValue(mcpFailuresByEnvironmentAtom);
   const noServerTargets = selectedTargets.length === 0;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const scopedProjectMembers =
@@ -255,14 +250,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
         page("SettingsResources", "wrench.and.screwdriver", gt`Skills and commands`),
         page("SettingsPlugins", "puzzlepiece.extension", gt`Plugins`),
         page("SettingsScheduledTasks", "clock", gt`Automations`),
-        // As on web, only once an environment has MCP servers, one that failed, or the gateway on.
-        ...(selectedTargets.some(
-          (target) =>
-            hasToolsSettings(target.serverConfig.settings) ||
-            mcpFailures.some((entry) => entry.environmentId === target.environmentId),
-        )
-          ? [serverPage("SettingsTools", "wrench.and.screwdriver", gt`Tools`)]
-          : []),
+        serverPage("SettingsTools", "wrench.and.screwdriver", gt`Tools`),
       ],
     },
     {

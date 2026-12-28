@@ -3001,6 +3001,7 @@ it.live("streams a signed document over its destination session and closes it on
         renderIntent: "mcp-app",
       },
     });
+    let triggered = false;
     const trigger = Deferred.makeUnsafe<string>();
     const pendingRead = Deferred.makeUnsafe<void>();
     const canceledRead = Deferred.makeUnsafe<void>();
@@ -3085,6 +3086,7 @@ it.live("streams a signed document over its destination session and closes it on
               }
               const response = await dispatch(request, signal);
               if (request.url.pathname.endsWith("/pressed.svg") && response?.status === 200) {
+                triggered = true;
                 Deferred.doneUnsafe(trigger, Effect.succeed(request.url.search));
               }
               return response;
@@ -3166,14 +3168,19 @@ it.live("streams a signed document over its destination session and closes it on
           // The empty message ahead of the first frame times the link; viewers only ack it.
           if (Buffer.isBuffer(data) && data.byteLength === 0) return;
           expect(Buffer.isBuffer(data) && data.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
-          if (!Deferred.doneUnsafe(frames, Effect.void)) return;
-          for (const message of [
-            { type: "navigate", url: "https://denied.invalid" },
-            { type: "resize", width: 420, height: 240 },
-            { type: "mouse", action: "down", x: 20, y: 20, button: "left", buttons: 1 },
-            { type: "mouse", action: "up", x: 20, y: 20, button: "left", buttons: 0 },
-            { type: "text", text: "through stream" },
-          ])
+          const first = Deferred.doneUnsafe(frames, Effect.void);
+          if (triggered) return;
+          // A press on a picture from before the resize is refused, so each new picture gets one.
+          for (const message of first
+            ? [
+                { type: "navigate", url: "https://denied.invalid" },
+                { type: "resize", width: 420, height: 240 },
+              ]
+            : [
+                { type: "mouse", action: "down", x: 20, y: 20, button: "left", buttons: 1 },
+                { type: "mouse", action: "up", x: 20, y: 20, button: "left", buttons: 0 },
+                { type: "text", text: "through stream" },
+              ])
             client.send(JSON.stringify(message));
         });
         return client;

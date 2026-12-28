@@ -1,13 +1,11 @@
 import {
   isHarnessAvailable,
-  type HarnessInstanceConfig,
   HarnessDriverKind,
   HarnessInstanceId,
   resolveProjectHarnessInstanceEnabled,
   type ServerHarness,
   type ServerSettings,
 } from "@xcode/contracts";
-
 import { getOnboardingHarnessState } from "./harnessReadiness.logic";
 
 type ComputerSettings = Pick<ServerSettings, "harnessInstances" | "projectSettingsOverrides">;
@@ -101,21 +99,6 @@ export function groupWelcomeAgents(
     firstClass,
     found: found.map((entry) => entry.harness),
     available,
-  };
-}
-
-/** Older settings can also keep `enabled: false` inside `config`, which still turns the agent off. */
-export function turnedOnInstance(instance: HarnessInstanceConfig): HarnessInstanceConfig {
-  const { config } = instance;
-  const configOff =
-    typeof config === "object" &&
-    config !== null &&
-    "enabled" in config &&
-    config.enabled === false;
-  return {
-    ...instance,
-    enabled: true,
-    ...(configOff ? { config: { ...config, enabled: true } } : {}),
   };
 }
 

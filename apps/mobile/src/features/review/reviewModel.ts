@@ -6,11 +6,10 @@ import { turnChanges, turnHasChanges } from "@xcode/client-runtime/state/thread-
 import type { ReviewDiffPreviewSource } from "@xcode/contracts";
 import { quoteGitPatchPath } from "@xcode/shared/gitPatchPath";
 import * as Arr from "effect/Array";
-import { pipe } from "effect/Function";
 import * as Order from "effect/Order";
 import { mSource, msg, plural, part } from "gt-react-native";
-
 import type { MessageResolver } from "../../i18n/messages";
+import * as Function from "effect/Function";
 
 export type ReviewSectionKind = "turn" | "working-tree" | "branch-range";
 export type ReviewGitSectionKind = Exclude<ReviewSectionKind, "turn">;
@@ -574,7 +573,7 @@ export function getReviewSectionIdForCheckpoint(
 export function getReadyReviewCheckpoints(
   checkpoints: ReadonlyArray<ThreadCheckpointSummary>,
 ): ReadonlyArray<ThreadCheckpointSummary> {
-  return pipe(
+  return Function.pipe(
     checkpoints,
     // A plain folder holding repositories never has a ready checkpoint of its own.
     Arr.filter((checkpoint) => checkpoint.status === "ready" || turnHasChanges(checkpoint)),
@@ -736,7 +735,7 @@ export function buildReviewParsedDiff(
         rawFiles.set(header, rawFiles.has(header) ? null : rawFile);
       }
     }
-    const files = pipe(
+    const files = Function.pipe(
       parsedPatches,
       Arr.flatMap((patch) => patch.files),
       Arr.map((file, index) =>

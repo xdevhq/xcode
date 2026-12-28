@@ -7,12 +7,10 @@ import type {
   Query as ClaudeQuery,
   SDKMessage,
   SDKUserMessage,
-  Settings as ClaudeSdkSettings,
 } from "@anthropic-ai/claude-agent-sdk";
 import {
   defaultInstanceIdForDriver,
   HarnessDriverKind,
-  type ClaudeSettings,
   type OrchestrationV2HarnessCapabilities,
   type OrchestrationV2HarnessSession,
   type ThreadId,
@@ -20,11 +18,7 @@ import {
 import type * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import type * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import type { McpHarnessSessionConfig } from "@xcode/harness-core/server/mcpSession";
-import { expandHomePath } from "@xcode/harness-core/server/pathExpansion";
 import * as HarnessEventLoggers from "@xcode/harness-core/server/HarnessEventLoggers";
-import { parseCliArgs } from "@xcode/shared/cliArgs";
-import * as HostProcess from "@xcode/shared/HostProcess";
-import { fromLenientJson } from "@xcode/shared/schemaJson";
 import * as Cache from "effect/Cache";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -40,12 +34,11 @@ import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
-
 import * as ServerConfig from "../../config.ts";
 import { isProcessAlive } from "../../serverRuntimeState.ts";
 import type * as PortScanner from "../../preview/PortScanner.ts";
-import { claudeLaunchArgParseOptions } from "../../harness/Drivers/ClaudeSkills.ts";
 import type * as HarnessInstallationGate from "../../harness/HarnessInstallationGate.ts";
+import { catalogMaxAgeMs } from "../../mcp/StdioCatalog.ts";
 
 export const CLAUDE_HARNESS = HarnessDriverKind.make("claudeAgent");
 /** The query exited before the turn attached, so the prompt was never offered. */
@@ -277,21 +270,10 @@ export class ClaudeAgentSdkQueryRunnerError extends Schema.TaggedError<ClaudeAge
   }
 }
 
-export class ClaudeSettingsLaunchArgError extends Schema.TaggedError<ClaudeSettingsLaunchArgError>()(
-  "ClaudeSettingsLaunchArgError",
-  {
-    path: Schema.optional(Schema.String),
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {
-  override get message(): string {
-    return `Claude could not read the --settings launch argument${this.path === undefined ? "" : ` at ${this.path}`} as a JSON object. Fix it in the Claude launch arguments, then send the message again.`;
-  }
-}
-
 export interface ClaudeAgentSdkSessionForkInput {
   readonly sessionId: string;
-  readonly options: ForkSessionOptions;
+  /** `readHead: false` skips reading the whole copy back for its `headMessageId`. */
+  readonly options: ForkSessionOptions & { readonly readHead?: boolean };
   readonly environment: NodeJS.ProcessEnv;
   readonly threadId: ThreadId;
   readonly harnessSessionId: OrchestrationV2HarnessSession["id"];
@@ -351,12 +333,6 @@ export type ClaudeAdapterDriverEnv =
   | HarnessInstallationGate.HarnessInstallationGate
   | ServerConfig.ServerConfig;
 
-// Claude Code’s MCP_DISCOVERY_CACHE_MAX_STALE_S default.
-export const catalogMaxAgeMs = 4 * 60 * 60_000;
-
-// Session settings may outlive the catalog TTL. Another server may share this directory.
-export const liveClaudeSettings = new Set<string>();
-
 const cleanClaudeCatalogs = Effect.fn("ClaudeAdapter.cleanCatalogs")(
   function* (directory: string) {
     const fs = yield* FileSystem.FileSystem;
@@ -366,9 +342,9 @@ const cleanClaudeCatalogs = Effect.fn("ClaudeAdapter.cleanCatalogs")(
       const file = path.join(directory, name);
       const owner = /^settings-(\d+)-[a-f0-9-]{36}\.json$/.exec(name);
       if (owner) {
+        // Older versions wrote these, and another server running one may share this directory.
         const pid = Number(owner[1]);
-        if (pid === process.pid ? !liveClaudeSettings.has(file) : !isProcessAlive(pid))
-          yield* fs.remove(file).pipe(Effect.ignore);
+        if (pid === process.pid || !isProcessAlive(pid)) yield* fs.remove(file).pipe(Effect.ignore);
         continue;
       }
       if (!/^[a-f0-9]{64}(?:\.(?:stale|[a-f0-9-]{36}))?$/.test(name)) continue;
@@ -444,45 +420,4 @@ export const layerQueryRunner: Layer.Layer<
       assertComplete: Effect.suspend(() => (loaded ? loaded.assertComplete : Effect.void)),
     });
   }),
-);
-
-const decodeClaudeLaunchArgSettings = Schema.decodeUnknownEffect(
-  fromLenientJson(Schema.Record(Schema.String, Schema.Unknown)),
-);
-
-/**
- * Reads the --settings launch argument: a value starting with a brace is inline
- * JSON, anything else is a file path that expands a leading ~ and is otherwise
- * relative to the thread's cwd (the project or its worktree).
- * makeClaudeQueryOptions merges the result beneath X's own settings.
- */
-export const readClaudeLaunchArgSettings = Effect.fn("ClaudeAdapter.readLaunchArgSettings")(
-  function* (input: {
-    readonly settings: ClaudeSettings | undefined;
-    readonly cwd: string | null;
-    readonly fileSystem: FileSystem.FileSystem;
-    readonly path: Path.Path;
-  }) {
-    if (input.settings === undefined) return undefined;
-    const value = parseCliArgs(input.settings.launchArgs, claudeLaunchArgParseOptions).flags
-      .settings;
-    if (value === undefined) return undefined;
-    const trimmed = value?.trim() ?? "";
-    if (trimmed.length === 0) return yield* new ClaudeSettingsLaunchArgError({});
-    // The CLI also wants a closing brace, but then malformed JSON, secrets included, would
-    // become the file path in the error message.
-    if (trimmed.startsWith("{")) {
-      return (yield* decodeClaudeLaunchArgSettings(trimmed).pipe(
-        Effect.mapError((cause) => new ClaudeSettingsLaunchArgError({ cause })),
-      )) as ClaudeSdkSettings;
-    }
-    const filePath = input.path.resolve(
-      input.cwd ?? ".",
-      expandHomePath(trimmed, yield* HostProcess.HomeDirectory),
-    );
-    return (yield* input.fileSystem.readFileString(filePath).pipe(
-      Effect.flatMap(decodeClaudeLaunchArgSettings),
-      Effect.mapError((cause) => new ClaudeSettingsLaunchArgError({ path: filePath, cause })),
-    )) as ClaudeSdkSettings;
-  },
 );

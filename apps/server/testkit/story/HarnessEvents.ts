@@ -78,6 +78,7 @@ const harnessTurn = (
     status,
     startedAt: turn.startedAt,
     completedAt,
+    ...(turn.contextDeferred === true ? { contextDeferred: true } : {}),
     ...(usedTokens === undefined
       ? {}
       : { tokenUsage: { usedTokens, updatedAt: DateTime.formatIso(turn.startedAt) } }),
@@ -186,6 +187,19 @@ export const HarnessEvents = {
       }),
     ),
 
+  turnCompletedSnapshot: (threadId: ThreadId) =>
+    builder(
+      threadId,
+      "turn completed snapshot",
+      Effect.fn("Story.Harness.turnCompletedSnapshot")(function* (turn) {
+        const now = yield* DateTime.now;
+        return {
+          events: [harnessTurn(turn, "completed", now)],
+          ingested: harnessTurnIs(turn, "completed"),
+        };
+      }),
+    ),
+
   /** Running snapshots of one turn whose usage climbs from `from`, against a known compaction point. */
   usageTicks: (threadId: ThreadId, from: number, count: number, autoCompactThreshold: number) =>
     builder(threadId, `${count} usage ticks from ${from}`, (turn) =>
@@ -270,23 +284,33 @@ export const HarnessEvents = {
       readonly childTurnsContinue?: true;
     } = {},
   ) =>
-    builder(threadId, "turn completed", (turn) =>
-      Effect.succeed({
-        events: [
-          {
-            type: "turn.terminal",
-            driver: turn.driver,
-            harnessThreadId: turn.harnessThreadId,
-            harnessTurnId: turn.harnessTurnId,
-            runOrdinal: turn.runOrdinal,
-            status: "completed",
-            failure: null,
-            threadDisposition: "reusable",
-            ...(options.childTurnsContinue === true ? { childTurnsContinue: true } : {}),
-            ...retained(options.retainRequests),
-          },
-        ],
-        ingested: runIs(turn, "completed"),
+    builder(
+      threadId,
+      "turn completed",
+      Effect.fn("Story.Harness.turnCompleted")(function* (turn, ctx) {
+        const { runs } = yield* projectionOf(ctx.orchestrator, turn.threadId);
+        const run = runs.find((candidate) => candidate.id === turn.runId);
+        return {
+          events: [
+            {
+              type: "turn.terminal",
+              driver: turn.driver,
+              harnessThreadId: turn.harnessThreadId,
+              harnessTurnId: turn.harnessTurnId,
+              runOrdinal: turn.runOrdinal,
+              status: "completed",
+              failure: null,
+              threadDisposition: "reusable",
+              ...(options.childTurnsContinue === true ? { childTurnsContinue: true } : {}),
+              ...retained(options.retainRequests),
+            },
+          ],
+          // A run a Stop already ended emits no run update.
+          ingested:
+            run?.status === "interrupted"
+              ? harnessTurnIs(turn, "completed")
+              : runIs(turn, "completed"),
+        };
       }),
     ),
 

@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 
 import { XCODEAPP_PROJECT_FILE_NAME, type XcodeProjectFile } from "@xcode/contracts";
 import { XcodeProjectFileFromJson } from "@xcode/shared/xcodeProjectFile";
+import { projectFileProbe } from "../workspace/WorkspacePaths.ts";
 
 const decodeXcodeProjectFileJson = Schema.decodeEffect(XcodeProjectFileFromJson);
 
@@ -28,8 +29,13 @@ export class XcodeProjectFileLoadError extends Schema.TaggedError<XcodeProjectFi
 export class XcodeProjectFileLoader extends Context.Service<
   XcodeProjectFileLoader,
   {
-    /** Never fails; missing/unreadable/invalid files return none, with warnings for invalid files. */
-    readonly load: (workspaceRoot: string) => Effect.Effect<Option.Option<XcodeProjectFile>>;
+    /**
+     * Missing/unreadable/invalid files return none, with warnings for invalid files. Fails only when
+     * the read timed out, because then the file may exist and callers must not cache its absence.
+     */
+    readonly load: (
+      workspaceRoot: string,
+    ) => Effect.Effect<Option.Option<XcodeProjectFile>, XcodeProjectFileLoadError>;
   }
 >()("xcode/project/XcodeProjectFileLoader") {}
 
@@ -51,20 +57,21 @@ export const make = Effect.gen(function* () {
   const load: XcodeProjectFileLoader["Service"]["load"] = Effect.fn("XcodeProjectFileLoader.load")(
     function* (workspaceRoot) {
       const filePath = path.join(workspaceRoot, XCODEAPP_PROJECT_FILE_NAME);
-      const raw = yield* fileSystem.readFileString(filePath).pipe(
+      const raw = yield* projectFileProbe(fileSystem.readFileString(filePath)).pipe(
         Effect.asSome,
         Effect.catchTags({
-          PlatformError: (error) =>
-            error.reason._tag === "NotFound"
-              ? Effect.succeed(Option.none<string>())
-              : logXcodeProjectFileLoadError(
-                  new XcodeProjectFileLoadError({
-                    operation: "read",
-                    workspaceRoot,
-                    filePath,
-                    cause: error,
-                  }),
-                ).pipe(Effect.as(Option.none<string>())),
+          PlatformError: (error) => {
+            if (error.reason._tag === "NotFound") return Effect.succeed(Option.none<string>());
+            const failure = new XcodeProjectFileLoadError({
+              operation: "read",
+              workspaceRoot,
+              filePath,
+              cause: error,
+            });
+            return error.reason._tag === "TimedOut"
+              ? Effect.fail(failure)
+              : logXcodeProjectFileLoadError(failure).pipe(Effect.as(Option.none<string>()));
+          },
         }),
       );
       if (Option.isNone(raw)) {

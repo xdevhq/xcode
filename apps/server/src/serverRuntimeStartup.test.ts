@@ -11,6 +11,7 @@ import {
   HarnessInstanceId,
   TrimmedNonEmptyString,
   VcsProcessSpawnError,
+  type ServerHarness,
 } from "@xcode/contracts";
 import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
@@ -67,6 +68,7 @@ import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts
 import * as ProjectFaviconResolver from "./project/ProjectFaviconResolver.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "./project/ProjectSetupScriptRunner.ts";
+import * as ProcessRunner from "./processRunner.ts";
 import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolver.ts";
 import * as WorktreeSetupTracker from "./project/WorktreeSetupTracker.ts";
 import * as HarnessInstallationGate from "./harness/HarnessInstallationGate.ts";
@@ -84,6 +86,8 @@ import * as VcsDriverRegistry from "./vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "./vcs/VcsProcess.ts";
 import { ThreadWorktreeRestore } from "./workspace/restoreMissingWorktree.ts";
 import * as WorkspacePaths from "./workspace/WorkspacePaths.ts";
+import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
+import * as HarnessRegistry from "./harness/HarnessRegistry.ts";
 
 const layerUnusedVcsProcess = Layer.succeed(
   VcsProcess.VcsProcess,
@@ -198,6 +202,7 @@ const layerStartupDependencies = (options: {
   ) => Effect.Effect<ProjectService.ProjectService["Service"]>;
   readonly launchThread?: ThreadLaunch.ThreadLaunchService["Service"]["launch"];
   readonly launcherClient?: ServiceLauncherClient.ServiceLauncherClient["Service"];
+  readonly harnesses?: ReadonlyArray<ServerHarness>;
 }) => {
   const layerDatabase = Sqlite.layerMemory;
   const layerConfig = Layer.effect(
@@ -367,6 +372,19 @@ const layerStartupDependencies = (options: {
   return Layer.mergeAll(
     layerCoreBase,
     layerProjectService,
+    Layer.effect(
+      HarnessRegistry.HarnessRegistry,
+      Effect.map(HarnessRegistry.HarnessRegistry, (registry) => ({
+        ...registry,
+        getHarnesses: Effect.succeed(options.harnesses ?? []),
+      })),
+    ).pipe(Layer.provide(HarnessRegistry.layerEmpty)),
+    ManagedProjectFolders.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(layerProjectService, layerWorkflow, layerGit, ProcessRunner.layer),
+      ),
+      Layer.provide(layerCoreBase),
+    ),
     layerAuth,
     layerServerEnvironment,
     ServerLifecycleEvents.layer,
@@ -547,6 +565,64 @@ it.effect.each([
       ),
       Effect.provideService(ServerActivation, Effect.never),
     );
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("starts the bootstrap thread on a visible model when the default is hidden", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-startup-hidden-default-" });
+    const instanceId = HarnessInstanceId.make("codex");
+    const launched: Array<ThreadLaunch.ThreadLaunchInput["modelSelection"]> = [];
+    const dependencies = layerStartupDependencies({
+      cwd,
+      config: { autoBootstrapProjectFromCwd: true },
+      settings: {
+        defaultModelSelection: { instanceId, model: "hidden" },
+        harnessModelPreferences: { [instanceId]: { hiddenModels: ["hidden"], modelOrder: [] } },
+      },
+      harnesses: [
+        {
+          instanceId,
+          driver: HarnessDriverKind.make("codex"),
+          enabled: true,
+          installed: true,
+          status: "ready",
+          version: null,
+          auth: { status: "authenticated" },
+          checkedAt: "2026-01-01T00:00:00Z",
+          models: ["hidden", "shown"].map((slug) => ({
+            slug,
+            name: slug,
+            provider: "openai",
+            isCustom: false,
+            capabilities: null,
+          })),
+          slashCommands: [],
+          skills: [],
+        },
+      ],
+      launchThread: (input) => {
+        launched.push(input.modelSelection);
+        return Effect.fail(
+          new ThreadManagement.ThreadManagementHarnessInstanceDisabledError({
+            projectId: input.projectId,
+            instanceId,
+          }),
+        );
+      },
+    });
+    yield* Effect.gen(function* () {
+      const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
+      yield* startup.markHttpListening;
+      yield* startup.awaitCommandReady;
+    }).pipe(
+      Effect.provide(
+        ServerRuntimeStartup.layerWithOptions().pipe(Layer.provideMerge(dependencies)),
+      ),
+      Effect.provideService(ServerActivation, Effect.never),
+    );
+    assert.deepEqual(launched, [{ instanceId, model: "shown" }]);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 

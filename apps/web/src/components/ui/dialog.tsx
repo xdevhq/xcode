@@ -23,6 +23,7 @@ import {
 } from "~/components/ui/dialog-styles";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { usePortalContainer } from "./portal-container";
+import { CloseOnBack, PopupActionsProvider, usePopupActionsRef } from "./open-popups";
 
 const ControlledOpenContext = createContext<boolean | undefined>(undefined);
 const DialogOpenerContext = createContext<HTMLElement | null>(null);
@@ -45,12 +46,14 @@ function RetainedWhileClosed({ open, children }: { open: boolean; children: Reac
 function renderRetainedPopup(props: ComponentProps<"div">, state: { open: boolean }) {
   return (
     <div {...props}>
+      <CloseOnBack open={state.open} />
       <RetainedWhileClosed open={state.open}>{props.children}</RetainedWhileClosed>
     </div>
   );
 }
 
 function Dialog<Payload>(props: DialogPrimitive.Root.Props<Payload>) {
+  const actionsRef = usePopupActionsRef(props.actionsRef);
   const portalContainer = usePortalContainer();
   const ownerDoc =
     portalContainer?.ownerDocument ?? (typeof document !== "undefined" ? document : undefined);
@@ -69,7 +72,9 @@ function Dialog<Payload>(props: DialogPrimitive.Root.Props<Payload>) {
   return (
     <ControlledOpenContext value={props.open}>
       <DialogOpenerContext value={opener}>
-        <DialogPrimitive.Root {...props} />
+        <PopupActionsProvider value={actionsRef}>
+          <DialogPrimitive.Root {...props} actionsRef={actionsRef} />
+        </PopupActionsProvider>
       </DialogOpenerContext>
     </ControlledOpenContext>
   );

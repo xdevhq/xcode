@@ -1,4 +1,4 @@
-import { type RemoteOpenTarget } from "@xcode/contracts";
+import type { RemoteOpenTarget } from "@xcode/contracts";
 import { isLocalLoopbackHost, isTailnetHost } from "@xcode/shared/hostClassification";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import * as NetService from "@xcode/shared/Net";

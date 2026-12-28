@@ -6,6 +6,8 @@ import {
   type SecretProviderId,
   type SecretRequestAnswerInput,
   type ServerSettings,
+  type ServerConfig,
+  isSecretReference,
 } from "@xcode/contracts";
 import { builtInSecretProviderDefinitions } from "@xcode/secret-provider-definitions/registry";
 import {
@@ -17,6 +19,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { mSource, msg, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
+import { textDirection, type TextDirection } from "@xcode/shared/textDirection";
 
 export type SecretRequestItem = Extract<
   OrchestrationV2TurnItem,
@@ -54,6 +57,8 @@ export interface SecretRequestInput {
   /** Key in the card's values: the field name, or "" for a request without fields. */
   readonly key: string;
   readonly label: string;
+  /** Read from the agent's own words: "(optional)" would count towards the interface language. */
+  readonly labelDirection: TextDirection | undefined;
   readonly placeholder: string;
   /** Masked, with a toggle to show it. */
   readonly secret: boolean;
@@ -70,6 +75,7 @@ export function secretRequestInputs(
       {
         key: "",
         label: item.label,
+        labelDirection: textDirection(item.label),
         placeholder: item.placeholder ?? resolve(SECRET_REQUEST_DEFAULT_PLACEHOLDER),
         secret: true,
         optional: false,
@@ -81,6 +87,7 @@ export function secretRequestInputs(
     return {
       key: field.name,
       label: optional ? resolve(msg`${{ label: field.label }} (optional)`) : field.label,
+      labelDirection: textDirection(field.label),
       placeholder: field.placeholder ?? "",
       secret: field.secret !== false,
       optional,
@@ -296,6 +303,64 @@ export function secretRequestReference(
   return Option.isSome(decoded) && source.isReference(decoded.value.reference)
     ? decoded.value
     : undefined;
+}
+
+/** Whether a setting on this environment can name a secret provider reference instead of a value. */
+export const supportsSecretReferences = (
+  config: Pick<ServerConfig, "featureFlags" | "secretReferences"> | null | undefined,
+): boolean => config?.featureFlags?.secretProviders === true && config.secretReferences === true;
+
+/** Sources a secret setting can pick; a saved reference whose provider is gone keeps its own entry. */
+export function settingSecretSources(
+  config: Pick<ServerConfig, "featureFlags" | "secretReferences" | "settings"> | null | undefined,
+  saved: string | SecretReference | undefined,
+  resolve: M = mSource,
+): ReadonlyArray<SecretRequestSource> {
+  const sources =
+    config && supportsSecretReferences(config)
+      ? configuredSecretSources(config.settings.secretProviders, resolve)
+      : [];
+  if (!isSecretReference(saved) || sources.some((source) => source.id === saved.provider)) {
+    return sources;
+  }
+  return [
+    ...sources,
+    {
+      id: saved.provider,
+      label: saved.provider,
+      isReference: () => true,
+      referencePlaceholder: "",
+      invalidReferenceMessage: resolve(msg("Enter a valid secret reference.")),
+    },
+  ];
+}
+
+/** A secret setting's form. A stored value never fills it: the client does not have one. */
+export interface SecretSettingDraft {
+  /** Null types the value in directly. */
+  readonly sourceId: SecretProviderId | null;
+  readonly text: string;
+}
+
+export const secretSettingDraft = (
+  saved: string | SecretReference | undefined,
+): SecretSettingDraft =>
+  isSecretReference(saved)
+    ? { sourceId: saved.provider, text: saved.reference }
+    : { sourceId: null, text: "" };
+
+/** Nothing was typed, so a stored value stays. Only spaces count as nothing. */
+export const isBlankSecretDraft = (draft: SecretSettingDraft): boolean =>
+  draft.sourceId === null && draft.text.trim() === "";
+
+/** What the draft saves, or undefined when its text is not the picked source's syntax. */
+export function secretSettingDraftValue(
+  draft: SecretSettingDraft,
+  sources: ReadonlyArray<SecretRequestSource>,
+): string | SecretReference | undefined {
+  if (draft.sourceId === null) return draft.text;
+  const source = sources.find((candidate) => candidate.id === draft.sourceId);
+  return source && secretRequestReference(source, draft.text);
 }
 
 /** A card value by input key. Own keys only: a field may be named `constructor`. */

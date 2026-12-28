@@ -1,8 +1,8 @@
-import {
-  type EnvironmentId,
-  type MessageId,
-  type HarnessInstanceId,
-  type RuntimeRequestId,
+import type {
+  EnvironmentId,
+  MessageId,
+  HarnessInstanceId,
+  RuntimeRequestId,
 } from "@xcode/contracts";
 import { useState } from "react";
 import { type ComposerSubmissionIntent } from "../../composer-logic";

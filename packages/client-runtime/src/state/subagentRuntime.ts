@@ -1,4 +1,3 @@
-import { groupBy } from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import type {
   ModelSelection,
@@ -14,6 +13,7 @@ import { isOrchestrationV2WorkActive, isHarnessNativeSubagentThread } from "@xco
 import { graphemeCutIndex } from "@xcode/shared/String";
 import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
+import * as Arr from "effect/Array";
 
 export type RuntimeSubagentStatus =
   | "pending"
@@ -149,6 +149,11 @@ export function createSubagentWakeMatcher() {
       );
     },
   };
+}
+
+/** A pull request or monitor update. It names no launching turn, so it continues the one above. */
+export function isMonitorWake(item: OrchestrationV2TurnItem | undefined): boolean {
+  return item?.type === "notification" && item.source.kind === "monitor";
 }
 
 export function waitingOnSubagentsLabel(count: number, resolve: M = mSource): string {
@@ -353,7 +358,7 @@ export function deriveWorkflowGroups(
   const workflows = agents
     .filter((agent) => agent.kind === "workflow")
     .sort((a, b) => a.firstSeenAt.localeCompare(b.firstSeenAt) || a.id.localeCompare(b.id));
-  const members = groupBy(
+  const members = Arr.groupBy(
     agents.filter((agent) => agent.kind !== "workflow" && agent.parentAgentId !== null),
     (agent) => agent.parentAgentId!,
   );

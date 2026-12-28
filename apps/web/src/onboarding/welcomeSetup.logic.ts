@@ -7,9 +7,11 @@ import {
   type ServerHarness,
   type ServerSettings,
 } from "@xcode/contracts";
-
-import { readCodexSetupMode } from "../components/settings/CodexSetupSection.logic";
-import { isBrokenVersion, turnedOnInstance, welcomeAgentState } from "./welcomePage.logic";
+import {
+  readCodexSetupMode,
+  withHarnessEnabled,
+} from "@xcode/client-runtime/harness-instance-settings";
+import { isBrokenVersion, welcomeAgentState } from "./welcomePage.logic";
 
 type ComputerSettings = Pick<ServerSettings, "harnessInstances" | "projectSettingsOverrides">;
 
@@ -85,7 +87,7 @@ export function setUpInstance(
   instance: HarnessInstanceConfig,
   setupModeLocked: boolean,
 ): HarnessInstanceConfig {
-  const on = turnedOnInstance(instance);
+  const on = withHarnessEnabled(instance, true);
   if (setupModeLocked || readCodexSetupMode(on.config) !== "managed") return on;
   const config = typeof on.config === "object" && on.config !== null ? on.config : {};
   return { ...on, config: { ...config, setupMode: "existing" } };
@@ -157,7 +159,9 @@ export type AgentSetupStep =
       readonly kind: "credentials";
       readonly interactionId: string;
       readonly fields: CredentialFields;
-    };
+    }
+  // No keychain on the computer: the user decides whether the login may go in a plain file.
+  | { readonly kind: "plaintextStorage"; readonly interactionId: string };
 
 /** What the user did on this sign-in that the server cannot see. */
 export interface AgentSetupMarks {
@@ -236,6 +240,8 @@ function signInSteps(auth: HarnessAuthState | null): ReadonlyArray<AgentSetupSte
         },
       ];
     }
+    case "plaintextStorage":
+      return [{ kind: "plaintextStorage", interactionId: interaction.id }];
     case "terminal":
       return [{ kind: "terminalSignIn" }];
     default:

@@ -9,6 +9,7 @@ import {
   type AssetResource,
   type EnvironmentId,
   type ScopedThreadRef,
+  type ProjectId,
 } from "@xcode/contracts";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import type { MarkdownExtensions } from "~/markdown/wordsHast";
@@ -34,6 +35,7 @@ export const PullRequestMarkdownContext = createContext<{
   threadRef: ScopedThreadRef | null;
   /** The change request's `owner/name`, which can differ from the checkout the body renders in. */
   repository: string | null;
+  projectId?: ProjectId | undefined;
 } | null>(null);
 
 /** The list page panel that links in thread-less markdown open in; the Issues page provides its own. */
@@ -168,6 +170,7 @@ function PullRequestBodySegmentView({
         cwd={cwd}
         threadRef={threadRef}
         pullRequestPanelRef={threadRef ?? listPanelRef}
+        projectId={context?.projectId}
         environmentId={environmentId}
         {...(segment.kind === "markdown" && segment.footnotes
           ? { extensions: pullRequestFootnoteExtensions(context?.extensions, segment.footnotes) }

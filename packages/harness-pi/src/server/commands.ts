@@ -1,4 +1,4 @@
-import { type ServerHarnessSkill, type ServerHarnessSlashCommand } from "@xcode/contracts";
+import type { ServerHarnessSkill, ServerHarnessSlashCommand } from "@xcode/contracts";
 import * as Predicate from "effect/Predicate";
 
 // Pi RPC get_commands omits TUI builtins. Advertise /compact so X Code can map it to RPC compact.

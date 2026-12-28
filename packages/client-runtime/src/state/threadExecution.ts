@@ -29,6 +29,8 @@ import {
   WORKSPACE_MISSING_ERROR_CODE,
   type RunId,
   type ThreadId,
+  ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE,
+  OrchestrationV2DispatchCommandError,
 } from "@xcode/contracts";
 import {
   backgroundWorkHoldsCompletion,
@@ -61,6 +63,7 @@ import { formatSubagentDisplayTitle } from "./subagentDisplay.ts";
 import { mSource, msg, plural, part, type Msg } from "gt-i18n";
 import { markedTextEnglish } from "../errors/translatable.ts";
 import type { M } from "gt-i18n";
+import * as Schema from "effect/Schema";
 
 const ACTIVITY_RUN_STATUSES = new Set(["preparing", "starting", "running", "waiting"]);
 const INTERRUPTIBLE_RUN_STATUSES = new Set(["preparing", "starting", "running"]);
@@ -70,7 +73,7 @@ const LIVE_HARNESS_SESSION_STATUSES = new Set(["ready", "running", "waiting"]);
 
 /** The startup a send to this instance waits on, or null when its session is live and idle. */
 export function pendingHarnessStartup(
-  projection: ThreadStructure | null,
+  projection: Pick<ThreadStructure, "thread" | "harnessSessions"> | null,
   instanceId: HarnessInstanceId,
 ): { readonly phase: string | undefined } | null {
   const session = projection?.harnessSessions.findLast(
@@ -186,7 +189,7 @@ export function presentHarnessStarting(input: {
 
 // A session shared by several threads names the one thread its phase describes.
 function startupPhaseFor(
-  projection: ThreadStructure,
+  projection: Pick<ThreadStructure, "thread">,
   session: OrchestrationV2HarnessSession | undefined,
 ) {
   return session?.startupPhaseThreadId === undefined ||
@@ -320,7 +323,9 @@ export function deriveHarnessSubagentStatus(
   };
 }
 
-export function deriveReportedModelSelection(projection: ThreadStructure): ModelSelection | null {
+export function deriveReportedModelSelection(
+  projection: Pick<ThreadStructure, "thread" | "harnessThreads">,
+): ModelSelection | null {
   const harnessThread = projection.harnessThreads.find(
     (candidate) =>
       candidate.id === projection.thread.activeHarnessThreadId &&
@@ -929,6 +934,18 @@ export function isBackgroundWorkStopPending(
 const LIVE_RUN_STATUSES = new Set(["queued", "preparing", "starting", "running"]);
 
 /**
+ * The shell's background work, or null while only the loaded detail can tell: the shell tracks
+ * work outside the history window but suppresses the roster during a live run.
+ */
+export function shellPendingBackgroundTasks(
+  shell: Pick<EnvironmentThreadShell, "pendingBackgroundTasks" | "runtime"> | null,
+) {
+  return shell !== null && shell.runtime?.activeRunId == null && shell.runtime?.status !== "queued"
+    ? shell.pendingBackgroundTasks
+    : null;
+}
+
+/**
  * Background work the provider still runs after an earlier run ended. It
  * stays listed while a later run is live; that live run's own items are its
  * foreground work, so they never count as background. The provider roster is
@@ -938,10 +955,8 @@ export function deriveThreadPendingBackgroundTasks(
   projection: ThreadStructure | null,
   shell: Pick<EnvironmentThreadShell, "pendingBackgroundTasks" | "runtime"> | null = null,
 ) {
-  // The shell tracks work outside the history window but suppresses the roster during a live run.
-  if (shell !== null && shell.runtime?.activeRunId == null && shell.runtime?.status !== "queued") {
-    return shell.pendingBackgroundTasks;
-  }
+  const tracked = shellPendingBackgroundTasks(shell);
+  if (tracked !== null) return tracked;
   if (projection === null) return [];
   const sessionError =
     projection.harnessSessions.findLast(
@@ -1067,6 +1082,25 @@ export function splitPendingBackgroundWork(
       resolve,
     ),
   };
+}
+
+const isDispatchCommandError = Schema.is(OrchestrationV2DispatchCommandError);
+
+/** Whether the server rejected a command until the thread's background work is stopped. */
+export function isBackgroundWorkRefusal(error: unknown): boolean {
+  return (
+    isDispatchCommandError(error) && error.code === ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE
+  );
+}
+
+/** The latest run when background work refused it, which only Stop or the work's end clears. */
+export function backgroundWorkRefusedRunId(
+  thread: Pick<EnvironmentThreadShell, "latestRun" | "runtime"> | null,
+): RunId | null {
+  return thread?.runtime?.status === "failed" &&
+    thread.runtime.lastErrorCode === ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE
+    ? (thread.latestRun?.runId ?? null)
+    : null;
 }
 
 function backgroundWorkSingleTitle(kind: BackgroundWorkKind, waiting: boolean, resolve: M): string {

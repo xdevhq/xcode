@@ -1,11 +1,18 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { HarnessInstanceId, HarnessSessionId, type ThreadId } from "@xcode/contracts";
+import {
+  HarnessInstanceId,
+  HarnessSessionId,
+  type ThreadId,
+  HarnessDriverKind,
+} from "@xcode/contracts";
 import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
+import * as NodeV8 from "node:v8";
+import * as NodeVM from "node:vm";
 
 describe("Spec: Provider turn startup", () => {
   const story = Story.make({
@@ -294,7 +301,121 @@ const assertStartupFailure = (thread: ThreadId, title: string) =>
     assert.equal(turnItems.findLast((item) => item.type === "error")?.title, title);
   });
 
+NodeV8.setFlagsFromString("--expose-gc");
+const collectGarbage = NodeVM.runInNewContext("gc") as () => void;
+
 describe("Regressions: Provider turn startup", () => {
+  it.effect("a turn started after a harness switch lets go of earlier handoffs", () => {
+    const thread = Thread.ref("switch-back-release");
+    const codexModel = { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" };
+    const claudeModel = {
+      instanceId: HarnessInstanceId.make("claude"),
+      model: "claude-sonnet-4-6",
+    };
+    let loaded: ReadonlyArray<WeakRef<object>> = [];
+    let loadedEveryRun = false;
+    const switchStory = Story.make({
+      name: "switch-back-release",
+      defaultModel: codexModel,
+      harnesses: { codex: { driver: "codex" }, claude: { driver: "claudeAgent" } },
+      wrapProjectionStore: (store) => ({
+        ...store,
+        getTurnStartContext: (threadId, runId) =>
+          store.getTurnStartContext(threadId, runId).pipe(
+            Effect.tap((context) =>
+              Effect.sync(() => {
+                loadedEveryRun = !context.omittedCompletedRuns;
+                loaded = context.contextHandoffs
+                  .filter((handoff) => handoff.delivery !== undefined)
+                  .map((handoff) => new WeakRef(handoff));
+              }),
+            ),
+          ),
+      }),
+    });
+    const { codex, claude } = switchStory.harnesses;
+    return switchStory(
+      Story.runningTurn(thread, "First request"),
+      Story.emit(Provider.turnCompleted(thread)),
+      Story.when(Thread.switchHarness(thread, claudeModel)),
+      Story.when(Thread.send(thread, "Second request")),
+      Story.call(codex.unloadThread, { threadId: thread }),
+      Story.succeed(codex.unloadThread),
+      Story.turnStarts(thread, /Second request/, { harness: claude, model: claudeModel.model }),
+      Story.emit(Provider.turnCompleted(thread)),
+      Story.when(Thread.switchHarness(thread, codexModel)),
+      Story.when(Thread.send(thread, "Third request")),
+      Story.call(claude.unloadThread, { threadId: thread }),
+      Story.succeed(claude.unloadThread),
+      Story.turnStarts(thread, /Third request/, { harness: codex, model: codexModel.model }),
+      Story.projection(thread, ({ runs }) => {
+        assert.equal(runs.at(-1)?.status, "running");
+        // Only a start that loads every run can reuse the loaded context for its run records.
+        assert.isTrue(loadedEveryRun);
+        assert.lengthOf(loaded, 1);
+        collectGarbage();
+        assert.isUndefined(loaded[0]?.deref());
+      }),
+    );
+  });
+
+  it.effect.each([
+    { carriesOver: "nothing", recovers: false },
+    { carriesOver: "a turn run here", recovers: true },
+  ] as const)(
+    "an import with $carriesOver to carry over, whose load fails, moves to a fresh session: $recovers",
+    ({ recovers }) => {
+      const thread = Thread.ref("imported-session");
+      const ref = {
+        driver: HarnessDriverKind.make("codex"),
+        nativeId: "original",
+        strength: "strong",
+      } as const;
+      const resume = [
+        Story.call(Provider.resumeThread, { threadId: thread, nativeThreadId: ref.nativeId }),
+        Story.fail(
+          Provider.resumeThread,
+          ({ driver, harnessThreadId }) =>
+            new HarnessAdapter.HarnessAdapterResumeThreadError({
+              driver,
+              harnessThreadId,
+              harnessSessionId: HarnessSessionId.make("import"),
+            }),
+        ),
+      ];
+      return Story.make({
+        name: "imported-session",
+        harnesses: { codex: { scriptResumeThread: true } },
+      })(
+        Story.when(Thread.create(thread, { importedNativeThread: { ref } })),
+        ...(recovers
+          ? [
+              Story.when(Thread.send(thread, "Earlier constraints")),
+              Story.call(Provider.resumeThread, { threadId: thread }),
+              Story.succeed(Provider.resumeThread),
+              Story.turnStarts(thread, "Earlier constraints"),
+              Story.emit(Provider.turnCompleted(thread)),
+              Story.emit(Provider.streamEnded(thread)),
+            ]
+          : []),
+        Story.when(Thread.send(thread, "Continue here")),
+        resume,
+        recovers
+          ? Story.turnStarts(thread, /Earlier constraints[\s\S]*Continue here/)
+          : [
+              ...retryDelays.flatMap((delay) => [Story.advance(delay), ...resume]),
+              Story.runs(thread, ["failed"]),
+              Story.projection(thread, ({ harnessThreads }) => {
+                assert.deepEqual(
+                  harnessThreads.map((item) => [item.status, item.nativeThreadRef]),
+                  [["not_loaded", ref]],
+                );
+              }),
+            ],
+      );
+    },
+  );
+
   it.effect(
     "[#59997] a failed native resume restores prompts before the latest completed run",
     () => {
@@ -410,6 +531,27 @@ describe("Regressions: Provider turn startup", () => {
         assert.equal(runs[0]?.status, "interrupted");
         assert.isNull(harnessThreads[0]?.nativeThreadRef);
         assert.isEmpty(harnessTurns);
+      }),
+    );
+  });
+
+  it.effect("two Stops during the start keep the native session", () => {
+    const thread = Thread.ref("stopped-twice-during-start");
+    const stoppedStart = (text: string) => [
+      Story.when(Thread.send(thread, text)),
+      Story.call(Provider.startTurn, { threadId: thread }),
+      Story.when(Thread.stop(thread)),
+    ];
+    return Story.make({ name: "stopped-twice-during-start" })(
+      Story.runningTurn(thread, "Baseline"),
+      Story.emit(Provider.turnCompleted(thread)),
+      ...stoppedStart("First stopped"),
+      ...stoppedStart("Second stopped"),
+      Story.when(Thread.send(thread, "Continue here")),
+      Story.turnStarts(thread, /Continue here$/),
+      Story.projection(thread, ({ harnessThreads, turnItems }) => {
+        assert.equal(harnessThreads[0]?.nativeThreadRef?.nativeId, `native:codex:${thread}`);
+        assert.isFalse(turnItems.some((item) => item.type === "handoff"));
       }),
     );
   });

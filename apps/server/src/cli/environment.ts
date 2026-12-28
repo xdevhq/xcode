@@ -108,6 +108,10 @@ export class EnvironmentLinkUsageError extends Schema.TaggedError<EnvironmentLin
   override get message(): string {
     return this.detail;
   }
+
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
 }
 
 export class EnvironmentLinkBatchError extends Schema.TaggedError<EnvironmentLinkBatchError>()(
@@ -116,6 +120,10 @@ export class EnvironmentLinkBatchError extends Schema.TaggedError<EnvironmentLin
 ) {
   override get message(): string {
     return `${this.failed} of ${this.total} environments were not linked.`;
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
   }
 }
 
@@ -240,7 +248,7 @@ const environmentLinkCommand = Command.make("link", {
   ),
 }).pipe(
   Command.withDescription(
-    "Link another X Code environment, so agents here can work there. It shows up there under Authorized clients in Settings → Sharing & access, where it can be revoked.",
+    "Link another X Code environment, so agents here can work there. It shows up there under Clients in Settings → Sharing & access, where it can be revoked.",
   ),
   Command.withHandler((flags) =>
     Effect.gen(function* () {
@@ -345,6 +353,10 @@ export class EnvironmentNameUsageError extends Schema.TaggedError<EnvironmentNam
 ) {
   override get message(): string {
     return this.detail;
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
   }
 }
 

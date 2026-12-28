@@ -1,6 +1,5 @@
 import { EnvironmentId, type ExecutionEnvironmentDescriptor } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
-
 import { MarkedText } from "../errors/translatable.ts";
 
 const ConnectionTargetBase = {
@@ -84,6 +83,7 @@ export const ConnectionFailureCause = Schema.Literals([
   "session_expired",
   "session_revoked",
   "missing_credential",
+  "server_error",
 ]);
 export type ConnectionFailureCause = typeof ConnectionFailureCause.Type;
 

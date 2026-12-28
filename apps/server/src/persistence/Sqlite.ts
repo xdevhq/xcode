@@ -8,10 +8,8 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Migrator from "effect/sql/Migrator";
-
 import * as SqlError from "effect/sql/SqlError";
 import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
-
 import {
   BUILD_MIGRATION_HEAD,
   checkMigrations,
@@ -30,7 +28,7 @@ import { initializeV2Database } from "./initializeV2Database.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
 
-const WAL_SIZE_LIMIT_BYTES = 128 * 1024 * 1024;
+export const WAL_SIZE_LIMIT_BYTES = 128 * 1024 * 1024;
 
 export const SqliteClientLayer = Context.Reference<typeof NodeSqliteClient.layer>(
   "xcode/persistence/Sqlite/SqliteClientLayer",

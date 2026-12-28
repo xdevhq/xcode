@@ -15,6 +15,9 @@ import {
   type OrchestrationV2ThreadShell,
   type RuntimeMode,
   type ServerHarness,
+  CommandId,
+  MessageId,
+  type OrchestrationV2DomainEvent,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -23,7 +26,6 @@ import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 
 import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
-import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import * as ProjectStore from "../../../orchestration-v2/ProjectStore.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
@@ -38,6 +40,16 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import { idleThreadProjection, liveThreadShell } from "../../McpToolAccess.testkit.ts";
 import * as ProjectHandlers from "./handlers.ts";
 import { ProjectToolkit } from "./tools.ts";
+import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
+import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import { ClaudeHarnessCapabilities } from "../../../orchestration-v2/Adapters/ClaudeAdapter.ts";
+import * as EventSink from "../../../orchestration-v2/EventSink.ts";
+import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
+import * as HarnessAdapterRegistry from "../../../orchestration-v2/HarnessAdapterRegistry.ts";
+import * as HarnessRuntimeRecoveryService from "../../../orchestration-v2/HarnessRuntimeRecoveryService.ts";
+import * as SqlitePersistence from "../../../persistence/Sqlite.ts";
 
 const environmentId = EnvironmentId.make("environment");
 
@@ -52,6 +64,8 @@ const clientLaunchHarness = (input: {
   readonly harnesses?: readonly ServerHarness[];
   /** Where Settings saves a project's model; the legacy project field stays null. */
   readonly overrideModel?: ModelSelection;
+  /** The environment's default model, for a project without its own, turned off in the model list. */
+  readonly hiddenEnvironmentModel?: ModelSelection;
   readonly defaultAutoPull?: boolean;
   readonly launched: Array<ThreadLaunch.ThreadLaunchInput>;
   readonly workspaceRoot?: string;
@@ -71,7 +85,10 @@ const clientLaunchHarness = (input: {
     instanceId: HarnessInstanceId.make("claudeAgent"),
     model: "claude-opus",
   };
-  const projectDefaultModel = input.overrideModel === undefined ? modelSelection : null;
+  const projectDefaultModel =
+    input.overrideModel === undefined && input.hiddenEnvironmentModel === undefined
+      ? modelSelection
+      : null;
   const workspaceRoot = input.workspaceRoot ?? "/projects/client-target";
 
   const layerBase = McpToolkitSupport.makeMcpTestBaseLayer({
@@ -86,6 +103,17 @@ const clientLaunchHarness = (input: {
     },
     settings: {
       fallbackModelSelection: input.fallbackModel ?? null,
+      ...(input.hiddenEnvironmentModel === undefined
+        ? {}
+        : {
+            defaultModelSelection: input.hiddenEnvironmentModel,
+            harnessModelPreferences: {
+              [input.hiddenEnvironmentModel.instanceId]: {
+                hiddenModels: [input.hiddenEnvironmentModel.model],
+                modelOrder: [],
+              },
+            },
+          }),
       ...(input.defaultAutoPull === undefined ? {} : { defaultAutoPull: input.defaultAutoPull }),
       ...(input.defaultRuntimeMode === undefined
         ? {}
@@ -169,7 +197,7 @@ const clientLaunchHarness = (input: {
                 operation: "create-thread",
                 commandId: launch.commandId,
                 projectId: launch.projectId,
-                cause: new OrchestratorRuntimeModeAboveCeilingError({
+                cause: new Orchestrator.OrchestratorRuntimeModeAboveCeilingError({
                   commandId: launch.commandId,
                   threadId: launch.threadId ?? ThreadId.make("thread:refused"),
                   refused: "mode",
@@ -931,6 +959,7 @@ it.effect("an owned agent cannot launch a top-level thread even without a messag
 it.effect("a launch that omits its workspace follows the new-threads-in-a-worktree default", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
+    const branch = "topic\u00a0";
     for (const source of ["setting", "xcode.json"] as const) {
       const repo = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-launch-env-mode-" });
       const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
@@ -942,7 +971,7 @@ it.effect("a launch that omits its workspace follows the new-threads-in-a-worktr
       });
       const git = yield* GitVcsDriver.GitVcsDriver.pipe(Effect.provideContext(built));
       for (const args of [
-        ["init", "-b", "main"],
+        ["init", "-b", branch],
         ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "--allow-empty", "-m", "init"],
       ]) {
         yield* git.execute({ operation: "test.setupRepo", cwd: repo, args });
@@ -961,9 +990,9 @@ it.effect("a launch that omits its workspace follows the new-threads-in-a-worktr
       }
 
       expect(
-        launched.map((launch) => launch.workspaceStrategy.type),
+        launched.map((launch) => launch.workspaceStrategy),
         source,
-      ).toEqual(["worktree", "root"]);
+      ).toMatchObject([{ type: "worktree", baseRef: branch }, { type: "root" }]);
     }
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
@@ -1092,6 +1121,43 @@ it.effect("a client launches with the fallback for an exhausted default", () =>
   ),
 );
 
+it.effect("a client's launch passes over a hidden environment default", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const launched: ThreadLaunch.ThreadLaunchInput[] = [];
+      const instanceId = HarnessInstanceId.make("claudeAgent");
+      const { projectId, call } = yield* clientLaunchHarness({
+        runtimeModeCeiling: "full-access",
+        launched,
+        hiddenEnvironmentModel: { instanceId, model: "claude-opus" },
+        harnesses: [
+          {
+            instanceId,
+            driver: HarnessDriverKind.make("claudeAgent"),
+            enabled: true,
+            installed: true,
+            status: "ready",
+            version: null,
+            auth: { status: "authenticated" },
+            checkedAt: "2026-01-01T00:00:00Z",
+            models: ["claude-opus", "claude-sonnet"].map((slug) => ({
+              slug,
+              name: slug,
+              provider: "anthropic",
+              isCustom: false,
+              capabilities: null,
+            })),
+            slashCommands: [],
+            skills: [],
+          },
+        ],
+      });
+      yield* call("xcode_thread_launch", { projectId, title: "Hidden default" });
+      expect(launched[0]?.modelSelection).toEqual({ instanceId, model: "claude-sonnet" });
+    }),
+  ),
+);
+
 it.effect("an agent cannot delete the built-in scratch project, even with force", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -1130,4 +1196,195 @@ it.effect("a project read reports the automatic pull that Settings applies", () 
       expect(result.at(-1)?.result).toMatchObject({ id: projectId, autoPull: true });
     }),
   ),
+);
+
+it.live("notifyOnCompletion wakes the caller after a restart resumes the launched thread", () =>
+  Effect.gen(function* () {
+    const cwd = yield* checkpointWorkspace("launch-notice-restart");
+    const driver = HarnessDriverKind.make("claudeAgent");
+    const instanceId = HarnessInstanceId.make("claudeAgent");
+    const modelSelection = { instanceId, model: "claude-test" };
+    const projectId = ProjectId.make("project:launch-notice");
+    const callerId = ThreadId.make("thread:launch-notice-caller");
+    const turns: Array<McpToolkitSupport.ScriptedStartedTurn> = [];
+    const adapter = McpToolkitSupport.makeScriptedHarnessAdapter({
+      instanceId,
+      driver,
+      model: modelSelection.model,
+      cwd,
+      capabilities: ClaudeHarnessCapabilities,
+      turns,
+    });
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-launch-notice-" });
+    const databaseLayer = SqlitePersistence.layerFromPath(
+      path.join(directory, "state.sqlite"),
+    ).pipe(Layer.provide(NodeServices.layer));
+    yield* Effect.provide(Effect.void, databaseLayer);
+    // Each build is a server on the same database; the second runs startup recovery.
+    const makeServer = (restarted: boolean) =>
+      McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer).pipe(
+        Layer.provideMerge(
+          Layer.mergeAll(
+            McpToolkitSupport.makeMcpTestBaseLayer({
+              prefix: "xcode-launch-notice-",
+              name: "launch-notice-restart",
+              databaseLayer,
+              adapterRegistry: HarnessAdapterRegistry.layerSingle(adapter),
+              settings: { continueThreadsAfterServerUpdate: true },
+              runEffectWorker: true,
+              recoverOnStartup: restarted,
+            }),
+            HarnessRegistryMock.layer([]),
+            Layer.succeed(McpInvocationContext.McpInvocationContext, {
+              environmentId,
+              requestNamespace: "harness-session:launch-notice",
+              thread: {
+                threadId: callerId,
+                harnessSessionId: "harness-session:launch-notice",
+                harnessInstanceId: instanceId,
+              },
+              client: undefined,
+              issuedAt: 0,
+              capabilities: new Set(["orchestration" as const]),
+            }),
+            DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer)),
+          ),
+        ),
+        Layer.fresh,
+      );
+    const seen = Effect.fnUntraced(function* (
+      predicate: (event: OrchestrationV2DomainEvent) => boolean,
+    ) {
+      const eventSink = yield* EventSink.EventSinkV2;
+      return yield* eventSink.stream({ afterSequence: 0 }).pipe(
+        Stream.filter(({ event }) => predicate(event)),
+        Stream.runHead,
+      );
+    });
+
+    const turnStarted = Effect.fnUntraced(function* (index: number) {
+      const known = new Set(turns.slice(0, index).map((entry) => entry.turn.attemptId));
+      yield* seen(
+        (event) =>
+          event.type === "harness-turn.updated" &&
+          event.payload.status === "running" &&
+          event.payload.runAttemptId !== null &&
+          !known.has(event.payload.runAttemptId),
+      );
+      return turns[index]!;
+    });
+    const completeTurn = Effect.fnUntraced(function* ({
+      turn,
+      events,
+    }: McpToolkitSupport.ScriptedStartedTurn) {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const { harnessTurns } = yield* orchestrator.getThreadProjection(turn.threadId);
+      const harnessTurn = harnessTurns.find((entry) => entry.runAttemptId === turn.attemptId)!;
+      const completedAt = yield* DateTime.now;
+      yield* Queue.offerAll(events, [
+        {
+          type: "harness_turn.updated",
+          driver,
+          harnessTurn: { ...harnessTurn, status: "completed", completedAt },
+        },
+        {
+          type: "turn.terminal",
+          driver,
+          harnessThreadId: harnessTurn.harnessThreadId,
+          harnessTurnId: harnessTurn.id,
+          runOrdinal: turn.runOrdinal,
+          status: "completed",
+          failure: null,
+          threadDisposition: "reusable",
+        },
+      ]);
+      yield* seen(
+        (event) =>
+          event.type === "run.updated" &&
+          event.payload.id === turn.runId &&
+          event.payload.status === "completed",
+      );
+    });
+
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const createdAt = "2026-01-01T00:00:00.000Z";
+      yield* (yield* ProjectStore.ProjectStoreV2).apply({
+        sequence: 1,
+        eventId: EventId.make("seed:project:launch-notice"),
+        aggregateKind: "project",
+        aggregateId: projectId,
+        occurredAt: createdAt,
+        commandId: null,
+        causationEventId: null,
+        correlationId: null,
+        metadata: {},
+        type: "project.created",
+        payload: {
+          projectId,
+          title: "launch-notice",
+          workspaceRoot: cwd,
+          defaultModelSelection: modelSelection,
+          scripts: [],
+          createdAt,
+          updatedAt: createdAt,
+        },
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("create-caller"),
+        threadId: callerId,
+        projectId,
+        title: "Caller",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "user",
+        creationSource: "web",
+      });
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("start-caller"),
+        threadId: callerId,
+        messageId: MessageId.make("message:start-caller"),
+        text: "Launch a thread",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "user",
+        creationSource: "web",
+      });
+      const caller = yield* turnStarted(0);
+      const toolkit = yield* ProjectToolkit;
+      yield* toolkit
+        .handle("xcode_thread_launch", {
+          title: "Child",
+          message: "Long work",
+          notifyOnCompletion: true,
+        })
+        .pipe(Stream.unwrap, Stream.runDrain);
+      yield* turnStarted(1);
+      yield* completeTurn(caller);
+      yield* (yield* HarnessRuntimeRecoveryService.HarnessRuntimeRecoveryService)
+        .prepareForShutdown;
+    }).pipe(Effect.provide(makeServer(false)));
+
+    yield* Effect.gen(function* () {
+      const resumed = yield* turnStarted(2);
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const child = yield* orchestrator.getThreadProjection(resumed.turn.threadId);
+      expect(child.runs.at(-1)?.restartContinuationOfRunId).toBe(turns[1]!.turn.runId);
+      yield* completeTurn(resumed);
+      const woken = yield* seen(
+        (event) =>
+          event.type === "run.created" &&
+          event.threadId === callerId &&
+          event.payload.id !== turns[0]!.turn.runId,
+      ).pipe(Effect.timeoutOption("3 seconds"), Effect.map(Option.flatten));
+      expect(Option.isSome(woken), "the caller hears that the resumed run ended").toBe(true);
+    }).pipe(Effect.provide(makeServer(true)));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

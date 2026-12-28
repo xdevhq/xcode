@@ -1,7 +1,7 @@
 import { suggestMcpServerName, type AgentMcpServer, type McpServerConfig } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { isAgentMcpServerInT3 } from "./toolsSettings.ts";
+import { isAgentMcpServerInXcode } from "./toolsSettings.ts";
 
 const transport = { type: "http", url: "https://tracker.example/mcp", headers: [] } as const;
 const agentServer = (
@@ -16,7 +16,7 @@ const agentServer = (
 });
 const saved: McpServerConfig = { enabled: true, transport };
 
-describe("isAgentMcpServerInT3", () => {
+describe("isAgentMcpServerInXcode", () => {
   it("recognizes the numbered name an import picks for a long or reserved name", () => {
     for (const [name, taken] of [
       ["a".repeat(60), new Set(["a".repeat(48)])],
@@ -24,9 +24,9 @@ describe("isAgentMcpServerInT3", () => {
     ] as const) {
       const server = agentServer(name);
       const imported = suggestMcpServerName(name, taken);
-      expect(isAgentMcpServerInT3(server, { [imported]: saved })).toBe(true);
+      expect(isAgentMcpServerInXcode(server, { [imported]: saved })).toBe(true);
       expect(
-        isAgentMcpServerInT3(server, {
+        isAgentMcpServerInXcode(server, {
           [imported]: { ...saved, transport: { ...transport, url: "https://other.example/mcp" } },
         }),
       ).toBe(false);
@@ -60,7 +60,7 @@ describe("isAgentMcpServerInT3", () => {
     ] as const;
     for (const [found, own, expected] of cases) {
       expect(
-        isAgentMcpServerInT3(agentServer("s", found), { s: { enabled: true, transport: own } }),
+        isAgentMcpServerInXcode(agentServer("s", found), { s: { enabled: true, transport: own } }),
       ).toBe(expected);
     }
   });

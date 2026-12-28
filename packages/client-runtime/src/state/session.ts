@@ -1,4 +1,3 @@
-import { pipe } from "effect/Function";
 import {
   type AuthEnvironmentScope,
   AuthSessionState,
@@ -30,6 +29,7 @@ import {
   preparedConnectionChanges,
   transportSessionChanges,
 } from "./environmentSessions.ts";
+import * as Function from "effect/Function";
 
 export {
   fetchEnvironmentSessionState,
@@ -109,7 +109,7 @@ function makeEnvironmentSessionAtoms<R, E>(
   // createServerEnvironmentAtoms(...).configValueAtom instead.
   const initialConfigValueAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get): ServerConfig | null =>
-      pipe(
+      Function.pipe(
         get(initialConfigAtom(environmentId)),
         AsyncResult.value,
         Option.flatten,

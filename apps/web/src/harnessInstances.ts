@@ -1,4 +1,3 @@
-import { pipe } from "effect/Function";
 import {
   DEFAULT_MODEL_BY_HARNESS,
   defaultInstanceIdForDriver,
@@ -20,6 +19,7 @@ import {
   resolveHarnessInstanceInitials,
   shouldShowInstanceBadge,
 } from "@xcode/client-runtime/state/harness-instance-display";
+import * as Function from "effect/Function";
 
 export { normalizeHarnessAccentColor, resolveHarnessInstanceInitials, shouldShowInstanceBadge };
 
@@ -179,7 +179,7 @@ export function harnessInstanceEntriesFor(
   settings: Pick<ServerSettings, "harnessInstances" | "projectSettingsOverrides">,
   projectId: ProjectId | null,
 ): ReadonlyArray<HarnessInstanceEntry> {
-  return pipe(
+  return Function.pipe(
     deriveHarnessInstanceEntries(harnesses),
     (entries) => applyHarnessInstanceSettings(entries, settings, projectId),
     sortHarnessInstanceEntries,

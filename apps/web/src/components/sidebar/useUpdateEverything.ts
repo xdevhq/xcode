@@ -1,8 +1,6 @@
 import { getMessages, useMessages } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { connectionErrorText } from "@xcode/client-runtime/connection";
-
-import { APP_VERSION } from "~/branding";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { isElectron } from "~/env";
 import { useEnvironments } from "~/state/environments";
@@ -13,8 +11,8 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import {
   getHarnessUpdateRunOutcome,
   type HarnessUpdateRunOutcome,
-} from "../HarnessUpdateLaunchNotification.logic";
-import { useHarnessUpdates } from "../HarnessUpdatesAction";
+} from "@xcode/client-runtime/harness-update-all";
+import { useHarnessUpdates, useUncheckedHarnessesNote } from "../HarnessUpdatesAction";
 import { canUpdateServer, type ServerUpdateOutcome, useServerUpdate } from "../ServerUpdateAction";
 import {
   closeFinishedUpdateRun,
@@ -36,6 +34,7 @@ import {
   waitForServerUpdateHandoff,
   waitForUpdateRestart,
 } from "./updateEverythingRun";
+import { useRunningAppVersion } from "~/state/desktopUpdate";
 
 const UPDATE_RESTART_DELAY_MS = 5_000;
 
@@ -53,7 +52,8 @@ function isHostedByThisApp(
 export type ReportLocalUpdateError = (title: string, description: string) => void;
 
 export function useUpdateEverything(localUpdateVersion: string | null) {
-  const targetVersion = localUpdateVersion ?? APP_VERSION;
+  const appVersion = useRunningAppVersion();
+  const targetVersion = localUpdateVersion ?? appVersion;
   const { environments } = useEnvironments();
   const resolve = useMessages();
   const environmentIds = environmentIdsKey(environments.map(({ environmentId }) => environmentId));
@@ -70,13 +70,14 @@ export function useUpdateEverything(localUpdateVersion: string | null) {
     canMaintain: canUpdateServer(sessionStates[index]!),
     updateState: updateStates[index]!,
   }));
-  const { targets: servers, skipped } = collectServerUpdateTargets(
-    machines,
-    targetVersion,
-    resolve,
-  );
+  const {
+    targets: servers,
+    skipped,
+    hasRefusal,
+  } = collectServerUpdateTargets(machines, targetVersion, resolve);
   const restarts = collectRestartingMachines(machines, servers, localUpdateVersion !== null);
   const harnesses = useHarnessUpdates();
+  const uncheckedHarnessesNote = useUncheckedHarnessesNote();
   const updateServer = useServerUpdate();
   const stageServerUpdate = useAtomCommand(serverEnvironment.stageServerUpdate, {
     reportFailure: false,
@@ -95,9 +96,11 @@ export function useUpdateEverything(localUpdateVersion: string | null) {
 
   return {
     hasUpdates: servers.length > 0 || harnesses.machines.length > 0,
+    hasRefusedServer: hasRefusal,
     machines,
     ...view,
     restarts,
+    uncheckedHarnessesNote,
     run: async ({
       downloadLocal,
       resolveInstallVersion,

@@ -132,6 +132,12 @@ const policies = (): ReadonlyArray<Policy> => [
     toggle: "LinkedEnvironments",
   },
   {
+    id: "McpGateway",
+    title: "Allow the MCP gateway",
+    help: "Disabled stops X Code from signing in to MCP servers and from starting its command servers on demand in Claude sessions. Agents sign in and start servers themselves.",
+    toggle: "McpGateway",
+  },
+  {
     id: "Telemetry",
     title: "Allow usage data",
     help: "Disabled stops X Code from sending product usage data and relay connection traces. Enabled cannot turn them on for a user who turned them off.",

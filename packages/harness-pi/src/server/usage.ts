@@ -3,7 +3,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-
 import { expandHomePath } from "@xcode/harness-core/server/pathExpansion";
 import {
   parseTimestampMs,
@@ -16,6 +15,9 @@ import {
 import * as HostProcess from "@xcode/shared/HostProcess";
 import type { PiSettings } from "../settings.ts";
 import { PI_ARGUMENTS_WITH_VALUES, resolvePiLaunchArgs } from "./mcpInjection.ts";
+
+/** pi-ai's scripted provider for tests and demos: its usage is made up and never billed. */
+export const PI_FAUX_PROVIDER = "faux";
 
 const PiScanState = Schema.Struct({ sessionId: Schema.mutableKey(Schema.String) });
 const Usage = Schema.Struct({
@@ -64,6 +66,9 @@ function parseRecord(parsed: unknown, state: typeof PiScanState.Type): readonly 
   const timestampMs = parseTimestampMs(entry.timestamp);
   if (timestampMs === null) return [];
   const source = entry.type === "message" ? entry.message : entry;
+  // Only entries Pi attributes are skipped. Tool results and summaries name no model, and the last
+  // one in the transcript is no proof: a resume on another model writes no model change.
+  if ("provider" in source && source.provider === PI_FAUX_PROVIDER) return [];
   const usage = source.usage;
   // Auxiliary tool/summary records lack model attribution; match Pi's breakdown.
   const rateModel =

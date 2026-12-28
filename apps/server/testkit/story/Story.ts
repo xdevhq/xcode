@@ -11,6 +11,7 @@ export type { StoryHarnessConfig } from "./StubAdapter.ts";
 export const Story = {
   make: Runner.make,
   when: Step.when,
+  whenBeforeEffects: Step.whenBeforeEffects,
   rejected: Step.rejected,
   call: Step.call,
   tag: Step.tag,
@@ -25,6 +26,7 @@ export const Story = {
   browserFocus: Step.browserFocus,
   resumeQueuedRuns: Step.resumeQueuedRuns,
   use: Step.use,
+  failWrites: Step.failWrites,
   advance: Step.advance,
   reconcile: Step.reconcile,
   runningTurn: Step.runningTurn,
@@ -37,6 +39,7 @@ export const Provider = {
   ...Step.anyHarness,
   ...HarnessEvents,
   steerError: HarnessOps.steerError,
+  rollbackError: HarnessOps.rollbackError,
   steerDeclined: HarnessOps.steerDeclined,
   startError: HarnessOps.startError,
   openSessionError: HarnessOps.openSessionError,

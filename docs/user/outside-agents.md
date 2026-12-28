@@ -52,11 +52,15 @@ xcode-cli thread send "$id" "Now fix it" --wait
 xcode-cli thread send "$id" "Start over: review the diff" --fresh
 xcode-cli thread show "$id"
 xcode-cli thread configure "$id" --harness codex --model gpt-5.5
+xcode-cli thread settle "$id"
 xcode-cli thread list
 ```
 
 - Pass `--worktree <base-branch>`, `--title` / `--generate-title`, `--harness <id> --model <slug>`, `--option id=value` (e.g. `reasoningEffort=high` for Codex, `effort=high` for Claude), or `-` to read the prompt from stdin.
+- Without `--worktree`, a thread starts where the project's new threads do by default. Pass `--local` to start it in the project folder even when that default is a new worktree.
 - `--wait` prints the reply and exits `1` on failure/stop or `2` when waiting for user input. Add `--json` for structured output including the thread ID.
 - `xcode-cli thread configure` prints a thread's harness and model. With `--harness` and `--model` (and `--option`), it saves them right away, as the `xcode_thread_configure` tool does. A running turn keeps its model, and the next turn uses the new one. A running turn blocks a harness change.
 - To start a fresh harness session in the same thread, pass `--fresh` to `xcode-cli thread send`. The composer's `/clear` does not work here: `xcode-cli thread send` passes it to the harness as ordinary message text.
 - `xcode-cli thread list` shows a thread that asked a question as `needs input`. `xcode-cli thread send` answers that question instead of queuing a new turn. With `--fresh` it exits with an error until the question is answered.
+- `xcode-cli thread settle` moves a finished thread out of the active list, as Settle does in the app. A new message brings it back, or run `xcode-cli thread unsettle`.
+- `xcode-cli thread show --json` gives each message `createdBy` (`user`, `agent`, or `system`), `creationSource`, and `senderThreadId`. `creationSource` records how the message reached the thread (`web`, `mobile`, `mcp`, `harness`, or `server`). For messages sent from the composer, the web and desktop apps use `web` and the mobile app uses `mobile`. `mcp` covers sends from another thread, an outside agent, or an `xcode-cli thread` command. A person's answer to an agent's question can have `creationSource` set to `server`. A `null` `createdBy` or `creationSource` means that detail is unknown. A `null` `senderThreadId` means no thread on this machine is recorded as the sender. A sender on a linked machine is not shown.

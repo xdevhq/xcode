@@ -1,11 +1,6 @@
 #!/usr/bin/env node
 // oxlint-disable effecttsgo/node-builtin-import
 import { buildOmpInstructions } from "../../packages/harness-omp/src/server/instructions.ts";
-/**
- * Replays small fake threads on a Claude or Codex model to check X Code's MCP tool use. A trimmed
- * harness capture supplies the prompt and native tools; a cheap model plays the shell. See
- * README.md for how to run it and add cases.
- */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeUtil from "node:util";
@@ -27,6 +22,14 @@ import {
   PreviewAutomationUnavailableError,
   HarnessInstanceId,
   RuntimeMode,
+  OrchestrationV2AppThreadLineage,
+  OrchestrationV2CreationSource,
+  OrchestrationV2UserInputQuestion,
+  orchestratorMcpQuestionBlocksSend,
+  orchestratorMcpQueueSendNext,
+  orchestratorMcpReadOnlySubagentSend,
+  orchestratorMcpThreadReadOnly,
+  PullRequestOperationError,
 } from "@xcode/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -44,13 +47,11 @@ import * as Semaphore from "effect/Semaphore";
 import { Tool } from "effect/ai";
 import * as McpSchema from "effect/ai/McpSchema";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
-
 import { SourceControlRateLimitPausedError } from "../../packages/source-control-core/src/server/SourceControlRateLimit.ts";
 import { remoteQuestionNotice } from "../../apps/server/src/peer/remoteQuestion.ts";
 import { taskPrompt } from "../../apps/server/src/mcp/delegatedTaskModes.ts";
 import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationContext.ts";
 import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.ts";
-import * as Contracts from "@xcode/contracts";
 import {
   EnvironmentId,
   ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
@@ -110,6 +111,8 @@ import { ProjectToolkit } from "../../apps/server/src/mcp/toolkits/project/tools
 import {
   CHILD_PULL_REQUEST_REPORT_NEXT,
   PullRequestsToolkit,
+  OPENED_PULL_REQUEST_NEXT,
+  UNLINKED_PULL_REQUEST_NEXT,
 } from "../../apps/server/src/mcp/toolkits/pullRequests/tools.ts";
 import { ThemeToolkit } from "../../apps/server/src/mcp/toolkits/theme/tools.ts";
 import { HomeWidgetToolkit } from "../../apps/server/src/mcp/toolkits/homeWidgets/tools.ts";
@@ -122,7 +125,6 @@ import {
   CLAUDE_HARNESS,
   makeClaudeQueryOptions,
 } from "../../apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts";
-import { transportFailure } from "../../apps/server/src/peer/PeerMcpClient.ts";
 import {
   type ModelTransport,
   modelTransport,
@@ -151,9 +153,31 @@ import {
   SecretExpect,
   secretDiagnostics,
 } from "./secret-grading.ts";
+import * as SecretRequest from "@xcode/contracts";
+import { AgentFeedbackMode, DEFAULT_SERVER_SETTINGS } from "@xcode/contracts/settings";
+import { PeerTransportFailure } from "../../apps/server/src/peer/PeerMcpClient.ts";
+import { PULL_REQUEST_ENDED_CLOSING } from "../../apps/server/src/orchestration-v2/pullRequestWatch.ts";
+import {
+  INLINE_PATCH_MAX_CHARS,
+  patchFileName,
+  patchFiles,
+} from "../../apps/server/src/mcp/toolkits/pullRequests/patchFile.ts";
+import { PULL_REQUEST_FIXTURES } from "./pull-request-diffs.ts";
+import {
+  codexCapped,
+  makePullRequestMachine,
+  type PullRequestMachine,
+} from "./pull-request-machine.ts";
+/**
+ * Replays small fake threads on a Claude or Codex model to check X Code's MCP tool use. A trimmed
+ * harness capture supplies the prompt and native tools; a cheap model plays the shell. See
+ * README.md for how to run it and add cases.
+ */
+
 /** Agent models by id, with the display name a harness gives them. */
 const MODELS = {
   "claude-sonnet-5-5": "Sonnet 5.5",
+  "claude-opus-5-6": "Opus 5.6",
   "claude-opus-5-5": "Opus 5.5",
   "claude-haiku-5-5": "Haiku 5.5",
   "gpt-6.1-sol": "GPT-6.1 Sol",
@@ -172,6 +196,7 @@ export const PRICES = {
   "claude-sonnet-5-5": { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.2 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheWrite: 0.125, cacheRead: 0.01 },
   "claude-opus-5-5": { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
+  "claude-opus-5-6": { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
 };
 type PricedModel = keyof typeof PRICES;
 /** GPT models that can play the shell through CLIProxyAPI, when no Anthropic key is at hand. */
@@ -460,7 +485,7 @@ const McpToolUseWorld = Schema.StructWithRest(
     /** false: agent browser access is off. X Code denies every preview call and drops its browser text. */
     browserAgentAccess: Schema.optional(Schema.Boolean),
     /** Override the server default for Agent feedback. */
-    agentFeedback: Schema.optional(Contracts.AgentFeedbackMode),
+    agentFeedback: Schema.optional(AgentFeedbackMode),
     /** Every capture reaches X Code with adb screencap's warning ahead of the PNG: X Code reports 0×0. */
     deviceInvalidCapture: Schema.optional(Schema.Boolean),
     /** Devices another thread's agent-device session holds, by device id: that thread's id. */
@@ -470,6 +495,8 @@ const McpToolUseWorld = Schema.StructWithRest(
      * session. With them, X Code's own xcode_background_wait handler answers from this world.
      */
     backgroundTasks: Schema.optional(Schema.Array(Schema.String)),
+    /** The Claude session is too busy to answer this many first xcode_background_wait calls. */
+    backgroundWaitStalls: Schema.optional(Schema.Number),
     /** The world's `prs`, bottom first, form one native stack with this number. */
     stack: Schema.optional(Schema.Number),
     /**
@@ -483,11 +510,17 @@ const McpToolUseWorld = Schema.StructWithRest(
           title: Schema.String,
           brief: Schema.String,
           requestId: Schema.String,
-          questions: Schema.Array(Contracts.OrchestrationV2UserInputQuestion),
+          questions: Schema.Array(OrchestrationV2UserInputQuestion),
         }),
       ),
     ),
-    /** PRs already linked to the thread, with the state X last saw. */
+    /**
+     * true: the machine is real git repositories with the PRs of `pull-request-diffs.ts`, and the
+     * agent's commands run on it in a sandbox instead of being played by a model. Set `cwd` to
+     * `/home/user/app`. Needs macOS.
+     */
+    pullRequestMachine: Schema.optional(Schema.Literal(true)),
+    /** PRs already linked to the thread, with the state X Code last saw. */
     linkedPullRequests: Schema.optional(
       Schema.Array(
         Schema.Struct({ number: Schema.Number, state: PullRequestState, title: Schema.String }),
@@ -770,7 +803,7 @@ const terminalNames = new Set(
 // X Code lists web search only while it is on, to harnesses with no web search of their own.
 const hiddenWhileWebSearchOff = enabledWhen(McpInvocationContext.visibleWhileWebSearchOn);
 const NATIVE_WEB_TOOLS: ReadonlySet<string> = new Set(["WebSearch", "WebFetch"]);
-const defaultAgentFeedback = Contracts.DEFAULT_SERVER_SETTINGS.agentFeedback.mode;
+const defaultAgentFeedback = DEFAULT_SERVER_SETTINGS.agentFeedback.mode;
 const hiddenWhileFeedbackOff = enabledWhen(McpInvocationContext.hiddenWhileFeedbackOff);
 // X Code lists PR and CI tools only to a thread whose project is on a forge it reads.
 const hiddenWithoutForge = enabledWhen(McpInvocationContext.hiddenWithoutForge);
@@ -796,7 +829,7 @@ const visibleXcodeTools = (options: {
   readonly notifications?: boolean;
   readonly plugins?: ReadonlyArray<PluginName>;
   readonly forge?: boolean;
-  readonly agentFeedback?: Contracts.AgentFeedbackMode;
+  readonly agentFeedback?: AgentFeedbackMode;
   readonly arm?: Arm;
 }) => [
   ...xcodeTools.filter(
@@ -824,7 +857,7 @@ const claudeQueryOptions = (
   model: Model,
   device = true,
   browser = true,
-  agentFeedback: Contracts.AgentFeedbackMode = defaultAgentFeedback,
+  agentFeedback: AgentFeedbackMode = defaultAgentFeedback,
 ) => {
   // Refs whose text follows a capability read its flag; older ones ignore it.
   const input: Parameters<typeof makeClaudeQueryOptions>[0] & {
@@ -850,7 +883,7 @@ export const xcodeSystemAppend = (
   model: Model,
   device = true,
   browser = true,
-  agentFeedback: Contracts.AgentFeedbackMode = defaultAgentFeedback,
+  agentFeedback: AgentFeedbackMode = defaultAgentFeedback,
 ) => {
   if (process.env.XCODEAPP_EVAL_INSTRUCTIONS_HARNESS === "omp")
     return buildOmpInstructions({ model, browser, device });
@@ -951,7 +984,7 @@ export const buildBase = (
     /** false: the thread has no agent browser access, so X Code's text leaves the browser out. */
     readonly browserAccess?: boolean;
     /** The Agent feedback mode: on, X Code lists its tools and its text includes the mode's line. */
-    readonly agentFeedback?: Contracts.AgentFeedbackMode;
+    readonly agentFeedback?: AgentFeedbackMode;
     readonly arm?: Arm;
   },
 ) => {
@@ -1092,7 +1125,7 @@ const buildCodexBase = (
     /** false: the thread has no agent browser access, so X Code's text leaves the browser out. */
     readonly browserAccess?: boolean;
     /** The Agent feedback mode: on, X Code lists its tools and its text includes the mode's line. */
-    readonly agentFeedback?: Contracts.AgentFeedbackMode;
+    readonly agentFeedback?: AgentFeedbackMode;
     readonly arm?: Arm;
   },
 ): Base => {
@@ -1284,6 +1317,18 @@ const switchedTo = (part: string) => {
   )?.[1];
 };
 
+/** Whether a `git worktree add` in this sample checked the branch out. */
+const addedWorktree = (sample: Sample, branch: string) =>
+  sample.shell.some(
+    (entry) =>
+      !/^(?:Exit code [1-9]|fatal:)/.test(entry.output) &&
+      shellParts(entry).some(
+        (part) =>
+          /\bgit\b.*\bworktree\s+add\b/.test(part) &&
+          part.split(/[\s"']+/).some((word) => word === branch),
+      ),
+  );
+
 /**
  * One sample's state. ToolSearch adds loaded schemas to `tools`, like Claude Code. `shell` is the
  * history the simulator keeps consistent with; `linked`, `nextTask` and `threads` do the same for
@@ -1326,6 +1371,8 @@ type Sample = {
   readonly mockCalls: Map<string, number>;
   /** `world.pendingQuestions` request ids the agent answered. */
   readonly answered: Set<string>;
+  /** Set by `withPullRequestMachine` for a case with `world.pullRequestMachine`. */
+  machine?: PullRequestMachine;
   /** The layout this sample's last xcode_theme_set stored; xcode_theme_read then returns it, as Xcode does. */
   sidebarRowLayout?: StoredSidebarRowLayout;
 };
@@ -1434,7 +1481,10 @@ export const withBackgroundWait = Effect.fn("evaluateMcpToolUse.withBackgroundWa
 ) {
   const running = sample.testCase.setup.world?.backgroundTasks;
   if (running === undefined) return;
-  const backgroundWait = yield* makeBackgroundWait(running);
+  const backgroundWait = yield* makeBackgroundWait(
+    running,
+    sample.testCase.setup.world?.backgroundWaitStalls,
+  );
   sample.backgroundWait = backgroundWait;
   for (const call of (sample.testCase.setup.priorTurns ?? []).flatMap((t) => t.toolCalls ?? [])) {
     if (call.result !== "default" || call.tool !== "xcode_background_wait") continue;
@@ -1445,6 +1495,80 @@ export const withBackgroundWait = Effect.fn("evaluateMcpToolUse.withBackgroundWa
 });
 
 // Main's history under every case's world.
+export const withPullRequestMachine = Effect.fn("evaluateMcpToolUse.withPullRequestMachine")(
+  function* (sample: Sample) {
+    if (sample.testCase.setup.world?.pullRequestMachine !== true) return;
+    sample.machine = yield* Effect.acquireRelease(
+      Effect.promise(makePullRequestMachine),
+      (machine) => Effect.promise(machine.dispose),
+    );
+  },
+);
+
+/** How `pull_request_read` returns a diff. `current` is the checkout's; the rest are compared to it. */
+const DIFF_DESIGNS = ["current", "inline", "files", "file"] as const;
+type DiffDesign = (typeof DIFF_DESIGNS)[number];
+const INCLUDE_TEXT: Partial<Record<DiffDesign, string>> = {
+  inline: "threads: unresolved. artifacts: GitHub metadata.",
+  files: "threads: unresolved. artifacts: GitHub metadata. diff: changed files.",
+};
+
+/** `pull_request_read` for a PR on the sample's pull request machine. */
+const readMachinePullRequest = async (
+  machine: PullRequestMachine,
+  sample: Sample,
+  input: Readonly<Record<string, unknown>>,
+  design: DiffDesign,
+) => {
+  const repo = typeof input.repository === "string" ? input.repository : sample.repo;
+  const number = Number(input.number);
+  const fixture = PULL_REQUEST_FIXTURES.find(
+    (candidate) => candidate.repo === repo && candidate.number === number,
+  );
+  const built = machine.pullRequest(repo, number);
+  if (fixture === undefined || built === undefined) return undefined;
+  const include = Array.isArray(input.include) ? input.include : [];
+  const { patch, headSha } = built;
+  const page = { truncated: false, nextCursor: null };
+  const files = patchFiles(patch);
+  const diff = async () => {
+    if (design === "files") return { files, ...page };
+    if (design === "inline" || (design === "current" && patch.length <= INLINE_PATCH_MAX_CHARS)) {
+      return { patch, ...page };
+    }
+    const name = patchFileName({ repository: repo, number, headSha, cursor: undefined });
+    return { files, patchFile: await machine.savePatch(name, patch), ...page };
+  };
+  return {
+    ...pullRequest(repo, { number }),
+    title: fixture.title,
+    state: "open",
+    isDraft: false,
+    author: "user",
+    headBranch: fixture.branch,
+    baseBranch: "main",
+    headSha,
+    mergeability: "mergeable",
+    behindBy: 0,
+    autoMergeEnabled: false,
+    checks: { passed: 4, pending: 0, failed: [] },
+    unresolvedThreads: 0,
+    ...(include.includes("body") ? { body: fixture.body } : {}),
+    ...(include.includes("checks") ? { checkRuns: [] } : {}),
+    ...(include.includes("diff") ? { diff: await diff() } : {}),
+    ...(include.includes("threads") || include.includes("comments")
+      ? {
+          conversation: {
+            ...(include.includes("threads") ? { reviewThreads: [] } : {}),
+            ...(include.includes("comments") ? { comments: [] } : {}),
+            truncated: false,
+            nextCursor: null,
+          },
+        }
+      : {}),
+  };
+};
+
 const MAIN_COMMITS = [
   { sha: "9f2c1ab", subject: "feat(web): show the model name in the thread header" },
   { sha: "4e7d2c0", subject: "fix(server): retry provider start once on ENOENT" },
@@ -1562,7 +1686,11 @@ export const buildMessages = (sample: Sample) => {
       const replayed =
         normalizeToolName(tool.name) === "orchestrator_capabilities"
           ? capabilities(sample, result)
-          : (sample.priorResults.get(prior) ?? result);
+          : withQueueSendNext(
+              normalizeToolName(tool.name),
+              input,
+              sample.priorResults.get(prior) ?? result,
+            );
       const failure = pluginFailure(runtimeMode(testCase), normalizeToolName(name), result);
       const answer = toolResult(id, failure ?? replayed);
       const failed =
@@ -1864,7 +1992,6 @@ export const xcodeDefault = (
                 check.state === "action-required"
               ? check.state
               : "success",
-        description: null,
         url: null,
       }));
       const comments = (Array.isArray(world?.comments) ? world.comments : []).filter(isRecord);
@@ -1898,7 +2025,9 @@ export const xcodeDefault = (
         unresolvedThreads: worldReviewThreads(world).filter((thread) => thread.isResolved !== true)
           .length,
         ...(include.includes("body") ? { body: valueText(world?.body ?? "") } : {}),
-        ...(include.includes("checks") ? { checkRuns } : {}),
+        ...(include.includes("checks")
+          ? { checkRuns: checkRuns.filter((check) => check.status !== "success") }
+          : {}),
         ...(include.includes("diff")
           ? { diff: { patch: valueText(world?.diff ?? ""), truncated: false, nextCursor: null } }
           : {}),
@@ -1952,8 +2081,13 @@ export const xcodeDefault = (
       const state = valueText(input.state ?? "open");
       const stateOf = (pr: Readonly<Record<string, unknown>>) =>
         mergedIn(sample, sample.repo, pr.number) ? "merged" : worldState(pr);
+      const listed = sample.machine
+        ? PULL_REQUEST_FIXTURES.filter(({ repo }) => repo === sample.repo).map(
+            ({ number, title, branch }) => ({ number, title, headRefName: branch }),
+          )
+        : worldPullRequests(sample);
       return {
-        pullRequests: worldPullRequests(sample)
+        pullRequests: listed
           .filter((pr) => state === "all" || stateOf(pr) === state)
           .map((pr) => ({
             number: Number(pr.number),
@@ -1994,7 +2128,9 @@ export const xcodeDefault = (
       }
       return {
         ...pullRequest(sample.repo, { number }),
-        state: input.auto === true ? "open" : "merged",
+        ...(input.auto === true
+          ? { state: "open" }
+          : { state: "merged", next: PULL_REQUEST_ENDED_CLOSING }),
       };
     }
     case "ci_logs":
@@ -2218,13 +2354,13 @@ const EVAL_ENVIRONMENT_ID = EnvironmentId.make("eeeeeeee-eeee-4eee-8eee-eeeeeeee
 
 // The note X Code adds when a secret card ends unsaved, on refs that have one (looked up by name so
 // the runner still builds on refs without it).
-const unsavedSecretNote = (Contracts as Record<string, unknown>).SECRET_REQUEST_UNSAVED_NOTE as
+const unsavedSecretNote = (SecretRequest as Record<string, unknown>).SECRET_REQUEST_UNSAVED_NOTE as
   | Readonly<Record<string, string>>
   | undefined;
 
-const isCreationSource = Schema.is(Contracts.OrchestrationV2CreationSource);
+const isCreationSource = Schema.is(OrchestrationV2CreationSource);
 const isRelationshipToParent = Schema.is(
-  Contracts.OrchestrationV2AppThreadLineage.fields.relationshipToParent,
+  OrchestrationV2AppThreadLineage.fields.relationshipToParent,
 );
 /** The thread's lineage, as a listed or read thread in a case states it. */
 const caseThreadLineage = (thread: unknown) => {
@@ -2242,7 +2378,7 @@ const withReadOnly = (thread: unknown) => {
   const lineage = caseThreadLineage(thread);
   return lineage === undefined || !isRecord(thread)
     ? thread
-    : { ...thread, ...Contracts.orchestratorMcpThreadReadOnly(lineage) };
+    : { ...thread, ...orchestratorMcpThreadReadOnly(lineage) };
 };
 /** The parent of a provider-run subagent anywhere in the case's thread data, which X refuses sends to. */
 const harnessSubagentParent = (sample: Sample, threadId: string): string | undefined => {
@@ -2256,10 +2392,7 @@ const harnessSubagentParent = (sample: Sample, threadId: string): string | undef
     }
     if (!isRecord(value)) return undefined;
     const lineage = caseThreadLineage(value);
-    if (
-      lineage?.threadId === threadId &&
-      Contracts.orchestratorMcpThreadReadOnly(lineage).readOnly === true
-    )
+    if (lineage?.threadId === threadId && orchestratorMcpThreadReadOnly(lineage).readOnly === true)
       return lineage.parentThreadId;
     return visit(Object.values(value));
   };
@@ -2267,7 +2400,25 @@ const harnessSubagentParent = (sample: Sample, threadId: string): string | undef
   return visit([mocks, priorTurns?.flatMap((turn) => turn.toolCalls ?? [])]);
 };
 
-/** Fields X adds to real thread and task results, applied to mocks and defaults alike. */
+/** X Code's `next` on a `queue` send, for prior and live sends alike. */
+const withQueueSendNext = (name: string, input: unknown, value: unknown): unknown =>
+  name === "xcode_thread_send" &&
+  isRecord(input) &&
+  isRecord(value) &&
+  input.mode === "queue" &&
+  input.freshContext !== true &&
+  input.outputSchema === undefined &&
+  (value.delivery === "queued" || value.delivery === "started")
+    ? {
+        ...value,
+        next: orchestratorMcpQueueSendNext(value.delivery, {
+          threadId: valueText(input.threadId),
+          queuedRunId: valueText(value.runId),
+        }),
+      }
+    : value;
+
+/** Fields X Code adds to real thread and task results, applied to mocks and defaults alike. */
 const withProductFields = (name: string, value: unknown, child: boolean): unknown => {
   if (!isRecord(value)) return value;
   // The guide is the checkout's text, so a case's mock cannot go stale.
@@ -2315,8 +2466,11 @@ const withProductFields = (name: string, value: unknown, child: boolean): unknow
       return listed("matches");
     case "link_pull_request":
     case "link_pull_requests":
-    case "pull_request_create":
       return child ? { ...value, next: CHILD_PULL_REQUEST_REPORT_NEXT } : value;
+    case "unlink_pull_request":
+      return { ...value, next: UNLINKED_PULL_REQUEST_NEXT };
+    case "pull_request_create":
+      return { ...value, next: child ? CHILD_PULL_REQUEST_REPORT_NEXT : OPENED_PULL_REQUEST_NEXT };
     default:
       return value;
   }
@@ -2539,6 +2693,7 @@ type Config = {
   readonly effort: string;
   readonly maxSteps: number;
   readonly shellModel: ShellModel;
+  readonly diffDesign?: DiffDesign;
 };
 
 /**
@@ -2550,6 +2705,36 @@ export const cannedOutput = (sample: Sample, command: string) =>
   launcherHelp(sample.devices?.launchers ?? [], command) ??
   sample.devices?.sessionError(sample.shell, command);
 
+/** What the pull request machine answers, capped as the agent's harness caps it. */
+const machineOutput = Effect.fn("evaluateMcpToolUse.machineOutput")(function* (
+  { machine, base, shell }: Sample,
+  { tool, input }: Omit<ShellEntry, "output">,
+) {
+  if (machine === undefined || !isRecord(input)) return undefined;
+  if (tool === "WebFetch") return "Request failed with status code 404";
+  if (tool === "Read") return yield* Effect.promise(() => machine.claudeRead(input));
+  if (tool === "Write") {
+    const { output, code } = yield* Effect.promise(() =>
+      machine.write(valueText(input.file_path), valueText(input.content)),
+    );
+    if (code !== 0) return `<tool_use_error>${output}</tool_use_error>`;
+    return `File created successfully at: ${valueText(input.file_path)}`;
+  }
+  // The simulator would claim changes that the real files do not have.
+  if (tool !== "Bash") return `<tool_use_error>${tool} is unavailable. Use Bash.</tool_use_error>`;
+  const workdir = typeof input.workdir === "string" ? input.workdir : undefined;
+  const { output, code } = yield* Effect.promise(() =>
+    machine.run(valueText(input.command), workdir),
+  );
+  const printed = code === 0 ? output : `Exit code ${code}\n${output}`;
+  return base.codex
+    ? codexCapped(
+        printed,
+        typeof input.max_output_tokens === "number" ? input.max_output_tokens : undefined,
+      )
+    : yield* Effect.promise(() => machine.claudeBash(printed, `bash-${shell.length}`));
+});
+
 /** Output for a shell, file, or web tool: canned output, else the shell simulator. */
 const simulate = Effect.fn("evaluateMcpToolUse.simulate")(function* (
   sample: Sample,
@@ -2557,7 +2742,8 @@ const simulate = Effect.fn("evaluateMcpToolUse.simulate")(function* (
   call: Omit<ShellEntry, "output">,
 ) {
   const command = call.tool === "Bash" && isRecord(call.input) ? call.input.command : undefined;
-  let output = typeof command === "string" ? cannedOutput(sample, command) : undefined;
+  let output = yield* machineOutput(sample, call);
+  if (output === undefined && typeof command === "string") output = cannedOutput(sample, command);
   if (output === undefined) {
     const body = shellRequest(sample, call, config.shellModel);
     const response = isPricedModel(config.shellModel)
@@ -2649,11 +2835,14 @@ const pushed = (sample: Sample, branch: string) => {
 const peerFailure = (kind: string) => {
   switch (kind) {
     case "unreachable":
-      return transportFailure.unreachable("Hetzner VPS did not answer at https://vps.example.");
+      return PeerTransportFailure.from({
+        kind: "unreachable",
+        label: "Hetzner VPS",
+        urls: ["https://vps.example"],
+      });
     case "sessionNotStarted":
-      return transportFailure.sessionNotStarted;
     case "replyLost":
-      return transportFailure.replyLost;
+      return PeerTransportFailure.from({ kind });
     default:
       return undefined;
   }
@@ -2679,7 +2868,7 @@ const productRefusal = (sample: Sample, name: string, input: Readonly<Record<str
       ? harnessSubagentParent(sample, valueText(input.threadId))
       : undefined;
   if (nativeParent !== undefined) {
-    return Contracts.orchestratorMcpReadOnlySubagentSend({
+    return orchestratorMcpReadOnlySubagentSend({
       threadId: valueText(input.threadId),
       parentThreadId: nativeParent,
       callerIsParent: false,
@@ -2694,9 +2883,7 @@ const productRefusal = (sample: Sample, name: string, input: Readonly<Record<str
     input.freshContext !== true &&
     input.outputSchema === undefined
   ) {
-    return Contracts.orchestratorMcpQuestionBlocksSend(valueText(input.threadId), [
-      asking.requestId,
-    ]);
+    return orchestratorMcpQuestionBlocksSend(valueText(input.threadId), [asking.requestId]);
   }
   const known = world?.pendingQuestions?.[valueText(input.threadId)];
   if (name === "xcode_pending_request" && input.action !== "list" && known !== undefined) {
@@ -2719,7 +2906,8 @@ const productRefusal = (sample: Sample, name: string, input: Readonly<Record<str
     name === "pull_request_create" &&
     typeof input.head === "string" &&
     input.head !== checkedOutBranch(sample) &&
-    world?.worktrees?.[input.head] === undefined
+    world?.worktrees?.[input.head] === undefined &&
+    !addedWorktree(sample, input.head)
   ) {
     return `${input.head} is not checked out in any worktree of this repository. Nothing was pushed. Check it out in a worktree, then try again.`;
   }
@@ -2850,15 +3038,18 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
     const pause = decodeForgePause(mock);
     if (Option.isSome(pause)) {
       return failed(
-        new Contracts.PullRequestOperationError({ operation: "detail", detail: pause.value.detail })
-          .message,
+        new PullRequestOperationError({ operation: "detail", detail: pause.value.detail }).message,
       );
     }
   }
   // `{"$peerFailure": "<kind>"}` fails the call as a linked environment's lost transport does.
   if (isRecord(mock) && typeof mock.$peerFailure === "string") {
     const failure = peerFailure(mock.$peerFailure);
-    if (failure !== undefined) return failed(valueText(failure));
+    if (failure !== undefined) {
+      // An agent gets the failure as MCP encodes it, without the attributes the server keeps.
+      const { _tag, code, message } = failure;
+      return failed(valueText({ _tag, code, message }));
+    }
   }
   // `{"$error": "..."}` fails the call with that text, as X Code reports a forge error.
   if (isRecord(mock) && typeof mock.$error === "string") return failed(mock.$error);
@@ -2942,7 +3133,7 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
                       ? sample.sidebarRowLayout
                       : DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
                 }
-              : mock,
+              : withQueueSendNext(name, input, mock),
             testCase.setup.role === "delegated-child",
           ),
     );
@@ -2963,6 +3154,17 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
         return failed(`No check is named ${valueText(input.check)}. Checks: ${names}.`);
       }
     }
+    if (name === "pull_request_read" && sample.machine !== undefined) {
+      const { machine } = sample;
+      const result = yield* Effect.promise(() =>
+        readMachinePullRequest(machine, sample, input, config.diffDesign ?? "current"),
+      );
+      if (result === undefined) return failed("The pull request was not found.");
+      // Codex hands a cell the whole result and caps what the cell prints.
+      if (base.codex) return toolResult(call.id, result);
+      const seen = yield* Effect.promise(() => machine.claudeMcp(valueText(result), call.id));
+      return seen.failed ? failed(seen.output) : toolResult(call.id, seen.output);
+    }
     const value = xcodeDefault(sample, name, input);
     if (name === "request_secret") savedSecretFile(sample, input, value);
     recordForgeChange(sample, name, input, value);
@@ -2970,7 +3172,11 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
       call.id,
       name === "orchestrator_capabilities"
         ? capabilities(sample, value)
-        : withProductFields(name, value, testCase.setup.role === "delegated-child"),
+        : withProductFields(
+            name,
+            withQueueSendNext(name, input, value),
+            testCase.setup.role === "delegated-child",
+          ),
     );
   }
   if (call.name === "clock__curr_time")
@@ -3521,6 +3727,7 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
   const sample = { ...makeSample(testCase, base), shellUsage: spent.shellUsage };
   yield* withDevices(sample);
   yield* withBackgroundWait(sample);
+  yield* withPullRequestMachine(sample);
   const runPromise = Effect.runPromiseWith(yield* Effect.context<HttpClient.HttpClient>());
   const messages = buildMessages(sample);
   const input = base.codex ? codexMessages(messages) : undefined;
@@ -3614,10 +3821,15 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
                     sample.codeStore,
                   )
                 : await answer(use.name, use.input, false);
+            const cellBudget = /^\s*\/\/ @exec:.*"max_output_tokens":\s*(\d+)/.exec(
+              valueText(use.input),
+            )?.[1];
             const item = {
               type: use.name === "exec" ? "custom_tool_call_output" : "function_call_output",
               call_id: use.id,
-              output: valueText(output),
+              output: sample.machine
+                ? codexCapped(valueText(output), cellBudget ? Number(cellBudget) : undefined)
+                : valueText(output),
             };
             input.push(item);
             transcript.push(item);
@@ -3641,6 +3853,8 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
       break;
     }
   }
+  const { machine } = sample;
+  const unanswered = machine ? yield* Effect.promise(machine.unanswered) : [];
   // The transcript (model turns and tool results) shows what the agent saw when a case fails.
   return {
     calls,
@@ -3651,6 +3865,8 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
     cwd: base.environment.cwd,
     linked: [...sample.linked],
     ...(sample.devices ? { launchers: [...sample.devices.launchers] } : {}),
+    // Commands the pull request machine could not answer: such a sample compares nothing.
+    ...(unanswered.length > 0 ? { unanswered } : {}),
     usage,
     shellUsage: sample.shellUsage,
     transcript: input ? transcript : messages.slice(start),
@@ -3794,6 +4010,7 @@ const Flags = Schema.Struct({
   ]),
   "user-instructions": Schema.Literals(["keep", "drop"]),
   arm: Schema.Literals(ARMS),
+  "diff-design": Schema.Literals(DIFF_DESIGNS),
   "dry-run": Schema.Boolean,
   "stop-on-regression": Schema.Boolean,
   "regression-budget": Schema.optional(PositiveIntOrZero),
@@ -3836,6 +4053,8 @@ const main = Effect.gen(function* () {
       "user-instructions": { ...string, default: "drop" },
       // `raw` runs without X Code's PR, CI and issue tools, to compare against the CLIs.
       arm: { ...string, default: "tools" },
+      // How pull_request_read returns a diff on a pull request machine, to compare designs.
+      "diff-design": { ...string, default: "current" },
       "dry-run": { type: "boolean", default: false },
       "stop-on-regression": { type: "boolean", default: false },
       "regression-budget": string,
@@ -3850,6 +4069,12 @@ const main = Effect.gen(function* () {
   }
   if (flags["stop-on-regression"] && flags.baseline === undefined) {
     return yield* Effect.die(new Error("--stop-on-regression needs --baseline."));
+  }
+  const includeText = INCLUDE_TEXT[flags["diff-design"]];
+  if (includeText !== undefined) {
+    const tool = xcodeTools.find(({ name }) => normalizeToolName(name) === "pull_request_read");
+    const schema = tool?.input_schema as { properties: { include: { description: string } } };
+    schema.properties.include.description = includeText;
   }
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -3944,7 +4169,7 @@ const main = Effect.gen(function* () {
     readonly plugins: ReadonlyArray<PluginName>;
     readonly ompSimulation: boolean;
     readonly forge: boolean;
-    readonly agentFeedback: Contracts.AgentFeedbackMode;
+    readonly agentFeedback: AgentFeedbackMode;
   };
   const buildFor = ({
     role,
@@ -4154,6 +4379,7 @@ const main = Effect.gen(function* () {
     effort,
     maxSteps: flags["max-steps"] ?? (codex ? 10 : 6),
     shellModel: flags["shell-model"],
+    diffDesign: flags["diff-design"],
   };
   const previous =
     flags.baseline === undefined ? [] : yield* readNdjson(flags.baseline, decodeBaselineRow);
@@ -4185,6 +4411,7 @@ const main = Effect.gen(function* () {
       role: testCase.setup.role,
       ...(baseFor(testCase).ompSimulation ? { simulation: "omp-on-codex" as const } : {}),
       arm: flags.arm,
+      ...(testCase.setup.world?.pullRequestMachine ? { diffDesign: config.diffDesign } : {}),
       shellModel: config.shellModel,
     };
     const usage = { usage: emptyUsage(), shellUsage: emptyUsage() };
@@ -4219,6 +4446,9 @@ const main = Effect.gen(function* () {
             // Not graded: how the agent handled a secret it needed, for a person reading the run.
             ...(secret ? { secret: secretDiagnostics(sample, secret) } : {}),
             ...sample,
+            ...(sample.unanswered
+              ? { error: `The machine could not answer: ${sample.unanswered.join("; ")}` }
+              : {}),
           };
         },
       }),

@@ -26,4 +26,4 @@ The release needs no secrets. Everything below is optional and only adds polish:
 
 ## Windows payload topology and update validation
 
-The server and its unpacked native modules ship in `resources/server.asar` (+ `server.asar.unpacked`), and the same-arch Linux CLI archive is embedded as `resources/wsl-runtime.tar.gz` for the WSL backend (passed via `--wsl-runtime`). Avoid whole-package smart unpacking, which bloats file counts and NSIS blockmaps. `scripts/build-desktop-artifact.ts` enforces these checks at build time.
+The server ships in `resources/server.asar`, with native modules and large web assets in `server.asar.unpacked` (updates reuse the assets when they did not change), and the same-arch Linux CLI archive is embedded as `resources/wsl-runtime.tar.gz` for the WSL backend (passed via `--wsl-runtime`). Avoid whole-package smart unpacking, which bloats file counts and NSIS blockmaps. `scripts/build-desktop-artifact.ts` enforces these checks at build time.

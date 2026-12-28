@@ -136,9 +136,13 @@ const fixture = Effect.fn("OpenCode2Test.fixture")(function* (
               ? 500
               : 204;
       } else if (url.pathname === "/api/mcp") {
+        const catalogPut = calls.findIndex(
+          (call) => call.method === "PUT" && call.path.endsWith("_catalog"),
+        );
         if (
           options.failFirstCatalogStatus &&
-          calls.filter((call) => call.path === "/api/mcp").length === 1
+          catalogPut >= 0 &&
+          calls.slice(catalogPut).filter((call) => call.path === "/api/mcp").length === 1
         )
           status = 500;
         data = {
@@ -146,7 +150,7 @@ const fixture = Effect.fn("OpenCode2Test.fixture")(function* (
           data: [...nativeConfigurations.keys()].map((path) => ({
             name: path.split("/").at(-1),
             status:
-              options.catalogStatus === "failed"
+              options.catalogStatus === "failed" && path.endsWith("_catalog")
                 ? { status: "failed", error: "unavailable" }
                 : { status: "connected" },
           })),
@@ -281,6 +285,7 @@ const fixture = Effect.fn("OpenCode2Test.fixture")(function* (
           external: options.external ?? true,
           url: "http://opencode.test",
           version: "2.2.6",
+          environment: {},
         });
       }).pipe(Effect.scoped),
   });

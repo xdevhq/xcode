@@ -22,9 +22,7 @@ import * as HttpApiMiddleware from "effect/http-api/HttpApiMiddleware";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as HttpServerRespondable from "effect/http/HttpServerRespondable";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
-
 import { SELF_HOSTED_RELAY_HOOK_DELIVERY_PATH } from "./selfHostedRelayHooks.ts";
-
 import {
   AuthAccessTokenResult,
   AuthBrowserSessionRequest,

@@ -1,6 +1,6 @@
 import type { WorkEntryIconName } from "@xcode/client-runtime/work-log/entry-icon";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
-import { type ToolActivityIcon } from "@xcode/contracts";
+import type { ToolActivityIcon } from "@xcode/contracts";
 import { toolActivityFaviconUrl } from "@xcode/shared/favicon";
 import { getProjectFaviconCacheKey } from "@xcode/shared/projectFavicon";
 import { use, useState } from "react";

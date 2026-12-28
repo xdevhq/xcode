@@ -23,7 +23,6 @@ import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/
 import { AppBar } from "../../components/ui/AppBar";
 import { Button } from "../../components/ui/Button";
 import { GlassSurface } from "../../components/ui/GlassSurface";
-import { formatCompactRelativeTime } from "@xcode/client-runtime/relative-time";
 import { compareTimestamps } from "../../lib/time";
 import { composerPullRequests } from "../../state/pull-requests";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -36,6 +35,9 @@ import { usePullRequestPermissions } from "./usePullRequestPermissions";
 import { pullRequestReviewKey } from "@xcode/client-runtime/pull-request-review-drafts";
 import { PullRequestCompletionSuggestions } from "./PullRequestCompletionSuggestions";
 import { usePullRequestCompletions } from "./usePullRequestCompletions";
+import { RelativeTime } from "../../components/RelativeTime";
+import { reviewThreadDiffFocus } from "@xcode/client-runtime/review-guide-tour";
+import { usePullRequestReviewDraft } from "./usePullRequestReviewDraft";
 
 export function PullRequestDiscussionScreen({
   route,
@@ -54,8 +56,9 @@ function Discussion({ params }: { params: PullRequestParams & { readonly discuss
   const gt = useGT();
   const messages = useMessages();
   const insets = useSafeAreaInsets();
-  const keyboardVisible = useKeyboardState((state) => state.isVisible);
-  const bottomInset = keyboardVisible ? 8 : Math.max(insets.bottom, 12);
+  // Android reports a floating or hardware keyboard as visible at height 0, covering nothing.
+  const keyboardCoversBottom = useKeyboardState((state) => state.height > 0);
+  const bottomInset = keyboardCoversBottom ? 8 : Math.max(insets.bottom, 12);
   const activity = useEnvironmentQuery(composerPullRequests.activity(target));
   const detail = useEnvironmentQuery(composerPullRequests.detail(target));
   const permissions = usePullRequestPermissions(params, detail.data);
@@ -71,7 +74,9 @@ function Discussion({ params }: { params: PullRequestParams & { readonly discuss
       (thread) => thread.id === params.discussionId,
     );
   const filePath = thread?.path ?? null;
-  const [body, setBody] = useState("");
+  const store = usePullRequestReviewDraft(params, params.discussionId);
+  const body = store.draft.comment;
+  const setBody = (comment: string) => store.update((draft) => ({ ...draft, comment }));
   const completions = usePullRequestCompletions({
     environmentId: params.environmentId,
     projectId: params.projectId,
@@ -122,7 +127,8 @@ function Discussion({ params }: { params: PullRequestParams & { readonly discuss
         input: { ...target.input, threadId: thread.id, body: submitted },
       });
       if (AsyncResult.isFailure(response)) return response;
-      setBody((current) => (current === submitted ? "" : current));
+      store.update((draft) => (draft.comment === submitted ? { ...draft, comment: "" } : draft));
+      void store.flush();
       setNotice(gt`Reply posted.`);
       refresh();
       return response;
@@ -164,6 +170,7 @@ function Discussion({ params }: { params: PullRequestParams & { readonly discuss
       ? resolvePullRequestReviewAnchor(location.anchor, [], [{ comments }])
       : null;
   const canReply = permissions.canReply && Boolean(thread);
+  const draftError = canReply ? store.error : null;
   const resolveLabel = thread?.isResolved
     ? gt({ context: "review thread" })`Unresolve`
     : gt({ context: "review thread" })`Resolve`;
@@ -232,7 +239,11 @@ function Discussion({ params }: { params: PullRequestParams & { readonly discuss
                   <Button
                     label={gt`View file diff`}
                     onPress={() =>
-                      navigation.navigate("PullRequestFile", { ...params, path: filePath })
+                      navigation.navigate("PullRequestFile", {
+                        ...params,
+                        path: filePath,
+                        focus: reviewThreadDiffFocus(thread),
+                      })
                     }
                   />
                 )}
@@ -268,7 +279,7 @@ function Discussion({ params }: { params: PullRequestParams & { readonly discuss
                     {comment.author?.login ?? gt`Unknown author`}
                   </Text>
                   <Text className="text-2xs text-foreground-muted">
-                    {formatCompactRelativeTime(comment.createdAt, messages)}
+                    <RelativeTime timestamp={comment.createdAt} />
                   </Text>
                 </View>
                 <PullRequestMarkdown markdown={comment.body} />
@@ -291,9 +302,9 @@ function Discussion({ params }: { params: PullRequestParams & { readonly discuss
                 onPress={() => void more()}
               />
             ) : null}
-            {error || activity.error ? (
+            {error || activity.error || draftError ? (
               <Text selectable className="py-4 text-sm text-danger-foreground">
-                {error ?? activity.error}
+                {error ?? activity.error ?? draftError}
               </Text>
             ) : null}
             {notice ? <Text className="py-4 text-sm text-foreground-muted">{notice}</Text> : null}

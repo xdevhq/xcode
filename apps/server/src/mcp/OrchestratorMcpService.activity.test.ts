@@ -9,7 +9,6 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
-  OrchestratorMcpThreadReadResult,
   ProjectId,
   HarnessInstanceId,
   RunAttemptId,
@@ -18,6 +17,9 @@ import {
   ThreadId,
   type ThreadPullRequestLink,
   TurnItemId,
+  CommandId,
+  EventId,
+  OrchestratorMcpThreadReadPage,
 } from "@xcode/contracts";
 import {
   expandAssistantCitationsForHarness,
@@ -30,7 +32,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -39,8 +40,16 @@ import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts
 import type * as McpInvocationContext from "./McpInvocationContext.ts";
 import { idleThreadProjection, liveThreadShell } from "./McpToolAccess.testkit.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
+import * as Queue from "effect/Queue";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 
-const encodeThreadRead = Schema.encodeEffect(OrchestratorMcpThreadReadResult);
+type SecretRequestRecord = Extract<
+  OrchestrationV2ServerCommand,
+  { readonly type: "secret_request.record" }
+>;
+
+const encodeThreadRead = Schema.encodeEffect(OrchestratorMcpThreadReadPage);
 const environmentId = EnvironmentId.make("environment-mcp-orchestrator-detail");
 const environmentDescriptor = descriptorOf(environmentId, "MCP activity test");
 const projectId = ProjectId.make("project-mcp-orchestrator-detail");
@@ -372,7 +381,12 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
         let callerUnavailable = false;
         let shellState: Pick<
           OrchestrationV2ThreadShell,
-          "status" | "latestRunId" | "activeRunId" | "activityRunStatus"
+          | "status"
+          | "latestRunId"
+          | "activeRunId"
+          | "activityRunStatus"
+          | "lastErrorClass"
+          | "usageLimitResetAt"
         > = {
           status: "running",
           latestRunId: activeRunId,
@@ -548,12 +562,18 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
           currentRuns = [makeRun({ id: activeRunId, ordinal: 1, status: "failed" })];
           shellState = {
             status: "failed",
+            lastErrorClass: "usage_limit",
+            usageLimitResetAt: "2099-01-01T00:00:00.000Z",
             latestRunId: activeRunId,
             activeRunId: null,
             activityRunStatus: null,
           };
           const failed = yield* service.readThread(makeScope(), { threadId: parentThreadId });
-          expect(failed.thread.status).toBe("failed");
+          expect(failed.thread).toMatchObject({
+            status: "failed",
+            lastErrorClass: "usage_limit",
+            usageLimitResetAt: "2099-01-01T00:00:00.000Z",
+          });
 
           currentRuns = [makeRun({ id: cancelledRunId, ordinal: 2, status: "cancelled" })];
           shellState = {
@@ -714,10 +734,8 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
               maxCharsPerItem,
             });
             textOffset += text.length;
-            expect(result.items[0]).toMatchObject({
-              text,
-              textTruncated: index < expected.length - 1,
-            });
+            expect(result.items[0]?.text).toBe(text);
+            expect(result.items[0]?.textTruncated ?? false).toBe(index < expected.length - 1);
             expect(result.items[0]?.nextTextOffset).toBe(
               index < expected.length - 1 ? textOffset : undefined,
             );
@@ -725,7 +743,7 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
         }
         for (const [maxCharsPerItem, expected] of [
           [1, { text: "😀", textTruncated: true, nextTextOffset: 3 }],
-          [5, { text: "😀bc", textTruncated: false }],
+          [5, { text: "😀bc", textTruncated: undefined }],
         ] as const) {
           const midPair = yield* service.readThread(makeScope(), {
             threadId: parentThreadId,
@@ -734,7 +752,8 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
             textOffset: 2,
             maxCharsPerItem,
           });
-          expect(midPair.items[0]).toMatchObject(expected);
+          expect(midPair.items[0]?.text).toBe(expected.text);
+          expect(midPair.items[0]?.textTruncated).toBe(expected.textTruncated);
           if (!expected.textTruncated) {
             expect(midPair.items[0]?.nextTextOffset).toBeUndefined();
           }
@@ -790,7 +809,7 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
           ...read,
           textOffset: page.nextTextOffset!,
         });
-        expect(rest.items[0]?.textTruncated).toBe(false);
+        expect(rest.items[0]?.textTruncated).toBeUndefined();
         expect([page.text, rest.items[0]?.text].join("")).toBe(
           expandAssistantCitationsForHarness(reply),
         );
@@ -830,16 +849,17 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
           sourceItemId: TurnItemId.make(`turn-item-mcp-long-${position}`),
           runId: activeRunId,
           title: null,
-          content: "x".repeat(1_500),
+          content: { input: "ls", output: "x".repeat(1_400) },
         }),
       );
       const pageOptions: Array<unknown> = [];
+      let pageRows = rows;
 
       const layer = layerService({
         getTimelinePage: (_threadId, options) => {
           pageOptions.push(options);
           return Effect.succeed({
-            items: rows,
+            items: pageRows,
             totalItems: 3_000,
             hasMore: false,
             hasEarlier: true,
@@ -906,6 +926,52 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
         expect(linked.items.at(-1)?.position).toBe(99);
         expect(linked.earlierPosition).toBe(linked.items[0]?.position);
         expect(linked.hasMore).toBe(false);
+
+        // An agent's items carry each command once, and the page holds more of them for it.
+        const newest = rows[99]!;
+        expect(result.items.length).toBeGreaterThan(outside.items.length * 1.5);
+        expect(result.items.at(-1)).toEqual({
+          position: 99,
+          itemId: newest.sourceItemId,
+          runId: activeRunId,
+          type: "command_execution",
+          commandInput: "ls",
+          commandOutput: "x".repeat(1_400),
+          updatedAt: DateTime.formatIso(newest.item.updatedAt),
+        });
+        for (const full of [outside, linked]) {
+          expect(full.items.at(-1)).toMatchObject({
+            visibility: "local",
+            sourceThreadId: parentThreadId,
+            messageId: null,
+            createdBy: null,
+            creationSource: null,
+            status: "completed",
+            title: null,
+            text: `$ ls\n${"x".repeat(1_400)}`,
+            textTruncated: false,
+          });
+        }
+
+        const identity = {
+          threadId: parentThreadId,
+          title: "Parent",
+          link: result.thread.link,
+        };
+        expect(result.thread.status).toBe("running");
+        expect(fromStart.thread.status).toBe("running");
+        for (const later of [
+          { beforePosition: 90 },
+          { afterPosition: 5 },
+          { itemId: newest.sourceItemId },
+        ]) {
+          const page = yield* service.readThread(makeScope(), { ...read, ...later });
+          expect(page.thread).toEqual(identity);
+        }
+        // Agents catch up on a running thread by reading forward to its end.
+        pageRows = rows.slice(-2);
+        const caughtUp = yield* service.readThread(makeScope(), { ...read, afterPosition: 97 });
+        expect(caughtUp.thread.status).toBe("running");
       }).pipe(Effect.provide(layer));
     }),
   );
@@ -976,30 +1042,38 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
           expect(positions).toEqual(rows.map((row) => row.position));
 
           const redacted = input.replace("token", "[withheld]");
-          const pages: Array<string> = [];
-          const inputs: string[] = [];
-          const outputs: string[] = [];
-          let textOffset: number | null = 0;
-          while (textOffset !== null) {
-            const result: OrchestratorMcpThreadReadResult = yield* service.readThread(makeScope(), {
-              threadId: parentThreadId,
-              view: "activity",
-              itemId: rows[0]!.sourceItemId,
-              textOffset,
-              maxCharsPerItem: 50_000,
-            });
-            expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(50_000);
-            const [item] = result.items;
-            expect(item?.text?.isWellFormed()).toBe(true);
-            pages.push(item!.text!);
-            inputs.push(item!.commandInput!);
-            outputs.push(item!.commandOutput ?? "");
-            textOffset = item!.nextTextOffset ?? null;
+          const outsideScope = {
+            ...makeScope(),
+            thread: undefined,
+            client: { sessionId: "session-1", label: "claude.ai", access: "read-only" as const },
+          };
+          for (const scope of [outsideScope, makeScope()]) {
+            const texts: Array<string | null | undefined> = [];
+            const inputs: string[] = [];
+            const outputs: string[] = [];
+            let textOffset: number | null = 0;
+            while (textOffset !== null) {
+              const result: OrchestratorMcpThreadReadPage = yield* service.readThread(scope, {
+                threadId: parentThreadId,
+                view: "activity",
+                itemId: rows[0]!.sourceItemId,
+                textOffset,
+                maxCharsPerItem: 50_000,
+              });
+              expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(50_000);
+              const [item] = result.items;
+              expect(item?.commandOutput?.isWellFormed()).toBe(true);
+              texts.push(item!.text);
+              inputs.push(item!.commandInput!);
+              outputs.push(item!.commandOutput ?? "");
+              textOffset = item!.nextTextOffset ?? null;
+            }
+            expect(outputs.length).toBeGreaterThan(1);
+            expect(inputs.join("")).toBe(redacted);
+            expect(outputs.join("")).toBe(output);
+            if (scope === outsideScope) expect(texts.join("")).toBe(`$ ${redacted}\n${output}`);
+            else expect(texts.every((text) => text === undefined)).toBe(true);
           }
-          expect(pages.length).toBeGreaterThan(1);
-          expect(pages.join("")).toBe(`$ ${redacted}\n${output}`);
-          expect(inputs.join("")).toBe(redacted);
-          expect(outputs.join("")).toBe(output);
 
           threadTitle = "標".repeat(30_000);
           const underHugeTitle = yield* service.readThread(makeScope(), {
@@ -1008,7 +1082,7 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
             itemId: rows[0]!.sourceItemId,
             maxCharsPerItem: 50_000,
           });
-          expect(underHugeTitle.items[0]?.text?.length).toBeGreaterThan(1_000);
+          expect(underHugeTitle.items[0]?.commandOutput?.length).toBeGreaterThan(1_000);
         }).pipe(Effect.provide(layer));
       }),
   );
@@ -1487,6 +1561,90 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
     }),
   );
 
+  it.effect("requestSecret waits for its card without reading the thread's finished runs", () =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make("thread-mcp-secret-wait");
+      const scope = { ...makeScope(), thread: { ...makeScope().thread!, threadId } };
+      const run = {
+        ...makeRun({ id: RunId.make("run-mcp-secret-wait"), ordinal: 1, status: "running" }),
+        threadId,
+        rootNodeId: taskId,
+      };
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const sql = yield* SqlClient.SqlClient;
+      yield* store.apply({
+        id: EventId.make("event-mcp-secret-wait-thread"),
+        type: "thread.created",
+        threadId,
+        occurredAt: now,
+        payload: idleThreadProjection(makeShell({ threadId, title: "Parent" })).thread,
+      });
+      yield* store.apply({
+        id: EventId.make("event-mcp-secret-wait-run"),
+        type: "run.created",
+        threadId,
+        occurredAt: now,
+        payload: run,
+      });
+      // A finished run that can't be decoded, so reading it fails the wait. The first read, which
+      // checks who owns the request, still covers every run, so it is only there while waiting.
+      const addUnreadableRun = sql`INSERT INTO orchestration_v2_projection_runs
+        (run_id, thread_id, ordinal, harness, status, requested_at, payload_json)
+        VALUES ('run-mcp-secret-old', ${threadId}, 0, 'codex', 'completed', '1969-01-01', '{}')`;
+      const removeUnreadableRun = sql`DELETE FROM orchestration_v2_projection_runs WHERE run_id = 'run-mcp-secret-old'`;
+
+      const threads = yield* ThreadManagementService.ThreadManagementService;
+      const cards = yield* Queue.unbounded<SecretRequestRecord>();
+      yield* Effect.gen(function* () {
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        const ask = (clientRequestId: string) =>
+          service
+            .requestSecret(scope, { label: "Secret", reason: "Test", clientRequestId })
+            .pipe(Effect.forkChild({ startImmediately: true }));
+
+        const answered = yield* ask("answered");
+        const card = yield* Queue.take(cards);
+        yield* addUnreadableRun;
+        yield* threads.dispatch({
+          ...card,
+          commandId: CommandId.make("command-mcp-secret-wait-decline"),
+          secretStatus: "declined",
+        });
+        yield* TestClock.adjust("500 millis");
+        expect(yield* Fiber.join(answered)).toMatchObject({ status: "declined" });
+
+        yield* removeUnreadableRun;
+        const stopped = yield* ask("stopped");
+        yield* Queue.take(cards);
+        yield* addUnreadableRun;
+        yield* store.apply({
+          id: EventId.make("event-mcp-secret-wait-run-done"),
+          type: "run.updated",
+          threadId,
+          occurredAt: now,
+          payload: { ...run, status: "completed", completedAt: now },
+        });
+        yield* TestClock.adjust("500 millis");
+        expect(yield* Fiber.join(stopped)).toMatchObject({ status: "cancelled" });
+      }).pipe(
+        Effect.provide(
+          layerService({
+            dispatch: (command) =>
+              threads
+                .dispatch(command)
+                .pipe(
+                  Effect.tap(() =>
+                    command.type === "secret_request.record" && command.secretStatus === "pending"
+                      ? Queue.offer(cards, command)
+                      : Effect.void,
+                  ),
+                ),
+          }),
+        ),
+      );
+    }),
+  );
+
   it.effect("harness-run subagents are read-only to sends; delegate_task children are not", () =>
     Effect.gen(function* () {
       const otherParentId = ThreadId.make("thread-mcp-other-parent");
@@ -1541,7 +1699,8 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
         getRunCount: () => Effect.succeed(1),
         listActiveThreadPage: () =>
           Effect.succeed({ threads: [...threads.values()], total: threads.size }),
-        getShellSnapshot: () => Effect.succeed(makeShellSnapshot([...threads.values()])),
+        readShellSnapshot: () =>
+          Effect.succeed(Effect.succeed(makeShellSnapshot([...threads.values()]))),
         sendToThread: (input) => {
           sends.push(input.threadId);
           return Effect.succeed(makeSendResult(input, RunId.make("run-follow-up")));

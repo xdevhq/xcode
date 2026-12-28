@@ -1,6 +1,5 @@
 import { assert } from "@effect/vitest";
 import type { HarnessReplayTranscript } from "@xcode/contracts";
-
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
   assertBaseProjection,
@@ -30,7 +29,7 @@ export function assertKiroCompactionOutput(
   );
   // Compaction drops X Code's instructions from Kiro's context, so the next prompt carries them again.
   assert.deepEqual(
-    prompts.map((frame) => promptText(frame).startsWith("<xcode_instructions>")),
+    prompts.map((frame) => promptText(frame).includes("<xcode_instructions>")),
     [true, true],
   );
 

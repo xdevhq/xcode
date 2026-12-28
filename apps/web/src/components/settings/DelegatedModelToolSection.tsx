@@ -59,7 +59,11 @@ export function DelegatedModelToolSection({
       : undefined) ?? EMPTY_SERVER_HARNESSES
   ).filter((harness) => harness.supportsTextGeneration !== false);
   const instanceEntries = harnessInstanceEntriesFor(harnesses, settings, target?.projectId ?? null);
-  const scopedDisabledReason = useScopedModelDisabledReason(settings, instanceEntries);
+  const scopedDisabledReason = useScopedModelDisabledReason(
+    config.modelKey,
+    settings,
+    instanceEntries,
+  );
   const disabledReason = (instanceId: HarnessInstanceId, model: string) => {
     const entry = instanceEntries.find((candidate) => candidate.instanceId === instanceId);
     return entry === undefined || !config.drivers.has(entry.driverKind)

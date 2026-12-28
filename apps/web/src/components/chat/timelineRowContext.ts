@@ -7,6 +7,7 @@ import type {
   ResponseContextRecord,
   RuntimeRequestId,
   WorktreeSetupSnapshot,
+  AssistantCitation,
 } from "@xcode/contracts";
 import {
   type EnvironmentId,
@@ -53,6 +54,8 @@ export interface TimelineRowSharedState {
   onRespondToApproval:
     | ((requestId: RuntimeRequestId, decision: HarnessApprovalDecision) => Promise<unknown>)
     | undefined;
+  onCiteAssistantText: ((citation: AssistantCitation) => boolean) | undefined;
+  onAskAssistantTextInSideChat: ((citation: AssistantCitation) => boolean) | undefined;
   citationRequest: AssistantCitationTarget | null;
   /** Absent hides "Reply", as in the guest view. */
   onReplyToResponse: ((response: ResponseContextRecord) => boolean) | undefined;

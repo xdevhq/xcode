@@ -26,6 +26,8 @@ import {
   type HarnessThreadId,
   type OrchestrationV2InstructionSnapshot,
   type HarnessTurnId,
+  managedCapabilityDenial,
+  type ThreadPullRequestWatch,
 } from "@xcode/contracts";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -49,7 +51,6 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-
 import { normalizeModelMetricLabel } from "../observability/Attributes.ts";
 import {
   harnessSessionsTotal,
@@ -101,6 +102,13 @@ import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
+import * as NodeUtil from "node:util";
+import { isUnreachableFolder } from "../workspace/WorkspacePaths.ts";
+import { isNetworkPath } from "@xcode/shared/path";
+import * as CommandRelay from "../mcp/CommandRelay.ts";
+import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
+import * as AgentPullRequestEnds from "./AgentPullRequestEnds.ts";
+import { pullRequestWatchWillWake } from "./pullRequestWatch.ts";
 
 const DEFAULT_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
 // A runtime that cannot restore its session comes back as a summary of the thread, so it stays longer.
@@ -135,6 +143,15 @@ type HarnessRetryItem = HarnessErrorItem & {
 };
 /** Suggestions outlive their sessions, so keep only the most recently updated threads. */
 const MAX_PROMPT_SUGGESTIONS = 256;
+const EXTENSION_STATUS_PERSIST_INTERVAL_MS = 1_000;
+const sameSessionExceptExtensionStatuses = (
+  a: OrchestrationV2HarnessSession,
+  b: OrchestrationV2HarnessSession,
+) =>
+  NodeUtil.isDeepStrictEqual(
+    { ...a, extensionStatuses: undefined, updatedAt: b.updatedAt },
+    { ...b, extensionStatuses: undefined },
+  );
 const WORKING_RUN_STATUSES: ReadonlyArray<OrchestrationV2Run["status"]> = [
   "preparing",
   "starting",
@@ -169,6 +186,10 @@ const delegatedTaskWillWake = (records: {
       delivery !== "disposed"
     );
   });
+
+/** An older watch still wakes the thread, but the current goal is not waiting for it. */
+const watchRequestedSince = (watch: ThreadPullRequestWatch, since: number) =>
+  Date.parse(watch.requestedAt ?? watch.startedAt) >= since;
 
 export const HarnessSessionReleaseReason = Schema.Literals([
   "idle_timeout",
@@ -282,8 +303,14 @@ export interface HarnessSessionManagerV2Shape {
     readonly initialTurnAllowsPromptSuggestions?: boolean;
     readonly resumeFromSession?: OrchestrationV2HarnessSession;
     readonly initialNativeThreadId?: string;
+    readonly requireExistingSession?: boolean;
     readonly initialHarnessItemIdentityVersion?: 2;
-  }) => Effect.Effect<HarnessAdapter.HarnessAdapterSessionRuntime, HarnessSessionManagerV2Error>;
+  }) => Effect.Effect<
+    HarnessAdapter.HarnessAdapterSessionRuntime,
+    HarnessSessionManagerV2Error,
+    // Until it closes, another thread's open keeps this process, even after an outside update.
+    Scope.Scope
+  >;
   /** Refuses, before any workspace change, a session `open` would refuse for its driver. */
   readonly checkCompatible: (input: {
     readonly harnessSessionId: HarnessSessionId;
@@ -339,6 +366,8 @@ export interface HarnessSessionManagerV2Shape {
     readonly throughRunOrdinal: number;
     /** Keeps the session when it succeeds with true, checked atomically with the removal. */
     readonly keepIf?: Effect.Effect<boolean>;
+    /** Also ends a process the harness would keep for its next session. */
+    readonly retireProcess?: boolean;
     readonly reason: HarnessSessionReleaseReason;
     readonly detail?: string;
   }) => Effect.Effect<boolean, HarnessSessionManagerV2Error>;
@@ -401,6 +430,8 @@ interface LiveSessionEntry {
   readonly idleThreadUnloads: ReadonlyMap<HarnessThreadId, IdleThreadUnload>;
   /** The machine's address each thread's connection was opened from, to notice that it is dead. */
   readonly internetAddressByThread: Map<ThreadId, string | undefined>;
+  /** Scopes of the starts and rollbacks using this session, which do not count as busy turns. */
+  readonly openScopes: Set<Scope.Scope>;
 }
 
 interface IdleThreadUnload {
@@ -530,6 +561,7 @@ export const layerWithOptions = (
   | HarnessAdapterRegistry.HarnessAdapterRegistryV2
   | HarnessInstallationGate.HarnessInstallationGate
   | ThreadCommandExecutor.ThreadCommandExecutor
+  | AgentPullRequestEnds.AgentPullRequestEnds
   | ThreadViewers.ThreadViewers
 > =>
   Layer.effect(
@@ -541,6 +573,7 @@ export const layerWithOptions = (
       const mcpSessionRegistry = yield* McpSessionRegistry.McpSessionRegistry;
       const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       const mcpCatalogApplications = yield* Effect.serviceOption(McpCatalogApplicationService);
+      const agentPullRequestEnds = yield* AgentPullRequestEnds.AgentPullRequestEnds;
       /** Unreadable settings must preserve explicit browser-access opt-outs. */
       const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
       const projectService = yield* Effect.serviceOption(ProjectService.ProjectService);
@@ -621,7 +654,13 @@ export const layerWithOptions = (
             settings.projectSettingsOverrides[thread.projectId]?.mcpServers ?? {},
           ).flatMap(([name, config]) => (config.transport ? [name] : [])),
         ),
+        toolOverrides: thread.toolOverrides,
       });
+      const mcpGatewayAllowed =
+        Option.isSome(serverSettings) &&
+        managedCapabilityDenial(serverSettings.value.managedPolicy, "mcpGateway") === undefined;
+      const gatewayEnabledIn = (settings: ServerSettingsValue) =>
+        mcpGatewayAllowed && settings.mcpGatewayEnabled;
       const agentAccessSettings = Effect.fn("HarnessSessionManagerV2.agentAccessSettings")(
         function* (threadId: ThreadId) {
           if (Option.isNone(serverSettings))
@@ -639,7 +678,7 @@ export const layerWithOptions = (
             const thread = yield* projectionStore.getThread(threadId);
             const mcp = {
               mcpProject: mcpProjectFor(settings, thread),
-              mcpGatewayEnabled: settings.mcpGatewayEnabled,
+              mcpGatewayEnabled: gatewayEnabledIn(settings),
               tools: resolveAgentTools(settings, thread.projectId, thread.toolOverrides),
             };
             const entries = Object.values(settings.projectSettingsOverrides);
@@ -698,7 +737,7 @@ export const layerWithOptions = (
                   browser: false,
                   device: false,
                   mcpProject: undefined,
-                  mcpGatewayEnabled: settingsRead?.mcpGatewayEnabled ?? false,
+                  mcpGatewayEnabled: settingsRead !== undefined && gatewayEnabledIn(settingsRead),
                   tools: agentTools([], [...lastKnown, ...threadOff], serversOff),
                 };
               }),
@@ -820,8 +859,9 @@ export const layerWithOptions = (
       const isMcpCredentialReserved = (threadId: ThreadId, mcpCredentialId: string) =>
         (mcpCredentialReservations.get(mcpReservationKey(threadId, mcpCredentialId)) ?? 0) > 0;
       const mcpGateway = yield* Effect.serviceOption(McpGateway.McpGateway);
+      const commandRelay = yield* Effect.serviceOption(CommandRelay.CommandRelay);
       // Take the switch and the servers from one snapshot. A failed second read must never
-      // send a configured OAuth client secret directly to the provider.
+      // send a configured OAuth client secret directly to the harness.
       const routeThroughGateway = Effect.fn("HarnessSessionManagerV2.routeThroughGateway")(
         function* (
           credential: McpHarnessSessionConfig,
@@ -852,7 +892,7 @@ export const layerWithOptions = (
             const settings = yield* serverSettings.value.getSettings.pipe(
               Effect.orElseSucceed(() => undefined),
             );
-            if (!settings?.mcpGatewayEnabled) return session;
+            if (settings === undefined || !gatewayEnabledIn(settings)) return session;
             const configured = resolveAgentTools(settings, thread.projectId, thread.toolOverrides);
             // Compare before shell expansion and OAuth routing so unchanged turns do neither.
             if (configured.fingerprint === fingerprint) return session;
@@ -861,7 +901,7 @@ export const layerWithOptions = (
               ...session,
               mcpProject: mcpProjectFor(settings, thread),
               ...gatewayHooks(threadId, configured.fingerprint),
-              tools: yield* routeThroughGateway(session, tools, settings.mcpGatewayEnabled),
+              tools: yield* routeThroughGateway(session, tools, true),
             };
             yield* mcpSessions.set(updated);
             return updated;
@@ -872,6 +912,9 @@ export const layerWithOptions = (
           gatewaySignInRequired: (server: string) =>
             mcpGateway.value.signInRequired(threadId, server),
           refreshGatewayTools,
+          ...(fingerprint !== undefined && Option.isSome(commandRelay)
+            ? { relayCommands: commandRelay.value.relay }
+            : {}),
         };
       };
       /** Serialize prepares per thread so concurrent rotations cannot revoke each other's credentials. */
@@ -999,7 +1042,11 @@ export const layerWithOptions = (
               ...gatewayHooks(threadId, routedFingerprint),
               tools: yield* routeThroughGateway(credential.config, tools, mcpGatewayEnabled),
               hasPendingWake: Effect.gen(function* () {
-                const { subagents } = yield* projectionStore.getThreadRecords(
+                // Before the watches: a command gone from here has already ended its watch.
+                const agentEnds = [
+                  ...(agentPullRequestEnds.byThread.get(threadId)?.values() ?? []),
+                ];
+                const { thread, subagents } = yield* projectionStore.getThreadRecords(
                   threadId,
                   ["subagents"],
                   { subagentStatuses: ACTIVE_SUBAGENT_STATUSES },
@@ -1007,13 +1054,42 @@ export const layerWithOptions = (
                 const runIds = subagents.flatMap((task) =>
                   task.origin === "app_owned" && task.runId !== null ? [task.runId] : [],
                 );
-                if (runIds.length === 0) return false;
-                const { thread, runs } = yield* projectionStore.getThreadRecords(
-                  threadId,
-                  ["runs"],
-                  { runIds },
+                if (runIds.length > 0) {
+                  const { runs } = yield* projectionStore.getThreadRecords(threadId, ["runs"], {
+                    runIds,
+                  });
+                  if (delegatedTaskWillWake({ thread, runs, subagents })) return true;
+                }
+                if (thread.archivedAt !== null || thread.deletedAt !== null) return false;
+                const watches = threadPullRequestsOf(thread).flatMap((link) =>
+                  link.watch !== undefined &&
+                  pullRequestWatchWillWake(link) &&
+                  !agentEnds.some((end) => AgentPullRequestEnds.endsPullRequest(end, link.number))
+                    ? [link.watch]
+                    : [],
                 );
-                return delegatedTaskWillWake({ thread, runs, subagents });
+                if (watches.length === 0) return false;
+                const { runs, harnessThreads } = yield* projectionStore.getThreadRecords(
+                  threadId,
+                  ["runs", "harnessThreads"],
+                  {
+                    latestStartedRunOnly: true,
+                    harnessThreadIds:
+                      thread.activeHarnessThreadId === null ? [] : [thread.activeHarnessThreadId],
+                  },
+                );
+                // A goal can span several runs, so its own start decides when the harness reports it.
+                const goalStartedAt = harnessThreads[0]?.goal?.startedAt;
+                const runStartedAt = runs[0]?.startedAt;
+                const since =
+                  goalStartedAt !== undefined
+                    ? Date.parse(goalStartedAt)
+                    : runStartedAt == null
+                      ? undefined
+                      : DateTime.toEpochMillis(runStartedAt);
+                return (
+                  since !== undefined && watches.some((watch) => watchRequestedSince(watch, since))
+                );
               }).pipe(Effect.orElseSucceed(() => false)),
             });
             reserveMcpCredential(threadId, credential.config.harnessSessionId);
@@ -1143,6 +1219,7 @@ export const layerWithOptions = (
         readonly advanceRuntime?: true;
         readonly onlyIf?: Effect.Effect<boolean>;
         readonly append?: ReadonlyArray<OrchestrationV2DomainEvent>;
+        readonly replaceHarnessSessionSequences?: ReadonlyArray<number>;
       }) {
         const now = yield* DateTime.now;
         const sessionEvents = yield* Effect.forEach(input.threadIds, (threadId) =>
@@ -1162,24 +1239,26 @@ export const layerWithOptions = (
           }),
         );
         const events = [...sessionEvents, ...(input.append ?? [])];
-        if (events.length > 0) {
-          yield* eventSink.write({
-            events,
-            ...(input.advanceRuntime === true
-              ? { advanceHarnessSessionRuntime: input.runtime.harnessSessionId }
-              : {}),
-            ...(input.advanceRuntime === true ||
-            input.runtime.harnessSession.instructionRuntimeId === undefined
-              ? {}
-              : {
-                  expectedHarnessSessionRuntime: {
-                    harnessSessionId: input.runtime.harnessSessionId,
-                    runtimeId: input.runtime.harnessSession.instructionRuntimeId,
-                  },
-                }),
-            ...(input.onlyIf === undefined ? {} : { onlyIf: input.onlyIf }),
-          });
-        }
+        if (events.length === 0) return [];
+        return yield* eventSink.write({
+          events,
+          ...(input.advanceRuntime === true
+            ? { advanceHarnessSessionRuntime: input.runtime.harnessSessionId }
+            : {}),
+          ...(input.advanceRuntime === true ||
+          input.runtime.harnessSession.instructionRuntimeId === undefined
+            ? {}
+            : {
+                expectedHarnessSessionRuntime: {
+                  harnessSessionId: input.runtime.harnessSessionId,
+                  runtimeId: input.runtime.harnessSession.instructionRuntimeId,
+                },
+              }),
+          ...(input.onlyIf === undefined ? {} : { onlyIf: input.onlyIf }),
+          ...(input.replaceHarnessSessionSequences?.length
+            ? { replaceHarnessSessionSequences: input.replaceHarnessSessionSequences }
+            : {}),
+        });
       });
 
       const makeDetachEvent = Effect.fn("HarnessSessionManager.makeDetachEvent")(function* (input: {
@@ -1597,7 +1676,17 @@ export const layerWithOptions = (
       // to a replacement session.
       const writeReleasedSubagentEvents = Effect.fn(
         "HarnessSessionManager.writeReleasedSubagentEvents",
-      )(function* (released: ReleasedHarnessThread, releasedAt: DateTime.Utc) {
+      )(function* (
+        released: Pick<
+          ReleasedHarnessThread,
+          "threadId" | "harnessSessionId" | "harnessThreadId" | "driver"
+        >,
+        releasedAt: DateTime.Utc,
+        ended?: {
+          readonly subagentId: string;
+          readonly outcome: HarnessAdapter.HarnessAdapterSubagentOutcome;
+        },
+      ) {
         const { threadId, harnessSessionId, harnessThreadId, driver } = released;
         const readCutOff = Effect.gen(function* () {
           const { subagents, turnItems } = yield* projectionStore.getThreadRecords(
@@ -1611,6 +1700,7 @@ export const layerWithOptions = (
           );
           const cutOff = subagents.filter((subagent) => {
             if (
+              (ended !== undefined && subagent.id !== ended.subagentId) ||
               subagent.origin !== "harness_native" ||
               subagent.driver !== driver ||
               (subagent.parked !== true && !isOrchestrationV2WorkActive(subagent.status)) ||
@@ -1651,6 +1741,7 @@ export const layerWithOptions = (
               projection: pending,
               subagentId: subagent.id,
               status: "interrupted",
+              ...ended?.outcome,
               now,
               emitted: [],
               allocateEventId,
@@ -1671,8 +1762,20 @@ export const layerWithOptions = (
                   ...(yield* endRunlessRootTurns({
                     threadId: subagent.childThreadId,
                     harnessInstanceId: subagent.harnessInstanceId,
-                    projection: child,
-                    status: "interrupted",
+                    // A root started later belongs to the subagent's next run.
+                    projection:
+                      ended === undefined
+                        ? child
+                        : {
+                            ...child,
+                            nodes: child.nodes.filter(
+                              ({ startedAt }) =>
+                                startedAt === null ||
+                                DateTime.isLessThanOrEqualTo(startedAt, ended.outcome.completedAt),
+                            ),
+                          },
+                    status: ended?.outcome.status ?? "interrupted",
+                    ...(ended === undefined ? {} : { completedAt: ended.outcome.completedAt }),
                     now,
                     emitted: events,
                     allocateEventId,
@@ -1692,6 +1795,65 @@ export const layerWithOptions = (
           openSubagents: pending.subagents.length,
         });
       });
+
+      // A subagent can outlive the session that watched it. Its end is asked for once its thread
+      // is loaded again.
+      const settleLeftoverSubagents = Effect.fn("HarnessSessionManager.settleLeftoverSubagents")(
+        function* (
+          runtime: HarnessAdapter.HarnessAdapterSessionRuntime,
+          threadId: ThreadId,
+          harnessThread: OrchestrationV2HarnessThread,
+          loadedAt: DateTime.Utc,
+        ) {
+          const { subagentOutcome, driver, harnessSessionId } = runtime;
+          if (subagentOutcome === undefined) return;
+          const { subagents } = yield* projectionStore.getThreadRecords(threadId, ["subagents"], {
+            subagentStatuses: ACTIVE_SUBAGENT_STATUSES,
+          });
+          const settle = Effect.fnUntraced(function* (subagent: OrchestrationV2Subagent) {
+            const { childThreadId, startedAt } = subagent;
+            if (
+              subagent.origin !== "harness_native" ||
+              subagent.harnessInstanceId !== runtime.instanceId ||
+              childThreadId === null ||
+              startedAt === null ||
+              DateTime.isGreaterThan(startedAt, loadedAt)
+            )
+              return;
+            const child = (yield* projectionStore.getThreadRecords(childThreadId, [
+              "harnessThreads",
+            ])).harnessThreads.find((thread) => thread.id === subagent.harnessThreadId);
+            const nativeThreadId = child?.nativeThreadRef?.nativeId;
+            if (nativeThreadId == null) return;
+            const outcome = yield* subagentOutcome({
+              harnessThread,
+              subagentId: subagent.id,
+              nativeThreadId,
+              startedAt,
+            });
+            if (outcome === undefined) return;
+            yield* writeReleasedSubagentEvents(
+              { threadId, harnessSessionId, harnessThreadId: harnessThread.id, driver },
+              loadedAt,
+              { subagentId: subagent.id, outcome },
+            );
+          });
+          yield* Effect.forEach(
+            subagents,
+            (subagent) =>
+              settle(subagent).pipe(
+                Effect.catchCause((cause) =>
+                  Effect.logWarning("orchestration-v2.leftover-subagent-settle-failed", {
+                    threadId,
+                    subagentId: subagent.id,
+                    cause,
+                  }),
+                ),
+              ),
+            { concurrency: "unbounded", discard: true },
+          );
+        },
+      );
 
       // Like restart recovery: an unexpected exit records the work it cancelled on the run that
       // started it and wakes that run, so the agent restarts awaited work instead of waiting on it.
@@ -1954,6 +2116,7 @@ export const layerWithOptions = (
           readonly onlyIfIdleFiber?: Fiber.Fiber<unknown, unknown>;
           readonly keepIfBusyOtherThan?: OwnBusyTurns;
           readonly keepIf?: Effect.Effect<boolean>;
+          readonly retireProcess?: boolean;
           readonly gracefulSubscribers?: boolean;
           readonly eventStreamCause?: Cause.Cause<HarnessAdapter.HarnessAdapterError>;
         },
@@ -1971,6 +2134,10 @@ export const layerWithOptions = (
               onNone: () => Effect.void,
               onSome: (entry) =>
                 Effect.gen(function* () {
+                  // First, so a session opened while this one closes gets a new process.
+                  if (input.retireProcess === true) {
+                    yield* entry.runtime.retireProcess ?? Effect.void;
+                  }
                   const detachedThread =
                     input.detachedThreadId === undefined
                       ? {}
@@ -2105,9 +2272,12 @@ export const layerWithOptions = (
           const hasListeningAgentServer = runtimeProcessBound
             ? false
             : yield* hasListeningAgentServerFor(entry.attachedThreadIds);
+          const holdsSkillHooks =
+            probedRuntime.holdsSkillHooks !== undefined && (yield* probedRuntime.holdsSkillHooks);
           const hasPendingWork =
             hasPendingRuntimeWork ||
             hasListeningAgentServer ||
+            holdsSkillHooks ||
             // Releasing the session drops its background copies, while preparing and once ready.
             (yield* Ref.get(entry.preparingCompactions)) > 0 ||
             (yield* Ref.get(entry.readyCompactions)).size > 0 ||
@@ -2123,7 +2293,7 @@ export const layerWithOptions = (
             const now = yield* Clock.currentTimeMillis;
             const pinnedSinceMs = entry.pinnedSinceMs ?? now;
             // Closing the process would kill work that ends with it, so only cap pins it would survive.
-            const processBound = runtimeProcessBound || hasListeningAgentServer;
+            const processBound = runtimeProcessBound || hasListeningAgentServer || holdsSkillHooks;
             if (processBound || now - pinnedSinceMs < maxIdlePinMs) {
               const shouldContinuePin = yield* Ref.modify(sessions, (latest) => {
                 const latestEntry = latest.get(key);
@@ -2146,6 +2316,7 @@ export const layerWithOptions = (
                 harnessSessionId: input.harnessSessionId,
                 pinnedForMs: now - pinnedSinceMs,
                 ...(hasListeningAgentServer ? { listeningAgentServer: true } : {}),
+                ...(holdsSkillHooks ? { skillHooks: true } : {}),
               });
               return "retry";
             }
@@ -3193,7 +3364,20 @@ export const layerWithOptions = (
                 isHarnessThreadLoaded({ harnessSessionId, threadId, harnessThreadKey }),
               ),
               Effect.flatMap((loaded) =>
-                loaded ? Effect.succeed(input.harnessThread) : runtime.resumeThread(input),
+                loaded
+                  ? Effect.succeed(input.harnessThread)
+                  : Effect.gen(function* () {
+                      const loadedAt = yield* DateTime.now;
+                      const resumed = yield* runtime.resumeThread(input);
+                      const entry = (yield* Ref.get(sessions)).get(sessionKey(harnessSessionId));
+                      if (entry?.runtime === runtime) {
+                        yield* settleLeftoverSubagents(runtime, threadId, resumed, loadedAt).pipe(
+                          Effect.ignore({ log: true }),
+                          Effect.forkIn(entry.scope),
+                        );
+                      }
+                      return resumed;
+                    }),
               ),
               Effect.tap((harnessThread) =>
                 markHarnessThreadLoaded({
@@ -3356,27 +3540,33 @@ export const layerWithOptions = (
             HarnessAdapter.HarnessAdapterEvent,
             { readonly type: "harness_session.updated" }
           >,
+          replaceByThread?: ReadonlyMap<ThreadId, number>,
         ) {
-          const current = (yield* Ref.get(sessions)).get(
-            sessionKey(entry.runtime.harnessSessionId),
-          );
-          if (current?.runtime !== entry.runtime) {
-            return;
-          }
-          yield* writeHarnessSessionEvents({
+          const key = sessionKey(entry.runtime.harnessSessionId);
+          const current = (yield* Ref.get(sessions)).get(key);
+          if (current?.runtime !== entry.runtime) return [];
+          const replaceHarnessSessionSequences = [...current.attachedThreadIds].flatMap((id) => {
+            const seq = replaceByThread?.get(id);
+            return seq === undefined ? [] : [seq];
+          });
+          return yield* writeHarnessSessionEvents({
             runtime: entry.runtime,
             threadIds: current.attachedThreadIds,
             type: "harness-session.updated",
             payload: event.harnessSession,
+            onlyIf: Ref.get(sessions).pipe(
+              Effect.map((m) => m.get(key)?.runtime === entry.runtime),
+            ),
+            replaceHarnessSessionSequences,
           });
         },
-        (effect, entry, _event) =>
+        (effect, entry) =>
           effect.pipe(
             Effect.catchCause((cause) =>
               Effect.logWarning("orchestration-v2.driver-session.status-persist-failed", {
                 harnessSessionId: entry.runtime.harnessSessionId,
                 cause,
-              }),
+              }).pipe(Effect.as([])),
             ),
           ),
       );
@@ -3573,10 +3763,100 @@ export const layerWithOptions = (
           }),
         );
 
-      const startEventPump = (entry: LiveSessionEntry, sessionClosed: Deferred.Deferred<void>) => {
+      const makeSessionUpdatePersister = (
+        entry: LiveSessionEntry,
+        initialPersisted: OrchestrationV2HarnessSession,
+      ) => {
+        const lock = Semaphore.makeUnsafe(1);
+        let lastPersisted = initialPersisted;
+        let lastExtensionAt: number | null = null;
+        let pendingExtension: Extract<
+          HarnessAdapter.HarnessAdapterEvent,
+          { readonly type: "harness_session.updated" }
+        > | null = null;
+        let flushFiber: Fiber.Fiber<void> | null = null;
+        const replacedSeqs = new Map<ThreadId, number>();
+        const cancel = Effect.suspend(() => {
+          const fiber = flushFiber;
+          flushFiber = null;
+          return fiber === null ? Effect.void : Fiber.interrupt(fiber).pipe(Effect.ignore);
+        });
+        const commit = Effect.fnUntraced(function* (
+          event: NonNullable<typeof pendingExtension>,
+          extensionOnly: boolean,
+        ) {
+          const committed = yield* persistHarnessSessionUpdate(entry, event, replacedSeqs);
+          if (committed.length === 0) return;
+          lastPersisted = event.harnessSession;
+          for (const stored of committed) {
+            if (extensionOnly) replacedSeqs.set(stored.event.threadId, stored.sequence);
+            else replacedSeqs.delete(stored.event.threadId);
+          }
+          if (extensionOnly) lastExtensionAt = yield* Clock.currentTimeMillis;
+        });
+        const flush = lock.withPermit(
+          Effect.gen(function* () {
+            flushFiber = null;
+            const next = pendingExtension;
+            pendingExtension = null;
+            if (
+              next &&
+              !NodeUtil.isDeepStrictEqual(
+                lastPersisted.extensionStatuses ?? [],
+                next.harnessSession.extensionStatuses ?? [],
+              )
+            )
+              yield* commit(next, true);
+          }),
+        );
+        const persist = (event: NonNullable<typeof pendingExtension>) =>
+          lock.withPermit(
+            Effect.gen(function* () {
+              const extensionOnly = sameSessionExceptExtensionStatuses(
+                lastPersisted,
+                event.harnessSession,
+              );
+              if (
+                extensionOnly &&
+                NodeUtil.isDeepStrictEqual(
+                  lastPersisted.extensionStatuses ?? [],
+                  event.harnessSession.extensionStatuses ?? [],
+                )
+              ) {
+                pendingExtension = null;
+                return yield* cancel;
+              }
+              const nowMs = extensionOnly ? yield* Clock.currentTimeMillis : 0;
+              const remaining =
+                !extensionOnly || lastExtensionAt === null
+                  ? 0
+                  : EXTENSION_STATUS_PERSIST_INTERVAL_MS - (nowMs - lastExtensionAt);
+              if (remaining <= 0) {
+                pendingExtension = null;
+                yield* cancel;
+                return yield* commit(event, extensionOnly);
+              }
+              pendingExtension = event;
+              if (flushFiber === null) {
+                flushFiber = yield* Effect.sleep(Duration.millis(remaining)).pipe(
+                  Effect.andThen(flush),
+                  Effect.forkIn(layerScope),
+                );
+              }
+            }),
+          );
+        return { persist, cancel };
+      };
+
+      const startEventPump = (
+        entry: LiveSessionEntry,
+        sessionClosed: Deferred.Deferred<void>,
+        initialPersisted: OrchestrationV2HarnessSession,
+      ) => {
         let stoppedByHarness = false;
         let lastSessionStatus = entry.runtime.harnessSession.status;
         const retryStalls = makeRetryStallWatch(entry);
+        const sessionUpdates = makeSessionUpdatePersister(entry, initialPersisted);
         return entry.runtime.events.pipe(
           // Several adapters never end their event stream, and a parked pump retains the whole session.
           Stream.interruptWhen(Deferred.await(sessionClosed)),
@@ -3647,7 +3927,7 @@ export const layerWithOptions = (
             return armRetryStall.pipe(
               Effect.andThen(
                 event.type === "harness_session.updated"
-                  ? persistHarnessSessionUpdate(entry, event)
+                  ? sessionUpdates.persist(event)
                   : Effect.void,
               ),
               Effect.andThen(
@@ -3732,6 +4012,7 @@ export const layerWithOptions = (
               ),
             );
           }),
+          Effect.ensuring(sessionUpdates.cancel),
           Effect.exit,
           Effect.flatMap((exit) =>
             Effect.gen(function* () {
@@ -3891,11 +4172,24 @@ export const layerWithOptions = (
           sessionOpen.withLock(
             input.harnessSessionId,
             Effect.gen(function* () {
+              const openScope = yield* Effect.scope;
+              const holdOpen = ({ openScopes }: LiveSessionEntry) =>
+                Effect.acquireRelease(
+                  Effect.sync(() => openScopes.add(openScope)),
+                  () => Effect.sync(() => openScopes.delete(openScope)),
+                );
               const cwd = input.runtimePolicy.cwd;
               if (cwd !== null) {
                 const workspaceIsDirectory = yield* fileSystem.stat(cwd).pipe(
                   Effect.map((stat) => stat.type === "Directory"),
-                  Effect.catch((error) => Effect.succeed(error.reason._tag !== "NotFound")),
+                  // The recovery's "Check again" never stats a UNC path, so an outage there must not pause sending.
+                  Effect.catch((error) =>
+                    Effect.succeed(
+                      isNetworkPath(cwd)
+                        ? error.reason._tag !== "NotFound"
+                        : !isUnreachableFolder(error),
+                    ),
+                  ),
                 );
                 if (!workspaceIsDirectory) {
                   return yield* new HarnessWorkspaceMissingError({
@@ -3925,6 +4219,20 @@ export const layerWithOptions = (
                 }
                 // A session that is kept waits this once, then has a new connection.
                 existing?.internetAddressByThread.set(input.threadId, dead ? now : last);
+              }
+              if (existing?.runtime.programReplaced && (yield* existing.runtime.programReplaced)) {
+                // Read again: a turn or activity can have changed the entry during the file check.
+                const latest = (yield* Ref.get(sessions)).get(key);
+                const openedElsewhere = [...(latest?.openScopes ?? [])].some(
+                  (scope) => scope !== openScope,
+                );
+                if (latest && latest.idleFiber !== null && !openedElsewhere) {
+                  yield* releaseIfStillIdle({
+                    harnessSessionId: input.harnessSessionId,
+                    idleFiber: latest.idleFiber,
+                  });
+                }
+                existing = (yield* Ref.get(sessions)).get(key);
               }
               // An exclusive runtime can capture its launch directory for later native restarts.
               // Shared sessions may legitimately serve threads in different directories.
@@ -4041,7 +4349,10 @@ export const layerWithOptions = (
                 });
                 yield* touchActivity(input.harnessSessionId);
                 const live = (yield* Ref.get(sessions)).get(key);
-                if (live?.runtime === existing.runtime) return existing.exposedRuntime;
+                if (live?.runtime === existing.runtime) {
+                  yield* holdOpen(live);
+                  return existing.exposedRuntime;
+                }
                 // Released before the attach could hold it: open a fresh session instead.
               }
 
@@ -4185,6 +4496,9 @@ export const layerWithOptions = (
                     ...(input.initialNativeThreadId === undefined || instructionRevisionReplaced
                       ? {}
                       : { initialNativeThreadId: input.initialNativeThreadId }),
+                    ...(input.requireExistingSession === true
+                      ? { requireExistingSession: true }
+                      : {}),
                     ...(input.initialHarnessItemIdentityVersion === undefined
                       ? {}
                       : {
@@ -4344,7 +4658,7 @@ export const layerWithOptions = (
                     ? new Map()
                     : new Map([[input.threadId, mcpCredentialId]]),
                 supportsMultipleHarnessThreads: shared,
-                viewedIdlePolicy: shared ? viewedIdlePolicy : undefined,
+                viewedIdlePolicy,
                 runtime,
                 exposedRuntime,
                 eventSubscribers,
@@ -4360,6 +4674,7 @@ export const layerWithOptions = (
                 pinnedSinceMs: null,
                 idleThreadUnloads: new Map(),
                 internetAddressByThread: new Map(),
+                openScopes: new Set(),
               };
               // Publish the entry and its generation in one step, so an interruption cannot leave a
               // live replacement whose release still looks stale.
@@ -4372,7 +4687,7 @@ export const layerWithOptions = (
               yield* dropReservation;
               // Deletion plans and commits under this lock: it either sees this attachment and
               // detaches it, or committed first and this open must not outlive the thread.
-              yield* withActivityError(
+              const attachedSession = yield* withActivityError(
                 input.harnessSessionId,
                 threadCommands.withLock(
                   input.threadId,
@@ -4385,13 +4700,15 @@ export const layerWithOptions = (
                         cause: `Thread ${input.threadId} was deleted while its session opened.`,
                       });
                     }
+                    const snapshot = runtime.harnessSession;
                     yield* writeHarnessSessionEvents({
                       runtime,
                       threadIds: [input.threadId],
                       type: "harness-session.attached",
                       advanceRuntime: true,
-                      payload: runtime.harnessSession,
+                      payload: snapshot,
                     });
+                    return snapshot;
                   }),
                 ),
               ).pipe(
@@ -4412,13 +4729,14 @@ export const layerWithOptions = (
                   ).pipe(logReleaseFailure(input.harnessSessionId)),
                 ),
               );
-              yield* startEventPump(entry, sessionClosed);
+              yield* startEventPump(entry, sessionClosed, attachedSession);
               if (adapter.retired !== undefined) {
                 yield* releaseWhenRetired(entry, adapter.retired, sessionClosed);
               }
               yield* scheduleIdleRelease(input.harnessSessionId);
               if (runtime.releaseOnNetworkChange)
                 entry.internetAddressByThread.set(input.threadId, yield* internetAddress);
+              yield* holdOpen(entry);
               return exposedRuntime;
             }),
           ),
@@ -4538,6 +4856,7 @@ export const layerWithOptions = (
               throughRunOrdinal: input.throughRunOrdinal,
             },
             ...(input.keepIf === undefined ? {} : { keepIf: input.keepIf }),
+            ...(input.retireProcess === undefined ? {} : { retireProcess: input.retireProcess }),
           });
           // Scope, not presence: open can install a replacement under the same id meanwhile, and
           // a kept entry is rewritten with the same scope.
@@ -4580,10 +4899,11 @@ export const layerWithOptions = (
               currentEntry.runtime.detachThreadPolicy !== "detach"
             ) {
               const projection = yield* Effect.option(
-                projectionStore.getThreadRecords(input.threadId, [
-                  "harnessThreads",
-                  "harnessTurns",
-                ]),
+                projectionStore.getThreadRecords(
+                  input.threadId,
+                  ["harnessThreads", "harnessTurns"],
+                  { runningHarnessTurnsOnly: true },
+                ),
               );
               if (Option.isSome(projection)) {
                 const harnessThreads = new Map(

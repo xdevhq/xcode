@@ -2,7 +2,8 @@
 import * as NodeFS from "node:fs";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- A peer with a certificate this machine does not trust.
 import * as NodeHttps from "node:https";
-import { NodeHttpServer, NodeServices } from "@effect/platform-node";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import { NodeServices } from "@effect/platform-node";
 import { type ExecutionEnvironmentDescriptor, OrchestratorMcpFailure } from "@xcode/contracts";
 import { expect, it, vi } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";

@@ -50,7 +50,6 @@ import {
 import { Button, InlineButton } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { Switch } from "../ui/switch";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 import { useMcpServerDialog } from "./McpServerDialog";
@@ -66,7 +65,7 @@ import {
   GATEWAY_OFF_MESSAGES,
   gatewayOffImpact,
   groupMcpServers,
-  isAgentMcpServerInT3,
+  isAgentMcpServerInXcode,
   MCP_SERVER_GROUP_LABELS,
   mcpFailureKey,
   mcpFailureSettingPath,
@@ -74,7 +73,6 @@ import {
   mcpFailuresInScope,
   mcpServerNote,
   mcpServerNoteCopy,
-  mcpServerStartup,
   offersMcpSignIn,
   projectCheckouts,
   projectMcpServerConfigs,
@@ -83,6 +81,7 @@ import {
   type McpServerNote,
   type McpServerNoteTone,
   type McpServerSource,
+  saveMcpServerPatch,
 } from "@xcode/client-runtime/tools-settings";
 
 const TOOLS_GRID_ACTIONS =
@@ -147,12 +146,14 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
       : [],
   );
   const configs = settings?.mcpServers ?? {};
-  const names = new Set(Object.keys(configs));
+  const canEditProjectServers = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.environment.capabilities.projectMcpServerEdits === true,
+  );
   // A server just added at an address signs in as soon as its row shows it offers one.
   const [signInNext, setSignInNext] = useState<string | null>(null);
   const servers = useMcpServerDialog({
     environmentId,
-    names,
     onAdded: (name, config) => {
       if (config.transport.type === "http") setSignInNext(name);
     },
@@ -276,6 +277,9 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
             canEdit={canChange}
             editDisabledReason={writeDisabledReason}
             lockedReason={lockedReason}
+            {...(canEditProjectServers
+              ? { onEdit: (name, config) => servers.edit(name, config, project.id) }
+              : {})}
             sectionId={`project-mcp-servers-${project.id}`}
             title={gt`This project's servers`}
             description={
@@ -379,40 +383,6 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
       ) : null}
       {servers.dialog}
     </SettingsPageContainer>
-  );
-}
-
-function ServerStartup({
-  server,
-  environmentId,
-  name,
-  disabled,
-}: {
-  environmentId: EnvironmentId;
-  name: string;
-  disabled: boolean;
-  server: McpServerConfig | AgentMcpServer | undefined;
-}) {
-  const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
-  const update = useAtomCommand(serverEnvironment.updateSettings);
-  const policy = useManagedPolicy(environmentId);
-  const startup = mcpServerStartup(settings, policy, name, server);
-  if (!startup) return null;
-  return (
-    <label className="mt-1 flex w-fit items-center gap-2 text-xs text-muted-foreground">
-      <Switch
-        size="sm"
-        disabled={disabled || startup.disabled}
-        checked={startup.value}
-        onCheckedChange={(eager) =>
-          void update({
-            environmentId,
-            input: { patch: { setMcpServerEager: { name, eager } } },
-          })
-        }
-      />
-      <T>Start with every Claude session</T>
-    </label>
   );
 }
 
@@ -853,7 +823,9 @@ function McpGatewayServerRow({
               onClick={() =>
                 void save({
                   environmentId,
-                  input: { patch: { mcpServers: { [server.name]: { ...config, enabled: true } } } },
+                  input: {
+                    patch: saveMcpServerPatch(server.name, { ...config, enabled: true }, projectId),
+                  },
                 })
               }
             >
@@ -934,14 +906,6 @@ function McpGatewayServerRow({
           )}
         >
           <ServerAddressText summary={server.summary} />
-          {canManage && project === undefined ? (
-            <ServerStartup
-              server={config}
-              environmentId={environmentId}
-              name={server.name}
-              disabled={!canEdit || lockedReason !== undefined}
-            />
-          ) : null}
         </div>
 
         {noteBadge === null ? null : (
@@ -1222,7 +1186,7 @@ function AgentMcpServerRows({
           <span />
         </div>
         {servers.map((server, index) => {
-          const added = isAgentMcpServerInT3(server, configs);
+          const added = isAgentMcpServerInXcode(server, configs);
           const unsupported = server.transport === undefined;
           const off = isAgentMcpServerOff(ownSettings, server.name);
           const quiet = added || unsupported || off;
@@ -1257,14 +1221,6 @@ function AgentMcpServerRows({
                   <span className="block truncate text-xs leading-5 text-muted-foreground">
                     <T>SSE transport</T>
                   </span>
-                ) : null}
-                {!added ? (
-                  <ServerStartup
-                    server={server}
-                    environmentId={environmentId}
-                    name={server.name}
-                    disabled={!canSwitch}
-                  />
                 ) : null}
               </div>
 

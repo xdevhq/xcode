@@ -32,6 +32,9 @@ import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as TextGeneration from "./TextGeneration.ts";
 import * as TextGenerators from "./TextGenerators.ts";
+import * as Deferred from "effect/Deferred";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
 
 const makeStaticSnapshot = (snapshot: ServerHarness): ManagedServerHarness => ({
   resolveMaintenance: () =>
@@ -383,4 +386,79 @@ it.effect.each(["openrouter", "opencode"] as const)(
       );
       expect(imageFailure.detail).toMatch(/^Looking at images needs a vision model/);
     }),
+);
+
+it.effect("a harness update does not hold a branch name past its timeout", () =>
+  Effect.gen(function* () {
+    const instanceId = HarnessInstanceId.make("codex");
+    const driver = HarnessDriverKind.make("codex");
+    const calls: ModelSelection[] = [];
+    const instance = {
+      instanceId,
+      driverKind: driver,
+      continuationIdentity: { driverKind: driver, continuationKey: instanceId },
+      displayName: undefined,
+      enabled: true,
+      snapshot: makeStaticSnapshot({
+        instanceId,
+        driver,
+        enabled: true,
+        installed: true,
+        status: "ready",
+        auth: { status: "authenticated" },
+        version: null,
+        checkedAt: "1970-01-01T00:00:00Z",
+        models: [],
+        slashCommands: [],
+        skills: [],
+      }),
+      orchestrationAdapter: makeTestOrchestrationAdapter(instanceId, driver),
+      textGeneration: makeRecordingTextGeneration(calls, JSON.stringify({ branch: "named" })),
+    } satisfies HarnessInstance;
+    const gate = HarnessInstallationGate.make({
+      isInstalling: () => Effect.succeed(false),
+      hold: () => Effect.void,
+    });
+    const service = yield* TextGeneration.make.pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          layerHarnessInstanceRegistry([instance]),
+          TextGenerators.layer.pipe(
+            Layer.provide(
+              Layer.succeed(
+                HttpClient.HttpClient,
+                HttpClient.make(() => Effect.die("unexpected http request")),
+              ),
+            ),
+            Layer.provide(NodeServices.layer),
+            Layer.provide(NodeCrypto.layer),
+          ),
+          layerEmptySourceControlRegistry,
+          Layer.succeed(HarnessInstallationGate.HarnessInstallationGate, gate),
+        ).pipe(Layer.provideMerge(ServerSettings.layerTest({}))),
+      ),
+    );
+    const installing = yield* Deferred.make<void>();
+    const update = yield* gate
+      .update(
+        [instanceId],
+        Deferred.succeed(installing, undefined).pipe(Effect.andThen(Effect.never)),
+      )
+      .pipe(Effect.forkChild);
+    yield* Deferred.await(installing);
+    const generate = service.generateBranchName({
+      cwd: "/tmp",
+      message: "hello",
+      modelSelection: { instanceId, model: "chat-model" },
+      responseTimeout: "20 seconds",
+    });
+
+    const blocked = yield* generate.pipe(Effect.flip, Effect.forkChild);
+    yield* TestClock.adjust("20 seconds");
+    expect((yield* Fiber.join(blocked)).detail).toBe("Timed out after 20 seconds.");
+    expect(calls).toEqual([]);
+
+    yield* Fiber.interrupt(update);
+    expect((yield* generate).branch).toContain("named");
+  }),
 );

@@ -28,8 +28,8 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer rele
           ? { tag_name: `v${version}` }
           : undefined;
       if (body === undefined) response.statusCode = 404;
-      // GitHub pretty-prints and the installer reads it line by line.
-      response.end(JSON.stringify(body ?? [], null, 2));
+      // GitHub serves this minified as well as pretty-printed.
+      response.end(JSON.stringify(body ?? []));
     });
     try {
       // An existing completed install isolates release resolution from archive downloads.
@@ -224,6 +224,68 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
         expect(overDesktop.code, overDesktop.output).toBe(0);
         expect(await NodeFSP.readFile(link, "utf8")).toBe(
           launcherScript(NodePath.join(home, "runtime/versions/1.2.3/xcode-cli")),
+        );
+      } finally {
+        await NodeFSP.rm(root, { recursive: true, force: true });
+      }
+    });
+
+    it("keeps a desktop launcher that runs a newer build than the latest release", async () => {
+      const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-install-desktop-"));
+      try {
+        const home = NodePath.join(root, "home");
+        const binDir = NodePath.join(root, "bin");
+        const tools = NodePath.join(root, "tools");
+        const link = NodePath.join(binDir, "xcode-cli");
+        // Like the real CLI, FORCE_COLOR styles the version even through a pipe.
+        const desktop = `#!/bin/sh
+if [ -n "$FORCE_COLOR" ] && [ -z "$NO_COLOR" ]; then printf '\\033[1mxcode-cli\\033[0m '; else printf 'xcode-cli '; fi
+echo 'v1.2.4-beta.20261226.1'
+`;
+        for (const dir of [binDir, tools, NodePath.join(home, "bin")]) {
+          await NodeFSP.mkdir(dir, { recursive: true });
+        }
+        await NodeFSP.writeFile(NodePath.join(home, "bin/xcode-cli"), desktop, { mode: 0o755 });
+        await NodeFSP.symlink(NodePath.join(home, "bin/xcode-cli"), link);
+        // Answers the latest stable release lookup; the output file is curl's last argument.
+        await NodeFSP.writeFile(
+          NodePath.join(tools, "curl"),
+          `#!/bin/sh\nfor out; do :; done\necho '{"tag_name": "v1.2.3"}' > "$out"\nprintf 200\n`,
+          { mode: 0o755 },
+        );
+
+        const env = {
+          HOME: root,
+          XCODEAPP_VERSION: "",
+          PATH: `${tools}:/usr/bin:/bin`,
+          FORCE_COLOR: "1",
+          NO_COLOR: "",
+        };
+        const result = await installOver({ script: "install.sh", home, binDir, env });
+        expect(await NodeFSP.readFile(link, "utf8"), result.output).toBe(desktop);
+        expect(result.code, result.output).toBe(0);
+        expect(result.output).toContain("it runs 1.2.4-beta.20261226.1, newer than 1.2.3");
+
+        const chosen = await installOver({
+          script: "install.sh",
+          home,
+          binDir,
+          env: { ...env, XCODEAPP_VERSION: "1.2.3" },
+        });
+        expect(await NodeFSP.readFile(link, "utf8"), chosen.output).toBe(
+          launcherScript(NodePath.join(chosen.target, "xcode-cli")),
+        );
+
+        // A stable release is newer than its own prereleases.
+        await NodeFSP.writeFile(
+          NodePath.join(home, "bin/xcode-cli"),
+          "#!/bin/sh\necho 'xcode-cli v1.2.3-beta.20261226.1'\n",
+        );
+        await NodeFSP.rm(link);
+        await NodeFSP.symlink(NodePath.join(home, "bin/xcode-cli"), link);
+        const upgrade = await installOver({ script: "install.sh", home, binDir, env });
+        expect(await NodeFSP.readFile(link, "utf8"), upgrade.output).toBe(
+          launcherScript(NodePath.join(upgrade.target, "xcode-cli")),
         );
       } finally {
         await NodeFSP.rm(root, { recursive: true, force: true });

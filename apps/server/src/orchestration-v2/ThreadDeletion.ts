@@ -26,6 +26,7 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
     | "runtimeRequests"
     | "subagents"
     | "harnessSessions"
+    | "harnessThreads"
   >;
   readonly attachmentIds: ReadonlyArray<string>;
   readonly now: DateTime.Utc;
@@ -142,6 +143,20 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
       harnessInstanceId: run.harnessInstanceId,
       occurredAt: now,
       payload: { ...harnessTurn, status: "cancelled", completedAt: now },
+    });
+  }
+  for (const harnessThread of projection.harnessThreads) {
+    // The records include delegated tasks' harness threads, which belong to their child threads.
+    if (harnessThread.appThreadId !== command.threadId || harnessThread.status !== "active") {
+      continue;
+    }
+    yield* emitEvent({
+      type: "harness-thread.updated",
+      threadId: command.threadId,
+      driver: harnessThread.driver,
+      harnessInstanceId: harnessThread.harnessInstanceId,
+      occurredAt: now,
+      payload: { ...harnessThread, status: "idle", updatedAt: now },
     });
   }
   for (const request of projection.runtimeRequests.filter(

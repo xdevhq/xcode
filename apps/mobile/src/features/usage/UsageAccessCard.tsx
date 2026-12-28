@@ -1,40 +1,27 @@
 import { errorDisplayMessage } from "@xcode/client-runtime/errors";
-import { resolveHarnessInstanceDisplayName } from "@xcode/client-runtime/state/harness-instance-display";
-import { usageAccessReadsLabel } from "@xcode/client-runtime/state/usage-access";
 import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@xcode/client-runtime/state/runtime";
-import {
-  withHarnessUsageAccess,
-  type EnvironmentId,
-  type HarnessUsageAccess,
-  type UsageAccessRequest,
-} from "@xcode/contracts";
+  usageAccessReadsLabel,
+  saveUsageAccess,
+  type UsageAccessAgent,
+  usageAccessAgentKeys,
+  usageAccessAgents,
+  type UsageAccessPrompt,
+} from "@xcode/client-runtime/state/usage-access";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
-
 import { HarnessIcon } from "../../components/HarnessIcon";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
-import { ErrorBanner } from "../../components/ui/ErrorBanner";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
-
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "../settings/components/SettingsSection";
-
-export interface UsageAccessPrompt extends UsageAccessRequest {
-  readonly environmentId: EnvironmentId;
-  readonly environmentLabel: string;
-}
-
-const promptKey = (prompt: UsageAccessPrompt) => `${prompt.environmentId}\0${prompt.instanceId}`;
+import { ProblemRow } from "../settings/components/ProblemRow";
 
 /** Asks before X Code reads an agent's usage files or sign-in. It stays until every agent is answered. */
 export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageAccessPrompt[] }) {
@@ -48,53 +35,37 @@ export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageA
   const [declined, setDeclined] = useState<ReadonlySet<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const showEnvironment = new Set(prompts.map((prompt) => prompt.environmentId)).size > 1;
+  const agents = usageAccessAgents(prompts, harnessesByEnvironment);
+  const isDeclined = (agent: UsageAccessAgent) =>
+    usageAccessAgentKeys(agent).some((key) => declined.has(key));
+  const allowed = agents.filter((agent) => !isDeclined(agent));
 
+  const setAllowed = (agent: UsageAccessAgent, allow: boolean) =>
+    setDeclined((current) => {
+      const next = new Set(current);
+      for (const key of usageAccessAgentKeys(agent)) {
+        if (allow) next.delete(key);
+        else next.add(key);
+      }
+      return next;
+    });
   const answer = async (allowSelected: boolean) => {
-    const configs = prompts.map((prompt) =>
-      appAtomRegistry.get(serverEnvironment.configValueAtom(prompt.environmentId)),
-    );
-    // A save rewrites the instance from its saved settings, so it waits until they have loaded.
-    if (configs.some((config) => config === null)) {
-      setError(gt`Could not save usage access`);
-      return;
-    }
     setSaving(true);
     setError(null);
-    const results = await Promise.all(
-      prompts.map((prompt, index) => {
-        const access: HarnessUsageAccess =
-          allowSelected && !declined.has(promptKey(prompt)) ? "allowed" : "denied";
-        const config = configs[index];
-        return mutateHarnessInstance({
-          environmentId: prompt.environmentId,
-          input: {
-            patch: {},
-            harnessInstanceMutation: {
-              operation: "upsert",
-              instanceId: prompt.instanceId,
-              instance: withHarnessUsageAccess(
-                config?.settings.harnessInstances[prompt.instanceId],
-                prompt.driver,
-                access,
-              ),
-            },
-          },
-        });
-      }),
+    const failure = await saveUsageAccess(
+      prompts,
+      (prompt) => allowSelected && allowed.some((agent) => agent.prompts.includes(prompt)),
+      (environmentId) => appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId)),
+      mutateHarnessInstance,
     );
     setSaving(false);
-    const failure = results.find(
-      (result) => result._tag === "Failure" && !isAtomCommandInterrupted(result),
+    if (failure === null) return;
+    const { cause } = failure;
+    setError(
+      cause instanceof Error
+        ? (errorDisplayMessage(cause, messages) ?? cause.message)
+        : gt`The environment's settings haven't loaded yet.`,
     );
-    if (failure !== undefined && failure._tag === "Failure") {
-      const cause = squashAtomCommandFailure(failure);
-      setError(
-        cause instanceof Error
-          ? (errorDisplayMessage(cause, messages) ?? cause.message)
-          : gt`Could not save usage access`,
-      );
-    }
   };
 
   return (
@@ -102,70 +73,54 @@ export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageA
       <EmptyState
         variant="plain"
         title={gt`Show agent usage?`}
-        detail={gt`X Code reads these from each agent, system-wide. Pick which agents to allow.`}
+        detail={gt`Pick the agents whose usage X Code may read.`}
       />
       <View className="gap-5">
-        <SettingsSection
-          footer={gt`You can change this for each agent in web or desktop Settings → Harnesses.`}
-        >
-          {prompts.map((prompt) => {
-            const key = promptKey(prompt);
-            const snapshot = harnessesByEnvironment
-              .get(prompt.environmentId)
-              ?.find((harness) => harness.instanceId === prompt.instanceId);
-            const label = resolveHarnessInstanceDisplayName(
-              snapshot ?? { instanceId: prompt.instanceId, driver: prompt.driver },
-            );
-            const allowed = !declined.has(key);
-            return (
-              <ListRowLayout
-                key={key}
-                leading={
-                  <HarnessIcon harness={prompt.driver} iconUrl={snapshot?.iconUrl} size={20} />
-                }
-                label={label}
-                description={
-                  showEnvironment
-                    ? gt`${{ environment: prompt.environmentLabel }} · ${{ detail: usageAccessReadsLabel(prompt.driver, messages) }}`
-                    : usageAccessReadsLabel(prompt.driver, messages)
-                }
-                disabled={saving}
-                accessory={
-                  <ThemedSwitch
-                    accessibilityLabel={label}
-                    disabled={saving}
-                    style={{ alignSelf: "center" }}
-                    value={allowed}
-                    onValueChange={(value) =>
-                      setDeclined((current) => {
-                        const next = new Set(current);
-                        if (value) next.delete(key);
-                        else next.add(key);
-                        return next;
-                      })
-                    }
-                  />
-                }
-              />
-            );
-          })}
+        <SettingsSection separated footer={gt`You can change this in Settings → Harnesses.`}>
+          {agents.map((agent) => (
+            <ListRowLayout
+              key={agent.key}
+              leading={<HarnessIcon harness={agent.driver} iconUrl={agent.iconUrl} size={20} />}
+              label={agent.name}
+              description={usageAccessReadsLabel(agent.driver, messages)}
+              oneLine
+              disabled={saving}
+              accessory={
+                <ThemedSwitch
+                  accessibilityLabel={agent.name}
+                  disabled={saving}
+                  style={{ alignSelf: "center" }}
+                  value={!isDeclined(agent)}
+                  onValueChange={(allow) => setAllowed(agent, allow)}
+                />
+              }
+            />
+          ))}
         </SettingsSection>
-        {error ? <ErrorBanner message={error} /> : null}
-        <View className="gap-2.5">
-          <Button
-            label={gt`Allow`}
-            tone="primary"
-            fullWidth
-            loading={saving}
-            disabled={prompts.every((prompt) => declined.has(promptKey(prompt)))}
-            onPress={() => void answer(true)}
-          />
-          <Button
-            label={gt`Don't allow`}
-            fullWidth
-            disabled={saving}
-            onPress={() => void answer(false)}
-          />
+        {error === null ? null : (
+          <SettingsSection>
+            <ProblemRow title={gt`Could not save usage access`} reason={error} />
+          </SettingsSection>
+        )}
+        <View className="flex-row gap-2.5">
+          <View className="min-w-0 flex-1">
+            <Button
+              label={gt`Don't allow`}
+              fullWidth
+              disabled={saving}
+              onPress={() => void answer(false)}
+            />
+          </View>
+          <View className="min-w-0 flex-1">
+            <Button
+              label={gt`Allow`}
+              tone="primary"
+              fullWidth
+              loading={saving}
+              disabled={allowed.length === 0}
+              onPress={() => void answer(true)}
+            />
+          </View>
         </View>
       </View>
     </View>

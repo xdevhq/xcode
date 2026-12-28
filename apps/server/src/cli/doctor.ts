@@ -12,9 +12,9 @@ import * as DatabaseMaintenance from "../persistence/DatabaseMaintenance.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
 import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.ts";
-import { readServerSettingsFileFailure } from "../serverSettings.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import * as CliService from "./service.ts";
+import { readServerSettingsFileReport } from "../serverSettings.ts";
 
 const formatBytes = DatabaseMaintenance.formatDatabaseBytes;
 
@@ -71,10 +71,22 @@ const interruptOnHangup = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 
 // The server only logs this and runs on defaults, which hides every custom provider.
 const reportSettingsFile = Effect.fn("runDoctor.reportSettingsFile")(function* () {
-  const failure = yield* readServerSettingsFileFailure;
-  if (Option.isNone(failure)) return;
+  const report = yield* readServerSettingsFileReport;
+  if (Option.isNone(report)) return;
+  if (report.value._tag === "Unreadable") {
+    yield* Console.log(
+      `Cannot read settings file (${report.value.reason}): ${report.value.settingsPath}`,
+    );
+    return;
+  }
+  if (report.value._tag === "Rejected") {
+    yield* Console.log(
+      `Settings file rejected: ${report.value.settingsPath}\n  X Code is using default settings and cannot save changes until this file is fixed:\n  ${report.value.reason.replaceAll("\n", "\n  ")}`,
+    );
+    return;
+  }
   yield* Console.log(
-    `Settings file rejected: ${failure.value.settingsPath}\n  X Code is using default settings and cannot save changes until this file is fixed:\n  ${failure.value.reason.replaceAll("\n", "\n  ")}`,
+    `Settings file skipped invalid provider instance keys: ${report.value.settingsPath}\n  X Code loaded the other settings and skipped:\n  ${report.value.skippedHarnessInstanceIds.join("\n  ")}`,
   );
 });
 

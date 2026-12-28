@@ -11,7 +11,6 @@ import {
 import { useNavigation } from "@react-navigation/native";
 import { Platform, Pressable, View } from "react-native";
 import { T, useGT } from "gt-react-native";
-
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ListSection } from "../../components/ui/ListSection";
@@ -33,6 +32,7 @@ import {
   type PendingUserInputDraftAnswer,
 } from "@xcode/client-runtime/state/pending-user-input";
 import type { PendingUserInput } from "@xcode/client-runtime/work-log/thread-feed";
+import { projectPanelPath } from "@xcode/client-runtime/project-entry-path";
 
 export interface PendingUserInputCardProps {
   readonly environmentId: EnvironmentId;
@@ -96,7 +96,7 @@ function QuestionText(props: {
       environmentId: String(props.environmentId),
       threadId: String(props.threadId),
       path: fileRoutePathSegments(
-        resolveWorkspaceRelativeFilePath(props.workspaceRoot, path) ?? path,
+        projectPanelPath(resolveWorkspaceRelativeFilePath(props.workspaceRoot, path) ?? path),
       ),
       ...(link.line ? { line: String(link.line) } : {}),
     });
@@ -260,7 +260,9 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
         );
       })}
       <Button
-        label={gt`Submit answers`}
+        label={
+          props.pendingUserInput.questions.length === 1 ? gt`Submit answer` : gt`Submit answers`
+        }
         fullWidth
         tone={props.answers ? "primary" : "secondary"}
         disabled={!props.canOperateThread || responseDisabled || props.answers === null}

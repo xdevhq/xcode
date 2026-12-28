@@ -7,7 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import type { Scope } from "effect/Scope";
+import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import {
   GitRefName,
@@ -1026,7 +1026,7 @@ export const make = Effect.gen(function* () {
       readonly redirects: number;
     },
     credential: BitbucketCredential | null,
-  ): Effect.Effect<HttpClientResponse.HttpClientResponse, BitbucketApiError, Scope> => {
+  ): Effect.Effect<HttpClientResponse.HttpClientResponse, BitbucketApiError, Scope.Scope> => {
     const url = trustedUrl(input.url);
     if (url === null) {
       return Effect.fail(

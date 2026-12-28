@@ -19,7 +19,6 @@ import { ComposerAttachmentStrip } from "../../components/ComposerAttachmentStri
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useNavigation } from "@react-navigation/native";
 import { useMessages, useGT } from "gt-react-native";
-
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { VideoPreviewModal, type VideoPreviewSource } from "../../components/ui/VideoPreviewModal";
 import { useServerConfigs } from "../../state/entities";
@@ -34,6 +33,7 @@ import {
   pickQuestionAttachments,
   startQuestionImagePreparation,
 } from "../../state/question-attachment-preparation";
+import type { AttachmentAddition } from "@xcode/client-runtime/state/attachments";
 
 export function QuestionAttachments(props: {
   requestId: string;
@@ -88,6 +88,7 @@ export function QuestionAttachments(props: {
   const append = (
     key: string,
     attachments: Parameters<typeof appendComposerDraftAttachments>[1],
+    addition: AttachmentAddition,
   ) => {
     if (!selectedThread) return 0;
     const current = appAtomRegistry.get(composerDraftsAtom);
@@ -102,6 +103,7 @@ export function QuestionAttachments(props: {
     }, 0);
     return appendComposerDraftAttachments(key, attachments, {
       maxAttachments: Math.max(0, HARNESS_SEND_TURN_MAX_ATTACHMENTS - otherCount),
+      addition,
     });
   };
   const paste = useNativePaste((uris) => {
@@ -119,7 +121,7 @@ export function QuestionAttachments(props: {
       .then((result) =>
         preparation.complete(result, {
           isActive: () => scope.active,
-          append: (attachments) => append(key, attachments),
+          append: (attachments, addition) => append(key, attachments, addition),
         }),
       )
       .then(({ error, rejected }) => {
@@ -154,7 +156,7 @@ export function QuestionAttachments(props: {
         maxUploadBytes: capabilities?.fileAttachments?.maxUploadBytes,
         resizeImages: await loadResizeImageAttachments(),
         isActive: () => scope.active,
-        append: (attachments) => append(key, attachments),
+        append: (attachments, addition) => append(key, attachments, addition),
       });
       if (result.error || result.rejected > 0)
         Dialog.alert(gt`Could not attach file`, result.error ?? gt`Too many attachments.`);
@@ -218,7 +220,11 @@ export function QuestionAttachments(props: {
               focusedRef.current = false;
               onInputFocusChange?.(false);
             }}
-            placeholder={gt`Or type a custom answer`}
+            placeholder={
+              props.question.options.length === 0
+                ? gt`Type your answer`
+                : gt`Or type a custom answer`
+            }
             className="min-h-[54px] rounded-2xl border border-input-border bg-input px-3.5 py-3 font-sans text-base text-foreground"
           />
         </TextInputWrapper>

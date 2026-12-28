@@ -47,10 +47,15 @@ const harnessSessionId = HarnessSessionId.make("harness-session:mcp-tool-use-eva
 const harnessInstanceId = HarnessInstanceId.make("claudeAgent");
 const driver = HarnessDriverKind.make("claudeAgent");
 
-/** Calls X Code's `xcode_background_wait` with `running` as the session's running background task IDs. */
+/**
+ * Calls X Code's `xcode_background_wait` with `running` as the session's running background task IDs. The
+ * session is too busy to answer the first `stalled` calls, so X Code's own timeout fails them.
+ */
 export const makeBackgroundWait = Effect.fn("evaluateMcpToolUse.makeBackgroundWait")(function* (
   running: ReadonlyArray<string>,
+  stalled = 0,
 ) {
+  let calls = 0;
   const now = yield* DateTime.now;
   const harnessThread = {
     id: harnessThreadId,
@@ -67,7 +72,13 @@ export const makeBackgroundWait = Effect.fn("evaluateMcpToolUse.makeBackgroundWa
     driver,
     harnessSessionId,
     awaitBackgroundTasks: (input: { readonly taskIds: ReadonlyArray<string> }) =>
-      Effect.succeed({ matched: [...new Set(input.taskIds)].filter((id) => running.includes(id)) }),
+      Effect.suspend(() =>
+        calls++ < stalled
+          ? Effect.never
+          : Effect.succeed({
+              matched: [...new Set(input.taskIds)].filter((id) => running.includes(id)),
+            }),
+      ),
   } as unknown as HarnessAdapter.HarnessAdapterSessionRuntime;
   const real = yield* Layer.build(
     ThreadManagementService.layer.pipe(

@@ -14,6 +14,7 @@ import {
 } from "./binaryPreviewProtocol";
 import { isPreviewError, previewFailure, PreviewError } from "./previewFailure";
 import { bytesSource, httpByteSource, listDiskImage, type DiskImageListing } from "./diskImage";
+import "../../browserPolyfills";
 
 let database: Database | null = null;
 let tables: string[] = [];

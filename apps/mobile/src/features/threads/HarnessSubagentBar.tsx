@@ -13,11 +13,13 @@ import { Button } from "../../components/ui/Button";
 import { NativeChildWorkSheet } from "./NativeChildWorkSheet";
 import { ReadOnlyComposerBar } from "./ReadOnlyComposerBar";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
+import { toServerClock } from "@xcode/client-runtime/clock";
 
 export function HarnessSubagentBar(props: {
   readonly harness: { readonly driver: string; readonly iconUrl?: string | undefined } | null;
   readonly modelLabel: string;
   readonly effortLabel: string | null;
+  readonly environmentId: EnvironmentId;
   readonly status: HarnessSubagentStatus | null;
   readonly onOpenParent: (() => void) | null;
   /** Set for providers whose children X Code reads on demand instead of streaming. */
@@ -28,7 +30,7 @@ export function HarnessSubagentBar(props: {
   const [inspecting, setInspecting] = useState(false);
   const { status } = props;
   const live = status !== null && isOrchestrationV2WorkActive(status.status);
-  const nowMs = useVisibleSecondClock(live);
+  const nowMs = toServerClock(props.environmentId, useVisibleSecondClock(live));
   const visibleStatus = formatHarnessSubagentStatus(status, nowMs, messages);
   const statusLabel = live
     ? formatHarnessSubagentStatus({ ...status, startedAt: null }, 0, messages)

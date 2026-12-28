@@ -12,7 +12,6 @@ import type {
 } from "@xcode/contracts";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import * as NetService from "@xcode/shared/Net";
-import type { NonEmptyReadonlyArray } from "effect/Array";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -31,6 +30,7 @@ import * as Socket from "effect/socket/Socket";
 
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import { PREVIEW_TUNNEL_ACCESS_REQUEST_CHANNEL } from "../ipc/channels.ts";
+import type * as Arr from "effect/Array";
 
 const ACCESS_TIMEOUT = "15 seconds";
 const PROBE_TIMEOUT = "3 seconds";
@@ -101,7 +101,7 @@ const parseConnect = (data: Buffer): SocksRequest | undefined => {
 
 /** Answers the greeting and reads the CONNECT; undefined when the client offers no usable auth. */
 const readSocksRequest = Effect.fn("LoopbackTunnel.readSocksRequest")(function* (
-  pull: Effect.Effect<NonEmptyReadonlyArray<Uint8Array>, Socket.SocketError>,
+  pull: Effect.Effect<Arr.NonEmptyReadonlyArray<Uint8Array>, Socket.SocketError>,
   writer: Socket.Writer,
 ) {
   let received = Buffer.alloc(0);
@@ -176,7 +176,7 @@ const dialDestination = Effect.fn("LoopbackTunnel.dialDestination")(function* (
     openTimeout: CONNECT_TIMEOUT,
   });
   // Effect's WebSocket writer never waits for the send buffer; `ws` calls back once it is written.
-  const sendAll = (chunks: NonEmptyReadonlyArray<Uint8Array>) =>
+  const sendAll = (chunks: Arr.NonEmptyReadonlyArray<Uint8Array>) =>
     Effect.callback<void>((resume) => {
       const last = chunks.length - 1;
       chunks.forEach((chunk, index) =>
@@ -253,9 +253,9 @@ const lsofConnectionOwner = (output: string, client: ConnectionEnd, listener: Co
 const pump =
   /* Runs for the life of the connection; a span per direction adds no diagnostic value. */
   Effect.fnUntraced(function* (
-    pull: Effect.Effect<NonEmptyReadonlyArray<Uint8Array>, Socket.SocketError>,
+    pull: Effect.Effect<Arr.NonEmptyReadonlyArray<Uint8Array>, Socket.SocketError>,
     writeAll: (
-      chunks: NonEmptyReadonlyArray<Uint8Array>,
+      chunks: Arr.NonEmptyReadonlyArray<Uint8Array>,
     ) => Effect.Effect<void, Socket.SocketError>,
   ) {
     while (true) yield* writeAll(yield* pull);

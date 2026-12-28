@@ -50,6 +50,7 @@ import {
 } from "./forgejoPullRequests.ts";
 import { ForgejoBranchStatusChecks, markRequiredForgejoChecks } from "./forgejoRequiredChecks.ts";
 import { definition } from "../shared/definition.ts";
+import * as Arr from "effect/Array";
 
 const isForgejoCliError = Schema.is(ForgejoCli.ForgejoCliError);
 
@@ -662,10 +663,26 @@ export const make = Effect.gen(function* () {
           commentCount: timeline.length,
           commentsTruncated:
             comments.truncated || reviews.truncated || allInline.length > inline.length,
-          reviewThreads: inline.map((comment) => ({
-            ...forgejoReviewThread(comment),
-            comments: [byId.get(String(comment.id)) ?? forgejoComment(comment)],
-          })),
+          // Forgejo groups a review's comments by side and last line, and resolves only the first.
+          reviewThreads: reviewComments.flatMap((review) =>
+            Object.values(
+              Arr.groupBy(
+                review.filter((comment) => byId.has(String(comment.id))),
+                (comment) =>
+                  JSON.stringify([
+                    comment.path,
+                    comment.position === 0,
+                    // Only the commented side has a line; the other is 0.
+                    comment.position + comment.original_position + (comment.extra_lines_count ?? 0),
+                  ]),
+              ),
+            ).map((conversation) => ({
+              ...forgejoReviewThread(conversation[0]),
+              comments: conversation.map(
+                (comment) => byId.get(String(comment.id)) ?? forgejoComment(comment),
+              ),
+            })),
+          ),
           commits: commits.items.map(forgejoCommit),
           reactions: forgejoReactions(reactions.items, viewer),
         };

@@ -13,14 +13,12 @@ import type {
   PullRequestListEntry,
 } from "@xcode/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
-
 import {
   pullRequestHostActions,
   pullRequestQuickActions,
   filterPullRequestsByInvolvement,
   findProjectForRepository,
   matchesPullRequestFilters,
-  matchesPullRequestQuery,
   samePullRequestListCursors,
   pullRequestEntryKey,
   groupPullRequestsByInvolvement,
@@ -36,6 +34,7 @@ import {
   settlePullRequestOverrides,
   isPullRequestSearchShortcut,
 } from "./pullRequestList.logic";
+import { matchesPullRequestQuery } from "@xcode/shared/pullRequestComposerTrigger";
 import { pullRequestSurfaceId } from "~/rightPanelStore";
 import { pullRequestGroups } from "./pullRequestListGroups.logic";
 

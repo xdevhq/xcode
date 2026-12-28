@@ -1,4 +1,5 @@
-// HTTP routes relay bytes verbatim and add the upstream token on the last hop.
+// HTTP routes relay bytes verbatim, except Antigravity's quoted argument keys, and add the upstream
+// token on the last hop.
 // Claude command routes use the same session check before bridging JSON-RPC to stdio.
 import { mcpServerVariableRecord, type ThreadId } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
@@ -24,6 +25,8 @@ import * as McpGateway from "./McpGateway.ts";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
 import { gatewayStillAllows } from "./mcpGatewayPolicy.ts";
 import * as McpSignInNotices from "./McpSignInNotices.ts";
+import { deriveHarnessInstanceConfigMap } from "../harness/HarnessInstanceRegistryHydration.ts";
+import { mayHoldQuotedKeys, unwrapQuotedArgumentKeys } from "./antigravityToolCall.ts";
 
 /** JSON-RPC requests are small; a body past this is not one an MCP client sends. */
 const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
@@ -175,6 +178,12 @@ const makeHandler = Effect.gen(function* () {
       );
       if (Option.isNone(read)) return HttpServerResponse.empty({ status: 413 });
       body = read.value;
+      if (mayHoldQuotedKeys(body)) {
+        const instances = deriveHarnessInstanceConfigMap(yield* settings.getSettings);
+        if (instances[scope.thread.harnessInstanceId]?.driver === "antigravity") {
+          body = unwrapQuotedArgumentKeys(body);
+        }
+      }
     }
 
     if ("handle" in route) {

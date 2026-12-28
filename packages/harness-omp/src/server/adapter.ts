@@ -1584,6 +1584,7 @@ export const makeOmpAdapterV2 = Effect.fn("OmpAdapter.make")(function* (
               startedAt: now,
               completedAt: null,
             };
+            if (!duplicate) yield* value.onPromptOffer ?? Effect.void;
             tools = new OmpToolItems();
             active = {
               input: value,

@@ -55,6 +55,8 @@ const DRIVERS: Readonly<Record<string, DriverImport>> = {
   "tanstack-source": () => import("@xcode/source-control-tanstack-source/server/driver"),
   forgejo: () => import("@xcode/source-control-forgejo/server/driver"),
   bitbucket: () => import("@xcode/source-control-bitbucket/server/driver"),
+  "bitbucket-data-center": () =>
+    import("@xcode/source-control-bitbucket-data-center/server/driver"),
   "azure-devops": () => import("@xcode/source-control-azure-devops/server/driver"),
 };
 

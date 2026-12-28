@@ -3,7 +3,7 @@ import { scopedThreadKey } from "@xcode/client-runtime/environment";
 import { parseThreadKey, threadKey } from "@xcode/client-runtime/state/entities";
 import { threadWokeAt } from "@xcode/client-runtime/state/thread-settled";
 import { createThreadVisitTracker } from "@xcode/client-runtime/state/thread-visits";
-import { type ScopedThreadRef } from "@xcode/contracts";
+import type { ScopedThreadRef } from "@xcode/contracts";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../../connection/catalog";

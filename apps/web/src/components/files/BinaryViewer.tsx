@@ -1,15 +1,13 @@
 import { FilePasswordPrompt } from "./FilePasswordPrompt";
-/* oxlint-disable react/no-array-index-key -- Read-only cells retain their database row and column positions. */
 import { decodeFilePreviewText, filePreviewKind } from "@xcode/shared/filePreview";
 import { formatAttachmentSize } from "@xcode/client-runtime/state/attachments";
 import { ChevronLeftIcon, ChevronRightIcon, FileIcon, FolderIcon } from "lucide-react";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
-import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { textDirection } from "~/textDirection";
-
 import {
   Select,
   SelectTrigger,
@@ -17,7 +15,6 @@ import {
   SelectPopup,
   SelectItem,
 } from "~/components/ui/select";
-
 import {
   FileSurfaceAction,
   FileSurfaceFailure,
@@ -38,8 +35,10 @@ import { PreviewImage } from "./PreviewImage";
 import { readBoundedDocument } from "./readBoundedDocument";
 import { previewDownloadFailure, type PreviewFailure } from "./previewFailure";
 import { previewErrorText, previewFailureText } from "./previewFailureMessages";
+import { lazyPanel } from "~/lib/lazyPanel";
+/* oxlint-disable react/no-array-index-key -- Read-only cells retain their database row and column positions. */
 
-const SourcePreview = lazy(() => import("./ReadOnlySourcePreview"));
+const SourcePreview = lazyPanel(() => import("./ReadOnlySourcePreview"), <FileSurfaceLoading />);
 type Archive = Extract<BinaryWorkerResult, { type: "archive" }>;
 type Database = Extract<BinaryWorkerResult, { type: "sqlite" }>;
 type Rows = Extract<BinaryWorkerResult, { type: "rows" }>;
@@ -107,9 +106,7 @@ function ArchiveFile(props: { readonly path: string; readonly bytes: Uint8Array<
           <T>Preview limited to the first 1 MB.</T>
         </FileSurfaceNotice>
       ) : null}
-      <Suspense fallback={<FileSurfaceLoading />}>
-        <SourcePreview name={props.path} text={text.text} />
-      </Suspense>
+      <SourcePreview name={props.path} text={text.text} />
     </>
   );
 }

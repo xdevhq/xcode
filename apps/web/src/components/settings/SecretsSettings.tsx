@@ -23,7 +23,7 @@ import { secretProviderUses } from "./SecretsSettings.logic";
 import {
   classifyHarnessEnvironmentAccess,
   resolveRemoteOperateAccess,
-} from "./HarnessSettingsPanel.logic";
+} from "@xcode/client-runtime/harness-instance-settings";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { useSearchableSetting } from "./settingsSearch";

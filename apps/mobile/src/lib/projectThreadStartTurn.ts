@@ -8,6 +8,7 @@ import {
   type ProjectId,
   type HarnessInteractionMode,
   type RuntimeMode,
+  type ThreadGroup,
 } from "@xcode/contracts";
 import { deriveThreadTitleSeed, threadTitleTextFromPrompt } from "@xcode/client-runtime/operations";
 import { splitsSurrogatePair } from "@xcode/shared/assistantCitations";
@@ -37,6 +38,8 @@ export interface ProjectThreadStartTurnSpec {
   readonly startFromOrigin: boolean;
   /** Tracked repositories a new worktree takes, by path; absent leaves the choice to the server. */
   readonly worktreeRepositories?: ReadonlyArray<string>;
+  /** The group the new thread starts in. */
+  readonly group?: ThreadGroup;
 }
 
 export function buildProjectThreadStartTurnInput(
@@ -73,6 +76,7 @@ export function buildProjectThreadStartTurnInput(
         branch: spec.branch,
         worktreePath: isWorktree ? null : spec.worktreePath,
         createdAt: spec.createdAt,
+        ...(spec.group ? { group: spec.group } : {}),
       },
       ...(isWorktree
         ? {

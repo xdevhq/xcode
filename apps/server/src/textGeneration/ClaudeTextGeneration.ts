@@ -35,7 +35,7 @@ import {
 } from "../harness/ClaudeModelCatalog.ts";
 import { hasClaudeManagedMcpConfig, makeClaudeEnvironment } from "../harness/Drivers/ClaudeHome.ts";
 import { readClaudeUserSettings } from "../harness/Drivers/ClaudeSkills.ts";
-import { readClaudeLaunchArgSettings } from "../orchestration-v2/Adapters/ClaudeAdapterSupport.ts";
+import { readClaudeLaunchArgSettings } from "../harness/Drivers/ClaudeSkills.ts";
 import { resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 

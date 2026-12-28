@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { type PullRequestReviewGuideStop } from "@xcode/contracts";
+import type { PullRequestReviewGuideStop } from "@xcode/contracts";
 import type { ReviewGuideGenerationResult } from "@xcode/harness-core/server/textGeneration";
 
 import { normalizeReviewGuide, parseReviewGuideChange } from "./pullRequestReviewGuideNormalize.ts";

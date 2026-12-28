@@ -509,6 +509,7 @@ it("keeps files from initial and progressive native handoffs until dismissal", a
     "document",
     "",
     expect.any(String),
+    false,
   );
   expect(disposeBare).not.toHaveBeenCalled();
   expect(disposeSlow).not.toHaveBeenCalled();

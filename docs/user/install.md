@@ -20,7 +20,7 @@ curl -fsSL https://raw.githubusercontent.com/xdevhq/xcode/main/scripts/install.s
 irm https://raw.githubusercontent.com/xdevhq/xcode/main/scripts/install.ps1 | iex
 ```
 
-Set `XCODEAPP_VERSION=<ver>` to pin a version.
+Set `XCODEAPP_VERSION=<ver>` to pin a version. On macOS and Linux, if the desktop app already set up a newer `xcode-cli`, the script keeps it unless you set a version.
 
 | Task                          | Command                                                                        |
 | ----------------------------- | ------------------------------------------------------------------------------ |
@@ -68,7 +68,7 @@ There is no store listing; build the app from source (see the [mobile README](ht
 
 ## Harnesses
 
-Open **Settings → Harnesses** (web or desktop), select the environment, and enable the harnesses you use. Installation and sign-in always happen on the **environment's machine**.
+Open **Settings → Harnesses**, select the environment, and enable the harnesses you use. Installation and sign-in always happen on the **environment's machine**. The mobile app lists each account once for all your environments: tap one, then an environment, to turn it on, sign in, or change its settings and environment variables. **Add harness** adds another account or harness to the environments you choose. If Codex, Claude or Antigravity is missing on an environment, you can install it there as you sign in. The same page updates a harness that is behind, or shows the command to run when X Code can't update that installation.
 
 | Harness          | Install and authenticate                                                                                                                | Guide                                     |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |

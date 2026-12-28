@@ -1,4 +1,8 @@
-import { HARNESS_DISPLAY_NAMES, type HarnessDriverKind } from "@xcode/contracts";
+import {
+  HARNESS_DISPLAY_NAMES,
+  type HarnessDriverKind,
+  ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE,
+} from "@xcode/contracts";
 import * as Predicate from "effect/Predicate";
 import * as SqlError from "effect/sql/SqlError";
 
@@ -7,6 +11,26 @@ const GENERIC_ERROR_PREFIXES = [
   "Failed to dispatch orchestration command ",
   "Provider adapter failed while dispatching orchestration command ",
 ];
+
+export const BACKGROUND_WORK_REFUSALS = {
+  sessionChange:
+    "The current session is still running background agents or commands, and this change would end them. Wait for them to finish, or press Stop, then try again.",
+  freshSession:
+    "The current session is still running background agents or commands, and a fresh session would end them. Wait for them to finish, or press Stop, then send the message again.",
+  harnessSwitch:
+    "The previous harness is still running background agents or commands, and switching would end them. Wait for them to finish, or press Stop, then send the message again.",
+} as const;
+
+const backgroundWorkRefusals: ReadonlySet<string> = new Set(
+  Object.values(BACKGROUND_WORK_REFUSALS),
+);
+
+/** Read from the text because command receipts replay a rejection as text alone. */
+export function dispatchErrorCode(detail: string | undefined): string | undefined {
+  return detail !== undefined && backgroundWorkRefusals.has(detail)
+    ? ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE
+    : undefined;
+}
 
 const SQLITE_RECOVERY_MESSAGES: Readonly<Record<number, string>> = {
   5: "The X Code server database is busy (SQLITE_BUSY). Wait a moment, then retry. If this keeps happening, check for another X Code process using the same data directory on the server.",

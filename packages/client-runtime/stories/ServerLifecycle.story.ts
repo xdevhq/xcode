@@ -22,7 +22,6 @@ import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-
 import * as Story from "../testkit/story/Story.ts";
 
 const { Server } = Story;
@@ -221,6 +220,16 @@ describe("Spec: Server Self-Update Recovery", () => {
       Server.connect(host),
       Server.startUpdate(host, "0.0.31", { mode: "loss", loss: "cancel", awaitInstalling: true }),
       Server.cancelUpdate(host),
+    );
+  });
+
+  it.effect("sends a settings save while a server update is still running", () => {
+    const host = Server.updateHost("env-update-settings-save", "boot-service");
+
+    return Story.make({ name: "update-settings-save", hosts: [host] })(
+      Server.connect(host),
+      Server.startUpdate(host, "0.0.31", { mode: "loss", loss: "cancel", awaitInstalling: true }),
+      Server.expectSettingsSaveSent(host),
     );
   });
 

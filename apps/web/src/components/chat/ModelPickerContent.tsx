@@ -75,7 +75,7 @@ import {
   shouldShowInstanceBadge,
   type HarnessInstanceEntry,
 } from "../../harnessInstances";
-import { harnessModelKey, sortHarnessModelItems } from "../../modelOrdering";
+import { harnessModelKey, sortHarnessModelItems } from "@xcode/client-runtime/model-ordering";
 import { hasRuntimeModelCatalog } from "../../harnessModels";
 
 type ModelPickerItem = {
@@ -92,6 +92,7 @@ type ModelPickerItem = {
   acpRegistryIconUrl?: string | undefined;
   continuationGroupKey?: string | undefined;
   isLegacy?: boolean | undefined;
+  notice?: string;
   isUnavailable?: boolean | undefined;
 };
 
@@ -622,6 +623,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           ...(model.provider ? { provider: model.provider } : {}),
           ...(model.badge ? { badge: model.badge } : {}),
           ...(model.isLegacy ? { isLegacy: true } : {}),
+          ...(model.notice ? { notice: model.notice } : {}),
           ...(model.isUnavailable ? { isUnavailable: true } : {}),
           instanceId,
           driverKind: entry.driverKind,
@@ -1014,6 +1016,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           inline
           items={allItemKeys}
           filteredItems={filteredItemKeys}
+          inputValue={searchQuery}
           filter={null}
           autoHighlight
           open
@@ -1251,6 +1254,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     harnessBadgeText={badgeTextByInstanceId.get(model.instanceId)}
                     showNewBadge={model.badge === "new"}
                     unavailable={model.isUnavailable === true}
+                    notice={model.notice}
                     jumpLabel={modelJumpLabelByKey.get(modelKey) ?? null}
                     disabledReason={disabledReason}
                     onToggleFavorite={toggleFavorite}

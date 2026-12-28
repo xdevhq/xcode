@@ -10,7 +10,6 @@ import {
   UsageLimitSourceId,
 } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
-
 import {
   type LimitAccount,
   collectHarnessUsageLimits,
@@ -34,6 +33,8 @@ import {
   zeroCapSpend,
   balanceIsLow,
   unshownFailedHubAccounts,
+  collectExternalUsageLinks,
+  collectLimitNotices,
 } from "./usageLimits.ts";
 import { formatSpendMeter, limitsNotice } from "./usageLimitsCopy.ts";
 
@@ -1623,5 +1624,40 @@ describe("hubAccountHarnesses", () => {
       [source([same])],
     );
     expect(matches.size).toBe(0);
+  });
+});
+
+describe("external usage links", () => {
+  const managed = (auth: ServerHarness["auth"]) =>
+    new Map([
+      [
+        EnvironmentId.make("env-a"),
+        {
+          entry: { target: { label: "Laptop" } },
+          serverConfig: {
+            harnesses: [
+              harness({
+                auth,
+                usageLimits: {
+                  checkedAt: "2026-09-03T11:00:00.000Z",
+                  windows: [],
+                  unavailable: { reason: "unsupported", message: "Ask your administrator." },
+                  externalUsage: { label: "Quota", url: "https://example.com/quota" },
+                },
+              }),
+            ],
+          },
+        },
+      ],
+    ]);
+
+  it.each([
+    ["authenticated", 1, 0],
+    ["unknown", 1, 0],
+    ["unauthenticated", 0, 1],
+  ] as const)("shows a %s account's guidance exactly once", (status, links, notices) => {
+    const presentations = managed({ status });
+    expect(collectExternalUsageLinks(presentations)).toHaveLength(links);
+    expect(collectLimitNotices(presentations)).toHaveLength(notices);
   });
 });

@@ -172,6 +172,8 @@ const XCODEAPP_CLI_COMMANDS: ReadonlyArray<string> = [
   "xcode-cli thread send",
   "xcode-cli thread show",
   "xcode-cli thread configure",
+  "xcode-cli thread settle",
+  "xcode-cli thread unsettle",
   "xcode-cli usage",
   "xcode-cli usage limits",
   "xcode-cli usage tokens",

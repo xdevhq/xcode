@@ -55,6 +55,8 @@ import {
   type RpcStreamRecorder,
   type StoryStep,
 } from "./Runner.ts";
+import * as Option from "effect/Option";
+import * as TestClock from "effect/testing/TestClock";
 
 const encodeLifecycleEvent = Schema.encodeSync(ServerLifecycleStreamEvent);
 const encodeUpdateProgress = Schema.encodeSync(ServerSelfUpdateProgressEvent);
@@ -786,6 +788,35 @@ export const Server = {
             );
           }
         }),
+    );
+  },
+
+  expectSettingsSaveSent(host: HostRef): StoryStep {
+    return expectStep(`settings save reaches ${host.environmentId}`, (state) =>
+      Effect.gen(function* () {
+        const { atoms, registry } = booted(state);
+        const h = state.host(host);
+        const received = yield* Deferred.make<void>();
+        h.setRpcHandler(WS_METHODS.serverUpdateSettings, () =>
+          Deferred.succeed(received, undefined),
+        );
+        yield* Effect.promise((signal) =>
+          runAtomCommand(
+            registry,
+            atoms.updateSettings,
+            {
+              environmentId: host.environmentId,
+              input: { patch: { threadGroupsEnabled: true } },
+            },
+            { reportFailure: false, reportDefect: false, signal },
+          ),
+        ).pipe(Effect.forkChild);
+        const sent = yield* Deferred.await(received).pipe(
+          Effect.timeoutOption("1 second"),
+          TestClock.withLive,
+        );
+        expect(Option.isSome(sent)).toBe(true);
+      }),
     );
   },
 

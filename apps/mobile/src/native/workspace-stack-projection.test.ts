@@ -1,7 +1,6 @@
 import * as NodeModule from "node:module";
 import type { ParamListBase, StackNavigationState } from "@react-navigation/native";
 import { describe, expect, it } from "vite-plus/test";
-
 import {
   collapsedSplitTransition,
   nativeStackPopAction,
@@ -12,6 +11,8 @@ import {
   partitionStackPresentations,
   reconcileStackScreens,
   type CollapsedSplitColumn,
+  detailScreenKey,
+  nextDetailScreenKeys,
 } from "./workspace-stack-projection";
 
 const requireNavigation = NodeModule.createRequire(
@@ -304,5 +305,25 @@ describe("v5 stack handoff", () => {
         (route) => route.name === "Settings",
       ),
     ).toEqual([[home, thread], [settings, queue], [secondModal]]);
+  });
+});
+
+describe("detail screen keys", () => {
+  const harnesses = { key: "harnesses" };
+  const tools = { key: "tools" };
+  const none = { slot: undefined, byRoute: {} };
+  const mounted = (...routes: { key: string }[]) => new Set(routes.map(({ key }) => key));
+
+  it("keeps a page on its native screen when the window folds or unfolds", () => {
+    const folded = nextDetailScreenKeys(none, mounted(), [harnesses], undefined);
+    const unfolded = nextDetailScreenKeys(folded, mounted(harnesses), [harnesses], "harnesses");
+    expect(detailScreenKey(unfolded, "harnesses")).toBe(detailScreenKey(folded, "harnesses"));
+
+    // Beside the list the next page takes the screen over, and keeps it once folded.
+    const swapped = nextDetailScreenKeys(unfolded, mounted(harnesses), [tools], "tools");
+    expect(detailScreenKey(swapped, "tools")).toBe("harnesses");
+    const refolded = nextDetailScreenKeys(swapped, mounted(tools), [tools, harnesses], undefined);
+    expect(detailScreenKey(refolded, "tools")).toBe("harnesses");
+    expect(detailScreenKey(refolded, "harnesses")).not.toBe("harnesses");
   });
 });

@@ -2,9 +2,11 @@ import { RegistryContext } from "@effect/atom-react";
 import { EnvironmentId, HarnessDriverKind, HarnessInstanceId } from "@xcode/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
-
 import "~/index.css";
 import { render } from "../../../test/render";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { UsageAccessQuestion } from "./UsageAccessDialog";
+import type { UsageAccessPrompt } from "@xcode/client-runtime/state/usage-access";
 
 const state = vi.hoisted(() => ({
   mutateHarnessInstance: vi.fn(),
@@ -26,9 +28,6 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
   ...(await original()),
   useAtomCommand: ((command: "mutateHarnessInstance") => state[command]) as never,
 }));
-
-import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { UsageAccessQuestion, type UsageAccessPrompt } from "./UsageAccessDialog";
 
 const environmentId = EnvironmentId.make("primary");
 const prompt = (driver: string): UsageAccessPrompt => ({

@@ -67,6 +67,8 @@ import {
   validateClaudeReplayRecordingSelection,
   type ClaudeRecordingQueryMode,
 } from "./claudeReplayRecordingConfig.ts";
+import { CLAUDE_BACKGROUND_MCP_TASK_PROMPT } from "../testkit/fixtures/claude_background_mcp_task/input.ts";
+import { CLAUDE_AUTO_MODE_BLOCKED_PROMPTS } from "../testkit/fixtures/claude_auto_mode_blocked/input.ts";
 
 const CLAUDE_RECORDINGS = {
   simple: {
@@ -197,6 +199,15 @@ const CLAUDE_RECORDINGS = {
     enableTools: true,
     backgroundWakeCounts: [1],
   },
+  // Record with XCODEAPP_CLAUDE_REPLAY_CWD at a workspace that has a slow "files" MCP server and sets
+  // CLAUDE_AUTO_BACKGROUND_TASKS=1 and CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=5000 in its settings.
+  claude_background_mcp_task: {
+    prompts: [CLAUDE_BACKGROUND_MCP_TASK_PROMPT],
+    defaultTranscriptFile: "fixtures/claude_background_mcp_task/claude_transcript.ndjson",
+    queryMode: "streaming",
+    enableTools: true,
+    backgroundWakeCounts: [1],
+  },
   claude_background_subagent_lifecycle: {
     prompts: [
       CLAUDE_BACKGROUND_SUBAGENT_LIFECYCLE_LAUNCH_PROMPT,
@@ -263,6 +274,14 @@ const CLAUDE_RECORDINGS = {
   claude_auto_mode: {
     prompts: [CLAUDE_AUTO_MODE_PROMPT],
     defaultTranscriptFile: "fixtures/claude_auto_mode/claude_transcript.ndjson",
+    queryMode: "streaming",
+    enableTools: true,
+    runtimeMode: "auto",
+  },
+  // Record with ANTHROPIC_BASE_URL at a scripted model whose auto mode check blocks the script.
+  claude_auto_mode_blocked: {
+    prompts: CLAUDE_AUTO_MODE_BLOCKED_PROMPTS,
+    defaultTranscriptFile: "fixtures/claude_auto_mode_blocked/claude_transcript.ndjson",
     queryMode: "streaming",
     enableTools: true,
     runtimeMode: "auto",

@@ -3,7 +3,7 @@ import type { DeviceHubAccess } from "@xcode/client-runtime/device/hub-access";
 import type { AtomCommandConcurrency } from "@xcode/client-runtime/state/runtime";
 import { RegistryContext } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
-import type { Effect } from "effect/Effect";
+import type * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import { useEffect } from "react";
 import { expect, it, vi } from "vite-plus/test";
@@ -32,8 +32,8 @@ vi.mock(import("@xcode/client-runtime/state/runtime"), async (original) => {
           registry: AtomRegistry.AtomRegistry,
           concurrency: AtomCommandConcurrency<unknown>,
           input: unknown,
-          effect: Effect<DeviceDetail, Error>,
-        ) => Effect<DeviceDetail, Error>;
+          effect: Effect.Effect<DeviceDetail, Error>,
+        ) => Effect.Effect<DeviceDetail, Error>;
       };
       readonly concurrency?: AtomCommandConcurrency<unknown>;
     },

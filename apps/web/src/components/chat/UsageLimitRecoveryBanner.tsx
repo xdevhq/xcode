@@ -1,10 +1,10 @@
 import { mSource, useMessages, T, msg, useGT } from "gt-react";
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
 import type { MessageResolver } from "~/i18n/messages";
-import {
-  type OrchestrationV2LimitRecovery,
-  type OrchestrationV2LimitRecoveryUpdate,
-  type RunId,
+import type {
+  OrchestrationV2LimitRecovery,
+  OrchestrationV2LimitRecoveryUpdate,
+  RunId,
 } from "@xcode/contracts";
 import { type TimestampFormat } from "@xcode/contracts/settings";
 import { deadlineStore } from "@xcode/client-runtime/clock";

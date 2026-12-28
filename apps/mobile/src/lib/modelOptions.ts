@@ -23,6 +23,7 @@ import { normalizeSelectionOptions } from "@xcode/shared/model";
 import { resolveModelShortName } from "@xcode/client-runtime/harness-clients";
 import { resolveHarnessesForCwd } from "@xcode/client-runtime/harnessSkills";
 import { resolveUnstartedThreadModelSelection } from "@xcode/client-runtime/state/unstarted-thread-model";
+import { withStoredModelOptions } from "@xcode/client-runtime/model-option-memory";
 
 /** The contracts `disallowedHarnessMessage` English, as translatable sentences. */
 function disallowedHarnessText(m: M, organization: string | undefined, label: string): string {
@@ -51,6 +52,7 @@ export type ModelOption = {
   };
   readonly isDefault: boolean;
   readonly isLegacy: boolean;
+  readonly notice?: string;
   readonly isUnavailable?: boolean;
   readonly isRetired?: boolean;
   readonly isHidden?: boolean;
@@ -338,14 +340,11 @@ export function withStoredThreadModelOptions(
   option: ModelOption,
   stored: ModelSelection,
 ): ModelSelection {
-  const { selection } = option;
-  const pick =
-    !selection.options?.length &&
-    selection.instanceId === stored.instanceId &&
-    selection.model === stored.model
-      ? stored
-      : selection;
-  return normalizeSelectionOptions(pick, option.harnessDriver, option.capabilities);
+  return normalizeSelectionOptions(
+    withStoredModelOptions(option.selection, stored),
+    option.harnessDriver,
+    option.capabilities,
+  );
 }
 
 // A config is replaced, never changed, when the server pushes one. Thread screens, drafts and
@@ -503,6 +502,7 @@ function computeModelOptions(
         isHidden: !model.isCustom && hiddenModels.has(model.slug),
         isDefault: model.isDefault === true,
         isLegacy: model.isLegacy === true,
+        ...(model.notice ? { notice: model.notice } : {}),
         ...(updateRequired ? { harnessUpdateRequired: updateRequired } : {}),
         ...(harness.providers?.length ? { harnessProviders: harness.providers } : {}),
         capabilities: model.capabilities,
@@ -567,6 +567,7 @@ function computeModelOptions(
         harnessBadge,
         isDefault: false,
         isLegacy: model?.isLegacy === true,
+        ...(model?.notice ? { notice: model.notice } : {}),
         isRetired: !model && harness?.installed === true && harness.models.length > 0,
         ...(isModelSelectionUnavailable(config, fallbackModelSelection, projectId) ||
         (harness !== undefined && !isHarnessEnabledForProject(config, harness, projectId)) ||

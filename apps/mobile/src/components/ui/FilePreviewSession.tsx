@@ -7,7 +7,6 @@ import * as Schema from "effect/Schema";
 import { type M, getMessages, useMessages, msg, useGT } from "gt-react-native";
 import * as Dialog from "./Dialog";
 import { useContext, useEffect, useEffectEvent, useRef, useState, type ComponentType } from "react";
-
 import {
   initializeVerifiedRoutes,
   supportsVerifiedRoutes,
@@ -20,6 +19,7 @@ import {
   nativeViewerErrorMessage,
   shareLocalAttachment,
   type AttachmentPreviewFile,
+  isFileResponseMismatch,
 } from "../../lib/attachmentDownload";
 import { usePreviewPresentation } from "../../lib/previewPresentation";
 import { translatableError } from "@xcode/client-runtime/errors";
@@ -39,6 +39,7 @@ import type {
   FilePreviewSource,
   FilePreviewViewerProps,
 } from "./FilePreviewModal.types";
+import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 
 interface FilePreviewSessionOptions {
   /** Opens before every image resolves; the viewer takes later URLs as they arrive. */
@@ -310,7 +311,14 @@ function ResolvedFilePreview(
   const file = files[selectedIndex];
   if (!file) return null;
   const { uri, verifiedLocal, lease } = file;
-  const onOpenError = (error: unknown) => {
+  const onOpenError = async (error: unknown) => {
+    if (
+      selected.webLink &&
+      !verifiedLocal &&
+      isFileResponseMismatch(error) &&
+      (await tryOpenExternalUrl(uri, "markdown-link"))
+    )
+      return;
     if (props.onOpenError) return props.onOpenError(error);
     Dialog.alert(gt`Could not open preview`, nativeViewerErrorMessage(error, m), [
       { text: gt`Cancel`, style: "cancel" },

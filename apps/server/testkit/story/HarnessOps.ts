@@ -29,6 +29,11 @@ interface OpenSessionCallView extends CallViewBase {
 
 interface EnsureThreadCallView extends CallViewBase {}
 
+interface NativeTurnKeptCallView extends CallViewBase {
+  readonly harnessThreadId: HarnessThreadId;
+  readonly nativeTurnId: string;
+}
+
 interface ResumeThreadCallView extends CallViewBase {
   readonly harnessThreadId: HarnessThreadId;
   readonly nativeThreadId: string | undefined;
@@ -46,6 +51,7 @@ export interface StartTurnCallView extends CallViewBase {
   readonly model: string;
   readonly cwd: string | null;
   readonly harnessThreadId: HarnessThreadId;
+  readonly pendingBackgroundTaskIds: ReadonlyArray<string>;
   readonly raw: HarnessAdapter.HarnessAdapterTurnInput;
 }
 
@@ -62,6 +68,7 @@ export interface SteerTurnCallView extends CallViewBase {
   readonly messageId: MessageId;
   readonly text: string;
   readonly requeuedIfUnread: boolean;
+  readonly delegatedCompletion: boolean;
   readonly raw: HarnessAdapter.HarnessAdapterSteerInput;
 }
 
@@ -118,6 +125,7 @@ export interface HarnessOpSpec {
   readonly openSession: { readonly view: OpenSessionCallView; readonly reply: never };
   readonly ensureThread: { readonly view: EnsureThreadCallView; readonly reply: never };
   readonly resumeThread: { readonly view: ResumeThreadCallView; readonly reply: never };
+  readonly nativeTurnKept: { readonly view: NativeTurnKeptCallView; readonly reply: boolean };
   readonly resumeTurn: { readonly view: ResumeTurnCallView; readonly reply: never };
   readonly startTurn: { readonly view: StartTurnCallView; readonly reply: never };
   readonly compactThread: { readonly view: CompactThreadCallView; readonly reply: never };
@@ -180,6 +188,7 @@ export const makeHarnessOps = (instanceId?: HarnessInstanceId): HarnessOps => {
     openSession: op("openSession"),
     ensureThread: op("ensureThread"),
     resumeThread: op("resumeThread"),
+    nativeTurnKept: op("nativeTurnKept"),
     resumeTurn: op("resumeTurn"),
     startTurn: op("startTurn"),
     compactThread: op("compactThread"),
@@ -205,6 +214,15 @@ export const steerError =
       driver: call.driver,
       harnessThreadId: call.harnessThreadId,
       harnessTurnId: call.harnessTurnId,
+      cause,
+    });
+
+export const rollbackError =
+  (cause: string) =>
+  (call: RollbackThreadCallView): HarnessAdapter.HarnessAdapterRollbackThreadError =>
+    new HarnessAdapter.HarnessAdapterRollbackThreadError({
+      driver: call.driver,
+      harnessThreadId: call.harnessThreadId,
       cause,
     });
 

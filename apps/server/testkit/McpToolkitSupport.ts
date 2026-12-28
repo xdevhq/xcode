@@ -83,6 +83,7 @@ import { layerRestoredWorktreeSetups } from "../src/workspace/restoreMissingWork
 import * as WorkspacePaths from "../src/workspace/WorkspacePaths.ts";
 import * as HarnessReplayHarness from "./HarnessReplayHarness.ts";
 import { makeHarnessSession, makeHarnessThread } from "./PersistenceFixtures.ts";
+import * as LaunchNotices from "../src/mcp/LaunchNotices.ts";
 
 const layerTerminalManager = Layer.effect(
   TerminalManager.TerminalManager,
@@ -158,6 +159,7 @@ const layerProjectOrchestration = Layer.mergeAll(
   ProjectCloneTracker.layer,
   ProjectSetupScriptRunner.layer,
   Layer.fresh(RemoteDelegation.layer),
+  Layer.fresh(LaunchNotices.layer),
   Layer.fresh(ThreadHandoff.layer),
 ).pipe(
   Layer.provideMerge(ManagedProjectFolders.layer.pipe(Layer.provideMerge(layerWorkspaceServices))),

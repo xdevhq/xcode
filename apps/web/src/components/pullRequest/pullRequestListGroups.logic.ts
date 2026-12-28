@@ -14,13 +14,13 @@ import {
   filterPullRequestsByInvolvement,
   groupPullRequestsByInvolvement,
   matchesPullRequestFilters,
-  matchesPullRequestQuery,
   partitionPullRequestsWithPriority,
   pullRequestEntryKey,
   pullRequestEntryViewer,
   rankPullRequestMatches,
   type PullRequestPartitionsSnapshot,
 } from "./pullRequestList.logic";
+import { matchesPullRequestQuery } from "@xcode/shared/pullRequestComposerTrigger";
 
 export const pullRequestListEntryId = (target: Parameters<typeof pullRequestSurfaceId>[0]) =>
   pullRequestSurfaceId({ ...target, repository: target.repository.toLowerCase() });

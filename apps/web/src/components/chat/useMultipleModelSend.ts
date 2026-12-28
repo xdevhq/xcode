@@ -1,12 +1,7 @@
 import { useMessages, msg, plural, part } from "gt-react";
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
 
-import {
-  type EnvironmentId,
-  type ModelSelection,
-  type RuntimeMode,
-  type ThreadId,
-} from "@xcode/contracts";
+import type { EnvironmentId, ModelSelection, RuntimeMode, ThreadId } from "@xcode/contracts";
 import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import { settlePromise, squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@xcode/client-runtime/state/shell";

@@ -309,7 +309,7 @@ it.effect("queues provider and resource cleanup and preserves an earlier deletio
   }).pipe(Effect.provide(IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)))),
 );
 
-it.effect("ends the running harness turn of a run it cancels", () =>
+it.effect("ends the running harness turn and thread of a run it cancels", () =>
   Effect.gen(function* () {
     const base = makeProjection();
     const runningRun = base.runs.find((run) => run.status === "running")!;
@@ -328,6 +328,25 @@ it.effect("ends the running harness turn of a run it cancels", () =>
           completedAt: null,
         },
       ],
+      harnessThreads: [
+        {
+          id: harnessThreadId,
+          driver,
+          harnessInstanceId,
+          harnessSessionId: null,
+          appThreadId: threadId,
+          ownerNodeId: null,
+          nativeThreadRef: null,
+          nativeConversationHeadRef: null,
+          status: "active",
+          firstRunOrdinal: 1,
+          lastRunOrdinal: 1,
+          handoffIds: [],
+          forkedFrom: null,
+          createdAt,
+          updatedAt: createdAt,
+        },
+      ],
     };
     const plan = yield* planThreadDeletion({
       command,
@@ -340,5 +359,6 @@ it.effect("ends the running harness turn of a run it cancels", () =>
     const harnessTurn = deleted.harnessTurns[0]!;
     assert.notEqual(harnessTurn.status, "running");
     assert.deepEqual(harnessTurn.completedAt, deletedAt);
+    assert.equal(deleted.harnessThreads[0]?.status, "idle");
   }).pipe(Effect.provide(IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)))),
 );

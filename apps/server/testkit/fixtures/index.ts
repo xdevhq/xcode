@@ -256,6 +256,10 @@ import {
   type OrchestratorReplayFixture,
   WORKSPACE_NEVER_POLICY,
 } from "./shared.ts";
+import { claudeBackgroundMcpTaskInput } from "./claude_background_mcp_task/input.ts";
+import { assertClaudeBackgroundMcpTaskOutput } from "./claude_background_mcp_task/output.ts";
+import { claudeAutoModeBlockedInput } from "./claude_auto_mode_blocked/input.ts";
+import { assertClaudeAutoModeBlockedOutput } from "./claude_auto_mode_blocked/output.ts";
 
 export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixture> = [
   {
@@ -394,6 +398,21 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
     ],
   },
   {
+    name: "claude_background_mcp_task",
+    buildInput: claudeBackgroundMcpTaskInput,
+    harnesses: [
+      {
+        driver: HarnessDriverKind.make("claudeAgent"),
+        transcriptFile: new URL(
+          "./claude_background_mcp_task/claude_transcript.ndjson",
+          import.meta.url,
+        ),
+        modelSelection: CLAUDE_MODEL_SELECTION,
+        assertOutput: assertClaudeBackgroundMcpTaskOutput,
+      },
+    ],
+  },
+  {
     name: "claude_background_monitor_wake",
     buildInput: claudeBackgroundMonitorWakeInput,
     harnesses: [
@@ -432,6 +451,21 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         transcriptFile: new URL("./claude_auto_mode/claude_transcript.ndjson", import.meta.url),
         modelSelection: CLAUDE_MODEL_SELECTION,
         assertOutput: assertClaudeAutoModeOutput,
+      },
+    ],
+  },
+  {
+    name: "claude_auto_mode_blocked",
+    buildInput: claudeAutoModeBlockedInput,
+    harnesses: [
+      {
+        driver: HarnessDriverKind.make("claudeAgent"),
+        transcriptFile: new URL(
+          "./claude_auto_mode_blocked/claude_transcript.ndjson",
+          import.meta.url,
+        ),
+        modelSelection: CLAUDE_MODEL_SELECTION,
+        assertOutput: assertClaudeAutoModeBlockedOutput,
       },
     ],
   },

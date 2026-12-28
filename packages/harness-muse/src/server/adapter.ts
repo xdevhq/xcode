@@ -28,7 +28,6 @@ import type { MuseSettings } from "../settings.ts";
 import { imageMimeTypeFromBytes } from "@xcode/shared/image";
 import { trackAgentProcess, AgentScope, createScopeStopper } from "@xcode/shared/AgentScope";
 import { getModelSelectionStringOptionValue } from "@xcode/shared/model";
-import { formatDuration } from "@xcode/shared/orchestrationTiming";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -39,7 +38,6 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-
 import * as HarnessHost from "@xcode/harness-core/server/HarnessHost";
 import * as McpHarnessSession from "@xcode/harness-core/server/mcpSession";
 import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
@@ -105,9 +103,10 @@ import {
 } from "@xcode/harness-core/server/subagentProjection";
 import { turnScopedSelectionTransition } from "@xcode/harness-core/server/selectionTransition";
 import { isMuseCommand, museItemStatus, museToolPresentation } from "./itemPresentation.ts";
+import { MuseHarnessCapabilities } from "./capabilities.ts";
+import { TERMINAL_OUTPUT_TAIL_CHARS } from "@xcode/shared/terminalOutput";
 
 const MUSE_HARNESS = HarnessDriverKind.make("muse");
-import { MuseHarnessCapabilities } from "./capabilities.ts";
 
 const isOpenSessionError = Schema.is(HarnessAdapter.HarnessAdapterOpenSessionError);
 const isProtocolError = Schema.is(HarnessAdapter.HarnessAdapterProtocolError);
@@ -129,6 +128,9 @@ export interface MuseAdapterOptions {
   };
 }
 
+const liveCommandTail = (output: string | undefined) =>
+  (output ?? "").slice(-4 * TERMINAL_OUTPUT_TAIL_CHARS);
+
 interface ActiveTurn {
   readonly input: HarnessAdapter.HarnessAdapterTurnInput;
   harnessTurn: OrchestrationV2HarnessTurn;
@@ -138,6 +140,8 @@ interface ActiveTurn {
   readonly ordinals: Map<string, number>;
   readonly started: Map<string, DateTime.Utc>;
   readonly dirty: Set<string>;
+  /** Commands whose viewers hold the output so far. */
+  readonly streamedCommands: Set<string>;
   readonly settledRequests: Set<string>;
   readonly retries: Array<MuseRetryRow>;
   readonly done: Deferred.Deferred<void>;
@@ -420,11 +424,8 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
               nodeId: turn.input.rootNodeId,
               itemOrdinal: base.ordinal,
               failure: makeHarnessFailure({
-                // Clients show only the failure message, so a waiting row carries its delay.
-                message:
-                  status === "running"
-                    ? `${row.cause}. Retrying in ${formatDuration(row.retry.retryDelayMs ?? 0)}.`
-                    : row.cause,
+                // Clients append the wait from `retry` after this sentence.
+                message: status === "running" ? `${row.cause}.` : row.cause,
                 code: row.code,
                 class: "harness_error",
                 retryable: true,
@@ -808,6 +809,20 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
           },
         });
         yield* emit({ type: "turn_item.updated", driver: MUSE_HARNESS, turnItem });
+        if (
+          streaming &&
+          turnItem.type === "command_execution" &&
+          turn.streamedCommands.has(item.itemId)
+        ) {
+          yield* emit({
+            type: "command_output.delta",
+            driver: MUSE_HARNESS,
+            threadId: turnItem.threadId,
+            itemId: turnItem.id,
+            chunk: liveCommandTail(turnItem.output),
+            replace: true,
+          });
+        }
         if (item.kind === "workflow") yield* publishWorkflowAgents(turn, item, base, status);
       });
       const publishWorkflowAgents = Effect.fnUntraced(function* (
@@ -1475,6 +1490,21 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
             }
             if (item === previous) return;
             turn.items.set(item.itemId, item);
+            if (item.visibleOutput !== previous.visibleOutput && isMuseCommand(item)) {
+              // A stored update repeats the whole output; viewers of the row get only the chunk.
+              const streamed = turn.streamedCommands.has(item.itemId);
+              turn.streamedCommands.add(item.itemId);
+              yield* emit({
+                type: "command_output.delta",
+                driver: MUSE_HARNESS,
+                threadId: turn.input.threadId,
+                itemId: baseItem(turn, item.itemId, yield* DateTime.now).id,
+                ...(streamed
+                  ? { chunk: delta.delta, snapshot: () => liveCommandTail(item.visibleOutput) }
+                  : { chunk: liveCommandTail(item.visibleOutput), replace: true }),
+              });
+              return;
+            }
             turn.dirty.add(item.itemId);
             if (!turn.flushScheduled) {
               turn.flushScheduled = true;
@@ -2119,6 +2149,7 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
           ordinals: new Map(),
           started: new Map(),
           dirty: new Set(),
+          streamedCommands: new Set(),
           settledRequests: new Set(),
           retries: [],
           done: yield* Deferred.make<void>(),
@@ -2176,6 +2207,7 @@ export const makeMuseAdapter = Effect.fn("makeMuseAdapter")(function* (
               turnInput.runtimePolicy.workspace?.extraRoots ?? [],
               (root) => museCanonicalPath(root).pipe(Effect.flatMap(museWorkspaceRoot)),
             );
+            yield* turnInput.onPromptOffer ?? Effect.void;
             const result = yield* request(
               "turn/start",
               {

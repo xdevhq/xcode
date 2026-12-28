@@ -1,6 +1,6 @@
-import { constVoid } from "effect/Function";
 import type { CDPSession } from "playwright-core";
 import { rawAsset } from "../rawAsset.ts";
+import * as Function from "effect/Function";
 
 const pdfDocumentTemplate = rawAsset("preview/pdfDocument.raw.html");
 
@@ -73,7 +73,7 @@ export async function installPdfDocumentNavigation(
           "base64",
         ),
       });
-    })().catch(() => proceed().catch(constVoid));
+    })().catch(() => proceed().catch(Function.constVoid));
   });
   // Only document navigations pause; the client's PDF fetch gets the original bytes.
   await cdp.send("Fetch.enable", {

@@ -1,7 +1,6 @@
 import { getMessages, useMessages, msg } from "gt-react";
 import { trimMessageText } from "@xcode/shared/model";
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
-
 import { useAtomValue } from "@effect/atom-react";
 import {
   makeQueuedRunEditStore,
@@ -9,7 +8,6 @@ import {
   queuedRunEditBlockedReason,
   withoutRemovedScreenshots,
 } from "@xcode/client-runtime/queued-run-edit";
-import { derivePendingThreadRequests } from "@xcode/client-runtime/state/thread-requests";
 import type { ComposerDispatchMode } from "@xcode/client-runtime/state/composer-dispatch";
 import type { ThreadStructure } from "@xcode/client-runtime/state/shell";
 import { deriveThreadQueueWorkflowState } from "@xcode/client-runtime/state/thread-workflows";
@@ -270,7 +268,8 @@ export function useQueuedRunEdit(input: {
   readonly currentRouteThreadKeyRef: { readonly current: string | null };
   readonly threadDraftTarget: ComposerThreadTarget;
   readonly activeThreadId: ThreadId | null;
-  readonly serverProjection: ThreadStructure | null;
+  readonly serverProjection: Pick<ThreadStructure, "thread" | "runs" | "messages"> | null;
+  readonly openQuestionCount: number;
   readonly promptRef: { current: string };
   readonly composerRef: RefObject<ChatComposerHandle | null>;
 }) {
@@ -282,6 +281,7 @@ export function useQueuedRunEdit(input: {
     threadDraftTarget,
     activeThreadId,
     serverProjection,
+    openQuestionCount,
     promptRef,
     composerRef,
   } = input;
@@ -520,9 +520,7 @@ export function useQueuedRunEdit(input: {
   const resumeBlocked =
     savedEditRun !== undefined &&
     serverProjection !== null &&
-    queuedRunEditBlockedReason({
-      openQuestionCount: derivePendingThreadRequests(serverProjection).userInputs.length,
-    }) !== null;
+    queuedRunEditBlockedReason({ openQuestionCount }) !== null;
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- the saved draft and its message load from outside React
   useEffect(() => {
     if (savedEditRun === undefined || savedEditMessage === undefined) return;

@@ -18,6 +18,7 @@ import {
   RuntimeRequestId,
   ThreadId,
   TurnItemId,
+  RunAttemptId,
 } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
@@ -46,6 +47,8 @@ import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as HarnessRuntimeRecovery from "./HarnessRuntimeRecoveryService.ts";
 import { restartContinuationRun } from "./RestartContinuation.ts";
 import { CodexHarnessCapabilities } from "./Adapters/CodexAdapterSupport.ts";
+import * as DelegateLaunches from "./DelegateLaunches.ts";
+import * as HarnessInstanceRegistry from "../harness/HarnessInstanceRegistry.ts";
 
 const layerTest = Layer.mergeAll(
   ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest)),
@@ -223,6 +226,176 @@ it.effect.each(["startup", "shutdown"] as const)(
       }
       assert.deepEqual(yield* projections.getRecoveryThreadIds("runtime"), []);
     }).pipe(Effect.provide(layerRecoveryTest)),
+);
+
+it.effect.each(["startup", "shutdown"] as const)(
+  "%s recovers the other threads when some hold a row this build cannot decode",
+  (trigger) =>
+    Effect.gen(function* () {
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const recovery = yield* HarnessRuntimeRecovery.HarnessRuntimeRecoveryService;
+      const sql = yield* SqlClient.SqlClient;
+      const now = yield* DateTime.now;
+      const unreadable = yield* createThread("a-unreadable");
+      const unreadableMessage = yield* createThread("b-unreadable-message");
+      const readable = yield* createThread("c-readable");
+      const unreadableRunId = yield* createRun(unreadable, "running");
+      const queuedRunId = yield* createRun(unreadableMessage, "queued", {
+        startedAt: null,
+        queuePosition: 1,
+      });
+      const messageId = MessageId.make(`message:${queuedRunId}`);
+      yield* projections.apply({
+        id: EventId.make(`event:${messageId}`),
+        type: "message.updated",
+        threadId: unreadableMessage,
+        runId: queuedRunId,
+        occurredAt: now,
+        payload: {
+          id: messageId,
+          threadId: unreadableMessage,
+          runId: queuedRunId,
+          nodeId: null,
+          role: "user",
+          text: "Queued work",
+          attachments: [],
+          streaming: false,
+          createdAt: now,
+          updatedAt: now,
+          createdBy: "user",
+          creationSource: "web",
+        },
+      });
+      yield* createRun(readable, "running");
+      yield* sql`
+        UPDATE orchestration_v2_projection_runs
+        SET payload_json = json_set(payload_json, '$.status', 'from-a-newer-build')
+        WHERE run_id = ${unreadableRunId}
+      `;
+      // Read only after the thread's recovery projection decoded.
+      yield* sql`
+        UPDATE orchestration_v2_projection_messages
+        SET payload_json = json_set(payload_json, '$.role', 'from-a-newer-build')
+        WHERE message_id = ${messageId}
+      `;
+      assert.deepEqual(yield* projections.getRecoveryThreadIds("runtime"), [
+        unreadable,
+        unreadableMessage,
+        readable,
+      ]);
+
+      const summary = yield* recovery.reconcile(trigger);
+
+      assert.equal(summary.terminalizedRuns, 1);
+      assert.deepEqual(yield* projections.getRecoveryThreadIds("runtime"), [
+        unreadable,
+        unreadableMessage,
+      ]);
+    }).pipe(Effect.provide(layerRecoveryTest)),
+);
+
+it.effect("startup keeps other usage limits when one limited thread cannot be decoded", () =>
+  Effect.gen(function* () {
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const launches = yield* DelegateLaunches.DelegateLaunches;
+    const sql = yield* SqlClient.SqlClient;
+    const now = yield* DateTime.now;
+    const createLimitedThread = Effect.fnUntraced(function* (name: string, model: string) {
+      const threadId = yield* createThread(name);
+      const runId = yield* createRun(threadId, "failed", {
+        completedAt: now,
+        modelSelection: { ...modelSelection, model },
+      });
+      yield* projections.apply({
+        id: EventId.make(`event:${runId}:limit`),
+        type: "turn-item.updated",
+        threadId,
+        runId,
+        occurredAt: now,
+        payload: {
+          id: TurnItemId.make(`${runId}:limit`),
+          threadId,
+          runId,
+          nodeId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal: 1,
+          status: "failed",
+          title: "Usage limit reached",
+          startedAt: now,
+          completedAt: now,
+          updatedAt: now,
+          type: "error",
+          failure: {
+            class: "usage_limit",
+            message: "Plan limit reached.",
+            resetAt: "2099-01-01T00:00:00.000Z",
+            code: "usageLimitExceeded",
+            retryable: null,
+          },
+        },
+      });
+      return threadId;
+    });
+    const unreadable = yield* createLimitedThread("a-unreadable-limit", "unreadable-model");
+    yield* createLimitedThread("b-readable-limit", "readable-model");
+    yield* sql`
+      UPDATE orchestration_v2_projection_threads
+      SET payload_json = json_set(payload_json, '$.settledOverride', 'from-a-newer-build')
+      WHERE thread_id = ${unreadable}
+    `;
+    const restored = [] as Array<string | undefined>;
+    const recovery = yield* HarnessRuntimeRecovery.make.pipe(
+      Effect.provideService(DelegateLaunches.DelegateLaunches, {
+        ...launches,
+        observe: (_instanceId, item) =>
+          Effect.sync(() => {
+            restored.push("model" in item ? item.model : undefined);
+          }),
+      }),
+      Effect.provide(ServerSettings.layerTest()),
+    );
+
+    yield* recovery.reconcile("startup");
+
+    assert.deepEqual(restored, ["readable-model"]);
+  }).pipe(
+    Effect.provide(
+      Layer.merge(
+        layerRecoveryTest,
+        DelegateLaunches.layer.pipe(Layer.provide(HarnessInstanceRegistry.layerEmpty)),
+      ),
+    ),
+  ),
+);
+
+it.effect("a database failure in a later read still stops startup recovery", () =>
+  Effect.gen(function* () {
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const sql = yield* SqlClient.SqlClient;
+    const threadId = yield* createThread("database-failure");
+    yield* createRun(threadId, "running", {
+      activeAttemptId: RunAttemptId.make("attempt:database-failure"),
+    });
+    const recovery = yield* HarnessRuntimeRecovery.make.pipe(
+      Effect.provideService(ProjectionStore.ProjectionStoreV2, {
+        ...projections,
+        getThreadRecords: (...args) =>
+          sql`DROP TABLE orchestration_v2_projection_harness_turns`.pipe(
+            Effect.orDie,
+            Effect.andThen(projections.getThreadRecords(...args)),
+          ),
+      }),
+      Effect.provide(ServerSettings.layerTest()),
+    );
+
+    const error = yield* recovery.reconcile("startup").pipe(Effect.flip);
+
+    assert.equal(error.operation, "read-projections");
+    assert.equal(error.threadId, threadId);
+  }).pipe(Effect.provide(layerRecoveryTest)),
 );
 
 it.effect.each(["startup", "shutdown"] as const)(
@@ -1414,6 +1587,105 @@ it.effect("startup ends the provider turn of a native child root it cancels", ()
       { root: "cancelled", harnessTurn: "cancelled" },
       "a root startup recovery cancelled left its provider turn running",
     );
+  }).pipe(Effect.provide(layerRecoveryTest)),
+);
+
+it.effect("startup ends harness work a deleted thread left open", () =>
+  Effect.gen(function* () {
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const recovery = yield* HarnessRuntimeRecovery.HarnessRuntimeRecoveryService;
+    const sql = yield* SqlClient.SqlClient;
+    const now = yield* DateTime.now;
+    const deleted = yield* createThread("deleted-open-work", { deletedAt: now });
+    const unreadable = yield* createThread("deleted-unreadable-work", { deletedAt: now });
+    const live = yield* createThread("live-open-work");
+    for (const threadId of [deleted, unreadable, live]) {
+      const harnessThreadId = HarnessThreadId.make(`harness-thread:${threadId}`);
+      const harnessSessionId = HarnessSessionId.make(`session:${threadId}`);
+      const base = { threadId, driver, harnessInstanceId, occurredAt: now };
+      yield* projections.apply({
+        ...base,
+        id: EventId.make(`event:${threadId}:session`),
+        type: "harness-session.updated",
+        payload: {
+          id: harnessSessionId,
+          driver,
+          harnessInstanceId,
+          status: "ready",
+          cwd: "/workspace",
+          model: modelSelection.model,
+          capabilities: CodexHarnessCapabilities,
+          createdAt: now,
+          updatedAt: now,
+          lastError: null,
+        },
+      });
+      yield* projections.apply({
+        ...base,
+        id: EventId.make(`event:${threadId}:harness-thread`),
+        type: "harness-thread.updated",
+        payload: {
+          id: harnessThreadId,
+          appThreadId: threadId,
+          ownerNodeId: null,
+          driver,
+          harnessInstanceId,
+          harnessSessionId,
+          nativeThreadRef: null,
+          nativeConversationHeadRef: null,
+          status: "active",
+          firstRunOrdinal: 1,
+          lastRunOrdinal: 1,
+          handoffIds: [],
+          forkedFrom: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+      });
+      yield* projections.apply({
+        ...base,
+        id: EventId.make(`event:${threadId}:harness-turn`),
+        type: "harness-turn.updated",
+        payload: {
+          id: HarnessTurnId.make(`harness-turn:${threadId}`),
+          harnessThreadId,
+          nodeId: NodeId.make(`node:${threadId}`),
+          runAttemptId: null,
+          nativeTurnRef: null,
+          ordinal: 1,
+          status: "running",
+          startedAt: now,
+          completedAt: null,
+        },
+      });
+    }
+    // A row that is not JSON must not stop the cleanup of the others.
+    yield* sql`
+      UPDATE orchestration_v2_projection_harness_sessions SET payload_json = '{'
+      WHERE thread_id = ${unreadable}
+    `;
+
+    yield* recovery.reconcile("startup");
+
+    const statuses = (threadId: ThreadId) => sql`
+      SELECT turn.status AS turn, json_extract(turn.payload_json, '$.status') AS turnPayload,
+        turn.completed_at AS turnEndedAt, thread.status AS thread, session.status AS session
+      FROM orchestration_v2_projection_harness_turns AS turn
+      JOIN orchestration_v2_projection_harness_threads AS thread USING (thread_id)
+      JOIN orchestration_v2_projection_harness_sessions AS session USING (thread_id)
+      WHERE turn.thread_id = ${threadId}
+    `;
+    assert.deepEqual(yield* statuses(deleted), [
+      {
+        turn: "cancelled",
+        turnPayload: "cancelled",
+        turnEndedAt: DateTime.formatIso(now),
+        thread: "idle",
+        session: "stopped",
+      },
+    ]);
+    // Only a deleted thread's turn is ended by its thread.
+    assert.equal((yield* statuses(live))[0]?.turn, "running");
   }).pipe(Effect.provide(layerRecoveryTest)),
 );
 

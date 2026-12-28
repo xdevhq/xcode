@@ -1,9 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Synchronous hashing keeps env values out of cache keys.
 import * as NodeCrypto from "node:crypto";
-export type {
-  HarnessMaintenanceCapabilities,
-  HarnessMaintenanceCommandAction,
-} from "@xcode/harness-core/server/maintenance";
 import type {
   HarnessMaintenanceCapabilities,
   HarnessMaintenanceCommandAction,
@@ -36,9 +32,14 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-
 import { collectUint8StreamText } from "./collectStreamText.ts";
 import * as HarnessLatestVersions from "./HarnessLatestVersions.ts";
+import * as Cause from "effect/Cause";
+import * as HttpClientError from "effect/http/HttpClientError";
+export type {
+  HarnessMaintenanceCapabilities,
+  HarnessMaintenanceCommandAction,
+} from "@xcode/harness-core/server/maintenance";
 
 const LATEST_VERSION_TIMEOUT_MS = 4_000;
 const PROBE_TIMEOUT_MS = 10_000;
@@ -1189,6 +1190,10 @@ export const resolveHomebrewHarnessMaintenance = Effect.fn("resolveHomebrewHarne
     if (!brewPath) {
       return null;
     }
+    // A `version :latest` cask has no release to compare, so there is nothing to look up.
+    const isUnversionedCask = normalizeCommandPath(context.realCommandPath).includes(
+      `/caskroom/${homebrew.name.toLowerCase()}/latest/`,
+    );
     const args =
       homebrew.kind === "cask" ? ["upgrade", "--cask", homebrew.name] : ["upgrade", homebrew.name];
     const services = yield* Effect.context<HarnessMaintenanceResolverServices>();
@@ -1202,32 +1207,37 @@ export const resolveHomebrewHarnessMaintenance = Effect.fn("resolveHomebrewHarne
         updateCommand: ["brew", ...args].join(" "),
         // Brew's release can lag npm; only its own channel can say what upgrade installs.
         latestVersion: null,
-        lookupLatestVersion: runProbe(
-          brewPath,
-          ["info", "--json=v2", homebrew.name],
-          context.env,
-        ).pipe(
-          Effect.map((info) => (info ? parseHomebrewLatestVersion(info, homebrew) : null)),
-          Effect.provideContext(services),
-        ),
       }),
-      // `brew info` reads local metadata that only `brew update` refreshes, as `brew upgrade`
-      // does first. Every keg of this brew shares the one update lock, hence the one key.
-      refreshLatestVersionSource: {
-        key: ["homebrew-update", brewPath].join("\0"),
-        run: Effect.gen(function* () {
-          // Brew reports the opt-out itself, since brew.env can set it too.
-          const config = yield* runProbe(brewPath, ["config"], context.env);
-          if (config === null || config.includes("HOMEBREW_NO_AUTO_UPDATE: set")) return;
-          yield* runProbe(
-            brewPath,
-            ["update", "--auto-update"],
-            context.env,
-            [0],
-            HOMEBREW_UPDATE_TIMEOUT_MS,
-          );
-        }).pipe(Effect.provideContext(services)),
-      },
+      ...(isUnversionedCask
+        ? {}
+        : {
+            lookupLatestVersion: runProbe(
+              brewPath,
+              ["info", "--json=v2", homebrew.name],
+              context.env,
+            ).pipe(
+              Effect.map((info) => (info ? parseHomebrewLatestVersion(info, homebrew) : null)),
+              Effect.provideContext(services),
+            ),
+            // `brew info` reads local metadata that only `brew update` refreshes, as `brew upgrade`
+            // does first. Every keg of this brew shares the one update lock, hence the one key.
+            refreshLatestVersionSource: {
+              key: ["homebrew-update", brewPath].join("\0"),
+              lockKey: HOMEBREW_UPDATE_LOCK_KEY,
+              run: Effect.gen(function* () {
+                // Brew reports the opt-out itself, since brew.env can set it too.
+                const config = yield* runProbe(brewPath, ["config"], context.env);
+                if (config === null || config.includes("HOMEBREW_NO_AUTO_UPDATE: set")) return;
+                yield* runProbe(
+                  brewPath,
+                  ["update", "--auto-update"],
+                  context.env,
+                  [0],
+                  HOMEBREW_UPDATE_TIMEOUT_MS,
+                );
+              }).pipe(Effect.provideContext(services)),
+            },
+          }),
     };
   },
 );
@@ -1514,7 +1524,22 @@ export const resolveHarnessMaintenanceCapabilitiesEffect = Effect.fn(
       env,
       platform: yield* HostProcess.Platform,
     };
-    const capabilities = yield* resolver.resolve(context);
+    const resolved = yield* resolver.resolve(context);
+    const update = resolved.update;
+    // The updater runs in the server's environment, which can lack the package manager that
+    // installed the harness.
+    const canRunUpdate =
+      update === null ||
+      (yield* resolveCommandPath(update.executable, {
+        env: { ...stripAppImageRuntimeEnv(yield* HostProcess.Environment), ...update.env },
+      })) !== null;
+    const capabilities = canRunUpdate
+      ? resolved
+      : makeManualOnlyHarnessMaintenanceCapabilities({
+          harness: resolved.harness,
+          packageName: resolved.packageName,
+          installPath: realCommandPath,
+        });
     return {
       ...capabilities,
       commandPath:
@@ -1578,6 +1603,7 @@ export function createHarnessVersionAdvisory(input: {
   readonly driver: HarnessDriverKind;
   readonly currentVersion: string | null;
   readonly latestVersion?: string | null;
+  readonly checkFailed?: boolean;
   readonly checkedAt?: string | null;
   readonly maintenanceCapabilities?: HarnessMaintenanceCapabilities;
 }): ServerHarnessVersionAdvisory {
@@ -1600,24 +1626,45 @@ export function createHarnessVersionAdvisory(input: {
       null,
     canUpdate: capabilities.update !== null || capabilities.managedUpdate !== undefined,
     canInstallVersion: makeTargetedHarnessUpdateAction(capabilities, "0.0.0") !== null,
+    ...(input.checkFailed ? { checkFailed: true } : {}),
     checkedAt: input.checkedAt ?? null,
     message: advisory.message,
   };
 }
+
+/**
+ * Asks a vendor for its latest version, or null without an answer. A dropped or stalled request
+ * gets one immediate second try; a refusal such as a 403 does not, since it would repeat.
+ */
+export const lookUpLatestVersion = <E, R>(
+  request: Effect.Effect<string | null, E, R>,
+): Effect.Effect<string | null, never, R> =>
+  request.pipe(
+    // The deadline covers the body too: headers can arrive before it stalls.
+    Effect.timeout(LATEST_VERSION_TIMEOUT_MS),
+    Effect.retry({
+      times: 1,
+      while: (error) =>
+        Cause.isTimeoutError(error) ||
+        (HttpClientError.isHttpClientError(error) &&
+          (error.reason._tag === "TransportError" ||
+            // A connection lost mid-body is a DecodeError too; only bad JSON is a SyntaxError.
+            (error.reason._tag === "DecodeError" && !(error.reason.cause instanceof SyntaxError)))),
+    }),
+    Effect.orElseSucceed(() => null),
+  );
 
 const fetchNpmLatestVersion = Effect.fn("fetchNpmLatestVersion")(function* (packageName: string) {
   const client = yield* HttpClient.HttpClient;
   const request = HttpClientRequest.get(
     `https://registry.npmjs.org/${encodeURIComponent(packageName)}/latest`,
   ).pipe(HttpClientRequest.setHeader("accept", "application/json"));
-  // The deadline covers the body too: headers can arrive before the JSON stalls.
-  const payload = yield* client.execute(request).pipe(
+  return yield* client.execute(request).pipe(
     Effect.flatMap(HttpClientResponse.filterStatusOk),
     Effect.flatMap(HttpClientResponse.schemaBodyJson(NpmLatestVersionResponse)),
-    Effect.timeoutOption(LATEST_VERSION_TIMEOUT_MS),
-    Effect.orElseSucceed(() => Option.none()),
+    Effect.map((payload) => nonEmptyString(payload.version)),
+    lookUpLatestVersion,
   );
-  return Option.isSome(payload) ? nonEmptyString(payload.value.version) : null;
 });
 
 /**
@@ -1642,45 +1689,38 @@ export function latestHarnessVersionCacheKeys(
   );
 }
 
+/** The package whose npm registry entry answers when this install's own installer cannot. */
+const npmFallbackPackage = (capabilities: HarnessMaintenanceCapabilities) =>
+  capabilities.latestVersion === undefined ? capabilities.packageName : null;
+
 export const resolveLatestHarnessVersion = Effect.fn("resolveLatestHarnessVersion")(function* (
   maintenanceCapabilities: HarnessMaintenanceCapabilities,
-  options?: { readonly fallbackToStale?: boolean },
 ) {
   const latestVersions = yield* HarnessLatestVersions.HarnessLatestVersions;
   const installerKey = installerLatestVersionKey(maintenanceCapabilities);
-  const canFallBackToNpm =
-    maintenanceCapabilities.latestVersion === undefined &&
-    maintenanceCapabilities.packageName !== null;
   if (installerKey && maintenanceCapabilities.lookupLatestVersion) {
     const installable = yield* latestVersions.cached(
       installerKey,
       maintenanceCapabilities.lookupLatestVersion,
-      // When npm is a live fallback (such as bun without npm CLI on PATH), null means
-      // "fall through to npm" rather than "reuse a stale installer answer".
-      { fallbackToStale: options?.fallbackToStale === true && !canFallBackToNpm },
     );
     if (installable !== null) return installable;
   }
-  if (maintenanceCapabilities.latestVersion !== undefined) {
-    return maintenanceCapabilities.latestVersion;
-  }
-  const packageName = maintenanceCapabilities.packageName;
-  if (!packageName) {
-    return null;
-  }
+  const npmPackage = npmFallbackPackage(maintenanceCapabilities);
+  return npmPackage
+    ? yield* latestVersions.cached(npmPackage, fetchNpmLatestVersion(npmPackage))
+    : (maintenanceCapabilities.latestVersion ?? null);
+});
 
-  const npmLatest = yield* latestVersions.cached(packageName, fetchNpmLatestVersion(packageName));
-  if (npmLatest !== null) return npmLatest;
-  // When both live lookups fail, prefer installer history over stale npm history so an older
-  // npm fallback entry cannot mask a newer known installer version.
-  if (options?.fallbackToStale === true) {
-    if (installerKey) {
-      const staleInstallable = yield* latestVersions.lastKnown(installerKey);
-      if (staleInstallable !== null) return staleInstallable;
-    }
-    return yield* latestVersions.lastKnown(packageName);
-  }
-  return null;
+const lastKnownHarnessVersion = Effect.fn("lastKnownHarnessVersion")(function* (
+  capabilities: HarnessMaintenanceCapabilities,
+) {
+  const latestVersions = yield* HarnessLatestVersions.HarnessLatestVersions;
+  // Installer history goes first so an older npm entry cannot mask a newer installer version.
+  const installerKey = installerLatestVersionKey(capabilities);
+  const installable = installerKey ? yield* latestVersions.lastKnown(installerKey) : null;
+  if (installable !== null) return installable;
+  const npmPackage = npmFallbackPackage(capabilities);
+  return npmPackage ? yield* latestVersions.lastKnown(npmPackage) : null;
 });
 
 export const invalidateLatestHarnessVersion = Effect.fn("invalidateLatestHarnessVersion")(
@@ -1725,15 +1765,22 @@ export const enrichHarnessSnapshotWithVersionAdvisory = Effect.fn(
     };
   }
 
-  const latestVersion = yield* resolveLatestHarnessVersion(capabilities, {
-    fallbackToStale: options?.fallbackToStale !== false,
-  });
+  const liveVersion = yield* resolveLatestHarnessVersion(capabilities);
+  const latestVersion =
+    liveVersion === null && options?.fallbackToStale !== false
+      ? yield* lastKnownHarnessVersion(capabilities)
+      : liveVersion;
+  // An install X Code has no source to ask about was never checked, which is not a failure.
+  const canCheck = Boolean(
+    installerLatestVersionKey(capabilities) || npmFallbackPackage(capabilities),
+  );
   return {
     ...snapshot,
     versionAdvisory: createHarnessVersionAdvisory({
       driver: snapshot.driver,
       currentVersion,
       latestVersion,
+      checkFailed: canCheck && liveVersion === null,
       checkedAt: DateTime.formatIso(yield* DateTime.now),
       maintenanceCapabilities: capabilities,
     }),

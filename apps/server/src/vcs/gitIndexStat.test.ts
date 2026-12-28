@@ -4,17 +4,15 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-
 import { assert, describe, it } from "@effect/vitest";
 import { symlinksSupported } from "@xcode/shared/testing/symlinks";
 import * as Effect from "effect/Effect";
-
 import {
   indexEntryStat,
   indexHasAdditionalEntries,
-  indexHasFlaggedEntries,
   parseIndex,
   restatIndex,
+  inspectIndex,
 } from "./gitIndexStat.ts";
 
 const BOM_FILENAME = "\uFEFFnotes.txt";
@@ -126,7 +124,7 @@ describe.skipIf(!symlinksSupported)("restatIndex", () => {
   );
 });
 
-describe("indexHasFlaggedEntries", () => {
+describe("inspectIndex", () => {
   it.effect(
     "detects clean, assume-unchanged, and skip-worktree entries and falls back on unsupported indexes",
     () =>
@@ -153,27 +151,27 @@ describe("indexHasFlaggedEntries", () => {
         assert.isTrue(withCaches.includes("UNTR") && withCaches.includes("FSMN"));
         assert.isNull(parseIndex(withCaches));
 
-        assert.strictEqual(indexHasFlaggedEntries(withCaches), false);
+        assert.strictEqual(inspectIndex(withCaches)?.flagged, false);
 
         git(repo, ["update-index", "--assume-unchanged", "a.txt"]);
-        assert.strictEqual(indexHasFlaggedEntries(NodeFS.readFileSync(indexPath)), true);
+        assert.strictEqual(inspectIndex(NodeFS.readFileSync(indexPath))?.flagged, true);
 
         git(repo, ["update-index", "--no-assume-unchanged", "a.txt"]);
-        assert.strictEqual(indexHasFlaggedEntries(NodeFS.readFileSync(indexPath)), false);
+        assert.strictEqual(inspectIndex(NodeFS.readFileSync(indexPath))?.flagged, false);
 
         git(repo, ["update-index", "--skip-worktree", "b.txt"]);
-        assert.strictEqual(indexHasFlaggedEntries(NodeFS.readFileSync(indexPath)), true);
+        assert.strictEqual(inspectIndex(NodeFS.readFileSync(indexPath))?.flagged, true);
 
         git(repo, ["update-index", "--no-skip-worktree", "b.txt"]);
-        assert.strictEqual(indexHasFlaggedEntries(NodeFS.readFileSync(indexPath)), false);
+        assert.strictEqual(inspectIndex(NodeFS.readFileSync(indexPath))?.flagged, false);
 
         // Unsupported v4 and split-index formats return null so callers fall back to Git.
         git(repo, ["update-index", "--index-version", "4"]);
-        assert.isNull(indexHasFlaggedEntries(NodeFS.readFileSync(indexPath)));
+        assert.isNull(inspectIndex(NodeFS.readFileSync(indexPath)));
 
         git(repo, ["update-index", "--index-version", "2"]);
         git(repo, ["update-index", "--split-index"]);
-        assert.isNull(indexHasFlaggedEntries(NodeFS.readFileSync(indexPath)));
+        assert.isNull(inspectIndex(NodeFS.readFileSync(indexPath)));
       }),
   );
 
@@ -199,12 +197,12 @@ describe("indexHasFlaggedEntries", () => {
       };
 
       const withOptional = appendExtension("FOOO");
-      assert.strictEqual(indexHasFlaggedEntries(withOptional), false);
+      assert.strictEqual(inspectIndex(withOptional)?.flagged, false);
       assert.strictEqual(indexHasAdditionalEntries(withOptional, base), false);
 
       const withRequired = appendExtension("test");
       assert.isNull(parseIndex(withRequired));
-      assert.isNull(indexHasFlaggedEntries(withRequired));
+      assert.isNull(inspectIndex(withRequired));
       assert.isNull(indexHasAdditionalEntries(withRequired, base));
     }),
   );

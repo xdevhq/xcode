@@ -4,6 +4,7 @@ import { useMemo, useSyncExternalStore } from "react";
 
 import { useAppActive } from "../../lib/appState";
 import { usePaneRole } from "../../components/ui/Pane";
+import type { EnvironmentId } from "@xcode/contracts";
 
 const subscribeNever = () => () => undefined;
 
@@ -18,10 +19,14 @@ export function useVisibleSecondClock(
   return useVisibleClock(secondTick, enabled, select);
 }
 
-export function useVisibleElapsedClock(startedAtMs: number | null): number {
+/** The environment's clock, ticking while `startedAtMs`, stamped by its host, is set. */
+export function useVisibleElapsedClock(
+  environmentId: EnvironmentId,
+  startedAtMs: number | null,
+): number {
   const clock = useMemo(
-    () => (startedAtMs === null ? secondTick : durationClock(startedAtMs)),
-    [startedAtMs],
+    () => durationClock(environmentId, startedAtMs ?? Number.NaN),
+    [environmentId, startedAtMs],
   );
   return useVisibleClock(clock, startedAtMs !== null);
 }

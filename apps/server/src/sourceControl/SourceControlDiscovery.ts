@@ -1,7 +1,7 @@
-import {
-  type SourceControlDiscoveryResult,
-  type VcsDiscoveryItem,
-  type VcsDriverKind,
+import type {
+  SourceControlDiscoveryResult,
+  VcsDiscoveryItem,
+  VcsDriverKind,
 } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";

@@ -1,12 +1,12 @@
-import {
-  type CheckpointId,
-  type MessageId,
-  type NodeId,
-  type OrchestrationV2Checkpoint,
-  type OrchestrationV2Subagent,
-  type OrchestrationV2ThreadHistoryPage,
-  type OrchestrationV2ThreadProjection,
-  type OrchestrationV2TurnItem,
+import type {
+  CheckpointId,
+  MessageId,
+  NodeId,
+  OrchestrationV2Checkpoint,
+  OrchestrationV2Subagent,
+  OrchestrationV2ThreadHistoryPage,
+  OrchestrationV2ThreadProjection,
+  OrchestrationV2TurnItem,
 } from "@xcode/contracts";
 
 /**

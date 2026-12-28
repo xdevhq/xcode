@@ -1,7 +1,7 @@
-import {
-  type AcpRegistryAcceptUrlAuthInput,
-  type AcpRegistryUrlAuthAction,
-  type HarnessInstanceId,
+import type {
+  AcpRegistryAcceptUrlAuthInput,
+  AcpRegistryUrlAuthAction,
+  HarnessInstanceId,
 } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
