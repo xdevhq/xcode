@@ -101,6 +101,15 @@ describe("getHarnessSlashCommandsForSlashMenu", () => {
     ).toEqual([{ name: "compact" }]);
   });
 
+  it("keeps the first of two commands with one name, which Pi runs", () => {
+    const extension = { name: "review", description: "from an extension" };
+    const template = { name: "review", description: "from a prompt template" };
+
+    expect(
+      getHarnessSlashCommandsForSlashMenu([extension, template], [], HarnessDriverKind.make("pi")),
+    ).toEqual([extension]);
+  });
+
   it("prefers a matching native Antigravity command and keeps the skill as a fallback", () => {
     const driver = HarnessDriverKind.make("antigravity");
     const skill = { name: "review", path: "/review/SKILL.md", enabled: true };

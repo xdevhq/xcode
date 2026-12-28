@@ -51,7 +51,7 @@ import {
   HTML_RENDER_CITE_HEIGHT,
   htmlRenderCiteTop,
 } from "@xcode/client-runtime/html-render-citation";
-import { useBarOverlap } from "../../components/ui/useBarInset";
+import { useBarOverlap, useUnadjustedBottomInset } from "../../components/ui/useBarInset";
 import * as Dialog from "../../components/ui/Dialog";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 
@@ -142,6 +142,7 @@ export function HtmlRenderWebView(props: {
   const locale = useFormattingLocale();
   const [selected, setSelected] = useState("");
   const barOverlap = useBarOverlap();
+  const bottomInset = useUnadjustedBottomInset();
   const [citeTop, setCiteTop] = useState(8);
   const container = useRef<ViewInstance>(null);
   const theme = useHtmlRenderTheme();
@@ -205,6 +206,7 @@ export function HtmlRenderWebView(props: {
           : {
               flex: 1,
               paddingHorizontal: FULL_SCREEN_GUTTER,
+              paddingBottom: bottomInset,
               backgroundColor: theme.variables["--background"],
             }
       }

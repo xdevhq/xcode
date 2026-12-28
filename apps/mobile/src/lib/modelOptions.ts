@@ -1,8 +1,7 @@
 import {
-  normalizeHarnessAccentColor,
   resolveHarnessInstanceDisplayName,
-  resolveHarnessInstanceInitials,
-  shouldShowInstanceBadge,
+  createHarnessInstanceBadgeResolver,
+  type HarnessInstanceBadge,
 } from "@xcode/client-runtime/state/harness-instance-display";
 import { msg, type M, mSource } from "gt-react-native";
 
@@ -44,12 +43,7 @@ export type ModelOption = {
   readonly supportsAudioInput?: boolean;
   readonly supportedRuntimeModes?: ReadonlyArray<RuntimeMode>;
   readonly harnessIconUrl?: string | undefined;
-  readonly harnessBadge?: {
-    readonly displayName: string;
-    readonly accentColor?: string;
-    readonly showBadge: boolean;
-    readonly initials: string;
-  };
+  readonly harnessBadge?: HarnessInstanceBadge;
   readonly isDefault: boolean;
   readonly isLegacy: boolean;
   readonly notice?: string;
@@ -410,47 +404,7 @@ function computeModelOptions(
     if (groupKey) return harness.continuation?.groupKey === groupKey;
     return harness.driver !== "antigravity";
   };
-  const registryAgentId = (instanceId: ModelSelection["instanceId"]) => {
-    const configValue = config?.settings?.harnessInstances[instanceId]?.config;
-    if (configValue === null || typeof configValue !== "object") return undefined;
-    const agentId = "agentId" in configValue ? configValue.agentId : undefined;
-    return "source" in configValue && configValue.source === "local"
-      ? undefined
-      : typeof agentId === "string"
-        ? agentId.trim() || undefined
-        : undefined;
-  };
-  const badgeEntries = (config?.harnesses ?? []).map((harness) => ({
-    instanceId: harness.instanceId,
-    displayName: resolveHarnessInstanceDisplayName(harness),
-    driverKind: harness.driver,
-    enabled: harness.enabled,
-    acpRegistryAgentId: registryAgentId(harness.instanceId),
-  }));
-  const harnessBadgeFor = (instanceId: ModelSelection["instanceId"]) => {
-    const snapshot = config?.harnesses.find((harness) => harness.instanceId === instanceId);
-    const instance = config?.settings?.harnessInstances[instanceId];
-    const driver = snapshot?.driver ?? instance?.driver;
-    if (!driver) return undefined;
-    const accentColor = normalizeHarnessAccentColor(snapshot?.accentColor ?? instance?.accentColor);
-    const entry = {
-      instanceId,
-      displayName: resolveHarnessInstanceDisplayName({
-        instanceId,
-        driver,
-        displayName: snapshot?.displayName ?? instance?.displayName,
-      }),
-      driverKind: driver,
-      acpRegistryAgentId: registryAgentId(instanceId),
-      enabled: snapshot?.enabled ?? instance?.enabled ?? false,
-    };
-    return {
-      displayName: entry.displayName,
-      ...(accentColor ? { accentColor } : {}),
-      showBadge: shouldShowInstanceBadge({ ...entry, accentColor }, badgeEntries),
-      initials: resolveHarnessInstanceInitials(entry, badgeEntries),
-    };
-  };
+  const harnessBadgeFor = createHarnessInstanceBadgeResolver(config);
 
   for (const harness of config?.harnesses ?? []) {
     if (

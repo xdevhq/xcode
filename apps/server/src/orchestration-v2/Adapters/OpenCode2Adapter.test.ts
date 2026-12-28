@@ -52,6 +52,12 @@ import { openCode2ReplayAdapter } from "./OpenCode2Adapter.testkit.ts";
 import { HARNESS_RETRY_BUDGET_MS } from "@xcode/harness-core/server/failure";
 import * as Option from "effect/Option";
 import { makeHarnessEventRoutingState, routeHarnessEvent } from "../RunExecutionService.ts";
+import {
+  expandAssistantCitationsForHarness,
+  serializeAssistantCitation,
+} from "@xcode/shared/assistantCitations";
+import * as Clock from "effect/Clock";
+import * as Latch from "effect/Latch";
 
 const SESSION = "ses_f148ca2deffeJcwCnRQtb0YFNX";
 const CHILD = "ses_f1485c529ffea4URrYruwEg0Ja";
@@ -3574,6 +3580,48 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
     }),
   );
 
+  it.effect("loads the $skill a citation's comment names, not one in the cited text", () =>
+    Effect.gen(function* () {
+      const prompts: Array<unknown> = [];
+      const skill = (id: string) => ({
+        id,
+        name: id,
+        path: `${WORK}/.opencode/skills/${id}/SKILL.md`,
+        content: "Say hello.",
+      });
+      const { thread } = yield* openResumed(
+        [
+          ...req(
+            "skill.list",
+            { "location[directory]": WORK },
+            dirResp([skill("greet"), skill("review")]),
+          ),
+          ...promptSeq(),
+          execOk(),
+        ],
+        { onPrompt: (input) => prompts.push(input) },
+      );
+      const cited = "My attempt to invoke $greet was blocked.";
+      const text = expandAssistantCitationsForHarness(
+        serializeAssistantCitation({
+          version: 1,
+          environmentId: EnvironmentId.make("environment:cited"),
+          threadId,
+          messageId: MessageId.make("message:cited"),
+          text: cited,
+          start: 0,
+          end: cited.length,
+          prefix: "",
+          suffix: "",
+          comment: "$review why",
+        }),
+      );
+      const { terminal } = yield* thread.turn(text);
+      assert.equal(terminal.status, "completed");
+      assert.deepInclude(prompts[0], { text, skills: [{ id: "review" }] });
+    }),
+  );
+
   it.effect("recovers an owned server after more than five HTTP 503 reconciliation replies", () =>
     Effect.gen(function* () {
       const allow = yield* Deferred.make<void>();
@@ -5592,6 +5640,54 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
         .pipe(Effect.timeoutOption("5 seconds"), TestClock.withLive);
       assert.isTrue(Option.isSome(terminal), "the turn is still retrying after the retry budget");
       assert.deepInclude(Option.getOrThrow(terminal), { status: "failed" });
+    }),
+  );
+
+  it.effect("does not count host sleep toward the retry budget", () =>
+    Effect.gen(function* () {
+      const testClock = yield* TestClock.testClockWith(Effect.succeed);
+      const awake = yield* Latch.make(true);
+      const hostClock: TestClock.TestClock = {
+        ...testClock,
+        sleep: (d) => testClock.sleep(d).pipe(Effect.andThen(awake.await)),
+      };
+      yield* Effect.gen(function* () {
+        const tickMs = 30_000;
+        const asleep = Array.from(
+          { length: HARNESS_RETRY_BUDGET_MS / tickMs + 4 },
+          (_, index) => `asleep ${index}`,
+        );
+        const gate = makeHarnessReplayGate([...asleep, "next attempt"]);
+        const { harness, thread } = yield* openResumed(
+          [
+            ...promptSeq(),
+            execStart(),
+            retryEv(2, 5_000, { type: "harness.transport", message: "Can't reach the harness." }),
+            ...asleep.map((label) => ev("server.heartbeat", {}, label)),
+            ev(
+              "session.text.ended",
+              { sessionID: SESSION, assistantMessageID: ASSISTANT, ordinal: 0, text: "DONE" },
+              "next attempt",
+            ),
+            execOk(),
+          ],
+          { replayGate: gate },
+        );
+        const turn = yield* thread.startTurn("hi");
+        yield* harness.awaitEventOf("turn_item.updated", (e) => e.turnItem.type === "error");
+        yield* awake.close;
+        // Heartbeats only keep the replayed event stream from reconnecting.
+        for (const [index, label] of asleep.entries()) {
+          yield* TestClock.adjust(tickMs);
+          gate.release(label);
+          yield* Effect.promise(() => gate.waitForReached(asleep[index + 1] ?? "next attempt"));
+        }
+        yield* awake.open;
+        yield* TestClock.adjust("1 second");
+        assert.lengthOf(harness.terminals(), 0, "the turn ended on wake");
+        gate.release("next attempt");
+        assert.deepInclude(yield* turn.awaitTerminal(), { status: "completed", failure: null });
+      }).pipe(Effect.provideService(Clock.Clock, hostClock));
     }),
   );
 

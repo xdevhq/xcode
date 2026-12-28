@@ -119,7 +119,7 @@ import {
   withHarnessEnabled,
 } from "@xcode/client-runtime/harness-instance-settings";
 import { harnessClients } from "./harnessDriverMeta";
-import { useSearchableSetting } from "./settingsSearch";
+import { useSearchableSetting, useSettingsSubsection } from "./settingsSearch";
 import { CompactIdleThreadsRow } from "./SettingsPanels";
 import { backgroundActivityOverrideSettings } from "@xcode/client-runtime/harness-advanced";
 import { durationToSeconds, HARNESS_HEALTH_INTERVAL_STEP_SECONDS } from "./SettingsPanels.logic";
@@ -548,6 +548,7 @@ export function EnvironmentHarnessSettings({
   readonly readOnly?: boolean;
 }) {
   const resolveNow = useMessages();
+  const subsection = useSettingsSubsection();
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const registry = useContext(RegistryContext);
@@ -1002,7 +1003,7 @@ export function EnvironmentHarnessSettings({
         />
       ) : null}
 
-      <SettingsSection title={gt`Advanced`}>
+      <SettingsSection {...subsection("harnesses-advanced")}>
         <SettingsRow
           {...searchableSetting("harness-auto-update")}
           settingKeys={["autoUpdateHarnesses"]}

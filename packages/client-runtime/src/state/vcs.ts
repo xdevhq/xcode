@@ -41,6 +41,7 @@ import {
   withVcsRefsPersistenceLock,
 } from "./vcsRefInvalidation.ts";
 import * as VcsStatuses from "./vcsStatuses.ts";
+import { resolveDefaultWorktreeBaseBranch } from "./vcsRef.ts";
 
 // Share freshness across search and pagination keys, but keep it local to this registry.
 const serverRefsRevisionAtom = Atom.family((_key: string) => Atom.make(0).pipe(Atom.keepAlive));
@@ -510,7 +511,7 @@ export * as VcsStatuses from "./vcsStatuses.ts";
 
 /**
  * Whether a ref with exactly this name exists in the checkout, for a base branch a draft carries
- * to another machine. Null when the machine could not answer.
+ * to another machine. Null when the machine could not answer, or has no branch to replace it with.
  */
 export async function readRefExists<E>(
   registry: AtomRegistry.AtomRegistry,
@@ -541,10 +542,21 @@ export async function readRefExists<E>(
       { signal, reportFailure: false },
     );
     if (page._tag !== "Success") return null;
+    if (!page.value.isRepo) return false;
     if (page.value.refs.some((ref) => ref.name === target.name)) return true;
     cursor = page.value.nextCursor ?? undefined;
   } while (cursor !== undefined);
-  return false;
+  const { environmentId, cwd } = target;
+  const defaults = await runAtomCommand(
+    registry,
+    readRefs,
+    { environmentId, input: { cwd, limit: 2 } },
+    { signal, reportFailure: false },
+  );
+  return defaults._tag === "Success" &&
+    resolveDefaultWorktreeBaseBranch(defaults.value.refs) !== null
+    ? false
+    : null;
 }
 
 /** Call on each edit of a draft that will start in a new worktree, so it is ready on send. */

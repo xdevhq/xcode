@@ -27,6 +27,7 @@ import { HtmlRenderDialog, type HtmlRenderSource } from "./HtmlRenderDialog";
 import { readRenderHeights, rememberRenderHeight, renderHeightKey } from "./htmlRenderHeights";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 
 const MIN_URL_LIFE_MS = 5 * 60_000;
 
@@ -77,7 +78,9 @@ function ExpandedHtmlRender(
 
 export function HtmlRenderFrame(props: {
   readonly onAskInSideChat?: ((text: string) => boolean) | undefined;
-  readonly onCite?: ((text: string) => boolean) | undefined;
+  readonly onCite?:
+    | ((text: string, sourceAnchor?: AssistantCitationSourceAnchor) => boolean)
+    | undefined;
   readonly environmentId: EnvironmentId;
   readonly htmlRender: HtmlRenderReference;
   readonly threadRef: ScopedThreadRef | undefined;

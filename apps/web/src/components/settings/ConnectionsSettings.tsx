@@ -39,7 +39,7 @@ import { useAccessEnvironment } from "./useAccessEnvironment";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { ManagedByOrganization } from "../ManagedPolicy";
 import { LocalEnvironmentSetting } from "./LocalEnvironmentSetting";
-import { useSearchableSetting } from "./settingsSearch";
+import { useSearchableSetting, useSettingsSubsection } from "./settingsSearch";
 import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
 import { DesktopPrimaryBackendSettings } from "./DesktopPrimaryBackendSettings";
 import { RenameEnvironmentDialog } from "./RenameEnvironmentDialog";
@@ -128,6 +128,8 @@ import {
   selectPairingEndpoint,
   isTailscaleHttpsEndpoint,
   endpointDefaultPreferenceKey,
+  connectedPairingEndpoints,
+  resolveCurrentOriginPairingUrl,
 } from "@xcode/client-runtime/environment-access";
 import {
   AdvertisedEndpointListRow,
@@ -302,6 +304,7 @@ function ConnectionsSettingsContent({
     readonly sharing: PairingLinkSharing;
   }) => ReactNode;
 }) {
+  const subsection = useSettingsSubsection();
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const m = useMessages();
@@ -701,6 +704,24 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
   const defaultDesktopAdvertisedEndpointKey = defaultDesktopAdvertisedEndpoint
     ? endpointDefaultPreferenceKey(defaultDesktopAdvertisedEndpoint)
     : null;
+  // A server linked to a relay listens on its network addresses even when the desktop's network
+  // access is off, so the desktop has none to offer while the server reports them.
+  const usesReportedAddresses =
+    isPrimaryAccess &&
+    visibleDesktopAdvertisedEndpoints.every((endpoint) => endpoint.status === "unavailable") &&
+    !desktopServerExposureState?.endpointUrl &&
+    resolveCurrentOriginPairingUrl("", window.location.href) === null;
+  const pairingEndpoints =
+    usesReportedAddresses && accessEnvironment
+      ? connectedPairingEndpoints(
+          {
+            entry: accessEnvironment.entry,
+            directEndpoints: accessEnvironment.serverConfig?.directEndpoints,
+            prepared: null,
+          },
+          m,
+        )
+      : visibleDesktopAdvertisedEndpoints;
   const handleSetDefaultAdvertisedEndpoint = (endpoint: AdvertisedEndpoint) => {
     setDefaultAdvertisedEndpointKey(endpointDefaultPreferenceKey(endpoint));
   };
@@ -1121,7 +1142,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
               credentials: createdPairingCredentials,
               servedByEnvironment: isPrimaryAccess,
               endpointUrl: desktopServerExposureState?.endpointUrl,
-              endpoints: visibleDesktopAdvertisedEndpoints,
+              endpoints: pairingEndpoints,
               defaultEndpointKey: defaultDesktopAdvertisedEndpointKey,
             },
           })}
@@ -1594,7 +1615,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
     <SettingsPageContainer>
       <DesktopPrimaryBackendSettings />
       {desktopBridge ? (
-        <SettingsSection id="this-app" title={gt`This app`}>
+        <SettingsSection {...subsection("this-app")}>
           <LocalEnvironmentSetting />
         </SettingsSection>
       ) : null}

@@ -2267,10 +2267,6 @@ function createTerminalSpawnEnv(
   ) {
     spawnEnv.BROWSER = browserCommand;
   }
-  // launchd starts the background service with no locale; shells in the C locale mismeasure non-ASCII prompts.
-  if (platform === "darwin" && !spawnEnv.LC_ALL && !spawnEnv.LC_CTYPE && !spawnEnv.LANG) {
-    spawnEnv.LC_CTYPE = "en_US.UTF-8";
-  }
   if (!spawnEnv.COLORTERM && runtimeEnv?.COLORTERM === undefined) {
     spawnEnv.COLORTERM = "truecolor";
   }
@@ -2496,6 +2492,22 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
   const resolveExecutable = yield* SpawnExecutableResolution;
   // Inherit the full environment minus createTerminalSpawnEnv's blocklist; allowlists silently drop user tooling variables.
   const baseEnv = options.env ?? process.env;
+  // Services and containers can start without a locale; shells in the C locale mismeasure non-ASCII prompts.
+  const withFallbackLocale = Effect.fnUntraced(function* (terminalEnv: NodeJS.ProcessEnv) {
+    if (terminalEnv.LC_ALL || terminalEnv.LC_CTYPE || terminalEnv.LANG) return terminalEnv;
+    if (platform === "darwin") {
+      terminalEnv.LC_CTYPE = "en_US.UTF-8";
+    } else if (
+      platform === "linux" &&
+      // perl and man warn on every start about a locale that is not installed.
+      (yield* fileSystem
+        .exists("/usr/lib/locale/C.utf8/LC_CTYPE")
+        .pipe(Effect.orElseSucceed(() => false)))
+    ) {
+      terminalEnv.LC_CTYPE = "C.UTF-8";
+    }
+    return terminalEnv;
+  });
   const shellResolver = options.shellResolver ?? (() => defaultShellResolver(platform, baseEnv));
   const processRunner = yield* ProcessRunner.ProcessRunner;
   const resolveLaunchInputEnvironment = Effect.fn("terminal.resolveLaunchInputEnvironment")(
@@ -3993,14 +4005,16 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
               Effect.provideService(FileSystem.FileSystem, fileSystem),
               withShellPreparationTimeout,
             );
-            const terminalEnv = createTerminalSpawnEnv(
-              baseEnv,
-              session.runtimeEnv,
-              session.runtimeUnsetEnv,
-              platform,
-              yield* HostProcess.HomeDirectory,
-              session.threadId,
-              options.browserCommand,
+            const terminalEnv = yield* withFallbackLocale(
+              createTerminalSpawnEnv(
+                baseEnv,
+                session.runtimeEnv,
+                session.runtimeUnsetEnv,
+                platform,
+                yield* HostProcess.HomeDirectory,
+                session.threadId,
+                options.browserCommand,
+              ),
             );
             // Append managed install directories so agent commands resolve without shadowing user/system tools.
             if (
@@ -5216,6 +5230,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         try: () => {
           session.inputCount += 1;
           process.write(PtyAdapter.ptyInput(data, binary));
+          // Without a viewer there is no delivery to compare, and a refused write must retire nothing.
+          if (viewerId === undefined) session.omittedQueries = [];
         },
         catch: writeError,
       });
@@ -5787,14 +5803,16 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
               input.env ? { ...input.env } : undefined,
             )
           : { env: input.env, unset: [] };
-      return createTerminalSpawnEnv(
-        baseEnv,
-        env ? { ...env } : undefined,
-        normalizedRuntimeUnsetEnv(unset, platform),
-        platform,
-        projectHome,
-        undefined,
-        undefined,
+      return yield* withFallbackLocale(
+        createTerminalSpawnEnv(
+          baseEnv,
+          env ? { ...env } : undefined,
+          normalizedRuntimeUnsetEnv(unset, platform),
+          platform,
+          projectHome,
+          undefined,
+          undefined,
+        ),
       );
     }),
   });

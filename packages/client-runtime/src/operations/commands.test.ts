@@ -72,6 +72,7 @@ import * as ConnectionDriver from "../connection/driver.ts";
 import * as ConnectionWakeups from "../connection/wakeups.ts";
 import { EnvironmentThreads } from "../state/environmentThreads.ts";
 import { EMPTY_ENVIRONMENT_THREAD_STATE } from "../state/threadState.ts";
+import { isUsedInBackground } from "../connection/backgroundUse.ts";
 
 const layerTestRandom = Layer.succeed(
   SecureRandom.SecureRandom,
@@ -487,9 +488,12 @@ describe("V2 environment commands", () => {
         Effect.forkChild,
       );
       yield* Deferred.await(firstAttemptLost);
+      yield* Effect.yieldNow;
+      expect(isUsedInBackground(supervisor.target.environmentId)).toBe(true);
       yield* SubscriptionRef.set(supervisor.session, Option.some(healthySession));
       const exit = yield* Fiber.await(sendFiber);
 
+      expect(isUsedInBackground(supervisor.target.environmentId)).toBe(false);
       expect(commands.map((command) => [command.type, command.commandId])).toEqual([
         ["message.dispatch", "command-lost-ack"],
         ["message.dispatch", "command-lost-ack"],

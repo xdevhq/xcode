@@ -125,7 +125,7 @@ export function DelegatedModelToolSection({
                   selection.model,
                 )}
                 triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-                triggerAriaLabel={config.modelLabel}
+                settingLabel={config.modelLabel}
                 {...(mixedModel
                   ? { triggerLabel: "Mixed" }
                   : savedSelection === null

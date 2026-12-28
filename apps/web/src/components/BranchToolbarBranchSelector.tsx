@@ -67,7 +67,6 @@ import {
   resolveBranchSelectionTarget,
   resolveBranchToolbarValue,
   resolveConfirmedSelectedRef,
-  resolveDefaultWorktreeBaseBranch,
   resolveDraftEnvModeAfterBranchChange,
   resolveEffectiveEnvMode,
   resolveEnvironmentSelectionAfterBranchChange,
@@ -75,6 +74,7 @@ import {
   shouldIncludeBranchPickerItem,
   toBranchActionErrorMessage,
 } from "./BranchToolbar.logic";
+import { resolveDefaultWorktreeBaseBranch } from "@xcode/client-runtime/state/vcs";
 import {
   ThreadLinkedIssueBadgeControl,
   ThreadPullRequestBadgeControl,

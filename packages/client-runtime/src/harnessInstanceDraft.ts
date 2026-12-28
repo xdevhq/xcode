@@ -3,7 +3,6 @@ import type { HarnessInstanceConfig } from "@xcode/contracts";
 import { type ArgumentRow, commandArgumentsEqual } from "./argumentRows.ts";
 import {
   type HarnessInstanceDescription,
-  withHarnessAccentColor,
   withHarnessConfig,
   withHarnessDisplayName,
 } from "./harnessInstanceSettings.ts";
@@ -12,12 +11,9 @@ import {
   nextHarnessConfigWithFieldValue,
   readHarnessConfigString,
 } from "./harnessSettingsForm.ts";
-import { normalizeHarnessAccentColor } from "./state/harnessInstanceDisplay.ts";
-
-const HEX_COLOR = /^#[\da-f]{6}$/i;
 
 /** A text setting of the instance page: one of its own, or a driver field by key. */
-export type HarnessTextId = "displayName" | "accentColor" | `config.${string}`;
+export type HarnessTextId = "displayName" | `config.${string}`;
 
 /**
  * Text typed on an instance's page and not saved yet. It holds only what differs from the saved
@@ -42,7 +38,6 @@ export const clearedHarnessDraft = ({ revision }: HarnessInstanceDraft) => ({
 
 export function savedHarnessText(instance: HarnessInstanceConfig, id: HarnessTextId): string {
   if (id === "displayName") return instance.displayName ?? "";
-  if (id === "accentColor") return normalizeHarnessAccentColor(instance.accentColor) ?? "";
   return readHarnessConfigString(instance.config, id.slice("config.".length));
 }
 
@@ -57,15 +52,6 @@ export function withHarnessDraftText(
     ...draft,
     texts: text === savedHarnessText(instance, id) ? rest : { ...rest, [id]: text },
   };
-}
-
-/** Drops one text, such as a typed color once a swatch is picked. */
-export function withoutHarnessDraftText(
-  draft: HarnessInstanceDraft,
-  id: HarnessTextId,
-): HarnessInstanceDraft {
-  const { [id]: _dropped, ...texts } = draft.texts;
-  return { ...draft, texts, revision: draft.revision + 1 };
 }
 
 const savedArgumentRows = (instance: HarnessInstanceConfig): ReadonlyArray<ArgumentRow> =>
@@ -97,8 +83,6 @@ export function harnessDraftProblems(
   { configFields, locks }: Pick<HarnessInstanceDescription, "configFields" | "locks">,
 ): ReadonlySet<HarnessTextId> {
   const problems = new Set<HarnessTextId>();
-  const color = draft.texts.accentColor?.trim();
-  if (color && !HEX_COLOR.test(color)) problems.add("accentColor");
   for (const field of configFields) {
     if (locks?.configKeys.has(field.key)) continue;
     const text = draft.texts[`config.${field.key}`];
@@ -125,7 +109,6 @@ export function applyHarnessDraft(
   const { texts, args } = draft;
   let next = instance;
   if (texts.displayName !== undefined) next = withHarnessDisplayName(next, texts.displayName);
-  if (texts.accentColor !== undefined) next = withHarnessAccentColor(next, texts.accentColor);
   for (const field of configFields) {
     const text = texts[`config.${field.key}`];
     if (text === undefined || locks?.configKeys.has(field.key)) continue;

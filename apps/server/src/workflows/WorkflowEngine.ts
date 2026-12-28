@@ -1380,9 +1380,10 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
   );
   const answerReceipt = (callerKey: string) => `channel-answer:${callerKey}`;
   const answer: Workflows["Service"]["answer"] = Effect.fn("Workflows.answer")(
-    function* (runId, name, value, answeredBy, options) {
+    function* (runId, name, value, lookupAnsweredBy, options) {
       const receipt = options === undefined ? undefined : answerReceipt(options.callerKey);
       if (receipt !== undefined && (yield* store.signalSeen(receipt))) return "answered" as const;
+      const answeredBy = lookupAnsweredBy === undefined ? undefined : yield* lookupAnsweredBy;
       const wait = yield* store.waitAt({ runId, wait: name });
       if (
         wait === undefined ||
@@ -1429,7 +1430,13 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     const parsed = parseChannelAnswer(WorkflowStore.jsonValue(wait.request_json), text);
     if (parsed === null) return "not_open" as const;
     if ("choices" in parsed) return { choices: parsed.choices };
-    return yield* answer(runId, name, parsed.answer, answeredBy, { callerKey, waitToken });
+    return yield* answer(
+      runId,
+      name,
+      parsed.answer,
+      answeredBy === undefined ? undefined : Effect.succeed(answeredBy),
+      { callerKey, waitToken },
+    );
   });
   const withdraw: Workflows["Service"]["withdraw"] = Effect.fn("Workflows.withdraw")(
     function* (runId, name, options) {

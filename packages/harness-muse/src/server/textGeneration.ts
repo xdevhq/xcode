@@ -6,7 +6,7 @@ import {
   TextGenerationError,
 } from "@xcode/contracts";
 import type { MuseSettings } from "../settings.ts";
-import { sanitizeBranchFragment, sanitizeFeatureBranchName } from "@xcode/shared/git";
+import { sanitizeFeatureBranchName, formatGeneratedBranchName } from "@xcode/shared/git";
 import { getModelSelectionStringOptionValue } from "@xcode/shared/model";
 import { extractJsonObject } from "@xcode/shared/schemaJson";
 import * as Effect from "effect/Effect";
@@ -382,7 +382,7 @@ export const makeMuseTextGeneration = Effect.fn("makeMuseTextGeneration")(functi
     }).pipe(
       timeoutResponse({ operation: "generateBranchName", responseTimeout: input.responseTimeout }),
     );
-    return { branch: sanitizeBranchFragment(generated.branch) };
+    return { branch: formatGeneratedBranchName(generated.branch) };
   });
   const generateThreadTitle: HarnessTextGeneration["generateThreadTitle"] = Effect.fn(
     "MuseTextGeneration.generateThreadTitle",

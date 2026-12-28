@@ -59,6 +59,7 @@ import {
   resolveAutoFeatureBranchName,
   sanitizeBranchFragment,
   sanitizeFeatureBranchName,
+  formatGeneratedBranchName,
 } from "@xcode/shared/git";
 import { isSshRemoteUrl } from "@xcode/shared/sourceControl";
 import {
@@ -483,7 +484,7 @@ const isCommitSha = (value: string) => /^[0-9a-f]{7,64}$/i.test(value);
 
 // Cleaning first also turns look-alikes such as the full-width slash into a plain one.
 const featureBranchNameFromSubject = (subject: string) =>
-  sanitizeFeatureBranchName(sanitizeBranchFragment(subject).replaceAll("/", "-"));
+  sanitizeFeatureBranchName(formatGeneratedBranchName(subject).replaceAll("/", "-"));
 
 function resolvePullRequestWorktreeLocalBranchName(
   pullRequest: ResolvedPullRequest & PullRequestHeadRemoteInfo,
@@ -1280,13 +1281,13 @@ export const make = Effect.gen(function* () {
           ? yield* readRepositoryInstructions(cwd, "CLAUDE.md")
           : "";
         const examples = [
-          ...(subjects.length > 0
-            ? [["Recent commit subjects from this repository:", ...subjects].join("\n")]
-            : []),
           ...(agentInstructions ? [`Local AGENTS.md:\n${agentInstructions}`] : []),
           // CLAUDE.md is often a symlink or copy of AGENTS.md; skip the duplicate.
           ...(claudeInstructions && claudeInstructions !== agentInstructions
             ? [`Local CLAUDE.md:\n${claudeInstructions}`]
+            : []),
+          ...(subjects.length > 0
+            ? [["Recent commit subjects from this repository:", ...subjects].join("\n")]
             : []),
         ].join("\n\n");
         if (!examples) {

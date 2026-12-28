@@ -117,6 +117,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         launchedFrom: _launchedFrom,
         workflowRun: _workflowRun,
         handoff: _handoff,
+        movedFrom: _movedFrom,
         movedSubagentBranches: _movedSubagentBranches,
         // Both threads would wake.
         ciRuns: _ciRuns,

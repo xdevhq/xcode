@@ -23,7 +23,6 @@ import {
   harnessDraftProblems,
   type HarnessTextId,
   savedHarnessText,
-  withoutHarnessDraftText,
   withHarnessDraftArguments,
   withHarnessDraftText,
 } from "@xcode/client-runtime/harness-instance-draft";
@@ -33,16 +32,13 @@ import {
 } from "@xcode/client-runtime/harness-update";
 import { harnessPageStatus } from "@xcode/client-runtime/harness-page-text";
 import { normalizeHarnessAccentColor } from "@xcode/client-runtime/state/harness-instance-display";
-import { groupIconColorLabels } from "@xcode/client-runtime/thread-group-editor";
 import type { EnvironmentId } from "@xcode/contracts/baseSchemas";
-import { ProjectIconColor } from "@xcode/contracts";
 import type { HarnessInstanceId } from "@xcode/contracts";
 import { harnessSecretSettings } from "@xcode/client-runtime/harness-secret-forms";
-import { PROJECT_ICON_COLORS } from "@xcode/shared/mobileTheme";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { T, useGT, useMessages } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
-import { Keyboard, Pressable, type ScrollViewInstance, View } from "react-native";
+import { Keyboard, type ScrollViewInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -75,6 +71,7 @@ import { HarnessAccount } from "./HarnessAccount";
 import { HarnessProgramSection, HarnessVersionSection } from "./HarnessProgram";
 import { HarnessUsageAccess } from "./HarnessUsageAccess";
 import { useHarnessInstanceEditor } from "./useHarnessInstanceEditor";
+import { ColorRow } from "../../components/ui/ColorRow";
 
 export function SettingsHarnessRouteScreen({
   route,
@@ -274,15 +271,8 @@ function HarnessDetail(props: {
   const changed = hasHarnessDraft(draft);
   const changeText = (id: HarnessTextId, text: string) =>
     setDraft((current) => withHarnessDraftText(current, instance, id, text));
-  const pickColor = async (color: string) => {
-    const typed = draft.texts.accentColor;
-    if (!(await saveNow(withHarnessAccentColor(instance, color)))) return;
-    setDraft((current) =>
-      typed !== undefined && current.texts.accentColor === typed
-        ? withoutHarnessDraftText(current, "accentColor")
-        : current,
-    );
-  };
+  const pickColor = (color: string | undefined) =>
+    saveNow(withHarnessAccentColor(instance, color ?? ""));
   const saveDraft = async () => {
     Keyboard.dismiss();
     if (disabled) return;
@@ -415,49 +405,25 @@ function HarnessDetail(props: {
             locked={locked}
           />
         ) : null}
-        <View onLayout={({ nativeEvent }) => placeSection("accentColor", nativeEvent.layout.y)}>
-          <SettingsSection
-            title={gt`Appearance`}
-            separated
-            problem={
-              problems.has("accentColor")
-                ? gt`Enter a color as six hex digits, such as ${{ example: "#2563eb" }}.`
-                : undefined
-            }
-          >
-            <ListInputRow
-              label={gt`Name`}
-              accessibilityLabel={gt`Display name`}
-              placeholder={description.definition?.label ?? gt`Instance label`}
-              value={draft.texts.displayName ?? savedHarnessText(instance, "displayName")}
-              keyboard="verbatim"
-              disabled={textLocked}
-              onChangeText={(text) => changeText("displayName", text)}
-            />
-            <AccentSwatches
-              value={color}
-              disabled={disabled}
-              onPick={(picked) => void pickColor(picked)}
-            />
-            <ListInputRow
-              label={gt`Hex color`}
-              accessibilityLabel={gt`Custom hex accent color`}
-              placeholder="#2563eb"
-              value={draft.texts.accentColor ?? color ?? ""}
-              keyboard="verbatim"
-              disabled={textLocked}
-              onChangeText={(text) => changeText("accentColor", text)}
-            />
-            {color === undefined ? null : (
-              <ListActionRow
-                icon="xmark"
-                label={gt`Clear color`}
-                disabled={disabled}
-                onPress={() => void pickColor("")}
-              />
-            )}
-          </SettingsSection>
-        </View>
+        <SettingsSection title={gt`Appearance`} separated>
+          <ListInputRow
+            label={gt`Name`}
+            accessibilityLabel={gt`Display name`}
+            placeholder={description.definition?.label ?? gt`Instance label`}
+            value={draft.texts.displayName ?? savedHarnessText(instance, "displayName")}
+            keyboard="verbatim"
+            disabled={textLocked}
+            onChangeText={(text) => changeText("displayName", text)}
+          />
+          <ColorRow
+            label={gt`Accent color`}
+            value={color}
+            canClear
+            disabled={disabled}
+            saves
+            onPick={pickColor}
+          />
+        </SettingsSection>
         {!locked && harness && canManageHarnessAccount(harness) ? (
           <HarnessAccount environment={environment} harness={harness} />
         ) : null}
@@ -577,58 +543,5 @@ function HarnessDetail(props: {
         />
       ) : null}
     </>
-  );
-}
-
-const SWATCHES_PER_ROW = 6;
-const SWATCH_ROWS = Array.from(
-  { length: Math.ceil(ProjectIconColor.literals.length / SWATCHES_PER_ROW) },
-  (_, row) => ProjectIconColor.literals.slice(row * SWATCHES_PER_ROW, (row + 1) * SWATCHES_PER_ROW),
-);
-
-export function AccentSwatches(props: {
-  readonly value: string | undefined;
-  readonly disabled: boolean;
-  readonly onPick: (color: string) => void;
-}) {
-  const m = useMessages();
-  const selected = props.value?.toLowerCase();
-  return (
-    <View className="gap-1 px-4 py-3">
-      <Text textRole="body" className="text-foreground">
-        <T>Accent color</T>
-      </Text>
-      <View className="-mx-1.5 max-w-[336px]">
-        {SWATCH_ROWS.map((names) => (
-          <View key={names[0]} className="flex-row justify-between">
-            {names.map((name) => {
-              const color = PROJECT_ICON_COLORS[name];
-              return (
-                <Pressable
-                  key={name}
-                  accessibilityRole="button"
-                  accessibilityLabel={m(groupIconColorLabels[name])}
-                  accessibilityState={{ selected: selected === color, disabled: props.disabled }}
-                  disabled={props.disabled}
-                  className={
-                    props.disabled
-                      ? "size-[44px] shrink items-center justify-center opacity-45"
-                      : "size-[44px] shrink items-center justify-center"
-                  }
-                  onPress={() => props.onPick(color)}
-                >
-                  <View
-                    className="size-8 items-center justify-center rounded-full"
-                    style={{ borderColor: color, borderWidth: selected === color ? 2 : 0 }}
-                  >
-                    <View className="size-6 rounded-full" style={{ backgroundColor: color }} />
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-        ))}
-      </View>
-    </View>
   );
 }

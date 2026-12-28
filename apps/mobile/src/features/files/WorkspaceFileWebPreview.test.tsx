@@ -1,6 +1,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
+import { WorkspaceFileWebPreview } from "./WorkspaceFileWebPreview";
 
 type ShouldStartLoad = (request: { url: string; isTopFrame?: boolean }) => boolean;
 
@@ -44,14 +45,15 @@ vi.mock("../../components/ui/AppText", () => ({
 vi.mock("../../components/ui/LoadingStrip", () => ({ LoadingStrip: () => null }));
 vi.mock("../../components/ui/ControlPill", () => ({ ControlPill: () => null }));
 vi.mock("../../components/PdfPreview", () => ({ PdfPreview: () => null }));
-vi.mock("../../components/ui/useBarInset", () => ({ useContentTopInset: () => 0 }));
+vi.mock("../../components/ui/useBarInset", () => ({
+  useContentTopInset: () => 0,
+  useUnadjustedBottomInset: () => 0,
+}));
 vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
 vi.mock("../../lib/uuid", () => ({ uuidv4: () => "viewer-secret" }));
 vi.mock("../../lib/backHandler", () => ({ useHardwareBack: () => {} }));
 vi.mock("../../lib/attachmentDownload", () => ({ downloadAttachmentForPreview: vi.fn() }));
 vi.mock("./FilePreviewFeedback", () => ({ FilePreviewLoading: () => null }));
-
-import { WorkspaceFileWebPreview } from "./WorkspaceFileWebPreview";
 
 it("hands top-frame links to other sites to the system browser", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

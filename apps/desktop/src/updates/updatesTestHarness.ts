@@ -20,6 +20,7 @@ import * as DesktopState from "../app/DesktopState.ts";
 import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as NodePath from "@effect/platform-node/NodePath";
 
 export const flushCallbacks = Effect.yieldNow;
 
@@ -188,6 +189,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
     Layer.provide(
       Layer.mergeAll(
         NodeServices.layer,
+        NodePath.layerPosix,
         DesktopConfig.layerTest({
           XCODEAPP_HOME: `/tmp/xcode-desktop-updates-test-${process.pid}`,
           XCODEAPP_DESKTOP_MOCK_UPDATES: "true",

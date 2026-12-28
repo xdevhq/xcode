@@ -34,6 +34,7 @@ import {
 } from "@xcode/shared/read-aloud";
 import { prepareReadAloudEmoji } from "./readAloudEmoji.ts";
 import { mSource, msg, type M } from "gt-i18n";
+import { setBackgroundUse } from "./connection/backgroundUse.ts";
 
 const WARM_INTERVAL_MS = 4 * 60_000;
 
@@ -535,6 +536,14 @@ export function createReadAloudController(
   const listeners = new Set<() => void>();
   const publish = (next: ReadAloudState) => {
     state = next;
+    // An environment makes the next part of a long reply only while it is connected.
+    const speaker =
+      (next.status === "loading" || next.status === "playing") &&
+      reading !== null &&
+      reading.settings.provider !== "system"
+        ? reading.settings.environmentId
+        : null;
+    setBackgroundUse("read-aloud", speaker === null ? [] : [speaker]);
     for (const listener of listeners) listener();
   };
   // Separate from `state` so a new word re-renders only the message being read.

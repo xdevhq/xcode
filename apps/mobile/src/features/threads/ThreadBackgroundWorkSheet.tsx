@@ -5,6 +5,7 @@ import { subagentCardDetail } from "@xcode/client-runtime/state/subagent-display
 import {
   presentPendingBackgroundWork,
   type PendingBackgroundWorkItem,
+  makeBackgroundWorkTurnItemsSelector,
 } from "@xcode/client-runtime/state/thread-execution";
 import {
   subagentThreadTarget,
@@ -31,7 +32,7 @@ import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { useChildThreadInputs } from "../../state/entities";
 import { useLinkedThreadReach } from "../../state/linkedThread";
 import { useReconciledThreadPullRequests } from "../../state/pull-request-observations";
-import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
+import { environmentThreadShells } from "../../state/threads";
 import { PullRequestDiffStats } from "../pull-requests/PullRequestPresentation";
 import { pullRequestListReviewStatus } from "../pull-requests/pullRequestList";
 import {
@@ -45,6 +46,7 @@ import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
 import { ThreadCommandOutput, useCommandOutputStreaming } from "./thread-command-output";
 import { CommandCodeText } from "./thread-work-log";
 import { useOpenLinkedThreadRead } from "./useOpenLinkedThread";
+import { useThreadStructureValue } from "../../state/use-thread-detail";
 
 function AgentElapsed({
   environmentId,
@@ -70,9 +72,11 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
   const target = route.params;
   const threadRef = scopeThreadRef(target.environmentId, target.threadId);
   const thread = useAtomValue(environmentThreadShells.threadShellAtom(threadRef));
-  const detail = useAtomValue(environmentThreadDetails.quietThreadAtom(threadRef));
   const pendingTasks = thread?.pendingBackgroundTasks ?? [];
-  const turnItems = detail?.projection.turnItems ?? [];
+  const turnItems = useThreadStructureValue(
+    threadRef,
+    makeBackgroundWorkTurnItemsSelector(pendingTasks),
+  );
   const presentation = presentPendingBackgroundWork(pendingTasks, m);
   const requests = useChildThreadInputs(threadRef);
   const streams = useCommandOutputStreaming(target.environmentId);

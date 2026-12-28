@@ -66,8 +66,8 @@ import { MatrixListRow } from "./components/EnvironmentMatrix";
 import { HarnessConfigSections } from "./HarnessFields";
 import { HarnessVariableSections, SecretValueSections } from "./HarnessSecretSheets";
 import { HarnessAccount } from "./HarnessAccount";
-import { AccentSwatches } from "./SettingsHarnessRouteScreen";
 import { FormEnvironments } from "./FormEnvironments";
+import { ColorRow } from "../../components/ui/ColorRow";
 
 type Step = "environments" | "agent" | "details" | "sign-in";
 type DetailsScroller = ReturnType<typeof detailsScroller>;
@@ -607,17 +607,15 @@ function HarnessDetails(props: {
       {several && (fixed || environmentProblem !== undefined) ? (
         <EnvironmentChoices view={view} form={form} onChange={onChange} />
       ) : null}
-      <View onLayout={({ nativeEvent }) => scroller.place("accentColor", nativeEvent.layout.y)}>
+      <View onLayout={({ nativeEvent }) => scroller.place("name", nativeEvent.layout.y)}>
         <ListSection
           separated
           problem={
             problems.has("name")
               ? (view.nameProblem ?? undefined)
-              : problems.has("accentColor")
-                ? gt`Enter a color as six hex digits, such as ${{ example: "#2563eb" }}.`
-                : several
-                  ? undefined
-                  : environmentProblem
+              : several
+                ? undefined
+                : environmentProblem
           }
           footer={notes.length === 0 ? undefined : notes.join("\n")}
         >
@@ -630,30 +628,17 @@ function HarnessDetails(props: {
             disabled={fixed}
             onChangeText={(label) => onChange((current) => updateNewHarness(current, { label }))}
           />
-          {chatGpt
-            ? null
-            : [
-                <AccentSwatches
-                  key="swatches"
-                  value={color}
-                  disabled={fixed}
-                  onPick={(accentColor) =>
-                    onChange((current) => updateNewHarness(current, { accentColor }))
-                  }
-                />,
-                <ListInputRow
-                  key="color"
-                  label={gt`Hex color`}
-                  accessibilityLabel={gt`Custom hex accent color`}
-                  placeholder="#2563eb"
-                  value={draft.accentColor}
-                  keyboard="verbatim"
-                  disabled={fixed}
-                  onChangeText={(accentColor) =>
-                    onChange((current) => updateNewHarness(current, { accentColor }))
-                  }
-                />,
-              ]}
+          {chatGpt ? null : (
+            <ColorRow
+              label={gt`Accent color`}
+              value={color}
+              canClear
+              disabled={fixed}
+              onPick={(next) =>
+                onChange((current) => updateNewHarness(current, { accentColor: next ?? "" }))
+              }
+            />
+          )}
         </ListSection>
       </View>
       {agentUrl === null ? null : (

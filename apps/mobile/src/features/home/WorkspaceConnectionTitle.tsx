@@ -15,6 +15,7 @@ import {
   workspaceConnectionStatusPresentation,
   type WorkspaceConnectionStatusPresentation,
 } from "./workspace-connection-status";
+import { useAppForeground } from "../../lib/appState";
 
 const STATUS_SHOW_DELAY_MS = 800;
 const FADE_IN_MS = 250;
@@ -39,8 +40,9 @@ export function WorkspaceConnectionStatusProvider(props: { readonly children: Re
   const syncingRows = useAtomValue(syncingThreadsEnvironmentIdsAtom).size > 0;
   const quietSync = useAtomValue(quietThreadSyncAtom);
   const presentation = workspaceConnectionStatusPresentation(state, m, syncingRows, quietSync);
-  const hasStatus = presentation !== null;
-  // When the current status run began; a gap in the status restarts the delay.
+  const hasStatus = useAppForeground() && presentation !== null;
+  // When the current status run began; a gap in the status restarts the delay, and so does
+  // opening the app, whose connections may have been down since it was closed.
   const [statusSince, setStatusSince] = useState(() => (hasStatus ? Date.now() : null));
   if (hasStatus !== (statusSince !== null)) {
     // oxlint-disable-next-line react/purity -- Reads the clock only in the render-phase adjustment that runs when the status appears.

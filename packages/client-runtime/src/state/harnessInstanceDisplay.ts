@@ -3,6 +3,8 @@ import {
   HARNESS_DISPLAY_NAMES,
   type HarnessDriverKind,
   type ServerHarness,
+  type HarnessInstanceId,
+  type ServerConfig,
 } from "@xcode/contracts";
 import { graphemeCutIndex } from "@xcode/shared/String";
 
@@ -187,6 +189,60 @@ export function shouldShowInstanceBadge(
     if (isBadgeSibling(entry, candidate) && ++sharedHarnessCount > 1) return true;
   }
   return false;
+}
+
+export interface HarnessInstanceBadge {
+  readonly displayName: string;
+  readonly accentColor?: string;
+  readonly showBadge: boolean;
+  readonly initials: string;
+}
+
+/** Looks up the badge a model picker or composer draws on one of the server's instances. */
+export function createHarnessInstanceBadgeResolver(
+  config: Pick<ServerConfig, "harnesses" | "settings"> | null | undefined,
+): (instanceId: HarnessInstanceId) => HarnessInstanceBadge | undefined {
+  const registryAgentId = (instanceId: HarnessInstanceId) => {
+    const configValue = config?.settings?.harnessInstances[instanceId]?.config;
+    if (configValue === null || typeof configValue !== "object") return undefined;
+    const agentId = "agentId" in configValue ? configValue.agentId : undefined;
+    return "source" in configValue && configValue.source === "local"
+      ? undefined
+      : typeof agentId === "string"
+        ? agentId.trim() || undefined
+        : undefined;
+  };
+  const badgeEntries = (config?.harnesses ?? []).map((harness) => ({
+    instanceId: harness.instanceId,
+    displayName: resolveHarnessInstanceDisplayName(harness),
+    driverKind: harness.driver,
+    enabled: harness.enabled,
+    acpRegistryAgentId: registryAgentId(harness.instanceId),
+  }));
+  return (instanceId) => {
+    const snapshot = config?.harnesses.find((harness) => harness.instanceId === instanceId);
+    const instance = config?.settings?.harnessInstances[instanceId];
+    const driver = snapshot?.driver ?? instance?.driver;
+    if (!driver) return undefined;
+    const accentColor = normalizeHarnessAccentColor(snapshot?.accentColor ?? instance?.accentColor);
+    const entry = {
+      instanceId,
+      displayName: resolveHarnessInstanceDisplayName({
+        instanceId,
+        driver,
+        displayName: snapshot?.displayName ?? instance?.displayName,
+      }),
+      driverKind: driver,
+      acpRegistryAgentId: registryAgentId(instanceId),
+      enabled: snapshot?.enabled ?? instance?.enabled ?? false,
+    };
+    return {
+      displayName: entry.displayName,
+      ...(accentColor ? { accentColor } : {}),
+      showBadge: shouldShowInstanceBadge({ ...entry, accentColor }, badgeEntries),
+      initials: resolveHarnessInstanceInitials(entry, badgeEntries),
+    };
+  };
 }
 
 type HarnessReadinessSnapshot = Pick<

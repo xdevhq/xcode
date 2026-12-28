@@ -28,6 +28,7 @@ import { createMobileNetworkState } from "./network-state";
 import * as ConnectionStorage from "./storage";
 import { readNativeVerifiedRouteBinding } from "./relay-admission";
 import { supportsVerifiedRoutes } from "./verified-route";
+import { appState } from "./background-activity";
 
 const mobileNetworkState = createMobileNetworkState({
   getNetworkState: () => Network.getNetworkStateAsync(),
@@ -39,6 +40,7 @@ const layerConnectivity = mobileNetworkState.layerConnectivity;
 const networkPathChanges = mobileNetworkState.networkPathChanges;
 
 const layerWakeups = Wakeups.layer({
+  appState,
   changes: Stream.mergeAll(
     [
       Stream.callback<"application-active-probe" | "application-active-long">((queue) =>

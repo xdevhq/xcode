@@ -60,6 +60,7 @@ import {
 } from "./simlockDeviceHostsSettings.logic";
 import { useHostConnectionChecks } from "./useHostConnectionChecks";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
+import { useSettingsSubsection } from "./settingsSearch";
 
 const deviceHostStatesAtom = environmentAtomList("web-device-host-states", (environmentId) =>
   deviceEnvironment.state({ environmentId, input: {} }),
@@ -169,6 +170,7 @@ export function DeviceSourcesSettings(props: {
   readonly supportsEas: boolean;
   readonly supportsSimlock: boolean;
 }) {
+  const subsection = useSettingsSubsection();
   const gt = useGT();
   const m = useMessages();
   const { scope, environments, connectedEnvironments, environment: primary } = useSettingsScope();
@@ -629,7 +631,7 @@ export function DeviceSourcesSettings(props: {
   );
 
   return (
-    <SettingsSection id="device-sources" title={gt`Device sources`} headerAction={addMenu}>
+    <SettingsSection {...subsection("device-sources")} headerAction={addMenu}>
       {projectScope ? (
         <p className="px-3 py-2.5 text-xs text-muted-foreground sm:px-4">
           <T>Environment-wide setting. Select All projects to change it.</T>

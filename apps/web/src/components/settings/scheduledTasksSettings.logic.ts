@@ -41,6 +41,11 @@ import { formatRelativeTimeLabel } from "@xcode/client-runtime/relative-time";
 import { formatDateTimeTimestamp, formatTimeOfDay } from "../../timestampFormat";
 
 import type { ResolvedSettingsScope } from "./settingsScope";
+import {
+  rebaseScheduledTaskFields,
+  rebaseScheduledTaskSchedule,
+  type RebasedDraft,
+} from "@xcode/client-runtime/scheduled-task-draft-rebase";
 
 /** Abbreviated weekday name, 0 = Sunday. */
 export function weekdayShortLabel(day: number, locale: string = getLocale()): string {
@@ -142,8 +147,6 @@ export interface DraftState extends WebhookDedupeDraft {
   readonly weekdays: ReadonlySet<number>;
   readonly projectId: string;
   readonly threadId: string;
-  /** The thread the form opened with, so a save can tell a cleared destination from an unbound one. */
-  readonly savedThreadId: string;
   readonly threadMode: ScheduledTaskThreadMode;
   readonly sendMode: ScheduledTaskSendMode;
   readonly workspaceMode: WorkspaceMode;
@@ -367,7 +370,6 @@ export function taskToDraft(task: ScheduledTask): DraftState {
     weekdays,
     projectId: task.projectId,
     threadId: task.threadId ?? "",
-    savedThreadId: task.threadId ?? "",
     threadMode: scheduledTaskThreadMode(task),
     sendMode: task.sendMode,
     ...workspaceDraft(task.workspaceStrategy),
@@ -395,6 +397,58 @@ export function taskToDraft(task: ScheduledTask): DraftState {
     relayEnabled,
     savedRelayEnabled: relayEnabled,
   };
+}
+
+/** Takes a live update of the task being edited: what the user changed stays, the rest follows. */
+export function rebaseTaskDraft(
+  session: RebasedDraft<DraftState>,
+  task: ScheduledTask,
+): RebasedDraft<DraftState> {
+  const remote = taskToDraft(task);
+  return rebaseScheduledTaskSchedule(
+    "scheduleMode",
+    [
+      ["timeOfDay"],
+      ["runAt", "savedRunAt"],
+      ["weekdays"],
+      ["intervalMinutes"],
+      [
+        "signatureEnabled",
+        "signatureHeader",
+        "signatureEncoding",
+        "signaturePrefix",
+        "signatureSecret",
+      ],
+      ["maxDeliveryAgeMinutes"],
+      ["replayKey", "savedReplayKey"],
+      ["coalesceKey", "savedCoalesceKey"],
+      ["coalesceWindowSeconds", "savedCoalesceWindowSeconds"],
+      ["filters", "savedFilters"],
+      ["eventType"],
+      ["eventWorkflow"],
+      ["relayEnabled", "savedRelayEnabled"],
+    ],
+    rebaseScheduledTaskFields(
+      {
+        fields: [
+          ["title"],
+          ["prompt"],
+          ["enabled"],
+          ["runtimeMode"],
+          ["interactionMode"],
+          ["sendMode"],
+          ["gateScript"],
+          ["deliveryChatId"],
+          ["modelSelection"],
+        ],
+        destination: ["projectId", "threadId", "threadMode"],
+        workspace: ["workspaceMode", "baseRef", "startFromOrigin", "existingWorktreePath"],
+      },
+      session,
+      remote,
+    ),
+    remote,
+  );
 }
 
 /** Leaves the thread but keeps the mode. Matches MCP: new threads stay out of the shared checkout. */

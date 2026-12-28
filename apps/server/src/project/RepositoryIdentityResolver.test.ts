@@ -42,7 +42,6 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
         identity?.rootPath === undefined ? "" : NodeFS.realpathSync.native(identity.rootPath);
       const resolvedCwd = NodeFS.realpathSync.native(cwd);
 
-      expect(identity).not.toBeNull();
       expect(identity?.canonicalKey).toBe("github.com/northwind/xcode");
       expect(normalizeResolvedPath(resolvedIdentityRoot)).toBe(normalizeResolvedPath(resolvedCwd));
       expect(identity?.displayName).toBe("northwind/xcode");
@@ -178,7 +177,6 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
         identity?.rootPath === undefined ? "" : NodeFS.realpathSync.native(identity.rootPath);
       const resolvedRepoRoot = NodeFS.realpathSync.native(repoRoot);
 
-      expect(identity).not.toBeNull();
       expect(identity?.canonicalKey).toBe("github.com/northwind/xcode");
       expect(normalizeResolvedPath(resolvedIdentityRoot)).toBe(
         normalizeResolvedPath(resolvedRepoRoot),
@@ -369,7 +367,6 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
         expect(yield* resolver.resolve(cwd)).toEqual(initialIdentity);
         const identity = yield* resolver.resolve(cwd, { refresh: true });
 
-        expect(identity).not.toBeNull();
         expect(identity?.locator.remoteName).toBe("upstream");
         expect(identity?.canonicalKey).toBe("github.com/northwind/xcode");
         expect(identity?.displayName).toBe("northwind/xcode");
@@ -434,7 +431,6 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
       const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
       const identity = yield* resolver.resolve(cwd);
 
-      expect(identity).not.toBeNull();
       expect(identity?.canonicalKey).toBe("gitlab.com/northwind/platform/xcode");
       expect(identity?.displayName).toBe("northwind/platform/xcode");
       expect(identity?.owner).toBe("northwind");

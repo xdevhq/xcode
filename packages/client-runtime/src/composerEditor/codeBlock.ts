@@ -2,7 +2,7 @@ import type { ContentMatch, NodeType, Schema } from "@tiptap/pm/model";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import { Selection, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { isClosingFence, parseOpeningFence } from "./codeFence.ts";
+import { isClosingFence, parseOpeningFence } from "@xcode/shared/composerCodeFence";
 import { serializeSelection } from "./richTextDoc.ts";
 
 const CODE_BLOCK_INDENT = "  ";

@@ -36,6 +36,7 @@ import {
   SERVICE_LAUNCHER_CONTEXT_ENV,
   SERVICE_STATE_FILE,
 } from "./serviceProtocol.ts";
+import * as CliError from "effect/cli/CliError";
 
 const PINNED_RUNTIME_DIR = "runtime";
 const PINNED_RUNTIME_INSTALL_TIMEOUT = Duration.minutes(10);
@@ -110,6 +111,10 @@ export class PinnedRuntimePreflightBlockedError extends Schema.TaggedError<Pinne
 ) {
   override get message(): string {
     return this.reason;
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
   }
 }
 

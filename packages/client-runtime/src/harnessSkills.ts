@@ -80,6 +80,7 @@ export function getHarnessSkillsForSlashMenu(
 /**
  * Claude Code lists each user-invocable skill as a native command too; those stay hidden even when skills are.
  * Providers whose same-named commands run natively keep them, and `dedupeSlashMenuItems` drops the skill instead.
+ * Pi can list an extension command and a prompt template under one name. It runs the first, and menus need unique rows.
  */
 export function getHarnessSlashCommandsForSlashMenu(
   slashCommands: ReadonlyArray<ServerHarnessSlashCommand>,
@@ -87,12 +88,18 @@ export function getHarnessSlashCommandsForSlashMenu(
   driver: ServerHarness["driver"],
   showSkillsInSlashMenu = true,
 ): ReadonlyArray<ServerHarnessSlashCommand> {
+  const seenNames = new Set<string>();
+  const commands = slashCommands.filter(({ name }) => {
+    if (seenNames.has(name)) return false;
+    seenNames.add(name);
+    return true;
+  });
   if (showSkillsInSlashMenu && getHarnessClient(driver)?.nativeCommandsShadowSkills) {
-    return slashCommands;
+    return commands;
   }
 
   const skillNames = new Set(skills.filter(isHarnessSkillUserInvocable).map(skillNameKey));
-  return slashCommands.filter((command) => !skillNames.has(skillNameKey(command)));
+  return commands.filter((command) => !skillNames.has(skillNameKey(command)));
 }
 
 export function dedupeSlashMenuItems<

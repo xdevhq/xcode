@@ -1,8 +1,12 @@
 import type { RepositoryIdentity, SourceControlProviderError } from "@xcode/contracts";
 import { parseGitRemoteHost } from "@xcode/source-control-core/shared/definition";
 import { repositoryPathFromRemoteUrl } from "@xcode/source-control-core/server/SourceControlProvider";
-import { withoutRemoteUrlCredentials } from "@xcode/shared/cloneUrl";
-import { canonicalRepositoryPath, normalizeGitRemoteUrl } from "@xcode/shared/git";
+import { withoutRemoteUrlCredentials, isScpLikeCloneUrl } from "@xcode/shared/cloneUrl";
+import {
+  canonicalRepositoryPath,
+  normalizeGitRemoteUrl,
+  canonicalScpRepositoryPath,
+} from "@xcode/shared/git";
 import { isSshRemoteUrl } from "@xcode/shared/sourceControl";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
@@ -192,13 +196,17 @@ function pickPrimaryRemote(
 }
 
 function repositoryPathOf(canonicalKey: string, remoteUrl: string): string {
-  const canonicalPath = canonicalKey.split("/").slice(1).join("/");
+  const [host = "", ...segments] = canonicalKey.split("/");
+  const canonicalPath = segments.join("/");
   const displayPath = repositoryPathFromRemoteUrl(remoteUrl);
   if (displayPath === null) return canonicalPath;
+  const scp = isScpLikeCloneUrl(remoteUrl);
+  const expected = canonicalRepositoryPath(canonicalPath);
   // A host that names repositories literally keeps the `.git` the display path drops.
   return (
     [displayPath, `${displayPath}.git`].find(
-      (path) => canonicalRepositoryPath(path) === canonicalRepositoryPath(canonicalPath),
+      (path) =>
+        (scp ? canonicalScpRepositoryPath(host, path) : canonicalRepositoryPath(path)) === expected,
     ) ?? canonicalPath
   );
 }

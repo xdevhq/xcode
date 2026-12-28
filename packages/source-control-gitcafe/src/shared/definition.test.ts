@@ -87,6 +87,7 @@ describe("GitCafe repository page URLs", () => {
     for (const [pageUrl, expected] of [
       ["https://git.cafe/northwind/xcode/commits/main", "https://git.cafe/northwind/xcode"],
       ["https://git.cafe/northwind/xcode/releases", "https://git.cafe/northwind/xcode"],
+      ["https://git.cafe/northwind/xcode#install", "https://git.cafe/northwind/xcode"],
       [
         "https://alice:tok@staging.git.cafe:8443/northwind/xcode/pulls/?state=open#top",
         "https://alice:tok@staging.git.cafe:8443/northwind/xcode",

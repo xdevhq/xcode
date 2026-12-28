@@ -30,6 +30,7 @@ import { resolveCodexHomeLayout } from "../harness/Drivers/CodexHomeLayout.ts";
 import { deriveHarnessInstanceConfigMap } from "../harness/HarnessInstanceRegistryHydration.ts";
 import * as ServerSettingsService from "../serverSettings.ts";
 import * as McpServerIcons from "./McpServerIcons.ts";
+import { workspaceRelativeFilePath } from "@xcode/shared/path";
 
 /** One server as one config file states it. */
 export interface FoundMcpServer {
@@ -397,8 +398,11 @@ const listFrom = Effect.fn("AgentMcpServers.listFrom")(function* (
   harnessInstances: HarnessInstanceConfigMap,
 ) {
   const home = yield* HostProcess.HomeDirectory;
-  const tilde = (file: string) =>
-    file === home || file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file;
+  const tilde = (file: string) => {
+    const relative = workspaceRelativeFilePath(file, home);
+    if (relative === null) return file;
+    return relative === "." ? "~" : `~/${relative}`;
+  };
   const merged = new Map<
     string,
     {

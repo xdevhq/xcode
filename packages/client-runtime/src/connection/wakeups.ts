@@ -1,6 +1,7 @@
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import type * as Stream from "effect/Stream";
+import type { AppStateSource } from "../rpc/backgroundActivity.ts";
 
 export type ConnectionWakeup =
   | "application-active"
@@ -47,6 +48,8 @@ export class ConnectionWakeups extends Context.Service<
   ConnectionWakeups,
   {
     readonly changes: Stream.Stream<ConnectionWakeup>;
+    /** Absent on web and desktop, which count as open for as long as they run. */
+    readonly appState?: AppStateSource;
   }
 >()("@xcode/client-runtime/connection/wakeups/ConnectionWakeups") {}
 

@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { collectComposerModelMentions } from "@xcode/client-runtime/composer-model-mentions";
 import type { EnvironmentId } from "@xcode/contracts";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
@@ -7,6 +6,7 @@ import { Atom } from "effect/reactivity";
 import { buildEnrichedModelReferences } from "../lib/enrichedLinkPresentation";
 import type { SelectableMarkdownModel } from "../native/SelectableMarkdownText.types";
 import { serverEnvironment } from "./server";
+import { composerModelMentionSources } from "@xcode/client-runtime/composer-model-mentions";
 
 const EMPTY_MODELS: ReadonlyArray<SelectableMarkdownModel> = [];
 const emptyModelsAtom = Atom.make(EMPTY_MODELS);
@@ -37,9 +37,7 @@ const modelMentionsAtom = Atom.family((key: string) => {
 });
 
 export function useModelMentions(environmentId: EnvironmentId | undefined, markdown: string) {
-  const sources = [
-    ...new Set(collectComposerModelMentions(markdown).map((mention) => mention.source)),
-  ].sort();
+  const sources = composerModelMentionSources(markdown);
   return useAtomValue(
     environmentId && sources.length
       ? modelMentionsAtom([environmentId, ...sources].join("\n"))

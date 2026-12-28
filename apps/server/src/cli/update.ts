@@ -16,8 +16,6 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { Argument, Command, Flag, GlobalFlag, Prompt } from "effect/cli";
 import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
-
-import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../cloud/bootService.ts";
 import {
   ensurePinnedRuntimeInstalled,
@@ -49,6 +47,10 @@ import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import { hostShellWord, followLauncherSymlinks } from "./invocation.ts";
 import { createUpdateProgress } from "./updateProgress.ts";
 import * as CliService from "./service.ts";
+import * as Cause from "effect/Cause";
+import * as CliError from "effect/cli/CliError";
+
+import packageJson from "../../package.json" with { type: "json" };
 
 export class CliUpdateError extends Schema.TaggedError<CliUpdateError>()("CliUpdateError", {
   reason: Schema.String,
@@ -131,7 +133,12 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
       Effect.timeoutOrElse({
         duration: RELEASE_INDEX_TIMEOUT,
         orElse: () =>
-          Effect.fail(new CliUpdateError({ reason: "Timed out listing xcode-cli releases." })),
+          Effect.fail(
+            new CliUpdateError({
+              reason: "Timed out listing xcode-cli releases.",
+              cause: new Cause.TimeoutError(),
+            }),
+          ),
       }),
     );
     const releases = yield* decodeReleaseIndex(body).pipe(
@@ -366,6 +373,12 @@ export const updateCommand = Command.make("update", {
       }).pipe(
         Effect.provide(
           Layer.mergeAll(CliService.layer(config), ProcessRunner.layer, ManagedPolicy.layer),
+        ),
+        // Without a cause, the message is the whole story: print it, not a stack.
+        Effect.catchIf(
+          (error) => error._tag === "CliUpdateError" && error.cause === undefined,
+          (error) =>
+            Effect.fail(new CliError.UserError({ cause: error, userMessage: error.message })),
         ),
       );
     }),
@@ -644,6 +657,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
         (error) =>
           new CliUpdateError({
             reason: `xcode-cli@${targetVersion} is installed but the background service could not be ${restartService ? "updated" : "pointed at it"}: ${error.message}`,
+            cause: error,
           }),
       ),
     );

@@ -27,7 +27,7 @@ import {
   useVerifiedWebResources,
   type VerifiedWebResourceAccess,
 } from "../../lib/verifiedWebResources";
-import { useContentTopInset } from "../../components/ui/useBarInset";
+import { useContentTopInset, useUnadjustedBottomInset } from "../../components/ui/useBarInset";
 import { useAtomValue } from "@effect/atom-react";
 import { decodeUndeclaredUtf8Html } from "@xcode/client-runtime/file-preview";
 import * as Effect from "effect/Effect";
@@ -103,6 +103,7 @@ function VerifiedWorkspaceDocument(
   },
 ) {
   const gt = useGT();
+  const bottomInset = useUnadjustedBottomInset();
   const view = useRef<WebView<object>>(null);
   const [fenceFailed, setFenceFailed] = useState(false);
   const [secret] = useState(uuidv4);
@@ -118,30 +119,32 @@ function VerifiedWorkspaceDocument(
   if (fenceFailed)
     return <FilePreviewNotice>{gt`Rendered preview unavailable.`}</FilePreviewNotice>;
   return (
-    <SecureWebView
-      verified={true}
-      onFenceError={() => {
-        setFenceFailed(true);
-        props.onLoadError?.();
-      }}
-      ref={view}
-      source={{ html }}
-      onLoad={() => props.onLoad?.()}
-      onMessage={
-        props.access
-          ? (event) => {
-              const data = event.nativeEvent.data;
-              if (props.sandbox) {
-                const relay = readFramedWebMessage(data, secret);
-                if (relay) handleResource(relay.message);
-              } else {
-                handleResource(data);
+    <View className="flex-1 bg-card" style={{ paddingBottom: bottomInset }}>
+      <SecureWebView
+        verified={true}
+        onFenceError={() => {
+          setFenceFailed(true);
+          props.onLoadError?.();
+        }}
+        ref={view}
+        source={{ html }}
+        onLoad={() => props.onLoad?.()}
+        onMessage={
+          props.access
+            ? (event) => {
+                const data = event.nativeEvent.data;
+                if (props.sandbox) {
+                  const relay = readFramedWebMessage(data, secret);
+                  if (relay) handleResource(relay.message);
+                } else {
+                  handleResource(data);
+                }
               }
-            }
-          : undefined
-      }
-      style={{ flex: 1, backgroundColor: "transparent" }}
-    />
+            : undefined
+        }
+        style={{ flex: 1, backgroundColor: "transparent" }}
+      />
+    </View>
   );
 }
 
@@ -167,6 +170,7 @@ function DocumentWebPreview(
   props: LoadHandlers & { readonly uri: string; readonly html?: string | null },
 ) {
   const headerInset = useContentTopInset();
+  const bottomInset = useUnadjustedBottomInset();
   const gt = useGT();
   const [loadProgress, setLoadProgress] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -190,7 +194,9 @@ function DocumentWebPreview(
   if (isPdfPreviewUri(props.uri)) {
     return (
       <View className="flex-1" style={{ paddingTop: headerInset }}>
-        <PdfPreview uri={props.uri} />
+        <View className="flex-1 bg-card" style={{ paddingBottom: bottomInset }}>
+          <PdfPreview uri={props.uri} />
+        </View>
       </View>
     );
   }
@@ -209,7 +215,10 @@ function DocumentWebPreview(
           </SafeAreaView>
         </View>
       ) : null}
-      <View className="flex-1" style={linkedPdf ? { display: "none" } : undefined}>
+      <View
+        className="flex-1"
+        style={linkedPdf ? { display: "none" } : { paddingBottom: bottomInset }}
+      >
         <WebView
           source={
             props.html == null ? { uri: props.uri } : { html: props.html, baseUrl: props.uri }

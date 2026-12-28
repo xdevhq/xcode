@@ -62,6 +62,7 @@ import { issueListFiltersAtom, issueProjectFilterAtom, issueSearchQuery } from "
 import { issueViewMatches, type IssueSavedViewScope } from "./issueSavedViews";
 import { SavedViewsMenu } from "../layout/workspace/SavedViewsMenu";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { appReturningAtom } from "../../state/threads";
 
 const DEFAULT_ISSUE_LIST_INPUT = { state: "open", involvement: "all", limit: 50 } as const;
 const STATES = {
@@ -175,6 +176,8 @@ export function IssuesScreen(
     .map((environment) => ({ environmentId: environment.environmentId, input: listInput }))
     .sort((left, right) => left.environmentId.localeCompare(right.environmentId));
   const list = useIssueList(targets);
+  const reconnecting =
+    useAtomValue(appReturningAtom) && scopedCapable.length > 0 && scopedConnected.length === 0;
 
   const [pagesAtom] = useState(() =>
     Atom.make<ReadonlyMap<EnvironmentId, HeldIssuePage>>(new Map()),
@@ -601,7 +604,7 @@ export function IssuesScreen(
           ) : undefined
         }
         ListEmptyComponent={
-          list.awaitingFirstAnswer && list.answers.length === 0 ? (
+          reconnecting || (list.awaitingFirstAnswer && list.answers.length === 0) ? (
             <View className="items-center py-12">
               <AppActivityIndicator colorClassName="accent-icon" />
             </View>

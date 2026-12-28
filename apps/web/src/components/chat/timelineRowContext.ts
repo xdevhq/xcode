@@ -33,6 +33,7 @@ import { type MessagesTimelineRow, type WorkGroupScrollAnchor } from "./Messages
 import { type TimestampFormat } from "@xcode/contracts/settings";
 import type { TurnItemDetailSource } from "../../state/queries";
 import { type HandoffTimelineRun } from "./V2LifecycleRow";
+import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 
 /**
  * Where an expanded row reads an item's detail and a command's output. The owner's rows read them
@@ -54,7 +55,9 @@ export interface TimelineRowSharedState {
   onRespondToApproval:
     | ((requestId: RuntimeRequestId, decision: HarnessApprovalDecision) => Promise<unknown>)
     | undefined;
-  onCiteAssistantText: ((citation: AssistantCitation) => boolean) | undefined;
+  onCiteAssistantText:
+    | ((citation: AssistantCitation, sourceAnchor?: AssistantCitationSourceAnchor) => boolean)
+    | undefined;
   onAskAssistantTextInSideChat: ((citation: AssistantCitation) => boolean) | undefined;
   citationRequest: AssistantCitationTarget | null;
   /** Absent hides "Reply", as in the guest view. */

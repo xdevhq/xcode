@@ -1047,14 +1047,11 @@ export function newHarnessView(
       ? newHarnessNameProblem(draft, HarnessInstanceId.make(instanceId), resolve)
       : null;
   const edited = description === undefined ? null : applyHarnessDraft(texts, description);
-  const badColor =
-    draft.accentColor.trim() !== "" && normalizeHarnessAccentColor(draft.accentColor) === undefined;
   const problems: ReadonlyArray<NewHarnessProblem> =
     sentBefore !== null || description === undefined
       ? []
       : [
           ...(nameProblem === null ? [] : (["name"] as const)),
-          ...(badColor ? (["accentColor"] as const) : []),
           ...(idProblem === null ? [] : (["id"] as const)),
           ...harnessDraftProblems(texts, description),
           ...secretProblems,

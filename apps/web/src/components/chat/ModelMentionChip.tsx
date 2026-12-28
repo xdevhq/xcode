@@ -4,6 +4,7 @@ import {
   collectComposerModelMentions,
   formatComposerModelMention,
   modelMentionEffortOptions,
+  modelMentionSlugCandidates,
 } from "@xcode/client-runtime/composer-model-mentions";
 import type { EnvironmentId, HarnessDriverKind } from "@xcode/contracts";
 import * as Option from "effect/Option";
@@ -19,6 +20,8 @@ import { Button } from "../ui/button";
 import { PopoverClose } from "../ui/popover";
 
 interface ModelMentionPresentation {
+  /** The known model the mention names, which may leave a closing quote or `’s` of it as text. */
+  readonly slug: string;
   readonly label: string;
   readonly harnessLabel: string;
   readonly driverKind: HarnessDriverKind;
@@ -30,6 +33,7 @@ interface ModelMentionPresentation {
 
 function presentationsEqual(left: ModelMentionPresentation, right: ModelMentionPresentation) {
   return (
+    left.slug === right.slug &&
     left.label === right.label &&
     left.harnessLabel === right.harnessLabel &&
     left.driverKind === right.driverKind &&
@@ -53,7 +57,10 @@ const modelMentionPresentationAtom = Atom.family((key: string) =>
     if (!environmentId) return null;
     const config = get(serverEnvironment.configValueAtom(environmentId as EnvironmentId));
     const harness = config?.harnesses.find((candidate) => candidate.instanceId === instanceId);
-    const option = harness?.models.find((candidate) => candidate.slug === model);
+    const slugs = modelMentionSlugCandidates(model);
+    const option = slugs
+      .map((slug) => harness?.models.find((candidate) => candidate.slug === slug))
+      .find((candidate) => candidate !== undefined);
     if (!config || !harness || !option) return null;
     const [entry] = brandHarnessInstanceEntries(
       deriveHarnessInstanceEntries([harness]),
@@ -61,6 +68,7 @@ const modelMentionPresentationAtom = Atom.family((key: string) =>
     );
     if (!entry) return null;
     const next: ModelMentionPresentation = {
+      slug: option.slug,
       label: getDisplayModelName(option),
       harnessLabel: option.provider ?? entry.displayName,
       driverKind: entry.driverKind,
@@ -124,7 +132,10 @@ export function ModelMentionChip(props: {
     selectedEffort?.value;
   const label = effortLabel ? `${presentation.label} · ${effortLabel}` : presentation.label;
   const effort = props.onSourceChange ? presentation.effort : null;
-  return (
+  // An effort suffix follows the slug directly, so such a mention has no closing quote to leave out.
+  const tail = selectedEffort ? "" : props.model.slice(presentation.slug.length);
+  const source = props.source.slice(0, props.source.length - tail.length);
+  const chip = (
     <ContextChipPopover
       kind="neutral"
       accent={accent}
@@ -140,7 +151,7 @@ export function ModelMentionChip(props: {
       }
       label={label}
       accessibleLabel={gt`Model ${{ label }}`}
-      copyMarkdown={props.source}
+      copyMarkdown={source}
     >
       <div className="space-y-1 p-2 text-sm">
         <p className="font-medium">{presentation.label}</p>
@@ -163,9 +174,9 @@ export function ModelMentionChip(props: {
                   props.onSourceChange?.(
                     formatComposerModelMention(
                       props.instanceId,
-                      props.model,
+                      presentation.slug,
                       choice.id === undefined ? undefined : { id: effort.id, value: choice.id },
-                    ),
+                    ) + tail,
                   )
                 }
               >
@@ -174,9 +185,17 @@ export function ModelMentionChip(props: {
             ))}
           </fieldset>
         ) : (
-          <p className="font-mono text-xs text-muted-foreground break-all">{props.source}</p>
+          <p className="font-mono text-xs text-muted-foreground break-all">{source}</p>
         )}
       </div>
     </ContextChipPopover>
+  );
+  return tail ? (
+    <>
+      {chip}
+      {tail}
+    </>
+  ) : (
+    chip
   );
 }

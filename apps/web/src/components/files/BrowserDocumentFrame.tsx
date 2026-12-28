@@ -45,6 +45,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent,
 } from "react";
 import { environmentRelayAdmissionRequired } from "~/connection/environmentTransport";
 import { hostedAdmissionRequired } from "~/connection/hostedRelayAdmission";
@@ -73,6 +74,11 @@ import {
 import { lazyPanel } from "~/lib/lazyPanel";
 import { useHtmlRenderReveal } from "~/hooks/useHtmlRenderReveal";
 import { normalizeModifierKey } from "~/shortcutModifierState";
+import {
+  frameCitationSourceAnchor,
+  withCiteClick,
+  type AssistantCitationSourceAnchor,
+} from "~/lib/assistantTextSelection";
 
 /**
  * The page reports the keys, and a page script can report any key it likes,
@@ -454,7 +460,9 @@ function FileDocument(props: {
 export function HtmlRenderDocument(props: {
   readonly onSelectionHandled?: () => void;
   readonly onAskInSideChat?: ((text: string) => boolean) | undefined;
-  readonly onCite?: ((text: string) => boolean) | undefined;
+  readonly onCite?:
+    | ((text: string, sourceAnchor?: AssistantCitationSourceAnchor) => boolean)
+    | undefined;
   readonly src: string;
   readonly title: string;
   readonly verified?: boolean | undefined;
@@ -506,13 +514,20 @@ function InlineHtmlRenderDocument(props: Parameters<typeof HtmlRenderDocument>[0
     chord: NonNullable<ReturnType<typeof readHtmlRenderKeyDown>>;
     held: KeybindingShortcut;
   } | null>(null);
-  const selectionAction = (action: ((text: string) => boolean) | undefined) =>
-    action &&
-    (() => {
-      if (!selection || !action(selection.text)) return;
-      setSelection(null);
-      props.onSelectionHandled?.();
-    });
+  const handleSelection = (handled: boolean | undefined) => {
+    if (!handled) return;
+    setSelection(null);
+    props.onSelectionHandled?.();
+  };
+  const cite = (event: MouseEvent<HTMLButtonElement>) => {
+    const frame = frameRef.current;
+    if (!selection || !frame) return;
+    const anchor = frameCitationSourceAnchor(frame, selection);
+    handleSelection(props.onCite?.(selection.text, anchor && withCiteClick(anchor, event)));
+  };
+  const askInSideChat = () => {
+    if (selection) handleSelection(props.onAskInSideChat?.(selection.text));
+  };
   const internalFrameRef = useRef<HTMLIFrameElement>(null);
   const frameRef = props.frameRef ?? internalFrameRef;
   const [src] = useState(
@@ -785,8 +800,8 @@ function InlineHtmlRenderDocument(props: Parameters<typeof HtmlRenderDocument>[0
               setSelection(null);
           }}
           tooLong={!!tooLong}
-          onCite={selectionAction(props.onCite)}
-          onAskInSideChat={selectionAction(props.onAskInSideChat)}
+          onCite={props.onCite && cite}
+          onAskInSideChat={props.onAskInSideChat && askInSideChat}
           dismiss={() => setSelection(null)}
         />
       ) : null}

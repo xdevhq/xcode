@@ -17,6 +17,7 @@ import { textDirection } from "~/textDirection";
 import { HtmlRenderDocument, OfflineHtmlFile } from "../files/BrowserDocumentFrame";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
+import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 
 export type HtmlRenderSource =
   | { readonly src: string; readonly verified?: true }
@@ -24,7 +25,9 @@ export type HtmlRenderSource =
 
 export function HtmlRenderDialog(props: {
   readonly onAskInSideChat?: ((text: string) => boolean) | undefined;
-  readonly onCite?: ((text: string) => boolean) | undefined;
+  readonly onCite?:
+    | ((text: string, sourceAnchor?: AssistantCitationSourceAnchor) => boolean)
+    | undefined;
   readonly source: HtmlRenderSource;
   readonly environmentId?: EnvironmentId;
   readonly htmlRender: HtmlRenderReference;

@@ -46,7 +46,8 @@ definePluginBackend({
       for (let index = 0; index < count; index += 1) ctx.log(`line ${index}`);
       return { lines: count };
     },
-    crash: async () => process.exit(3),
+    // Exits once earlier log lines are out: with a busy host, `process.exit` drops buffered ones.
+    crash: () => new Promise(() => process.stderr.write("", () => process.exit(3))),
     big: async (input) => {
       const bytes = objectInput(input).bytes;
       return { data: "x".repeat(typeof bytes === "number" && bytes > 0 ? bytes : 0) };

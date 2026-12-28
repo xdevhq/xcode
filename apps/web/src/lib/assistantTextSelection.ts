@@ -1,26 +1,65 @@
 import type { AssistantCitation } from "@xcode/contracts";
 
 import { MARKDOWN_CHROME_SELECTOR, mathWrapperOf } from "@xcode/shared/markdownClipboard";
-
-export {
-  createAssistantTextSelector,
-  findAssistantCitationText,
-} from "@xcode/shared/assistantCitations";
 import {
   createAssistantTextSelector,
   findAssistantCitationText,
   splitsSurrogatePair,
   type AssistantTextSelector,
 } from "@xcode/shared/assistantCitations";
+import type { readHtmlRenderSelection } from "@xcode/shared/htmlRender";
+import type { MouseEvent } from "react";
+
+export {
+  createAssistantTextSelector,
+  findAssistantCitationText,
+} from "@xcode/shared/assistantCitations";
 export type { AssistantTextSelector } from "@xcode/shared/assistantCitations";
+
+/** A quote in a sandboxed frame, whose text this page can place but not reach. */
+type FrameQuote = { frame: HTMLIFrameElement; getBoundingClientRect: () => DOMRect };
 
 export type AssistantCitationSourceAnchor = {
   source: HTMLElement;
-  range: Range;
+  range: Range | FrameQuote;
   viewport: HTMLElement;
   /** Where Cite was clicked, relative to `source`. */
   clickedAt?: { x: number; y: number };
 };
+
+/** Undefined for the full-screen preview, which is outside the timeline and closes on Cite. */
+export function frameCitationSourceAnchor(
+  frame: HTMLIFrameElement,
+  selection: NonNullable<ReturnType<typeof readHtmlRenderSelection>>,
+): AssistantCitationSourceAnchor | undefined {
+  const source = frame.closest<HTMLElement>("[data-assistant-citation-source]");
+  const viewport = source?.closest<HTMLElement>("[data-assistant-citation-viewport]");
+  if (!source || !viewport) return undefined;
+  const { left, right, top, bottom } = selection;
+  const getBoundingClientRect = () => {
+    const box = frame.getBoundingClientRect();
+    return new DOMRect(box.left + left, box.top + top, (right ?? box.width) - left, bottom - top);
+  };
+  return { source, viewport, range: { frame, getBoundingClientRect } };
+}
+
+/** Keyboard activation reports detail 0. Keep the editor clear of a tapping finger. */
+export function withCiteClick(
+  anchor: AssistantCitationSourceAnchor,
+  event: MouseEvent<HTMLButtonElement>,
+): AssistantCitationSourceAnchor {
+  if (
+    event.detail === 0 ||
+    ("pointerType" in event.nativeEvent && event.nativeEvent.pointerType === "touch")
+  ) {
+    return anchor;
+  }
+  const source = anchor.source.getBoundingClientRect();
+  return {
+    ...anchor,
+    clickedAt: { x: event.clientX - source.left, y: event.clientY - source.top },
+  };
+}
 
 export function findAssistantCitationSourceAnchor(
   document: Document,

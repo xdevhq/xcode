@@ -1,4 +1,4 @@
-import type { ScheduledTask } from "@xcode/contracts";
+import type { ScheduledTask, ExecutionEnvironmentPlatformOs } from "@xcode/contracts";
 import { msg } from "gt-i18n";
 
 export interface ScheduledTaskTemplate {
@@ -34,3 +34,9 @@ export const SCHEDULED_TASK_TEMPLATES: ReadonlyArray<ScheduledTaskTemplate> = [
     schedule: { type: "interval", everyMs: 6 * 60 * 60_000 },
   },
 ];
+
+export function scheduledTaskGateScriptExample(serverOs: ExecutionEnvironmentPlatformOs) {
+  return serverOs === "windows"
+    ? "git status --porcelain | findstr ."
+    : 'test -n "$(git status --porcelain)"';
+}

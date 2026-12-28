@@ -1,6 +1,7 @@
 import { ClientSettingsSchema, type ClientSettings } from "@xcode/contracts";
 
 import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage";
+import { SavedClientSettings } from "@xcode/shared/clientSettingsFile";
 
 const CLIENT_SETTINGS_STORAGE_KEY = "xcode:client-settings:v1";
 
@@ -13,7 +14,7 @@ export function readBrowserClientSettings(): ClientSettings | null {
     return null;
   }
 
-  return getLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, ClientSettingsSchema);
+  return getLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, SavedClientSettings);
 }
 
 export function writeBrowserClientSettings(settings: ClientSettings): void {
