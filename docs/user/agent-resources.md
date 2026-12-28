@@ -46,9 +46,10 @@ the next call tries again.
 A thread's MCP servers belong to its agent session. Until the agent has run, the thread has no
 session and shows its project's servers. Once it has one, the thread view shows what the session
 wants, what its harness confirmed, which servers couldn't connect and why, and whether it needs a restart, and **Use project servers
-again** drops the thread's own changes. Saving changes what sessions should receive; each session
-applies it on its next delivery, and some harnesses need a restart. MCP servers are edited on web
-and desktop.
+again** drops the thread's own changes. Changes you make in Settings reach every thread that uses the
+project, except where you changed or switched a server in the thread itself. Claude sees new tools
+right away and Codex with your next message; other harnesses may start a new agent session with your
+next message. MCP servers are edited on web and desktop.
 
 ## Skills
 

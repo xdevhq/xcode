@@ -22,7 +22,6 @@ import {
 } from "@xcode/shared/pluginManifest";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { DEFAULT_REQUEST_TIMEOUT_MSEC } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import {
   ListToolsRequestSchema,
   CallToolRequestSchema,
@@ -32,15 +31,21 @@ import {
   ListPromptsRequestSchema,
   GetPromptRequestSchema,
   CancelledNotificationSchema,
+  PromptListChangedNotificationSchema,
+  ResourceListChangedNotificationSchema,
+  ToolListChangedNotificationSchema,
   type RequestId,
 } from "@modelcontextprotocol/sdk/types.js";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import type * as Cause from "effect/Cause";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
 import * as AliasStore from "./McpCatalogAliasStore.ts";
 import * as Registry from "./McpSessionRegistry.ts";
 import { PROJECT_MCP_HANDSHAKE_TIMEOUT_MS } from "./ProjectMcpConnection.ts";
@@ -97,6 +102,16 @@ export interface McpCatalogGatewayShape {
     pathIdentity: string,
     request: Request,
   ) => Effect.Effect<Response>;
+  /** Notices for an agent's open connection, until its credential is revoked. */
+  readonly notices: (identity: string) => Stream.Stream<CatalogNotice>;
+  /** Whether an agent hears of changes itself, so it needs no new session for them. */
+  readonly isListening: (identity: string) => boolean;
+  /** Tells an agent that listens to list its tools again. */
+  readonly announceTools: (identity: string) => Effect.Effect<void>;
+  /** Hears which revision's tools an agent has listed. Returns the unsubscribe. */
+  readonly onToolsListed: (
+    listener: (session: RegisterCatalogSessionInput) => Effect.Effect<void>,
+  ) => () => void;
   readonly revokeRuntime: (identity: string) => Effect.Effect<void>;
   readonly disposeCatalogSession: (id: McpCatalogSessionId) => Effect.Effect<void>;
   readonly revokeAll: Effect.Effect<void>;
@@ -106,6 +121,16 @@ export interface McpCatalogGatewayShape {
 export class McpCatalogGateway extends Context.Service<McpCatalogGateway, McpCatalogGatewayShape>()(
   "xcode/mcp/McpCatalogGateway",
 ) {}
+const LIST_NOTICES = [
+  "notifications/tools/list_changed",
+  "notifications/prompts/list_changed",
+  "notifications/resources/list_changed",
+] as const;
+export interface CatalogNotice {
+  readonly jsonrpc: "2.0";
+  readonly method: (typeof LIST_NOTICES)[number];
+}
+const noticeOf = (method: CatalogNotice["method"]): CatalogNotice => ({ jsonrpc: "2.0", method });
 interface Generation {
   readonly session: RegisterCatalogSessionInput;
   /** Servers agents do without, and why. The rest of the generation still serves. */
@@ -120,6 +145,8 @@ interface Generation {
 export const PLUGIN_MUTATION_REFUSED_MESSAGE =
   "This tool changes state; the thread needs full access.";
 const TOOLS_FAILED_REASON = "The server connected but didn't list its tools.";
+/** The agent's own limit decides, and a call it gives up on is cancelled; this only frees a stuck one. */
+const TOOL_TIMEOUT_MS = 65 * 60_000;
 const DISCOVERY_OPTIONS = { timeout: PROJECT_MCP_HANDSHAKE_TIMEOUT_MS };
 const UNKNOWN_ITEM_MESSAGE = "Unknown MCP catalog item.";
 const UNKNOWN_RESOURCE_MESSAGE = "Unknown MCP catalog resource.";
@@ -185,6 +212,7 @@ const makeServer = (
   plugins: PluginSource,
   inflight: Map<RequestId, AbortController>,
   failuresChanged: () => void,
+  toolsListed: () => void,
 ) => {
   const setFailure = (id: McpServerId, reason: string | undefined) => {
     if (generation.failures.get(id) === reason) return;
@@ -208,7 +236,13 @@ const makeServer = (
   };
   const server = new Server(
     { name: "xcode-catalog", version: "1" },
-    { capabilities: { tools: {}, resources: {}, prompts: {} } },
+    {
+      capabilities: {
+        tools: { listChanged: true },
+        resources: { listChanged: true },
+        prompts: { listChanged: true },
+      },
+    },
   );
   // Each HTTP request gets its own Server, so a cancel notification arrives on a different
   // instance than the call it names; the session-wide map lets it reach that call.
@@ -313,6 +347,7 @@ const makeServer = (
           },
         }),
       );
+    toolsListed();
     return { tools: [...upstreamTools, ...pluginTools] };
   });
   server.setRequestHandler(CallToolRequestSchema, (request, extra) =>
@@ -348,7 +383,7 @@ const makeServer = (
       const result = await upstream(target, () =>
         target.client.callTool({ ...request.params, name: target.name }, undefined, {
           signal,
-          timeout: DEFAULT_REQUEST_TIMEOUT_MSEC + PROJECT_MCP_HANDSHAKE_TIMEOUT_MS,
+          timeout: TOOL_TIMEOUT_MS,
         }),
       );
       return namespaceContentUris(target.entry.logicalServerId, result) as typeof result;
@@ -516,6 +551,39 @@ const make = Effect.gen(function* () {
   const sessions = new Map<McpCatalogSessionId, Generation>();
   const inflight = new Map<string, Map<RequestId, AbortController>>();
   const failureListeners = new Set<(threadId: ThreadId) => Effect.Effect<void>>();
+  const toolListeners = new Set<(session: RegisterCatalogSessionInput) => Effect.Effect<void>>();
+  const listeners = new Map<string, Set<Queue.Queue<CatalogNotice, Cause.Done>>>();
+  /** Agents whose lists changed while they weren't listening. Listing the tools also clears it. */
+  const unheard = new Set<string>();
+  const listen = Effect.fn("McpCatalogGateway.listen")(function* (identity: string) {
+    // Notices only say "list again", so an agent that reads slowly loses nothing.
+    const queue = yield* Queue.sliding<CatalogNotice, Cause.Done>(LIST_NOTICES.length);
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        const queues = listeners.get(identity) ?? new Set();
+        listeners.set(identity, queues.add(queue));
+        if (unheard.delete(identity)) Queue.offerAllUnsafe(queue, LIST_NOTICES.map(noticeOf));
+      }),
+      () =>
+        Effect.sync(() => {
+          const queues = listeners.get(identity);
+          queues?.delete(queue);
+          if (queues?.size === 0) listeners.delete(identity);
+        }),
+    );
+    return Stream.fromQueue(queue);
+  });
+  const notify = (identity: string, methods: ReadonlyArray<CatalogNotice["method"]>) =>
+    Effect.sync(() => {
+      const queues = listeners.get(identity);
+      if (queues === undefined) unheard.add(identity);
+      else for (const queue of queues) Queue.offerAllUnsafe(queue, methods.map(noticeOf));
+    });
+  const closeNotices = (identity: string) =>
+    Effect.sync(() => {
+      unheard.delete(identity);
+      for (const queue of listeners.get(identity) ?? []) Queue.endUnsafe(queue);
+    });
   const stages = new Set<{ readonly input: RegisterCatalogSessionInput; revoked: boolean }>();
   const lock = yield* Semaphore.make(1);
   const valid = (input: RegisterCatalogSessionInput) =>
@@ -627,6 +695,16 @@ const make = Effect.gen(function* () {
           retired: false,
         };
         sessions.set(input.catalogSessionId, generation);
+        for (const { client } of connections) {
+          const pass = (method: CatalogNotice["method"]) => () => {
+            if (sessions.get(input.catalogSessionId) === generation)
+              return runPromise(notify(input.harnessSessionId, [method]));
+          };
+          const [tools, prompts, resources] = LIST_NOTICES;
+          client.setNotificationHandler(ToolListChangedNotificationSchema, pass(tools));
+          client.setNotificationHandler(PromptListChangedNotificationSchema, pass(prompts));
+          client.setNotificationHandler(ResourceListChangedNotificationSchema, pass(resources));
+        }
         if (previous) yield* retire(previous);
         return sessionOf(generation);
       } finally {
@@ -641,7 +719,9 @@ const make = Effect.gen(function* () {
       for (const stage of stages)
         if (stage.input.harnessSessionId === identity) stage.revoked = true;
       inflight.delete(identity);
-      return remove((generation) => generation.session.harnessSessionId === identity);
+      return remove((generation) => generation.session.harnessSessionId === identity).pipe(
+        Effect.ensuring(closeNotices(identity)),
+      );
     });
   const disposeCatalogSession = (id: McpCatalogSessionId) =>
     Effect.suspend(() => {
@@ -651,7 +731,9 @@ const make = Effect.gen(function* () {
   const revokeAll = Effect.suspend(() => {
     for (const stage of stages) stage.revoked = true;
     inflight.clear();
-    return remove(() => true);
+    return remove(() => true).pipe(
+      Effect.ensuring(Effect.forEach([...listeners.keys()], closeNotices, { discard: true })),
+    );
   });
   yield* Effect.acquireRelease(registry.onRevoke(revokeRuntime), (dispose) => Effect.sync(dispose));
   yield* Effect.addFinalizer(() => revokeAll);
@@ -672,6 +754,15 @@ const make = Effect.gen(function* () {
           : undefined;
       }),
     ),
+    notices: (identity) => Stream.unwrap(listen(identity)),
+    isListening: (identity) => listeners.has(identity),
+    announceTools: Effect.fn("McpCatalogGateway.announceTools")((identity) =>
+      notify(identity, LIST_NOTICES),
+    ),
+    onToolsListed: (listener) => {
+      toolListeners.add(listener);
+      return () => void toolListeners.delete(listener);
+    },
     revokeRuntime,
     disposeCatalogSession,
     revokeAll,
@@ -727,6 +818,11 @@ const make = Effect.gen(function* () {
           if (sessions.get(active.session.catalogSessionId) !== active) return;
           for (const listener of failureListeners)
             void runPromise(listener(active.session.threadId));
+        },
+        () => {
+          if (sessions.get(active.session.catalogSessionId) !== active) return;
+          unheard.delete(identity);
+          for (const listener of toolListeners) void runPromise(listener(active.session));
         },
       );
       return yield* Effect.tryPromise({

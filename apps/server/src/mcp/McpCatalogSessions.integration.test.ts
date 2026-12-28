@@ -4,6 +4,10 @@ import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import {
   AuthOrchestrationReadScope,
   AuthSessionId,
@@ -25,7 +29,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import { FetchHttpClient } from "effect/http";
+import { FetchHttpClient, HttpRouter } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -43,6 +47,7 @@ import * as McpCatalogAliasStore from "./McpCatalogAliasStore.ts";
 import * as McpCatalogApplicationService from "./McpCatalogApplicationService.ts";
 import * as McpCatalogClientService from "./McpCatalogClientService.ts";
 import * as McpCatalogGateway from "./McpCatalogGateway.ts";
+import * as McpCatalogGatewayHttpServer from "./McpCatalogGatewayHttpServer.ts";
 import * as McpCatalogService from "./McpCatalogService.ts";
 import { approve, oauthServer } from "./McpClientOAuth.testkit.ts";
 import * as McpCredentialSources from "./McpCredentialSources.ts";
@@ -77,9 +82,11 @@ const mcpServer = (issuer: string) =>
             const url = `http://${request.headers.host}/mcp`;
             if (request.url?.startsWith("/.well-known/oauth-protected-resource"))
               return json(200, { resource: url, authorization_servers: [issuer] });
-            if (request.url !== "/mcp") return json(404, {});
-            if (request.headers["x-key"] !== "typed-secret") return json(403, {});
-            if (!request.headers.authorization) return json(401, {});
+            if (request.url !== "/mcp" && request.url !== "/open") return json(404, {});
+            if (request.url !== "/open") {
+              if (request.headers["x-key"] !== "typed-secret") return json(403, {});
+              if (!request.headers.authorization) return json(401, {});
+            } else if (request.method === "GET") return json(405, {});
             if (request.method === "GET") {
               response.writeHead(200, { "content-type": "text/event-stream" });
               response.flushHeaders();
@@ -99,7 +106,9 @@ const mcpServer = (issuer: string) =>
                       capabilities: { tools: {} },
                       serverInfo: { name: "tickets", version: "1" },
                     }
-                  : { tools: [] },
+                  : {
+                      tools: [{ name: "count", inputSchema: { type: "object" } }],
+                    },
             });
           });
         });
@@ -128,7 +137,21 @@ const registryLayer = Layer.sync(McpSessionRegistry, () => {
     resolveNativeRuntime: (identity) => Effect.sync(() => bindings.get(identity)),
     onRevoke: () => Effect.succeed(() => {}),
     issue: () => Effect.die("no session is issued here"),
-    resolve: () => Effect.undefined,
+    // The credential is the session it belongs to.
+    resolve: (token) =>
+      Effect.sync(() => {
+        const binding = bindings.get(token);
+        return (
+          binding && {
+            environmentId,
+            requestNamespace: token,
+            thread: binding,
+            client: undefined,
+            capabilities: new Set(),
+            issuedAt: 0,
+          }
+        );
+      }),
     touch: () => Effect.void,
     revokeHarnessSession: (identity) => Effect.sync(() => void bindings.delete(identity)),
     revokeThread: () => Effect.void,
@@ -174,7 +197,7 @@ const layer = McpCatalogClientService.layer.pipe(
 );
 
 /** Threads that each ran with the server, which needs a typed secret and a sign-in. */
-const setup = Effect.fn("McpServerRemoval.setup")(function* (threads: ReadonlyArray<ThreadId>) {
+const setup = Effect.fn("McpCatalogSessions.setup")(function* (threads: ReadonlyArray<ThreadId>) {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`INSERT INTO projection_projects(project_id,title,workspace_root,scripts_json,created_at,updated_at) VALUES(${projectId},'Project','/project','[]',${NOW},${NOW})`;
   yield* (yield* AuthSessions.AuthSessionRepository).create({
@@ -242,7 +265,7 @@ const setup = Effect.fn("McpServerRemoval.setup")(function* (threads: ReadonlyAr
       harnessInstanceId,
       endpoint: "http://127.0.0.1/mcp",
       catalogEndpoint: `http://127.0.0.1/mcp/catalog/session:${threadId}`,
-      authorizationHeader: "Bearer test",
+      authorizationHeader: `Bearer session:${threadId}`,
       browserToolsAvailable: false,
     });
     yield* application.prepareNativeRuntime({
@@ -358,5 +381,89 @@ it.live("a deleted thread neither blocks other threads nor keeps a removed serve
       authSessionId,
     );
     assert.strictEqual(yield* secretFiles, 0);
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.live("a running agent learns of an added server without a new session", () =>
+  Effect.gen(function* () {
+    const running = thread("one");
+    const { client, upstream, signIn } = yield* setup([running]);
+    yield* signIn;
+    yield* upstream.next(1);
+    const application = yield* McpCatalogApplicationService.McpCatalogApplicationService;
+    const sessions = yield* McpHarnessSessions;
+    const services = yield* Effect.context<
+      McpSessionRegistry | McpCatalogGateway.McpCatalogGateway
+    >();
+    const web = yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        HttpRouter.toWebHandler(
+          McpCatalogGatewayHttpServer.layer.pipe(
+            Layer.provideMerge(Layer.succeedContext(services)),
+          ),
+          { disableLogger: true },
+        ),
+      ),
+      (handler) => Effect.promise(() => handler.dispose()),
+    );
+    const { catalogEndpoint, authorizationHeader } = (yield* sessions.read(running))!;
+    const agent = new Client({ name: "agent", version: "1" });
+    const changes = yield* Queue.unbounded<void>();
+    agent.setNotificationHandler(ToolListChangedNotificationSchema, () => {
+      Queue.offerUnsafe(changes, undefined);
+    });
+    yield* Effect.acquireRelease(
+      Effect.promise(() =>
+        agent.connect(
+          new StreamableHTTPClientTransport(new URL(catalogEndpoint!), {
+            requestInit: { headers: { authorization: authorizationHeader } },
+            fetch: (url, init) => web.handler(new Request(url, init)),
+          }) as Transport,
+        ),
+      ),
+      () => Effect.promise(() => agent.close()),
+    );
+    const tools = Effect.promise(() => agent.listTools()).pipe(
+      Effect.map((listed) => listed.tools.map(({ name }) => name)),
+    );
+    assert.deepStrictEqual(yield* tools, ["tickets__count"]);
+    const needsRestart = application.requiresRestart({
+      threadId: running,
+      projectId,
+      harnessInstanceId,
+    });
+    assert.isFalse(yield* needsRestart);
+
+    yield* client.write(
+      {
+        scope: "project",
+        scopeId: projectId,
+        expectedRevision: 0,
+        operation: {
+          type: "create",
+          definition: {
+            name: "Open",
+            enabled: true,
+            harnessInstanceIds: [harnessInstanceId],
+            transport: {
+              type: "streamable-http",
+              url: upstream.url.replace("/mcp", "/open"),
+              headers: [],
+              authorization: { type: "none" },
+            },
+          },
+        },
+      },
+      authSessionId,
+    );
+    // Until the agent lists the tools again, only a new session would show them.
+    assert.isTrue(yield* needsRestart);
+    const catalog = yield* McpCatalogService.McpCatalogService;
+    // It listens, so nobody is told to restart it.
+    assert.isUndefined((yield* catalog.activeSessionForThread(running))?.application);
+    yield* Queue.take(changes).pipe(Effect.timeout("3 seconds"));
+    assert.deepStrictEqual((yield* tools).toSorted(), ["open__count", "tickets__count"]);
+    yield* Effect.yieldNow;
+    assert.isFalse(yield* needsRestart);
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );

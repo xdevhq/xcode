@@ -226,7 +226,6 @@ function fixture(
     pendingApplications: unused,
     recordApplication: unused,
     disposeSession: unused,
-    retainedSessions: unused,
     retainedDefinitions: () =>
       options.retainedReadFails
         ? Effect.fail(new McpCatalogOperationError({ message: "Read unavailable" }))

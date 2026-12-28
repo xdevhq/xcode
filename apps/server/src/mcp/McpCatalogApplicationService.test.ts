@@ -46,6 +46,9 @@ it.effect(
       const actions: string[] = [];
       let failuresChanged: (threadId: ThreadId) => Effect.Effect<void> = () => Effect.void;
       const gateway = Layer.mock(McpCatalogGateway)({
+        announceTools: () => Effect.void,
+        isListening: () => false,
+        onToolsListed: () => () => undefined,
         onFailuresChanged: (listener) => {
           failuresChanged = listener;
           return () => undefined;
@@ -458,6 +461,9 @@ it.effect(
               ),
         });
         const gateway = Layer.mock(McpCatalogGateway)({
+          announceTools: () => Effect.void,
+          isListening: () => false,
+          onToolsListed: () => () => undefined,
           onFailuresChanged: () => () => undefined,
           resolveCatalogSession: (id) => Effect.sync(() => active.get(id)),
           resolveHarnessSession: (identity, id) =>
@@ -532,9 +538,8 @@ it.effect(
             assert.equal(staged.appliedRevision, 0);
             yield* sessions.acknowledgeCatalogEndpoint(config);
           }
-          const retained = yield* catalog.retainedSessions();
-          const first = retained[0]!;
-          const second = retained[1]!;
+          const first = (yield* catalog.activeSessionForThread(threadIds[0]!))!;
+          const second = (yield* catalog.activeSessionForThread(threadIds[1]!))!;
           firstId = first.catalogSessionId;
           secondThread = second.threadId;
           const definition = first.desired[0]!;

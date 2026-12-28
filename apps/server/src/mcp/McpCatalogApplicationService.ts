@@ -56,7 +56,7 @@ const make = Effect.gen(function* () {
         harnessCapability: "live",
       }),
     });
-    return yield* sessions.replaceIfCurrent(
+    const replaced = yield* sessions.replaceIfCurrent(
       {
         threadId: config.threadId,
         harnessSessionId: config.harnessSessionId,
@@ -64,6 +64,9 @@ const make = Effect.gen(function* () {
       },
       { ...config, catalogRevision: snapshot.desiredRevision },
     );
+    // Only now: the agent may list its tools at once, and that acknowledges this revision.
+    if (replaced) yield* gateway.announceTools(config.harnessSessionId);
+    return replaced;
   });
   const record = Effect.fn("McpCatalogApplicationService.record")(function* (
     snapshot: McpCatalogSnapshot,
@@ -82,7 +85,8 @@ const make = Effect.gen(function* () {
       receipt.catalogRevision === snapshot.desiredRevision;
     const status = applied
       ? "applied"
-      : config?.appliesMcpCatalogOnTurn
+      : config?.appliesMcpCatalogOnTurn ||
+          (config !== undefined && gateway.isListening(config.harnessSessionId))
         ? "pending"
         : "restart-required";
     const session = config
@@ -162,7 +166,16 @@ const make = Effect.gen(function* () {
       ),
     );
   });
+  /** The sessions of threads whose agent is running, brought up to date with settings. */
+  const runningSessions = Effect.fn("McpCatalogApplicationService.runningSessions")(function* () {
+    const snapshots = yield* Effect.forEach(yield* sessions.catalogThreads, (threadId) =>
+      // A thread that is gone must not keep the others from their servers.
+      catalog.activeSessionForThread(threadId).pipe(Effect.orElseSucceed(() => undefined)),
+    );
+    return snapshots.filter((snapshot) => snapshot !== undefined);
+  });
   const drain = Effect.fn("McpCatalogApplicationService.drain")(function* () {
+    yield* runningSessions();
     let after: string | undefined;
     while (true) {
       const pending = yield* catalog.pendingApplications(after ? { after } : {});
@@ -241,7 +254,7 @@ const make = Effect.gen(function* () {
     disconnect: Effect.fn("McpCatalogApplicationService.disconnect")(function* (
       owner: McpServerId,
     ) {
-      const affected = (yield* catalog.retainedSessions()).filter((snapshot) =>
+      const affected = (yield* runningSessions()).filter((snapshot) =>
         [...snapshot.desired, ...snapshot.applied].some(
           (definition) =>
             credentialOwnerIdForDefinition(definition.logicalServerId, definition.definitionId) ===
@@ -274,7 +287,7 @@ const make = Effect.gen(function* () {
       yield* drain();
     }),
     reconnect: Effect.fn("McpCatalogApplicationService.reconnect")(function* () {
-      for (const snapshot of yield* catalog.retainedSessions()) {
+      for (const snapshot of yield* runningSessions()) {
         yield* prepareLock.withLock(
           snapshot.threadId,
           Effect.gen(function* () {
@@ -340,6 +353,24 @@ const make = Effect.gen(function* () {
           }),
         )
         .pipe(Effect.ignore),
+    ),
+    (dispose) => Effect.sync(dispose),
+  );
+  // An agent that listed the tools of a revision knows them; it needs no new session for it.
+  yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      gateway.onToolsListed((listed) =>
+        Effect.gen(function* () {
+          const config = yield* sessions.read(listed.threadId);
+          if (
+            config?.harnessSessionId === listed.harnessSessionId &&
+            config.catalogRevision === listed.revision &&
+            (yield* sessions.readCatalogEndpointReceipt(listed.threadId))?.catalogRevision !==
+              listed.revision
+          )
+            yield* sessions.acknowledgeCatalogEndpoint(config);
+        }),
+      ),
     ),
     (dispose) => Effect.sync(dispose),
   );

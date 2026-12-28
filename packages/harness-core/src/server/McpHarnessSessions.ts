@@ -171,6 +171,8 @@ export class McpHarnessSessions extends Context.Service<
     readonly clearStartupFailures: (
       matches: (failure: StartupFailure) => boolean,
     ) => Effect.Effect<void>;
+    /** Threads whose agent is running with a catalog endpoint. */
+    readonly catalogThreads: Effect.Effect<ReadonlyArray<ThreadId>>;
     readonly set: (config: McpHarnessSessionConfig) => Effect.Effect<void>;
     readonly read: (threadId: ThreadId) => Effect.Effect<McpHarnessSessionConfig | undefined>;
     readonly clear: (threadId: ThreadId) => Effect.Effect<void>;
@@ -516,6 +518,13 @@ const make = Effect.gen(function* () {
       },
     ),
     acknowledgeCatalogEndpoint,
+    catalogThreads: Ref.get(store).pipe(
+      Effect.map(({ sessions }) =>
+        [...sessions.values()].flatMap(({ threadId, catalogEndpoint, nativeRuntimeId }) =>
+          catalogEndpoint === undefined || nativeRuntimeId === undefined ? [] : [threadId],
+        ),
+      ),
+    ),
     replaceIfCurrent: Effect.fn("McpHarnessSessions.replaceIfCurrent")(
       function (expected, replacement) {
         return Ref.modify(store, (current) => {

@@ -92,87 +92,90 @@ it.effect("P7 expectedRevision is checked in durable state across fresh service 
     );
   }).pipe(Effect.provide(layer)),
 );
-it.effect(
-  "P7 session baseline survives project edits until explicit reset; failures preserve applied generation",
-  () =>
-    Effect.gen(function* () {
-      const service = yield* seed();
-      const state = yield* service.write(
-        {
-          scope: "global",
-          scopeId: environmentId,
-          expectedRevision: 0,
-          operation: { type: "create", definition },
+it.effect("P7 a session follows settings edits; failures preserve applied generation", () =>
+  Effect.gen(function* () {
+    const service = yield* seed();
+    const state = yield* service.write(
+      {
+        scope: "global",
+        scopeId: environmentId,
+        expectedRevision: 0,
+        operation: { type: "create", definition },
+      },
+      actor,
+    );
+    const initial = yield* service.materializeSession({
+      threadId,
+      projectId,
+      harnessInstanceId,
+    });
+    yield* service.recordApplication({
+      threadId,
+      mcpCatalogSessionId: initial.catalogSessionId,
+      revision: 1,
+      status: "applied",
+    });
+    yield* service.write(
+      {
+        scope: "global",
+        scopeId: environmentId,
+        expectedRevision: 1,
+        operation: {
+          type: "update",
+          logicalServerId: state.definitions[0]!.logicalServerId,
+          definition: { ...definition, name: "Changed" },
         },
-        actor,
-      );
-      const initial = yield* service.materializeSession({
-        threadId,
-        projectId,
-        harnessInstanceId,
-      });
-      yield* service.recordApplication({
+      },
+      actor,
+    );
+    const followed = yield* service.materializeSession({
+      threadId,
+      projectId,
+      harnessInstanceId,
+    });
+    assert.equal(followed.desired[0]?.name, "Changed");
+    assert.equal(followed.applied[0]?.name, "Docs");
+    assert.equal(followed.desiredRevision, 2);
+    // Reading it again changes nothing.
+    assert.deepStrictEqual(yield* service.activeSessionForThread(threadId), followed);
+    const reset = yield* service.write(
+      {
+        scope: "session",
+        scopeId: initial.catalogSessionId,
+        expectedRevision: 2,
+        operation: { type: "reset" },
+      },
+      actor,
+    );
+    assert.equal(reset.snapshot?.desired[0]?.name, "Changed");
+    const failed = yield* service.recordApplication({
+      threadId,
+      mcpCatalogSessionId: initial.catalogSessionId,
+      revision: 3,
+      status: "failed",
+      reason: "Handshake failed",
+    });
+    assert.equal(failed.appliedRevision, 1);
+    assert.equal(failed.applied[0]?.name, "Docs");
+    assert.equal((yield* service.pendingApplications({ limit: 1 })).length, 1);
+    const stale = yield* Effect.result(
+      service.recordApplication({
         threadId,
         mcpCatalogSessionId: initial.catalogSessionId,
         revision: 1,
         status: "applied",
-      });
-      yield* service.write(
-        {
-          scope: "global",
-          scopeId: environmentId,
-          expectedRevision: 1,
-          operation: {
-            type: "update",
-            logicalServerId: state.definitions[0]!.logicalServerId,
-            definition: { ...definition, name: "Changed" },
-          },
-        },
-        actor,
-      );
-      assert.equal(
-        (yield* service.materializeSession({ threadId, projectId, harnessInstanceId })).desired[0]
-          ?.name,
-        "Docs",
-      );
-      const reset = yield* service.write(
-        {
-          scope: "session",
-          scopeId: initial.catalogSessionId,
-          expectedRevision: 1,
-          operation: { type: "reset" },
-        },
-        actor,
-      );
-      assert.equal(reset.snapshot?.desired[0]?.name, "Changed");
-      const failed = yield* service.recordApplication({
-        threadId,
-        mcpCatalogSessionId: initial.catalogSessionId,
-        revision: 2,
-        status: "failed",
-        reason: "Handshake failed",
-      });
-      assert.equal(failed.appliedRevision, 1);
-      assert.equal(failed.applied[0]?.name, "Docs");
-      assert.equal((yield* service.pendingApplications({ limit: 1 })).length, 1);
-      const stale = yield* Effect.result(
-        service.recordApplication({
-          threadId,
-          mcpCatalogSessionId: initial.catalogSessionId,
-          revision: 1,
-          status: "applied",
-        }),
-      );
-      assert.equal(stale._tag, "Failure");
-      const applied = yield* service.recordApplication({
-        threadId,
-        mcpCatalogSessionId: initial.catalogSessionId,
-        revision: 2,
-        status: "applied",
-      });
-      assert.equal(applied.applied[0]?.name, "Changed");
-      assert.equal((yield* service.pendingApplications()).length, 0);
-    }).pipe(Effect.provide(layer)),
+      }),
+    );
+    assert.equal(stale._tag, "Failure");
+    const applied = yield* service.recordApplication({
+      threadId,
+      mcpCatalogSessionId: initial.catalogSessionId,
+      revision: 3,
+      status: "applied",
+    });
+    assert.equal(applied.applied[0]?.name, "Changed");
+    assert.equal((yield* service.pendingApplications()).length, 0);
+  }).pipe(Effect.provide(layer)),
 );
 it.effect(
   "P7 denies cross-scope mutations, cross-thread session reads, and disposed session writes",
@@ -308,7 +311,7 @@ it.effect(
         {
           scope: "session",
           scopeId: disabled.catalogSessionId,
-          expectedRevision: 1,
+          expectedRevision: 2,
           operation: { type: "reset" },
         },
         actor,
@@ -605,7 +608,8 @@ it.effect(
         {
           scope: "session",
           scopeId: session.catalogSessionId,
-          expectedRevision: 2,
+          // The removed server was off for this thread, so its agent has nothing to learn.
+          expectedRevision: 1,
           operation: { type: "reset" },
         },
         actor,
@@ -822,7 +826,7 @@ it.effect(
 );
 
 it.effect(
-  "P7 provider rebind retains session customizations and frozen baseline while filtering the new provider",
+  "P7 provider rebind retains session customizations while following settings and filtering the new provider",
   () =>
     Effect.gen(function* () {
       const service = yield* seed();
@@ -913,11 +917,16 @@ it.effect(
         otherHarness,
       );
       assert.equal(rebound.harnessInstanceId, otherHarness);
-      assert.equal(rebound.desiredRevision, 4);
+      assert.equal(rebound.desiredRevision, 5);
       assert.equal(rebound.appliedRevision, 3);
       assert.equal(rebound.application?.status, "restart-required");
-      assert.deepStrictEqual(rebound.baseline, initial.baseline);
-      assert.deepStrictEqual(rebound.desired, edited.snapshot!.desired);
+      const customized = (desired: typeof rebound.desired) =>
+        desired.find((entry) => entry.logicalServerId === customId);
+      assert.deepStrictEqual(customized(rebound.desired), customized(edited.snapshot!.desired));
+      assert.equal(
+        rebound.desired.find((entry) => entry.logicalServerId === globalId)?.name,
+        "Changed after session",
+      );
       const delivered = resolveSessionCatalog({
         desired: rebound.desired,
         harnessInstanceId: otherHarness,
@@ -945,7 +954,7 @@ it.effect(
         {
           scope: "session",
           scopeId: initial.catalogSessionId,
-          expectedRevision: 4,
+          expectedRevision: 5,
           operation: { type: "remove-override", overrideId: override.id },
         },
         actor,
@@ -961,7 +970,7 @@ it.effect(
           projectId,
           harnessInstanceId: otherHarness,
         })).desiredRevision,
-        5,
+        6,
       );
     }).pipe(Effect.provide(layer)),
 );
