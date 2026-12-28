@@ -4800,6 +4800,7 @@
   "453dc3b2f0e25df0": ["Det gick inte att läsa in appen ", { "i": 1, "v": "v" }],
   "08847b41caeaf3cd": ["Stäng av ", ["server"], " för agenter i X Code"],
   "44217ed844aab32e": ["Fråga inte igen om inloggning till ", ["server"]],
+  "763ab29eab4092c6": "Väntar på att du godkänner åtkomst i webbläsaren …",
   "247271111f0b1553": ["Logga in på ", ["server"]],
   "83be7aade7ff6360": "Inloggad",
   "f43fa890850a3e27": "Avstängd",

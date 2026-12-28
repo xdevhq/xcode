@@ -5065,6 +5065,7 @@
   "453dc3b2f0e25df0": ["No se puede cargar la app ", { "i": 1, "v": "v" }],
   "08847b41caeaf3cd": ["Desactivar ", ["server"], " para los agentes en X Code"],
   "44217ed844aab32e": ["No volver a pedir iniciar sesión en ", ["server"]],
+  "763ab29eab4092c6": "Esperando a que apruebes el acceso en tu navegador…",
   "247271111f0b1553": ["Iniciar sesión en ", ["server"]],
   "83be7aade7ff6360": "Sesión iniciada",
   "f43fa890850a3e27": "Desactivado",

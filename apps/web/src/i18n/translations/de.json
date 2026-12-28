@@ -5242,6 +5242,7 @@
   "453dc3b2f0e25df0": ["Die App ", { "i": 1, "v": "v" }, " kann nicht geladen werden"],
   "08847b41caeaf3cd": [["server"], " für Agenten in X Code deaktivieren"],
   "44217ed844aab32e": ["Nicht mehr nach der Anmeldung bei ", ["server"], " fragen"],
+  "763ab29eab4092c6": "Warten, bis du den Zugriff im Browser bestätigst …",
   "247271111f0b1553": ["Bei ", ["server"], " anmelden"],
   "83be7aade7ff6360": "Angemeldet",
   "f43fa890850a3e27": "Deaktiviert",

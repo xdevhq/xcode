@@ -41,6 +41,8 @@ export interface McpServerSignIn {
   readonly accessToken: (refused?: string) => Promise<string | undefined>;
   /** The server took the token but wants more access than it gives. */
   readonly needsScope: (scope: string) => void;
+  /** Whether the server took the sign-in; it can turn down one that hasn't expired. */
+  readonly answered: (accepted: boolean) => void;
 }
 
 /** The access an RFC 6750 challenge asks for, when that is why it refused. */
@@ -75,10 +77,12 @@ export const makeServerFetch = (input: {
     let response = await send(token);
     if (response.status === 401) {
       const next = await signIn.accessToken(token);
-      if (next === undefined || next === token) return response;
-      await response.body?.cancel();
-      response = await send(next);
+      if (next !== undefined && next !== token) {
+        await response.body?.cancel();
+        response = await send(next);
+      }
     }
+    signIn.answered(response.status !== 401);
     const scope =
       response.status === 403 ? missingScope(response.headers.get("www-authenticate")) : undefined;
     if (scope !== undefined) signIn.needsScope(scope);

@@ -817,7 +817,7 @@ interface McpOAuthSession {
 const OAUTH_STATUS_LABELS: Record<ProjectMcpOAuthStatus, string> = {
   "not-required": "This server didn't ask for sign-in.",
   "not-connected": "Not signed in.",
-  "authorization-pending": "Sign-in started. Finish it in your browser, then continue.",
+  "authorization-pending": "Sign-in started. Finish it in your browser.",
   // A stored grant is all the server knows; it doesn't prove the server accepts it right now.
   connected: "Sign-in saved. Sessions use it on their next delivery.",
   error: "The server wants more access than this sign-in gives. Sign in again.",
@@ -871,8 +871,6 @@ function McpOAuthControls({
     });
     if (result.ok) void readLocalApi()?.shell.openExternal(result.value.authorizationUrl);
   };
-  const finish = () =>
-    runner.run("oauth", mcpCatalogEnvironment.oauthContinue, { environmentId, input: oauthTarget });
   const disconnect = () =>
     runner.run("oauth", mcpCatalogEnvironment.oauthDisconnect, {
       environmentId,
@@ -887,16 +885,6 @@ function McpOAuthControls({
             : "Checking sign-in…"
           : OAUTH_STATUS_LABELS[current]}
       </span>
-      {current === "authorization-pending" ? (
-        <Button
-          size="xs"
-          variant="outline"
-          disabled={!enabled || runner.busy}
-          onClick={() => void finish()}
-        >
-          Continue
-        </Button>
-      ) : null}
       {current !== "not-required" ? (
         <Button
           size="xs"

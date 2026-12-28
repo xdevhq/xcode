@@ -16,6 +16,7 @@ import { makeProjectMcpTransport } from "./ProjectMcpTransport.ts";
 import {
   connectProjectMcp,
   describeProjectMcpFailure,
+  needsProjectMcpSignIn,
   PROJECT_MCP_HANDSHAKE_TIMEOUT_MS,
 } from "./ProjectMcpConnection.ts";
 import * as Sources from "./McpCredentialSources.ts";
@@ -25,7 +26,7 @@ import * as OAuth from "./ProjectMcpOAuth.ts";
 export class ProjectMcpConnectionError extends Schema.TaggedError<ProjectMcpConnectionError>()(
   "ProjectMcpConnectionError",
   /** Safe to show: known secrets are removed. */
-  { reason: Schema.String },
+  { reason: Schema.String, signIn: Schema.optionalKey(Schema.Literal(true)) },
 ) {
   override get message(): string {
     return "MCP upstream connection failed.";
@@ -156,7 +157,11 @@ const make = Effect.gen(function* () {
                     signIn: binding && signInTo(binding),
                   }),
               ),
-            catch: (cause) => new ProjectMcpConnectionError({ reason: describe(cause) }),
+            catch: (cause) =>
+              new ProjectMcpConnectionError({
+                reason: describe(cause),
+                ...(needsProjectMcpSignIn(cause, entry.transport) ? { signIn: true } : {}),
+              }),
           }),
           (value) =>
             Effect.promise(() => value.close().catch(() => undefined)).pipe(

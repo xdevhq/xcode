@@ -36,6 +36,7 @@ it.effect("a catalog URL is not authority and builtin /mcp routing coexists", ()
         Layer.mock(McpCatalogGateway)({
           onFailuresChanged: () => () => undefined,
           onToolsListed: () => () => undefined,
+          onSignInRefused: () => () => undefined,
           isListening: () => false,
           notices: () =>
             Stream.make({ jsonrpc: "2.0", method: "notifications/tools/list_changed" }),

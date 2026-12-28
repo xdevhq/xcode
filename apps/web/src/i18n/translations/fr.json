@@ -5070,6 +5070,7 @@
   "453dc3b2f0e25df0": ["Impossible de charger l’app ", { "i": 1, "v": "v" }],
   "08847b41caeaf3cd": ["Désactiver ", ["server"], " pour les agents dans X Code"],
   "44217ed844aab32e": ["Ne plus demander de se connecter à ", ["server"]],
+  "763ab29eab4092c6": "En attente de votre autorisation dans le navigateur…",
   "247271111f0b1553": ["Se connecter à ", ["server"]],
   "83be7aade7ff6360": "Connecté",
   "f43fa890850a3e27": "Désactivé",

@@ -99,6 +99,8 @@ export interface ProjectMcpOAuthShape {
   ) => Effect.Effect<string | undefined>;
   /** The server took the token but wants more access: the next sign-in asks for it. */
   readonly needsScope: (server: ProjectMcpOAuthServer, scope: string) => Effect.Effect<void>;
+  /** Whether the server took its sign-in on the last request. */
+  readonly answered: (server: ProjectMcpOAuthServer, accepted: boolean) => Effect.Effect<void>;
   readonly begin: (input: {
     readonly server: ProjectMcpOAuthServer;
     /** Trusted origin derived from the authenticated X Code HTTP request, never client input. */
@@ -125,6 +127,7 @@ export const makeServerSignIn = Effect.gen(function* () {
   return (server: ProjectMcpOAuthServer): McpServerSignIn => ({
     accessToken: (refused) => runPromise(oauth.accessToken(server, refused)),
     needsScope: (scope) => runSync(oauth.needsScope(server, scope)),
+    answered: (accepted) => runSync(oauth.answered(server, accepted)),
   });
 });
 
@@ -283,6 +286,8 @@ const make = Effect.gen(function* () {
   /** The newest unfinished sign-in of each server. The engine refuses every older one. */
   const attempts = new Map<McpServerId, Attempt>();
   const wantedScopes = new Map<McpServerId, ReadonlySet<string>>();
+  /** Servers that turned down the sign-in X Code holds for them. */
+  const turnedDown = new Set<McpServerId>();
   let authorizedHandler: ProjectMcpOAuthAuthorizedHandler | undefined;
   const fail = (server: ProjectMcpOAuthServer, detail: string) =>
     new McpClientOAuth.McpClientOAuthError({ server: server.name, detail });
@@ -296,7 +301,8 @@ const make = Effect.gen(function* () {
       yield* grants
         .get(server.serverId)
         .pipe(Effect.mapError(() => fail(server, `Couldn't read the sign-in to ${server.name}.`)));
-      if (!(yield* engine.holdsToken(signInServer(server)))) return "not-connected";
+      if (turnedDown.has(server.serverId) || !(yield* engine.holdsToken(signInServer(server))))
+        return "not-connected";
       return wantedScopes.has(server.serverId) ? "error" : "connected";
     },
   );
@@ -349,6 +355,7 @@ const make = Effect.gen(function* () {
     if (attempts.get(server.serverId) === attempt) attempts.delete(server.serverId);
     if (finished._tag === "Failure") return callbackResponse(finished.failure.detail, 400);
     wantedScopes.delete(server.serverId);
+    turnedDown.delete(server.serverId);
     if (authorizedHandler !== undefined) yield* authorizedHandler(server.serverId);
     return callbackResponse(`Signed in to ${server.name}. You can close this page.`, 200);
   });
@@ -365,6 +372,12 @@ const make = Effect.gen(function* () {
         wantedScopes.set(server.serverId, wanted);
       }),
     ),
+    answered: Effect.fn("ProjectMcpOAuth.answered")((server, accepted) =>
+      Effect.sync(() => {
+        if (accepted) turnedDown.delete(server.serverId);
+        else turnedDown.add(server.serverId);
+      }),
+    ),
     begin,
     completeCallback,
     setAuthorizedHandler: (handler) => {
@@ -374,6 +387,7 @@ const make = Effect.gen(function* () {
       yield* engine.signOut(signInServer(server));
       attempts.delete(server.serverId);
       wantedScopes.delete(server.serverId);
+      turnedDown.delete(server.serverId);
     }),
   });
 });

@@ -11,6 +11,7 @@ import {
   WorkLogPressable,
 } from "./work-log-layout";
 import { QuestionAnswerHistory } from "./QuestionAnswerHistory";
+import { McpCatalogSignInSheet } from "./McpCatalogSignInSheet";
 import { McpSignInSheet, type McpSignInTarget } from "./McpSignInSheet";
 import {
   CommandOutputNotice,
@@ -67,6 +68,11 @@ import { Atom } from "effect/reactivity";
 import * as DateTime from "effect/DateTime";
 import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import { workspacePreparationRetryRunIds } from "@xcode/client-runtime/state/turn-item-presentation";
+import {
+  mcpCatalogSignInState,
+  mcpCatalogSignInTarget,
+} from "@xcode/client-runtime/mcp-catalog-sign-in";
+import { mcpCatalogEnvironment } from "../../state/resources";
 import { serverEnvironment } from "../../state/server";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -1226,6 +1232,25 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
       ? serverEnvironment.settingsValueAtom(props.environmentId)
       : NO_SETTINGS,
   );
+  const catalogSignIn =
+    signInNotice.type === "system_notice" ? signInNotice.mcpCatalogSignIn : undefined;
+  const canSignInToCatalog = useAtomValue(
+    mcpCatalogEnvironment.oauthBegin.permissionAtom(props.environmentId),
+  );
+  const catalogTarget =
+    catalogSignIn !== undefined && canSignInToCatalog
+      ? mcpCatalogSignInTarget(signInNotice.threadId, catalogSignIn)
+      : null;
+  const catalogSignInState = mcpCatalogSignInState(
+    useEnvironmentQuery(
+      catalogTarget === null
+        ? null
+        : mcpCatalogEnvironment.oauthStatus({
+            environmentId: props.environmentId,
+            input: catalogTarget,
+          }),
+    ),
+  );
   const mcpTurnedOff =
     noticeSettings !== null &&
     signInNotice.type === "system_notice" &&
@@ -1362,7 +1387,11 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         }
       : null;
   // Signed in or turned off, the notice is an ordinary row again.
-  const opensMcpSignIn = mcpSignInTarget !== null && !mcpSignedIn && !mcpTurnedOff;
+  const opensMcpSignIn =
+    catalogTarget === null
+      ? mcpSignInTarget !== null && !mcpSignedIn && !mcpTurnedOff
+      : catalogSignInState === "needed" || catalogSignInState === "open";
+  const catalogSignedIn = catalogTarget !== null && catalogSignInState === "signed-in";
   // A sign-in notice opens its sheet instead; a nested button would be out of VoiceOver's reach.
   const canExpand = row.canExpand && notifiedSubagentThreadId === undefined && !opensMcpSignIn;
   const fetchedItem = fetchedDetail.data?.item ?? null;
@@ -1548,7 +1577,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         accessibilityLabel={
           failed
             ? gt`${{ preview: accessiblePreview }}, tool call failed`
-            : mcpSignInTarget !== null && mcpSignedIn
+            : catalogSignedIn || (mcpSignInTarget !== null && mcpSignedIn)
               ? gt`${{ preview: accessiblePreview }}, signed in`
               : mcpSignInTarget !== null && mcpTurnedOff
                 ? gt`${{ preview: accessiblePreview }}, turned off`
@@ -1675,18 +1704,24 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             <Text className="pr-1 font-xcode-medium text-3xs text-adaptive-emerald-600-400">
               <T>Copied</T>
             </Text>
-          ) : mcpSignInTarget !== null ? (
+          ) : mcpSignInTarget !== null || catalogSignedIn || opensMcpSignIn ? (
             <Text
               className={cn(
                 "pr-1 font-xcode-medium text-sm",
-                mcpSignedIn
+                mcpSignedIn || catalogSignedIn
                   ? "text-adaptive-emerald-600-400"
                   : mcpTurnedOff
                     ? "text-foreground-muted"
                     : "text-primary-text",
               )}
             >
-              {mcpSignedIn ? <T>Signed in</T> : mcpTurnedOff ? <T>Turned off</T> : <T>Sign in</T>}
+              {mcpSignedIn || catalogSignedIn ? (
+                <T>Signed in</T>
+              ) : mcpTurnedOff ? (
+                <T>Turned off</T>
+              ) : (
+                <T>Sign in</T>
+              )}
             </Text>
           ) : null}
           {failed && toolIcon !== undefined ? (
@@ -1715,6 +1750,15 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
           </View>
         </View>
       </WorkLogPressable>
+      {mcpSignInOpen && catalogSignIn !== undefined && catalogTarget !== null ? (
+        <McpCatalogSignInSheet
+          environmentId={props.environmentId}
+          server={catalogSignIn.server}
+          target={catalogTarget}
+          state={catalogSignInState}
+          onClose={() => setMcpSignInOpen(false)}
+        />
+      ) : null}
       {mcpSignInOpen && mcpSignInTarget !== null ? (
         <McpSignInSheet
           environmentId={props.environmentId}

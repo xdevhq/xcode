@@ -167,6 +167,8 @@ export type McpCatalogGlobalState = typeof McpCatalogGlobalState.Type;
 export const McpCatalogServerFailure = Schema.Struct({
   logicalServerId: McpServerId,
   reason: TrimmedNonEmptyString.check(Schema.isMaxLength(512)),
+  /** Set when signing in is what gets the server back. */
+  signIn: Schema.optionalKey(Schema.Literal(true)),
 });
 export type McpCatalogServerFailure = typeof McpCatalogServerFailure.Type;
 

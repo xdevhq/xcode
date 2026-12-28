@@ -264,6 +264,7 @@ it.live("a refused token is refreshed once, and a refusal for more access asks f
             signIn: {
               accessToken: () => Promise.resolve(left.shift()),
               needsScope: (scope) => void wanted.push(scope),
+              answered: () => {},
             },
           }),
         ).catch((cause: unknown) => cause);

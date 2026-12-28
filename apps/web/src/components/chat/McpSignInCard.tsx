@@ -2,6 +2,7 @@ import type { EnvironmentId, HarnessThreadId, ThreadId } from "@xcode/contracts"
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useMessages } from "gt-react";
 import { CheckIcon } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -30,7 +31,6 @@ export function McpSignInCard({
   /** When the environment raised the notice, in epoch milliseconds. */
   readonly noticeAt: number;
 }) {
-  const gt = useGT();
   const m = useMessages();
   const allowed = useAtomValue(threadEnvironment.mcpSignInStart.permissionAtom(environmentId));
   const signedInHere = useAtomValue(
@@ -62,31 +62,81 @@ export function McpSignInCard({
         : { ok: true, value: result.value };
     },
   });
-  const icon = <McpServerIcon icon={listed?.icon} />;
-
   if (signedIn || !allowed) {
     return (
-      <WorkLogRow
-        data-v2-item-type="system_notice"
-        icon={icon}
-        label={
-          <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
-            <span className="truncate">
-              {signedIn
-                ? gt`Signed in to ${{ server }}`
-                : gt`${{ server }} needs a sign-in in X Code`}
-            </span>
-            {signedIn ? (
-              <CheckIcon aria-hidden className="size-3.5 shrink-0 text-success-foreground" />
-            ) : null}
-          </span>
-        }
-      >
+      <McpSignInRow server={server} icon={listed?.icon} signedIn={signedIn}>
         {dialog}
-      </WorkLogRow>
+      </McpSignInRow>
     );
   }
+  return (
+    <McpSignInCardFrame
+      server={server}
+      icon={listed?.icon}
+      summary={listed?.summary}
+      action={
+        <Button type="button" size="xs" className="shrink-0" onClick={() => void begin()}>
+          <T>Sign in</T>
+        </Button>
+      }
+    >
+      {dialog}
+    </McpSignInCardFrame>
+  );
+}
 
+/** The quiet row a sign-in card settles into, and what people who can't sign in see. */
+export function McpSignInRow({
+  server,
+  icon,
+  signedIn,
+  children,
+}: {
+  readonly server: string;
+  readonly icon?: ComponentProps<typeof McpServerIcon>["icon"];
+  readonly signedIn: boolean;
+  readonly children?: ReactNode;
+}) {
+  const gt = useGT();
+  return (
+    <WorkLogRow
+      data-v2-item-type="system_notice"
+      icon={<McpServerIcon icon={icon} />}
+      label={
+        <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
+          <span className="truncate">
+            {signedIn
+              ? gt`Signed in to ${{ server }}`
+              : gt`${{ server }} needs a sign-in in X Code`}
+          </span>
+          {signedIn ? (
+            <CheckIcon aria-hidden className="size-3.5 shrink-0 text-success-foreground" />
+          ) : null}
+        </span>
+      }
+    >
+      {children}
+    </WorkLogRow>
+  );
+}
+
+export function McpSignInCardFrame({
+  server,
+  icon,
+  summary,
+  action,
+  note,
+  children,
+}: {
+  readonly server: string;
+  readonly icon?: ComponentProps<typeof McpServerIcon>["icon"];
+  readonly summary?: string | undefined;
+  readonly action: ReactNode;
+  /** Replaces the line that says why the sign-in is needed. */
+  readonly note?: ReactNode;
+  readonly children?: ReactNode;
+}) {
+  const gt = useGT();
   return (
     <div
       data-v2-item-type="system_notice"
@@ -94,26 +144,26 @@ export function McpSignInCard({
     >
       <div className="flex min-w-0 items-center gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-background">
-          <McpServerIcon icon={listed?.icon} className="size-5" />
+          <McpServerIcon icon={icon} className="size-5" />
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="truncate text-sm font-medium text-foreground">
             {gt`Sign in to ${{ server }}`}
           </p>
-          {listed?.summary ? (
+          {summary ? (
             <p dir="auto" className="truncate text-xs text-muted-foreground">
-              {listed.summary}
+              {summary}
             </p>
           ) : null}
         </div>
-        <Button type="button" size="xs" className="shrink-0" onClick={() => void begin()}>
-          <T>Sign in</T>
-        </Button>
+        {action}
       </div>
       <p className="text-sm text-muted-foreground">
-        <T>The agent needs this sign-in to use the server. You'll finish it in your browser.</T>
+        {note ?? (
+          <T>The agent needs this sign-in to use the server. You'll finish it in your browser.</T>
+        )}
       </p>
-      {dialog}
+      {children}
     </div>
   );
 }

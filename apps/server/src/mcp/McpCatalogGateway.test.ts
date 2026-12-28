@@ -22,6 +22,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
+import * as TestClock from "effect/testing/TestClock";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import {
@@ -347,6 +348,77 @@ it.effect("a server that cannot connect or list its tools leaves the others usab
     expect((yield* gateway.resolveCatalogSession(input.catalogSessionId))?.failures).toEqual([
       down,
     ]);
+  }),
+);
+it.effect("changing one server lets a long call on another finish", () =>
+  Effect.gen(function* () {
+    const { gateway, input, setConnect } = yield* setup;
+    const called = yield* Queue.unbounded<string>();
+    const answers = new Map<string, () => void>();
+    const closed: Array<string> = [];
+    setConnect((entry) =>
+      Effect.gen(function* () {
+        const [left, right] = InMemoryTransport.createLinkedPair();
+        const upstream = new Server(
+          { name: "fixture", version: "1" },
+          { capabilities: { tools: {} } },
+        );
+        upstream.setRequestHandler(CallToolRequestSchema, async () => {
+          const answer = new Promise<void>((resolve) => answers.set(entry.name, resolve));
+          Queue.offerUnsafe(called, entry.name);
+          await answer;
+          return { content: [{ type: "text", text: `${entry.name} is done` }] };
+        });
+        const client = new Client({ name: "fixture", version: "1" });
+        yield* Effect.acquireRelease(
+          Effect.promise(async () => {
+            await upstream.connect(right);
+            await client.connect(left);
+          }),
+          () =>
+            Effect.promise(() => client.close()).pipe(
+              Effect.andThen(Effect.sync(() => void closed.push(entry.name))),
+            ),
+        );
+        return { entry, client };
+      }),
+    );
+    const entry = (name: string, command: string) => ({
+      logicalServerId: McpServerId.make(name),
+      transportDefinitionId: McpDefinitionId.make(name),
+      name,
+      harnessInstanceId: input.harnessInstanceId,
+      scope: "project" as const,
+      scopeId: "project",
+      transport: { type: "stdio" as const, command, args: [], env: [] },
+    });
+    yield* gateway.applyCatalogRevision({
+      ...input,
+      entries: [entry("Build", "same"), entry("Docs", "old")],
+    });
+    const call = (name: string) =>
+      rpc(gateway, input, "tools/call", { name, arguments: {} }).pipe(Effect.forkChild);
+    const build = yield* call("build__run");
+    const docs = yield* call("docs__find");
+    yield* Queue.takeN(called, 2);
+    const applying = yield* gateway
+      .applyCatalogRevision({
+        ...input,
+        revision: 2,
+        entries: [entry("Build", "same"), entry("Docs", "new")],
+      })
+      .pipe(Effect.forkChild);
+    yield* Effect.yieldNow;
+    yield* TestClock.adjust("5 seconds");
+    yield* Fiber.join(applying);
+    // The changed server gets the usual few seconds; the other one's call goes on.
+    expect(yield* Fiber.join(docs)).toHaveProperty("error");
+    expect(closed).toEqual(["Docs"]);
+    yield* TestClock.adjust("10 minutes");
+    answers.get("Build")!();
+    expect(yield* Fiber.join(build)).toMatchObject({
+      result: { content: [{ type: "text", text: "Build is done" }] },
+    });
   }),
 );
 it.effect("reports a command that can't start when it is first used, until it can", () =>

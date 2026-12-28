@@ -2578,6 +2578,11 @@ export const layerWithOptions = (
         (effect) => Effect.ignore(effect),
       );
 
+      /** The thread's own servers it goes without for want of a sign-in, asked for in its chat. */
+      const announceSignIns = (threadId: ThreadId) =>
+        Option.isNone(mcpCatalogApplications)
+          ? Effect.void
+          : mcpCatalogApplications.value.announceSignIns(threadId);
       const ensureThreadAttached = (input: {
         readonly harnessSessionId: HarnessSessionId;
         readonly threadId: ThreadId;
@@ -3472,7 +3477,8 @@ export const layerWithOptions = (
             ),
           startTurn: (input) =>
             busyTurn(input, () =>
-              prepareTextCache(input.message.attachments).pipe(
+              announceSignIns(input.threadId).pipe(
+                Effect.andThen(prepareTextCache(input.message.attachments)),
                 Effect.andThen(agentFeedbackMode),
                 Effect.flatMap((agentFeedback) => runtime.startTurn({ ...input, agentFeedback })),
                 turnMetrics("send", input.modelSelection.model),

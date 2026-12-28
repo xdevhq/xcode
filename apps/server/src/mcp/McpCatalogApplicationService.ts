@@ -1,21 +1,28 @@
-import type {
-  McpCatalogSnapshot,
-  McpServerId,
+import {
+  type McpCatalogDefinition,
+  type McpCatalogSnapshot,
+  type McpServerId,
   ProjectId,
-  HarnessInstanceId,
-  ThreadId,
+  type HarnessInstanceId,
+  type ThreadId,
 } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as KeyedLock from "@xcode/shared/KeyedLock";
 import { McpHarnessSessions } from "@xcode/harness-core/server/McpHarnessSessions";
 import { McpCatalogService } from "./McpCatalogService.ts";
-import { McpCatalogGateway } from "./McpCatalogGateway.ts";
+import { McpCatalogGateway, type McpCatalogGatewaySession } from "./McpCatalogGateway.ts";
+import * as McpSignInNotices from "./McpSignInNotices.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import { McpSessionRegistry } from "./McpSessionRegistry.ts";
 import { ProjectMcpSecretStore, credentialOwnerIdForDefinition } from "./ProjectMcpSecretStore.ts";
 import { ProjectMcpOAuth } from "./ProjectMcpOAuth.ts";
 import { resolveSessionCatalog } from "./McpCatalogResolver.ts";
+
+const signedOutOf = ({ failures }: McpCatalogGatewaySession) =>
+  failures.flatMap(({ logicalServerId, signIn }) => (signIn ? [logicalServerId] : []));
 
 const make = Effect.gen(function* () {
   const catalog = yield* McpCatalogService;
@@ -24,10 +31,11 @@ const make = Effect.gen(function* () {
   const registry = yield* McpSessionRegistry;
   const secrets = yield* ProjectMcpSecretStore;
   const oauth = yield* ProjectMcpOAuth;
+  const notices = yield* McpSignInNotices.McpSignInNotices;
+  const settings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
   const prepareLock = yield* KeyedLock.make<ThreadId>();
   const stage = Effect.fn("McpCatalogApplicationService.stage")(function* (
     snapshot: McpCatalogSnapshot,
-    force = false,
   ) {
     const config = yield* sessions.read(snapshot.threadId);
     if (!config?.nativeRuntimeId || config.harnessInstanceId !== snapshot.harnessInstanceId)
@@ -37,7 +45,6 @@ const make = Effect.gen(function* () {
       snapshot.catalogSessionId,
     );
     if (
-      !force &&
       existing?.revision === snapshot.desiredRevision &&
       existing.runtimeId === config.nativeRuntimeId
     )
@@ -68,6 +75,36 @@ const make = Effect.gen(function* () {
     if (replaced) yield* gateway.announceTools(config.harnessSessionId);
     return replaced;
   });
+  /** Asks the user to sign in to `ids`, in the thread whose agent goes without them. */
+  const askToSignIn = Effect.fn("McpCatalogApplicationService.askToSignIn")(
+    function* (
+      session: McpCatalogGatewaySession,
+      ids: ReadonlyArray<McpServerId>,
+      refused: boolean,
+    ) {
+      if (ids.length === 0) return;
+      const snapshot = yield* catalog.activeSessionForThread(session.threadId);
+      if (snapshot === undefined) return;
+      const projectId = ProjectId.make(yield* catalog.threadProject(session.threadId));
+      const inherited = new Set(snapshot.baseline.map(({ definitionId }) => definitionId));
+      for (const entry of session.entries)
+        if (ids.includes(entry.logicalServerId))
+          yield* notices.announceCatalog(
+            session.threadId,
+            {
+              server: entry.name,
+              projectId,
+              logicalServerId: entry.logicalServerId,
+              transportDefinitionId: entry.transportDefinitionId,
+              ...(inherited.has(entry.transportDefinitionId)
+                ? {}
+                : { mcpCatalogSessionId: session.catalogSessionId }),
+            },
+            refused,
+          );
+    },
+    (effect) => Effect.ignore(effect),
+  );
   const record = Effect.fn("McpCatalogApplicationService.record")(function* (
     snapshot: McpCatalogSnapshot,
   ) {
@@ -102,6 +139,7 @@ const make = Effect.gen(function* () {
         ? { reason: "Restart the harness session to load the current MCP catalog." }
         : {}),
     });
+    if (session) yield* askToSignIn(session, signedOutOf(session), false);
   });
   /** A command server first runs, and first fails, after its catalog was applied. */
   const recordFailures = (threadId: ThreadId) =>
@@ -250,17 +288,48 @@ const make = Effect.gen(function* () {
         yield* stage(snapshot);
     },
   );
+  const isOwnedBy =
+    (owner: McpServerId) =>
+    ({ logicalServerId, definitionId }: McpCatalogDefinition) =>
+      credentialOwnerIdForDefinition(logicalServerId, definitionId) === owner;
+  const runningSessionsWith = (owner: McpServerId) =>
+    runningSessions().pipe(
+      Effect.map((snapshots) =>
+        snapshots.filter((snapshot) =>
+          [...snapshot.desired, ...snapshot.applied].some(isOwnedBy(owner)),
+        ),
+      ),
+    );
+  /** A server the user signed in to may ask again the next time it needs to. */
+  const undismiss = Effect.fn("McpCatalogApplicationService.undismiss")(
+    function* (owner: McpServerId) {
+      if (Option.isNone(settings)) return;
+      const { dismissedMcpSignIns } = yield* settings.value.getSettings;
+      if (dismissedMcpSignIns.length === 0) return;
+      const ids = new Set<string>(
+        (yield* catalog.retainedDefinitions())
+          .filter(isOwnedBy(owner))
+          .map(({ logicalServerId }) => logicalServerId),
+      );
+      const kept = dismissedMcpSignIns.filter((id) => !ids.has(id));
+      if (kept.length < dismissedMcpSignIns.length)
+        yield* settings.value.updateSettings({ dismissedMcpSignIns: kept });
+    },
+    (effect) => Effect.ignore(effect),
+  );
   const service = {
+    /** Asks for the sign-ins a thread's agent goes without, while its turn runs. */
+    announceSignIns: Effect.fn("McpCatalogApplicationService.announceSignIns")(function* (
+      threadId: ThreadId,
+    ) {
+      const config = yield* sessions.read(threadId);
+      const session = config && (yield* gateway.resolveHarnessSession(config.harnessSessionId));
+      if (session) yield* askToSignIn(session, signedOutOf(session), false);
+    }),
     disconnect: Effect.fn("McpCatalogApplicationService.disconnect")(function* (
       owner: McpServerId,
     ) {
-      const affected = (yield* runningSessions()).filter((snapshot) =>
-        [...snapshot.desired, ...snapshot.applied].some(
-          (definition) =>
-            credentialOwnerIdForDefinition(definition.logicalServerId, definition.definitionId) ===
-            owner,
-        ),
-      );
+      const affected = yield* runningSessionsWith(owner);
       yield* Effect.forEach(
         affected,
         (snapshot) => gateway.disposeCatalogSession(snapshot.catalogSessionId),
@@ -286,16 +355,20 @@ const make = Effect.gen(function* () {
       yield* reconcile();
       yield* drain();
     }),
-    reconnect: Effect.fn("McpCatalogApplicationService.reconnect")(function* () {
-      for (const snapshot of yield* runningSessions()) {
+    /** Connects the running agents of a server again, now that it has a sign-in. */
+    reconnect: Effect.fn("McpCatalogApplicationService.reconnect")(function* (owner: McpServerId) {
+      yield* undismiss(owner);
+      for (const { threadId, catalogSessionId } of yield* runningSessionsWith(owner)) {
         yield* prepareLock.withLock(
-          snapshot.threadId,
+          threadId,
           Effect.gen(function* () {
-            yield* catalog.requestApplication({
-              threadId: snapshot.threadId,
-              mcpCatalogSessionId: snapshot.catalogSessionId,
+            // Its tools are new to the agent, which only a new revision says.
+            const snapshot = yield* catalog.requestApplication({
+              threadId,
+              mcpCatalogSessionId: catalogSessionId,
+              advance: true,
             });
-            yield* stage(snapshot, true).pipe(
+            yield* stage(snapshot).pipe(
               Effect.flatMap((staged) => (staged ? record(snapshot) : Effect.void)),
               Effect.catch(() =>
                 catalog
@@ -375,12 +448,16 @@ const make = Effect.gen(function* () {
     (dispose) => Effect.sync(dispose),
   );
   yield* Effect.acquireRelease(
+    Effect.sync(() => gateway.onSignInRefused((session, id) => askToSignIn(session, [id], true))),
+    (dispose) => Effect.sync(dispose),
+  );
+  yield* Effect.acquireRelease(
     Effect.sync(() => gateway.onFailuresChanged(recordFailures)),
     (dispose) => Effect.sync(dispose),
   );
   yield* Effect.acquireRelease(
     Effect.sync(() => {
-      oauth.setAuthorizedHandler(() => service.reconnect().pipe(Effect.ignore));
+      oauth.setAuthorizedHandler((owner) => service.reconnect(owner).pipe(Effect.ignore));
     }),
     () =>
       Effect.sync(() => {

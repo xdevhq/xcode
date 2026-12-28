@@ -7,7 +7,7 @@ import {
 import * as Effect from "effect/Effect";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 
-import { subscribe } from "../rpc/client.ts";
+import { request, subscribe } from "../rpc/client.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import {
   createAtomCommandScheduler,
@@ -36,12 +36,13 @@ export function createMcpCatalogEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ) {
   const scheduler = createAtomCommandScheduler();
+  const oauthChanges = Atom.make(0);
   const signals = Atom.family((key: string) =>
     Atom.make(0).pipe(Atom.withLabel(`mcp-catalog:${key}`)),
   );
-  const streamedRevisions = new WeakMap<
+  const streamed = new WeakMap<
     AtomRegistry.AtomRegistry,
-    WeakMap<Atom.Atom<number>, number>
+    WeakMap<Atom.Atom<number>, { readonly revision: number; readonly signedOut: string }>
   >();
   const sessionForThread = createEnvironmentSubscriptionAtomFamily(runtime, {
     label: "environment-data:mcp-catalog:thread-session",
@@ -59,24 +60,43 @@ export function createMcpCatalogEnvironmentAtoms<R, E>(
             scopeId: snapshot.catalogSessionId,
           }),
         );
-        let revisions = streamedRevisions.get(registry);
-        if (revisions === undefined) {
-          revisions = new WeakMap();
-          streamedRevisions.set(registry, revisions);
+        let seen = streamed.get(registry);
+        if (seen === undefined) {
+          seen = new WeakMap();
+          streamed.set(registry, seen);
         }
-        if (revisions.get(signal) === snapshot.desiredRevision) return;
-        revisions.set(signal, snapshot.desiredRevision);
-        registry.update(signal, (n) => n + 1);
+        const previous = seen.get(signal);
+        const signedOut =
+          snapshot.application?.status === "applied"
+            ? (snapshot.application.failures ?? [])
+                .flatMap(({ logicalServerId, signIn }) => (signIn ? [logicalServerId] : []))
+                .join()
+            : (previous?.signedOut ?? "");
+        const revision = snapshot.desiredRevision;
+        seen.set(signal, { revision, signedOut });
+        const revised = previous?.revision !== revision;
+        if (revised) registry.update(signal, (n) => n + 1);
+        // A sign-in on another device brings a new revision; one that stops working, a failure.
+        if (revised || previous.signedOut !== signedOut)
+          registry.update(oauthChanges, (n) => n + 1);
       }),
     idleTtlMs: 0,
   });
-  const oauthChanges = Atom.make(0);
   return {
     sessionForThread,
     oauthStatus: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:mcp-catalog:oauth-status",
       tag: WS_METHODS.mcpCatalogOAuthStatus,
       refreshTrigger: () => oauthChanges,
+      // The browser reports to the environment, so an open sign-in is asked about until it ends.
+      execute: Effect.fnUntraced(function* (input, emit) {
+        while (true) {
+          const answer = yield* request(WS_METHODS.mcpCatalogOAuthStatus, input);
+          if (answer.status !== "authorization-pending") return answer;
+          yield* emit(answer);
+          yield* Effect.sleep("2 seconds");
+        }
+      }),
     }),
     secretPrepare: createEnvironmentRpcCommand(runtime, {
       label: "environment-command:mcp-catalog:secret-prepare",

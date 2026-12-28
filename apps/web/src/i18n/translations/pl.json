@@ -5630,6 +5630,7 @@
   "453dc3b2f0e25df0": ["Nie udało się wczytać aplikacji ", { "i": 1, "v": "v" }, " "],
   "08847b41caeaf3cd": ["Wyłącz ", ["server"], " dla agentów w X Code"],
   "44217ed844aab32e": ["Nie pytaj ponownie o logowanie do ", ["server"]],
+  "763ab29eab4092c6": "Oczekiwanie na zatwierdzenie dostępu w przeglądarce…",
   "247271111f0b1553": ["Zaloguj się do ", ["server"]],
   "83be7aade7ff6360": "Zalogowano",
   "f43fa890850a3e27": "Wyłączony",

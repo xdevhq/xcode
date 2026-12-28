@@ -799,11 +799,17 @@ const make = Effect.gen(function* () {
     );
   });
   const requestApplication = Effect.fn("McpCatalogService.requestApplication")(function* (
-    input: CatalogSessionRequest,
+    input: CatalogSessionRequest & {
+      /** The same servers have something new for the agent, such as tools behind a sign-in. */
+      readonly advance?: boolean;
+    },
   ) {
     return yield* transaction(
       Effect.gen(function* () {
-        const snapshot = yield* getSession(input);
+        const session = yield* getSession(input);
+        const snapshot = input.advance
+          ? { ...session, desiredRevision: session.desiredRevision + 1 }
+          : session;
         return yield* saveSession(
           {
             ...snapshot,
@@ -829,6 +835,7 @@ const make = Effect.gen(function* () {
     getSessionForWrite,
     materializeSession,
     activeSessionForThread,
+    threadProject,
     pendingApplications,
     recordApplication,
     disposeSession,

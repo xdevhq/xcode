@@ -4555,6 +4555,7 @@
   "453dc3b2f0e25df0": ["Unable to load the ", { "i": 1, "v": "v" }, " app"],
   "08847b41caeaf3cd": ["Turn off ", ["server"], " for agents in X Code"],
   "44217ed844aab32e": ["Don't ask to sign in to ", ["server"], " again"],
+  "763ab29eab4092c6": "Waiting for you to approve access in your browser…",
   "247271111f0b1553": ["Sign in to ", ["server"]],
   "83be7aade7ff6360": "Signed in",
   "f43fa890850a3e27": "Turned off",

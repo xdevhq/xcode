@@ -231,6 +231,7 @@ function fixture(
         ? Effect.fail(new McpCatalogOperationError({ message: "Read unavailable" }))
         : Effect.succeed(published),
     requestApplication: unused,
+    threadProject: unused,
   });
   const store = Secrets.ProjectMcpSecretStore.of({
     prepareCreate: (_owner, draft) =>
@@ -361,6 +362,7 @@ function fixture(
     Layer.succeed(Application.McpCatalogApplicationService, {
       prepareNativeRuntime: unused,
       requiresRestart: unused,
+      announceSignIns: unused,
       recover: unused,
       reconnect: unused,
       disconnect: unused,
@@ -381,6 +383,7 @@ function fixture(
         }),
       accessToken: unused,
       needsScope: unused,
+      answered: unused,
       begin: unused,
       completeCallback: unused,
       disconnect: unused,

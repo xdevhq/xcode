@@ -27,8 +27,10 @@ server must be saved and signed in first. A project or thread can override any
 field of an inherited server, including its name and connection. Fields you leave alone keep
 following the server, and **Follow definition** puts a changed one back. A replaced connection
 needs its secrets entered again. Removing a server takes it out of every thread, closes its
-connections and deletes its stored secrets and sign-in. OAuth servers sign in per project with **Sign in**, then **Continue** after
-you finish in the browser. X Code renews a sign-in before it expires. The status shows whether a
+connections and deletes its stored secrets and sign-in. OAuth servers sign in per project with **Sign in**, and
+you finish in the browser. When an agent works without a server that is signed out, its thread asks
+you to sign in, on any device; **Don't ask again** stops that until you next sign in to the server.
+Signing in needs a device that opens X Code over HTTPS or runs on its own machine. X Code renews a sign-in before it expires. The status shows whether a
 sign-in is saved, not whether the server is reachable right now. If you registered a client with a
 secret and the server signs in at another address, enter that address as the **Issuer** (and the
 **Token endpoint**, if it is elsewhere too): X Code sends the secret only to the server's own address

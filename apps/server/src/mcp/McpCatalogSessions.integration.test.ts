@@ -15,6 +15,7 @@ import {
   EnvironmentId,
   HarnessInstanceId,
   McpServerId,
+  type OrchestrationV2McpCatalogSignIn,
   ProjectId,
   ProjectMcpHeaderName,
   SecretRef,
@@ -51,6 +52,7 @@ import * as McpCatalogGatewayHttpServer from "./McpCatalogGatewayHttpServer.ts";
 import * as McpCatalogService from "./McpCatalogService.ts";
 import { approve, oauthServer } from "./McpClientOAuth.testkit.ts";
 import * as McpCredentialSources from "./McpCredentialSources.ts";
+import { McpSignInNotices } from "./McpSignInNotices.ts";
 import { type McpNativeRuntimeBinding, McpSessionRegistry } from "./McpSessionRegistry.ts";
 import * as ProjectMcpOAuth from "./ProjectMcpOAuth.ts";
 import * as ProjectMcpProxyRegistry from "./ProjectMcpProxyRegistry.ts";
@@ -69,6 +71,7 @@ const thread = (name: string) => ThreadId.make(name);
 const mcpServer = (issuer: string) =>
   Effect.gen(function* () {
     const streams = yield* Queue.unbounded<"opened" | "closed">();
+    let refusing = false;
     const server = yield* Effect.acquireRelease(
       Effect.callback<NodeHttp.Server>((resume) => {
         const http = NodeHttp.createServer((request, response) => {
@@ -85,7 +88,7 @@ const mcpServer = (issuer: string) =>
             if (request.url !== "/mcp" && request.url !== "/open") return json(404, {});
             if (request.url !== "/open") {
               if (request.headers["x-key"] !== "typed-secret") return json(403, {});
-              if (!request.headers.authorization) return json(401, {});
+              if (refusing || !request.headers.authorization) return json(401, {});
             } else if (request.method === "GET") return json(405, {});
             if (request.method === "GET") {
               response.writeHead(200, { "content-type": "text/event-stream" });
@@ -124,6 +127,8 @@ const mcpServer = (issuer: string) =>
     const port = typeof address === "object" && address ? address.port : 0;
     return {
       url: `http://127.0.0.1:${port}/mcp`,
+      /** Whether it turns every sign-in down, as after one is withdrawn on its side. */
+      refuse: (value: boolean) => void (refusing = value),
       /** The next connections to open or close; fails soon when one stays as it was. */
       next: (count: number) => Queue.takeN(streams, count).pipe(Effect.timeout("3 seconds")),
     };
@@ -168,6 +173,24 @@ const person = Layer.mergeAll(
   only(ServerEnvironment, { getEnvironmentId: Effect.succeed(environmentId) }),
 );
 
+/** The sign-ins asked for in chats, in order. */
+class Asked extends Context.Service<
+  Asked,
+  Array<
+    { readonly threadId: ThreadId; readonly refused: boolean } & OrchestrationV2McpCatalogSignIn
+  >
+>()("xcode/mcp/McpCatalogSessions.integration.test/Asked") {}
+const askedLayer = Layer.effect(
+  McpSignInNotices,
+  Effect.map(Asked, (asked) =>
+    McpSignInNotices.of({
+      announce: () => Effect.void,
+      announceCatalog: (threadId, target, refused) =>
+        Effect.sync(() => void asked.push({ threadId, refused, ...target })),
+    }),
+  ),
+).pipe(Layer.provideMerge(Layer.sync(Asked, () => [])));
+
 const surroundings = Layer.mergeAll(
   only(AssistantNativeResources, { tools: () => Effect.undefined }),
   only(PluginService, { agentCatalog: Effect.succeed([]) }),
@@ -181,6 +204,7 @@ const gatewayLayer = Layer.effect(
 
 const layer = McpCatalogClientService.layer.pipe(
   Layer.provideMerge(McpCatalogApplicationService.layer),
+  Layer.provideMerge(askedLayer),
   Layer.provideMerge(gatewayLayer),
   Layer.provideMerge(ProjectMcpProxyRegistry.layer),
   Layer.provideMerge(ProjectMcpOAuth.layer),
@@ -384,6 +408,41 @@ it.live("a deleted thread neither blocks other threads nor keeps a removed serve
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 
+/** The agent's own MCP client, through the route it is given. */
+const connectAgent = Effect.fn("McpCatalogSessions.connectAgent")(function* (running: ThreadId) {
+  const sessions = yield* McpHarnessSessions;
+  const services = yield* Effect.context<
+    McpSessionRegistry | McpCatalogGateway.McpCatalogGateway
+  >();
+  const web = yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      HttpRouter.toWebHandler(
+        McpCatalogGatewayHttpServer.layer.pipe(Layer.provideMerge(Layer.succeedContext(services))),
+        { disableLogger: true },
+      ),
+    ),
+    (handler) => Effect.promise(() => handler.dispose()),
+  );
+  const { catalogEndpoint, authorizationHeader } = (yield* sessions.read(running))!;
+  const agent = new Client({ name: "agent", version: "1" });
+  const changes = yield* Queue.unbounded<void>();
+  agent.setNotificationHandler(ToolListChangedNotificationSchema, () => {
+    Queue.offerUnsafe(changes, undefined);
+  });
+  yield* Effect.acquireRelease(
+    Effect.promise(() =>
+      agent.connect(
+        new StreamableHTTPClientTransport(new URL(catalogEndpoint!), {
+          requestInit: { headers: { authorization: authorizationHeader } },
+          fetch: (url, init) => web.handler(new Request(url, init)),
+        }) as Transport,
+      ),
+    ),
+    () => Effect.promise(() => agent.close()),
+  );
+  return { agent, changes };
+});
+
 it.live("a running agent learns of an added server without a new session", () =>
   Effect.gen(function* () {
     const running = thread("one");
@@ -391,38 +450,7 @@ it.live("a running agent learns of an added server without a new session", () =>
     yield* signIn;
     yield* upstream.next(1);
     const application = yield* McpCatalogApplicationService.McpCatalogApplicationService;
-    const sessions = yield* McpHarnessSessions;
-    const services = yield* Effect.context<
-      McpSessionRegistry | McpCatalogGateway.McpCatalogGateway
-    >();
-    const web = yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        HttpRouter.toWebHandler(
-          McpCatalogGatewayHttpServer.layer.pipe(
-            Layer.provideMerge(Layer.succeedContext(services)),
-          ),
-          { disableLogger: true },
-        ),
-      ),
-      (handler) => Effect.promise(() => handler.dispose()),
-    );
-    const { catalogEndpoint, authorizationHeader } = (yield* sessions.read(running))!;
-    const agent = new Client({ name: "agent", version: "1" });
-    const changes = yield* Queue.unbounded<void>();
-    agent.setNotificationHandler(ToolListChangedNotificationSchema, () => {
-      Queue.offerUnsafe(changes, undefined);
-    });
-    yield* Effect.acquireRelease(
-      Effect.promise(() =>
-        agent.connect(
-          new StreamableHTTPClientTransport(new URL(catalogEndpoint!), {
-            requestInit: { headers: { authorization: authorizationHeader } },
-            fetch: (url, init) => web.handler(new Request(url, init)),
-          }) as Transport,
-        ),
-      ),
-      () => Effect.promise(() => agent.close()),
-    );
+    const { agent, changes } = yield* connectAgent(running);
     const tools = Effect.promise(() => agent.listTools()).pipe(
       Effect.map((listed) => listed.tools.map(({ name }) => name)),
     );
@@ -465,5 +493,62 @@ it.live("a running agent learns of an added server without a new session", () =>
     assert.deepStrictEqual((yield* tools).toSorted(), ["open__count", "tickets__count"]);
     yield* Effect.yieldNow;
     assert.isFalse(yield* needsRestart);
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.live("a thread asks for the sign-in its agent goes without, and gets the server with it", () =>
+  Effect.gen(function* () {
+    const running = thread("one");
+    const { client, upstream, target } = yield* setup([running]);
+    const asked = yield* Asked;
+    const oauth = yield* ProjectMcpOAuth.ProjectMcpOAuth;
+    const application = yield* McpCatalogApplicationService.McpCatalogApplicationService;
+    const sessions = yield* McpHarnessSessions;
+    // An agent that only reads its tools when it starts.
+    yield* sessions.acknowledgeCatalogEndpoint((yield* sessions.read(running))!);
+    const needsRestart = application.requiresRestart({
+      threadId: running,
+      projectId,
+      harnessInstanceId,
+    });
+    assert.isFalse(yield* needsRestart);
+    asked.length = 0;
+
+    yield* application.announceSignIns(running);
+    assert.deepStrictEqual(asked, [
+      { threadId: running, refused: false, server: "Tickets", ...target },
+    ]);
+    const signIn = Effect.gen(function* () {
+      const { server: _server, threadId: _thread, refused: _refused, ...card } = asked.pop()!;
+      const { authorizationUrl } = yield* client.oauthBegin(card, authSessionId, redirectOrigin);
+      yield* oauth.completeCallback(new Request(approve(authorizationUrl)));
+    });
+    yield* signIn;
+    assert.deepStrictEqual((yield* failureIn(running)).failures, []);
+    assert.isTrue(yield* needsRestart);
+    yield* application.announceSignIns(running);
+    assert.lengthOf(asked, 0);
+
+    // The server withdraws the sign-in while the agent works.
+    const { agent } = yield* connectAgent(running);
+    upstream.refuse(true);
+    const refused = yield* Effect.promise(() =>
+      agent.callTool({ name: "tickets__count" }).then(
+        () => "answered",
+        (cause: Error) => cause.message,
+      ),
+    );
+    assert.include(refused, "Sign in to Tickets in X Code");
+    assert.deepStrictEqual(
+      asked.map((ask) => ask.refused),
+      [true],
+    );
+    // X Code still holds a sign-in here, which is no use while the server turns it down.
+    const { status } = yield* client.oauthStatus(target, authSessionId);
+    assert.strictEqual(status, "not-connected");
+    upstream.refuse(false);
+    yield* signIn;
+    assert.deepStrictEqual((yield* failureIn(running)).failures, []);
+    yield* Effect.promise(() => agent.callTool({ name: "tickets__count" }));
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );

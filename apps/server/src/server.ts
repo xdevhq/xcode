@@ -746,7 +746,14 @@ const layerScheduledTaskWebhookOrigin = Layer.effect(
   }),
 );
 
+const layerMcpSignInNotices = McpSignInNotices.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(ProjectionStoreV2.layer, RuntimeLayer.layerEventSink, IdAllocator.layer),
+  ),
+);
+
 const layerMcpCatalogRuntime = McpCatalogApplicationService.layer.pipe(
+  Layer.provide(layerMcpSignInNotices),
   Layer.provideMerge(
     McpCatalogGateway.layer.pipe(Layer.provideMerge(ProjectMcpProxyRegistry.layer)),
   ),
@@ -1217,16 +1224,7 @@ const layerMakeRoutes = Layer.mergeAll(
     SpeechSynthesisStreams.speechSynthesisAudioRouteLayer,
   ),
   McpGatewayHttp.layer.pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        ProjectionStoreV2.layer,
-        McpSignInNotices.layer.pipe(
-          Layer.provide(
-            Layer.mergeAll(ProjectionStoreV2.layer, RuntimeLayer.layerEventSink, IdAllocator.layer),
-          ),
-        ),
-      ),
-    ),
+    Layer.provide(Layer.mergeAll(ProjectionStoreV2.layer, layerMcpSignInNotices)),
   ),
   McpHttpServer.layer.pipe(
     Layer.provide(HarnessAdapterRegistry.layerFromHarnessInstanceRegistry),

@@ -43,6 +43,31 @@ const httpHint = (status: number, transport: ProjectMcpTransport["type"]): strin
   return "";
 };
 
+const causesOf = (cause: unknown): ReadonlyArray<unknown> => {
+  const errors: Array<unknown> = [];
+  for (let current = cause; current !== undefined && errors.length < 8;) {
+    errors.push(current);
+    current = current instanceof Error ? current.cause : undefined;
+  }
+  return errors;
+};
+
+const httpStatusOf = (error: unknown): number | undefined =>
+  (error instanceof StreamableHTTPError || error instanceof SseError) &&
+  typeof error.code === "number" &&
+  error.code >= 100
+    ? error.code
+    : undefined;
+
+/** Whether the server refused the request for want of a sign-in, or of one with more access. */
+export const needsProjectMcpSignIn = (cause: unknown, transport: ProjectMcpTransport): boolean => {
+  if (transport.type === "stdio" || transport.authorization.type !== "oauth") return false;
+  const status = causesOf(cause)
+    .map(httpStatusOf)
+    .find((code) => code !== undefined);
+  return status === 401 || status === 403;
+};
+
 /**
  * A user-facing account of why a connection failed. Upstream messages can echo
  * request data, so only the known secret values are scrubbed from any text kept.
@@ -54,26 +79,19 @@ export const describeProjectMcpFailure = (
   /** Off when a secret could be in the text that is not in `secretValues`, such as an OAuth token. */
   includeDetail = true,
 ): string => {
-  const errors: Array<unknown> = [];
-  for (let current = cause; current !== undefined && errors.length < 8;) {
-    errors.push(current);
-    current = current instanceof Error ? current.cause : undefined;
-  }
+  const errors = causesOf(cause);
   for (const error of errors) {
     if (isSecretUnavailable(error))
       return "A stored secret for this server is unavailable. Enter it again.";
     if (isTransportConfigurationError(error) || isRedirectRefused(error)) return error.message;
-    if (
-      (error instanceof StreamableHTTPError || error instanceof SseError) &&
-      typeof error.code === "number" &&
-      error.code >= 100
-    ) {
+    const status = httpStatusOf(error);
+    if (status !== undefined) {
       if (transport.type !== "stdio" && transport.authorization.type === "oauth") {
-        if (error.code === 401) return "Sign in to this server in Settings → Resources first.";
-        if (error.code === 403)
+        if (status === 401) return "Sign in to this server in Settings → Resources first.";
+        if (status === 403)
           return "The server refused this sign-in. Sign in again with an account that has access.";
       }
-      return `HTTP ${error.code} from upstream.${httpHint(error.code, transport.type)}`;
+      return `HTTP ${status} from upstream.${httpHint(status, transport.type)}`;
     }
     if (error instanceof McpError && error.code === ErrorCode.RequestTimeout)
       return `The server didn't answer within ${PROJECT_MCP_HANDSHAKE_TIMEOUT_MS / 1000} seconds.`;

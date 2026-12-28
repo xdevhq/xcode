@@ -50,6 +50,8 @@ import {
   TurnItemId,
 } from "./baseSchemas.ts";
 import { AuthMcpClientAccess } from "./auth.ts";
+import { McpCatalogSessionId, McpDefinitionId } from "./mcpCatalog.ts";
+import { McpServerId } from "./projectMcp.ts";
 import { AssetImageDimensions } from "./assets.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
@@ -2141,6 +2143,17 @@ const OrchestrationV2McpSignIn = Schema.Struct({
   requested: Schema.optionalKey(Schema.Literal(true)),
 });
 
+/** A notice about a server in Resources that a sign-in would fix. The notice's thread is its own. */
+export const OrchestrationV2McpCatalogSignIn = Schema.Struct({
+  server: Schema.String,
+  projectId: ProjectId,
+  logicalServerId: McpServerId,
+  transportDefinitionId: McpDefinitionId,
+  /** Set for a server only this thread has. */
+  mcpCatalogSessionId: Schema.optionalKey(McpCatalogSessionId),
+});
+export type OrchestrationV2McpCatalogSignIn = typeof OrchestrationV2McpCatalogSignIn.Type;
+
 /** A same-harness model or effort change that took effect with this message. */
 export const OrchestrationV2ModelSwitch = Schema.Struct({
   from: ModelSelection,
@@ -2479,6 +2492,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       message: Schema.String,
       level: Schema.optional(OrchestrationV2SystemNoticeLevel),
       mcpSignIn: Schema.optional(OrchestrationV2McpSignIn),
+      mcpCatalogSignIn: Schema.optional(OrchestrationV2McpCatalogSignIn),
     }),
     Schema.Struct({
       ...base,

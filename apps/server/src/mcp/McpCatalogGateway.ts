@@ -37,6 +37,7 @@ import {
   type RequestId,
 } from "@modelcontextprotocol/sdk/types.js";
 import * as Context from "effect/Context";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -48,7 +49,11 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as AliasStore from "./McpCatalogAliasStore.ts";
 import * as Registry from "./McpSessionRegistry.ts";
-import { PROJECT_MCP_HANDSHAKE_TIMEOUT_MS } from "./ProjectMcpConnection.ts";
+import {
+  describeProjectMcpFailure,
+  needsProjectMcpSignIn,
+  PROJECT_MCP_HANDSHAKE_TIMEOUT_MS,
+} from "./ProjectMcpConnection.ts";
 import * as Proxy from "./ProjectMcpProxyRegistry.ts";
 import {
   type CatalogAliases,
@@ -95,7 +100,7 @@ export interface McpCatalogGatewayShape {
   ) => Effect.Effect<McpCatalogGatewaySession | undefined>;
   readonly resolveHarnessSession: (
     identity: string,
-    id: McpCatalogSessionId,
+    id?: McpCatalogSessionId,
   ) => Effect.Effect<McpCatalogGatewaySession | undefined>;
   readonly handle: (
     identity: string,
@@ -108,6 +113,10 @@ export interface McpCatalogGatewayShape {
   readonly isListening: (identity: string) => boolean;
   /** Tells an agent that listens to list its tools again. */
   readonly announceTools: (identity: string) => Effect.Effect<void>;
+  /** Hears of calls a server refused for want of a sign-in. Returns the unsubscribe. */
+  readonly onSignInRefused: (
+    listener: (session: McpCatalogGatewaySession, id: McpServerId) => Effect.Effect<void>,
+  ) => () => void;
   /** Hears which revision's tools an agent has listed. Returns the unsubscribe. */
   readonly onToolsListed: (
     listener: (session: RegisterCatalogSessionInput) => Effect.Effect<void>,
@@ -131,16 +140,22 @@ export interface CatalogNotice {
   readonly method: (typeof LIST_NOTICES)[number];
 }
 const noticeOf = (method: CatalogNotice["method"]): CatalogNotice => ({ jsonrpc: "2.0", method });
+/** What a connection was made from: a call on it can go on while this stays the same. */
+const entryKey = ({ logicalServerId, transportDefinitionId, transport }: ResolvedMcpCatalogEntry) =>
+  JSON.stringify([logicalServerId, transportDefinitionId, transport]);
+type ServerFailure = Omit<McpCatalogServerFailure, "logicalServerId">;
 interface Generation {
   readonly session: RegisterCatalogSessionInput;
   /** Servers agents do without, and why. The rest of the generation still serves. */
-  readonly failures: Map<McpServerId, string>;
+  readonly failures: Map<McpServerId, ServerFailure>;
   readonly scope: Scope.Closeable;
-  readonly connections: ReadonlyArray<Proxy.ProjectMcpConnection>;
+  readonly connections: ReadonlyArray<
+    Proxy.ProjectMcpConnection & { readonly scope: Scope.Closeable }
+  >;
   readonly aliases: CatalogAliases;
   active: number;
   retired: boolean;
-  drained?: () => void;
+  drained: Array<() => void>;
 }
 export const PLUGIN_MUTATION_REFUSED_MESSAGE =
   "This tool changes state; the thread needs full access.";
@@ -204,7 +219,7 @@ const collectCatalogPages = async <A>(
 };
 const sessionOf = ({ session, failures }: Generation): McpCatalogGatewaySession => ({
   ...session,
-  failures: [...failures].map(([logicalServerId, reason]) => ({ logicalServerId, reason })),
+  failures: [...failures].map(([logicalServerId, failure]) => ({ logicalServerId, ...failure })),
 });
 const makeServer = (
   generation: Generation,
@@ -212,26 +227,44 @@ const makeServer = (
   plugins: PluginSource,
   inflight: Map<RequestId, AbortController>,
   failuresChanged: () => void,
+  signInRefused: (id: McpServerId) => void,
   toolsListed: () => void,
 ) => {
-  const setFailure = (id: McpServerId, reason: string | undefined) => {
-    if (generation.failures.get(id) === reason) return;
-    if (reason === undefined) generation.failures.delete(id);
-    else generation.failures.set(id, reason);
+  const setFailure = (id: McpServerId, failure: ServerFailure | undefined) => {
+    if (generation.failures.get(id)?.reason === failure?.reason) return;
+    if (failure === undefined) generation.failures.delete(id);
+    else generation.failures.set(id, failure);
     failuresChanged();
   };
-  /** Runs a request on one server, and tells the agent and the user when its command can't start. */
+  const startFailureOf = (connection: Proxy.ProjectMcpConnection): ServerFailure | undefined => {
+    const reason = connection.startFailure?.();
+    return reason === undefined ? undefined : { reason };
+  };
+  const signInFailureOf = (
+    { entry }: Proxy.ProjectMcpConnection,
+    cause: unknown,
+  ): ServerFailure | undefined =>
+    needsProjectMcpSignIn(cause, entry.transport)
+      ? { reason: describeProjectMcpFailure(cause, entry.transport), signIn: true }
+      : undefined;
+  /** Runs a request on one server. The agent and the user hear why its server is of no use now. */
   const upstream = async <A>(connection: Proxy.ProjectMcpConnection, run: () => Promise<A>) => {
     const { logicalServerId, name } = connection.entry;
     try {
       const result = await run();
-      if (connection.startFailure) setFailure(logicalServerId, undefined);
+      if (connection.startFailure || generation.failures.get(logicalServerId)?.signIn)
+        setFailure(logicalServerId, undefined);
       return result;
-    } catch {
-      const reason = connection.startFailure?.();
-      if (reason === undefined) throw new Error("MCP upstream request failed.");
-      setFailure(logicalServerId, reason);
-      throw new Error(`${name} is not connected: ${reason}`);
+    } catch (cause) {
+      const signIn = signInFailureOf(connection, cause);
+      const failure = signIn ?? startFailureOf(connection);
+      if (failure === undefined) throw new Error("MCP upstream request failed.", { cause });
+      setFailure(logicalServerId, failure);
+      if (signIn !== undefined) {
+        signInRefused(logicalServerId);
+        throw new Error(`Sign in to ${name} in X Code, then try again.`, { cause });
+      }
+      throw new Error(`${name} is not connected: ${failure.reason}`, { cause });
     }
   };
   const server = new Server(
@@ -279,12 +312,16 @@ const makeServer = (
           const { logicalServerId } = connection.entry;
           try {
             const items = await list(connection);
-            if (kind === "tools") setFailure(logicalServerId, connection.startFailure?.());
+            if (kind === "tools") setFailure(logicalServerId, startFailureOf(connection));
             return items;
-          } catch {
+          } catch (cause) {
             // Servers may leave out optional lists, but one without its tools is of no use.
             if (kind === "tools")
-              setFailure(logicalServerId, connection.startFailure?.() ?? TOOLS_FAILED_REASON);
+              setFailure(
+                logicalServerId,
+                signInFailureOf(connection, cause) ??
+                  startFailureOf(connection) ?? { reason: TOOLS_FAILED_REASON },
+              );
             return [];
           }
         }),
@@ -305,7 +342,7 @@ const makeServer = (
     );
     if (missing)
       throw new Error(
-        `${missing.name} is not connected: ${generation.failures.get(missing.logicalServerId)}`,
+        `${missing.name} is not connected: ${generation.failures.get(missing.logicalServerId)?.reason}`,
       );
     if (parts === undefined || connection === undefined)
       throw new Error("Unknown MCP catalog item.");
@@ -551,6 +588,9 @@ const make = Effect.gen(function* () {
   const sessions = new Map<McpCatalogSessionId, Generation>();
   const inflight = new Map<string, Map<RequestId, AbortController>>();
   const failureListeners = new Set<(threadId: ThreadId) => Effect.Effect<void>>();
+  const refusalListeners = new Set<
+    (session: McpCatalogGatewaySession, id: McpServerId) => Effect.Effect<void>
+  >();
   const toolListeners = new Set<(session: RegisterCatalogSessionInput) => Effect.Effect<void>>();
   const listeners = new Map<string, Set<Queue.Queue<CatalogNotice, Cause.Done>>>();
   /** Agents whose lists changed while they weren't listening. Listing the tools also clears it. */
@@ -597,24 +637,56 @@ const make = Effect.gen(function* () {
             binding.harnessInstanceId === input.harnessInstanceId,
         ),
       );
-  const retire = Effect.fn("McpCatalogGateway.retire")(function* (generation: Generation) {
+  const gatewayScope = yield* Effect.scope;
+  /** Replaced generations that still finish calls. */
+  const replaced = new Set<Generation>();
+  const retire = Effect.fn("McpCatalogGateway.retire")(function* (
+    generation: Generation,
+    limit: Duration.Input = "5 seconds",
+  ) {
     generation.retired = true;
     // Bounded retirement keeps a stuck upstream from retaining secret leases forever.
     if (generation.active)
       yield* Effect.promise(
         () =>
           new Promise<void>((resolve) => {
-            generation.drained = resolve;
+            generation.drained.push(resolve);
           }),
-      ).pipe(Effect.timeoutOption("5 seconds"));
+      ).pipe(Effect.timeoutOption(limit));
+    replaced.delete(generation);
     yield* Scope.close(generation.scope, Exit.void).pipe(Effect.timeoutOption("5 seconds"));
+  });
+  /**
+   * Calls on servers a new revision keeps as they are run to their end; one changed server must
+   * not cut off a long call on another.
+   */
+  const replace = Effect.fn("McpCatalogGateway.replace")(function* (
+    previous: Generation,
+    next: Generation,
+  ) {
+    const kept = new Set(next.session.entries.map(entryKey));
+    const changed = previous.connections.filter(({ entry }) => !kept.has(entryKey(entry)));
+    if (previous.active === 0) return yield* retire(previous);
+    previous.retired = true;
+    replaced.add(previous);
+    yield* retire(previous, TOOL_TIMEOUT_MS).pipe(Effect.forkIn(gatewayScope));
+    if (changed.length === 0) return;
+    yield* Effect.promise(
+      () => new Promise<void>((resolve) => void previous.drained.push(resolve)),
+    ).pipe(Effect.timeoutOption("5 seconds"));
+    yield* Effect.forEach(changed, ({ scope }) => Scope.close(scope, Exit.void), {
+      concurrency: "unbounded",
+      discard: true,
+    }).pipe(Effect.timeoutOption("5 seconds"));
   });
   const remove = Effect.fn("McpCatalogGateway.remove")(function* (
     predicate: (generation: Generation) => boolean,
   ) {
-    const retiring = [...sessions.entries()].filter(([, generation]) => predicate(generation));
-    for (const [id] of retiring) sessions.delete(id);
-    yield* Effect.forEach(retiring, ([, generation]) => retire(generation), {
+    const retiring = [...sessions.values(), ...replaced].filter(predicate);
+    for (const generation of retiring)
+      if (sessions.get(generation.session.catalogSessionId) === generation)
+        sessions.delete(generation.session.catalogSessionId);
+    yield* Effect.forEach(retiring, (generation) => retire(generation), {
       concurrency: "unbounded",
       discard: true,
     });
@@ -651,7 +723,7 @@ const make = Effect.gen(function* () {
           .getThreadShell(input.threadId)
           .pipe(Effect.orElseSucceed(() => null));
         const scope = yield* Scope.make("parallel");
-        const failures = new Map<McpServerId, string>();
+        const failures = new Map<McpServerId, ServerFailure>();
         const connections = (yield* Effect.forEach(
           input.entries,
           (entry) =>
@@ -665,10 +737,11 @@ const make = Effect.gen(function* () {
                 })
                 .pipe(
                   Effect.provideService(Scope.Scope, connectionScope),
-                  Effect.map((connection) => [connection]),
+                  Effect.map((connection) => [{ ...connection, scope: connectionScope }]),
                   Effect.catch((error) =>
                     Effect.sync(() => {
-                      failures.set(entry.logicalServerId, error.reason);
+                      const { reason, signIn } = error;
+                      failures.set(entry.logicalServerId, signIn ? { reason, signIn } : { reason });
                       return [];
                     }).pipe(Effect.tap(() => Scope.close(connectionScope, Exit.void))),
                   ),
@@ -692,6 +765,7 @@ const make = Effect.gen(function* () {
           failures,
           aliases,
           active: 0,
+          drained: [],
           retired: false,
         };
         sessions.set(input.catalogSessionId, generation);
@@ -705,7 +779,7 @@ const make = Effect.gen(function* () {
           client.setNotificationHandler(PromptListChangedNotificationSchema, pass(prompts));
           client.setNotificationHandler(ResourceListChangedNotificationSchema, pass(resources));
         }
-        if (previous) yield* retire(previous);
+        if (previous) yield* replace(previous, generation);
         return sessionOf(generation);
       } finally {
         stages.delete(stage);
@@ -748,7 +822,10 @@ const make = Effect.gen(function* () {
     ),
     resolveHarnessSession: Effect.fn("McpCatalogGateway.resolveHarnessSession")((identity, id) =>
       Effect.sync(() => {
-        const generation = sessions.get(id);
+        const generation =
+          id === undefined
+            ? [...sessions.values()].find(({ session }) => session.harnessSessionId === identity)
+            : sessions.get(id);
         return generation?.session.harnessSessionId === identity
           ? sessionOf(generation)
           : undefined;
@@ -766,6 +843,10 @@ const make = Effect.gen(function* () {
     revokeRuntime,
     disposeCatalogSession,
     revokeAll,
+    onSignInRefused: (listener) => {
+      refusalListeners.add(listener);
+      return () => void refusalListeners.delete(listener);
+    },
     onFailuresChanged: (listener) => {
       failureListeners.add(listener);
       return () => void failureListeners.delete(listener);
@@ -796,6 +877,7 @@ const make = Effect.gen(function* () {
         failures: new Map(),
         aliases: catalogAliases([]),
         active: 0,
+        drained: [],
         retired: false,
       };
       active.active += 1;
@@ -819,6 +901,10 @@ const make = Effect.gen(function* () {
           for (const listener of failureListeners)
             void runPromise(listener(active.session.threadId));
         },
+        (id) => {
+          if (sessions.get(active.session.catalogSessionId) !== active) return;
+          for (const listener of refusalListeners) void runPromise(listener(sessionOf(active), id));
+        },
         () => {
           if (sessions.get(active.session.catalogSessionId) !== active) return;
           unheard.delete(identity);
@@ -838,7 +924,7 @@ const make = Effect.gen(function* () {
             Effect.andThen(
               Effect.sync(() => {
                 active.active -= 1;
-                if (!active.active) active.drained?.();
+                if (!active.active) for (const done of active.drained.splice(0)) done();
               }),
             ),
           ),

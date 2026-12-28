@@ -5039,6 +5039,7 @@
   "453dc3b2f0e25df0": ["Não foi possível carregar o app ", { "i": 1, "v": "v" }],
   "08847b41caeaf3cd": ["Desativar ", ["server"], " para os agentes no X Code"],
   "44217ed844aab32e": ["Não pedir novamente para entrar em ", ["server"]],
+  "763ab29eab4092c6": "Aguardando você aprovar o acesso no navegador…",
   "247271111f0b1553": ["Entrar em ", ["server"]],
   "83be7aade7ff6360": "Conectado",
   "f43fa890850a3e27": "Desativado",

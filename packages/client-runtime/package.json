@@ -324,6 +324,7 @@
       "types": "./src/composerManagedResources.ts",
       "default": "./src/composerManagedResources.ts"
     },
+    "./mcp-catalog-sign-in": "./src/mcpCatalogSignIn.ts",
     "./mcp-catalog-forms": {
       "types": "./src/mcpCatalogForms.ts",
       "default": "./src/mcpCatalogForms.ts"

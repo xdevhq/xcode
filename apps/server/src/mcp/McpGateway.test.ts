@@ -9,6 +9,8 @@ import {
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   EventId,
+  McpDefinitionId,
+  McpServerId,
   MessageId,
   ProjectId,
   HarnessDriverKind,
@@ -24,6 +26,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import { FetchHttpClient, HttpRouter, HttpServerResponse } from "effect/http";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -794,6 +797,47 @@ it.live("never follows an upstream redirect with the token", () =>
       upstream.hits.map((entry) => entry.path),
       ["/moved"],
     );
+  }).pipe(Effect.scoped),
+);
+
+it.live("asks once per thread for a server in Resources, and again when it refuses a call", () =>
+  Effect.gen(function* () {
+    const { services } = yield* setup;
+    const events = Context.get(services, EventStore.EventStoreV2);
+    const asked = (threadId: ThreadId) =>
+      events.read({ threadId, eventType: "turn-item.updated" }).pipe(
+        Stream.filter(
+          ({ event }) =>
+            event.type === "turn-item.updated" &&
+            event.payload.type === "system_notice" &&
+            event.payload.mcpCatalogSignIn !== undefined,
+        ),
+        Stream.runCount,
+      );
+    const target = {
+      server: "Tickets",
+      projectId: ProjectId.make("project"),
+      logicalServerId: McpServerId.make("tickets"),
+      transportDefinitionId: McpDefinitionId.make("definition"),
+    };
+    const announce = (threadId: ThreadId, refused: boolean, dismissedMcpSignIns: Array<string>) =>
+      McpSignInNotices.McpSignInNotices.pipe(
+        Effect.flatMap((notices) => notices.announceCatalog(threadId, target, refused)),
+        Effect.provide(McpSignInNotices.layer),
+        Effect.provide(services),
+        Effect.provide(ServerSettings.ServerSettingsService.layerTest({ dismissedMcpSignIns })),
+      );
+    yield* announce(threadA, false, ["tickets"]);
+    assert.strictEqual(yield* asked(threadA), 0);
+    // A server in Settings → Tools of the same name has a notice of its own to turn off.
+    yield* announce(threadA, false, ["Tickets"]);
+    yield* announce(threadA, false, []);
+    assert.strictEqual(yield* asked(threadA), 1);
+    yield* announce(threadA, true, []);
+    assert.strictEqual(yield* asked(threadA), 2);
+    // No turn runs there, so nobody waits for the server.
+    yield* announce(threadB, false, []);
+    assert.strictEqual(yield* asked(threadB), 0);
   }).pipe(Effect.scoped),
 );
 

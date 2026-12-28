@@ -27,10 +27,16 @@ import {
   McpCatalogGatewayError,
   type McpCatalogGatewaySession,
 } from "./McpCatalogGateway.ts";
+import { McpSignInNotices } from "./McpSignInNotices.ts";
 import { McpSessionRegistry, type McpNativeRuntimeBinding } from "./McpSessionRegistry.ts";
 import { ProjectMcpSecretStore, credentialOwnerIdForDefinition } from "./ProjectMcpSecretStore.ts";
 import { ProjectMcpOAuth } from "./ProjectMcpOAuth.ts";
 import { runWorkflowFeatureMigrations } from "../persistence/WorkflowFeatureMigrations.ts";
+
+const noNotices = Layer.succeed(McpSignInNotices, {
+  announce: () => Effect.void,
+  announceCatalog: () => Effect.void,
+});
 
 it.effect(
   "provider transition retires the old gateway before rebind, preserves session baseline, and stages only assigned entries",
@@ -49,6 +55,7 @@ it.effect(
         announceTools: () => Effect.void,
         isListening: () => false,
         onToolsListed: () => () => undefined,
+        onSignInRefused: () => () => undefined,
         onFailuresChanged: (listener) => {
           failuresChanged = listener;
           return () => undefined;
@@ -97,6 +104,7 @@ it.effect(
         registry,
         Layer.mock(ProjectMcpSecretStore)({ reconcile: () => Effect.void }),
         Layer.mock(ProjectMcpOAuth)({ setAuthorizedHandler: () => {} }),
+        noNotices,
       );
       yield* Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
@@ -464,11 +472,16 @@ it.effect(
           announceTools: () => Effect.void,
           isListening: () => false,
           onToolsListed: () => () => undefined,
+          onSignInRefused: () => () => undefined,
           onFailuresChanged: () => () => undefined,
           resolveCatalogSession: (id) => Effect.sync(() => active.get(id)),
           resolveHarnessSession: (identity, id) =>
             Effect.sync(() =>
-              active.get(id)?.harnessSessionId === identity ? active.get(id) : undefined,
+              [...active.values()].find(
+                (session) =>
+                  session.harnessSessionId === identity &&
+                  (id === undefined || session.catalogSessionId === id),
+              ),
             ),
           applyCatalogRevision: (input) =>
             Effect.suspend(() =>
@@ -504,6 +517,7 @@ it.effect(
           registry,
           Layer.mock(ProjectMcpSecretStore)({ reconcile: () => Effect.void }),
           Layer.mock(ProjectMcpOAuth)({ setAuthorizedHandler: () => {} }),
+          noNotices,
         );
         yield* Effect.gen(function* () {
           const application = yield* McpCatalogApplicationService;
