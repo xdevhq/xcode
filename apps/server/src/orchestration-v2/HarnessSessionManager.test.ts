@@ -3768,9 +3768,13 @@ it.effect.each([false, true])(
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
       const restart = yield* Ref.make(false);
+      const prepared = yield* Ref.make<
+        ReadonlyArray<{ readonly threadId: ThreadId; readonly runtimeId: string }>
+      >([]);
       const coordinator = Layer.mock(McpCatalogApplicationService)({
         requiresRestart: () => Ref.get(restart),
-        prepareNativeRuntime: () => Effect.void,
+        prepareNativeRuntime: ({ threadId, runtimeId }) =>
+          Ref.update(prepared, (all) => [...all, { threadId, runtimeId }]),
         drain: () => Effect.void,
       });
       const snapshot = {
@@ -3812,6 +3816,11 @@ it.effect.each([false, true])(
           runtimePolicy,
           instructionSnapshot: snapshot,
         });
+        // A thread that joins a running process needs its own server list too.
+        const [first, sibling, ...rest] = yield* Ref.get(prepared);
+        assert.deepEqual([first?.threadId, sibling?.threadId], [firstThread, siblingThread]);
+        assert.equal(sibling?.runtimeId, first?.runtimeId);
+        assert.isEmpty(rest);
         yield* Ref.set(restart, true);
         const changed = yield* manager
           .open({

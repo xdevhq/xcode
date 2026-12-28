@@ -19,6 +19,7 @@ import {
   ThreadTokenUsageSnapshot,
   HarnessTurnId,
   OrchestrationV2HarnessGoal,
+  OrchestrationV2HarnessSession,
   OrchestrationV2HarnessThreadNativeMetadata,
 } from "@xcode/contracts";
 import * as HarnessCommitBatch from "./HarnessCommitBatch.ts";
@@ -816,6 +817,9 @@ const layerBase: Layer.Layer<
         : yield* ProjectionStore.decodeHarnessThreadPayload(rows[0].payload_json);
     });
 
+    const decodeStoredHarnessSession = Schema.decodeUnknownEffect(
+      Schema.fromJsonString(Schema.toCodecJson(OrchestrationV2HarnessSession)),
+    );
     const decodeStoredGoal = Schema.decodeUnknownEffect(
       Schema.fromJsonString(OrchestrationV2HarnessGoal),
     );
@@ -932,11 +936,13 @@ const layerBase: Layer.Layer<
                 : event;
             }
             if (event.type === "harness-session.updated") {
-              const { harnessSessions } = yield* projectionStore.getThreadRecords(event.threadId, [
-                "harnessSessions",
-              ]);
-              const current = harnessSessions.find((session) => session.id === event.payload.id);
-              if (current === undefined) return event;
+              // By id: a thread still joining a shared session isn't bound to it yet, and its update
+              // must not drop what the other threads rely on.
+              const rows = yield* sql<{
+                readonly payload_json: string;
+              }>`SELECT payload_json FROM orchestration_v2_projection_harness_sessions WHERE harness_session_id=${event.payload.id}`;
+              if (rows[0] === undefined) return event;
+              const current = yield* decodeStoredHarnessSession(rows[0].payload_json);
               return {
                 ...event,
                 payload: {

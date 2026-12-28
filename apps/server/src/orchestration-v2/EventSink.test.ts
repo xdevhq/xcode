@@ -1946,6 +1946,52 @@ it.layer(layerTest)("EventSinkV2 streaming, guards, and atomicity", (it) => {
     }),
   );
 
+  it.effect("a session update for a thread still joining keeps the shared session's runtime", () =>
+    Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+      const now = yield* DateTime.now;
+      const attached = ThreadId.make("thread:shared-session-attached");
+      const joining = ThreadId.make("thread:shared-session-joining");
+      const session = makeHarnessSession(HarnessSessionId.make("shared-session-joining"), now);
+      yield* eventSink.write({
+        events: [
+          threadCreatedEvent("event:shared-attached", makeThread(attached, now)),
+          threadCreatedEvent("event:shared-joining", makeThread(joining, now)),
+        ],
+      });
+      yield* eventSink.write({
+        advanceHarnessSessionRuntime: session.id,
+        events: [
+          {
+            id: EventId.make("event:shared-attach"),
+            type: "harness-session.attached",
+            threadId: attached,
+            occurredAt: now,
+            payload: { ...session, instructionRuntimeId: "runtime" },
+          },
+        ],
+      });
+      // A harness reports its session without the runtime id, which only the manager knows.
+      yield* eventSink.write({
+        events: [attached, joining].map((threadId) => ({
+          id: EventId.make(`event:shared-update:${threadId}`),
+          type: "harness-session.updated" as const,
+          threadId,
+          occurredAt: now,
+          payload: session,
+        })),
+      });
+      const { harnessSessions } = yield* projectionStore.getThreadRecords(attached, [
+        "harnessSessions",
+      ]);
+      assert.deepEqual(
+        harnessSessions.map(({ instructionRuntimeId }) => instructionRuntimeId),
+        ["runtime"],
+      );
+    }),
+  );
+
   it.effect("does not publish a stale harness start after an interrupt wins", () =>
     Effect.gen(function* () {
       const eventSink = yield* EventSink.EventSinkV2;

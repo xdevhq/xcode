@@ -2539,10 +2539,50 @@ export const layerWithOptions = (
           return updated;
         });
 
+      /** Gives a thread's agent its servers from Resources, whether it starts or joins the process. */
+      const prepareThreadCatalog = Effect.fn("HarnessSessionManager.prepareThreadCatalog")(
+        function* (input: {
+          readonly threadId: ThreadId;
+          readonly harnessInstanceId: HarnessInstanceId;
+          readonly mcpCredentialId: string | undefined;
+          readonly runtimeId: string;
+          readonly appliesOnTurn: boolean;
+          readonly workspaceCwd: string | undefined;
+        }) {
+          const config = yield* mcpSessions.read(input.threadId);
+          if (config !== undefined && config.harnessSessionId === input.mcpCredentialId)
+            yield* mcpSessions.replaceIfCurrent(
+              {
+                threadId: input.threadId,
+                harnessSessionId: config.harnessSessionId,
+                ...(config.nativeRuntimeId === undefined
+                  ? {}
+                  : { nativeRuntimeId: config.nativeRuntimeId }),
+              },
+              {
+                ...config,
+                nativeRuntimeId: input.runtimeId,
+                ...(input.appliesOnTurn ? { appliesMcpCatalogOnTurn: true } : {}),
+              },
+            );
+          if (Option.isNone(mcpCatalogApplications)) return;
+          const { projectId } = yield* projectionStore.getThread(input.threadId);
+          yield* mcpCatalogApplications.value.prepareNativeRuntime({
+            threadId: input.threadId,
+            projectId,
+            harnessInstanceId: input.harnessInstanceId,
+            runtimeId: input.runtimeId,
+            workspaceCwd: input.workspaceCwd ?? config?.workspaceCwd,
+          });
+        },
+        (effect) => Effect.ignore(effect),
+      );
+
       const ensureThreadAttached = (input: {
         readonly harnessSessionId: HarnessSessionId;
         readonly threadId: ThreadId;
         readonly harnessInstanceId: HarnessInstanceId;
+        readonly workspaceCwd?: string | undefined;
       }) =>
         Effect.suspend(() => {
           let attachedTo: HarnessAdapter.HarnessAdapterSessionRuntime | undefined;
@@ -2580,6 +2620,16 @@ export const layerWithOptions = (
                   threadId: input.threadId,
                   harnessInstanceId: input.harnessInstanceId,
                   runtimeId: attached.runtime.harnessSession.instructionRuntimeId,
+                });
+                yield* prepareThreadCatalog({
+                  threadId: input.threadId,
+                  harnessInstanceId: input.harnessInstanceId,
+                  mcpCredentialId: prepared.mcpCredentialId,
+                  runtimeId: attached.runtime.harnessSession.instructionRuntimeId,
+                  appliesOnTurn:
+                    attached.runtime.harnessSession.capabilities.tools.appliesMcpCatalogOnTurn ===
+                    true,
+                  workspaceCwd: input.workspaceCwd,
                 });
               }
               if (prepared.mcpCredentialId !== undefined) {
@@ -4340,6 +4390,7 @@ export const layerWithOptions = (
                   harnessSessionId: input.harnessSessionId,
                   threadId: input.threadId,
                   harnessInstanceId: existing.runtime.instanceId,
+                  workspaceCwd: input.runtimePolicy.cwd ?? undefined,
                 });
                 yield* touchActivity(input.harnessSessionId);
                 const live = (yield* Ref.get(sessions)).get(key);
@@ -4412,36 +4463,14 @@ export const layerWithOptions = (
                   dropMcpCredentialReservation(input.threadId, mcpCredentialId);
                 }
               });
-              const mcpConfig = yield* mcpSessions.read(input.threadId);
-              if (mcpConfig !== undefined && mcpConfig.harnessSessionId === mcpCredentialId)
-                yield* mcpSessions.replaceIfCurrent(
-                  {
-                    threadId: input.threadId,
-                    harnessSessionId: mcpConfig.harnessSessionId,
-                    ...(mcpConfig.nativeRuntimeId === undefined
-                      ? {}
-                      : { nativeRuntimeId: mcpConfig.nativeRuntimeId }),
-                  },
-                  {
-                    ...mcpConfig,
-                    nativeRuntimeId: instructionRuntimeId,
-                    ...(capabilities.tools.appliesMcpCatalogOnTurn === true
-                      ? { appliesMcpCatalogOnTurn: true }
-                      : {}),
-                  },
-                );
-              if (Option.isSome(mcpCatalogApplications)) {
-                const thread = yield* projectionStore.getThread(input.threadId).pipe(Effect.orDie);
-                yield* mcpCatalogApplications.value
-                  .prepareNativeRuntime({
-                    threadId: input.threadId,
-                    projectId: thread.projectId,
-                    harnessInstanceId: input.modelSelection.instanceId,
-                    runtimeId: instructionRuntimeId,
-                    workspaceCwd: input.runtimePolicy.cwd ?? undefined,
-                  })
-                  .pipe(Effect.ignore);
-              }
+              yield* prepareThreadCatalog({
+                threadId: input.threadId,
+                harnessInstanceId: input.modelSelection.instanceId,
+                mcpCredentialId,
+                runtimeId: instructionRuntimeId,
+                appliesOnTurn: capabilities.tools.appliesMcpCatalogOnTurn === true,
+                workspaceCwd: input.runtimePolicy.cwd ?? undefined,
+              });
               const sessionScope = yield* Scope.fork(sessionScopes);
               // Keep port discovery scanning while any harness session is open, including ACP/Muse.
               if (Option.isSome(portDiscovery)) {
