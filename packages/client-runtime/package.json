@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./access-matrix": "./src/accessMatrix.ts",
+    "./created-pairing-links": "./src/createdPairingLinks.ts",
     "./pull-request-diff-fold": "./src/pullRequestDiffFold.ts",
     "./zip/bounded-zip": "./src/zip/boundedZip.ts",
     "./zip/directory": "./src/zip/zipDirectory.ts",
@@ -49,6 +51,8 @@
     "./secret-request": "./src/secretRequest.ts",
     "./feedback-request": "./src/feedbackRequest.ts",
     "./handoff-request": "./src/handoffRequest.ts",
+    "./environment-access": "./src/environmentAccess.ts",
+    "./qr-code-path": "./src/qrCodePath.ts",
     "./link-batch": "./src/linkBatch.ts",
     "./link-request": "./src/linkRequest.ts",
     "./linked-thread": "./src/linkedThread.ts",

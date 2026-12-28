@@ -1799,6 +1799,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("tracked folders multi repo workspace code-workspace rescan add folder")],
   },
   {
+    id: "all-clients",
+    title: msg("Clients on every environment"),
+    to: "/settings/access",
+    searchTerms: [msg("devices browsers sessions access revoke last connected everywhere")],
+  },
+  {
     id: "environment-icon",
     title: msg("Environment icon"),
     to: "/settings/access",
@@ -1922,7 +1928,7 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "preview-tunnel",
     title: msg("Preview tunnel"),
     to: "/settings/access",
-    targetId: "connections-environment",
+    targetId: "access-settings",
     searchTerms: [
       msg("localhost loopback port forwarding open on this device browser tabs stream security"),
     ],

@@ -8,7 +8,7 @@ import {
   desktopPrimaryCredentialExpiry,
   refreshDesktopPrimaryBackendState,
 } from "~/state/desktopPrimaryBackend";
-import { formatExpiresInLabel } from "~/timestampFormat";
+import { formatExpiresInLabel } from "@xcode/client-runtime/relative-time";
 
 import {
   AlertDialog,

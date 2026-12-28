@@ -69,6 +69,7 @@ function SettingsListContent() {
     <SettingsList
       connections={[
         environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length),
+        accessRow(gt`Sharing & access`, Object.keys(savedConnectionsById).length),
         {
           id: "SettingsNotifications",
           icon: "bell.badge",
@@ -141,6 +142,16 @@ function relayRow(label: string): SettingsListRow {
     icon: "point.3.connected.trianglepath.dotted",
     label,
     target: "SettingsRelay",
+  };
+}
+
+function accessRow(label: string, environmentCount: number): SettingsListRow {
+  return {
+    id: "SettingsAccess",
+    icon: "person.2",
+    label,
+    disabled: environmentCount === 0,
+    target: "SettingsAccess",
   };
 }
 

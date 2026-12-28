@@ -16,6 +16,8 @@ import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { subscribe } from "../rpc/client.ts";
 import { executeConnectedEnvironmentHttpRequest } from "./environmentHttpAuth.ts";
 import { createEnvironmentCommand, createEnvironmentSubscriptionAtomFamily } from "./runtime.ts";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 const ACCESS_REQUEST_TIMEOUT_MS = 8_000;
 
@@ -81,6 +83,19 @@ function projectAuthAccessSnapshot(
     payload: snapshot,
   };
   return [snapshot, [projected]];
+}
+
+/**
+ * Asks for the access snapshot again and returns the one held until the answer arrives. Every
+ * other snapshot from then on was read after this call.
+ */
+export function rereadAuthAccess<E>(
+  registry: AtomRegistry.AtomRegistry,
+  atom: Atom.Atom<AsyncResult.AsyncResult<AuthAccessStreamEvent, E>>,
+): AuthAccessSnapshot | null {
+  registry.refresh(atom);
+  const event = AsyncResult.getOrElse(registry.get(atom), () => null);
+  return event?.type === "snapshot" ? event.payload : null;
 }
 
 /** Access management runs on the chosen environment with this client's own session there. */

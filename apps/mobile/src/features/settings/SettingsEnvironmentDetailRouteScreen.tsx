@@ -49,6 +49,7 @@ import {
 } from "./environment-maintenance";
 import { environmentReleaseCheckAtom, releaseCheckValue } from "./environmentUpdateCheck";
 import { harnessUpdateCheckFailed } from "@xcode/client-runtime/harness-update";
+import { ListRow } from "../../components/ui/ListRow";
 import { SharedThreadsSection } from "./SharedThreadsSection";
 
 export function SettingsEnvironmentDetailRouteScreen({
@@ -264,6 +265,14 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                 navigation.navigate("SettingsEnvironmentNew", { routeFor: environmentId })
               }
             />
+            <SettingsSection>
+              <ListRow
+                icon="person.2"
+                label={gt`Sharing & access`}
+                description={gt`Clients and pairing links`}
+                onPress={() => navigation.navigate("SettingsAccess", { scope: environmentId })}
+              />
+            </SettingsSection>
             {connected ? <SharedThreadsSection environmentId={environmentId} /> : null}
             {outdated ? (
               <OutdatedServerUpdateSection

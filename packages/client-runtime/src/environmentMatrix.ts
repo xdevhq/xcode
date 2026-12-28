@@ -21,6 +21,8 @@ export type MatrixState =
   /** `text` replaces the usual word for it. */
   | { readonly kind: "on" | "off" | "none"; readonly text?: string | Msg }
   | { readonly kind: "offline" | "sign-in" }
+  /** When a client last connected; `now` while it is. */
+  | { readonly kind: "time"; readonly text: string | Msg; readonly now: boolean }
   /** Not read yet, or the read failed. Never shown as "Not added". */
   | { readonly kind: "unknown"; readonly failed: boolean }
   /** `text` says what failed, when more is known than that it failed to start. */
@@ -36,6 +38,8 @@ export interface MatrixRow {
   readonly name: string;
   /** A second line that tells it from a row with the same name, such as its project. */
   readonly detail?: string | undefined;
+  /** Replaces a plain row's trailing text; null for none. */
+  readonly count?: string | Msg | null;
   /** The name and second line for the grid, whose first column is narrow, when they differ. */
   readonly grid?: { readonly name: string; readonly detail: string } | undefined;
   readonly states: ReadonlyMap<EnvironmentId, MatrixState>;
@@ -93,6 +97,8 @@ export function matrixStateLabel(state: MatrixState): string | Msg {
       return state.text ?? msg({ context: "state on one environment" })`Off`;
     case "none":
       return state.text ?? msg("Not added");
+    case "time":
+      return state.text;
     case "offline":
       return msg({ context: "state of an environment" })`Offline`;
     case "sign-in":
@@ -161,6 +167,7 @@ export function matrixCount(
   row: MatrixRow,
   environments: ReadonlyArray<MatrixEnvironment>,
 ): string | Msg | undefined {
+  if (row.count !== undefined) return row.count ?? undefined;
   if (row.detail !== undefined) return row.detail;
   const online = environments.filter((environment) => environment.online);
   const states = online.map((environment) => matrixState(row, environment));
@@ -200,6 +207,8 @@ export interface EnvironmentWriteOutcome<Environment extends MatrixEnvironment> 
   readonly saved: ReadonlyArray<Environment>;
   readonly failed: ReadonlyArray<{
     readonly environment: Environment;
+    /** Absent for a write that was refused or interrupted. */
+    readonly error?: unknown;
     readonly reason: (resolve: M) => string;
     /** Nothing was sent. */
     readonly refused?: true;
@@ -236,6 +245,7 @@ export async function writeToEnvironments<Environment extends MatrixEnvironment>
       const error = interrupted ? null : squashAtomCommandFailure(result);
       failed.push({
         environment,
+        ...(interrupted ? {} : { error }),
         reason: (resolve) =>
           interrupted
             ? resolve(msg("The connection dropped before this finished."))

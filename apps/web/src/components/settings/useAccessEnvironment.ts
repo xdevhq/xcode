@@ -1,7 +1,7 @@
 import type { EnvironmentId } from "@xcode/contracts";
 
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
-import { resolveAccessEnvironmentId } from "./ConnectionsSettings.logic";
+import { resolveAccessEnvironmentId } from "@xcode/client-runtime/environment-access";
 import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 
 /**
