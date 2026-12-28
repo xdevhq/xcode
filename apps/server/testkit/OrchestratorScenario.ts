@@ -335,7 +335,13 @@ export function runOrchestratorV2Scenario(
         Effect.gen(function* () {
           const projection = yield* orchestrator.getThreadProjection(threadId);
           const request = findPendingRuntimeRequest(projection);
-          if (request !== undefined) {
+          // A question's request is stored before the item that lists what it asks.
+          const answerable =
+            request?.kind !== "user_input" ||
+            projection.turnItems.some(
+              (item) => item.type === "user_input_request" && item.requestId === request.id,
+            );
+          if (request !== undefined && answerable) {
             return request;
           }
           if (scenarioWaitExhausted(attemptsRemaining, deadlineAt)) {
