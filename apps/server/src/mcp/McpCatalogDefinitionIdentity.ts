@@ -50,7 +50,12 @@ const oauthRegistrationIdentityChanged = (
   if (previous.registration.type !== draft.registration.type) return true;
   if (draft.registration.type === "automatic") return false;
   if (previous.registration.type !== "pre-registered") return true;
-  if (previous.registration.clientId !== draft.registration.clientId) return true;
+  if (
+    previous.registration.clientId !== draft.registration.clientId ||
+    previous.registration.issuer !== draft.registration.issuer ||
+    previous.registration.tokenEndpoint !== draft.registration.tokenEndpoint
+  )
+    return true;
   const previousSecret = previous.registration.clientSecret;
   const draftSecret = draft.registration.clientSecret;
   return previousSecret === undefined

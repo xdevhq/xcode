@@ -93,7 +93,7 @@ it.effect(
         gateway,
         registry,
         Layer.mock(ProjectMcpSecretStore)({ reconcile: () => Effect.void }),
-        Layer.mock(ProjectMcpOAuth)({ authorizationFetch: fetch }),
+        Layer.mock(ProjectMcpOAuth)({ setAuthorizedHandler: () => {} }),
       );
       yield* Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
@@ -497,7 +497,7 @@ it.effect(
           gateway,
           registry,
           Layer.mock(ProjectMcpSecretStore)({ reconcile: () => Effect.void }),
-          Layer.mock(ProjectMcpOAuth)({ authorizationFetch: fetch }),
+          Layer.mock(ProjectMcpOAuth)({ setAuthorizedHandler: () => {} }),
         );
         yield* Effect.gen(function* () {
           const application = yield* McpCatalogApplicationService;

@@ -24,8 +24,11 @@ server must be saved and signed in first. A project or thread can override any
 field of an inherited server, including its name and connection. Fields you leave alone keep
 following the server, and **Follow definition** puts a changed one back. A replaced connection
 needs its secrets entered again. OAuth servers sign in per project with **Sign in**, then **Continue** after
-you finish in the browser. The status shows whether a sign-in is saved, not whether the server is
-reachable right now. X Code sends a secret header or a sign-in only to the address you entered. If the
+you finish in the browser. X Code renews a sign-in before it expires. The status shows whether a
+sign-in is saved, not whether the server is reachable right now. If you registered a client with a
+secret and the server signs in at another address, enter that address as the **Issuer** (and the
+**Token endpoint**, if it is elsewhere too): X Code sends the secret only to the server's own address
+or the ones you enter. X Code sends a secret header or a sign-in only to the address you entered. If the
 server redirects to another address, connecting fails and says where to; enter that address if you
 trust it.
 

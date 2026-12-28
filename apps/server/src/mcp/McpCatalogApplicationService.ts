@@ -18,7 +18,6 @@ import { ProjectMcpOAuth } from "./ProjectMcpOAuth.ts";
 import { resolveSessionCatalog } from "./McpCatalogResolver.ts";
 
 const make = Effect.gen(function* () {
-  const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
   const catalog = yield* McpCatalogService;
   const gateway = yield* McpCatalogGateway;
   const sessions = yield* McpHarnessSessions;
@@ -338,11 +337,11 @@ const make = Effect.gen(function* () {
   );
   yield* Effect.acquireRelease(
     Effect.sync(() => {
-      oauth.setAuthorizedHandler?.(() => runPromise(service.reconnect().pipe(Effect.ignore)));
+      oauth.setAuthorizedHandler(() => service.reconnect().pipe(Effect.ignore));
     }),
     () =>
       Effect.sync(() => {
-        oauth.setAuthorizedHandler?.(undefined);
+        oauth.setAuthorizedHandler(undefined);
       }),
   );
   return service;

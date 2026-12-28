@@ -17,12 +17,12 @@ const isLoopbackHostname = (hostname: string): boolean =>
   hostname === "::1" ||
   /^127(?:\.\d{1,3}){3}$/.test(hostname);
 
-const isProjectMcpUrl = (value: string): boolean => {
+const isCredentialUrl = (value: string): boolean => {
   try {
     const url = new URL(value);
     const isAllowedScheme =
       url.protocol === "https:" || (url.protocol === "http:" && isLoopbackHostname(url.hostname));
-    return isAllowedScheme && url.username === "" && url.password === "" && url.search === "";
+    return isAllowedScheme && url.username === "" && url.password === "";
   } catch {
     return false;
   }
@@ -32,11 +32,21 @@ export const ProjectMcpUrl = Schema.String.check(
   Schema.isTrimmed(),
   Schema.isNonEmpty(),
   Schema.isMaxLength(PROJECT_MCP_URL_MAX_LENGTH),
-  Schema.makeFilter(isProjectMcpUrl, {
+  Schema.makeFilter((value) => isCredentialUrl(value) && new URL(value).search === "", {
     message: "Expected an HTTPS or loopback HTTP MCP URL",
   }),
 );
 export type ProjectMcpUrl = typeof ProjectMcpUrl.Type;
+
+/** An address of a sign-in server the user trusts with their client; a token endpoint may have a query. */
+export const ProjectMcpOAuthAddress = Schema.String.check(
+  Schema.isTrimmed(),
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(PROJECT_MCP_URL_MAX_LENGTH),
+  Schema.makeFilter(isCredentialUrl, {
+    message: "Expected an HTTPS or loopback HTTP sign-in address",
+  }),
+);
 
 export const parseProjectMcpOAuthAuthorizationUrl = (value: string): string | undefined => {
   if (value.length > PROJECT_MCP_OAUTH_AUTHORIZATION_URL_MAX_LENGTH) return undefined;
@@ -155,12 +165,22 @@ const ProjectMcpHeaderDraft = Schema.Struct({
   credential: ProjectMcpCredentialDraft,
 });
 
+/**
+ * Where a registered client signs in, when that isn't the MCP server's own origin. A client secret
+ * goes nowhere else, so what the server says about its sign-in can't send it to another address.
+ */
+const ProjectMcpOAuthPins = {
+  issuer: Schema.optional(ProjectMcpOAuthAddress),
+  tokenEndpoint: Schema.optional(ProjectMcpOAuthAddress),
+};
+
 const ProjectMcpOAuthRegistration = Schema.Union([
   Schema.Struct({ type: Schema.Literal("automatic") }),
   Schema.Struct({
     type: Schema.Literal("pre-registered"),
     clientId: TrimmedNonEmptyString,
     clientSecret: Schema.optional(ProjectMcpCredentialRef),
+    ...ProjectMcpOAuthPins,
   }),
 ]);
 
@@ -170,6 +190,7 @@ const ProjectMcpOAuthRegistrationDraft = Schema.Union([
     type: Schema.Literal("pre-registered"),
     clientId: TrimmedNonEmptyString,
     clientSecret: Schema.optional(ProjectMcpCredentialDraft),
+    ...ProjectMcpOAuthPins,
   }),
 ]);
 
@@ -639,6 +660,7 @@ const catalogHttpTransportInput = <C extends Schema.Top>(
             type: Schema.Literal("pre-registered"),
             clientId: TrimmedNonEmptyString,
             clientSecret: Schema.optional(credential),
+            ...ProjectMcpOAuthPins,
           }),
         ]),
       }),

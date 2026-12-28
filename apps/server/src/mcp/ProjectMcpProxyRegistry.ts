@@ -57,8 +57,8 @@ export class ProjectMcpProxyRegistry extends Context.Service<
 >()("xcode/mcp/ProjectMcpProxyRegistry") {}
 const make = Effect.gen(function* () {
   const secrets = yield* Secrets.ProjectMcpSecretStore;
-  const oauth = yield* OAuth.ProjectMcpOAuth;
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+  const signInTo = yield* OAuth.makeServerSignIn;
   const path = yield* Path.Path;
   const directory = path.join((yield* ServerConfig.ServerConfig).stateDir, "mcp-catalogs");
   const start = yield* makeStartCommand;
@@ -126,23 +126,15 @@ const make = Effect.gen(function* () {
         for (const ref of Secrets.credentialIdsForTransport(entry.transport))
           resolved.set(ref, yield* lease.resolve(ref));
         const binding = yield* OAuth.resolveServerBinding(
-          { id: owner, transport: entry.transport },
+          { id: owner, name: entry.name, transport: entry.transport },
           (_id, ref) => lease.resolve(ref),
         );
-        const provider =
-          binding === undefined
-            ? undefined
-            : yield* Effect.gen(function* () {
-                yield* secrets.ensureOAuthStateOwner(owner);
-                const state = yield* secrets.acquireOAuthStateLease(owner);
-                return yield* oauth.providerFor(owner, binding, state);
-              });
         const describe = (cause: unknown) =>
           describeProjectMcpFailure(
             cause,
             entry.transport,
             resolved.values(),
-            provider === undefined,
+            binding === undefined,
           );
         const command =
           entry.transport.type === "stdio"
@@ -157,9 +149,7 @@ const make = Effect.gen(function* () {
                     serverId: owner,
                     transport: entry.transport,
                     resolveSecret: (ref) => resolved.get(ref),
-                    ...(provider
-                      ? { oauthProvider: provider, authorizationFetch: oauth.authorizationFetch }
-                      : {}),
+                    signIn: binding && signInTo(binding),
                   }),
               ),
             catch: (cause) => new ProjectMcpConnectionError({ reason: describe(cause) }),

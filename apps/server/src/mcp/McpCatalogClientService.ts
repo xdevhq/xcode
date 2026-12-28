@@ -40,6 +40,7 @@ import * as Application from "./McpCatalogApplicationService.ts";
 import { catalogBaselineForProject } from "./McpCatalogResolver.ts";
 import { hasCatalogTransportIdentityChange } from "./McpCatalogDefinitionIdentity.ts";
 import * as Secrets from "./ProjectMcpSecretStore.ts";
+import type { McpClientOAuthError } from "./McpClientOAuth.ts";
 import * as OAuth from "./ProjectMcpOAuth.ts";
 import {
   PROJECT_MCP_HANDSHAKE_TIMEOUT_MS,
@@ -52,6 +53,7 @@ const failure = () =>
   new McpCatalogOperationError({ message: "MCP catalog operation could not be completed." });
 
 const testFailure = (message: string) => new McpCatalogOperationError({ message });
+const signInFailure = (error: McpClientOAuthError) => testFailure(error.detail);
 const decodeTestTransport = Schema.decodeUnknownEffect(ProjectMcpTransportSchema);
 const TEST_TOOL_PAGE_LIMIT = 20;
 const TEST_TOOL_LIMIT = 200;
@@ -94,6 +96,8 @@ const mapTransport = Effect.fn("McpCatalogClientService.mapTransport")(function*
                 : {
                     type: "pre-registered" as const,
                     clientId: registration.clientId,
+                    issuer: registration.issuer,
+                    tokenEndpoint: registration.tokenEndpoint,
                     ...(registration.clientSecret === undefined
                       ? {}
                       : { clientSecret: yield* credential(registration.clientSecret) }),
@@ -110,6 +114,7 @@ const make = Effect.gen(function* () {
   const secrets = yield* Secrets.ProjectMcpSecretStore;
   const requests = yield* SecretRequests.SecretRequests;
   const oauth = yield* OAuth.ProjectMcpOAuth;
+  const signInTo = yield* OAuth.makeServerSignIn;
   const random = yield* SecureRandom.SecureRandom;
   // A WebSocket can outlive its grant; resolve persisted authority on each call.
   const actorFor = Effect.fn("McpCatalogClientService.actorFor")(function* (
@@ -221,26 +226,22 @@ const make = Effect.gen(function* () {
       const transport = yield* decodeTestTransport(draft).pipe(
         Effect.mapError(() => testFailure("This connection isn't valid.")),
       );
-      let oauthProvider: Effect.Success<ReturnType<typeof oauth.providerFor>> | undefined;
+      let binding: OAuth.ProjectMcpOAuthServer | undefined;
       if (transport.type !== "stdio" && transport.authorization.type === "oauth") {
         if (
           previous === undefined ||
           owner === undefined ||
           hasCatalogTransportIdentityChange(previous.transport, draft)
         )
-          return yield* testFailure("Save the server and connect OAuth before testing it.");
-        const binding = yield* OAuth.resolveServerBinding(
-          { id: owner, transport: previous.transport },
+          return yield* testFailure("Save the server and sign in to it before testing it.");
+        binding = yield* OAuth.resolveServerBinding(
+          { id: owner, name: previous.name, transport: previous.transport },
           secrets.resolve,
         ).pipe(Effect.mapError(failure));
         if (binding === undefined) return yield* failure();
-        const status = yield* oauth.status(owner, binding).pipe(Effect.mapError(failure));
+        const status = yield* oauth.status(binding).pipe(Effect.mapError(signInFailure));
         if (status !== "connected")
-          return yield* testFailure("Connect OAuth for this server before testing it.");
-        const lease = yield* secrets.acquireOAuthStateLease(owner).pipe(Effect.mapError(failure));
-        oauthProvider = yield* oauth
-          .providerFor(owner, binding, lease)
-          .pipe(Effect.mapError(failure));
+          return yield* testFailure("Sign in to this server before testing it.");
       }
       const describe = (cause: unknown) =>
         testFailure(describeProjectMcpFailure(cause, transport, values.values()));
@@ -252,9 +253,7 @@ const make = Effect.gen(function* () {
                 serverId: owner ?? McpServerId.make("test"),
                 transport,
                 resolveSecret: (ref) => values.get(ref),
-                ...(oauthProvider
-                  ? { oauthProvider, authorizationFetch: oauth.authorizationFetch }
-                  : {}),
+                signIn: binding && signInTo(binding),
               }),
             ),
           catch: describe,
@@ -532,50 +531,47 @@ const make = Effect.gen(function* () {
       definition.definitionId,
     );
     const binding = yield* OAuth.resolveServerBinding(
-      { id: owner, transport: definition.transport },
+      { id: owner, name: definition.name, transport: definition.transport },
       secrets.resolve,
     ).pipe(Effect.mapError(failure));
     if (binding === undefined) return yield* failure();
     if (!readOnly) yield* secrets.ensureOAuthStateOwner(owner).pipe(Effect.mapError(failure));
-    return { owner, binding };
+    return binding;
   });
   const oauthStatus = Effect.fn("McpCatalogClientService.oauthStatus")(function* (
     input: McpCatalogOAuthTarget,
     sessionId: AuthSessionId,
   ) {
-    const { owner, binding } = yield* oauthBinding(input, sessionId, true);
-    return { status: yield* oauth.status(owner, binding).pipe(Effect.mapError(failure)) };
+    const binding = yield* oauthBinding(input, sessionId, true);
+    return { status: yield* oauth.status(binding).pipe(Effect.mapError(signInFailure)) };
   });
   const oauthBegin = Effect.fn("McpCatalogClientService.oauthBegin")(function* (
     input: McpCatalogOAuthTarget,
     sessionId: AuthSessionId,
     redirectOrigin: string | undefined,
   ) {
-    if (
-      redirectOrigin === undefined ||
-      OAuth.parseProjectMcpOAuthOrigin(redirectOrigin) === undefined
-    )
-      return yield* failure();
-    const { owner, binding } = yield* oauthBinding(input, sessionId);
-    return yield* oauth
-      .begin({ serverId: owner, server: binding, redirectOrigin })
-      .pipe(Effect.mapError(failure));
+    const server = yield* oauthBinding(input, sessionId);
+    return yield* oauth.begin({ server, redirectOrigin }).pipe(Effect.mapError(signInFailure));
   });
   const oauthContinue = Effect.fn("McpCatalogClientService.oauthContinue")(function* (
     input: McpCatalogOAuthTarget,
     sessionId: AuthSessionId,
   ) {
-    const { owner, binding } = yield* oauthBinding(input, sessionId);
-    yield* oauth.continuePending(owner, binding).pipe(Effect.mapError(failure));
+    const binding = yield* oauthBinding(input, sessionId);
+    const status = yield* oauth.status(binding).pipe(Effect.mapError(signInFailure));
+    if (status === "authorization-pending")
+      return yield* testFailure("Finish the sign-in in your browser first.");
+    if (status !== "connected")
+      return yield* testFailure(`The sign-in to ${binding.name} didn't finish. Sign in again.`);
     yield* application.drain().pipe(Effect.ignore);
   });
   const oauthDisconnect = Effect.fn("McpCatalogClientService.oauthDisconnect")(function* (
     input: McpCatalogOAuthTarget,
     sessionId: AuthSessionId,
   ) {
-    const { owner } = yield* oauthBinding(input, sessionId);
-    yield* oauth.disconnect(owner).pipe(Effect.mapError(failure));
-    yield* application.disconnect(owner).pipe(Effect.ignore);
+    const binding = yield* oauthBinding(input, sessionId);
+    yield* oauth.disconnect(binding).pipe(Effect.mapError(signInFailure));
+    yield* application.disconnect(binding.serverId).pipe(Effect.ignore);
   });
   return {
     read,

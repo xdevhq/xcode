@@ -88,15 +88,6 @@ export class ProjectMcpSecretUnavailableError extends Schema.TaggedError<Project
   }
 }
 
-export class ProjectMcpOAuthStateUnavailableError extends Schema.TaggedError<ProjectMcpOAuthStateUnavailableError>()(
-  "ProjectMcpOAuthStateUnavailableError",
-  { serverId: McpServerId },
-) {
-  override get message(): string {
-    return `OAuth state is unavailable for MCP server '${this.serverId}'.`;
-  }
-}
-
 export class ProjectMcpSecretDraftError extends Schema.TaggedError<ProjectMcpSecretDraftError>()(
   "ProjectMcpSecretDraftError",
   { message: Schema.String },
@@ -107,7 +98,6 @@ export const ProjectMcpSecretError = Schema.Union([
   ProjectMcpSecretCleanupError,
   ProjectMcpSecretOwnershipError,
   ProjectMcpSecretUnavailableError,
-  ProjectMcpOAuthStateUnavailableError,
   ProjectMcpSecretDraftError,
 ]);
 export type ProjectMcpSecretError = typeof ProjectMcpSecretError.Type;
@@ -212,22 +202,6 @@ export interface ProjectMcpSecretLease {
   ) => Effect.Effect<string, ProjectMcpSecretError>;
 }
 
-export interface ProjectMcpOAuthStateLease {
-  readonly listAuxiliarySecrets: () => Effect.Effect<
-    ReadonlyArray<ProjectMcpCredentialIdType>,
-    ProjectMcpSecretError
-  >;
-  readonly resolve: (
-    credentialId: ProjectMcpCredentialIdType,
-  ) => Effect.Effect<string, ProjectMcpSecretError>;
-  readonly create: (
-    value: string,
-  ) => Effect.Effect<ProjectMcpCredentialIdType, ProjectMcpSecretError>;
-  readonly remove: (
-    credentialId: ProjectMcpCredentialIdType,
-  ) => Effect.Effect<void, ProjectMcpSecretError>;
-}
-
 export interface ProjectMcpSecretStoreShape {
   readonly prepareCreate: (
     serverId: McpServerId,
@@ -248,7 +222,7 @@ export interface ProjectMcpSecretStoreShape {
     serverId: McpServerId,
     value: string,
   ) => Effect.Effect<ProjectMcpCredentialIdType, ProjectMcpSecretError>;
-  /** Ensure a definition-scoped OAuth owner exists before state is written or leased. */
+  /** Ensure a definition-scoped OAuth owner exists before state is written. */
   readonly ensureOAuthStateOwner: (
     serverId: McpServerId,
   ) => Effect.Effect<void, ProjectMcpSecretError>;
@@ -270,9 +244,6 @@ export interface ProjectMcpSecretStoreShape {
     serverId: McpServerId,
     credentialIds: ReadonlyArray<ProjectMcpCredentialIdType>,
   ) => Effect.Effect<ProjectMcpSecretLease, ProjectMcpSecretError, Scope.Scope>;
-  readonly acquireOAuthStateLease: (
-    serverId: McpServerId,
-  ) => Effect.Effect<ProjectMcpOAuthStateLease, ProjectMcpSecretError, Scope.Scope>;
   readonly revokeOAuthState: (serverId: McpServerId) => Effect.Effect<void, ProjectMcpSecretError>;
   readonly reconcile: (
     catalog: ReadonlyArray<{
@@ -336,8 +307,6 @@ const make = Effect.gen(function* () {
     yield* readJson(JOURNAL_SECRET_NAME, decodeJournal, emptyJournal),
   );
   const leases = yield* Ref.make(new Map<ProjectMcpCredentialIdType, number>());
-  const oauthStateLeaseCounts = yield* Ref.make(new Map<McpServerId, number>());
-  const oauthStateEpochs = yield* Ref.make(new Map<McpServerId, number>());
   const mutex = yield* Semaphore.make(1);
   // A retired catalog credential is not safe to clean up until a reconcile
   // has observed the durable catalog after the retirement was recorded.
@@ -392,15 +361,13 @@ const make = Effect.gen(function* () {
     const server = manifest.servers[serverId];
     if (server === undefined) return;
     const leaseCounts = yield* Ref.get(leases);
-    const oauthStateLeaseCount = (yield* Ref.get(oauthStateLeaseCounts)).get(serverId) ?? 0;
     const deletable = server.retired.filter((id) => (leaseCounts.get(id) ?? 0) === 0);
     if (
       deletable.length === 0 &&
       (server.removed !== true ||
         server.credentials.length > 0 ||
         server.retired.length > 0 ||
-        server.auxiliary.length > 0 ||
-        oauthStateLeaseCount > 0)
+        server.auxiliary.length > 0)
     )
       return;
     yield* Effect.forEach(deletable, removeCredential, { discard: true }).pipe(
@@ -417,8 +384,7 @@ const make = Effect.gen(function* () {
       updated.removed === true &&
         updated.credentials.length === 0 &&
         updated.retired.length === 0 &&
-        updated.auxiliary.length === 0 &&
-        oauthStateLeaseCount === 0
+        updated.auxiliary.length === 0
         ? withoutServer(current, serverId)
         : serverSecretsWith(current, serverId, updated),
     ).pipe(Effect.mapError((cause) => new ProjectMcpSecretCleanupError({ serverId, cause })));
@@ -564,61 +530,32 @@ const make = Effect.gen(function* () {
         Effect.map((prepared) => ({ name, prepared })),
       ),
     );
-    if (
-      draft.authorization.type === "oauth" &&
-      draft.authorization.registration.type === "pre-registered" &&
-      draft.authorization.registration.clientSecret !== undefined
-    ) {
-      const clientSecret = yield* prepareCredential(
-        serverId,
-        draft.authorization.registration.clientSecret,
-        create,
-      );
-      return {
-        transport: {
-          type: draft.type,
-          url: draft.url,
-          headers: preparedHeaders.map(({ name, prepared }) => ({
-            name,
-            credential: prepared.ref,
-          })),
-          authorization: {
-            type: "oauth",
-            registration: {
-              type: "pre-registered",
-              clientId: draft.authorization.registration.clientId,
-              clientSecret: clientSecret.ref,
-            },
-          },
-        },
-        created: [
-          ...preparedHeaders.flatMap(({ prepared }) =>
-            prepared.created ? [prepared.created] : [],
-          ),
-          ...(clientSecret.created ? [clientSecret.created] : []),
-        ],
-      };
-    }
+    const { authorization } = draft;
+    const clientSecret =
+      authorization.type === "oauth" &&
+      authorization.registration.type === "pre-registered" &&
+      authorization.registration.clientSecret !== undefined
+        ? yield* prepareCredential(serverId, authorization.registration.clientSecret, create)
+        : undefined;
+    const registration =
+      authorization.type === "none"
+        ? undefined
+        : authorization.registration.type === "automatic"
+          ? authorization.registration
+          : {
+              ...authorization.registration,
+              clientSecret: clientSecret?.ref,
+            };
     return {
       transport: {
         type: draft.type,
         url: draft.url,
         headers: preparedHeaders.map(({ name, prepared }) => ({ name, credential: prepared.ref })),
         authorization:
-          draft.authorization.type === "none"
-            ? { type: "none" }
-            : draft.authorization.registration.type === "automatic"
-              ? { type: "oauth", registration: { type: "automatic" } }
-              : {
-                  type: "oauth",
-                  registration: {
-                    type: "pre-registered",
-                    clientId: draft.authorization.registration.clientId,
-                  },
-                },
+          registration === undefined ? { type: "none" } : { type: "oauth", registration },
       },
-      created: preparedHeaders.flatMap(({ prepared }) =>
-        prepared.created ? [prepared.created] : [],
+      created: [...preparedHeaders.map(({ prepared }) => prepared), clientSecret].flatMap(
+        (prepared) => (prepared?.created ? [prepared.created] : []),
       ),
     };
   });
@@ -713,29 +650,14 @@ const make = Effect.gen(function* () {
       }),
     );
 
-  const assertOAuthLease = Effect.fn("ProjectMcpSecretStore.assertOAuthLease")(function* (
-    serverId: McpServerId,
-    epoch: number,
-  ) {
-    const manifest = yield* Ref.get(manifests);
-    const server = manifest.servers[serverId];
-    const epochs = yield* Ref.get(oauthStateEpochs);
-    const count = (yield* Ref.get(oauthStateLeaseCounts)).get(serverId) ?? 0;
-    if (server === undefined || (epochs.get(serverId) ?? 0) !== epoch || count === 0) {
-      return yield* new ProjectMcpOAuthStateUnavailableError({ serverId });
-    }
-    return server;
-  });
-
-  const createAuxiliarySecretFor = (serverId: McpServerId, value: string, epoch?: number) =>
+  const createAuxiliarySecret: ProjectMcpSecretStoreShape["createAuxiliarySecret"] = (
+    serverId,
+    value,
+  ) =>
     mutex.withPermits(1)(
       Effect.gen(function* () {
-        const manifest = yield* Ref.get(manifests);
-        if (epoch !== undefined) yield* assertOAuthLease(serverId, epoch);
-        else if (
-          manifest.servers[serverId] === undefined ||
-          manifest.servers[serverId].removed === true
-        ) {
+        const server = (yield* Ref.get(manifests)).servers[serverId];
+        if (server === undefined || server.removed === true) {
           return yield* new ProjectMcpSecretDraftError({
             message: `Cannot add an auxiliary secret to unknown MCP server '${serverId}'.`,
           });
@@ -774,11 +696,6 @@ const make = Effect.gen(function* () {
       }),
     );
 
-  const createAuxiliarySecret: ProjectMcpSecretStoreShape["createAuxiliarySecret"] = (
-    serverId,
-    value,
-  ) => createAuxiliarySecretFor(serverId, value);
-
   const ensureOAuthStateOwner: ProjectMcpSecretStoreShape["ensureOAuthStateOwner"] = (serverId) =>
     mutex.withPermits(1)(
       Effect.gen(function* () {
@@ -800,26 +717,12 @@ const make = Effect.gen(function* () {
         const manifest = yield* Ref.get(manifests);
         const server = manifest.servers[serverId];
         if (server === undefined) return;
-        yield* Ref.update(oauthStateEpochs, (current) => {
-          const next = new Map(current);
-          next.set(serverId, (next.get(serverId) ?? 0) + 1);
-          return next;
-        });
         yield* persistManifest(
           serverSecretsWith(manifest, serverId, {
             removed: true,
             credentials: [],
-            retired: unique([
-              ...server.credentials,
-              ...server.retired,
-              ...(((yield* Ref.get(oauthStateLeaseCounts)).get(serverId) ?? 0) > 0
-                ? []
-                : server.auxiliary),
-            ]),
-            auxiliary:
-              ((yield* Ref.get(oauthStateLeaseCounts)).get(serverId) ?? 0) > 0
-                ? server.auxiliary
-                : [],
+            retired: unique([...server.credentials, ...server.retired, ...server.auxiliary]),
+            auxiliary: [],
           }),
         );
         yield* cleanupRetired(serverId);
@@ -839,19 +742,17 @@ const make = Effect.gen(function* () {
       Effect.map((manifest) => Object.keys(manifest.servers).map((id) => McpServerId.make(id))),
     );
 
-  const removeAuxiliarySecretFor = (
-    serverId: McpServerId,
-    credentialId: ProjectMcpCredentialIdType,
-    epoch?: number,
+  const removeAuxiliarySecret: ProjectMcpSecretStoreShape["removeAuxiliarySecret"] = (
+    serverId,
+    credentialId,
   ) =>
     mutex.withPermits(1)(
       Effect.gen(function* () {
         const manifest = yield* Ref.get(manifests);
         const server = manifest.servers[serverId];
-        if (epoch !== undefined) yield* assertOAuthLease(serverId, epoch);
         if (
           server === undefined ||
-          (epoch === undefined && server.removed === true) ||
+          server.removed === true ||
           (!server.auxiliary.includes(credentialId) && !server.retired.includes(credentialId))
         ) {
           return yield* new ProjectMcpSecretOwnershipError({ serverId, credentialId });
@@ -871,11 +772,6 @@ const make = Effect.gen(function* () {
         yield* cleanupRetired(serverId);
       }),
     );
-
-  const removeAuxiliarySecret: ProjectMcpSecretStoreShape["removeAuxiliarySecret"] = (
-    serverId,
-    credentialId,
-  ) => removeAuxiliarySecretFor(serverId, credentialId);
 
   const resolve: ProjectMcpSecretStoreShape["resolve"] = Effect.fn("ProjectMcpSecretStore.resolve")(
     function* (serverId, credentialId) {
@@ -948,87 +844,12 @@ const make = Effect.gen(function* () {
       }),
     );
 
-  const releaseOAuthStateLease = (serverId: McpServerId) =>
-    mutex.withPermits(1)(
-      Effect.gen(function* () {
-        const counts = yield* Ref.get(oauthStateLeaseCounts);
-        const remaining = (counts.get(serverId) ?? 1) - 1;
-        const nextCounts = new Map(counts);
-        if (remaining <= 0) nextCounts.delete(serverId);
-        else nextCounts.set(serverId, remaining);
-        yield* Ref.set(oauthStateLeaseCounts, nextCounts);
-
-        if (remaining === 0) {
-          const manifest = yield* Ref.get(manifests);
-          const server = manifest.servers[serverId];
-          if (server?.removed === true && server.auxiliary.length > 0) {
-            yield* persistManifest(
-              serverSecretsWith(manifest, serverId, {
-                ...server,
-                retired: unique([...server.retired, ...server.auxiliary]),
-                auxiliary: [],
-              }),
-            );
-          }
-        }
-        yield* cleanupRetired(serverId);
-      }),
-    );
-
-  const acquireOAuthStateLease: ProjectMcpSecretStoreShape["acquireOAuthStateLease"] = (serverId) =>
-    mutex.withPermits(1)(
-      Effect.gen(function* () {
-        const manifest = yield* Ref.get(manifests);
-        const server = manifest.servers[serverId];
-        if (server === undefined || server.removed === true) {
-          return yield* new ProjectMcpSecretDraftError({
-            message: `Cannot lease OAuth state for unknown MCP server '${serverId}'.`,
-          });
-        }
-        const epoch = (yield* Ref.get(oauthStateEpochs)).get(serverId) ?? 0;
-        yield* Ref.update(oauthStateLeaseCounts, (current) => {
-          const next = new Map(current);
-          next.set(serverId, (next.get(serverId) ?? 0) + 1);
-          return next;
-        });
-        yield* Effect.addFinalizer(() =>
-          releaseOAuthStateLease(serverId).pipe(
-            Effect.tapError((error) => Effect.logError(error.message)),
-            Effect.ignore,
-          ),
-        );
-        return {
-          listAuxiliarySecrets: () =>
-            mutex.withPermits(1)(
-              assertOAuthLease(serverId, epoch).pipe(Effect.map(({ auxiliary }) => auxiliary)),
-            ),
-          resolve: (credentialId) =>
-            mutex.withPermits(1)(
-              Effect.gen(function* () {
-                const current = yield* assertOAuthLease(serverId, epoch);
-                if (!current.auxiliary.includes(credentialId)) {
-                  return yield* new ProjectMcpSecretOwnershipError({ serverId, credentialId });
-                }
-                return yield* resolveValue(serverId, credentialId);
-              }),
-            ),
-          create: (value) => createAuxiliarySecretFor(serverId, value, epoch),
-          remove: (credentialId) => removeAuxiliarySecretFor(serverId, credentialId, epoch),
-        } satisfies ProjectMcpOAuthStateLease;
-      }),
-    );
-
   const revokeOAuthState: ProjectMcpSecretStoreShape["revokeOAuthState"] = (serverId) =>
     mutex.withPermits(1)(
       Effect.gen(function* () {
         const manifest = yield* Ref.get(manifests);
         const server = manifest.servers[serverId];
         if (server === undefined) return;
-        yield* Ref.update(oauthStateEpochs, (current) => {
-          const next = new Map(current);
-          next.set(serverId, (next.get(serverId) ?? 0) + 1);
-          return next;
-        });
         if (server.auxiliary.length === 0) return;
         yield* persistManifest(
           serverSecretsWith(manifest, serverId, {
@@ -1118,29 +939,16 @@ const make = Effect.gen(function* () {
           const typedServerId = McpServerId.make(serverId);
           const current = currentByServer.get(typedServerId);
           const currentIds = currentCredentialIds(typedServerId);
-          if (current === undefined && server.removed !== true) {
-            yield* Ref.update(oauthStateEpochs, (epochs) => {
-              const next = new Map(epochs);
-              next.set(typedServerId, (next.get(typedServerId) ?? 0) + 1);
-              return next;
-            });
-          }
           const retired = unique([
             ...server.retired,
             ...server.credentials.filter((id) => !currentIds.includes(id)),
-            ...(current === undefined &&
-            ((yield* Ref.get(oauthStateLeaseCounts)).get(typedServerId) ?? 0) === 0
-              ? server.auxiliary
-              : []),
+            ...(current === undefined ? server.auxiliary : []),
           ]).filter((id) => !currentIds.includes(id));
-          const retainedOAuthState =
-            current === undefined &&
-            ((yield* Ref.get(oauthStateLeaseCounts)).get(typedServerId) ?? 0) > 0;
           const next = {
             removed: current === undefined,
             credentials: currentIds.filter((id) => hasCredential(server, id)),
             retired,
-            auxiliary: current === undefined && !retainedOAuthState ? [] : server.auxiliary,
+            auxiliary: current === undefined ? [] : server.auxiliary,
           } satisfies ServerSecrets;
           yield* persistManifest(serverSecretsWith(yield* Ref.get(manifests), typedServerId, next));
           yield* cleanupRetired(typedServerId);
@@ -1160,7 +968,6 @@ const make = Effect.gen(function* () {
     removeServer,
     resolve,
     acquireLease,
-    acquireOAuthStateLease,
     revokeOAuthState,
     reconcile,
   });

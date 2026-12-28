@@ -52,6 +52,7 @@ import {
   mcpCatalogDestinationView,
   mcpDefinitionInputFromForm,
   mcpFormFromDefinition,
+  newRegisteredClient,
   mcpOverrideFieldsFromRow,
   mcpOverrideInput,
   mcpOverridePatchFromFields,
@@ -809,7 +810,7 @@ const OAUTH_STATUS_LABELS: Record<ProjectMcpOAuthStatus, string> = {
   "authorization-pending": "Sign-in started. Finish it in your browser, then continue.",
   // A stored grant is all the server knows; it doesn't prove the server accepts it right now.
   connected: "Sign-in saved. Sessions use it on their next delivery.",
-  error: "Sign-in failed. Connect again.",
+  error: "The server wants more access than this sign-in gives. Sign in again.",
 };
 
 /**
@@ -1373,7 +1374,7 @@ function McpTransportFields({
                 if (value === "none" || value === "oauth-automatic")
                   update({ authorization: { type: value } });
                 if (value === "oauth-pre-registered")
-                  update({ authorization: { type: value, clientId: "", clientSecret: null } });
+                  update({ authorization: newRegisteredClient });
               }}
             >
               <SelectTrigger size="sm" aria-label="Sign-in">
@@ -1432,6 +1433,30 @@ function McpTransportFields({
                   />
                 )}
               </div>
+              <label className="block space-y-1.5 text-sm">
+                <span>Issuer, if not the server's own</span>
+                <Input
+                  value={authorization.issuer}
+                  inputMode="url"
+                  placeholder="https://"
+                  onChange={(event) =>
+                    update({ authorization: { ...authorization, issuer: event.target.value } })
+                  }
+                />
+              </label>
+              <label className="block space-y-1.5 text-sm">
+                <span>Token endpoint, if not on the issuer's address</span>
+                <Input
+                  value={authorization.tokenEndpoint}
+                  inputMode="url"
+                  placeholder="https://"
+                  onChange={(event) =>
+                    update({
+                      authorization: { ...authorization, tokenEndpoint: event.target.value },
+                    })
+                  }
+                />
+              </label>
             </div>
           ) : null}
           <CredentialList

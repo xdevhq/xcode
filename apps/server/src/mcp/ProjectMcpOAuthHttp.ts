@@ -13,24 +13,15 @@ const encodeJson = Schema.encodeUnknownSync(Schema.fromJsonString(Schema.Unknown
 
 /**
  * Adapts the Web-standard OAuth callback service to X Code's Effect HTTP router.
- * The OAuth service owns validation and state consumption; this layer only
- * performs the request/response conversion and deliberately returns a generic
- * failure page so provider errors cannot be reflected to the browser.
+ * The OAuth service owns validation, state consumption and the text of a failure;
+ * this layer only converts the request and response.
  */
 export const handleProjectMcpOAuthCallbackRequest = Effect.fn("ProjectMcpOAuthHttp.handleCallback")(
   function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const oauth = yield* ProjectMcpOAuth.ProjectMcpOAuth;
     const webRequest = yield* HttpServerRequest.toWeb(request);
-    const response = yield* oauth.completeCallback(webRequest).pipe(
-      Effect.orElseSucceed(
-        () =>
-          new Response("OAuth authorization could not be completed.", {
-            status: 400,
-            headers: { "cache-control": "no-store" },
-          }),
-      ),
-    );
+    const response = yield* oauth.completeCallback(webRequest);
     return HttpServerResponse.fromWeb(response);
   },
 );

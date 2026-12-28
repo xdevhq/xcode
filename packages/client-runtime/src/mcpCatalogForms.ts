@@ -3,6 +3,7 @@ import {
   ProjectMcpCredentialName,
   ProjectMcpEnvironmentVariableName,
   ProjectMcpHeaderName,
+  ProjectMcpOAuthAddress,
   ProjectMcpUrl,
   SecretRef,
   TrimmedNonEmptyString,
@@ -49,7 +50,18 @@ export type McpAuthorizationForm =
       readonly type: "oauth-pre-registered";
       readonly clientId: string;
       readonly clientSecret: McpCredentialField | null;
+      /** Blank unless the client signs in away from the server's own address. */
+      readonly issuer: string;
+      readonly tokenEndpoint: string;
     };
+
+export const newRegisteredClient: McpAuthorizationForm = {
+  type: "oauth-pre-registered",
+  clientId: "",
+  clientSecret: null,
+  issuer: "",
+  tokenEndpoint: "",
+};
 
 export interface McpServerForm {
   readonly name: string;
@@ -134,6 +146,8 @@ export function mcpFormFromDefinition(
             clientSecret: transport.authorization.registration.clientSecret
               ? stored(transport.authorization.registration.clientSecret)
               : null,
+            issuer: transport.authorization.registration.issuer ?? "",
+            tokenEndpoint: transport.authorization.registration.tokenEndpoint ?? "",
           };
   return {
     ...base,
@@ -159,6 +173,7 @@ const decodeEnvName = Schema.decodeUnknownOption(ProjectMcpEnvironmentVariableNa
 const decodeSecretRef = Schema.decodeUnknownOption(SecretRef);
 const decodeNonEmpty = Schema.decodeUnknownOption(TrimmedNonEmptyString);
 const decodeUrl = Schema.decodeUnknownOption(ProjectMcpUrl);
+const decodeOAuthAddress = Schema.decodeUnknownOption(ProjectMcpOAuthAddress);
 
 function credentialInput(
   field: McpCredentialField,
@@ -227,6 +242,8 @@ type FormTransport<C> =
                   readonly type: "pre-registered";
                   readonly clientId: string;
                   readonly clientSecret?: C;
+                  readonly issuer?: string;
+                  readonly tokenEndpoint?: string;
                 };
           };
     };
@@ -294,17 +311,21 @@ function transportFromForm<C>(
         const clientId = decodeNonEmpty(form.authorization.clientId.trim());
         if (clientId._tag === "None")
           return { ok: false as const, error: "Enter the OAuth client ID." };
+        const pins: { issuer?: string; tokenEndpoint?: string } = {};
+        for (const [pin, label] of [
+          ["issuer", "issuer"],
+          ["tokenEndpoint", "token endpoint"],
+        ] as const) {
+          const text = form.authorization[pin].trim();
+          if (text === "") continue;
+          const address = decodeOAuthAddress(text);
+          if (address._tag === "None")
+            return { ok: false as const, error: `Enter an https:// address for the ${label}.` };
+          pins[pin] = address.value;
+        }
         const secret = form.authorization.clientSecret;
-        if (secret === null)
-          return {
-            ok: true as const,
-            value: {
-              type: "oauth" as const,
-              registration: { type: "pre-registered" as const, clientId: clientId.value },
-            },
-          };
-        const clientSecret = credentialInput(secret, "Client secret");
-        if (!clientSecret.ok) return clientSecret;
+        const clientSecret = secret === null ? undefined : credentialInput(secret, "Client secret");
+        if (clientSecret?.ok === false) return clientSecret;
         return {
           ok: true as const,
           value: {
@@ -312,7 +333,8 @@ function transportFromForm<C>(
             registration: {
               type: "pre-registered" as const,
               clientId: clientId.value,
-              clientSecret: clientSecret.value,
+              ...(clientSecret === undefined ? {} : { clientSecret: clientSecret.value }),
+              ...pins,
             },
           },
         };

@@ -1,5 +1,4 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { SseError } from "@modelcontextprotocol/sdk/client/sse.js";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
@@ -64,14 +63,18 @@ export const describeProjectMcpFailure = (
     if (isSecretUnavailable(error))
       return "A stored secret for this server is unavailable. Enter it again.";
     if (isTransportConfigurationError(error) || isRedirectRefused(error)) return error.message;
-    if (error instanceof UnauthorizedError)
-      return "The server requires authorization. Connect OAuth for it first.";
     if (
       (error instanceof StreamableHTTPError || error instanceof SseError) &&
       typeof error.code === "number" &&
       error.code >= 100
-    )
+    ) {
+      if (transport.type !== "stdio" && transport.authorization.type === "oauth") {
+        if (error.code === 401) return "Sign in to this server in Settings → Resources first.";
+        if (error.code === 403)
+          return "The server refused this sign-in. Sign in again with an account that has access.";
+      }
       return `HTTP ${error.code} from upstream.${httpHint(error.code, transport.type)}`;
+    }
     if (error instanceof McpError && error.code === ErrorCode.RequestTimeout)
       return `The server didn't answer within ${PROJECT_MCP_HANDSHAKE_TIMEOUT_MS / 1000} seconds.`;
     if (error instanceof McpError && error.code === ErrorCode.ConnectionClosed)

@@ -20,6 +20,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
+import { FetchHttpClient } from "effect/http";
 import { connectProjectMcp, describeProjectMcpFailure } from "./ProjectMcpConnection.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -91,7 +92,7 @@ it.live("a command runs in the workspace unless it names its own folder", () =>
     const own = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
     const source = `import {Server} from ${JSON.stringify(import.meta.resolve("@modelcontextprotocol/sdk/server/index.js"))}; import {StdioServerTransport} from ${JSON.stringify(import.meta.resolve("@modelcontextprotocol/sdk/server/stdio.js"))}; await new Server({name:process.cwd(),version:'1'},{capabilities:{}}).connect(new StdioServerTransport());`;
     const registry = ProjectMcpProxyRegistry.layer.pipe(
-      Layer.provide(ProjectMcpOAuth.layer({ servers: [] })),
+      Layer.provide(ProjectMcpOAuth.layer.pipe(Layer.provide(FetchHttpClient.layer))),
       Layer.provide(ProjectMcpSecretStore.layer),
       Layer.provide(ServerSecretStore.layer),
       Layer.provide(NodeCrypto.layer),
@@ -186,7 +187,7 @@ it.live(
       const serverFetch = makeServerFetch({
         url: `${own.origin}/mcp`,
         headers: { "X-Api-Key": "secret-key" },
-        authorizationFetch: undefined,
+        signIn: undefined,
       });
       yield* Effect.promise(async () => {
         await serverFetch(`${other.origin}/token`, { method: "POST", body: new URLSearchParams() });
@@ -214,3 +215,59 @@ it("leaves out failure text that could hold a token it does not know", () => {
     "Couldn't connect to the MCP server.",
   );
 });
+it.live("a refused token is refreshed once, and a refusal for more access asks for it", () =>
+  Effect.gen(function* () {
+    const received: Array<string | undefined> = [];
+    const url = yield* Effect.acquireRelease(
+      Effect.callback<{ readonly server: NodeHttp.Server; readonly url: string }>((resume) => {
+        const server = NodeHttp.createServer((request, response) => {
+          const token = request.headers.authorization;
+          received.push(token);
+          if (token === "Bearer fresh")
+            response
+              .writeHead(403, {
+                "www-authenticate": 'Bearer error="insufficient_scope", scope="files:write"',
+              })
+              .end();
+          else response.writeHead(401).end();
+        });
+        server.listen(0, "127.0.0.1", () => {
+          const address = server.address();
+          const port = typeof address === "object" && address ? address.port : 0;
+          resume(Effect.succeed({ server, url: `http://127.0.0.1:${port}/mcp` }));
+        });
+      }),
+      ({ server }) => Effect.sync(() => server.close()),
+    ).pipe(Effect.map((listening) => listening.url));
+    const transport = {
+      type: "streamable-http" as const,
+      url,
+      headers: [],
+      authorization: { type: "oauth" as const, registration: { type: "automatic" as const } },
+    };
+    const wanted: string[] = [];
+    const connect = (tokens: ReadonlyArray<string | undefined>) =>
+      Effect.promise(async () => {
+        const left = [...tokens];
+        const failure = await connectProjectMcp(
+          makeProjectMcpTransport({
+            serverId: McpServerId.make("fixture"),
+            transport,
+            resolveSecret: () => undefined,
+            signIn: {
+              accessToken: () => Promise.resolve(left.shift()),
+              needsScope: (scope) => void wanted.push(scope),
+            },
+          }),
+        ).catch((cause: unknown) => cause);
+        return describeProjectMcpFailure(failure, transport);
+      });
+
+    expect(yield* connect([undefined])).toContain("Sign in to this server");
+    expect(received).toEqual([]);
+    expect(yield* connect(["stale", undefined])).toContain("Sign in to this server");
+    expect(yield* connect(["stale", "fresh"])).toContain("refused this sign-in");
+    expect(received).toEqual(["Bearer stale", "Bearer stale", "Bearer fresh"]);
+    expect(wanted).toEqual(["files:write"]);
+  }).pipe(Effect.scoped),
+);

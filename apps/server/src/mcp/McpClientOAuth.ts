@@ -1,7 +1,7 @@
 // X Code signs agents' MCP servers in itself and keeps the tokens in its secret store.
 // Only the MCP gateway reads them, to add them to the upstream request; they never reach
 // provider config, logs, transcripts or tool output.
-import type { ResolvedMcpServer } from "@xcode/contracts";
+import type { McpServerId, ResolvedMcpServer } from "@xcode/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -21,6 +21,28 @@ import * as KeyedLock from "@xcode/shared/KeyedLock";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { transportErrorCode, UNTRUSTED_CERTIFICATE_CODES } from "../httpClientErrors.ts";
 import { parseCredentialDestination } from "./mcpUpstreamDestination.ts";
+import type { ProjectMcpSecretError } from "./ProjectMcpSecretStore.ts";
+
+/** A server to sign in to; `owner` says whose sign-in it is where servers have ids. */
+export type SignInServer = ResolvedMcpServer & { readonly owner?: McpServerId };
+
+/** Where sign-ins are kept. Every value is one encoded `StoredToken`. */
+export interface SignInGrants {
+  readonly keyOf: (server: SignInServer) => Effect.Effect<string>;
+  readonly get: (key: string) => Effect.Effect<Option.Option<string>, SignInGrantsError>;
+  readonly set: (key: string, grant: string) => Effect.Effect<void, SignInGrantsError>;
+  readonly remove: (key: string) => Effect.Effect<void, SignInGrantsError>;
+}
+export type SignInGrantsError = ServerSecretStore.SecretStoreError | ProjectMcpSecretError;
+
+/** How the browser comes back when X Code itself receives it, instead of a pasted address. */
+export interface SignInReturn {
+  readonly redirectUri: string;
+  /** Where X Code describes itself as a client, for issuers that take that over registration. */
+  readonly clientMetadataUrl?: string;
+  /** Access the server asked for beyond what its metadata lists. */
+  readonly scope?: string;
+}
 
 /** Safe to show: never carries a URL with a code, a token or a secret. */
 export class McpClientOAuthError extends Schema.TaggedError<McpClientOAuthError>()(
@@ -35,7 +57,7 @@ export class McpClientOAuthError extends Schema.TaggedError<McpClientOAuthError>
   },
 ) {}
 
-const StoredToken = Schema.fromJsonString(
+export const StoredToken = Schema.fromJsonString(
   Schema.Struct({
     accessToken: Schema.String,
     refreshToken: Schema.optional(Schema.String),
@@ -56,7 +78,7 @@ const StoredToken = Schema.fromJsonString(
     url: Schema.String,
   }),
 );
-type StoredToken = typeof StoredToken.Type;
+export type StoredToken = typeof StoredToken.Type;
 const decodeStored = Schema.decodeUnknownOption(StoredToken);
 const encodeStored = Schema.encodeEffect(StoredToken);
 const JsonObject = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
@@ -72,6 +94,10 @@ interface Discovery {
   readonly registrationEndpoint: string | undefined;
   readonly scopes: ReadonlyArray<string>;
   readonly basicAuthOnly: boolean;
+  /** Takes the address of a client's description as its id, without registration. */
+  readonly clientMetadataSupported: boolean;
+  /** What the server calls itself; tokens are asked for and refreshed for this. */
+  readonly resource: string;
 }
 
 interface PendingSignIn {
@@ -89,7 +115,7 @@ interface PendingSignIn {
 const REFRESH_MARGIN_MS = 5 * 60_000;
 /** The background refresh waits at least this long, so a short-lived or unrefreshable token never spins. */
 const BACKGROUND_RETRY_MS = 60_000;
-const PENDING_TTL_MS = 10 * 60_000;
+export const PENDING_TTL_MS = 10 * 60_000;
 /** RFC 6749 token error codes; anything else an upstream sends is not shown. */
 const OAUTH_ERROR_CODES: ReadonlySet<string> = new Set([
   "invalid_request",
@@ -153,6 +179,18 @@ function parsePasted(text: string): URL | undefined {
 const sameIdentifier = (left: string, right: string) =>
   left.replace(/\/$/, "") === right.replace(/\/$/, "");
 
+/** A resource may name the server's whole origin or a parent path instead of its exact address. */
+const resourceCovers = (named: string, url: string) => {
+  if (sameIdentifier(named, url)) return true;
+  if (!URL.canParse(named)) return false;
+  const parent = new URL(named);
+  const server = new URL(url);
+  const path = parent.pathname.endsWith("/") ? parent.pathname : `${parent.pathname}/`;
+  return (
+    parent.origin === server.origin && parent.search === "" && server.pathname.startsWith(path)
+  );
+};
+
 const configuredOAuth = (server: ResolvedMcpServer) =>
   server.transport.type === "http" ? server.transport.oauth : undefined;
 const configuredSecret = (server: ResolvedMcpServer) =>
@@ -202,7 +240,15 @@ const grantMatches = (
   return configured?.clientId === grant.clientId && configuredIssuerAllowed(server, grant.issuer);
 };
 
+/** RFC 8414 §2: without the list of methods, the server takes `client_secret_basic`. */
+export const takesBasicAuthOnly = (methods: unknown) =>
+  methods === undefined ||
+  (Array.isArray(methods) &&
+    methods.includes("client_secret_basic") &&
+    !methods.includes("client_secret_post"));
+
 function discoveryFrom(
+  url: string,
   issuer: string,
   protectedResource: Readonly<Record<string, unknown>> | undefined,
   authServer: Readonly<Record<string, unknown>> | undefined,
@@ -222,31 +268,30 @@ function discoveryFrom(
   if (authorizationEndpoint === undefined || tokenEndpoint === undefined) return null;
   const scopes = protectedResource?.scopes_supported;
   const methods = authServer?.token_endpoint_auth_methods_supported;
+  const resource = stringOf(protectedResource?.resource);
   return {
     issuer,
     authorizationEndpoint,
     tokenEndpoint,
+    resource: resource === undefined || sameIdentifier(resource, url) ? url : resource,
+    clientMetadataSupported: authServer?.client_id_metadata_document_supported === true,
     // Like the token endpoint, wherever the issuer's verified metadata puts it: registration
     // sends no secret, and any secret it issues is the issuer's own.
     registrationEndpoint: endpoint(authServer?.registration_endpoint),
     scopes: Array.isArray(scopes)
       ? scopes.filter((scope): scope is string => typeof scope === "string")
       : [],
-    // RFC 8414 §2: without the list, the server takes `client_secret_basic`.
-    basicAuthOnly:
-      methods === undefined ||
-      (Array.isArray(methods) &&
-        methods.includes("client_secret_basic") &&
-        !methods.includes("client_secret_post")),
+    basicAuthOnly: takesBasicAuthOnly(methods),
   };
 }
 
 export class McpClientOAuth extends Context.Service<
   McpClientOAuth,
   {
-    /** The page to approve on. Its redirect is a loopback address the user pastes back. */
+    /** The page to approve on. Without `back`, its redirect is a loopback address the user pastes back. */
     readonly start: (
-      server: ResolvedMcpServer,
+      server: SignInServer,
+      back?: SignInReturn,
     ) => Effect.Effect<{ readonly authorizationUrl: string }, McpClientOAuthError>;
     readonly complete: (
       server: ResolvedMcpServer,
@@ -272,8 +317,30 @@ export class McpClientOAuth extends Context.Service<
   }
 >()("xcode/mcp/McpClientOAuth") {}
 
-const make = Effect.gen(function* () {
+/** Sign-ins of the servers in settings, which have no id: each is kept by name and address. */
+const settingsGrants = Effect.gen(function* () {
   const store = yield* ServerSecretStore.ServerSecretStore;
+  const digest = yield* Digest.Digest;
+  return {
+    // Name and URL: two projects can give one name different servers, each with its own grant.
+    keyOf: (server) =>
+      digest
+        .digestHex(
+          Digest.sha256,
+          new TextEncoder().encode(
+            `${server.name}\u0000${server.transport.type === "http" ? server.transport.url : ""}`,
+          ),
+        )
+        .pipe(Effect.map((hex) => `mcp-client-oauth-${hex.slice(0, 32)}`)),
+    get: (key) =>
+      store.get(key).pipe(Effect.map(Option.map((value) => new TextDecoder().decode(value)))),
+    set: (key, grant) => store.set(key, new TextEncoder().encode(grant)),
+    remove: store.remove,
+  } satisfies SignInGrants;
+});
+
+/** Signs X Code in to MCP servers and keeps their tokens fresh, wherever `store` keeps them. */
+export const makeWith = Effect.fnUntraced(function* (store: SignInGrants) {
   const http = yield* HttpClient.HttpClient;
   const digest = yield* Digest.Digest;
   const random = yield* SecureRandom.SecureRandom;
@@ -295,24 +362,19 @@ const make = Effect.gen(function* () {
   >();
   const backgroundRefreshes = yield* FiberMap.make<string>();
 
-  // Name and URL: two projects can give one name different servers, each with its own grant.
-  const keyOf = (server: ResolvedMcpServer) =>
-    digest
-      .digestHex(
-        Digest.sha256,
-        new TextEncoder().encode(`${server.name}\u0000${urlOf(server) ?? ""}`),
-      )
-      .pipe(Effect.map((hex) => `mcp-client-oauth-${hex.slice(0, 32)}`));
+  const { keyOf } = store;
   const urlOf = (server: ResolvedMcpServer) =>
     server.transport.type === "http" ? server.transport.url : undefined;
   const fail = (server: ResolvedMcpServer, detail: string) =>
     new McpClientOAuthError({ server: server.name, detail });
-  const refuseTrust = (server: ResolvedMcpServer) =>
-    new McpClientOAuthError({
+  const refuseTrust = (server: ResolvedMcpServer, { issuer, tokenEndpoint }: Discovery) => {
+    const elsewhere = new URL(tokenEndpoint).origin !== new URL(issuer).origin;
+    return new McpClientOAuthError({
       server: server.name,
-      detail: `${server.name} sends its sign-in to a server it doesn't trust. Set its OAuth issuer and token endpoint to trust them.`,
+      detail: `${server.name} sends its sign-in to a server it doesn't trust. If you do, enter ${issuer} as its issuer${elsewhere ? ` and ${tokenEndpoint} as its token endpoint` : ""}.`,
       untrusted: true,
     });
+  };
   const randomText = (bytes: number) =>
     random.randomBytes(bytes).pipe(Effect.map(Base64Url.encode));
 
@@ -374,7 +436,7 @@ const make = Effect.gen(function* () {
       (yield* challengedMetadata(resource));
     // A resource document naming another resource describes some other server (RFC 9728 §3.3).
     const named = stringOf(protectedResource?.resource);
-    if (named !== undefined && !sameIdentifier(named, url)) {
+    if (named !== undefined && !resourceCovers(named, url)) {
       discovered.set(url, { at: now, value: null });
       return null;
     }
@@ -391,7 +453,7 @@ const make = Effect.gen(function* () {
       (issuerPath === ""
         ? undefined
         : yield* metadata(`${issuer.origin}${issuerPath}/.well-known/openid-configuration`));
-    const value = discoveryFrom(issuer.toString(), protectedResource, authServer);
+    const value = discoveryFrom(url, issuer.toString(), protectedResource, authServer);
     discovered.set(url, { at: now, value });
     return value;
   });
@@ -403,8 +465,8 @@ const make = Effect.gen(function* () {
       held !== undefined
         ? Option.some(held)
         : Option.flatMap(
-            yield* store.get(key).pipe(Effect.orElseSucceed(() => Option.none<Uint8Array>())),
-            (value) => decodeStored(new TextDecoder().decode(value)),
+            yield* store.get(key).pipe(Effect.orElseSucceed(() => Option.none<string>())),
+            (value) => decodeStored(value),
           );
     return stored.pipe(
       Option.filter((token) => token.url === urlOf(server) && grantMatches(server, token)),
@@ -414,8 +476,7 @@ const make = Effect.gen(function* () {
     server: ResolvedMcpServer,
     token: StoredToken,
   ) {
-    const text = yield* encodeStored(token);
-    yield* store.set(yield* keyOf(server), new TextEncoder().encode(text));
+    yield* store.set(yield* keyOf(server), yield* encodeStored(token));
   });
   const forget = (server: ResolvedMcpServer) =>
     keyOf(server).pipe(
@@ -500,7 +561,10 @@ const make = Effect.gen(function* () {
     return { clientId, issuedClientSecret: stringOf(response.body?.client_secret) };
   });
 
-  const start = Effect.fn("McpClientOAuth.start")(function* (server: ResolvedMcpServer) {
+  const start = Effect.fn("McpClientOAuth.start")(function* (
+    server: SignInServer,
+    back?: SignInReturn,
+  ) {
     const key = yield* keyOf(server);
     const signOutsAtStart = signOuts.get(key) ?? 0;
     const url = urlOf(server);
@@ -512,17 +576,21 @@ const make = Effect.gen(function* () {
       return yield* fail(server, `${server.name} doesn't offer an OAuth sign-in.`);
     }
     if (!tokenEndpointTrusted(server, discovery.issuer, discovery.tokenEndpoint)) {
-      return yield* refuseTrust(server);
+      return yield* refuseTrust(server, discovery);
     }
     // Nothing listens here: the user pastes back the address the browser was sent to.
     const port = yield* random.intBetween(20_000, 60_000);
-    const redirectUri = `http://127.0.0.1:${port}/callback`;
+    const redirectUri = back?.redirectUri ?? `http://127.0.0.1:${port}/callback`;
     const registered =
       server.transport.type === "http" ? server.transport.oauth?.clientId : undefined;
     let client: { readonly clientId: string; readonly issuedClientSecret: string | undefined };
     if (registered !== undefined) {
-      if (!configuredIssuerAllowed(server, discovery.issuer)) return yield* refuseTrust(server);
+      if (!configuredIssuerAllowed(server, discovery.issuer)) {
+        return yield* refuseTrust(server, discovery);
+      }
       client = { clientId: registered, issuedClientSecret: undefined };
+    } else if (discovery.clientMetadataSupported && back?.clientMetadataUrl !== undefined) {
+      client = { clientId: back.clientMetadataUrl, issuedClientSecret: undefined };
     } else if (discovery.registrationEndpoint !== undefined) {
       client = yield* register(server, discovery.registrationEndpoint, redirectUri);
     } else {
@@ -544,8 +612,9 @@ const make = Effect.gen(function* () {
     params.set("state", state);
     params.set("code_challenge", challenge);
     params.set("code_challenge_method", "S256");
-    params.set("resource", url);
-    if (discovery.scopes.length > 0) params.set("scope", discovery.scopes.join(" "));
+    params.set("resource", discovery.resource);
+    const scopes = new Set([...discovery.scopes, ...(back?.scope?.split(" ") ?? [])]);
+    if (scopes.size > 0) params.set("scope", [...scopes].join(" "));
     // Google issues a refresh token only when asked for offline access.
     if (authorization.hostname.endsWith("google.com")) {
       params.set("access_type", "offline");
@@ -609,6 +678,11 @@ const make = Effect.gen(function* () {
         "That address isn't from this sign-in. Paste the address your browser went to after you approved.",
       );
     }
+    // An answer that names another issuer belongs to a sign-in there (RFC 9207).
+    const answeredBy = callback.searchParams.get("iss");
+    if (answeredBy !== null && !sameIdentifier(answeredBy, attempt.discovery.issuer)) {
+      return yield* fail(server, `${server.name} answered from another sign-in server.`);
+    }
     const code = callback.searchParams.get("code");
     if (code === null) {
       return yield* fail(
@@ -626,7 +700,7 @@ const make = Effect.gen(function* () {
         code,
         redirect_uri: attempt.redirectUri,
         code_verifier: attempt.verifier,
-        resource: attempt.url,
+        resource: attempt.discovery.resource,
       },
       {
         id: attempt.clientId,
@@ -646,7 +720,7 @@ const make = Effect.gen(function* () {
       ...(attempt.issuedClientSecret === undefined
         ? {}
         : { issuedClientSecret: attempt.issuedClientSecret }),
-      resource: attempt.url,
+      resource: attempt.discovery.resource,
       url: attempt.url,
     };
     // Under the refresh lock: a refresh already running must not overwrite the new grant. The
@@ -856,7 +930,14 @@ const make = Effect.gen(function* () {
     );
   });
 
-  return McpClientOAuth.of({ start, complete, status, accessToken, holdsToken, signOut });
+  return {
+    start,
+    complete,
+    status,
+    accessToken,
+    holdsToken,
+    signOut,
+  } satisfies McpClientOAuth["Service"];
 });
 
-export const layer = Layer.effect(McpClientOAuth, make);
+export const layer = Layer.effect(McpClientOAuth, Effect.flatMap(settingsGrants, makeWith));

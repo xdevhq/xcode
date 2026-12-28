@@ -749,7 +749,7 @@ const layerMcpCatalogRuntime = McpCatalogApplicationService.layer.pipe(
   Layer.provideMerge(
     McpCatalogGateway.layer.pipe(Layer.provideMerge(ProjectMcpProxyRegistry.layer)),
   ),
-  Layer.provideMerge(ProjectMcpOAuth.layer({ servers: [] })),
+  Layer.provideMerge(ProjectMcpOAuth.layer),
   Layer.provideMerge(ProjectMcpSecretStore.layer),
   Layer.provideMerge(McpCatalogService.layer),
   Layer.tap((context) =>

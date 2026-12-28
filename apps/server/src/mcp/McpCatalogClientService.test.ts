@@ -262,7 +262,6 @@ function fixture(
         return "stored-value";
       }),
     acquireLease: unused,
-    acquireOAuthStateLease: unused,
     revokeOAuthState: unused,
     reconcile: unused,
   });
@@ -350,12 +349,12 @@ function fixture(
           calls.push("oauth-status");
           return "authorization-pending" as const;
         }),
-      providerFor: unused,
+      accessToken: unused,
+      needsScope: unused,
       begin: unused,
-      continuePending: unused,
-      authorizationFetch: fetch,
       completeCallback: unused,
       disconnect: unused,
+      setAuthorizedHandler: () => {},
     }),
     NodeCrypto.layer,
   );
