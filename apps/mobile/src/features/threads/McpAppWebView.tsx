@@ -20,6 +20,7 @@ import {
   mcpAppAllowAttribute,
   mcpAppFileName,
   mcpAppReferencesEqual,
+  mcpAppServerLabel,
   type McpAppReference,
 } from "@xcode/shared/mcpApp";
 import { parseThreadLinkHref } from "@xcode/shared/threadLinks";
@@ -137,6 +138,7 @@ export function ThreadMcpApp(props: {
   // A different app needs a new document even when its asset URL is unchanged,
   // so the WebView key moves on with the document key, not only the URL.
   const [app, setApp] = useState(props.app);
+  const server = mcpAppServerLabel(app);
   if (!mcpAppReferencesEqual(app, props.app)) {
     setApp(props.app);
     setHeight(MCP_APP_INLINE_MAX_HEIGHT);
@@ -369,7 +371,7 @@ export function ThreadMcpApp(props: {
         if (
           !info.value.readOnly &&
           !(await confirm(
-            m(msg`Allow ${{ server: app.server }} to run ${{ tool: info.value.title ?? name }}?`),
+            m(msg`Allow ${{ server }} to run ${{ tool: info.value.title ?? name }}?`),
             JSON.stringify(args, null, 2),
             m(msg({ context: "verb, confirm button" })`Allow`),
             m,
@@ -398,7 +400,7 @@ export function ThreadMcpApp(props: {
         // WebViews cannot prove user activation; confirm links to prevent timer-driven navigation out of X Code.
         if (
           !(await confirm(
-            m(msg`Open a link from ${{ server: app.server }}?`),
+            m(msg`Open a link from ${{ server }}?`),
             url,
             m(msg({ context: "verb, opens a link" })`Open`),
             m,
@@ -434,7 +436,7 @@ export function ThreadMcpApp(props: {
       sendMessage: async (text) => {
         if (
           !(await confirm(
-            m(msg`Send this message from ${{ server: app.server }}?`),
+            m(msg`Send this message from ${{ server }}?`),
             text,
             m(msg({ context: "verb, sends the message" })`Send`),
             m,
@@ -508,7 +510,7 @@ export function ThreadMcpApp(props: {
         const names = files.map((file) => file.name).join(", ");
         if (
           !(await confirm(
-            m(msg`Save a file from ${{ server: app.server }}?`),
+            m(msg`Save a file from ${{ server }}?`),
             names,
             m(msg({ context: "verb, confirm button" })`Save`),
             m,
@@ -605,7 +607,7 @@ export function ThreadMcpApp(props: {
       >
         <Text className="text-sm text-foreground-muted">
           <T>
-            The <Var>{app.server}</Var> app is open full screen
+            The <Var>{server}</Var> app is open full screen
           </T>
         </Text>
       </View>
@@ -620,7 +622,7 @@ export function ThreadMcpApp(props: {
       >
         <Text className="text-sm text-foreground-muted">
           <T>
-            The <Var>{app.server}</Var> app was closed
+            The <Var>{server}</Var> app was closed
           </T>
         </Text>
         <View className="items-center">
@@ -648,7 +650,7 @@ export function ThreadMcpApp(props: {
         <View className="flex-1 items-center justify-center rounded-lg border border-border px-4">
           <Text className="text-center text-sm text-foreground-muted">
             <T>
-              The <Var>{app.server}</Var> app needs a newer <Var>{PRODUCT_NAME}</Var> server on this
+              The <Var>{server}</Var> app needs a newer <Var>{PRODUCT_NAME}</Var> server on this
               environment. Update the server to use it.
             </T>
           </Text>
@@ -657,7 +659,7 @@ export function ThreadMcpApp(props: {
         <View className="flex-1 items-center justify-center">
           <Text className="text-sm text-foreground-muted">
             <T>
-              The <Var>{app.server}</Var> app left its page and was stopped
+              The <Var>{server}</Var> app left its page and was stopped
             </T>
           </Text>
         </View>
@@ -670,7 +672,7 @@ export function ThreadMcpApp(props: {
           onContentProcessDidTerminate={restart}
           onRenderProcessGone={restart}
           source={source}
-          accessibilityLabel={gt`${{ server: app.server }} app`}
+          accessibilityLabel={gt`${{ server }} app`}
           style={{ flex: 1, backgroundColor: "transparent" }}
           nestedScrollEnabled
           decelerationRate={webViewDecelerationRate}
@@ -715,7 +717,7 @@ export function ThreadMcpApp(props: {
         <View className="flex-1 items-center justify-center">
           <Text className="text-sm text-foreground-muted">
             <T>
-              Unable to load the <Var>{app.server}</Var> app
+              Unable to load the <Var>{server}</Var> app
             </T>
           </Text>
         </View>

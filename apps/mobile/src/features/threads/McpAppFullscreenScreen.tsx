@@ -1,3 +1,4 @@
+import { mcpAppServerLabel } from "@xcode/shared/mcpApp";
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { EnvironmentId, ThreadId, TurnItemId } from "@xcode/contracts";
 import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/shell";
@@ -146,7 +147,7 @@ function McpAppFullscreen({
   return (
     <View className="flex-1 bg-screen">
       <AppBar
-        title={app?.server ?? gt`App`}
+        title={app ? mcpAppServerLabel(app) : gt`App`}
         onClose={onClose}
         closeAccessibilityLabel={gt`Exit full screen`}
       />

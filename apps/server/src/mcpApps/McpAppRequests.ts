@@ -11,7 +11,11 @@ import {
   type ThreadId,
   type TurnItemId,
 } from "@xcode/contracts";
-import { mcpAppToolCallableByApp, type McpAppReference } from "@xcode/shared/mcpApp";
+import {
+  CATALOG_MCP_SERVER,
+  mcpAppToolCallableByApp,
+  type McpAppReference,
+} from "@xcode/shared/mcpApp";
 import { mcpAppFromToolItem } from "@xcode/shared/toolOutput";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -20,6 +24,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import { catalogAppScope, type McpAppScope } from "../mcp/ProjectMcpBroker.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import * as HarnessSessionManager from "../orchestration-v2/HarnessSessionManager.ts";
@@ -56,6 +61,14 @@ const toolTitle = (tool: HarnessAdapter.HarnessAdapterMcpTool) =>
     ? tool.annotations.title
     : undefined;
 
+/** A server an agent has by itself knows its tools and resources by the names its apps use. */
+const OWN_SERVER_SCOPE: McpAppScope = {
+  tool: (name) => name,
+  resource: (uri) => uri,
+  toolForApp: (tool) => tool,
+  contentForApp: (content) => content,
+};
+
 const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
@@ -91,6 +104,8 @@ const make = Effect.gen(function* () {
     readonly itemId: TurnItemId;
   }) {
     const { app, harnessThreadId } = yield* resolveApp(input);
+    const scope = app.server === CATALOG_MCP_SERVER ? catalogAppScope(app) : OWN_SERVER_SCOPE;
+    if (scope === undefined) return yield* fail(input.threadId, "not-an-app");
     const projection = yield* threadManagement
       .getThreadRecords(input.threadId, ["harnessThreads"])
       .pipe(Effect.mapError((cause) => fail(input.threadId, "request-failed", cause)));
@@ -108,7 +123,7 @@ const make = Effect.gen(function* () {
     if (runtime === undefined) return yield* fail(input.threadId, "session-stopped");
     const mcpApps: HarnessAdapter.HarnessAdapterMcpApps | undefined = runtime.mcpApps;
     if (mcpApps === undefined) return yield* fail(input.threadId, "harness-unsupported");
-    return { app, harnessThread, mcpApps };
+    return { app, scope, harnessThread, mcpApps };
   });
 
   const findTool = Effect.fn("McpAppRequests.findTool")(function* (
@@ -119,7 +134,8 @@ const make = Effect.gen(function* () {
     const tools = yield* resolved.mcpApps
       .listTools({ harnessThread: resolved.harnessThread, server: resolved.app.server })
       .pipe(Effect.mapError(adapterFailure(threadId)));
-    return tools.find((tool) => tool.name === name);
+    const wanted = resolved.scope.tool(name);
+    return tools.find((tool) => tool.name === wanted);
   });
 
   const toolInfo = Effect.fn("McpAppRequests.toolInfo")(function* (input: McpAppToolInfoInput) {
@@ -130,7 +146,7 @@ const make = Effect.gen(function* () {
       callable: tool !== undefined && mcpAppToolCallableByApp(tool._meta),
       readOnly: tool !== undefined && readOnlyHint(tool),
       ...(title === undefined ? {} : { title }),
-      ...(tool === undefined ? {} : { tool }),
+      ...(tool === undefined ? {} : { tool: resolved.scope.toolForApp(tool) }),
     } satisfies McpAppToolInfo;
   });
 
@@ -145,10 +161,13 @@ const make = Effect.gen(function* () {
       .callTool({
         harnessThread: resolved.harnessThread,
         server: resolved.app.server,
-        tool: input.name,
+        tool: tool.name,
         arguments: input.arguments,
       })
-      .pipe(Effect.mapError(adapterFailure(input.threadId)));
+      .pipe(
+        Effect.map(resolved.scope.contentForApp),
+        Effect.mapError(adapterFailure(input.threadId)),
+      );
   });
 
   const readResource = Effect.fn("McpAppRequests.readResource")(function* (
@@ -159,9 +178,12 @@ const make = Effect.gen(function* () {
       .readResource({
         harnessThread: resolved.harnessThread,
         server: resolved.app.server,
-        uri: input.uri,
+        uri: resolved.scope.resource(input.uri),
       })
-      .pipe(Effect.mapError(adapterFailure(input.threadId)));
+      .pipe(
+        Effect.map(resolved.scope.contentForApp),
+        Effect.mapError(adapterFailure(input.threadId)),
+      );
   });
 
   const descendsFrom = Effect.fn("McpAppRequests.descendsFrom")(function* (

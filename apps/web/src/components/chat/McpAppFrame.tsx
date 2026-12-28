@@ -19,6 +19,7 @@ import {
   MCP_APP_MAX_HEIGHT,
   mcpAppAllowAttribute,
   mcpAppFileName,
+  mcpAppServerLabel,
   type McpAppReference,
 } from "@xcode/shared/mcpApp";
 import { parseThreadLinkHref, threadLinkCandidates } from "@xcode/shared/threadLinks";
@@ -108,6 +109,7 @@ export function McpAppFrame(props: McpAppFrameProps) {
 function McpAppFrameView(props: McpAppFrameProps) {
   const m = useMessages();
   const { app } = props;
+  const server = mcpAppServerLabel(app);
   const gt = useGT();
   const theme = useHtmlRenderTheme();
   const nativeTitlebarHeight = useNativeTitlebarHeight();
@@ -323,7 +325,7 @@ function McpAppFrameView(props: McpAppFrameProps) {
           throw new McpAppHostRefusal({ message: "This app cannot call that tool." });
         if (!info.value.readOnly) {
           const approved = await ask(
-            `${m(msg`Allow ${{ server: app.server }} to run ${{ tool: info.value.title ?? name }}?`)}\n${JSON.stringify(args, null, 2)}`,
+            `${m(msg`Allow ${{ server }} to run ${{ tool: info.value.title ?? name }}?`)}\n${JSON.stringify(args, null, 2)}`,
           );
           if (approved !== true) throw new McpAppHostRefusal({ message: "Declined by the user." });
         }
@@ -367,9 +369,7 @@ function McpAppFrameView(props: McpAppFrameProps) {
         const send = readLive().props.onSendMessage;
         if (send === undefined)
           throw new McpAppHostRefusal({ message: "Messages are not available here." });
-        const approved = await ask(
-          `${m(msg`Send this message from ${{ server: app.server }}?`)}\n${text}`,
-        );
+        const approved = await ask(`${m(msg`Send this message from ${{ server }}?`)}\n${text}`);
         if (approved !== true) throw new McpAppHostRefusal({ message: "Declined by the user." });
         requireLiveHost();
         await send(text);
@@ -404,7 +404,7 @@ function McpAppFrameView(props: McpAppFrameProps) {
       },
       downloadFile: async (files) => {
         const names = files.map((file) => file.name).join(", ");
-        const approved = await ask(m(msg`Save ${{ names }} from ${{ server: app.server }}?`));
+        const approved = await ask(m(msg`Save ${{ names }} from ${{ server }}?`));
         if (approved !== true) throw new McpAppHostRefusal({ message: "Declined by the user." });
         for (const file of files) {
           requireLiveHost();
@@ -519,7 +519,7 @@ function McpAppFrameView(props: McpAppFrameProps) {
       <div className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-muted-foreground text-xs">
         <span>
           <T>
-            The <Var>{app.server}</Var> app was closed
+            The <Var>{server}</Var> app was closed
           </T>
         </span>
         <Button
@@ -545,7 +545,7 @@ function McpAppFrameView(props: McpAppFrameProps) {
     return (
       <p className="rounded-lg border border-border px-3 py-2 text-muted-foreground text-xs">
         <T>
-          The <Var>{app.server}</Var> app needs a newer <Var>{APP_BASE_NAME}</Var> server on this
+          The <Var>{server}</Var> app needs a newer <Var>{APP_BASE_NAME}</Var> server on this
           environment. Update the server to use it.
         </T>
       </p>
@@ -585,7 +585,7 @@ function McpAppFrameView(props: McpAppFrameProps) {
             ref={attachFullscreenChrome}
             className="flex h-10 shrink-0 items-center justify-between border-border border-b px-3 text-sm"
           >
-            <span className="truncate">{app.server}</span>
+            <span className="truncate">{server}</span>
             <Button
               aria-label={gt`Exit full screen`}
               size="icon-sm"
@@ -599,7 +599,7 @@ function McpAppFrameView(props: McpAppFrameProps) {
         {navigatedAway ? (
           <p className="flex size-full items-center justify-center text-muted-foreground text-xs">
             <T>
-              The <Var>{app.server}</Var> app left its page and was stopped
+              The <Var>{server}</Var> app left its page and was stopped
             </T>
           </p>
         ) : pinnedDocument?.hosted ? (
@@ -610,7 +610,7 @@ function McpAppFrameView(props: McpAppFrameProps) {
             <HostedAssetDocument
               environmentId={props.environmentId}
               src={pinnedDocument.src}
-              title={gt`${{ server: app.server }} app`}
+              title={gt`${{ server }} app`}
               widget={{ kind: "mcp-app", connect }}
             />
           </div>
@@ -619,7 +619,7 @@ function McpAppFrameView(props: McpAppFrameProps) {
             ref={attachFrame}
             src={pinnedDocument.src}
             referrerPolicy="no-referrer"
-            title={gt`${{ server: app.server }} app`}
+            title={gt`${{ server }} app`}
             // Omitting allow-same-origin isolates the app from the session.
             sandbox="allow-scripts allow-forms"
             allow={mcpAppAllowAttribute(app.permissions)}
@@ -629,7 +629,7 @@ function McpAppFrameView(props: McpAppFrameProps) {
         ) : asset._tag === "Failure" ? (
           <p className="flex size-full items-center justify-center text-muted-foreground text-xs">
             <T>
-              Unable to load the <Var>{app.server}</Var> app
+              Unable to load the <Var>{server}</Var> app
             </T>
           </p>
         ) : null}

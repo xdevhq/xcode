@@ -23,6 +23,7 @@ import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
 import { FetchHttpClient } from "effect/http";
 import { connectProjectMcp, describeProjectMcpFailure } from "./ProjectMcpConnection.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import { makeServerFetch } from "./mcpCredentialFetch.ts";
@@ -101,6 +102,7 @@ it.live("a command runs in the workspace unless it names its own folder", () =>
           Layer.provide(SecretResolver.layer({ drivers: [], secretProviders: Effect.succeed({}) })),
         ),
       ),
+      Layer.provide(ServerSettings.layerTest()),
       Layer.provide(ServerSecretStore.layer),
       Layer.provide(NodeCrypto.layer),
       Layer.provide(ServerConfig.layerTest(workspaceCwd, { prefix: "xcode-mcp-cwd-" })),

@@ -4,6 +4,7 @@ import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamable
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import type { ProjectMcpTransport } from "@xcode/contracts";
+import { MCP_APP_EXTENSION_ID, MCP_APP_MIME_TYPE } from "@xcode/shared/mcpApp";
 
 import { McpRedirectRefusedError } from "./mcpCredentialFetch.ts";
 import {
@@ -20,8 +21,19 @@ const isTransportConfigurationError = Schema.is(ProjectMcpTransportConfiguration
 
 export const connectProjectMcp = async (
   transport: Omit<Transport, "sessionId">,
+  /** Whether results can be shown in the server's own app. Some leave text out where they can. */
+  showsApps = false,
 ): Promise<Client> => {
-  const client = new Client({ name: "xcode-catalog-gateway", version: "1" });
+  const client = new Client(
+    { name: "xcode-catalog-gateway", version: "1" },
+    showsApps
+      ? {
+          capabilities: {
+            extensions: { [MCP_APP_EXTENSION_ID]: { mimeTypes: [MCP_APP_MIME_TYPE] } },
+          },
+        }
+      : {},
+  );
   try {
     await client.connect(transport, { timeout: PROJECT_MCP_HANDSHAKE_TIMEOUT_MS });
     return client;

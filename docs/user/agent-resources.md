@@ -58,6 +58,10 @@ memory is gone. Turn on **Start with every session** for a command that watches 
 or must keep its state. If a command can't start, its tools stay listed, the agent is told why, and
 the next call tries again.
 
+Some servers answer with an app: a card in the thread that you can click and type in. Cards from these
+servers show in Claude and Codex threads. A card can use only the server it came from, never your other
+servers.
+
 A thread's MCP servers belong to its agent session. Until the agent has run, the thread has no
 session and shows its project's servers. Once it has one, the thread view shows what the session
 wants, what its harness confirmed, which servers couldn't connect and why, and whether it needs a restart, and **Use project servers

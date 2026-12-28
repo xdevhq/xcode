@@ -133,6 +133,18 @@ export function mcpAppReferencesEqual(left: McpAppReference, right: McpAppRefere
   );
 }
 
+/** The one MCP server through which agents reach everything in Settings → Resources. */
+export const CATALOG_MCP_SERVER = "xcode_catalog";
+
+/** The server a user knows an app by. In Resources each tool name starts with its server's. */
+export function mcpAppServerLabel({
+  server,
+  tool,
+}: Pick<McpAppReference, "server" | "tool">): string {
+  const end = server === CATALOG_MCP_SERVER ? tool.indexOf("__") : -1;
+  return end > 0 ? tool.slice(0, end) : server;
+}
+
 /** Reads a tool's `_meta.ui.resourceUri`, or the deprecated flat `ui/resourceUri`. */
 export function mcpAppToolResourceUri(meta: unknown): string | undefined {
   if (!Predicate.isObject(meta)) return undefined;

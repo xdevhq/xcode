@@ -37,6 +37,7 @@ import * as Queue from "effect/Queue";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { AssistantNativeResources } from "../assistants/AssistantNativeResources.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
@@ -219,6 +220,7 @@ const layer = McpCatalogAgentServers.layer.pipe(
   Layer.provideMerge(McpCatalogService.layer),
   Layer.provideMerge(Layer.mergeAll(sessionsLayer, registryLayer, person)),
   Layer.provide(SecretResolver.layer({ drivers: [], secretProviders: Effect.succeed({}) })),
+  Layer.provide(ServerSettings.layerTest()),
   Layer.provide(ServerSecretStore.layer),
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-mcp-removal-" })),
   Layer.provideMerge(AuthSessions.layer),

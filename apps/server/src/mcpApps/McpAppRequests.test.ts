@@ -5,6 +5,7 @@ import {
   HarnessInstanceId,
   HarnessSessionId,
   HarnessThreadId,
+  McpServerId,
   ThreadId,
   TurnItemId,
   type McpAppRequestError,
@@ -28,6 +29,7 @@ import {
   turnItemUpdatedEvent,
 } from "../../testkit/PersistenceFixtures.ts";
 import { CodexHarnessCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
+import { namespaceResourceUri, namespaceTool } from "../mcp/ProjectMcpBroker.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as LegacyV1ThreadImporter from "../orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
@@ -140,6 +142,7 @@ const makeLayer = (options?: { readonly mcpApps?: HarnessAdapter.HarnessAdapterM
 
 const seedAppThread = Effect.fn("seedAppThread")(function* (
   options: {
+    readonly item?: typeof appItem;
     readonly live?: boolean;
     readonly seedLineage?: boolean;
   } = {},
@@ -150,7 +153,7 @@ const seedAppThread = Effect.fn("seedAppThread")(function* (
     projections.apply(threadCreatedEvent(`event:thread:${thread.id}`, thread));
   yield* putThread(makeAppThread(threadId, { activeHarnessThreadId: harnessThreadId }));
   yield* projections.apply(harnessThreadUpdatedEvent("event:harness-thread", appHarnessThread));
-  yield* projections.apply(turnItemUpdatedEvent("event:turn-item", appItem));
+  yield* projections.apply(turnItemUpdatedEvent("event:turn-item", options.item ?? appItem));
   if (options.live !== false) {
     yield* harnessSessions.open({
       threadId,
@@ -262,6 +265,76 @@ describe("McpAppRequests", () => {
         );
       }
       assert.equal(calls.length, before);
+    }).pipe(Effect.provide(makeLayer({ mcpApps })));
+  });
+
+  it.effect("keeps an app from Resources to its own server, in that server's words", () => {
+    const [docs, mail] = ["docs", "mail"].map((name) => McpServerId.make(name)) as [
+      McpServerId,
+      McpServerId,
+    ];
+    const inputSchema = { type: "object" };
+    const upstream = {
+      name: "count",
+      inputSchema,
+      _meta: { ui: { resourceUri: "ui://docs/view" } },
+    };
+    const listed = namespaceTool(docs, "docs", upstream);
+    const catalogApp = {
+      ...app,
+      server: "xcode_catalog",
+      tool: listed.name,
+      resourceUri: listed._meta.ui.resourceUri,
+    };
+    const calls: Array<string> = [];
+    const reads: Array<string> = [];
+    const file = (uri: string) => ({ uri, mimeType: "text/plain", text: "x" });
+    const mcpApps: HarnessAdapter.HarnessAdapterMcpApps = {
+      listTools: () =>
+        Effect.succeed([listed, namespaceTool(mail, "mail", { name: "send", inputSchema })]),
+      callTool: ({ tool }) =>
+        Effect.sync(() => {
+          calls.push(tool);
+          return { content: [{ type: "resource", resource: listedFile }] };
+        }),
+      readResource: ({ uri }) =>
+        Effect.sync(() => {
+          reads.push(uri);
+          return { contents: [file(uri)] };
+        }),
+    };
+    const listedFile = file(namespaceResourceUri(docs, "docs://a"));
+    return Effect.gen(function* () {
+      yield* seedAppThread({
+        item: {
+          ...appItem,
+          toolName: "xcode_catalog.docs__count",
+          output: { xcodeMcpApp: catalogApp },
+        },
+      });
+      const requests = yield* McpAppRequests.McpAppRequests;
+      const target = { threadId, itemId };
+      const call = (name: string) => requests.callTool({ ...target, name, arguments: {} });
+      assert.deepEqual(yield* call("count"), {
+        content: [{ type: "resource", resource: file("docs://a") }],
+      });
+      for (const name of ["count", listed.name])
+        assert.deepEqual((yield* requests.toolInfo({ ...target, name })).tool, upstream);
+      for (const name of ["send", "mail__send"])
+        assert.equal(yield* reason(call(name)), "tool-not-callable");
+      assert.deepEqual(calls, ["docs__count"]);
+
+      const read = (uri: string) => requests.readResource({ ...target, uri });
+      assert.deepEqual(yield* read("ui://docs/view"), { contents: [file("ui://docs/view")] });
+      yield* read(listedFile.uri);
+      // Another server's address is only a name that its own server doesn't have.
+      const foreign = namespaceResourceUri(mail, "mail://inbox");
+      yield* read(foreign);
+      assert.deepEqual(reads, [
+        catalogApp.resourceUri,
+        listedFile.uri,
+        namespaceResourceUri(docs, foreign),
+      ]);
     }).pipe(Effect.provide(makeLayer({ mcpApps })));
   });
 

@@ -42,6 +42,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import type * as Cause from "effect/Cause";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
@@ -63,6 +64,7 @@ import {
   namespaceResourceTemplate,
   denamespaceResourceUri,
   namespaceContentUris,
+  namespaceTool,
   splitNamespacedName,
 } from "./ProjectMcpBroker.ts";
 
@@ -221,6 +223,47 @@ const sessionOf = ({ session, failures }: Generation): McpCatalogGatewaySession 
   ...session,
   failures: [...failures].map(([logicalServerId, failure]) => ({ logicalServerId, ...failure })),
 });
+const decodeProgressCall = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      method: Schema.Literal("tools/call"),
+      params: Schema.Struct({
+        _meta: Schema.Struct({ progressToken: Schema.Union([Schema.String, Schema.Number]) }),
+      }),
+    }),
+  ),
+);
+/** The response, with `done` run once its body was read to the end or given up on. */
+const whenRead = (response: Response, ended: () => void): Response => {
+  // Giving up settles a read that is still open, which ends it a second time.
+  let open = true;
+  const done = () => {
+    if (open) ended();
+    open = false;
+  };
+  if (response.body === null) {
+    done();
+    return response;
+  }
+  const reader = response.body.getReader();
+  const body = new ReadableStream<Uint8Array>({
+    pull: async (controller) => {
+      try {
+        const chunk = await reader.read();
+        if (!chunk.done) return controller.enqueue(chunk.value);
+        controller.close();
+      } catch (cause) {
+        controller.error(cause);
+      }
+      done();
+    },
+    cancel: async (reason) => {
+      done();
+      await reader.cancel(reason);
+    },
+  });
+  return new Response(body, { status: response.status, headers: response.headers });
+};
 const makeServer = (
   generation: Generation,
   policy: () => Promise<ReadonlyArray<string> | undefined>,
@@ -288,10 +331,15 @@ const makeServer = (
     run: (signal: AbortSignal) => Promise<A>,
   ) => {
     const controller = new AbortController();
+    // Closing the answered request aborts `extra`, which must not cancel a call that is over.
+    const abort = () => controller.abort(extra.signal.reason);
+    if (extra.signal.aborted) abort();
+    extra.signal.addEventListener("abort", abort);
     inflight.set(extra.requestId, controller);
     try {
-      return await run(AbortSignal.any([extra.signal, controller.signal]));
+      return await run(controller.signal);
     } finally {
+      extra.signal.removeEventListener("abort", abort);
       if (inflight.get(extra.requestId) === controller) inflight.delete(extra.requestId);
     }
   };
@@ -368,7 +416,7 @@ const makeServer = (
             allowed === undefined ||
             allowed.includes(`${entry.transportDefinitionId}:${tool.name}`),
         )
-        .map((tool) => ({ ...tool, name: namespaceName(alias(entry), tool.name) }));
+        .map((tool) => namespaceTool(entry.logicalServerId, alias(entry), tool));
     });
     const pluginTools = [];
     for (const entry of await plugins.catalog())
@@ -417,10 +465,23 @@ const makeServer = (
         !allowed.includes(`${target.entry.transportDefinitionId}:${target.name}`)
       )
         throw new Error(ASSISTANT_TOOL_REFUSED_MESSAGE);
+      const progressToken = request.params._meta?.progressToken;
       const result = await upstream(target, () =>
         target.client.callTool({ ...request.params, name: target.name }, undefined, {
           signal,
           timeout: TOOL_TIMEOUT_MS,
+          ...(progressToken === undefined
+            ? {}
+            : {
+                onprogress: (progress) =>
+                  void extra
+                    .sendNotification({
+                      method: "notifications/progress",
+                      params: { ...progress, progressToken },
+                    })
+                    // The agent may have left; the call ends by itself then.
+                    .catch(() => undefined),
+              }),
         }),
       );
       return namespaceContentUris(target.entry.logicalServerId, result) as typeof result;
@@ -883,7 +944,22 @@ const make = Effect.gen(function* () {
       active.active += 1;
       const calls = inflight.get(identity) ?? new Map<RequestId, AbortController>();
       inflight.set(identity, calls);
-      const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
+      // One JSON answer has no room for progress, so a call that wants it is answered as a stream.
+      const streams =
+        request.method === "POST" &&
+        Option.isSome(
+          decodeProgressCall(
+            yield* Effect.promise(() =>
+              request
+                .clone()
+                .text()
+                .catch(() => ""),
+            ),
+          ),
+        );
+      const transport = new WebStandardStreamableHTTPServerTransport({
+        enableJsonResponse: !streams,
+      });
       const server = makeServer(
         active,
         () =>
@@ -911,6 +987,15 @@ const make = Effect.gen(function* () {
           for (const listener of toolListeners) void runPromise(listener(active.session));
         },
       );
+      const finish = Effect.promise(() => server.close().catch(() => undefined)).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            active.active -= 1;
+            if (!active.active) for (const done of active.drained.splice(0)) done();
+          }),
+        ),
+        Effect.ensuring(emptyScope ? Scope.close(emptyScope, Exit.void) : Effect.void),
+      );
       return yield* Effect.tryPromise({
         try: async () => {
           await server.connect(transport);
@@ -919,17 +1004,15 @@ const make = Effect.gen(function* () {
         catch: () => new McpCatalogGatewayError(),
       }).pipe(
         Effect.orElseSucceed(() => new Response(null, { status: 502 })),
-        Effect.ensuring(
-          Effect.promise(() => server.close().catch(() => undefined)).pipe(
-            Effect.andThen(
-              Effect.sync(() => {
-                active.active -= 1;
-                if (!active.active) for (const done of active.drained.splice(0)) done();
-              }),
-            ),
-          ),
+        Effect.onExit((exit) =>
+          streams && Exit.isSuccess(exit) && exit.value.status === 200 ? Effect.void : finish,
         ),
-        Effect.ensuring(emptyScope ? Scope.close(emptyScope, Exit.void) : Effect.void),
+        // The call goes on while its stream is read.
+        Effect.map((response) =>
+          streams && response.status === 200
+            ? whenRead(response, () => void runPromise(finish))
+            : response,
+        ),
       );
     }),
   });

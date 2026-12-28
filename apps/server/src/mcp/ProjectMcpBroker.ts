@@ -1,6 +1,8 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Alias suffixes are pure, synchronous hashes of server ids.
 import * as NodeCrypto from "node:crypto";
 import type { McpServerId } from "@xcode/contracts";
+import { MCP_APP_RESOURCE_SCHEME } from "@xcode/shared/mcpApp";
+import * as Predicate from "effect/Predicate";
 
 const MAX_ALIAS_BASE_LENGTH = 32;
 // `plugin_<id>__<op>` belongs to plugin tools, which the gateway resolves first.
@@ -78,12 +80,15 @@ export const splitNamespacedName = (
     ? { alias: name.slice(0, separator), name: name.slice(separator + 2) }
     : undefined;
 };
+// An app's document keeps its scheme, by which agents and X Code tell an app from other resources.
+const resourcePrefix = (id: McpServerId, uri: string) =>
+  `${uri.startsWith(MCP_APP_RESOURCE_SCHEME) ? "ui://xcode-mcp" : "xcode-mcp:/"}/${encodeURIComponent(id)}/`;
 export const namespaceResourceUri = (id: McpServerId, uri: string): string =>
-  `xcode-mcp://${encodeURIComponent(id)}/${Buffer.from(uri).toString("base64url")}`;
+  `${resourcePrefix(id, uri)}${Buffer.from(uri).toString("base64url")}`;
 export const namespaceResourceTemplate = (id: McpServerId, uri: string): string =>
-  `xcode-mcp://${encodeURIComponent(id)}/template/${uri}`;
+  `${resourcePrefix(id, uri)}template/${uri}`;
 export const denamespaceResourceUri = (id: McpServerId, uri: string): string | undefined => {
-  const prefix = `xcode-mcp://${encodeURIComponent(id)}/`;
+  const prefix = resourcePrefix(id, uri);
   if (!uri.startsWith(prefix)) return undefined;
   const tail = uri.slice(prefix.length);
   try {
@@ -94,8 +99,8 @@ export const denamespaceResourceUri = (id: McpServerId, uri: string): string | u
     return undefined;
   }
 };
-export const namespaceContentUris = (id: McpServerId, value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map((item) => namespaceContentUris(id, item));
+const mapContentUris = (value: unknown, map: (uri: string) => string): unknown => {
+  if (Array.isArray(value)) return value.map((item) => mapContentUris(item, map));
   if (typeof value !== "object" || value === null) return value;
   const object = value as Record<string, unknown>;
   return Object.fromEntries(
@@ -108,8 +113,72 @@ export const namespaceContentUris = (id: McpServerId, value: unknown): unknown =
         "mimeType" in object ||
         "text" in object ||
         "blob" in object)
-        ? namespaceResourceUri(id, item)
-        : namespaceContentUris(id, item),
+        ? map(item)
+        : mapContentUris(item, map),
     ]),
   );
+};
+export const namespaceContentUris = (id: McpServerId, value: unknown): unknown =>
+  mapContentUris(value, (uri) => namespaceResourceUri(id, uri));
+
+const APP_URI_KEYS = ["ui/resourceUri", "openai/outputTemplate"] as const;
+/** A tool's metadata with the address of the app that shows its results rewritten. */
+const mapAppUris = (
+  meta: Record<string, unknown> | undefined,
+  map: (uri: string) => string,
+): Record<string, unknown> | undefined => {
+  if (meta === undefined) return undefined;
+  const next = { ...meta };
+  for (const key of APP_URI_KEYS) if (typeof next[key] === "string") next[key] = map(next[key]);
+  if (Predicate.isObject(next.ui) && typeof next.ui.resourceUri === "string")
+    next.ui = { ...next.ui, resourceUri: map(next.ui.resourceUri) };
+  return next;
+};
+export const namespaceTool = <Tool extends { readonly name: string; readonly _meta?: unknown }>(
+  id: McpServerId,
+  alias: string,
+  tool: Tool,
+): Tool => ({
+  ...tool,
+  name: namespaceName(alias, tool.name),
+  ...(Predicate.isObject(tool._meta)
+    ? { _meta: mapAppUris(tool._meta, (uri) => namespaceResourceUri(id, uri)) }
+    : {}),
+});
+
+/**
+ * What an app may name, in the words of the server it came from. Agents reach every server in
+ * Resources through one, so each name an app gives is put under its own server: another's tool or
+ * resource only becomes a name its server doesn't have.
+ */
+export interface McpAppScope {
+  readonly tool: (name: string) => string;
+  readonly resource: (uri: string) => string;
+  readonly toolForApp: <Tool extends { readonly name: string; readonly _meta?: unknown }>(
+    tool: Tool,
+  ) => Tool;
+  readonly contentForApp: <Content>(content: Content) => Content;
+}
+const APP_URI = /^ui:\/\/xcode-mcp\/([^/]+)\//;
+/** Undefined for an app that names no server of the catalog. */
+export const catalogAppScope = (app: {
+  readonly tool: string;
+  readonly resourceUri: string;
+}): McpAppScope | undefined => {
+  const alias = splitNamespacedName(app.tool)?.alias;
+  const encodedId = APP_URI.exec(app.resourceUri)?.[1];
+  if (alias === undefined || encodedId === undefined) return undefined;
+  const id = decodeURIComponent(encodedId) as McpServerId;
+  const original = (uri: string) => denamespaceResourceUri(id, uri) ?? uri;
+  return {
+    // Clients ask about the app's own tool by the name on its row.
+    tool: (name) => (name === app.tool ? name : namespaceName(alias, name)),
+    resource: (uri) => namespaceResourceUri(id, original(uri)),
+    toolForApp: (tool) => ({
+      ...tool,
+      name: splitNamespacedName(tool.name)?.name ?? tool.name,
+      ...(Predicate.isObject(tool._meta) ? { _meta: mapAppUris(tool._meta, original) } : {}),
+    }),
+    contentForApp: <Content>(content: Content) => mapContentUris(content, original) as Content,
+  };
 };

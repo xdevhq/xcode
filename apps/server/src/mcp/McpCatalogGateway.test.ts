@@ -31,8 +31,10 @@ import {
   CallToolRequestSchema,
   ListResourcesRequestSchema,
   ListResourceTemplatesRequestSchema,
+  ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { mcpAppToolResourceUri } from "@xcode/shared/mcpApp";
 import {
   __testing,
   PLUGIN_MUTATION_REFUSED_MESSAGE,
@@ -226,6 +228,7 @@ const echoCatalogEntry: PluginAgentCatalogEntry = {
 };
 
 const encodePacket = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+const decodePacket = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown));
 const rpc = Effect.fn("testMcpCatalogGateway.rpc")(function* (
   gateway: Effect.Success<typeof setup>["gateway"],
   input: RegisterCatalogSessionInput,
@@ -420,6 +423,120 @@ it.effect("changing one server lets a long call on another finish", () =>
       result: { content: [{ type: "text", text: "Build is done" }] },
     });
   }),
+);
+it.live("streams a call's progress, and gives an app's document an address agents can read", () =>
+  Effect.gen(function* () {
+    const { gateway, input, setConnect } = yield* setup;
+    const aborted = yield* Deferred.make<void>();
+    const document = { uri: "ui://docs/view", mimeType: "text/html;profile=mcp-app", text: "<p>" };
+    let uploaded = 0;
+    setConnect((entry) =>
+      Effect.gen(function* () {
+        const [left, right] = InMemoryTransport.createLinkedPair();
+        const upstream = new Server(
+          { name: "fixture", version: "1" },
+          { capabilities: { tools: {}, resources: {} } },
+        );
+        upstream.setRequestHandler(ListToolsRequestSchema, () => ({
+          tools: [
+            {
+              name: "upload",
+              inputSchema: { type: "object" },
+              _meta: { ui: { resourceUri: document.uri } },
+            },
+          ],
+        }));
+        upstream.setRequestHandler(ReadResourceRequestSchema, ({ params }) => ({
+          contents: params.uri === document.uri ? [document] : [],
+        }));
+        upstream.setRequestHandler(CallToolRequestSchema, async ({ params }, extra) => {
+          await extra.sendNotification({
+            method: "notifications/progress",
+            params: { progressToken: params._meta!.progressToken!, progress: 1, total: 2 },
+          });
+          if (++uploaded > 1)
+            await new Promise<void>((resolve) => {
+              extra.signal.addEventListener("abort", () => {
+                Deferred.doneUnsafe(aborted, Effect.void);
+                resolve();
+              });
+            });
+          return { content: [{ type: "text", text: "Uploaded" }] };
+        });
+        const client = new Client({ name: "fixture", version: "1" });
+        yield* Effect.acquireRelease(
+          Effect.promise(async () => {
+            await upstream.connect(right);
+            await client.connect(left);
+          }),
+          () => Effect.promise(() => client.close()),
+        );
+        return { entry, client };
+      }),
+    );
+    yield* gateway.applyCatalogRevision({
+      ...input,
+      entries: [
+        {
+          logicalServerId: McpServerId.make("docs"),
+          transportDefinitionId: McpDefinitionId.make("docs"),
+          name: "Docs",
+          harnessInstanceId: input.harnessInstanceId,
+          scope: "project",
+          scopeId: "project",
+          transport: { type: "stdio", command: "docs", args: [], env: [] },
+        },
+      ],
+    });
+    const listed = (yield* rpc(gateway, input, "tools/list", {})) as {
+      readonly result: { readonly tools: ReadonlyArray<{ readonly _meta: unknown }> };
+    };
+    const uri = mcpAppToolResourceUri(listed.result.tools[0]!._meta)!;
+    expect(yield* rpc(gateway, input, "resources/read", { uri })).toMatchObject({
+      result: { contents: [{ ...document, uri }] },
+    });
+
+    const upload = Effect.suspend(() =>
+      gateway.handle(
+        input.harnessSessionId,
+        input.harnessSessionId,
+        new Request("http://gateway.test/mcp", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+          },
+          body: encodePacket({
+            jsonrpc: "2.0",
+            id: 9,
+            method: "tools/call",
+            params: { name: "docs__upload", arguments: {}, _meta: { progressToken: "p" } },
+          }),
+        }),
+      ),
+    );
+    const answer = yield* upload;
+    const events = (yield* Effect.promise(() => answer.text()))
+      .split("\n")
+      .flatMap((line) => (line.startsWith("data: ") ? [decodePacket(line.slice(6))] : []));
+    expect(events).toMatchObject([
+      {
+        method: "notifications/progress",
+        params: { progressToken: "p", progress: 1, total: 2 },
+      },
+      { id: 9, result: { content: [{ text: "Uploaded" }] } },
+    ]);
+
+    // An agent that hangs up ends the call on the server too, so a new revision waits for nothing.
+    const response = yield* upload;
+    const reader = response.body!.getReader();
+    yield* Effect.promise(() => reader.read());
+    yield* Effect.promise(() => reader.cancel());
+    yield* Deferred.await(aborted).pipe(Effect.timeout("3 seconds"));
+    yield* gateway
+      .applyCatalogRevision({ ...input, revision: 2, entries: [] })
+      .pipe(Effect.timeout("3 seconds"));
+  }).pipe(Effect.scoped),
 );
 it.effect("reports a command that can't start when it is first used, until it can", () =>
   Effect.gen(function* () {

@@ -20,6 +20,7 @@ import {
   PROJECT_MCP_HANDSHAKE_TIMEOUT_MS,
 } from "./ProjectMcpConnection.ts";
 import * as Sources from "./McpCredentialSources.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as Secrets from "./ProjectMcpSecretStore.ts";
 import * as OAuth from "./ProjectMcpOAuth.ts";
 
@@ -57,10 +58,14 @@ export class ProjectMcpProxyRegistry extends Context.Service<
     ) => Effect.Effect<ProjectMcpConnection, ProjectMcpConnectionError, Scope.Scope>;
   }
 >()("xcode/mcp/ProjectMcpProxyRegistry") {}
+/** Harnesses whose adapters show MCP apps. */
+const APP_DRIVERS: ReadonlySet<string> = new Set(["claudeAgent", "codex"]);
+
 const make = Effect.gen(function* () {
   const secrets = yield* Secrets.ProjectMcpSecretStore;
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
   const sources = yield* Sources.McpCredentialSources;
+  const settings = yield* ServerSettings.ServerSettingsService;
   const bindServer = yield* OAuth.makeServerBinding;
   const signInTo = yield* OAuth.makeServerSignIn;
   const path = yield* Path.Path;
@@ -148,6 +153,11 @@ const make = Effect.gen(function* () {
           transport.type === "stdio"
             ? yield* openCommand(entry, transport, session, (ref) => resolved.get(ref)!)
             : undefined;
+        const instances = (yield* settings.getSettings).harnessInstances;
+        const showsApps = APP_DRIVERS.has(
+          // A default instance id is its driver.
+          instances[entry.harnessInstanceId]?.driver ?? entry.harnessInstanceId,
+        );
         const client = yield* Effect.acquireRelease(
           Effect.tryPromise({
             try: () =>
@@ -159,6 +169,7 @@ const make = Effect.gen(function* () {
                     resolveSecret: (ref) => resolved.get(ref),
                     signIn: binding && signInTo(binding),
                   }),
+                showsApps,
               ),
             catch: (cause) =>
               new ProjectMcpConnectionError({
