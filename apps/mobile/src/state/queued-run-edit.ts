@@ -23,6 +23,7 @@ import { collectComposerModelMentions } from "@xcode/client-runtime/composer-mod
 import {
   makeQueuedRunEditStore,
   resolveQueuedEditExit,
+  withoutRemovedScreenshots,
   type QueuedRunsAtom,
 } from "@xcode/client-runtime/queued-run-edit";
 
@@ -277,8 +278,10 @@ export function resolveQueuedEditPayload(input: {
       "id" in attachment && attachment.id ? [attachment.id] : [],
     ),
   );
-  const records = (rebound?.records ?? []).filter(
-    (record) => !("attachmentId" in record) || liveIds.has(record.attachmentId),
+  const records = withoutRemovedScreenshots(
+    (rebound?.records ?? []).filter(
+      (record) => !("attachmentId" in record) || liveIds.has(record.attachmentId),
+    ),
   );
   // An omitted context keeps the message's old records, so clearing the last one is sent explicitly.
   const clearsRecords = records.length === 0 && (input.edit.context?.records.length ?? 0) > 0;

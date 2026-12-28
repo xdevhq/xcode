@@ -1,13 +1,17 @@
 import {
+  ComposerContextId,
   EnvironmentId,
   MessageId,
+  PluginId,
   HarnessInstanceId,
   ThreadId,
   TurnItemId,
+  type ReviewCommentContextRecord,
 } from "@xcode/contracts";
 import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import {
   environmentContextRecord,
+  formatComposerContextReference,
   threadContextRecord,
 } from "@xcode/shared/composerContextReferences";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
@@ -18,8 +22,17 @@ import {
   type ComposerImageAttachment,
 } from "../../composerDraftStore";
 import { readAttachmentUpload, useAttachmentUploadStore } from "../../lib/attachmentUploadQueue";
-import { responseContextRecord } from "../../lib/composerContextRecords";
-import { prepareQueuedEditAttachments, recoverQueuedMessageEdit } from "./queuedMessageEdit";
+import {
+  pluginReferenceContextRecord,
+  responseContextRecord,
+} from "../../lib/composerContextRecords";
+import {
+  backfillResumedQueuedEditDraft,
+  draftContextRecords,
+  hydrateQueuedEditContext,
+  prepareQueuedEditAttachments,
+  recoverQueuedMessageEdit,
+} from "./queuedMessageEdit";
 
 const environmentId = EnvironmentId.make("remote-environment");
 const threadTarget = scopeThreadRef(environmentId, ThreadId.make("thread:edit"));
@@ -75,6 +88,21 @@ const uploadedFile = {
   sizeBytes: file.sizeBytes,
 };
 
+const comment = (id: string): ReviewCommentContextRecord => ({
+  version: 1,
+  kind: "review-comment",
+  contextId: ComposerContextId.make(`review-comment_${id}`),
+  label: "app.ts L4",
+  sectionId: "file:src/app.ts",
+  sectionTitle: "File comment",
+  filePath: "src/app.ts",
+  startIndex: 3,
+  endIndex: 3,
+  rangeLabel: "L4",
+  text: id,
+  diff: "const x = 1;",
+});
+
 describe("queued message file edits", () => {
   beforeEach(() => {
     useComposerDraftStore.setState({ draftsByThreadKey: {}, draftThreadsByThreadKey: {} });
@@ -119,6 +147,68 @@ describe("queued message file edits", () => {
       threadContexts: [thread],
       environmentContexts: [machine],
       replyTo: reply,
+    });
+  });
+
+  it.each([
+    { edit: "untouched", text: "note", result: "clean" },
+    { edit: "changed", text: "Edited note", result: "kept" },
+  ])("reports $result when the only comment of a queued edit is $edit", ({ text, result }) => {
+    const store = useComposerDraftStore.getState();
+    const record = comment("note");
+    const loaded = hydrateQueuedEditContext({
+      threadId: threadTarget.threadId,
+      sentText: `${formatComposerContextReference(record)} check this`,
+      context: { version: 1, records: [record] },
+    });
+    store.setPrompt(editTarget, loaded.text);
+    store.setReviewComments(
+      editTarget,
+      loaded.reviewComments.map((entry) => ({ ...entry, text })),
+    );
+    expect(
+      recoverQueuedMessageEdit({
+        ...originalMessage,
+        originalText: loaded.text,
+        originalContextRecords: draftContextRecords(loaded),
+      }),
+    ).toBe(result);
+    expect(store.getComposerDraft(threadTarget)?.reviewComments.map((entry) => entry.text)).toEqual(
+      result === "kept" ? [text] : undefined,
+    );
+  });
+
+  it("loads the records an older saved edit lacks, except those whose chip was deleted", () => {
+    const store = useComposerDraftStore.getState();
+    const plugin = (label: string) =>
+      pluginReferenceContextRecord({
+        environmentId,
+        pluginId: PluginId.make("request-inspector"),
+        pluginName: "Request inspector",
+        label,
+        locator: { capture: label },
+        snapshot: label,
+      });
+    const keptPlugin = plugin("kept capture");
+    const records = [comment("kept"), comment("deleted"), keptPlugin, plugin("deleted capture")];
+    const [keptComment, deletedComment, pluginChip, deletedPluginChip] = records.map(
+      formatComposerContextReference,
+    );
+    const keptChip = `${keptComment} ${pluginChip}`;
+    const deletedChip = `${deletedComment} ${deletedPluginChip}`;
+    store.setPrompt(editTarget, `${keptChip} edited`);
+    backfillResumedQueuedEditDraft(
+      editTarget,
+      hydrateQueuedEditContext({
+        threadId: threadTarget.threadId,
+        sentText: `${keptChip} ${deletedChip} original`,
+        context: { version: 1, records },
+      }),
+    );
+    expect(store.getComposerDraft(editTarget)).toMatchObject({
+      prompt: `${keptChip} edited`,
+      reviewComments: [{ text: "kept" }],
+      pluginReferences: [keptPlugin],
     });
   });
 
