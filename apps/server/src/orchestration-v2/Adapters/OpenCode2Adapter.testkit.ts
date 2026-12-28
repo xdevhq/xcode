@@ -19,7 +19,7 @@ import * as OpenCode2Client from "@xcode/harness-opencode/server/v2/OpenCode2Cli
 import * as OpenCode2Server from "@xcode/harness-opencode/server/v2/OpenCode2Server";
 import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as HarnessHost from "@xcode/harness-core/server/HarnessHost";
-import { resolveAttachmentPath } from "../../attachmentStore.ts";
+import { canReadThreadAttachment, resolveAttachmentPath } from "../../attachmentStore.ts";
 import * as HarnessAdapterRegistry from "../HarnessAdapterRegistry.ts";
 import type { HarnessReplayGate } from "@xcode/harness-testing/replayGate";
 import type { OrchestratorV2HarnessReplayHarness } from "../../../testkit/HarnessReplayHarness.ts";
@@ -329,6 +329,10 @@ const layerReplayHostWithAttachments = (
         paths: { ...host.paths, attachmentsDir },
         resolveAttachmentPath: (attachment) =>
           resolveAttachmentPath({ attachmentsDir, attachment }),
+        canReadThreadAttachment: canReadThreadAttachment(
+          yield* FileSystem.FileSystem,
+          attachmentsDir,
+        ),
         ...(resolveExtractedTextPath === undefined ? {} : { resolveExtractedTextPath }),
       });
     }),
