@@ -55,6 +55,7 @@ import {
   chooseCustomFrontend,
   getDatabaseMigrationProgress,
   getLocalEnvironmentBootstraps,
+  forgetLocalEnvironmentBearerToken,
   getLocalEnvironmentBearerToken,
   installRelayTelemetryEnabled,
   getSystemLocale,
@@ -138,6 +139,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(useManagedPrimaryBackend);
   yield* ipc.handle(getHostEnvironmentId);
   yield* ipc.handle(getLocalEnvironmentBearerToken);
+  yield* ipc.handle(forgetLocalEnvironmentBearerToken);
 
   yield* ipc.handle(startFileDrag);
   yield* ipc.handle(copyFile);

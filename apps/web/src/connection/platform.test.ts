@@ -4,6 +4,8 @@ import {
   type DesktopBridge,
   type DesktopSshEnvironmentBootstrap,
   type DesktopSshEnvironmentTarget,
+  PRIMARY_LOCAL_ENVIRONMENT_ID,
+  type DesktopEnvironmentBootstrap,
 } from "@xcode/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -21,8 +23,12 @@ import {
   prepareDesktopSshEnvironment,
   provisionDesktopSshEnvironment,
   secondaryRegistrationsToRetainAfterTopologyRead,
+  readPinnedPrimaryBearer,
 } from "./platform.ts";
 import { APP_VERSION } from "../branding.ts";
+import * as Duration from "effect/Duration";
+import * as Option from "effect/Option";
+import * as TestClock from "effect/testing/TestClock";
 
 const TARGET: DesktopSshEnvironmentTarget = {
   alias: "devbox",
@@ -499,4 +505,149 @@ describe("attached primary pinning", () => {
     ).toBe("Refused");
     expect(primaryCredentialPinFor(requestA, undefined)._tag).toBe("Refused");
   });
+});
+
+describe("desktop primary bearer refresh", () => {
+  const MANAGED = { _tag: "Pinned", attached: undefined } as const;
+  const PRIMARY_BOOTSTRAP: DesktopEnvironmentBootstrap = {
+    id: PRIMARY_LOCAL_ENVIRONMENT_ID,
+    label: "Local",
+    httpBaseUrl: "http://127.0.0.1:3773",
+    wsBaseUrl: "ws://127.0.0.1:3773",
+    bootstrapToken: "desktop-bootstrap-token",
+  };
+
+  function installDesktopWindow(
+    getLocalEnvironmentBootstraps: () => readonly DesktopEnvironmentBootstrap[],
+    getLocalEnvironmentBearerToken: DesktopBridge["getLocalEnvironmentBearerToken"] = async () =>
+      "desktop-bearer-token",
+    forgetLocalEnvironmentBearerToken: DesktopBridge["forgetLocalEnvironmentBearerToken"] = async () => {},
+  ) {
+    vi.stubGlobal("window", {
+      location: { origin: "xcode://app", href: "xcode://app/" },
+      desktopBridge: {
+        getLocalEnvironmentEnabled: () => true,
+        getLocalEnvironmentBootstraps,
+        getLocalEnvironmentBearerToken,
+        forgetLocalEnvironmentBearerToken,
+      } as unknown as DesktopBridge,
+    });
+  }
+
+  function installStalledSessionFetch() {
+    const requestSignal = Promise.withResolvers<AbortSignal>();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+        const signal = init?.signal;
+        if (signal) requestSignal.resolve(signal);
+        return new Promise<Response>((_resolve, reject) => {
+          signal?.addEventListener(
+            "abort",
+            () => reject(new DOMException("Aborted", "AbortError")),
+            { once: true },
+          );
+        });
+      }),
+    );
+    installDesktopWindow(() => [PRIMARY_BOOTSTRAP]);
+    return requestSignal.promise;
+  }
+
+  it.effect("replaces a revoked bearer token before connecting", () =>
+    Effect.gen(function* () {
+      let currentToken = "desktop-bearer-token-1";
+      const forgetBearerToken = vi.fn(async (token: string) => {
+        if (token === currentToken) currentToken = "desktop-bearer-token-2";
+      });
+      installDesktopWindow(
+        () => [PRIMARY_BOOTSTRAP],
+        async () => currentToken,
+        forgetBearerToken,
+      );
+      const sessionChecks: Array<{ authorization: string | null; authenticated: boolean }> = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+          const authorization = new Headers(init?.headers).get("authorization");
+          const authenticated = authorization === "Bearer desktop-bearer-token-2";
+          sessionChecks.push({ authorization, authenticated });
+          return Response.json({
+            authenticated,
+            auth: {
+              policy: "desktop-managed-local",
+              bootstrapMethods: ["desktop-bootstrap"],
+              sessionMethods: ["bearer-access-token"],
+              sessionCookieName: "xcode_session",
+            },
+          });
+        }),
+      );
+
+      expect(yield* readPinnedPrimaryBearer(MANAGED)).toEqual(
+        Option.some("desktop-bearer-token-2"),
+      );
+      expect(forgetBearerToken.mock.calls).toEqual([["desktop-bearer-token-1"]]);
+      expect(sessionChecks).toEqual([
+        { authorization: "Bearer desktop-bearer-token-1", authenticated: false },
+        { authorization: "Bearer desktop-bearer-token-2", authenticated: true },
+      ]);
+    }),
+  );
+
+  it.effect(
+    "returns the bearer token when the session check fails, and recovers from a missing address",
+    () =>
+      Effect.gen(function* () {
+        const fetchMock = vi.fn(async () => Promise.reject(new TypeError("Failed to fetch")));
+        vi.stubGlobal("fetch", fetchMock);
+        let bootstraps: readonly DesktopEnvironmentBootstrap[] = [];
+        installDesktopWindow(() => bootstraps);
+
+        // No address yet: the attempt reports it and can be retried.
+        const early = yield* Effect.flip(readPinnedPrimaryBearer(MANAGED));
+        expect(early).toBeInstanceOf(ConnectionTransientError);
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        bootstraps = [PRIMARY_BOOTSTRAP];
+        expect(yield* readPinnedPrimaryBearer(MANAGED)).toEqual(
+          Option.some("desktop-bearer-token"),
+        );
+        expect(fetchMock).toHaveBeenCalled();
+      }),
+  );
+
+  it.effect(
+    "aborts a stalled session check after 3 seconds and still returns the bearer token",
+    () =>
+      Effect.gen(function* () {
+        const requestSignal = installStalledSessionFetch();
+        const pending = yield* Effect.forkChild(readPinnedPrimaryBearer(MANAGED), {
+          startImmediately: true,
+        });
+        const signal = yield* Effect.promise(() => requestSignal);
+        expect(signal.aborted).toBe(false);
+
+        yield* TestClock.adjust(Duration.seconds(3));
+        const token = yield* Fiber.join(pending);
+
+        expect(signal.aborted).toBe(true);
+        expect(token).toEqual(Option.some("desktop-bearer-token"));
+      }),
+  );
+
+  it.effect("aborts an in-flight session check when the reconnect fiber is interrupted", () =>
+    Effect.gen(function* () {
+      const requestSignal = installStalledSessionFetch();
+      const pending = yield* Effect.forkChild(readPinnedPrimaryBearer(MANAGED), {
+        startImmediately: true,
+      });
+      const signal = yield* Effect.promise(() => requestSignal);
+      expect(signal.aborted).toBe(false);
+
+      yield* Fiber.interrupt(pending);
+
+      expect(signal.aborted).toBe(true);
+    }),
+  );
 });

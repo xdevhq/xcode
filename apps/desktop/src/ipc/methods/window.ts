@@ -288,6 +288,16 @@ export const getLocalEnvironmentBearerToken = DesktopIpc.makeIpcMethod({
   }),
 });
 
+export const forgetLocalEnvironmentBearerToken = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.FORGET_LOCAL_ENVIRONMENT_BEARER_TOKEN_CHANNEL,
+  payload: Schema.String,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.forgetLocalEnvironmentBearerToken")(function* (token) {
+    const localAuth = yield* DesktopLocalEnvironmentAuth.DesktopLocalEnvironmentAuth;
+    yield* localAuth.forgetBearerToken(token);
+  }),
+});
+
 // Ask the distro: its automount root is configurable, so /mnt/<drive> is only the default.
 const windowsPathToWsl = Effect.fn("desktop.ipc.window.windowsPathToWsl")(function* (
   distro: string | null,

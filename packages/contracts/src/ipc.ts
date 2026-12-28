@@ -1255,6 +1255,8 @@ export interface DesktopBridge {
   /** The environment ID recorded in this app's X Code home, such as its own machine's background service. */
   getHostEnvironmentId?: () => Promise<string | null>;
   getLocalEnvironmentBearerToken: (target?: DesktopAttachedBackendTarget) => Promise<string>;
+  /** Drops a token the app's own server refused, so the next read signs in again. */
+  forgetLocalEnvironmentBearerToken: (token: string) => Promise<void>;
   getClientSettings: () => Promise<ClientSettings | null>;
   setClientSettings: (settings: ClientSettings) => Promise<void>;
   getConnectionCatalog: () => Promise<string | null>;

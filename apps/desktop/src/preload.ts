@@ -160,6 +160,8 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   },
   getLocalEnvironmentBearerToken: (target) =>
     ipcRenderer.invoke(IpcChannels.GET_LOCAL_ENVIRONMENT_BEARER_TOKEN_CHANNEL, target),
+  forgetLocalEnvironmentBearerToken: (token) =>
+    ipcRenderer.invoke(IpcChannels.FORGET_LOCAL_ENVIRONMENT_BEARER_TOKEN_CHANNEL, token),
   getPrimaryBackendState: () => ipcRenderer.invoke(IpcChannels.GET_PRIMARY_BACKEND_STATE_CHANNEL),
   attachPrimaryBackend: (pairingUrl) =>
     ipcRenderer.invoke(IpcChannels.ATTACH_PRIMARY_BACKEND_CHANNEL, pairingUrl),

@@ -82,6 +82,9 @@ import { verifiedRoutePolicy } from "./verifiedRoute";
 import { translatableDetail } from "@xcode/client-runtime/errors";
 import { readRunningAppVersion } from "../state/desktopUpdate";
 import { subscribePageReturn } from "../lib/documentActivity";
+import * as Duration from "effect/Duration";
+import { requestSessionStateEffect } from "../environments/primary/auth";
+import { primaryHttpLayer } from "../lib/runtime";
 
 function currentNetworkStatus(): "unknown" | "offline" | "online" {
   if (typeof navigator === "undefined") {
@@ -442,26 +445,41 @@ const analyticsDevice = {
   ),
 };
 
+const PRIMARY_SESSION_CHECK_TIMEOUT = Duration.seconds(3);
+
+export const readPinnedPrimaryBearer = Effect.fn("web.connectionPlatform.primaryAuth.bearerToken")(
+  function* (pinned: PrimaryCredentialPin) {
+    if (pinned._tag === "Refused") return yield* pinned.error;
+    // Replaces a token the app's own server no longer accepts. The attempt itself reports a server
+    // that is down, and building the client dies when the app has no address for its server yet.
+    if (pinned.attached === undefined) {
+      yield* requestSessionStateEffect.pipe(
+        Effect.provide(primaryHttpLayer),
+        Effect.timeoutOption(PRIMARY_SESSION_CHECK_TIMEOUT),
+        Effect.catchCause(() => Effect.void),
+      );
+    }
+    const token = yield* Effect.tryPromise({
+      try: () => readDesktopPrimaryBearerToken(pinned.attached ?? "managed"),
+      catch: (cause) =>
+        isAttachedCredentialTargetMismatch(cause)
+          ? new ConnectionBlockedError({ reason: "configuration", detail: cause.message })
+          : new ConnectionTransientError({
+              reason: "remote-unavailable",
+              ...translatableDetail(
+                msg`Could not load the desktop primary credential: ${{ cause: String(cause) }}`,
+              ),
+            }),
+    });
+    return Option.fromNullishOr(token);
+  },
+);
+
 const layerCapabilities = Layer.effectContext(
   Effect.sync(() => {
     const presentation = ClientCapabilities.ClientPresentation.of({
       metadata: currentClientMetadata(),
     });
-    const readPinnedPrimaryBearer = (pinned: PrimaryCredentialPin) =>
-      pinned._tag === "Refused"
-        ? Effect.fail(pinned.error)
-        : Effect.tryPromise({
-            try: () => readDesktopPrimaryBearerToken(pinned.attached ?? "managed"),
-            catch: (cause) =>
-              isAttachedCredentialTargetMismatch(cause)
-                ? new ConnectionBlockedError({ reason: "configuration", detail: cause.message })
-                : new ConnectionTransientError({
-                    reason: "remote-unavailable",
-                    ...translatableDetail(
-                      msg`Could not load the desktop primary credential: ${{ cause: String(cause) }}`,
-                    ),
-                  }),
-          }).pipe(Effect.map(Option.fromNullishOr));
     const primaryAuth = ClientCapabilities.PrimaryEnvironmentAuth.of({
       // Only the bundled server is reachable without a target; an attachment needs the
       // broker's exact destination.

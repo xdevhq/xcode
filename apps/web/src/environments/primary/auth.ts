@@ -26,6 +26,7 @@ import { PrimaryEnvironmentHttpClient } from "./httpClient";
 import { verifyDesktopPrimaryAttachment } from "./target";
 import { runPrimaryHttp } from "../../lib/runtime";
 import { getMessages, msg } from "gt-react";
+import { readDesktopPrimaryBearerToken } from "./desktopAuth";
 
 const PrimaryEnvironmentRequestOperation = Schema.Literals([
   "fetch-session-state",
@@ -195,14 +196,34 @@ function getDesktopBootstrapCredential(): string | null {
     : null;
 }
 
+/**
+ * Asks once. Another device can revoke the desktop app's session on its own server; then the app
+ * signs in again. An attached server's credential is the user's to renew.
+ */
+export const requestSessionStateEffect = Effect.gen(function* () {
+  const client = yield* PrimaryEnvironmentHttpClient;
+  const request = client.auth.session({ headers: {} });
+  // Read first, so a token another caller has since replaced is not dropped too. The requests
+  // read it themselves and report why it can't be loaded.
+  const token = yield* Effect.promise(() =>
+    readDesktopPrimaryBearerToken("managed").catch(() => null),
+  );
+  const session = yield* request;
+  if (session.authenticated || !token) return session;
+  yield* Effect.promise(async () =>
+    window.desktopBridge?.forgetLocalEnvironmentBearerToken(token).catch(() => undefined),
+  );
+  return yield* request;
+});
+
+async function requestSessionState(): Promise<AuthSessionState> {
+  return runPrimaryHttp(requestSessionStateEffect);
+}
+
 export async function fetchSessionState(): Promise<AuthSessionState> {
   return retryTransientBootstrap(async () => {
     try {
-      return await runPrimaryHttp(
-        PrimaryEnvironmentHttpClient.pipe(
-          Effect.flatMap((client) => client.auth.session({ headers: {} })),
-        ),
-      );
+      return await requestSessionState();
     } catch (error) {
       throw PrimaryEnvironmentRequestError.fromCause({
         operation: "fetch-session-state",

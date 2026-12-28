@@ -246,6 +246,7 @@ it.effect(
             listActiveShellIndex: unused,
             listOlderSettledThreads: unused,
             findGuestShareThreadId: unused,
+            listGuestShares: unused,
             stopExactRun: unused,
             interruptRunFollowingRestart: unused,
             stopOwnedRun: unused,
