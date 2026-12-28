@@ -129,7 +129,9 @@ export function decideGuestShareCommand(input: {
       });
     }
     case "thread.guest-share.close":
-      return share === null ? Result.succeed(thread) : withShare(null);
+      return share === null || (command.shareId !== undefined && command.shareId !== share.id)
+        ? Result.succeed(thread)
+        : withShare(null);
     case "thread.guest-share.set-read-only": {
       if (share === null) return Result.fail("This thread has no guest link.");
       if ((share.readOnly === true) === command.readOnly) return Result.succeed(thread);

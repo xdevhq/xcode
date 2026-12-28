@@ -23,6 +23,7 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
 import * as HarnessReplayHarness from "../../testkit/HarnessReplayHarness.ts";
+import * as TestClock from "effect/testing/TestClock";
 
 const instanceId = HarnessInstanceId.make("codex");
 const adapter = {
@@ -150,6 +151,53 @@ it.effect("redeems a guest link once and sends each guest message once, with its
     // A second owner device clicking Send must not start another turn.
     assert.isTrue(Exit.isFailure(yield* Effect.exit(sendGuestMessage(orchestrator, "send-2"))));
     assert.lengthOf((yield* projections.getThreadProjection(threadId)).runs, 1);
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("lists a shared thread, used or not, until its link expires or is closed", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* setup;
+    const { listGuestShares } = yield* ProjectionStore.ProjectionStoreV2;
+    const listed = { threadId, shareId, title: "Review me" };
+    assert.deepEqual(yield* listGuestShares(), [{ ...listed, guestName: null }]);
+    yield* TestClock.adjust("24 hours");
+    assert.deepEqual(yield* listGuestShares(), []);
+
+    const reopened = GuestShareId.make("share:two");
+    yield* orchestrator.dispatch({
+      type: "thread.guest-share.open",
+      commandId: CommandId.make("reopen"),
+      threadId,
+      shareId: reopened,
+      host: "env.xcode.test",
+      expiresAt: DateTime.formatIso(DateTime.add(yield* DateTime.now, { hours: 24 })),
+      readOnly: true,
+    });
+    yield* orchestrator.dispatch({
+      type: "thread.guest-share.redeem",
+      commandId: CommandId.make("redeem-reopened"),
+      threadId,
+      shareId: reopened,
+      guestName: "Sam",
+    });
+    yield* TestClock.adjust("23 hours");
+    assert.deepEqual(yield* listGuestShares(), [
+      { ...listed, shareId: reopened, guestName: "Sam", readOnly: true },
+    ]);
+    yield* orchestrator.dispatch({
+      type: "thread.guest-share.close",
+      commandId: CommandId.make("close-replaced"),
+      threadId,
+      shareId,
+    });
+    assert.lengthOf(yield* listGuestShares(), 1);
+    yield* orchestrator.dispatch({
+      type: "thread.guest-share.close",
+      commandId: CommandId.make("close"),
+      threadId,
+      shareId: reopened,
+    });
+    assert.deepEqual(yield* listGuestShares(), []);
   }).pipe(Effect.provide(layerTest)),
 );
 

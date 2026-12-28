@@ -5334,6 +5334,7 @@
   "de8c535b20542f32": "Forget",
   "c067130b3f0daf9d": ["Forget ", ["title"]],
   "a71ffae963a09dca": "Select a setting",
+  "7e11663d5385e332": "Shared threads",
   "9064800223f7e641": "Text generators",
   "6a9d2cd424d55bc3": "Write titles and commit messages without starting an agent.",
   "6cb5f2443c1202cc": "No text generators yet",

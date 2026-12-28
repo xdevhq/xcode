@@ -157,6 +157,7 @@ import {
   SavedBackendListRow,
 } from "./SavedEnvironmentRows";
 import { AddEnvironmentDialog } from "./AddEnvironmentDialog";
+import { SharedThreadsSettings } from "./SharedThreadsSettings";
 
 const DEFAULT_TAILSCALE_SERVE_PORT = 443;
 const EMPTY_ADVERTISED_ENDPOINTS: ReadonlyArray<AdvertisedEndpoint> = [];
@@ -1488,6 +1489,9 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                 )}
               </ScrollArea>
             </FoldedSettingsSection>
+          ) : null}
+          {accessEnvironment?.connection.phase === "connected" ? (
+            <SharedThreadsSettings environmentId={accessEnvironmentId} />
           ) : null}
           <AlertDialog
             open={pendingDesktopServerExposureMode !== null && canManageBundledBackend}

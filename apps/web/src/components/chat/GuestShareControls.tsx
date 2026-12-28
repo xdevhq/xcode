@@ -11,6 +11,7 @@ import {
   GuestShareCreateError,
   type ScopedThreadRef,
   type ThreadGuestShare,
+  type GuestShareId,
 } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { Link } from "@tanstack/react-router";
@@ -46,6 +47,7 @@ import { buildExpandedImagePreview, type ExpandedImagePreview } from "./Expanded
 import { GuestMessageAttachments } from "./GuestMessageAttachments";
 import { GuestMessageName, guestBubbleClassName } from "./guestMessageStyle";
 import { guestShareDialog } from "./guestShareDialogState";
+import { stackedThreadToast, toastManager } from "../ui/toast";
 
 const NO_THREAD = Atom.make(null);
 const selectGuestShare = (thread: EnvironmentThreadStructure | null) =>
@@ -237,9 +239,6 @@ function GuestShareDialog({
 /** Header status for a shared thread, with the way to toggle read-only or end the share. */
 export function GuestShareIndicator({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
   const share = useThreadGuestShare(threadRef);
-  const closeGuestShare = useOrchestrationCommand(threadEnvironment.closeGuestShare, {
-    label: "stop guest share",
-  });
   const setGuestShareReadOnly = useOrchestrationCommand(threadEnvironment.setGuestShareReadOnly, {
     label: "update guest share access",
   });
@@ -266,22 +265,48 @@ export function GuestShareIndicator({ threadRef }: { readonly threadRef: ScopedT
       >
         {readOnly ? gt`Allow messages` : gt`Read-only`}
       </Button>
-      <Button
-        size="xs"
-        variant="ghost-muted"
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          await closeGuestShare({
-            environmentId: threadRef.environmentId,
-            input: { threadId: threadRef.threadId },
-          });
-          setBusy(false);
-        }}
-      >
-        <T>Stop sharing</T>
-      </Button>
+      <StopSharingButton threadRef={threadRef} shareId={share.id} />
     </div>
+  );
+}
+
+export function StopSharingButton({
+  threadRef,
+  shareId,
+  onStopped,
+}: {
+  readonly threadRef: ScopedThreadRef;
+  readonly shareId: GuestShareId;
+  readonly onStopped?: () => void;
+}) {
+  const gt = useGT();
+  const canOperate = useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope);
+  const closeGuestShare = useOrchestrationCommand(threadEnvironment.closeGuestShare, {
+    label: "stop guest share",
+  });
+  const [closing, setClosing] = useState(false);
+  return (
+    <Button
+      size="xs"
+      variant="ghost-muted"
+      disabled={closing || !canOperate}
+      onClick={async () => {
+        setClosing(true);
+        const result = await closeGuestShare({
+          environmentId: threadRef.environmentId,
+          input: { threadId: threadRef.threadId, shareId },
+        });
+        setClosing(false);
+        if (result._tag === "Success") onStopped?.();
+        else if (!isAtomCommandInterrupted(result)) {
+          toastManager.add(
+            stackedThreadToast({ type: "error", title: gt`Could not stop sharing` }),
+          );
+        }
+      }}
+    >
+      <T>Stop sharing</T>
+    </Button>
   );
 }
 

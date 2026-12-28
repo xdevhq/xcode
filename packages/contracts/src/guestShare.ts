@@ -69,6 +69,20 @@ export const GuestShareCreateResult = Schema.Struct({
 });
 export type GuestShareCreateResult = typeof GuestShareCreateResult.Type;
 
+/** Threads with a link that has not expired on the host's clock, used or not. */
+export const GuestShareListResult = Schema.Struct({
+  shares: Schema.Array(
+    Schema.Struct({
+      threadId: ThreadId,
+      shareId: GuestShareId,
+      title: Schema.String,
+      guestName: ThreadGuestShare.fields.guestName,
+      readOnly: ThreadGuestShare.fields.readOnly,
+    }),
+  ),
+});
+export type GuestShareListResult = typeof GuestShareListResult.Type;
+
 const GUEST_SHARE_CREATE_MESSAGES = {
   disabled: "Guest links are off. Turn them on in Settings > Labs.",
   // The reason keeps its older name for wire compatibility.

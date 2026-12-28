@@ -12,7 +12,7 @@ Share a single thread with a teammate in their browser—no account required. Gu
 2. Send the copied link to one person (works in one browser and expires after 24 hours).
 3. Guest messages appear at the end of the thread (**Request** in the sidebar). Choose **Send** to run as a normal turn (in the thread's current permission mode—review text and files first) or **Dismiss**.
 
-Choose **Read-only** / **Allow messages** in the thread header (or on mobile) to change a live link's mode without replacing it, or **Stop sharing** to revoke it immediately. Archiving the thread or generating a new link also ends the link.
+Choose **Read-only** / **Allow messages** in the thread header (or on mobile) to change a live link's mode without replacing it, or **Stop sharing** to revoke it immediately. To see every thread a machine shares, open **Settings → Sharing & access** and pick the machine (on mobile: **Settings → Environments**, then the machine). **Shared threads** lists each link that has not expired, used or not, with its own **Stop sharing**. Archiving the thread or generating a new link also ends the link.
 
 ## What guests can see and attach
 

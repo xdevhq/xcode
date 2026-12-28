@@ -11,6 +11,7 @@ import {
   type ScopedThreadRef,
   type ThreadGuestMessage,
   type ThreadGuestShare,
+  type GuestShareId,
 } from "@xcode/contracts";
 import { Atom } from "effect/reactivity";
 import { type M, useMessages, msg, useGT } from "gt-react-native";
@@ -54,6 +55,31 @@ function alertOnFailure(failureTitle: string, result: AtomCommandResult<unknown,
   }
 }
 
+/** Asks, then ends the thread's guest link. */
+export function useStopGuestSharing(onStopped?: () => void) {
+  const gt = useGT();
+  const m = useMessages();
+  const closeGuestShare = useAtomCommand(threadEnvironment.closeGuestShare, "stop guest sharing");
+  const [busy, setBusy] = useState(false);
+  const stopSharing = ({ environmentId, threadId }: ScopedThreadRef, shareId: GuestShareId) =>
+    Dialog.confirm({
+      title: gt`Stop sharing?`,
+      message: gt`The guest loses access and the link stops working.`,
+      confirmText: gt`Stop sharing`,
+      destructive: true,
+      onConfirm: () => {
+        if (busy) return;
+        setBusy(true);
+        void closeGuestShare({ environmentId, input: { threadId, shareId } }).then((result) => {
+          setBusy(false);
+          if (result._tag === "Success") onStopped?.();
+          alertOnFailure(gt`Could not stop sharing`, result, m);
+        });
+      },
+    });
+  return { stopSharing, busy };
+}
+
 /**
  * Owner controls for a guest link, above the composer: who the link is for and a way to stop
  * sharing. Links are created from the thread's menu, see `ThreadGuestShareSheet`. Waiting
@@ -63,11 +89,11 @@ export function ThreadGuestShareBar(props: {
   readonly threadRef: ScopedThreadRef | null;
   readonly canOperateThread: boolean;
 }) {
-  const m = useMessages();
   const { threadRef } = props;
   const gt = useGT();
+  const m = useMessages();
   const share = useThreadGuestShare(threadRef);
-  const closeGuestShare = useAtomCommand(threadEnvironment.closeGuestShare, "stop guest sharing");
+  const { stopSharing, busy: stopping } = useStopGuestSharing();
   const setGuestShareReadOnly = useAtomCommand(
     threadEnvironment.setGuestShareReadOnly,
     "update guest share access",
@@ -89,26 +115,7 @@ export function ThreadGuestShareBar(props: {
   }, [expiresAt]);
   if (threadRef === null || !share) return null;
 
-  const disabled = busy || !props.canOperateThread;
-  const stopSharing = () =>
-    Dialog.confirm({
-      title: gt`Stop sharing?`,
-      message: gt`The guest loses access and the link stops working.`,
-      confirmText: gt`Stop sharing`,
-      destructive: true,
-      onConfirm: () => {
-        if (disabled) return;
-        setBusy(true);
-        void closeGuestShare({
-          environmentId: threadRef.environmentId,
-          input: { threadId: threadRef.threadId },
-        }).then((result) => {
-          setBusy(false);
-          alertOnFailure(gt`Could not stop sharing`, result, m);
-        });
-      },
-    });
-
+  const disabled = busy || stopping || !props.canOperateThread;
   const readOnly = share.readOnly === true;
   const toggleReadOnly = () => {
     if (disabled) return;
@@ -141,7 +148,12 @@ export function ThreadGuestShareBar(props: {
         disabled={disabled}
         onPress={toggleReadOnly}
       />
-      <Button label={gt`Stop sharing`} tone="text" disabled={disabled} onPress={stopSharing} />
+      <Button
+        label={gt`Stop sharing`}
+        tone="text"
+        disabled={disabled}
+        onPress={() => stopSharing(threadRef, share.id)}
+      />
     </View>
   );
 }

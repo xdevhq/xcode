@@ -49,6 +49,7 @@ import {
 } from "./environment-maintenance";
 import { environmentReleaseCheckAtom, releaseCheckValue } from "./environmentUpdateCheck";
 import { harnessUpdateCheckFailed } from "@xcode/client-runtime/harness-update";
+import { SharedThreadsSection } from "./SharedThreadsSection";
 
 export function SettingsEnvironmentDetailRouteScreen({
   route,
@@ -263,6 +264,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                 navigation.navigate("SettingsEnvironmentNew", { routeFor: environmentId })
               }
             />
+            {connected ? <SharedThreadsSection environmentId={environmentId} /> : null}
             {outdated ? (
               <OutdatedServerUpdateSection
                 environmentId={environmentId}
