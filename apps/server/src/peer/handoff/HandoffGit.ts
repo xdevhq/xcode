@@ -394,6 +394,7 @@ const make = Effect.gen(function* () {
     args: ReadonlyArray<string>,
     options: {
       readonly env?: NodeJS.ProcessEnv;
+      readonly stdin?: string;
       readonly allowNonZeroExit?: boolean;
       readonly onStdoutChunk?: (chunk: Uint8Array) => void;
       readonly timeoutMs?: number;
@@ -408,6 +409,7 @@ const make = Effect.gen(function* () {
         args,
         timeoutMs: options.timeoutMs ?? 120_000,
         ...(options.env === undefined ? {} : { env: options.env }),
+        ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
         ...(options.onStdoutChunk === undefined ? {} : { onStdoutChunk: options.onStdoutChunk }),
         ...(options.outputMode === undefined ? {} : { outputMode: options.outputMode }),
         ...(options.allowNonZeroExit === undefined
@@ -441,7 +443,10 @@ const make = Effect.gen(function* () {
     cwd: string,
     args: ReadonlyArray<string>,
     onRecord: (record: string) => void,
-    options: { readonly env?: NodeJS.ProcessEnv } = {},
+    {
+      separator = "\0",
+      ...options
+    }: { readonly env?: NodeJS.ProcessEnv; readonly separator?: string } = {},
   ) =>
     Effect.suspend(() => {
       const decoder = new TextDecoder("utf-8");
@@ -450,7 +455,7 @@ const make = Effect.gen(function* () {
         ...options,
         onStdoutChunk: (chunk) => {
           const text = partial + decoder.decode(chunk, { stream: true });
-          const parts = text.split("\0");
+          const parts = text.split(separator);
           partial = parts.pop() ?? "";
           for (const part of parts) {
             if (part !== "") onRecord(part);
@@ -1172,6 +1177,70 @@ const make = Effect.gen(function* () {
           .pipe(Effect.mapError((cause) => new HandoffGitStepError({ step: "index", cause })));
       } else {
         yield* git(topLevel, [...NO_HOOKS_ARGS, "read-tree", tip], { env });
+      }
+      if (indexTree !== tipTree) {
+        // With core.filemode=false, add takes executable bits from the index, not the disk.
+        const preserveModes =
+          (yield* out(topLevel, ["config", "--bool", "--default", "true", "core.filemode"])) ===
+          "false";
+        const entries: string[] = [];
+        const removed = new Map<string, string>();
+        // Git's quoting keeps path bytes that are not valid UTF-8, which decoding -z output loses.
+        yield* streamNullRecords(
+          topLevel,
+          [
+            "-c",
+            "core.quotePath=true",
+            "diff-tree",
+            "-r",
+            "--raw",
+            "--no-renames",
+            "--no-abbrev",
+            ...(preserveModes ? [] : ["--diff-filter=D"]),
+            tipTree,
+            indexTree,
+          ],
+          (record) => {
+            const tab = record.indexOf("\t");
+            const [before, mode, , oid] = record.slice(0, tab).split(" ");
+            const entry = `${mode} ${oid}${record.slice(tab)}\n`;
+            const executableChanged = (before === ":100755") !== (mode === "100755");
+            // Gitlinks stay for the three-way submodule check below.
+            if (mode === "000000") {
+              if (before !== ":160000") removed.set(record.slice(tab + 1), entry);
+            } else if (executableChanged && (mode === "100644" || mode === "100755")) {
+              entries.push(entry);
+            }
+          },
+          { separator: "\n" },
+        );
+        if (removed.size > 0) {
+          // add --all honors ignore rules only for untracked paths, so reapply these deletions.
+          // Files that are not ignored keep their entry, and with it their executable bit.
+          yield* streamNullRecords(
+            topLevel,
+            [
+              "-c",
+              "core.quotePath=true",
+              "ls-files",
+              "--cached",
+              "--ignored",
+              "--exclude-standard",
+              "--full-name",
+            ],
+            (ignored) => {
+              const entry = removed.get(ignored);
+              if (entry !== undefined) entries.push(entry);
+            },
+            { env, separator: "\n" },
+          );
+        }
+        if (entries.length > 0) {
+          yield* git(topLevel, [...NO_HOOKS_ARGS, "update-index", "--replace", "--index-info"], {
+            env,
+            stdin: entries.join(""),
+          });
+        }
       }
       // `:/` is the whole working tree, wherever in it the thread's checkout sits.
       yield* git(topLevel, [...NO_HOOKS_ARGS, "add", "--all", "--", ":/"], { env });
