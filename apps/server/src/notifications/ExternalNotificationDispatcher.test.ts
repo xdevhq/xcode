@@ -17,6 +17,7 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as Deferred from "effect/Deferred";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as Settings from "../serverSettings.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
@@ -71,6 +72,7 @@ const dispatcherLayer = (
       Layer.mergeAll(
         Settings.ServerSettingsService.layerTest({ externalNotifications: { destinations } }),
         Layer.succeed(Transport.ExternalNotificationTransport, { send }),
+        ProjectionStore.layer.pipe(Layer.provide([Sqlite.layerMemory, NodeCrypto.layer])),
         environment,
       ),
     ),

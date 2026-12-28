@@ -139,6 +139,7 @@ const domainFact = (
         ...threadFactSource(event),
         timestamp: DateTime.formatIso(event.occurredAt),
         title: needsInput ? "A question needs an answer" : "Approval required",
+        requestId: id,
       };
     }
     case "run.updated": {

@@ -99,7 +99,7 @@ const make = Effect.gen(function* () {
       const reference = parsed.value;
       const label = reply.senderName?.trim() || reply.senderAddress?.trim() || "iMessage owner";
       const sender = { label: label.slice(0, 160) };
-      let result: "answered" | "closed" | "invalid" | "unresumable";
+      let result: "answered" | "closed" | "invalid" | "unresumable" | "owner_only";
       let choices: string | undefined;
       if (reference.kind === "workflow") {
         if (Option.isNone(workflows)) return "error";
@@ -114,27 +114,40 @@ const make = Effect.gen(function* () {
         result = typeof answer === "object" ? "invalid" : answer === "not_open" ? "closed" : answer;
         if (typeof answer === "object") choices = answer.choices;
       } else {
-        result = yield* replies.receive({
+        const answer = yield* replies.receive({
           threadId: reference.threadId,
           ...(reference.requestId === undefined ? {} : { requestId: reference.requestId }),
+          showsRequest: reference.showsRequest === true,
+          fromOwner: reply.isFromMe,
           channel,
           incomingMessageId: reply.messageId,
           sender,
           text: reply.text,
         });
+        result = typeof answer === "object" ? "invalid" : answer;
+        if (typeof answer === "object")
+          choices = `That reply did not match the options.\n\n${answer.invalid}`;
       }
       if (result !== "answered") {
-        const text =
-          result === "closed"
-            ? "That question is closed."
-            : result === "invalid"
-              ? (choices ??
-                "That reply did not match a choice. Please reply with one of the listed choices.")
-              : "This request needs to be answered in X Code.";
+        const closed =
+          reference.kind === "thread" && reference.requestId === undefined
+            ? "That thread is closed."
+            : "That question is closed.";
+        const text = {
+          closed,
+          invalid:
+            choices ??
+            "That reply did not match a choice. Please reply with one of the listed choices.",
+          unresumable: "This request needs to be answered in X Code.",
+          owner_only:
+            "Only the owner's Apple account can answer permission requests. The request is still waiting.",
+        }[result];
         yield* channels.sendReplyNotice({
           channel,
           chatId: reply.chatId,
           text,
+          // People answer the newest message, so the notice accepts the corrected reply too.
+          ...(result === "invalid" ? { replyReference: delivery.replyReference } : {}),
           dedupeKey: `reply-notice:${reply.messageId}:${result}`,
         });
       }

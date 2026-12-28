@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "@effect/vitest";
 import {
   AuthSessionId,
@@ -7,6 +8,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as Sessions from "../persistence/AuthSessions.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as Settings from "../serverSettings.ts";
@@ -40,6 +42,7 @@ const setup = (sent: NotificationSample[]) =>
               },
             }),
             notificationEnvironment(),
+            ProjectionStore.layer.pipe(Layer.provide([Sqlite.layerMemory, NodeCrypto.layer])),
             Layer.succeed(Transport.ExternalNotificationTransport, {
               send: (_url, payload) =>
                 Effect.sync(() => {

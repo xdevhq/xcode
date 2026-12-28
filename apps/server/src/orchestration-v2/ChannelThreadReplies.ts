@@ -2,7 +2,6 @@ import {
   CommandId,
   MessageId,
   type OrchestrationV2Command,
-  type OrchestrationV2UserInputQuestion,
   type RuntimeRequestId,
   type ThreadId,
 } from "@xcode/contracts";
@@ -18,6 +17,11 @@ import * as HarnessSessionManager from "./HarnessSessionManager.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { ChannelReplyAttribution } from "./channelReplyAttribution.ts";
+import {
+  channelRequestPrompt,
+  formatChannelRequest,
+  parseChannelRequestReply,
+} from "./channelRequestPrompt.ts";
 
 export class ChannelThreadReplyError extends Schema.TaggedError<ChannelThreadReplyError>()(
   "ChannelThreadReplyError",
@@ -28,7 +32,13 @@ export class ChannelThreadReplyError extends Schema.TaggedError<ChannelThreadRep
   }
 }
 
-type ReplyOutcome = "answered" | "closed" | "invalid" | "unresumable";
+type ReplyOutcome =
+  | "answered"
+  | "closed"
+  | "invalid"
+  | "unresumable"
+  | "owner_only"
+  | { readonly invalid: string };
 
 export class ChannelThreadReplies extends Context.Service<
   ChannelThreadReplies,
@@ -39,6 +49,8 @@ export class ChannelThreadReplies extends Context.Service<
     readonly receive: (input: {
       readonly threadId: ThreadId;
       readonly requestId?: RuntimeRequestId | null;
+      readonly showsRequest?: boolean;
+      readonly fromOwner: boolean;
       readonly channel: string;
       readonly incomingMessageId: string;
       readonly sender: { readonly label: string };
@@ -46,19 +58,6 @@ export class ChannelThreadReplies extends Context.Service<
     }) => Effect.Effect<ReplyOutcome, ChannelThreadReplyError>;
   }
 >()("xcode/orchestration-v2/ChannelThreadReplies") {}
-
-const resolveAnswer = (question: OrchestrationV2UserInputQuestion, text: string) => {
-  if (question.options.length === 0) return text;
-  const label = text.toLowerCase();
-  const matching = question.options.filter((option) => option.label.toLowerCase() === label);
-  if (matching.length === 1 && matching[0]) return matching[0].value ?? matching[0].label;
-  if (matching.length > 1) return undefined;
-  if (/^[1-9][0-9]*$/.test(text)) {
-    const numbered = question.options[Number(text) - 1];
-    if (numbered) return numbered.value ?? numbered.label;
-  }
-  return question.allowCustomAnswer === true ? text : undefined;
-};
 
 const encodeIdentity = Schema.encodeEffect(
   Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.String])),
@@ -142,31 +141,30 @@ const make = Effect.gen(function* () {
         .getRuntimeResponseContext(threadId, requestId)
         .pipe(Effect.mapError(wrap));
       if (request?.status !== "pending") return "closed";
+      const prompt = channelRequestPrompt(request, item);
       if (
-        request.kind !== "user_input" ||
-        request.responseCapability.type === "not_resumable" ||
+        prompt === null ||
         (request.responseCapability.type === "live" && session === undefined) ||
-        item?.type !== "user_input_request" ||
-        item.questions.length !== 1
+        // An agent's own message can be sent beside an approval the reader never saw.
+        (prompt.kind === "approval" && input.showsRequest !== true)
       ) {
         return "unresumable";
       }
+      if (prompt.kind === "approval" && !input.fromOwner) return "owner_only";
       if (request.responseCapability.type === "live") {
         const runningSession = yield* sessions
           .get(request.responseCapability.harnessSessionId)
           .pipe(Effect.mapError(wrap));
         if (Option.isNone(runningSession)) return "unresumable";
       }
-      const question = item.questions[0];
-      if (question === undefined || question.multiSelect === true) return "unresumable";
-      const answer = resolveAnswer(question, text);
-      if (answer === undefined) return "invalid";
+      const answer = parseChannelRequestReply(prompt, text);
+      if (answer === undefined) return { invalid: formatChannelRequest(prompt) };
       command = {
         type: "runtime-request.respond",
         commandId,
         threadId,
         requestId,
-        answers: { [question.id]: answer },
+        ...answer,
         createdBy: "user",
         creationSource: "server",
       };

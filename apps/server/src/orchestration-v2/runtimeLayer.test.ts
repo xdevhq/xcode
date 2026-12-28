@@ -2536,6 +2536,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
               { label: "Green", description: "Green", value: "green" },
               { label: "Blue", description: "Blue", value: "blue" },
             ],
+            allowCustomAnswer: false,
           },
         ],
       );
@@ -2544,12 +2545,16 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       const reply = {
         threadId,
         requestId,
+        fromOwner: false,
         channel: "imessage:account",
         incomingMessageId: "incoming:1",
         sender: { label: "Avery" },
         text: "2",
       };
-      assert.equal(yield* replies.receive({ ...reply, text: "maybe" }), "invalid");
+      assert.deepEqual(yield* replies.receive({ ...reply, text: "maybe" }), {
+        invalid:
+          "Which color?\n1. Green\n2. Blue\n\nReply to this message with a number from the list.",
+      });
       assert.equal(yield* replies.receive(reply), "answered");
       assert.equal(yield* replies.receive(reply), "answered");
       assert.equal(yield* replies.receive({ ...reply, incomingMessageId: "incoming:2" }), "closed");

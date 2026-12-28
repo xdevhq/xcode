@@ -47,7 +47,15 @@ To receive inline replies:
 2. In the imsg-relay dashboard, add one webhook with the copied URL. Select the account and only the `message.new` event. Leave direction unset.
 3. Copy the generated signing secret into the iMessage settings in X Code and save. Select **Send test** in imsg-relay, then **Test connection** in X Code to confirm the webhook is verified.
 
-Reply directly to the message in Messages. An allowed sender can instruct the agent with the thread's permissions. Only enable other senders you trust. The account webhook sends every new message for that account to X Code, which discards messages that do not match an allowed reply. X Code checks for missed replies after reconnecting.
+Reply directly to the message in Messages (touch and hold it, then choose **Reply**) within 24 hours. What a reply does depends on the message:
+
+- **Questions** list numbered options. Reply with a number, several numbers such as `1, 2` when more than one is allowed, or your own answer when the message offers it. For several questions, send one line each, such as `Q1: 2`.
+- **Permission requests** show what the agent wants to do. Reply with a number, `yes` or `no`. `yes` allows only that one action. When the message offers it, `no: your reason` tells the agent why. Only your own Apple account can answer these.
+- **Other thread alerts** continue the thread with your reply as the next message.
+
+Question and permission alerts include the question or command, so choose which chats receive them with that in mind.
+
+An allowed sender can instruct the agent with the thread's permissions. Only enable other senders you trust. The account webhook sends every new message for that account to X Code, which discards messages that do not match an allowed reply. X Code checks for missed replies after reconnecting.
 
 A scheduled task can send its final answer or a short failure notice to a saved chat. Select the chat in the task editor. A delivery problem appears separately from the task result.
 

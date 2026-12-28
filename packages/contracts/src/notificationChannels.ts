@@ -100,4 +100,6 @@ export const ThreadChannelReplyReference = Schema.Struct({
   kind: Schema.Literal("thread"),
   threadId: ThreadId,
   requestId: Schema.optionalKey(Schema.NullOr(RuntimeRequestId)),
+  /** The message showed the request itself, so a reply may approve it. */
+  showsRequest: Schema.optionalKey(Schema.Literal(true)),
 });

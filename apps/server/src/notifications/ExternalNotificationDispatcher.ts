@@ -1,6 +1,10 @@
 import * as Channels from "../channels/ChannelService.ts";
 import * as Option from "effect/Option";
-import type { ExternalNotificationEvent, ExternalNotificationTestResult } from "@xcode/contracts";
+import type {
+  ExternalNotificationEvent,
+  ExternalNotificationTestResult,
+  RuntimeRequestId,
+} from "@xcode/contracts";
 import { makeExternalNotificationDispatcher } from "@xcode/external-notifications/dispatcher";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -12,6 +16,8 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import { channelAlertMessage } from "../orchestration-v2/channelAlertMessage.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { SelfHostedActivityFeed } from "../relay/SelfHostedActivityPublisher.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -21,6 +27,8 @@ type WithoutEnvironment<Event> = Event extends ExternalNotificationEvent
   ? Omit<Event, "environmentId" | "environmentName"> & {
       readonly legacyIdentity?: string;
       readonly liveOnly?: boolean;
+      /** The request an alert asks about. Only chat alerts, which can answer it, use it. */
+      readonly requestId?: RuntimeRequestId;
     }
   : never;
 
@@ -56,7 +64,11 @@ const make = Effect.gen(function* () {
   const { send } = yield* Transport.ExternalNotificationTransport;
   const relayFeed = yield* SelfHostedActivityFeed;
   const channels = yield* Effect.serviceOption(Channels.ChannelService);
-  const channelQueue = yield* Queue.dropping<ExternalNotificationEvent>(64);
+  const projections = yield* ProjectionStore.ProjectionStoreV2;
+  const channelQueue = yield* Queue.dropping<{
+    readonly event: ExternalNotificationEvent;
+    readonly requestId: RuntimeRequestId | undefined;
+  }>(64);
   const dispatcher = makeExternalNotificationDispatcher({
     readDestinations: (sourceId) =>
       sourceId === environmentId
@@ -114,7 +126,15 @@ const make = Effect.gen(function* () {
       if (Option.isSome(channels)) {
         const { notify } = channels.value;
         yield* Queue.take(channelQueue).pipe(
-          Effect.flatMap(notify),
+          Effect.flatMap(({ event, requestId }) =>
+            notify(
+              event,
+              // The plain alert still goes out when its thread cannot be read.
+              channelAlertMessage(projections, event, requestId).pipe(
+                Effect.orElseSucceed(() => undefined),
+              ),
+            ),
+          ),
           Effect.forever,
           Effect.forkScoped,
         );
@@ -130,6 +150,7 @@ const make = Effect.gen(function* () {
     notifyCommitted: Effect.fn("ExternalNotificationDispatcher.notifyCommitted")(function* ({
       legacyIdentity,
       liveOnly,
+      requestId,
       ...fact
     }: ExternalNotificationFact) {
       const origin = yield* source;
@@ -138,7 +159,9 @@ const make = Effect.gen(function* () {
         liveOnly: liveOnly === true,
         ...(legacyIdentity === undefined ? {} : { legacyIdentity }),
       };
-      if (Option.isSome(channels)) yield* Queue.offer(channelQueue, pending.event);
+      if (Option.isSome(channels)) {
+        yield* Queue.offer(channelQueue, { event: pending.event, requestId });
+      }
       yield* Queue.offer(generic, pending);
       yield* offerHomeAssistant(pending);
       // Only newly committed facts reach this method, so the relay never sees catch-up alerts.

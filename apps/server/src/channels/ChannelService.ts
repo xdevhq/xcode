@@ -65,7 +65,13 @@ export class ChannelService extends Context.Service<
       input: Send & { readonly dedupeKey: string },
     ) => Effect.Effect<Deliveries.ChannelDelivery, ChannelServiceError>;
     readonly agentAccess: () => Effect.Effect<AgentAccess>;
-    readonly notify: (event: ExternalNotificationEvent) => Effect.Effect<void>;
+    /** `compose` runs only when a chat wants the alert: undefined keeps the plain text, null drops it. */
+    readonly notify: (
+      event: ExternalNotificationEvent,
+      compose?: Effect.Effect<
+        { readonly text: string; readonly replyReference: string } | null | undefined
+      >,
+    ) => Effect.Effect<void>;
     readonly listRepoMergeRecipients: () => Effect.Effect<readonly RepoMergeRecipient[]>;
     readonly sendRepoMergeAlert: (
       input: Send & {
@@ -444,27 +450,31 @@ const make = Effect.gen(function* () {
         Effect.orElseSucceed(() => "off" as const),
       ),
     ),
-    notify: Effect.fn("ChannelService.notify")(function* (event) {
+    notify: Effect.fn("ChannelService.notify")(function* (event, compose = Effect.undefined) {
       const channel = yield* Effect.result(readChannel());
       if (Result.isFailure(channel)) return;
       const { config, adapter, channel: id } = channel.success;
-      for (const recipient of config.recipients) {
-        if (
-          !recipient.enabled ||
-          !recipient.events.includes(event.eventType) ||
-          !matchesProject(
+      const recipients = config.recipients.filter(
+        (recipient) =>
+          recipient.enabled &&
+          recipient.events.includes(event.eventType) &&
+          matchesProject(
             recipient.projectIds,
             event.projectId === undefined ? [] : [event.projectId],
-          )
-        )
-          continue;
+          ),
+      );
+      if (recipients.length === 0) return;
+      const message = yield* compose;
+      if (message === null) return;
+      const { text, replyReference } = message ?? {
+        text: `${event.environmentName}: ${event.title}`,
+        replyReference: undefined,
+      };
+      for (const { chatId } of recipients) {
         yield* send(
           adapter,
           id,
-          {
-            chatId: recipient.chatId,
-            text: `${event.environmentName}: ${event.title}`,
-          },
+          { chatId, text, ...(replyReference === undefined ? {} : { replyReference }) },
           event.occurrenceId,
         ).pipe(Effect.ignore);
       }

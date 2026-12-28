@@ -465,6 +465,7 @@ it.effect(
             ]),
             threadId: "thread",
             title: needsInput ? "A question needs an answer" : "Approval required",
+            requestId: `request-${kind}`,
             timestamp: at,
           });
         }

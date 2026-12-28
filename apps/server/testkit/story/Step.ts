@@ -9,7 +9,12 @@ import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter"
 import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import type * as Scope from "effect/Scope";
 
+import type * as SqlClient from "effect/sql/SqlClient";
+
+import type * as HarnessSessionManager from "../../src/orchestration-v2/HarnessSessionManager.ts";
+import type * as ProjectionStore from "../../src/orchestration-v2/ProjectionStore.ts";
 import type * as Orchestrator from "../../src/orchestration-v2/Orchestrator.ts";
 import type { CallMatcher, CallOutcome, Calls } from "./Calls.ts";
 import { summarize } from "./Match.ts";
@@ -28,6 +33,13 @@ import { type CommandBuilder, Thread } from "./ThreadCommands.ts";
 export type RunStatusSpec = OrchestrationV2Run["status"] | `${OrchestrationV2Run["status"]}:held`;
 
 export type RejectionTag = Orchestrator.OrchestratorV2Error["_tag"];
+
+/** What a story lends a service built on the orchestrator, such as chat replies. */
+export type StoryServices =
+  | HarnessSessionManager.HarnessSessionManagerV2
+  | Orchestrator.OrchestratorV2
+  | ProjectionStore.ProjectionStoreV2
+  | SqlClient.SqlClient;
 
 export type Step =
   | { readonly _tag: "When"; readonly commands: ReadonlyArray<CommandBuilder> }
@@ -67,6 +79,11 @@ export type Step =
       readonly expected: boolean;
     }
   | { readonly _tag: "ResumeQueuedRuns" }
+  | {
+      readonly _tag: "Use";
+      readonly label: string;
+      readonly effect: Effect.Effect<void, never, StoryServices | Scope.Scope>;
+    }
   | { readonly _tag: "Advance"; readonly by: Duration.Input }
   | {
       readonly _tag: "Reconcile";
@@ -162,6 +179,12 @@ export const browserFocus = (threadId: ThreadId, expected: boolean): Step => ({
 });
 
 export const resumeQueuedRuns = (): Step => ({ _tag: "ResumeQueuedRuns" });
+
+/** Runs `effect` against the story's own runtime, then settles what it dispatched. */
+export const use = (
+  label: string,
+  effect: Effect.Effect<void, never, StoryServices | Scope.Scope>,
+): Step => ({ _tag: "Use", label, effect });
 
 export const advance = (by: Duration.Input): Step => ({ _tag: "Advance", by });
 

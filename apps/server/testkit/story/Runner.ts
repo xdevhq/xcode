@@ -416,6 +416,18 @@ const run = Effect.fn("Story.run")(function* (
         );
         return yield* settle;
       }
+      case "Use": {
+        yield* step.effect.pipe(
+          Effect.scoped,
+          Effect.provide(runtime),
+          Effect.catchCause((cause) =>
+            Effect.fail(
+              new StepFailed({ message: String(Cause.squash(cause)), label: step.label }),
+            ),
+          ),
+        );
+        return yield* settle;
+      }
       case "Advance": {
         yield* TestClock.adjust(step.by);
         return yield* settle;

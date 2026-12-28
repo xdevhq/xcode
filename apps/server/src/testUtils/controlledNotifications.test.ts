@@ -1,8 +1,10 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { AuthSessionId, AuthSettingsWriteScope } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as Sessions from "../persistence/AuthSessions.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as Settings from "../serverSettings.ts";
@@ -107,6 +109,7 @@ it.effect(
           ),
           Layer.provideMerge(Sessions.layer),
           Layer.provide(notificationEnvironment()),
+          Layer.provide(ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layer))),
           Layer.provide(Sqlite.layerMemory),
         ),
       ),
