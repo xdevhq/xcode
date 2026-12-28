@@ -65,13 +65,13 @@ harness's usage limits to that harness.
 
 ## Connect a CLIProxyAPI hub
 
-Open **Settings → Harnesses → Usage sources → Add hub**, choose the environment, and enter the hub URL and management key. Pools Codex, Claude, and Grok accounts under **Usage → Limits** (including Codex **Use reset**). Configure the harness's endpoint to the same URL if you want threads to display that hub's limits.
+Open **Settings → Harnesses → Usage sources → Add hub** (**Add usage source** on mobile), choose the environment, and enter the hub URL and management key. Pools Codex, Claude, and Grok accounts under **Usage → Limits** (including Codex **Use reset**). Configure the harness's endpoint to the same URL if you want threads to display that hub's limits.
 
 If Claude threads run through the hub, also [set it up to keep Claude's prompt cache](./harnesses-claude.md#openrouter-and-local-routers).
 
 ## Connect an HTTP quota source
 
-Open **Settings → Harnesses → Usage sources → Add HTTP source** with a GET endpoint (and optional bearer token) returning:
+Open **Settings → Harnesses → Usage sources → Add HTTP source** (**Add usage source** on mobile) with a GET endpoint (and optional bearer token) returning:
 
 ```json
 {
@@ -141,7 +141,7 @@ Return `"version": 2` to also report prepaid balances and spend against a cap. V
 
 ## Run a command as a usage source
 
-When a service has no usage endpoint, write a small program that prints the same JSON (version 1 or 2) to standard output, then open **Settings → Harnesses → Usage sources → Add command source**.
+When a service has no usage endpoint, write a small program that prints the same JSON (version 1 or 2) to standard output, then open **Settings → Harnesses → Usage sources → Add command source** (**Add usage source** on mobile).
 
 - X Code runs the program directly, without a shell, on the environment's server, with one argument per line from the form. It refreshes on the same schedule as other sources. The program gets the server's environment without X Code's own variables, such as `XCODEAPP_*`.
 - The program has 10 seconds to finish and may print up to 1 MiB. A non-zero exit, a timeout, larger output, or invalid JSON shows an error on that source only. The error includes the end of the program's error output, which anyone who can see usage on the environment can read, so never print the token there.

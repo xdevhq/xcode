@@ -195,6 +195,7 @@ import { SettingsHarnessSessionsRouteScreen } from "./features/settings/Settings
 import { SettingsTextGeneratorModelsRouteScreen } from "./features/settings/SettingsTextGeneratorModelsRouteScreen";
 import { SettingsTextGeneratorRouteScreen } from "./features/settings/SettingsTextGeneratorRouteScreen";
 import { SettingsToolsServerRouteScreen } from "./features/settings/SettingsToolsServerRouteScreen";
+import { SettingsUsageSourceRouteScreen } from "./features/settings/SettingsUsageSourceRouteScreen";
 
 const settingsPage = () => pageRoute({ itemStyle: "standard" });
 
@@ -218,6 +219,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsHarnessAccounts: msg("Harnesses"),
   SettingsHarnessEnvironments: msg("Account"),
   SettingsTextGenerator: msg("Text generator"),
+  SettingsUsageSource: msg("Usage source"),
   SettingsHarnessModels: msg("Models"),
   SettingsHarnessSessions: msg("Native sessions"),
   SettingsHarness: msg({ context: "settings page of one coding agent harness" })`Harness`,
@@ -363,6 +365,10 @@ const SETTINGS_SCREENS = {
   }),
   SettingsHarnessSessions: createNativeStackScreen({
     screen: SettingsHarnessSessionsRouteScreen,
+    options: settingsPage(),
+  }),
+  SettingsUsageSource: createNativeStackScreen({
+    screen: SettingsUsageSourceRouteScreen,
     options: settingsPage(),
   }),
   SettingsHarness: createNativeStackScreen({

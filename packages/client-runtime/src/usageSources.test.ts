@@ -1,14 +1,12 @@
 import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@xcode/contracts";
 import { applyServerSettingsPatch } from "@xcode/shared/serverSettings";
 import { describe, expect, it } from "vite-plus/test";
-
 import {
   parseCommandArgs,
-  sameSourceAddress,
-  sourceIdFromCommand,
-  sourceIdFromUrl,
+  sameUsageSourceAddress,
+  usageSourceId,
   usageSourceTarget,
-} from "./AddUsageLimitSourceDialog.logic";
+} from "./usageSources.ts";
 
 describe("adding usage limit sources", () => {
   it.each([["http://proxy.test:8318/hub-a", "http://proxy.test:8318/hub-b"]])(
@@ -21,7 +19,7 @@ describe("adding usage limit sources", () => {
         [`${secondUrl}/extra`, "Third hub", "third-key"],
       ] as const;
       for (const [url, label, managementKey] of sources) {
-        const id = sourceIdFromUrl(url, settings.usageLimitSources);
+        const id = usageSourceId({ kind: "cliproxy", url }, settings.usageLimitSources);
         settings = applyServerSettingsPatch(settings, {
           usageLimitSources: {
             [id]: { kind: "cliproxy", url, label, managementKey, enabled: true },
@@ -51,11 +49,15 @@ describe("command usage sources", () => {
         enabled: true,
       },
     };
-    expect(sourceIdFromCommand("/usr/local/bin/openrouter-usage", {})).toBe(
+    expect(usageSourceId({ kind: "command", command: "/usr/local/bin/openrouter-usage" }, {})).toBe(
       "command-openrouter-usage",
     );
-    expect(sourceIdFromCommand("C:\\tools\\venice.exe", sources)).toBe("command-venice.exe");
-    expect(sourceIdFromCommand("openrouter-usage", sources)).toBe("command-openrouter-usage-2");
+    expect(usageSourceId({ kind: "command", command: "C:\\tools\\venice.exe" }, sources)).toBe(
+      "command-venice.exe",
+    );
+    expect(usageSourceId({ kind: "command", command: "openrouter-usage" }, sources)).toBe(
+      "command-openrouter-usage-2",
+    );
   });
 
   it("keeps each line as one argument, spaces included", () => {
@@ -67,27 +69,16 @@ describe("command usage sources", () => {
     expect(parseCommandArgs("")).toEqual([]);
   });
 
-  it("keeps a saved token when only blank lines or line endings change", () => {
-    const saved = {
-      kind: "command",
-      command: "/opt/usage",
-      args: ["--json"],
-      managementKey: "",
-      enabled: true,
-    } as const;
-    const form = { url: "", command: " /opt/usage ", args: "--json\r\n\n" };
-    expect(sameSourceAddress(saved, form)).toBe(true);
-    expect(sameSourceAddress(saved, { ...form, args: "--json\n--all" })).toBe(false);
-    expect(sameSourceAddress(saved, { ...form, command: "/opt/other" })).toBe(false);
+  it("tells command sources apart by program and arguments", () => {
+    const saved = { kind: "command", command: "/opt/usage", args: ["--json"] } as const;
     expect(
-      sameSourceAddress(
-        { kind: "http", url: "https://a.example/u", managementKey: "", enabled: true },
-        {
-          ...form,
-          url: " https://a.example/u ",
-        },
-      ),
+      sameUsageSourceAddress(saved, { ...saved, args: parseCommandArgs("--json\r\n\n") }),
     ).toBe(true);
+    expect(sameUsageSourceAddress(saved, { ...saved, args: ["--json", "--all"] })).toBe(false);
+    expect(
+      sameUsageSourceAddress({ ...saved, args: ["a b"] }, { ...saved, args: ["a", "b"] }),
+    ).toBe(false);
+    expect(sameUsageSourceAddress(saved, { ...saved, command: "/opt/other" })).toBe(false);
   });
 
   it("shows a command source by its command line", () => {
@@ -96,8 +87,6 @@ describe("command usage sources", () => {
         kind: "command",
         command: "usage",
         args: ["--json"],
-        managementKey: "",
-        enabled: true,
       }),
     ).toBe("usage --json");
   });

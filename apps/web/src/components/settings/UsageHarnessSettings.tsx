@@ -1,5 +1,10 @@
 import { getHarnessClient } from "@xcode/client-runtime/harness-clients";
 import {
+  usageSourceKindLabel,
+  usageSourceName,
+  usageSourceTarget,
+} from "@xcode/client-runtime/usage-sources";
+import {
   type EnvironmentId,
   type ServerHarness,
   type UnifiedSettings,
@@ -7,7 +12,7 @@ import {
   UsageLimitSourceId,
 } from "@xcode/contracts";
 import { reportsOwnUsageLimits } from "@xcode/shared/usageLimits";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, Var, useMessages } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -25,11 +30,8 @@ import {
 import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { AddUsageLimitSourceDialog } from "./AddUsageLimitSourceDialog";
-import { commandName, usageSourceTarget } from "./AddUsageLimitSourceDialog.logic";
 import { useSearchableSetting } from "./settingsSearch";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
-
-const CLI_PROXY_NAME = "CLI Proxy";
 
 export function UsageHarnessSettings({
   environmentId,
@@ -48,6 +50,7 @@ export function UsageHarnessSettings({
   readonly readOnly: boolean;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const searchableSetting = useSearchableSetting();
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
   const [adding, setAdding] = useState<UsageLimitSourceConfig["kind"] | null>(null);
@@ -92,16 +95,9 @@ export function UsageHarnessSettings({
           <SettingsRow title={gt`No usage sources configured.`} />
         ) : (
           entries.map(([id, source]) => {
-            const kindLabel =
-              source.kind === "http"
-                ? gt`HTTP quota source`
-                : source.kind === "command"
-                  ? gt`Command source`
-                  : CLI_PROXY_NAME;
+            const kindLabel = usageSourceKindLabel(source.kind, m);
             const target = usageSourceTarget(source);
-            const label =
-              source.label?.trim() ||
-              (source.kind === "command" ? commandName(source.command ?? "") : target);
+            const label = usageSourceName(source);
             return (
               <SettingsRow
                 key={id}

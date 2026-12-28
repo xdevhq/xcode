@@ -24,6 +24,7 @@ import { HarnessesAdvancedSection } from "./HarnessesAdvancedSection";
 import { UpdateAllHarnesses } from "./UpdateAllHarnesses";
 import { useHarnessAccounts } from "./harnesses";
 import { pushSettingsPage } from "./settings-navigation";
+import { UsageSourcesSection } from "./UsageSourcesSection";
 
 /** Settings → Harnesses: every account once, with its state on each environment. */
 export function SettingsHarnessAccountsRouteScreen() {
@@ -105,6 +106,11 @@ export function SettingsHarnessAccountsRouteScreen() {
           </>
         )}
         <TextGeneratorsSection
+          environments={environments}
+          online={online}
+          hidden={online.length === 0 || projectSelected}
+        />
+        <UsageSourcesSection
           environments={environments}
           online={online}
           hidden={online.length === 0 || projectSelected}

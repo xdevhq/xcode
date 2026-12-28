@@ -36,6 +36,7 @@
     "./harness-update": "./src/harnessUpdate.ts",
     "./harness-update-all": "./src/harnessUpdateAll.ts",
     "./text-generators": "./src/textGenerators.ts",
+    "./usage-sources": "./src/usageSources.ts",
     "./chatgpt-accounts": "./src/chatGptAccounts.ts",
     "./harness-sign-in": "./src/harnessSignIn.ts",
     "./harness-instance-draft": "./src/harnessInstanceDraft.ts",

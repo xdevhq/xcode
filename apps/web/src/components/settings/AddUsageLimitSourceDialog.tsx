@@ -5,7 +5,12 @@ import type {
   UsageLimitSourceConfig,
   UsageLimitSourceId,
 } from "@xcode/contracts";
-import { parseUrl } from "@xcode/shared/url";
+import {
+  isUsageSourceUrl,
+  parseCommandArgs,
+  sameUsageSourceAddress,
+  usageSourceId,
+} from "@xcode/client-runtime/usage-sources";
 import { T, useGT, Var } from "gt-react";
 import { useId, useState } from "react";
 
@@ -22,12 +27,6 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
-import {
-  parseCommandArgs,
-  sameSourceAddress,
-  sourceIdFromCommand,
-  sourceIdFromUrl,
-} from "./AddUsageLimitSourceDialog.logic";
 import { SecretSourceInput, useSecretSources } from "./SecretSourceInput";
 import { Label } from "../ui/label";
 
@@ -69,23 +68,20 @@ export function AddUsageLimitSourceDialog({
   const typedKey = typeof keyDraft === "string" ? keyDraft.trim() : keyDraft;
   const trimmedUrl = url.trim();
   const trimmedCommand = command.trim();
-  const sameAddress =
-    existing !== undefined && sameSourceAddress(existing.config, { url, command, args });
+  const commandSource = kind === "command";
+  const parsedArgs = parseCommandArgs(args);
+  const address = commandSource
+    ? { kind, command: trimmedCommand, ...(parsedArgs.length > 0 ? { args: parsedArgs } : {}) }
+    : { kind, url: trimmedUrl };
+  const sameAddress = existing !== undefined && sameUsageSourceAddress(existing.config, address);
   const keepsSavedKey = hasSavedKey && sameAddress;
   const managementKey = typedKey === "" && keepsSavedKey ? savedKey : typedKey;
   const http = kind === "http";
-  const commandSource = kind === "command";
-  const endpoint = parseUrl(trimmedUrl);
   const canSave =
     keyValid &&
     (commandSource
-      ? trimmedCommand.length > 0
-      : http
-        ? endpoint !== null &&
-          /^https?:$/.test(endpoint.protocol) &&
-          !endpoint.username &&
-          !endpoint.password
-        : trimmedUrl.length > 0 && managementKey !== "");
+      ? trimmedCommand !== ""
+      : isUsageSourceUrl(kind, trimmedUrl) && (http || managementKey !== ""));
 
   const reset = () => {
     setLabel(existing?.config.label ?? "");
@@ -98,20 +94,12 @@ export function AddUsageLimitSourceDialog({
 
   const save = () => {
     if (!canSave) return;
-    const id =
-      existing?.id ??
-      (commandSource
-        ? sourceIdFromCommand(trimmedCommand, sources)
-        : sourceIdFromUrl(trimmedUrl, sources, http ? "http" : "cliproxy"));
-    const parsedArgs = parseCommandArgs(args);
+    const id = existing?.id ?? usageSourceId(address, sources);
     updateSettings({
       usageLimitSources: {
         [id]: {
-          kind,
+          ...address,
           ...(label.trim() ? { label: label.trim() } : {}),
-          ...(commandSource
-            ? { command: trimmedCommand, ...(parsedArgs.length > 0 ? { args: parsedArgs } : {}) }
-            : { url: trimmedUrl }),
           managementKey,
           enabled: existing?.config.enabled ?? true,
         },

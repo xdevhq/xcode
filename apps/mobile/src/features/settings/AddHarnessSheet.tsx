@@ -1,5 +1,4 @@
 import {
-  environmentFormFixedNote,
   environmentFormProblem,
   settleFormSave,
   startFormSave,
@@ -49,13 +48,10 @@ import { acpAgentSearchAtom } from "./harnesses";
 import { useGT, useMessages } from "gt-react-native";
 import { Fragment, useState } from "react";
 import { Keyboard, View } from "react-native";
-
-import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { HarnessIcon } from "../../components/HarnessIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { ListActionRow } from "../../components/ui/ListActionRow";
-import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { ListInputRow } from "../../components/ui/ListInputRow";
 import { ListRow } from "../../components/ui/ListRow";
 import { ListSection } from "../../components/ui/ListSection";
@@ -71,6 +67,7 @@ import { HarnessConfigSections } from "./HarnessFields";
 import { HarnessVariableSections, SecretValueSections } from "./HarnessSecretSheets";
 import { HarnessAccount } from "./HarnessAccount";
 import { AccentSwatches } from "./SettingsHarnessRouteScreen";
+import { FormEnvironments } from "./FormEnvironments";
 
 type Step = "environments" | "agent" | "details" | "sign-in";
 type DetailsScroller = ReturnType<typeof detailsScroller>;
@@ -550,46 +547,17 @@ function EnvironmentChoices(props: {
   readonly form: NewHarnessForm;
   readonly onChange: UpdateForm;
 }) {
-  const gt = useGT();
-  const m = useMessages();
   const { view, form, onChange } = props;
-  const { targets } = view;
-  const saving = form.choice.saving.size > 0;
-  const fixedNote = environmentFormFixedNote(targets);
   return (
-    <ListSection
-      separated
-      title={gt`Environments`}
-      problem={environmentFormProblem(targets, form.attempted && !saving, m)}
-      footer={fixedNote === null ? undefined : m(fixedNote)}
-    >
-      {targets.listed.map((entry) => {
-        const { environment, picked, saved, blocked } = entry;
-        const note = newHarnessEnvironmentNote(view, entry);
-        return (
-          <ListChoiceRow
-            key={environment.environmentId}
-            multiple
-            label={environment.label}
-            leading={
-              <EnvironmentMachineSymbol
-                kind={environment.machine}
-                size={22}
-                tintColorClassName="accent-icon-muted"
-              />
-            }
-            {...(note === null ? {} : { description: m(note) })}
-            {...(blocked === null ? {} : { dimmed: true })}
-            selected={saved || picked}
-            // One that can't take it can still be let go of.
-            disabled={saving || saved || (blocked !== null && !picked)}
-            onPress={() =>
-              onChange((current) => toggleNewHarnessEnvironment(current, environment.environmentId))
-            }
-          />
-        );
-      })}
-    </ListSection>
+    <FormEnvironments
+      targets={view.targets}
+      attempted={form.attempted}
+      saving={form.choice.saving.size > 0}
+      note={(entry) => newHarnessEnvironmentNote(view, entry)}
+      onToggle={(environmentId) =>
+        onChange((current) => toggleNewHarnessEnvironment(current, environmentId))
+      }
+    />
   );
 }
 
