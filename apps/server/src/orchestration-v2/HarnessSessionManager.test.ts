@@ -3666,7 +3666,7 @@ it.effect("a delayed logical-thread attachment cannot rewind a successor generat
   }),
 );
 
-it.effect.each(["session", "turn"] as const)(
+it.effect.each(["session", "turn", "irreplaceable"] as const)(
   "catalog revision drift is handled by the provider's MCP delivery mode: %s",
   (deliveryMode) =>
     Effect.gen(function* () {
@@ -3714,7 +3714,7 @@ it.effect.each(["session", "turn"] as const)(
           modelSelection,
           runtimePolicy,
         });
-        if (deliveryMode === "turn") {
+        if (deliveryMode !== "session") {
           assert.strictEqual(next, first);
           assert.equal((yield* Ref.get(state)).openCount, 1);
           assert.equal((yield* Ref.get(state)).closeCount, 0);
@@ -3740,11 +3740,14 @@ it.effect.each(["session", "turn"] as const)(
             state,
             idleTimeoutMs: 60000,
             catalogApplicationLayer: coordinator,
-            ...(deliveryMode === "turn"
+            ...(deliveryMode !== "session"
               ? {
                   capabilities: {
                     ...CodexCapabilities,
-                    tools: { ...CodexCapabilities.tools, appliesMcpCatalogOnTurn: true },
+                    tools: {
+                      ...CodexCapabilities.tools,
+                      ...(deliveryMode === "turn" ? { appliesMcpCatalogOnTurn: true } : {}),
+                    },
                     instructionDelivery: { mode: "turn", supportsSessionReplacement: false },
                   },
                 }
@@ -3760,7 +3763,7 @@ it.effect.each(["session", "turn"] as const)(
 );
 
 it.effect.each([false, true])(
-  "catalog drift cannot replace a sibling-owned native runtime (instruction drift %s)",
+  "catalog drift keeps a sibling-owned native runtime and its messages (instruction drift %s)",
   (changeInstructions) =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
@@ -3821,7 +3824,7 @@ it.effect.each([false, true])(
               : snapshot,
           })
           .pipe(Effect.exit);
-        assert.equal(changed._tag, "Failure");
+        assert.equal(changed._tag, changeInstructions ? "Failure" : "Success");
         assert.equal((yield* Ref.get(state)).openCount, 1);
         assert.equal((yield* Ref.get(state)).closeCount, 0);
       }).pipe(

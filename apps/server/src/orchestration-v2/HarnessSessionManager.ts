@@ -4289,23 +4289,21 @@ export const layerWithOptions = (
                 const ownsOtherThreads = [...existing.attachedThreadIds].some(
                   (threadId) => threadId !== input.threadId,
                 );
+                // The catalog endpoint already serves the new servers, so a session that can't be
+                // replaced is only out of date about which tools exist. That must not cost a message.
                 const decision =
-                  instructionDecision === "blocked" ||
-                  (catalogNeedsRestart &&
-                    (ownsOtherThreads ||
-                      existing.runtime.harnessSession.capabilities.instructionDelivery
-                        ?.supportsSessionReplacement === false))
-                    ? "blocked"
-                    : catalogNeedsRestart
-                      ? "replace"
-                      : instructionDecision;
+                  instructionDecision !== "blocked" &&
+                  catalogNeedsRestart &&
+                  !ownsOtherThreads &&
+                  existing.runtime.harnessSession.capabilities.instructionDelivery
+                    ?.supportsSessionReplacement !== false
+                    ? "replace"
+                    : instructionDecision;
                 if (decision === "blocked")
                   return yield* new HarnessSessionOpenError({
                     instanceId: input.modelSelection.instanceId,
                     harnessSessionId: input.harnessSessionId,
-                    cause: catalogNeedsRestart
-                      ? "MCP catalog revision requires an isolated provider session replacement."
-                      : "Instruction revision requires unsupported session replacement.",
+                    cause: "Instruction revision requires unsupported session replacement.",
                   });
                 if (decision === "replace") {
                   if (existing.runtime.terminateSession !== undefined)
