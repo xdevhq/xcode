@@ -140,6 +140,7 @@ import * as TerminalManager from "./terminal/Manager.ts";
 import * as McpHttpServer from "./mcp/McpHttpServer.ts";
 import * as McpCatalogService from "./mcp/McpCatalogService.ts";
 import * as McpCatalogApplicationService from "./mcp/McpCatalogApplicationService.ts";
+import * as McpCatalogAgentServers from "./mcp/McpCatalogAgentServers.ts";
 import * as McpCatalogClientService from "./mcp/McpCatalogClientService.ts";
 import * as McpCatalogGateway from "./mcp/McpCatalogGateway.ts";
 import * as McpCatalogGatewayHttpServer from "./mcp/McpCatalogGatewayHttpServer.ts";
@@ -1243,6 +1244,7 @@ const layerMakeRoutes = Layer.mergeAll(
   HarnessAutoUpdate.layer,
 )
   .pipe(
+    Layer.provide(McpCatalogAgentServers.layer),
     Layer.provide(McpCatalogClientService.layer),
     Layer.provide(ProjectTerminals.ProjectTerminalServiceLive),
     Layer.provide(IssueSearch.layer),

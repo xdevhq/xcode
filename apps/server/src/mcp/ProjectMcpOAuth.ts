@@ -101,6 +101,8 @@ export interface ProjectMcpOAuthShape {
   readonly needsScope: (server: ProjectMcpOAuthServer, scope: string) => Effect.Effect<void>;
   /** Whether the server took its sign-in on the last request. */
   readonly answered: (server: ProjectMcpOAuthServer, accepted: boolean) => Effect.Effect<void>;
+  /** Whether a server that nobody signed in to yet says it takes a sign-in. */
+  readonly offersSignIn: (url: string) => Effect.Effect<boolean>;
   readonly begin: (input: {
     readonly server: ProjectMcpOAuthServer;
     /** Trusted origin derived from the authenticated X Code HTTP request, never client input. */
@@ -377,6 +379,14 @@ const make = Effect.gen(function* () {
         if (accepted) turnedDown.delete(server.serverId);
         else turnedDown.add(server.serverId);
       }),
+    ),
+    offersSignIn: Effect.fn("ProjectMcpOAuth.offersSignIn")((url) =>
+      engine
+        .status(signInServer({ serverId: McpServerId.make(url), name: url, resource: url }))
+        .pipe(
+          Effect.map((status) => status === "signedOut"),
+          Effect.timeoutOrElse({ duration: "10 seconds", orElse: () => Effect.succeed(false) }),
+        ),
     ),
     begin,
     completeCallback,

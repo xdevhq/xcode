@@ -16,7 +16,11 @@ its management section; **MCP**, **Skills**, **Commands** and **Snippets** show 
 
 Add a server with its URL or local command and assign it to the harnesses that should receive
 it. A command runs in the thread's folder unless you give it a working directory. If a server
-can't connect, the others still work. **All harnesses** also covers harnesses you add later. A server assigned to no harness reaches no session. Type a secret header or environment
+can't connect, the others still work. **All harnesses** also covers harnesses you add later. You can also
+ask an agent to add, change, switch off or remove a server, for everything or for one project, from a
+thread with full access. It adds new servers here for all harnesses and asks for secrets in a private
+card. A server you keep in Settings → Tools is changed there, and so is a new one with a query or a
+`${NAME}` in its address or command. A server assigned to no harness reaches no session. Type a secret header or environment
 variable into its masked field; it is sent privately when you test or save and is never shown
 again. A stored secret stays as it is until you replace it. Instead of typing a secret you can pick
 where to read it from: an **Environment variable** of the machine X Code runs on, written like
@@ -30,7 +34,7 @@ needs its secrets entered again. Removing a server takes it out of every thread,
 connections and deletes its stored secrets and sign-in. OAuth servers sign in per project with **Sign in**, and
 you finish in the browser. When an agent works without a server that is signed out, its thread asks
 you to sign in, on any device; **Don't ask again** stops that until you next sign in to the server.
-Signing in needs a device that opens X Code over HTTPS or runs on its own machine. X Code renews a sign-in before it expires. The status shows whether a
+To sign in, open X Code over HTTPS or on the machine it runs on. X Code renews a sign-in before it expires. The status shows whether a
 sign-in is saved, not whether the server is reachable right now. If you registered a client with a
 secret and the server signs in at another address, enter that address as the **Issuer** (and the
 **Token endpoint**, if it is elsewhere too): X Code sends the secret only to the server's own address

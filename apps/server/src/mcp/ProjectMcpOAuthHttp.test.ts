@@ -27,6 +27,7 @@ it.effect("passes a successful OAuth callback response through unchanged", () =>
       accessToken: () => Effect.die("unused"),
       needsScope: () => Effect.die("unused"),
       answered: () => Effect.die("unused"),
+      offersSignIn: () => Effect.die("unused"),
       begin: () => Effect.die("unused"),
       completeCallback: () => Effect.succeed(new Response("complete", { status: 200 })),
       disconnect: () => Effect.die("unused"),

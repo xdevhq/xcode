@@ -119,6 +119,25 @@ const mapTransport = Effect.fn("McpCatalogClientService.mapTransport")(function*
   } satisfies ProjectMcpTransportDraft;
 });
 
+type WriteOperation = McpCatalogWriteInput["operation"];
+type Submitted<Operation> = Operation extends { readonly definition: infer Definition }
+  ? Omit<Operation, "definition"> & {
+      readonly definition: Omit<Definition, "transport"> & {
+        readonly transport: McpCatalogTransportInput | ProjectMcpTransportDraft;
+      };
+    }
+  : Operation extends { readonly override: infer Override }
+    ? Omit<Operation, "override"> & {
+        readonly override: Omit<Override, "transport"> & {
+          readonly transport?: McpCatalogTransportInput | ProjectMcpTransportDraft | undefined;
+        };
+      }
+    : Operation;
+/** A write as clients send it, or with the values of its secrets from a caller on the server. */
+export type CatalogWrite = Omit<McpCatalogWriteInput, "operation"> & {
+  readonly operation: Submitted<WriteOperation>;
+};
+
 const make = Effect.gen(function* () {
   const catalog = yield* Catalog.McpCatalogService;
   const application = yield* Application.McpCatalogApplicationService;
@@ -351,11 +370,12 @@ const make = Effect.gen(function* () {
   // Reconciling treats a prepared secret the catalog doesn't name yet as abandoned, so no write may
   // be between the two while another one reconciles.
   const writing = yield* Semaphore.make(1);
-  const write = Effect.fn("McpCatalogClientService.write")(function* (
-    input: McpCatalogWriteInput,
-    sessionId: AuthSessionId,
+  const writeAs = Effect.fn("McpCatalogClientService.writeAs")(function* <E, R>(
+    input: CatalogWrite,
+    /** Read again right before the commit, since a write can wait and authority can end. */
+    currentActor: Effect.Effect<Catalog.McpCatalogActor, E, R>,
   ) {
-    const actor = yield* actorFor(sessionId);
+    const actor = yield* currentActor;
     const current = yield* catalog.authorizeWrite(input, actor);
     const operation = input.operation;
     let prepared: Secrets.PreparedProjectMcpSecrets | undefined;
@@ -372,23 +392,28 @@ const make = Effect.gen(function* () {
       credential: McpCatalogCredentialInput | ProjectMcpCredentialDraft,
       saved: ReadonlyMap<ProjectMcpCredentialId | undefined, ProjectMcpCredentialRef>,
     ): Effect.Effect<ProjectMcpCredentialDraft, McpCatalogOperationError> => {
+      const { authSessionId } = actor;
+      if ("value" in credential && credential.value !== undefined)
+        return Effect.succeed({ name: credential.name, value: credential.value });
       if ("secretRef" in credential && credential.secretRef !== undefined)
-        return requests
-          .consume({
-            ...(projectId === undefined ? {} : { projectId }),
-            ref: credential.secretRef,
-            catalogBinding: {
-              authSessionId: sessionId,
-              scope: input.scope,
-              scopeId: input.scopeId,
-              expectedRevision: input.expectedRevision,
-              logicalServerId,
-            },
-          })
-          .pipe(
-            Effect.map((value) => ({ name: credential.name, value })),
-            Effect.mapError(failure),
-          );
+        return authSessionId === undefined
+          ? Effect.fail(failure())
+          : requests
+              .consume({
+                ...(projectId === undefined ? {} : { projectId }),
+                ref: credential.secretRef,
+                catalogBinding: {
+                  authSessionId,
+                  scope: input.scope,
+                  scopeId: input.scopeId,
+                  expectedRevision: input.expectedRevision,
+                  logicalServerId,
+                },
+              })
+              .pipe(
+                Effect.map((value) => ({ name: credential.name, value })),
+                Effect.mapError(failure),
+              );
       const source = credential.source ?? saved.get(credential.id)?.source;
       return Effect.succeed({
         name: credential.name,
@@ -398,7 +423,7 @@ const make = Effect.gen(function* () {
     };
     const prepare = Effect.fn("McpCatalogClientService.prepare")(function* (
       logicalServerId: McpServerId,
-      transport: McpCatalogTransportInput,
+      transport: McpCatalogTransportInput | ProjectMcpTransportDraft,
       previous?: {
         readonly definitionId: McpDefinitionId;
         readonly transport: ProjectMcpTransport;
@@ -485,10 +510,10 @@ const make = Effect.gen(function* () {
     } else persisted = operation;
     // SQL commit masks cancellation. Finalize its credentials in the same mask so
     // a pending interruption cannot turn an accepted commit into secret rollback.
-    const result = yield* actorFor(sessionId).pipe(
+    const result = yield* currentActor.pipe(
       Effect.tapError(() => prepared?.rollback.pipe(Effect.ignore) ?? Effect.void),
-      Effect.flatMap((currentActor) =>
-        catalog.write({ ...input, operation: persisted }, currentActor).pipe(
+      Effect.flatMap((committer) =>
+        catalog.write({ ...input, operation: persisted }, committer).pipe(
           Effect.onError(() => {
             if (prepared === undefined) return Effect.void;
             const pending = prepared;
@@ -526,6 +551,8 @@ const make = Effect.gen(function* () {
       );
     return result;
   }, writing.withPermits(1));
+  const write = (input: McpCatalogWriteInput, sessionId: AuthSessionId) =>
+    writeAs(input, actorFor(sessionId));
   const sessionReset = Effect.fn("McpCatalogClientService.sessionReset")(function* (
     input: McpCatalogSessionMutationInput,
     sessionId: AuthSessionId,
@@ -626,6 +653,7 @@ const make = Effect.gen(function* () {
   return {
     read,
     write,
+    writeAs,
     sessionGet,
     sessionForThread,
     sessionSubscribeForThread,

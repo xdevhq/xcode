@@ -3,7 +3,7 @@ import {
   BackgroundActivityProfileSelection,
   ExecutionEnvironmentDescriptor,
   HostPressureLevel,
-  McpServerName,
+  McpCatalogName,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
   ProjectId,
@@ -22,6 +22,7 @@ import * as ThreadManagementService from "../../../orchestration-v2/ThreadManage
 import * as Project from "../../../project/ProjectService.ts";
 import * as SecretRequests from "../../../secrets/SecretRequests.ts";
 import * as Settings from "../../../serverSettings.ts";
+import * as McpCatalogAgentServers from "../../McpCatalogAgentServers.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 const PreferenceFields = {
@@ -123,19 +124,36 @@ const mcpServerFields = <Value extends Schema.Top>(value: Value) =>
   });
 const mcpShared = {
   ...shared,
-  dependencies: [...shared.dependencies, SecretRequests.SecretRequests, Project.ProjectService],
+  dependencies: [
+    ...shared.dependencies,
+    McpCatalogAgentServers.McpCatalogAgentServers,
+    SecretRequests.SecretRequests,
+    Project.ProjectService,
+  ],
 };
+const McpServersResult = Schema.Struct({
+  servers: Schema.Record(
+    McpCatalogName,
+    Schema.Struct({
+      ...mcpServerFields(McpValueRead).fields,
+      /** The user signs in from the card their thread shows, or in Settings → Resources. */
+      needsUserSignIn: Schema.optionalKey(Schema.Literal(true)),
+    }),
+  ),
+  // An empty project list alone reads as "nothing to switch off here".
+  inherited: Schema.optionalKey(
+    Schema.Record(McpCatalogName, Schema.Struct({ enabled: Schema.Boolean })),
+  ),
+});
 const McpServersReadTool = Tool.make("xcode_mcp_servers_read", {
   ...mcpShared,
   description:
-    "List the environment's MCP servers, or with `projectId` that project's own. A secret shows as `{ stored }`.",
+    "List the environment's MCP servers, or with `projectId` that project's own and the `inherited` ones it also uses. A secret shows as `{ stored }`.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     projectId: Schema.optional(ProjectId),
   }),
-  success: Schema.Struct({
-    servers: Schema.Record(McpServerName, mcpServerFields(McpValueRead)),
-  }),
+  success: McpServersResult,
 })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false);
@@ -146,12 +164,10 @@ const McpServerUpdateTool = Tool.make("xcode_mcp_server_update", {
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     projectId: Schema.optional(ProjectId),
-    name: McpServerName,
+    name: McpCatalogName,
     server: Schema.NullOr(mcpServerFields(McpValueWrite)),
   }),
-  success: Schema.Struct({
-    servers: Schema.Record(McpServerName, mcpServerFields(McpValueRead)),
-  }),
+  success: McpServersResult,
 }).annotate(Tool.Destructive, true);
 export const EnvironmentToolkit = Toolkit.make(
   EnvironmentReadTool,

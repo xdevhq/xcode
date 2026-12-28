@@ -58,7 +58,7 @@ export interface ValidateEffectiveCatalogInput {
   readonly harnessInstanceIds?: ReadonlyArray<HarnessInstanceId>;
 }
 
-const foldName = (name: string): string => name.toLocaleLowerCase();
+export const foldName = (name: string): string => name.toLocaleLowerCase();
 
 /** An override that names providers replaces the whole selection, the all-harnesses flag included. */
 const harnessSelection = (

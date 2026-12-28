@@ -15,6 +15,7 @@ import {
   EnvironmentId,
   HarnessInstanceId,
   McpServerId,
+  OrchestratorMcpFailure,
   type OrchestrationV2McpCatalogSignIn,
   ProjectId,
   ProjectMcpHeaderName,
@@ -44,6 +45,7 @@ import * as AuthSessions from "../persistence/AuthSessions.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { PluginService } from "../plugins/PluginService.ts";
 import { SecretRequests } from "../secrets/SecretRequests.ts";
+import * as McpCatalogAgentServers from "./McpCatalogAgentServers.ts";
 import * as McpCatalogAliasStore from "./McpCatalogAliasStore.ts";
 import * as McpCatalogApplicationService from "./McpCatalogApplicationService.ts";
 import * as McpCatalogClientService from "./McpCatalogClientService.ts";
@@ -97,6 +99,8 @@ const mcpServer = (issuer: string) =>
               response.on("close", () => void Queue.offerUnsafe(streams, "closed"));
               return;
             }
+            // Asking whether it takes a sign-in sends no message.
+            if (body === "") return json(405, {});
             const message = JSON.parse(body) as { id?: number; method: string; params: any };
             if (message.id === undefined) return response.writeHead(202).end();
             json(200, {
@@ -202,7 +206,8 @@ const gatewayLayer = Layer.effect(
   McpCatalogGateway.__testing.make,
 ).pipe(Layer.provide(McpCatalogAliasStore.layer), Layer.provide(surroundings));
 
-const layer = McpCatalogClientService.layer.pipe(
+const layer = McpCatalogAgentServers.layer.pipe(
+  Layer.provideMerge(McpCatalogClientService.layer),
   Layer.provideMerge(McpCatalogApplicationService.layer),
   Layer.provideMerge(askedLayer),
   Layer.provideMerge(gatewayLayer),
@@ -550,5 +555,105 @@ it.live("a thread asks for the sign-in its agent goes without, and gets the serv
     yield* signIn;
     assert.deepStrictEqual((yield* failureIn(running)).failures, []);
     yield* Effect.promise(() => agent.callTool({ name: "tickets__count" }));
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.live("an agent adds, changes, switches and removes servers in Resources", () =>
+  Effect.gen(function* () {
+    const running = thread("one");
+    const { client, upstream, signIn, target } = yield* setup([running]);
+    const agents = yield* McpCatalogAgentServers.McpCatalogAgentServers;
+    const asked = yield* Asked;
+    const secrets = yield* Queue.unbounded<string>();
+    const save = (
+      name: string,
+      server: McpCatalogAgentServers.McpServerInput | null,
+      options: {
+        readonly project?: boolean;
+        readonly check?: Effect.Effect<void, OrchestratorMcpFailure>;
+      } = {},
+    ) =>
+      agents.save({
+        projectId: options.project ? projectId : undefined,
+        name,
+        server,
+        check: options.check ?? Effect.void,
+        readSecret: (ref) =>
+          Effect.sync(() => {
+            Queue.offerUnsafe(secrets, ref);
+            return "typed-secret";
+          }),
+      });
+    const key = { secretRef: SecretRef.make("key") };
+    const tickets = { enabled: true, url: upstream.url, headers: { "X-Key": { stored: true } } };
+    assert.deepStrictEqual(yield* agents.list(undefined), {
+      Tickets: { ...tickets, needsUserSignIn: true },
+    });
+
+    // The server says it takes a sign-in, which the agent's thread then asks for.
+    yield* signIn;
+    asked.length = 0;
+    assert.isTrue(
+      yield* save("desk", {
+        url: upstream.url,
+        headers: { "X-Key": key, "X-Team": "team ${TEAM:-blue}" },
+      }),
+    );
+    assert.deepStrictEqual(
+      asked.map(({ server }) => server),
+      ["desk"],
+    );
+    const open = { url: upstream.url.replace("/mcp", "/open"), headers: {} };
+    yield* save("open", open);
+    assert.deepStrictEqual((yield* failureIn(running)).serves, ["Tickets", "desk", "open"]);
+    assert.lengthOf((yield* failureIn(running)).failures!, 1);
+    assert.deepStrictEqual(yield* agents.list(undefined), {
+      Tickets: tickets,
+      desk: {
+        ...tickets,
+        headers: { "X-Key": { stored: true }, "X-Team": "team ${TEAM:-blue}" },
+        needsUserSignIn: true,
+      },
+      open: { enabled: true, ...open },
+    });
+
+    // Keeping what is stored keeps the sign-in too.
+    yield* save("tickets", { url: upstream.url, headers: { "X-Key": { stored: true } } });
+    const { status } = yield* client.oauthStatus(target, authSessionId);
+    assert.strictEqual(status, "connected");
+    const refused = yield* save("tickets", {
+      url: upstream.url,
+      headers: { "X-Other": { stored: true } },
+    }).pipe(Effect.flip);
+    assert.include(refused.message, "No secret is stored for X-Other");
+
+    // Resources can't hold these, so no one-use secret is read for them.
+    yield* Queue.clear(secrets);
+    const query = { url: "https://example.test/mcp?team=blue", headers: { "X-Key": key } };
+    assert.isFalse(yield* save("query", query));
+    assert.isFalse(yield* save("tool", { command: "${HOME}/tool", env: { KEY: key } }));
+    assert.include((yield* save("open", query).pipe(Effect.flip)).message, "without a query");
+    assert.lengthOf(yield* Queue.clear(secrets), 0);
+
+    // Authority that ends while the save waits stops it.
+    const ended = new OrchestratorMcpFailure({ code: "capability_denied", message: "ended" });
+    assert.strictEqual(
+      yield* save("open", null, { check: Effect.fail(ended) }).pipe(Effect.flip),
+      ended,
+    );
+
+    yield* save("open", { enabled: false }, { project: true });
+    yield* save("own", { command: "own-tool", eager: true }, { project: true });
+    assert.deepStrictEqual(yield* agents.list(projectId), {
+      open: { enabled: false },
+      own: { enabled: true, command: "own-tool", args: [], eager: true, env: {} },
+    });
+    assert.isFalse(yield* save("nothing", { enabled: false }, { project: true }));
+    yield* save("open", null, { project: true });
+    yield* save("own", null, { project: true });
+    assert.deepStrictEqual(yield* agents.list(projectId), {});
+    for (const name of ["open", "desk", "Tickets"]) yield* save(name, null);
+    assert.deepStrictEqual(yield* agents.list(undefined), {});
+    assert.strictEqual(yield* secretFiles, 0);
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );

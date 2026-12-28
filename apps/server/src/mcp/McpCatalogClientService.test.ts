@@ -384,6 +384,7 @@ function fixture(
       accessToken: unused,
       needsScope: unused,
       answered: unused,
+      offersSignIn: unused,
       begin: unused,
       completeCallback: unused,
       disconnect: unused,

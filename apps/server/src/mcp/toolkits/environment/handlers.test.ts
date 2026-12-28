@@ -26,6 +26,7 @@ import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
 import * as NativeTelemetryClient from "../../../resourceTelemetry/NativeTelemetryClient.ts";
 import * as SecretRequests from "../../../secrets/SecretRequests.ts";
 import * as Settings from "../../../serverSettings.ts";
+import * as McpCatalogAgentServers from "../../McpCatalogAgentServers.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpSignInNotices from "../../McpSignInNotices.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -105,6 +106,8 @@ const layerEnvironment = (
   overrides: {
     readonly consumeSecret?: SecretRequests.SecretRequests["Service"]["consume"];
     readonly settings?: Partial<ServerSettings>;
+    /** Resources, which holds nothing and takes nothing unless given. */
+    readonly resources?: McpCatalogAgentServers.McpCatalogAgentServers["Service"];
   } = {},
 ) => {
   const layerBase = McpToolkitSupport.makeMcpTestBaseLayer({
@@ -145,6 +148,13 @@ const layerEnvironment = (
     Layer.provideMerge(
       Layer.mergeAll(
         layerSignIn,
+        Layer.succeed(
+          McpCatalogAgentServers.McpCatalogAgentServers,
+          overrides.resources ?? {
+            list: () => Effect.succeed({}),
+            save: () => Effect.succeed(false),
+          },
+        ),
         Layer.succeed(McpInvocationContext.McpInvocationContext, {
           environmentId,
           requestNamespace: "provider:preferences",
@@ -289,6 +299,7 @@ it.effect("xcode_mcp_server_update with projectId switches the environment's ser
         },
         docs: { enabled: false },
       },
+      inherited: { notes: { enabled: true } },
     });
   }).pipe(
     Effect.provide(
@@ -299,6 +310,10 @@ it.effect("xcode_mcp_server_update with projectId switches the environment's ser
               enabled: true,
               transport: { type: "stdio", command: "docs-mcp", args: [], env: [] },
             },
+            notes: {
+              enabled: true,
+              transport: { type: "stdio", command: "notes-mcp", args: [], env: [] },
+            },
           },
           projectSettingsOverrides: {
             [projectId]: { defaultAutoPull: false, mcpServers: { linear } },
@@ -308,6 +323,55 @@ it.effect("xcode_mcp_server_update with projectId switches the environment's ser
     ),
   );
 });
+
+it.effect(
+  "xcode_mcp_server_update adds to Resources and edits a server where it already is",
+  () => {
+    const saves: Array<string> = [];
+    const docs = { enabled: true, command: "docs-mcp", args: [], env: {} };
+    return Effect.gen(function* () {
+      const toolkit = yield* EnvironmentToolkit;
+      const settings = yield* Settings.ServerSettingsService;
+      const update = Effect.fnUntraced(function* (name: string, command: string) {
+        const result = yield* toolkit
+          .handle("xcode_mcp_server_update", { name, server: { command } })
+          .pipe(Stream.unwrap, Stream.runCollect);
+        return result.at(-1)?.result;
+      });
+      // Both lists read as one, and a new server leaves settings alone.
+      expect(yield* update("My notes", "notes-mcp")).toEqual({
+        servers: { "My notes": { enabled: true }, docs },
+      });
+      expect(Object.keys((yield* settings.getSettings).mcpServers)).toEqual(["docs"]);
+      expect(yield* update("docs", "docs-2")).toMatchObject({
+        servers: { "My notes": { enabled: true }, docs: { command: "docs-2" } },
+      });
+      expect(saves).toEqual(["My notes"]);
+    }).pipe(
+      Effect.provide(
+        layerEnvironment({
+          resources: {
+            list: () =>
+              Effect.sync(() => Object.fromEntries(saves.map((name) => [name, { enabled: true }]))),
+            save: ({ name }) =>
+              Effect.sync(() => {
+                saves.push(name);
+                return true;
+              }),
+          },
+          settings: {
+            mcpServers: {
+              docs: {
+                enabled: true,
+                transport: { type: "stdio", command: "docs-mcp", args: [], env: [] },
+              },
+            },
+          },
+        }),
+      ),
+    );
+  },
+);
 
 it.effect("xcode_mcp_server_update sets how a command server starts, in its own scope", () =>
   Effect.gen(function* () {
