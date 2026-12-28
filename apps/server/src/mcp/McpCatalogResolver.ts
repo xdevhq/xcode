@@ -100,7 +100,9 @@ const applyOverrides = (
   for (const override of overrides) latest.set(String(override.targetId), override);
   return definitions.map((definition) => {
     const override = latest.get(String(definition.logicalServerId));
-    return override === undefined ? definition : applyOverride(definition, override);
+    return override === undefined || definition.managed === true
+      ? definition
+      : applyOverride(definition, override);
   });
 };
 

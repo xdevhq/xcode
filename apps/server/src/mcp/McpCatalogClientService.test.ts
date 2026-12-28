@@ -163,6 +163,7 @@ function fixture(
   };
   let published: Array<McpCatalogDefinition> = [];
   const catalog = Catalog.McpCatalogService.of({
+    managedServers: () => Effect.succeed([]),
     subscribeSessionChanges: Effect.die("unused"),
     activeSessionForThread: () =>
       Effect.sync(() => {

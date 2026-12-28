@@ -79,6 +79,7 @@ import {
 import * as ServerSettings from "../serverSettings.ts";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import { McpCatalogApplicationService } from "../mcp/McpCatalogApplicationService.ts";
+import { McpCatalogService } from "../mcp/McpCatalogService.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import {
@@ -572,6 +573,14 @@ export const layerWithOptions = (
       const mcpSessionRegistry = yield* McpSessionRegistry.McpSessionRegistry;
       const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       const mcpCatalogApplications = yield* Effect.serviceOption(McpCatalogApplicationService);
+      const mcpCatalog = yield* Effect.serviceOption(McpCatalogService);
+      /** A policy's servers stay in settings too, where a session must not find them a second time. */
+      const policyServersInResources = Option.isNone(mcpCatalog)
+        ? Effect.succeed(new Set<string>())
+        : mcpCatalog.value.managedServers().pipe(
+            Effect.map((servers) => new Set<string>(servers.map(({ name }) => name))),
+            Effect.orElseSucceed(() => new Set<string>()),
+          );
       const agentPullRequestEnds = yield* AgentPullRequestEnds.AgentPullRequestEnds;
       /** Unreadable settings must preserve explicit browser-access opt-outs. */
       const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
@@ -666,7 +675,12 @@ export const layerWithOptions = (
             const mcp = {
               mcpProject: mcpProjectFor(settings, thread),
               mcpGatewayEnabled: gatewayEnabledIn(settings),
-              tools: resolveAgentTools(settings, thread.projectId, thread.toolOverrides),
+              tools: resolveAgentTools(
+                settings,
+                thread.projectId,
+                thread.toolOverrides,
+                yield* policyServersInResources,
+              ),
             };
             const entries = Object.values(settings.projectSettingsOverrides);
             const browserOverridden = entries.some(
@@ -880,7 +894,12 @@ export const layerWithOptions = (
               Effect.orElseSucceed(() => undefined),
             );
             if (settings === undefined || !gatewayEnabledIn(settings)) return session;
-            const configured = resolveAgentTools(settings, thread.projectId, thread.toolOverrides);
+            const configured = resolveAgentTools(
+              settings,
+              thread.projectId,
+              thread.toolOverrides,
+              yield* policyServersInResources,
+            );
             // Compare before shell expansion and OAuth routing so unchanged turns do neither.
             if (configured.fingerprint === fingerprint) return session;
             const tools = yield* withEnvironmentReferences(threadId, configured);

@@ -4998,18 +4998,19 @@ const layerRemainingWsRpc = (
           [WS_METHODS.mcpAppsReadResource]: (input) => mcpAppRequests.readResource(input),
           [WS_METHODS.harnessMcpSignInStart]: (input) => mcpSignIn.start(input),
           [WS_METHODS.harnessMcpSignInComplete]: (input) => mcpSignIn.complete(input),
-          [WS_METHODS.mcpGatewayServers]: (input) =>
-            Effect.zipWith(
-              mcpSignIn.gatewayServers(input),
-              toolsServersMove.notMoved,
-              (listed, reasons) => ({
-                ...listed,
-                servers: listed.servers.map((server) => {
-                  const notMoved = reasons.get(server.name);
-                  return notMoved === undefined ? server : { ...server, notMoved };
-                }),
+          [WS_METHODS.mcpGatewayServers]: Effect.fn("Ws.mcpGatewayServers")(function* (input) {
+            const listed = yield* mcpSignIn.gatewayServers(input);
+            const reasons = yield* toolsServersMove.notMoved;
+            const fromPolicy = yield* toolsServersMove.fromPolicy;
+            return {
+              ...listed,
+              servers: listed.servers.flatMap((server) => {
+                if (fromPolicy.has(server.name)) return [];
+                const notMoved = reasons.get(server.name);
+                return notMoved === undefined ? server : { ...server, notMoved };
               }),
-            ),
+            };
+          }),
           [WS_METHODS.mcpServerIcons]: () => mcpSignIn.serverIcons,
           [WS_METHODS.mcpGatewaySignInStart]: (input) => mcpSignIn.gatewaySignInStart(input),
           [WS_METHODS.mcpGatewaySignInComplete]: (input) => mcpSignIn.gatewaySignInComplete(input),

@@ -5,6 +5,9 @@ import {
   ProjectMcpEnvironmentVariableName,
   ProjectMcpHeaderName,
   ProjectMcpOAuthAddress,
+  isManagedMcpServer,
+  isMcpServerListManaged,
+  type ManagedPolicySummary,
   mcpAddressTakesSecrets,
   ProjectMcpUrl,
   SecretRef,
@@ -30,7 +33,7 @@ import {
 } from "@xcode/contracts";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { mSource, msg, part, plural, type M } from "gt-i18n";
+import { mSource, msg, part, plural, type M, type Msg } from "gt-i18n";
 
 /**
  * A credential is kept as stored, read from a source, typed as a new value, or (only after the
@@ -628,6 +631,36 @@ export function mcpCatalogRows(input: {
       .filter((definition) => !inheritedIds.has(definition.logicalServerId))
       .map((definition) => row(definition, false)),
   ];
+}
+
+/** Why nothing can be added or changed here, or null: a policy sets the whole list. */
+export const mcpCatalogLock = (policy: ManagedPolicySummary | undefined): string | Msg | null =>
+  policy !== undefined && isMcpServerListManaged(policy)
+    ? msg`${{ organization: policy.organization }} manages the MCP servers here.`
+    : null;
+
+/**
+ * What a policy does to one row, or null: it sets this server, or it leaves the user's own out,
+ * which comes back once the policy is gone.
+ */
+export function mcpCatalogRowLock(
+  row: McpCatalogRow,
+  policy: ManagedPolicySummary | undefined,
+): { readonly used: boolean; readonly text: string | Msg } | null {
+  if (row.definition.managed === true)
+    return {
+      used: true,
+      text:
+        policy === undefined
+          ? msg("Managed by a policy.")
+          : msg`Managed by ${{ organization: policy.organization }}.`,
+    };
+  return policy !== undefined && isManagedMcpServer(policy, row.name)
+    ? {
+        used: false,
+        text: msg`Agents don't get this one: ${{ organization: policy.organization }} manages it.`,
+      }
+    : null;
 }
 
 /** Whether a destination differs from what it inherits. A session's own copies are no difference. */

@@ -1859,6 +1859,7 @@ const layerUnusedRpcServices = Layer.mergeAll(
     Layer.mock(McpCatalogClientService.McpCatalogClientService)({}),
     Layer.succeed(McpToolsServersMove.McpToolsServersMove, {
       run: Effect.void,
+      fromPolicy: Effect.succeed(new Set<string>()),
       notMoved: Effect.succeed(new Map()),
     }),
     Layer.mock(FeedbackStore.FeedbackStore)({}),

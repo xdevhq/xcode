@@ -188,6 +188,22 @@ export function isManagedSettingPath(
   );
 }
 
+/** Whether a policy locks the whole list of MCP servers, so that only its own servers apply. */
+export const isMcpServerListManaged = (
+  summary: Pick<ManagedPolicySummary, "lockedSettings"> | undefined,
+): boolean => summary?.lockedSettings.includes("mcpServers") === true;
+
+/** Whether a policy decides which MCP server `name` is, in Resources as in settings.json. */
+export const isManagedMcpServer = (
+  summary: Pick<ManagedPolicySummary, "lockedSettings"> | undefined,
+  name: string,
+): boolean =>
+  isMcpServerListManaged(summary) ||
+  summary?.lockedSettings.some((locked) => {
+    const [head, server] = locked.split(".");
+    return head === "mcpServers" && server?.toLowerCase() === name.toLowerCase();
+  }) === true;
+
 /** The one shape users see when policy refuses something: "Example Corp's policy does not allow webhook tasks." */
 export function managedPolicyDeniedMessage(organization: string, capability: string): string {
   return `${organization}'s policy does not allow ${capability}.`;

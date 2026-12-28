@@ -143,6 +143,8 @@ type Submitted<Operation> = Operation extends { readonly definition: infer Defin
     : Operation;
 /** A write as clients send it, or with the values of its secrets from a caller on the server. */
 export type CatalogWrite = Omit<McpCatalogWriteInput, "operation"> & {
+  /** Written for the administrator's policy. Clients can't send it: their input is decoded first. */
+  readonly policy?: true;
   readonly operation: Submitted<WriteOperation>;
 };
 

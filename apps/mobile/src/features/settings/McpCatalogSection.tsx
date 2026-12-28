@@ -12,6 +12,8 @@ import {
 import {
   changesInheritedMcpServers,
   mcpApplicationSummary,
+  mcpCatalogLock,
+  mcpCatalogRowLock,
   type McpCatalogRow,
 } from "@xcode/client-runtime/mcp-catalog-forms";
 import {
@@ -81,7 +83,8 @@ export function McpCatalogSection({ target }: { readonly target: MobileResourceT
     label: resolveHarnessInstanceDisplayName(harness),
     enabled: harness.enabled,
   }));
-  const writable = canWrite && baseline !== null;
+  const listLock = mcpCatalogLock(config?.managedPolicy);
+  const writable = canWrite && baseline !== null && listLock === null;
   const sessionScope = baseline?.scope === "session";
   const editorFor = (key: string, commands = runner) =>
     createMcpCatalogEditor({
@@ -194,6 +197,7 @@ export function McpCatalogSection({ target }: { readonly target: MobileResourceT
       ) : null}
       <ListSection
         title={gt`MCP servers`}
+        {...(listLock === null ? {} : { footer: m(listLock) })}
         trailing={
           writable ? (
             <Button
@@ -223,6 +227,7 @@ export function McpCatalogSection({ target }: { readonly target: MobileResourceT
             row={row}
             oauthTarget={oauthTargetFor(target, row, sessionScope ? snapshot : null)}
             harnessLabel={(id) => harnesses.find((harness) => harness.id === id)?.label ?? id}
+            lock={mcpCatalogRowLock(row, config?.managedPolicy)}
             writable={writable && !runner.busy}
             saving={runner.pendingKey === row.definition.definitionId}
             problem={runner.failureFor(row.definition.definitionId)}
@@ -319,6 +324,7 @@ function ServerRow(props: {
   readonly row: McpCatalogRow;
   readonly oauthTarget: McpCatalogOAuthTarget | null;
   readonly harnessLabel: (id: McpCatalogRow["harnessInstanceIds"][number]) => string;
+  readonly lock: ReturnType<typeof mcpCatalogRowLock>;
   readonly writable: boolean;
   readonly saving: boolean;
   readonly problem: string | undefined;
@@ -348,12 +354,15 @@ function ServerRow(props: {
         : sessionScope
           ? gt`From the project`
           : gt`From the environment`,
-    row.enabled ? null : gt({ context: "a server that is turned off" })`Off`,
+    row.enabled && props.lock?.used !== false
+      ? null
+      : gt({ context: "a server that is turned off" })`Off`,
     props.saving ? gt`Saving…` : null,
   ].filter((note) => note !== null);
   const description = [
     transport.type === "stdio" ? transport.command : transport.url,
     notes.length === 0 ? null : notes.join(" · "),
+    props.lock === null ? null : m(props.lock.text),
     row.allHarnesses
       ? null
       : row.harnessInstanceIds.length === 0
@@ -380,7 +389,7 @@ function ServerRow(props: {
     ...(canSignIn && (status === "connected" || status === "authorization-pending")
       ? [{ id: "sign-out" as const, title: gt`Sign out` }]
       : []),
-    ...(props.writable
+    ...(props.writable && props.lock === null
       ? [
           ...(row.inherited
             ? [

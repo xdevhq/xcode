@@ -58,6 +58,8 @@ export const McpCatalogDefinition = Schema.Struct({
   /** Every provider instance, including ones added later; `harnessInstanceIds` is then ignored. */
   allHarnesses: Schema.optional(Schema.Boolean),
   revision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  /** Set by the administrator's policy: the same in every project and thread, and read-only. */
+  managed: Schema.optional(Schema.Boolean),
 });
 export type McpCatalogDefinition = typeof McpCatalogDefinition.Type;
 

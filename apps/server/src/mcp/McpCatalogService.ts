@@ -4,6 +4,8 @@ import {
   AuthEnvironmentScopes,
   type AuthSessionId,
   AuthSettingsWriteScope,
+  isManagedMcpServer,
+  isMcpServerListManaged,
   McpCatalogDefinition,
   McpCatalogOverride,
   McpCatalogOverrideId,
@@ -29,6 +31,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
@@ -41,6 +44,7 @@ import {
   resolveSessionCatalog,
   validateEffectiveCatalog,
 } from "./McpCatalogResolver.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import { hasCatalogTransportIdentityChange } from "./McpCatalogDefinitionIdentity.ts";
 
 export interface McpCatalogActor {
@@ -52,6 +56,8 @@ export interface McpCatalogActor {
   readonly threadId?: ThreadId;
 }
 export type PersistedMcpCatalogWriteInput = Omit<McpCatalogWriteInput, "operation"> & {
+  /** Written for the administrator's policy, by X Code itself. Never set for a client. */
+  readonly policy?: true;
   readonly operation:
     | {
         readonly type: "create";
@@ -93,6 +99,20 @@ export interface CatalogApplicationInput extends CatalogSessionRequest {
   /** Servers the applied revision runs without. */
   readonly failures?: ReadonlyArray<McpCatalogServerFailure>;
 }
+/** The parts of a write that say which server it touches. */
+type PolicyCheckedOperation =
+  | {
+      readonly type: "create" | "update";
+      readonly logicalServerId?: McpServerId | undefined;
+      readonly definition: { readonly name: string };
+    }
+  | { readonly type: "remove"; readonly logicalServerId: McpServerId }
+  | {
+      readonly type: "put-override";
+      readonly override: { readonly targetId: McpServerId; readonly name?: string | undefined };
+    }
+  | { readonly type: "remove-override"; readonly overrideId: string }
+  | { readonly type: "reset" };
 const fail = (message: string) => new McpCatalogOperationError({ message });
 const ScopeState = Schema.Struct({
   revision: Schema.Number,
@@ -114,6 +134,46 @@ interface SessionRow {
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const random = yield* SecureRandom.SecureRandom;
+  const policy = Option.getOrUndefined(
+    yield* Effect.serviceOption(ServerSettings.ServerSettingsService),
+  )?.managedPolicy;
+  /** Under a policy, its servers stand in for the user's, which come back once it is gone. */
+  const underPolicy = (definitions: ReadonlyArray<McpCatalogDefinition>) =>
+    definitions.filter(
+      ({ managed, name }) => (managed === true) === isManagedMcpServer(policy, name),
+    );
+  const refuseManaged = (
+    input: Pick<PersistedMcpCatalogWriteInput, "policy"> & {
+      readonly operation?: PolicyCheckedOperation;
+    },
+    definitions: ReadonlyArray<McpCatalogDefinition>,
+  ) => {
+    const { operation } = input;
+    if (operation === undefined || operation.type === "reset") return Effect.void;
+    const managedTarget = (id: McpServerId | undefined) =>
+      definitions.some((definition) => definition.logicalServerId === id && definition.managed);
+    const name =
+      operation.type === "put-override"
+        ? operation.override.name
+        : "definition" in operation
+          ? operation.definition.name
+          : undefined;
+    const target =
+      operation.type === "put-override"
+        ? operation.override.targetId
+        : "logicalServerId" in operation
+          ? operation.logicalServerId
+          : undefined;
+    if (input.policy === true || policy === undefined)
+      return managedTarget(target) && input.policy !== true
+        ? fail("This server is set by a policy.")
+        : Effect.void;
+    return isMcpServerListManaged(policy) ||
+      managedTarget(target) ||
+      (name !== undefined && isManagedMcpServer(policy, name))
+      ? fail(`Managed by ${policy.organization}.`)
+      : Effect.void;
+  };
   // One pending invalidation is enough: subscribers always re-read authoritative state.
   const sessionChanges = yield* PubSub.sliding<void>(1);
   const notifySessionChanges = PubSub.publish(sessionChanges, undefined);
@@ -219,7 +279,7 @@ const make = Effect.gen(function* () {
     const inherited = yield* baseline(row.project_id);
     const inheritedIds = idsOf(inherited);
     const inheritedBefore = idsOf(snapshot.baseline);
-    const own = row.definitions.filter(
+    const own = underPolicy(row.definitions).filter(
       ({ scope, logicalServerId }) =>
         scope === "session" &&
         (inheritedIds.has(logicalServerId) || !inheritedBefore.has(logicalServerId)),
@@ -238,7 +298,7 @@ const make = Effect.gen(function* () {
       return {
         definitions,
         overrides,
-        desired: [...applyMcpCatalogOverrides(definitions, overrides)],
+        desired: underPolicy(applyMcpCatalogOverrides(definitions, overrides)),
       };
     };
     const ownIds = idsOf(own);
@@ -395,13 +455,23 @@ const make = Effect.gen(function* () {
     );
   });
   const authorizeWrite = Effect.fn("McpCatalogService.authorizeWrite")(function* (
-    input: Pick<McpCatalogWriteInput, "scope" | "scopeId" | "expectedRevision">,
+    input: Pick<McpCatalogWriteInput, "scope" | "scopeId" | "expectedRevision"> & {
+      readonly policy?: true;
+      /** Checked against the policy too, before any one-use secret is spent on it. */
+      readonly operation?: PolicyCheckedOperation;
+    },
     actor: McpCatalogActor,
   ) {
     return yield* transaction(
       Effect.gen(function* () {
         yield* authorize(input, actor, true);
         const state = yield* readState(input);
+        yield* refuseManaged(
+          input,
+          input.scope === "session"
+            ? state.definitions
+            : [...(yield* globalDefinitions()), ...state.definitions],
+        );
         if (state.revision !== input.expectedRevision)
           return yield* new McpCatalogStaleRevisionError({
             scope: input.scope,
@@ -434,16 +504,18 @@ const make = Effect.gen(function* () {
   const baseline = Effect.fn("McpCatalogService.baseline")(function* (projectId: string) {
     const definitions = yield* globalDefinitions();
     const project = yield* loadScope("project", projectId);
-    return catalogBaselineForProject({
-      globalDefinitions: definitions,
-      projectDefinitions: project.definitions,
-      projectOverrides: project.overrides,
-      projectId,
-    });
+    return underPolicy(
+      catalogBaselineForProject({
+        globalDefinitions: definitions,
+        projectDefinitions: project.definitions,
+        projectOverrides: project.overrides,
+        projectId,
+      }),
+    );
   });
   const validate = (definitions: readonly McpCatalogDefinition[]) =>
     Effect.try({
-      try: () => validateEffectiveCatalog({ definitions }),
+      try: () => validateEffectiveCatalog({ definitions: underPolicy(definitions) }),
       catch: (e) => e as McpCatalogMutationError,
     });
   /** A project's changes to a server that is gone would keep its secrets. */
@@ -514,6 +586,7 @@ const make = Effect.gen(function* () {
             scope: input.scope,
             scopeId: input.scopeId,
             revision: current.revision + 1,
+            ...(input.policy === true ? { managed: true } : {}),
           });
           definitions = definitions.filter((d) => d.logicalServerId !== id).concat(definition);
         } else if (operation.type === "remove") {
@@ -546,7 +619,7 @@ const make = Effect.gen(function* () {
           overrides = [];
         }
         if (input.scope === "session") {
-          const desired = [...applyMcpCatalogOverrides(definitions, overrides)];
+          const desired = underPolicy(applyMcpCatalogOverrides(definitions, overrides));
           yield* validate(desired);
           const row = yield* sessionRow(input.scopeId);
           yield* sql`UPDATE xcode_workflow_v2_mcp_catalog_sessions SET definitions_json=${encodeJson(definitions)},overrides_json=${encodeJson(overrides)} WHERE catalog_session_id=${input.scopeId}`;
@@ -682,7 +755,7 @@ const make = Effect.gen(function* () {
         const catalogSessionId =
           input.mcpCatalogSessionId ?? McpCatalogSessionId.make(yield* random.uuidV4());
         const overrides = yield* threadSwitches(input.threadId, catalogSessionId, definitions);
-        const desired = [...applyMcpCatalogOverrides(definitions, overrides)];
+        const desired = underPolicy(applyMcpCatalogOverrides(definitions, overrides));
         yield* validate(desired);
         const snapshot: McpCatalogSnapshot = {
           catalogSessionId,
@@ -871,7 +944,13 @@ const make = Effect.gen(function* () {
       }),
     ).pipe(Effect.ensuring(notifySessionChanges));
   });
+  /** The policy's servers that sessions get from here. */
+  const managedServers = Effect.fn("McpCatalogService.managedServers")(function* () {
+    if (policy === undefined) return [];
+    return underPolicy(yield* mapSqlErrors(globalDefinitions())).filter(({ managed }) => managed);
+  });
   return {
+    managedServers,
     subscribeSessionChanges,
     read,
     readForWrite,

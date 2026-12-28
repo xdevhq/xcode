@@ -6,6 +6,7 @@
 import {
   AuthOrchestrationReadScope,
   AuthSettingsWriteScope,
+  isManagedMcpServer,
   isManagedSettingPath,
   McpCatalogName,
   McpCatalogOverrideId,
@@ -58,6 +59,8 @@ export class McpToolsServersMove extends Context.Service<
   {
     /** Moves what can move now. */
     readonly run: Effect.Effect<void>;
+    /** The policy's servers that sessions get from Resources, by name. */
+    readonly fromPolicy: Effect.Effect<ReadonlySet<string>>;
     /** Why each server still in settings.json didn't move, by name. */
     readonly notMoved: Effect.Effect<ReadonlyMap<string, McpServerNotMovedReason>>;
   }
@@ -195,12 +198,19 @@ const make = Effect.gen(function* () {
     projectId: ProjectId | undefined,
     expectedRevision: number,
     operation: McpCatalogClientService.CatalogWrite["operation"],
+    policy?: true,
   ) {
     const { environmentId } = yield* actor;
     return yield* client
       .writeAs(
         projectId === undefined
-          ? { scope: "global", scopeId: environmentId, expectedRevision, operation }
+          ? {
+              scope: "global",
+              scopeId: environmentId,
+              expectedRevision,
+              operation,
+              ...(policy === undefined ? {} : { policy }),
+            }
           : { scope: "project", scopeId: projectId, expectedRevision, operation },
         actor,
       )
@@ -439,8 +449,14 @@ const make = Effect.gen(function* () {
     Effect.mapError(() => notMoved("failed")),
   );
 
-  const named = <A extends { readonly name: string }>(items: ReadonlyArray<A>, name: string) =>
-    items.find((item) => foldName(item.name) === foldName(name));
+  const named = <A extends { readonly name: string; readonly managed?: boolean | undefined }>(
+    items: ReadonlyArray<A>,
+    name: string,
+    managed = false,
+  ) =>
+    items.find(
+      (item) => foldName(item.name) === foldName(name) && (item.managed === true) === managed,
+    );
 
   const define = Effect.fn("McpToolsServersMove.define")(function* (
     name: McpServerName,
@@ -566,12 +582,55 @@ const make = Effect.gen(function* () {
     yield* Effect.logInfo("Moved an MCP server from settings.json to Resources.", { server: name });
   });
 
+  /** Gives sessions the servers a policy sets, which stay in the policy, and drops its former ones. */
+  const provideManaged = Effect.fn("McpToolsServersMove.provideManaged")(function* (
+    current: ServerSettings,
+    names: ReadonlyArray<string>,
+  ) {
+    const left = new Map<string, McpServerNotMovedReason>();
+    const define = Effect.fnUntraced(function* (text: string) {
+      const name = McpServerName.make(text);
+      const server = current.mcpServers[name]!;
+      const eager = mcpServerStartsEagerly(current, undefined, name);
+      const entry = yield* entryFor(name, server.enabled, server.transport, eager);
+      const state = yield* read();
+      const held = named(state.definitions, name, true);
+      if (held !== undefined && (yield* definitionHolds(held, entry))) return;
+      const definition = {
+        name: McpCatalogName.make(name),
+        enabled: entry.enabled,
+        harnessInstanceIds: [],
+        allHarnesses: true,
+        transport: entry.transport,
+      };
+      yield* commit(
+        undefined,
+        state.revision,
+        held === undefined
+          ? { type: "create", definition }
+          : { type: "update", logicalServerId: held.logicalServerId, definition },
+        true,
+      );
+    });
+    for (const name of names) {
+      const result = yield* define(name).pipe(Effect.result);
+      if (result._tag === "Failure") left.set(name, result.failure.reason);
+    }
+    const kept = new Set(names.map(foldName));
+    for (const { name, managed, logicalServerId } of (yield* read()).definitions) {
+      if (managed !== true || kept.has(foldName(name))) continue;
+      const { revision } = yield* read();
+      yield* commit(undefined, revision, { type: "remove", logicalServerId }, true);
+    }
+    return left;
+  });
+
   const run = Effect.gen(function* () {
     const current = yield* settings.getSettings;
-    const names = namesIn(current).filter(
-      (name) => !isManagedSettingPath(settings.managedPolicy, `mcpServers.${name}`),
-    );
-    if (names.length === 0) return yield* Ref.set(reasons, new Map());
+    const isManaged = (name: string) => isManagedMcpServer(settings.managedPolicy, name);
+    const left = yield* provideManaged(current, Object.keys(current.mcpServers).filter(isManaged));
+    const names = namesIn(current).filter((name) => !isManaged(name));
+    if (names.length === 0) return yield* Ref.set(reasons, left);
     const units = yield* Effect.forEach(
       names,
       (name) =>
@@ -586,7 +645,6 @@ const make = Effect.gen(function* () {
         .map(({ name }) => name)
         .filter((name) => !name.includes(".")),
     );
-    const left = new Map<string, McpServerNotMovedReason>();
     for (const { name, unit } of units) {
       const moved =
         unit._tag === "Failure"
@@ -605,7 +663,14 @@ const make = Effect.gen(function* () {
     ),
     Effect.withSpan("McpToolsServersMove.run"),
   );
-  return McpToolsServersMove.of({ run, notMoved: Ref.get(reasons) });
+  return McpToolsServersMove.of({
+    run,
+    fromPolicy: catalog.managedServers().pipe(
+      Effect.map((servers) => new Set<string>(servers.map(({ name }) => name))),
+      Effect.orElseSucceed(() => new Set<string>()),
+    ),
+    notMoved: Ref.get(reasons),
+  });
 });
 
 /** Moves servers at the start and after each change to them, one pass at a time. */

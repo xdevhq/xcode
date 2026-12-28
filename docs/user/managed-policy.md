@@ -91,6 +91,11 @@ Key constraints:
 - `observability` (OTLP endpoints) cannot be managed by policy.
 - Manage `idleCompaction` (not legacy `compactIdleThreads`).
 - Lock `harnessInstances.<id>` as a whole, or pin per-driver fields under [`limits.harnesses.instances`](#harnesses).
+- Lock `mcpServers` to decide the whole list of [MCP servers](./agent-resources.md#mcp-servers), or
+  `mcpServers.<name>` for one of them. Your servers appear in **Settings → Resources**, where nobody can
+  change them or turn them off, also for a project or a thread. The user's own servers that the lock covers
+  stay saved but reach no agent until the policy is gone. A policy can't hold secrets, so write
+  `${NAME}` for a value that each machine has in its environment.
 - A locked object also locks the fields you leave out, at their defaults. This includes fields a later version adds.
 
 ## Limits

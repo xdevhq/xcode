@@ -29,13 +29,15 @@ export function resolveAgentTools(
   settings: ServerSettings,
   projectId: ProjectId | null,
   threadOverrides?: ThreadToolOverrides,
+  /** Servers the session gets from Resources, by name. */
+  inResources?: ReadonlySet<string>,
 ): McpHarnessSessionTools {
   const effective = applyThreadToolOverrides(
     resolveProjectSettings(settings, projectId).settings,
     threadOverrides,
   );
   const servers: ResolvedMcpServer[] = Object.entries(effective.mcpServers)
-    .filter(([, server]) => server.enabled)
+    .filter(([name, server]) => server.enabled && inResources?.has(name) !== true)
     .map(([name, { transport }]) => ({
       name,
       transport,

@@ -14,6 +14,10 @@ import {
   AuthSettingsWriteScope,
   EnvironmentId,
   HarnessInstanceId,
+  type ManagedPolicySummary,
+  McpCatalogName,
+  McpCatalogOverrideId,
+  type McpCatalogWriteInput,
   McpServerId,
   McpServerName,
   OrchestratorMcpFailure,
@@ -224,26 +228,29 @@ const gatewayLayer = Layer.effect(
   McpCatalogGateway.__testing.make,
 ).pipe(Layer.provide(McpCatalogAliasStore.layer), Layer.provide(surroundings));
 
-const layer = Layer.merge(McpCatalogAgentServers.layer, moveLayer).pipe(
-  Layer.provideMerge(McpCatalogClientService.layer),
-  Layer.provideMerge(McpCatalogApplicationService.layer),
-  Layer.provideMerge(askedLayer),
-  Layer.provideMerge(gatewayLayer),
-  Layer.provideMerge(ProjectMcpProxyRegistry.layer),
-  Layer.provideMerge(ProjectMcpOAuth.layer),
-  Layer.provideMerge(McpCredentialSources.layer),
-  Layer.provideMerge(ProjectMcpSecretStore.layer),
-  Layer.provideMerge(McpCatalogService.layer),
-  Layer.provideMerge(McpClientOAuth.layer),
-  Layer.provideMerge(Layer.mergeAll(sessionsLayer, registryLayer, person)),
-  Layer.provide(SecretResolver.layer({ drivers: [], secretProviders: Effect.succeed({}) })),
-  Layer.provideMerge(ServerSettings.layerTest()),
-  Layer.provideMerge(ServerSecretStore.layer),
-  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-mcp-removal-" })),
-  Layer.provideMerge(AuthSessions.layer),
-  Layer.provideMerge(Sqlite.layerMemory),
-  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, FetchHttpClient.layer)),
-);
+const layerUnder = (policy?: ManagedPolicySummary) =>
+  Layer.merge(McpCatalogAgentServers.layer, moveLayer).pipe(
+    Layer.provideMerge(McpCatalogClientService.layer),
+    Layer.provideMerge(McpCatalogApplicationService.layer),
+    Layer.provideMerge(askedLayer),
+    Layer.provideMerge(gatewayLayer),
+    Layer.provideMerge(ProjectMcpProxyRegistry.layer),
+    Layer.provideMerge(ProjectMcpOAuth.layer),
+    Layer.provideMerge(McpCredentialSources.layer),
+    Layer.provideMerge(ProjectMcpSecretStore.layer),
+    Layer.provideMerge(McpCatalogService.layer),
+    Layer.provideMerge(McpClientOAuth.layer),
+    Layer.provideMerge(Layer.mergeAll(sessionsLayer, registryLayer, person)),
+    Layer.provide(SecretResolver.layer({ drivers: [], secretProviders: Effect.succeed({}) })),
+    Layer.provideMerge(ServerSettings.layerTest({}, policy)),
+    Layer.provideMerge(ServerSecretStore.layer),
+    Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-mcp-removal-" })),
+    Layer.provideMerge(AuthSessions.layer),
+    Layer.provideMerge(Sqlite.layerMemory),
+    Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, FetchHttpClient.layer)),
+  );
+
+const layer = layerUnder();
 
 /** Threads that each ran with the server, which needs a typed secret and a sign-in. */
 const setup = Effect.fn("McpCatalogSessions.setup")(function* (threads: ReadonlyArray<ThreadId>) {
@@ -839,4 +846,108 @@ it.live("moves the servers of settings.json with their secrets, sign-ins and swi
     assert.isDefined((yield* settings.getSettings).mcpServers[tickets.name]);
     assert.strictEqual(yield* revisions, revision);
   }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.live("gives threads a policy's server, which nobody can change or stand in for", () =>
+  Effect.gen(function* () {
+    const running = thread("one");
+    const { client, upstream, sql } = yield* setup([running]);
+    const move = yield* McpToolsServersMove;
+    const settings = yield* ServerSettings.ServerSettingsService;
+    const catalog = yield* McpCatalogService.McpCatalogService;
+    const desk = McpServerName.make("desk");
+    const url = upstream.url.replace("/mcp", "/open");
+    // The user had a server of this name before the policy came.
+    yield* sql`UPDATE xcode_workflow_v2_mcp_catalog_scopes SET definitions_json=replace(definitions_json,'"Tickets"','"Desk"')`;
+    const names = Effect.map(catalog.activeSessionForThread(running), (snapshot) =>
+      snapshot!.desired.map(({ name, managed, enabled }) => [name, managed === true, enabled]),
+    );
+    assert.deepStrictEqual(yield* names, []);
+
+    yield* settings.updateSettings({
+      mcpServers: { [desk]: { enabled: true, transport: { type: "http", url, headers: [] } } },
+    });
+    yield* move.run;
+    assert.deepStrictEqual(yield* names, [["desk", true, true]]);
+    assert.deepStrictEqual([...(yield* move.fromPolicy)], ["desk"]);
+    // It stays in the policy, and another pass finds nothing to do.
+    assert.isDefined((yield* settings.getSettings).mcpServers[desk]);
+    const read = (scope: "global" | "project", scopeId: string) =>
+      client.read({ scope, scopeId }, authSessionId);
+    const before = yield* read("global", environmentId);
+    yield* move.run;
+    assert.strictEqual((yield* read("global", environmentId)).revision, before.revision);
+
+    const managed = before.definitions.find((definition) => definition.managed)!;
+    const definition = {
+      name: managed.name,
+      enabled: true,
+      harnessInstanceIds: [],
+      allHarnesses: true,
+      transport: { type: "stdio" as const, command: "own", args: [], env: [] },
+    };
+    const refused = Effect.fnUntraced(function* (
+      scope: "global" | "project",
+      operation: McpCatalogWriteInput["operation"],
+    ) {
+      const scopeId = scope === "global" ? environmentId : projectId;
+      const { revision: expectedRevision } = yield* read(scope, scopeId);
+      const error = yield* client
+        .write({ scope, scopeId, expectedRevision, operation }, authSessionId)
+        .pipe(Effect.flip);
+      assert.include(error.message, "Managed by Example Corp");
+    });
+    const { logicalServerId } = managed;
+    yield* refused("global", { type: "update", logicalServerId, definition });
+    yield* refused("global", { type: "remove", logicalServerId });
+    yield* refused("project", { type: "create", definition });
+    yield* refused("project", {
+      type: "put-override",
+      override: {
+        id: McpCatalogOverrideId.make("off"),
+        scope: "project",
+        scopeId: projectId,
+        targetId: logicalServerId,
+        enabled: false,
+      },
+    });
+    // Other servers stay the user's own.
+    yield* client.write(
+      {
+        scope: "project",
+        scopeId: projectId,
+        expectedRevision: 0,
+        operation: {
+          type: "create",
+          definition: { ...definition, name: McpCatalogName.make("own") },
+        },
+      },
+      authSessionId,
+    );
+    assert.deepStrictEqual(yield* names, [
+      ["desk", true, true],
+      ["own", false, true],
+    ]);
+
+    yield* settings.updateSettings({ mcpServers: { [desk]: null } });
+    yield* move.run;
+    assert.deepStrictEqual(yield* names, [["own", false, true]]);
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      layerUnder({ organization: "Example Corp", lockedSettings: ["mcpServers.desk"] }),
+    ),
+  ),
+);
+
+it.live("a policy that locks the whole list leaves only its own servers", () =>
+  Effect.gen(function* () {
+    const running = thread("one");
+    // The policy refuses the server this would add.
+    const refused = yield* setup([running]).pipe(Effect.flip);
+    assert.include(refused.message, "Managed by Example Corp");
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(layerUnder({ organization: "Example Corp", lockedSettings: ["mcpServers"] })),
+  ),
 );

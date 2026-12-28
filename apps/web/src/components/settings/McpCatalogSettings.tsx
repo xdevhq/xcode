@@ -65,6 +65,8 @@ import {
   changesInheritedMcpServers,
   mcpApplicationSummary,
   mcpCatalogDestinationView,
+  mcpCatalogLock,
+  mcpCatalogRowLock,
   mcpCredentialText,
   newRegisteredClient,
   withMcpCredentialSource,
@@ -199,7 +201,9 @@ export function McpCatalogSettings({
 
   const baseline: McpWriteBaseline | null =
     view?.own?.data && view.scope ? { ...view.scope, revision: view.own.data.revision } : null;
-  const writable = canWrite && baseline !== null;
+  const policy = config?.managedPolicy;
+  const listLock = mcpCatalogLock(policy);
+  const writable = canWrite && baseline !== null && listLock === null;
   const rows = view?.rows ?? [];
   const visibleRows = rows.filter((row) => matchesResourceQuery(query, row.name));
   const sessionScope = baseline?.scope === "session";
@@ -286,6 +290,11 @@ export function McpCatalogSettings({
         ) : null
       }
     >
+      {listLock === null ? null : (
+        <div className="px-3 py-2 sm:px-4">
+          <ResourceHint>{m(listLock)}</ResourceHint>
+        </div>
+      )}
       <ResourceQueryNotice query={globalRead} subject="environment MCP servers" />
       {target.projectId !== null && projectRead.data === null && projectRead.error !== null ? (
         <ResourceQueryNotice query={projectRead} subject="project MCP servers" />
@@ -335,6 +344,7 @@ export function McpCatalogSettings({
           }
           runner={runner}
           writable={writable}
+          lock={mcpCatalogRowLock(row, policy)}
           canOAuth={canOAuth}
           harnessLabel={harnessLabel}
           onEdit={() =>
@@ -503,6 +513,7 @@ function McpServerRow({
   oauthSession,
   runner,
   writable,
+  lock,
   canOAuth,
   harnessLabel,
   onEdit,
@@ -519,6 +530,7 @@ function McpServerRow({
   oauthSession: McpOAuthSession | null;
   runner: ResourceCommandRunner;
   writable: boolean;
+  lock: ReturnType<typeof mcpCatalogRowLock>;
   canOAuth: boolean;
   harnessLabel: (id: HarnessInstanceId) => string;
   onEdit: () => void;
@@ -527,6 +539,7 @@ function McpServerRow({
   onResetOverride: () => void;
   onRemove: () => void;
 }) {
+  const m = useMessages();
   const key = row.definition.definitionId;
   const transport = row.transport;
   const oauth = transport.type !== "stdio" && transport.authorization.type === "oauth";
@@ -554,7 +567,7 @@ function McpServerRow({
               {row.override.transport !== undefined ? " · own connection" : ""}
             </Badge>
           ) : null}
-          {!row.enabled ? (
+          {!row.enabled || lock?.used === false ? (
             <Badge size="sm" variant="outline">
               Off
             </Badge>
@@ -564,6 +577,7 @@ function McpServerRow({
       meta={
         <>
           <span className="block truncate">{location}</span>
+          {lock === null ? null : <span className="block">{m(lock.text)}</span>}
           <span className="block">
             {row.allHarnesses
               ? "For all providers, including ones added later"
@@ -589,7 +603,7 @@ function McpServerRow({
         </>
       }
       actions={
-        writable ? (
+        writable && lock === null ? (
           <Menu>
             <MenuTrigger
               render={
