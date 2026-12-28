@@ -10,6 +10,10 @@ const handler = Effect.gen(function* () {
   const scope = bearer ? yield* registry.resolve(bearer) : undefined;
   if (!scope)
     return HttpServerResponse.empty({ status: 401, headers: { "www-authenticate": "Bearer" } });
+  // Each request gets its own transport, so a GET stream would end at once and clients would
+  // reconnect every second. 405 tells them there is no stream to open.
+  if (request.method !== "POST")
+    return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } });
   const webRequest = yield* HttpServerRequest.toWeb(request);
   const pathIdentity = new URL(webRequest.url).pathname.slice("/mcp/catalog/".length);
   const gateway = yield* Gateway.McpCatalogGateway;

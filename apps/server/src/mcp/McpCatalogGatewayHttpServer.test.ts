@@ -46,12 +46,12 @@ it.effect("a catalog URL is not authority and builtin /mcp routing coexists", ()
       Effect.sync(() => HttpRouter.toWebHandler(routes, { disableLogger: true })),
       (value) => Effect.promise(() => value.dispose()),
     );
-    const request = (path: string, authorization?: string) =>
+    const request = (path: string, authorization?: string, method = "POST") =>
       Effect.promise(() =>
         web.handler(
           new Request(
             `http://localhost${path}`,
-            authorization ? { headers: { authorization } } : {},
+            authorization ? { method, headers: { authorization } } : { method },
           ),
         ),
       );
@@ -59,7 +59,8 @@ it.effect("a catalog URL is not authority and builtin /mcp routing coexists", ()
     expect((yield* request("/mcp/catalog/issued", "Bearer invalid")).status).toBe(401);
     expect((yield* request("/mcp/catalog/other", "Bearer valid")).status).toBe(401);
     expect((yield* request("/mcp/catalog/issued", "Bearer valid")).status).toBe(200);
-    const builtin = yield* request("/mcp");
+    expect((yield* request("/mcp/catalog/issued", "Bearer valid", "GET")).status).toBe(405);
+    const builtin = yield* request("/mcp", undefined, "GET");
     expect(yield* Effect.promise(() => builtin.text())).toBe("builtin");
   }),
 );
