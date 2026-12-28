@@ -252,7 +252,9 @@ const make = Effect.gen(function* () {
                 serverId: owner ?? McpServerId.make("test"),
                 transport,
                 resolveSecret: (ref) => values.get(ref),
-                ...(oauthProvider ? { oauthProvider } : {}),
+                ...(oauthProvider
+                  ? { oauthProvider, authorizationFetch: oauth.authorizationFetch }
+                  : {}),
               }),
             ),
           catch: describe,

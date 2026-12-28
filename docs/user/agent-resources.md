@@ -25,7 +25,9 @@ field of an inherited server, including its name and connection. Fields you leav
 following the server, and **Follow definition** puts a changed one back. A replaced connection
 needs its secrets entered again. OAuth servers sign in per project with **Sign in**, then **Continue** after
 you finish in the browser. The status shows whether a sign-in is saved, not whether the server is
-reachable right now.
+reachable right now. X Code sends a secret header or a sign-in only to the address you entered. If the
+server redirects to another address, connecting fails and says where to; enter that address if you
+trust it.
 
 X Code starts a local command when an agent first uses one of its tools. The first session runs it
 once to learn its tools; later sessions of the same harness in the project see them right away. It

@@ -6,6 +6,7 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import type { ProjectMcpTransport } from "@xcode/contracts";
 
+import { McpRedirectRefusedError } from "./mcpCredentialFetch.ts";
 import {
   ProjectMcpSecretUnavailableError,
   ProjectMcpTransportConfigurationError,
@@ -15,6 +16,7 @@ import * as Schema from "effect/Schema";
 export const PROJECT_MCP_HANDSHAKE_TIMEOUT_MS = 15_000;
 
 const isSecretUnavailable = Schema.is(ProjectMcpSecretUnavailableError);
+const isRedirectRefused = Schema.is(McpRedirectRefusedError);
 const isTransportConfigurationError = Schema.is(ProjectMcpTransportConfigurationError);
 
 export const connectProjectMcp = async (
@@ -61,7 +63,7 @@ export const describeProjectMcpFailure = (
   for (const error of errors) {
     if (isSecretUnavailable(error))
       return "A stored secret for this server is unavailable. Enter it again.";
-    if (isTransportConfigurationError(error)) return error.message;
+    if (isTransportConfigurationError(error) || isRedirectRefused(error)) return error.message;
     if (error instanceof UnauthorizedError)
       return "The server requires authorization. Connect OAuth for it first.";
     if (

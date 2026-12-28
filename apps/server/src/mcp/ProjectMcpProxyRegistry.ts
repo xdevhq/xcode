@@ -157,7 +157,9 @@ const make = Effect.gen(function* () {
                     serverId: owner,
                     transport: entry.transport,
                     resolveSecret: (ref) => resolved.get(ref),
-                    ...(provider ? { oauthProvider: provider } : {}),
+                    ...(provider
+                      ? { oauthProvider: provider, authorizationFetch: oauth.authorizationFetch }
+                      : {}),
                   }),
               ),
             catch: (cause) => new ProjectMcpConnectionError({ reason: describe(cause) }),

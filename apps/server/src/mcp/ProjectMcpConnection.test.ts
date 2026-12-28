@@ -4,7 +4,16 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { HarnessInstanceId, McpDefinitionId, McpServerId, ThreadId } from "@xcode/contracts";
+import {
+  HarnessInstanceId,
+  McpDefinitionId,
+  McpServerId,
+  ProjectMcpCredentialId,
+  ProjectMcpHeaderName,
+  ThreadId,
+} from "@xcode/contracts";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Real origins, since fetch decides what a redirect carries.
+import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Context from "effect/Context";
@@ -14,9 +23,13 @@ import * as FileSystem from "effect/FileSystem";
 import { connectProjectMcp, describeProjectMcpFailure } from "./ProjectMcpConnection.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
+import { makeServerFetch } from "./mcpCredentialFetch.ts";
 import * as ProjectMcpOAuth from "./ProjectMcpOAuth.ts";
 import * as ProjectMcpProxyRegistry from "./ProjectMcpProxyRegistry.ts";
 import * as ProjectMcpSecretStore from "./ProjectMcpSecretStore.ts";
+import { makeProjectMcpTransport } from "./ProjectMcpTransport.ts";
+
+const KEY_ID = ProjectMcpCredentialId.make("018f6d7a-8b9c-7def-8123-456789abcdef");
 
 it.live("stdio runs on the host and closes the exact SDK-owned child", () =>
   Effect.gen(function* () {
@@ -110,6 +123,83 @@ it.live("a command runs in the workspace unless it names its own folder", () =>
       expect(client.getServerVersion()?.name).toBe(cwd ?? workspaceCwd);
     }
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+it.live(
+  "sends a secret header only to the server's own address, through redirects and sign-in",
+  () =>
+    Effect.gen(function* () {
+      const received: Array<{
+        readonly host: string;
+        readonly path: string;
+        readonly key: unknown;
+      }> = [];
+      const listen = (redirect: (path: string) => string | undefined) =>
+        Effect.acquireRelease(
+          Effect.callback<{ readonly server: NodeHttp.Server; readonly origin: string }>(
+            (resume) => {
+              const server = NodeHttp.createServer((request, response) => {
+                const path = request.url ?? "";
+                const host = request.headers.host ?? "";
+                received.push({ host, path, key: request.headers["x-api-key"] });
+                const location = redirect(path);
+                if (location) response.writeHead(307, { location }).end();
+                else response.writeHead(404).end();
+              });
+              server.listen(0, "127.0.0.1", () => {
+                const address = server.address();
+                const port = typeof address === "object" && address ? address.port : 0;
+                resume(Effect.succeed({ server, origin: `http://127.0.0.1:${port}` }));
+              });
+            },
+          ),
+          ({ server }) => Effect.sync(() => server.close()),
+        );
+      const other = yield* listen(() => undefined);
+      const own = yield* listen((path) =>
+        path === "/moved" ? "/mcp" : path === "/away" ? `${other.origin}/mcp` : undefined,
+      );
+      const connect = (path: string) =>
+        Effect.promise(async () => {
+          const transport = {
+            type: "streamable-http" as const,
+            url: own.origin + path,
+            headers: [
+              {
+                name: ProjectMcpHeaderName.make("X-Api-Key"),
+                credential: { id: KEY_ID, name: "key" },
+              },
+            ],
+            authorization: { type: "none" as const },
+          };
+          const failure = await connectProjectMcp(
+            makeProjectMcpTransport({
+              serverId: McpServerId.make("fixture"),
+              transport,
+              resolveSecret: () => "secret-key",
+            }),
+          ).catch((cause: unknown) => cause);
+          return describeProjectMcpFailure(failure, transport);
+        });
+      expect(yield* connect("/moved")).toContain("HTTP 404");
+      expect(yield* connect("/away")).toContain(`redirects to ${other.origin}`);
+
+      const serverFetch = makeServerFetch({
+        url: `${own.origin}/mcp`,
+        headers: { "X-Api-Key": "secret-key" },
+        authorizationFetch: undefined,
+      });
+      yield* Effect.promise(async () => {
+        await serverFetch(`${other.origin}/token`, { method: "POST", body: new URLSearchParams() });
+      });
+
+      const host = new URL(own.origin).host;
+      expect(received.filter((request) => request.key !== undefined)).toEqual(
+        ["/moved", "/mcp", "/away"].map((path) => ({ host, path, key: "secret-key" })),
+      );
+      expect(received.filter((request) => request.host !== host)).toEqual([
+        { host: new URL(other.origin).host, path: "/token", key: undefined },
+      ]);
+    }).pipe(Effect.scoped),
 );
 it("leaves out failure text that could hold a token it does not know", () => {
   const transport = {

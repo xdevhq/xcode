@@ -353,6 +353,7 @@ function fixture(
       providerFor: unused,
       begin: unused,
       continuePending: unused,
+      authorizationFetch: fetch,
       completeCallback: unused,
       disconnect: unused,
     }),

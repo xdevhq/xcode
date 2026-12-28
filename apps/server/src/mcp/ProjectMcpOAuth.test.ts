@@ -1510,6 +1510,47 @@ it.effect.each(
   }).pipe(Effect.scoped, Effect.provide(secretLayer)),
 );
 
+it.effect("sessions that refresh a grant together send its refresh token once", () =>
+  Effect.gen(function* () {
+    let clock = 1_800_000_000_000;
+    const sent: Array<string | null> = [];
+    const fetchTokens: FetchLike = async (input, init) => {
+      if (!String(input).endsWith("/token")) return fetchOAuthFixture(input, init);
+      const body = new URLSearchParams(init?.body as string);
+      if (body.get("grant_type") === "refresh_token") sent.push(body.get("refresh_token"));
+      return Response.json({
+        access_token: `access-${sent.length}`,
+        refresh_token: `refresh-${sent.length}`,
+        token_type: "Bearer",
+        expires_in: 3600,
+      });
+    };
+    const oauth = yield* prepareOAuth({ fetch: fetchTokens, now: () => clock });
+    const started = yield* oauth.begin({ serverId });
+    yield* oauth.completeCallback(callbackRequest(started.authorizationUrl));
+    const sessions = [yield* oauth.providerFor(serverId), yield* oauth.providerFor(serverId)];
+    const tokens = Effect.forEach(
+      sessions,
+      (session) => Effect.promise(async () => (await session.tokens())?.access_token),
+      { concurrency: 2 },
+    );
+    clock += 3_601_000;
+    assert.deepEqual(yield* tokens, ["access-1", "access-1"]);
+    assert.deepEqual(sent, ["refresh-0"]);
+    // The SDK refreshes by itself when a server refuses a token.
+    yield* Effect.forEach(
+      sessions,
+      (session) =>
+        Effect.promise(() =>
+          auth(session, { serverUrl: resource, fetchFn: oauth.authorizationFetch }),
+        ),
+      { concurrency: 2 },
+    );
+    assert.deepEqual(sent, ["refresh-0", "refresh-1"]);
+    assert.deepEqual(yield* tokens, ["access-2", "access-2"]);
+  }).pipe(Effect.provide(secretLayer)),
+);
+
 it.effect("an SDK-driven refresh cannot replace a completed callback grant", () =>
   Effect.gen(function* () {
     const entered = Promise.withResolvers<void>();

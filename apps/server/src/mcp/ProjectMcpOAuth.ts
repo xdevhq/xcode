@@ -30,6 +30,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import { makeAuthorizationFetch } from "./mcpCredentialFetch.ts";
 import * as ProjectMcpSecretStore from "./ProjectMcpSecretStore.ts";
 
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -169,6 +170,8 @@ export interface ProjectMcpOAuthShape {
     serverId: McpServerId,
     server?: ProjectMcpOAuthServer,
   ) => Effect.Effect<ProjectMcpOAuthBeginResult, ProjectMcpOAuthError>;
+  /** What every transport with a provider from here must send its sign-in requests through. */
+  readonly authorizationFetch: FetchLike;
   readonly completeCallback: (request: Request) => Effect.Effect<Response, ProjectMcpOAuthError>;
   readonly disconnect: (serverId: McpServerId) => Effect.Effect<void, ProjectMcpOAuthError>;
   /** Installed by the proxy registry so a new grant invalidates cached upstream clients. */
@@ -263,7 +266,7 @@ const make = Effect.fn("ProjectMcpOAuth.make")(function* (config: ProjectMcpOAut
   const generations = new Map<string, string | number>();
   const mutex = yield* Semaphore.make(1);
   let authorizedHandler: ProjectMcpOAuthAuthorizedHandler | undefined;
-  const fetchFn = config.fetch ?? fetch;
+  const fetchFn = makeAuthorizationFetch(config.fetch ?? fetch);
   const now = config.now ?? Date.now;
   const rememberPendingState = (state: string, serverId: McpServerId) => {
     const owners = pendingStateOwners.get(state) ?? new Set<McpServerId>();
@@ -610,7 +613,10 @@ const make = Effect.fn("ProjectMcpOAuth.make")(function* (config: ProjectMcpOAut
                   stateLease,
                 ),
               );
-              return saved ? next : undefined;
+              if (saved) return next;
+              // Another session that shared this refresh may have saved it first.
+              const saver = (await readRecord())?.tokens;
+              return saver?.access_token === next.access_token ? saver : undefined;
             } catch {
               return undefined;
             }
@@ -1090,6 +1096,7 @@ const make = Effect.fn("ProjectMcpOAuth.make")(function* (config: ProjectMcpOAut
     providerFor,
     begin,
     continuePending,
+    authorizationFetch: fetchFn,
     completeCallback,
     setAuthorizedHandler: (handler) => {
       authorizedHandler = handler;

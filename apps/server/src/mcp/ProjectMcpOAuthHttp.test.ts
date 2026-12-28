@@ -27,6 +27,7 @@ it.effect("returns a generic non-cacheable response when callback validation fai
       providerFor: () => Effect.die("unused"),
       begin: () => Effect.die("unused"),
       continuePending: () => Effect.die("unused"),
+      authorizationFetch: fetch,
       completeCallback: () =>
         Effect.fail(
           new ProjectMcpOAuth.ProjectMcpOAuthError({
@@ -59,6 +60,7 @@ it.effect("passes a successful OAuth callback response through unchanged", () =>
       providerFor: () => Effect.die("unused"),
       begin: () => Effect.die("unused"),
       continuePending: () => Effect.die("unused"),
+      authorizationFetch: fetch,
       completeCallback: () => Effect.succeed(new Response("complete", { status: 200 })),
       disconnect: () => Effect.die("unused"),
     }),

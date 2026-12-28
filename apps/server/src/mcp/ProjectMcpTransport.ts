@@ -9,12 +9,14 @@ import {
   type StreamableHTTPClientTransportOptions,
 } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import type { FetchLike, Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import {
   StdioClientTransport,
   getDefaultEnvironment,
   type StdioServerParameters,
 } from "@modelcontextprotocol/sdk/client/stdio.js";
+
+import { makeServerFetch } from "./mcpCredentialFetch.ts";
 
 export class ProjectMcpSecretUnavailableError extends Schema.TaggedError<ProjectMcpSecretUnavailableError>()(
   "ProjectMcpSecretUnavailableError",
@@ -56,6 +58,8 @@ export interface MakeProjectMcpTransportInput {
   readonly transport: ProjectMcpTransport;
   readonly resolveSecret: (secretRef: string) => string | undefined;
   readonly oauthProvider?: OAuthClientProvider;
+  /** Sends the provider's sign-in requests; every session of a grant must share it. */
+  readonly authorizationFetch?: FetchLike;
   readonly constructors?: ProjectMcpTransportConstructors<unknown>;
 }
 
@@ -82,8 +86,13 @@ export const makeProjectMcpTransport = ({
   transport,
   resolveSecret,
   oauthProvider,
+  authorizationFetch,
   constructors = sdkConstructors,
 }: MakeProjectMcpTransportInput): Transport => {
+  const serverFetch = (headers: Record<string, string>): FetchLike =>
+    transport.type === "stdio" || (Object.keys(headers).length === 0 && !oauthProvider)
+      ? fetch
+      : makeServerFetch({ url: transport.url, headers, authorizationFetch });
   switch (transport.type) {
     case "stdio": {
       const env = resolveHeaders(serverId, transport.env, resolveSecret);
@@ -115,7 +124,7 @@ export const makeProjectMcpTransport = ({
         });
       }
       return constructors.streamableHttp(new URL(transport.url), {
-        requestInit: { headers },
+        fetch: serverFetch(headers),
         ...(oauthProvider ? { authProvider: oauthProvider } : {}),
       }) as Transport;
     }
@@ -138,7 +147,7 @@ export const makeProjectMcpTransport = ({
       }
       return constructors.legacySse(new URL(transport.url), {
         eventSourceInit: {},
-        requestInit: { headers },
+        fetch: serverFetch(headers),
         ...(oauthProvider ? { authProvider: oauthProvider } : {}),
       }) as Transport;
     }
