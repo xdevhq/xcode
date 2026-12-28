@@ -1,8 +1,12 @@
-import type { ServerSettings, ThreadToolOverrides, ProjectId } from "@xcode/contracts";
+import {
+  ENVIRONMENT_REFERENCE,
+  type ProjectId,
+  type ServerSettings,
+  type ThreadToolOverrides,
+} from "@xcode/contracts";
 
 import type { StdioServer } from "./StdioMcp.ts";
 import type { McpGatewayUpstream } from "./McpGateway.ts";
-import { REFERENCE } from "./mcpEnvironmentReferences.ts";
 import { resolveAgentTools } from "./resolveAgentTools.ts";
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -47,7 +51,7 @@ const testTemplateAssignment = (
 /** Whether `value` is `template` with each `${NAME}` filled in, one name always the same text. */
 const fillsTemplate = (template: string, value: string) => {
   if (!template.includes("${")) return template === value;
-  const matches = [...template.matchAll(REFERENCE)];
+  const matches = [...template.matchAll(ENVIRONMENT_REFERENCE)];
   if (matches.length === 0) return template === value;
 
   const fallbackVars: Array<string> = [];

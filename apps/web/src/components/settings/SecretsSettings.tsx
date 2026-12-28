@@ -268,13 +268,22 @@ function SecretProviderUses({
 }) {
   const messages = useMessages();
   const uses = secretProviderUses(useEnvironmentSettings(environmentId), id, messages);
+  // Resources keeps its servers per project, outside the settings read here.
+  const resources = (
+    <AlertDialogDescription>
+      <T>MCP servers in Resources that read from it stop connecting until you change them.</T>
+    </AlertDialogDescription>
+  );
   if (uses.length === 0) {
     return (
-      <AlertDialogDescription>
-        <T>
-          Nothing reads from <Var>{label}</Var>. The secrets themselves are untouched.
-        </T>
-      </AlertDialogDescription>
+      <>
+        <AlertDialogDescription>
+          <T>
+            No setting reads from <Var>{label}</Var>. The secrets themselves are untouched.
+          </T>
+        </AlertDialogDescription>
+        {resources}
+      </>
     );
   }
   return (
@@ -290,6 +299,7 @@ function SecretProviderUses({
           <li key={use.id}>{use.label}</li>
         ))}
       </ul>
+      {resources}
     </>
   );
 }

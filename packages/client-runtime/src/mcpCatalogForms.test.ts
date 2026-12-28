@@ -435,6 +435,43 @@ describe("prepareMcpFormSecrets", () => {
     expect(JSON.stringify(result)).not.toContain("s3cret");
   });
 
+  it("reads a secret from a source without preparing or re-entering it", async () => {
+    const saved = definition();
+    if (saved.transport.type === "stdio") throw new Error("Expected an HTTP fixture");
+    const [header] = saved.transport.headers;
+    const source = { environment: "Bearer ${TOKEN}" };
+    const form = mcpFormFromDefinition({
+      ...saved,
+      transport: {
+        ...saved.transport,
+        headers: [{ ...header!, credential: { ...header!.credential, source } }],
+      },
+    });
+    const sent = (next: typeof form) => {
+      const input = mcpDefinitionInputFromForm(next);
+      return input.ok && input.value.transport.type !== "stdio"
+        ? input.value.transport.headers[0]!.credential
+        : input;
+    };
+    // Kept by id, so saving needs no permission to name a secret; a copy names it again.
+    expect(sent(form)).toEqual({ id: header!.credential.id, name: "X-Api-Key" });
+    expect(sent(withNewCredentialValues(form))).toEqual({ name: "X-Api-Key", source });
+    const typed = (environment: string) => ({
+      ...form,
+      headers: form.headers.map((entry) => ({
+        ...entry,
+        credential: { kind: "source" as const, name: entry.name, source: { environment } },
+      })),
+    });
+    expect(sent(typed("plain text"))).toEqual({
+      ok: false,
+      error: "X-Api-Key needs a variable, such as ${TOKEN}.",
+    });
+    expect(await prepareMcpFormSecrets(typed("${TOKEN}"), async () => null)).toMatchObject({
+      ok: true,
+    });
+  });
+
   it("stops when the server refuses to prepare a secret", async () => {
     const form = {
       ...mcpFormFromDefinition(definition()),

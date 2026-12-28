@@ -14,7 +14,14 @@ import { useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { useGT, useMessages } from "gt-react";
-import { AlertTriangleIcon, CheckIcon, KeyRoundIcon, RefreshCwIcon, TypeIcon } from "lucide-react";
+import {
+  AlertTriangleIcon,
+  CheckIcon,
+  KeyRoundIcon,
+  RefreshCwIcon,
+  TypeIcon,
+  VariableIcon,
+} from "lucide-react";
 import { useId, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
 
 import { useEnvironmentSettings } from "../../hooks/useSettings";
@@ -37,6 +44,7 @@ export interface SecretSource {
 
 const NO_SECRET_SOURCES: ReadonlyArray<SecretSource> = [];
 const STORED_VALUE = "__stored__";
+const VARIABLES = "__variables__";
 const decodeSecretReference = Schema.decodeUnknownOption(SecretReference);
 
 /** Secret providers a setting can point at; empty when the environment cannot read references. */
@@ -75,21 +83,29 @@ export function SecretSourceSelect(props: {
   readonly label: string;
   readonly disabled?: boolean;
   readonly onValueChange: (provider: SecretProviderId | null) => void;
+  /** Also offers variables of the server's machine, for settings that read them. */
+  readonly variables?: { readonly selected: boolean; readonly onSelect: () => void };
 }) {
   const gt = useGT();
-  const { value, sources } = props;
+  const { value, sources, variables } = props;
+  const variablesLabel = gt({
+    context: "secret source: a variable of the machine the server runs on",
+  })`Environment variable`;
   const known = value === null || sources.some((source) => source.id === value);
-  const title =
-    value === null
+  const title = variables?.selected
+    ? variablesLabel
+    : value === null
       ? gt({ context: "secret source: a value typed in directly" })`Value`
       : (sources.find((source) => source.id === value)?.label ?? value);
   return (
     <Select
-      value={value ?? STORED_VALUE}
+      value={variables?.selected ? VARIABLES : (value ?? STORED_VALUE)}
       onValueChange={(next) =>
-        props.onValueChange(
-          next === STORED_VALUE || next === null ? null : (next as SecretProviderId),
-        )
+        next === VARIABLES
+          ? variables?.onSelect()
+          : props.onValueChange(
+              next === STORED_VALUE || next === null ? null : (next as SecretProviderId),
+            )
       }
       {...(props.disabled === undefined ? {} : { disabled: props.disabled })}
     >
@@ -100,7 +116,17 @@ export function SecretSourceSelect(props: {
         title={title}
       >
         <SelectValue>
-          <SourceIcon icon={value === null ? TypeIcon : known ? OnePasswordIcon : KeyRoundIcon} />
+          <SourceIcon
+            icon={
+              variables?.selected
+                ? VariableIcon
+                : value === null
+                  ? TypeIcon
+                  : known
+                    ? OnePasswordIcon
+                    : KeyRoundIcon
+            }
+          />
         </SelectValue>
       </SelectTrigger>
       <SelectPopup align="start" alignItemWithTrigger={false}>
@@ -110,6 +136,11 @@ export function SecretSourceSelect(props: {
             label={gt({ context: "secret source: a value typed in directly" })`Value`}
           />
         </SelectItem>
+        {variables ? (
+          <SelectItem value={VARIABLES}>
+            <SourceLabel icon={VariableIcon} label={variablesLabel} />
+          </SelectItem>
+        ) : null}
         {sources.map((source) => (
           <SelectItem key={source.id} value={source.id}>
             <SourceLabel icon={OnePasswordIcon} label={source.label} />

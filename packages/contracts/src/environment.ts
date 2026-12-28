@@ -140,6 +140,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   projectMcpServerEdits: Schema.optionalKey(Schema.Boolean),
   /** Serves `server.checkSecretSource`; hide the secret check where it is absent. */
   secretSourceCheck: Schema.optionalKey(Schema.Boolean),
+  /** A Resources server's secret can name a variable or a secret provider's reference. */
+  mcpCredentialSources: Schema.optionalKey(Schema.Boolean),
   projectWorktreeCleanup: Schema.optionalKey(Schema.Boolean),
   settledWorktreeCleanup: Schema.optionalKey(Schema.Boolean),
   worktreesDirectory: Schema.optionalKey(Schema.Boolean),

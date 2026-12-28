@@ -10,6 +10,7 @@ import { FetchHttpClient } from "effect/http";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
+import { McpClientOAuthError } from "./McpClientOAuth.ts";
 import { approve, oauthServer } from "./McpClientOAuth.testkit.ts";
 import * as ProjectMcpOAuth from "./ProjectMcpOAuth.ts";
 import * as ProjectMcpSecretStore from "./ProjectMcpSecretStore.ts";
@@ -150,6 +151,47 @@ it.effect("over HTTPS, names itself by its client description where the issuer t
     assert.strictEqual(yield* clientFrom(redirectOrigin), "registered");
     for (const unsafe of ["http://xcode.example.test", "https://user@xcode.example.test"])
       assert.include((yield* Effect.flip(clientFrom(unsafe))).detail, "over HTTPS");
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.effect("reads a registered client's secret only when a sign-in sends it", () =>
+  Effect.gen(function* () {
+    const mock = yield* oauthServer();
+    const oauth = yield* ProjectMcpOAuth.ProjectMcpOAuth;
+    let reads = 0;
+    let locked = false;
+    const server = {
+      ...bindingFor(mock.url),
+      client: {
+        clientId: "mine",
+        clientSecret: Effect.suspend(() => {
+          reads += 1;
+          return locked
+            ? Effect.fail(
+                new McpClientOAuthError({ server: "Tickets", detail: "Unlock the vault." }),
+              )
+            : Effect.succeed("client-secret");
+        }),
+      },
+    };
+    yield* answer(approve((yield* begin(server)).authorizationUrl));
+    assert.deepStrictEqual(
+      mock.tokenForms.map((form) => form.get("client_secret") ?? "basic"),
+      ["basic"],
+    );
+    assert.isTrue(mock.tokenRequests[0]?.basic);
+    reads = 0;
+    // Opening settings must never ask the user to unlock anything.
+    assert.strictEqual(yield* oauth.status(server), "connected");
+    assert.strictEqual(reads, 0);
+
+    locked = true;
+    assert.strictEqual(yield* oauth.accessToken(server), "first");
+    const refused = yield* Effect.flip(oauth.begin({ server, redirectOrigin }));
+    assert.strictEqual(refused.detail, "Unlock the vault.");
+    // The sign-in outlasts a vault that was locked when it came up for renewal.
+    locked = false;
+    assert.strictEqual(yield* oauth.accessToken(server), "second");
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 

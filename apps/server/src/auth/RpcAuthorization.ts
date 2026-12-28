@@ -459,7 +459,10 @@ const requiredScopesForRpcCall = (
   }
   const guarded = clientRpcRequiredScopes(method, payload);
   const scopes = guarded.length > 0 ? guarded : [requiredScopeForRpcMethod(method)];
-  return sendsHarnessSignOutPrompt(method, payload)
+  return sendsHarnessSignOutPrompt(method, payload) ||
+    // The server would read the named secret and send it to the address in the same payload.
+    ((method === WS_METHODS.mcpCatalogWrite || method === WS_METHODS.mcpCatalogTestConnection) &&
+      containsSecretReference(payload))
     ? [...scopes, AuthHarnessesManageScope]
     : scopes;
 };

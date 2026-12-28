@@ -1,6 +1,7 @@
 import {
   McpCatalogName,
   ProjectMcpCredentialName,
+  ProjectMcpCredentialSource,
   ProjectMcpEnvironmentVariableName,
   ProjectMcpHeaderName,
   ProjectMcpOAuthAddress,
@@ -27,12 +28,23 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 /**
- * A credential is kept as stored, typed as a new value, or (only after the
+ * A credential is kept as stored, read from a source, typed as a new value, or (only after the
  * server prepared that value) a one-use reference. A typed value lives in this
  * form until save and is never sent with the catalog write itself.
  */
 export type McpCredentialField =
-  | { readonly kind: "stored"; readonly name: string; readonly id: ProjectMcpCredentialId }
+  | {
+      readonly kind: "stored";
+      readonly name: string;
+      readonly id: ProjectMcpCredentialId;
+      /** Where the server reads it, when that is saved instead of a value. */
+      readonly source?: ProjectMcpCredentialSource;
+    }
+  | {
+      readonly kind: "source";
+      readonly name: string;
+      readonly source: ProjectMcpCredentialSource;
+    }
   | { readonly kind: "new-secret"; readonly name: string; readonly value: string }
   | { readonly kind: "secret-ref"; readonly name: string; readonly secretRef: string };
 
@@ -102,6 +114,7 @@ const stored = (ref: ProjectMcpCredentialRef): McpCredentialField => ({
   kind: "stored",
   name: ref.name,
   id: ref.id,
+  ...(ref.source === undefined ? {} : { source: ref.source }),
 });
 
 export function mcpFormFromDefinition(
@@ -173,7 +186,29 @@ const decodeEnvName = Schema.decodeUnknownOption(ProjectMcpEnvironmentVariableNa
 const decodeSecretRef = Schema.decodeUnknownOption(SecretRef);
 const decodeNonEmpty = Schema.decodeUnknownOption(TrimmedNonEmptyString);
 const decodeUrl = Schema.decodeUnknownOption(ProjectMcpUrl);
+const decodeCredentialSource = Schema.decodeUnknownOption(ProjectMcpCredentialSource);
 const decodeOAuthAddress = Schema.decodeUnknownOption(ProjectMcpOAuthAddress);
+
+function sourceInput(
+  name: ProjectMcpCredentialName,
+  draft: ProjectMcpCredentialSource,
+  label: string,
+): FormResult<{ readonly name: typeof name; readonly source: ProjectMcpCredentialSource }> {
+  const source = decodeCredentialSource(
+    "environment" in draft
+      ? { environment: draft.environment.trim() }
+      : { provider: draft.provider, reference: draft.reference.trim() },
+  );
+  return source._tag === "Some"
+    ? { ok: true, value: { name, source: source.value } }
+    : {
+        ok: false,
+        error:
+          "environment" in draft
+            ? `${label} needs a variable, such as \${TOKEN}.`
+            : `Enter the secret reference for ${label}.`,
+      };
+}
 
 function credentialInput(
   field: McpCredentialField,
@@ -182,6 +217,7 @@ function credentialInput(
   const name = decodeCredentialName(field.name.trim());
   if (name._tag === "None") return { ok: false, error: `${label} needs a credential name.` };
   if (field.kind === "stored") return { ok: true, value: { id: field.id, name: name.value } };
+  if (field.kind === "source") return sourceInput(name.value, field.source, label);
   if (field.kind === "new-secret") return { ok: false, error: `${label} has an unsaved secret.` };
   const secretRef = decodeSecretRef(field.secretRef.trim());
   if (secretRef._tag === "None")
@@ -191,7 +227,7 @@ function credentialInput(
 
 /**
  * Builds the catalog write shape. Secret bytes never pass through here:
- * a credential is a stored ID or a one-use reference the server consumes.
+ * a credential is a stored ID, a source, or a one-use reference the server consumes.
  */
 export function mcpTransportInputFromForm(
   form: McpServerForm,
@@ -207,6 +243,7 @@ export function mcpTestTransportInputFromForm(
     const name = decodeCredentialName(field.name.trim());
     if (name._tag === "None") return { ok: false, error: `${label} needs a credential name.` };
     if (field.kind === "stored") return { ok: true, value: { id: field.id, name: name.value } };
+    if (field.kind === "source") return sourceInput(name.value, field.source, label);
     if (field.kind === "new-secret" && field.value.length > 0)
       return { ok: true, value: { name: name.value, secret: Redacted.make(field.value) } };
     return { ok: false, error: `Enter the secret for ${label}.` };
@@ -459,11 +496,16 @@ function mcpTransportInputFromPersisted(
 
 /**
  * Stored credentials belong to the definition that stored them. A connection
- * copied into an override starts with empty values that must be entered again.
+ * copied into an override starts with empty values that must be entered again,
+ * except those only read from a source.
  */
 export function withNewCredentialValues(form: McpServerForm): McpServerForm {
   const fresh = (field: McpCredentialField): McpCredentialField =>
-    field.kind === "stored" ? { kind: "new-secret", name: field.name, value: "" } : field;
+    field.kind !== "stored"
+      ? field
+      : field.source === undefined
+        ? { kind: "new-secret", name: field.name, value: "" }
+        : { kind: "source", name: field.name, source: field.source };
   return {
     ...form,
     headers: form.headers.map((entry) => ({ ...entry, credential: fresh(entry.credential) })),

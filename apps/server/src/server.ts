@@ -160,6 +160,7 @@ import * as PeerMcpClient from "./peer/PeerMcpClient.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as McpSessionRegistry from "./mcp/McpSessionRegistry.ts";
 import * as McpClientOAuth from "./mcp/McpClientOAuth.ts";
+import * as McpCredentialSources from "./mcp/McpCredentialSources.ts";
 import * as McpGateway from "./mcp/McpGateway.ts";
 import * as AgentMcpServers from "./mcp/AgentMcpServers.ts";
 import * as McpServerIcons from "./mcp/McpServerIcons.ts";
@@ -750,6 +751,7 @@ const layerMcpCatalogRuntime = McpCatalogApplicationService.layer.pipe(
     McpCatalogGateway.layer.pipe(Layer.provideMerge(ProjectMcpProxyRegistry.layer)),
   ),
   Layer.provideMerge(ProjectMcpOAuth.layer),
+  Layer.provideMerge(McpCredentialSources.layer),
   Layer.provideMerge(ProjectMcpSecretStore.layer),
   Layer.provideMerge(McpCatalogService.layer),
   Layer.tap((context) =>

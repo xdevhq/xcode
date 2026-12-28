@@ -143,19 +143,31 @@ const emptyJournal = (): Journal => ({ version: 1, operations: {} });
 const noServerSecrets = (): ServerSecrets => ({ credentials: [], retired: [], auxiliary: [] });
 const unique = <A>(values: ReadonlyArray<A>): ReadonlyArray<A> => [...new Set(values)];
 
-const credentialIds = (
+/** The credentials a connection sends or starts with; a registered client's secret is not one. */
+export const connectionCredentials = (
   transport: ProjectMcpTransport,
-): ReadonlyArray<ProjectMcpCredentialIdType> => {
-  if (transport.type === "stdio") return transport.env.map(({ credential }) => credential.id);
-  return [
-    ...transport.headers.map(({ credential }) => credential.id),
-    ...(transport.authorization.type === "oauth" &&
-    transport.authorization.registration.type === "pre-registered" &&
-    transport.authorization.registration.clientSecret !== undefined
-      ? [transport.authorization.registration.clientSecret.id]
-      : []),
-  ];
-};
+): ReadonlyArray<ProjectMcpCredentialRef> =>
+  (transport.type === "stdio" ? transport.env : transport.headers).map(
+    ({ credential }) => credential,
+  );
+
+export const credentialsForTransport = (
+  transport: ProjectMcpTransport,
+): ReadonlyArray<ProjectMcpCredentialRef> => [
+  ...connectionCredentials(transport),
+  ...(transport.type !== "stdio" &&
+  transport.authorization.type === "oauth" &&
+  transport.authorization.registration.type === "pre-registered" &&
+  transport.authorization.registration.clientSecret !== undefined
+    ? [transport.authorization.registration.clientSecret]
+    : []),
+];
+
+/** Those with something stored; a credential read from a source has nothing here to own. */
+const credentialIds = (transport: ProjectMcpTransport): ReadonlyArray<ProjectMcpCredentialIdType> =>
+  credentialsForTransport(transport).flatMap(({ id, source }) =>
+    source === undefined ? [id] : [],
+  );
 
 export const credentialIdsForTransport = credentialIds;
 
@@ -466,6 +478,10 @@ const make = Effect.gen(function* () {
     },
     ProjectMcpSecretError
   > {
+    if (credential.source !== undefined) {
+      const { name, source } = credential;
+      return { ref: { id: credential.id ?? (yield* newCredentialId), name, source } };
+    }
     if (!create && credential.id !== undefined && credential.value === undefined) {
       const manifest = yield* Ref.get(manifests);
       if (!hasActiveCredential(manifest.servers[serverId], credential.id)) {

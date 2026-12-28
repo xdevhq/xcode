@@ -13,11 +13,11 @@ Install and sign in to the [1Password CLI](https://developer.1password.com/docs/
 
 ## Use secret references
 
-Credential fields in Settings (harness env vars, source control tokens, usage keys, device host tokens) include a source picker: choose **Value** for a literal value or select your 1Password provider and paste a reference like `op://vault/item/field`.
+Credential fields in Settings (harness env vars, source control tokens, usage keys, device host tokens, MCP servers in Resources) include a source picker: choose **Value** for a literal value or select your 1Password provider and paste a reference like `op://vault/item/field`.
 
 - Click the check button to verify a reference immediately.
-- X Code reads secrets on demand (e.g. when starting a harness). If 1Password is locked, unlock it on the server and click **Refresh** in **Settings → Harnesses**.
-- Removing a secret provider clears fields referencing it in X Code without touching 1Password.
+- X Code reads secrets on demand (e.g. when starting a harness). If 1Password is locked, unlock it on the server and click **Refresh** in **Settings → Harnesses**, or **Test** on an MCP server.
+- Removing a secret provider clears fields referencing it in X Code without touching 1Password. MCP servers in [Resources](./agent-resources.md) keep the reference and stop connecting until you change it.
 
 ## When an agent asks for a secret
 

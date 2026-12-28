@@ -18,6 +18,7 @@ import {
   SecretRef,
   type McpCatalogWriteInput,
   type McpCatalogDefinition,
+  type ProjectMcpTransportDraft,
 } from "@xcode/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
@@ -32,6 +33,7 @@ import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as Catalog from "./McpCatalogService.ts";
 import * as Application from "./McpCatalogApplicationService.ts";
 import * as Secrets from "./ProjectMcpSecretStore.ts";
+import { McpCredentialSources } from "./McpCredentialSources.ts";
 import * as OAuth from "./ProjectMcpOAuth.ts";
 import { McpCatalogClientService, layer } from "./McpCatalogClientService.ts";
 
@@ -89,6 +91,24 @@ const storedDefinition: McpCatalogDefinition = {
   },
 };
 
+const withSource = (
+  definition: McpCatalogDefinition,
+  source: { readonly environment: string },
+): McpCatalogDefinition => ({
+  ...definition,
+  transport: {
+    type: "stdio",
+    command: "stored-command",
+    args: [],
+    env: [
+      {
+        name: ProjectMcpEnvironmentVariableName.make("FIXTURE_STORED"),
+        credential: { id: credentialId, name: "Stored", source },
+      },
+    ],
+  },
+});
+
 function fixture(
   options: {
     revoked?: boolean;
@@ -104,6 +124,9 @@ function fixture(
     retainedReadFails?: boolean;
     readOnly?: boolean;
     stored?: boolean;
+    /** Saves the stored server's variable as read from here, and records what updates it. */
+    source?: { readonly environment: string };
+    updates?: Array<ProjectMcpTransportDraft>;
   } = {},
 ) {
   const calls: Array<string> = [];
@@ -112,7 +135,7 @@ function fixture(
   const state = {
     revision: 0,
     definitions: (options.stored
-      ? [storedDefinition]
+      ? [options.source ? withSource(storedDefinition, options.source) : storedDefinition]
       : options.oauth
         ? [
             {
@@ -241,7 +264,11 @@ function fixture(
           }),
         };
       }),
-    prepareUpdate: unused,
+    prepareUpdate: (_owner, previous, draft) =>
+      Effect.sync(() => {
+        options.updates?.push(draft);
+        return { transport: previous, commit: Effect.void, rollback: Effect.void };
+      }),
     retireTransport: unused,
     createAuxiliarySecret: unused,
     ensureOAuthStateOwner: unused,
@@ -356,6 +383,10 @@ function fixture(
       disconnect: unused,
       setAuthorizedHandler: () => {},
     }),
+    Layer.succeed(McpCredentialSources, {
+      read: (credentials) =>
+        credentials.length === 0 ? Effect.succeed({ values: new Map(), secrets: [] }) : unused(),
+    }),
     NodeCrypto.layer,
   );
   return { calls, layer: layer.pipe(Layer.provide(dependencies)) };
@@ -426,6 +457,51 @@ it.effect("refuses a retained credential id when creating a different owner", ()
       return yield* service.write(request, sessionId);
     }).pipe(Effect.provide(test.layer), Effect.flip);
     expect(test.calls).toEqual(["authorize"]);
+  }),
+);
+
+it.effect("a client that keeps a credential by its id keeps where it is read from", () =>
+  Effect.gen(function* () {
+    const source = { environment: "Bearer ${TOKEN}" };
+    const updates: Array<ProjectMcpTransportDraft> = [];
+    const test = fixture({ stored: true, source, updates });
+    yield* Effect.gen(function* () {
+      const service = yield* McpCatalogClientService;
+      yield* service.write(
+        {
+          scope: "project",
+          scopeId: projectId,
+          expectedRevision: 0,
+          operation: {
+            type: "update",
+            logicalServerId: storedDefinition.logicalServerId,
+            definition: {
+              name: "Renamed",
+              enabled: true,
+              harnessInstanceIds: [],
+              transport: {
+                type: "stdio",
+                command: "stored-command",
+                args: [],
+                env: [
+                  {
+                    name: ProjectMcpEnvironmentVariableName.make("FIXTURE_STORED"),
+                    credential: { id: credentialId, name: "Stored" },
+                  },
+                ],
+              },
+            },
+          },
+        },
+        sessionId,
+      );
+    }).pipe(Effect.provide(test.layer));
+    const [draft] = updates;
+    expect(draft?.type === "stdio" && draft.env[0]?.credential).toEqual({
+      id: credentialId,
+      name: "Stored",
+      source,
+    });
   }),
 );
 

@@ -16,6 +16,7 @@ import {
 import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as SecretResolver from "@xcode/secret-provider-core/server/SecretResolver";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -25,6 +26,7 @@ import { connectProjectMcp, describeProjectMcpFailure } from "./ProjectMcpConnec
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import { makeServerFetch } from "./mcpCredentialFetch.ts";
+import * as McpCredentialSources from "./McpCredentialSources.ts";
 import * as ProjectMcpOAuth from "./ProjectMcpOAuth.ts";
 import * as ProjectMcpProxyRegistry from "./ProjectMcpProxyRegistry.ts";
 import * as ProjectMcpSecretStore from "./ProjectMcpSecretStore.ts";
@@ -94,6 +96,11 @@ it.live("a command runs in the workspace unless it names its own folder", () =>
     const registry = ProjectMcpProxyRegistry.layer.pipe(
       Layer.provide(ProjectMcpOAuth.layer.pipe(Layer.provide(FetchHttpClient.layer))),
       Layer.provide(ProjectMcpSecretStore.layer),
+      Layer.provide(
+        McpCredentialSources.layer.pipe(
+          Layer.provide(SecretResolver.layer({ drivers: [], secretProviders: Effect.succeed({}) })),
+        ),
+      ),
       Layer.provide(ServerSecretStore.layer),
       Layer.provide(NodeCrypto.layer),
       Layer.provide(ServerConfig.layerTest(workspaceCwd, { prefix: "xcode-mcp-cwd-" })),

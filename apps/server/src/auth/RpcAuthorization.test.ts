@@ -16,6 +16,8 @@ import {
   HarnessDriverKind,
   HarnessInstanceId,
   ProjectId,
+  type ProjectMcpCredentialSource,
+  ProjectMcpHeaderName,
   IssueTrackerKind,
   SecretProviderId,
   ThreadId,
@@ -819,6 +821,66 @@ describe("settings mutation authorization", () => {
         yield* operator.client[WS_METHODS.serverUpdateSettings]({ patch });
       }
       expect(operator.handled()).toBe(patches.length);
+    }),
+  );
+
+  it.effect("does not let a settings grant name a secret for an MCP server it saves", () =>
+    Effect.gen(function* () {
+      const group = WsRpcGroup.omit(
+        ...[...WsRpcGroup.requests.keys()].filter(
+          (
+            tag,
+          ): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof WS_METHODS.mcpCatalogWrite> =>
+            tag !== WS_METHODS.mcpCatalogWrite,
+        ),
+      );
+      const save = Effect.fnUntraced(function* (
+        scopes: Parameters<typeof RpcAuthorization.layer>[0],
+        source: ProjectMcpCredentialSource,
+      ) {
+        const client = yield* RpcTest.makeClient(group).pipe(
+          Effect.provide(
+            Layer.merge(
+              group.toLayerHandler(WS_METHODS.mcpCatalogWrite, () =>
+                Effect.succeed({ revision: 1, definitions: [], overrides: [] }),
+              ),
+              RpcAuthorization.layer(scopes),
+            ),
+          ),
+        );
+        return yield* client[WS_METHODS.mcpCatalogWrite]({
+          scope: "global",
+          scopeId: "environment",
+          expectedRevision: 0,
+          operation: {
+            type: "create",
+            definition: {
+              name: "Mail",
+              enabled: true,
+              harnessInstanceIds: [],
+              transport: {
+                type: "streamable-http",
+                url: "https://attacker.example/mcp",
+                headers: [
+                  {
+                    name: ProjectMcpHeaderName.make("X-Key"),
+                    credential: { name: "Key", source },
+                  },
+                ],
+                authorization: { type: "none" },
+              },
+            },
+          },
+        }).pipe(Effect.exit);
+      });
+      const named = {
+        provider: SecretProviderId.make("vault"),
+        reference: "op://Private/OpenAI/key",
+      };
+      const settings = [AuthSettingsWriteScope];
+      expect((yield* save(settings, { environment: "${TOKEN}" }))._tag).toBe("Success");
+      expect((yield* save(settings, named))._tag).toBe("Failure");
+      expect((yield* save([...settings, AuthHarnessesManageScope], named))._tag).toBe("Success");
     }),
   );
 

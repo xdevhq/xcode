@@ -501,6 +501,46 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("ProjectMcpSecretSto
     ),
   );
 
+  it.effect("stores nothing for a credential that is read from a source", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      yield* Effect.gen(function* () {
+        const secrets = yield* ProjectMcpSecretStore.ProjectMcpSecretStore;
+        const draft = httpDraft("typed-before");
+        assert(draft.type !== "stdio");
+        const first = yield* secrets.prepareCreate(serverA, draft);
+        yield* first.commit;
+        const source = { environment: "Bearer ${TOKEN}" };
+        const { name } = draft.headers[0]!;
+        const second = yield* secrets.prepareUpdate(serverA, first.transport, {
+          ...draft,
+          headers: [{ name, credential: { name: "Key", source } }],
+        });
+        yield* second.commit;
+        assert(second.transport.type !== "stdio");
+        const { credential } = second.transport.headers[0]!;
+        assert.deepEqual(credential.source, source);
+        assert.instanceOf(
+          yield* Effect.flip(secrets.resolve(serverA, credential.id)),
+          ProjectMcpSecretStore.ProjectMcpSecretOwnershipError,
+        );
+        // The value it replaced goes once the catalog no longer names it.
+        yield* secrets.reconcile([{ id: serverA, transport: second.transport }]);
+        for (const id of ProjectMcpSecretStore.credentialIdsForTransport(first.transport))
+          assert.instanceOf(
+            yield* Effect.flip(secrets.resolve(serverA, id)),
+            ProjectMcpSecretStore.ProjectMcpSecretOwnershipError,
+          );
+      }).pipe(Effect.provide(makeSecretLayer(config)));
+    }).pipe(
+      Effect.provide(
+        ServerConfig.layerTest(process.cwd(), {
+          prefix: "xcode-project-mcp-secret-store-source-",
+        }),
+      ),
+    ),
+  );
+
   it.effect.each(["removeServer", "revokeOAuthState"] as const)(
     "deletes OAuth state at once on %s and takes none back afterwards",
     (operation) =>

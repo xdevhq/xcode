@@ -18,7 +18,10 @@ Add a server with its URL or local command and assign it to the harnesses that s
 it. A command runs in the thread's folder unless you give it a working directory. If a server
 can't connect, the others still work. **All harnesses** also covers harnesses you add later. A server assigned to no harness reaches no session. Type a secret header or environment
 variable into its masked field; it is sent privately when you test or save and is never shown
-again. A stored secret stays as it is until you replace it. **Test** connects with the form as
+again. A stored secret stays as it is until you replace it. Instead of typing a secret you can pick
+where to read it from: an **Environment variable** of the machine X Code runs on, written like
+`Bearer ${TOKEN}`, or a [secret provider](./secrets.md) such as 1Password. X Code reads it whenever it
+connects and never saves the value; the text naming it is shown as written. **Test** connects with the form as
 it is, before you save, and lists the server's tools or says why it couldn't connect; an OAuth
 server must be saved and signed in first. A project or thread can override any
 field of an inherited server, including its name and connection. Fields you leave alone keep

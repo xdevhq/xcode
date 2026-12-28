@@ -23,9 +23,7 @@ import {
   type ThreadId,
   managedCapabilityDenial,
 } from "@xcode/contracts";
-import * as HostProcess from "@xcode/shared/HostProcess";
 import * as KeyedLock from "@xcode/shared/KeyedLock";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -37,11 +35,11 @@ import * as McpClientOAuth from "../mcp/McpClientOAuth.ts";
 import * as McpGateway from "../mcp/McpGateway.ts";
 import * as McpServerIcons from "../mcp/McpServerIcons.ts";
 import {
+  makeReadVariables,
   environmentReferenceNames,
   expandEnvironmentReferences,
 } from "../mcp/mcpEnvironmentReferences.ts";
 import { gatewayCandidate, gatewayStillAllows } from "../mcp/mcpGatewayPolicy.ts";
-import { readLoginShellVariables } from "../os-jank.ts";
 import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import * as McpSignInNotices from "../mcp/McpSignInNotices.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
@@ -117,7 +115,7 @@ const make = Effect.gen(function* () {
   const fail = (server: string, detail: string) => new HarnessMcpSignInError({ server, detail });
 
   const settings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
-  const spawner = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
+  const readVariables = yield* makeReadVariables;
   /**
    * Servers with `${NAME}` references expanded as agents' sessions expand them, so Xcode signs in to
    * the address agents reach. One whose variable isn't set keeps its references.
@@ -127,16 +125,7 @@ const make = Effect.gen(function* () {
   ) {
     const names = environmentReferenceNames(servers);
     if (names.length === 0) return servers;
-    const environment = yield* HostProcess.Environment;
-    const unset = names.filter((name) => environment[name] === undefined);
-    const shell: Partial<Record<string, string>> =
-      unset.length === 0 || Option.isNone(spawner)
-        ? {}
-        : yield* readLoginShellVariables(unset).pipe(
-            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner.value),
-            Effect.orElseSucceed(() => ({})),
-          );
-    const lookup = (name: string) => environment[name] ?? shell[name];
+    const lookup = yield* readVariables(names);
     // One at a time, so each result lines up with its input even when names repeat.
     return servers.map(
       (server) => expandEnvironmentReferences([server], lookup).servers[0] ?? server,

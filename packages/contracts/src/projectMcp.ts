@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 
 import { IsoDateTime, ProjectId, SecretRef, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { HarnessInstanceId } from "./harnessInstance.ts";
+import { SecretReference } from "./secretReference.ts";
 
 const PROJECT_MCP_NAME_MAX_LENGTH = 120;
 const PROJECT_MCP_URL_MAX_LENGTH = 2048;
@@ -100,9 +101,33 @@ export const ProjectMcpCredentialValue = Schema.String.check(
 );
 export type ProjectMcpCredentialValue = typeof ProjectMcpCredentialValue.Type;
 
+/** `${NAME}` and `${NAME:-default}` as in Claude Code's .mcp.json, and `${env:NAME}` as in Cursor's. */
+export const ENVIRONMENT_REFERENCE = /\$\{(?:env:)?([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g;
+
+/**
+ * Where a credential is read from each time the server is used, instead of being stored. It is not
+ * itself a secret, so clients show it as written: a secret provider's reference, or text such as
+ * `Bearer ${TOKEN}` naming variables of the machine X Code runs on.
+ */
+export const ProjectMcpCredentialSource = Schema.Union([
+  SecretReference,
+  Schema.Struct({
+    environment: TrimmedNonEmptyString.check(
+      Schema.isMaxLength(1024),
+      Schema.makeFilter((text) => text.search(ENVIRONMENT_REFERENCE) !== -1, {
+        message: "Expected a variable such as ${TOKEN}",
+      }),
+    ),
+  }),
+]);
+export type ProjectMcpCredentialSource = typeof ProjectMcpCredentialSource.Type;
+const CredentialSource = Schema.optional(ProjectMcpCredentialSource);
+
 export const ProjectMcpCredentialRef = Schema.Struct({
   id: ProjectMcpCredentialId,
   name: ProjectMcpCredentialName,
+  /** Set when nothing is stored under the id. */
+  source: CredentialSource,
 });
 export type ProjectMcpCredentialRef = typeof ProjectMcpCredentialRef.Type;
 
@@ -110,10 +135,13 @@ export const ProjectMcpCredentialDraft = Schema.Struct({
   id: Schema.optional(ProjectMcpCredentialId),
   name: ProjectMcpCredentialName,
   value: Schema.optional(ProjectMcpCredentialValue),
+  source: CredentialSource,
 }).check(
-  Schema.makeFilter((credential) => credential.id !== undefined || credential.value !== undefined, {
-    message: "Expected a credential value when no retained credential ID is supplied",
-  }),
+  Schema.makeFilter(
+    ({ id, value, source }) =>
+      value === undefined ? id !== undefined || source !== undefined : source === undefined,
+    { message: "Expected a retained credential ID, or either a credential value or its source" },
+  ),
 );
 export type ProjectMcpCredentialDraft = typeof ProjectMcpCredentialDraft.Type;
 
@@ -414,7 +442,9 @@ const hasCredentialValues = (transport: ProjectMcpTransportDraft | undefined): b
             : []),
         ];
 
-  return credentials.every((credential) => credential.value !== undefined);
+  return credentials.every(
+    (credential) => credential.value !== undefined || credential.source !== undefined,
+  );
 };
 
 export interface ResolvedProjectMcpServer {
@@ -632,11 +662,13 @@ export const McpCatalogCredentialInput = Schema.Struct({
   id: Schema.optional(ProjectMcpCredentialId),
   name: ProjectMcpCredentialName,
   secretRef: Schema.optional(SecretRef),
+  source: CredentialSource,
   value: Schema.optional(Schema.Never),
 }).check(
   Schema.makeFilter(
-    (credential) => credential.id !== undefined || credential.secretRef !== undefined,
-    { message: "Expected a retained credential id or one-use secret reference" },
+    ({ id, secretRef, source }) =>
+      [id, secretRef, source].filter((given) => given !== undefined).length === 1,
+    { message: "Expected a retained credential id, a one-use secret reference or a source" },
   ),
 );
 export type McpCatalogCredentialInput = typeof McpCatalogCredentialInput.Type;
@@ -708,12 +740,11 @@ export const McpCatalogTestCredentialInput = Schema.Struct({
   id: Schema.optional(ProjectMcpCredentialId),
   name: ProjectMcpCredentialName,
   secret: Schema.optional(Schema.RedactedFromValue(ProjectMcpCredentialValue)),
+  source: CredentialSource,
 }).check(
   Schema.makeFilter(
-    (credential) => credential.id !== undefined || credential.secret !== undefined,
-    {
-      message: "Expected a retained credential id or a secret value",
-    },
+    ({ id, secret, source }) => id !== undefined || secret !== undefined || source !== undefined,
+    { message: "Expected a retained credential id, a secret value or a source" },
   ),
 );
 export type McpCatalogTestCredentialInput = typeof McpCatalogTestCredentialInput.Type;

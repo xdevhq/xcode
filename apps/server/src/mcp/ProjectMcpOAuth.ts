@@ -1,6 +1,7 @@
 import {
   McpServerId,
   parseProjectMcpOAuthAuthorizationUrl,
+  type ProjectMcpCredentialRef,
   type ProjectMcpOAuthBeginResult,
   type ProjectMcpOAuthStatus,
   type ResolvedProjectMcpServer,
@@ -16,6 +17,7 @@ import * as Schema from "effect/Schema";
 
 import * as McpClientOAuth from "./McpClientOAuth.ts";
 import type { McpServerSignIn } from "./mcpCredentialFetch.ts";
+import * as McpCredentialSources from "./McpCredentialSources.ts";
 import { parseCredentialDestination } from "./mcpUpstreamDestination.ts";
 import * as ProjectMcpSecretStore from "./ProjectMcpSecretStore.ts";
 
@@ -34,38 +36,54 @@ export interface ProjectMcpOAuthServer {
   /** The client the user registered; X Code registers its own without one. */
   readonly client?: {
     readonly clientId: string;
-    readonly clientSecret?: string;
+    readonly clientSecret?: Effect.Effect<string, McpClientOAuth.McpClientOAuthError>;
     readonly issuer?: string;
     readonly tokenEndpoint?: string;
   };
 }
 
-/** Resolves catalog registration credentials inside the owning environment. */
-export const resolveServerBinding = Effect.fn("ProjectMcpOAuth.resolveServerBinding")(function* (
-  server: Pick<ResolvedProjectMcpServer, "id" | "name" | "transport">,
-  resolveSecret: ProjectMcpSecretStore.ProjectMcpSecretStoreShape["resolve"],
-) {
-  const { transport } = server;
-  if (transport.type === "stdio" || transport.authorization.type !== "oauth") return undefined;
-  const { registration } = transport.authorization;
-  const binding: ProjectMcpOAuthServer = {
-    serverId: server.id,
-    name: server.name,
-    resource: transport.url,
+/** What a server's sign-in needs; none for a server without one. */
+export const makeServerBinding = Effect.gen(function* () {
+  const secrets = yield* ProjectMcpSecretStore.ProjectMcpSecretStore;
+  const sources = yield* McpCredentialSources.McpCredentialSources;
+  const readSecret = Effect.fn("ProjectMcpOAuth.readClientSecret")(function* (
+    server: Pick<ResolvedProjectMcpServer, "id" | "name">,
+    credential: ProjectMcpCredentialRef,
+  ) {
+    const fail = (detail: string) =>
+      new McpClientOAuth.McpClientOAuthError({ server: server.name, detail });
+    if (credential.source === undefined)
+      return yield* secrets
+        .resolve(server.id, credential.id)
+        .pipe(
+          Effect.mapError(() =>
+            fail(`The client secret of ${server.name} is unavailable. Enter it again.`),
+          ),
+        );
+    const { values } = yield* sources
+      .read([credential])
+      .pipe(Effect.mapError((error) => fail(error.detail)));
+    return values.get(credential.id)!;
+  });
+  return (
+    server: Pick<ResolvedProjectMcpServer, "id" | "name" | "transport">,
+  ): ProjectMcpOAuthServer | undefined => {
+    const { transport } = server;
+    if (transport.type === "stdio" || transport.authorization.type !== "oauth") return undefined;
+    const { registration } = transport.authorization;
+    const binding = { serverId: server.id, name: server.name, resource: transport.url };
+    if (registration.type === "automatic") return binding;
+    const { clientId, clientSecret, issuer, tokenEndpoint } = registration;
+    return {
+      ...binding,
+      client: {
+        clientId,
+        ...(clientSecret === undefined ? {} : { clientSecret: readSecret(server, clientSecret) }),
+        ...(issuer === undefined ? {} : { issuer }),
+        ...(tokenEndpoint === undefined ? {} : { tokenEndpoint }),
+      },
+    };
   };
-  if (registration.type === "automatic") return binding;
-  const { clientId, clientSecret, issuer, tokenEndpoint } = registration;
-  return {
-    ...binding,
-    client: {
-      clientId,
-      ...(clientSecret === undefined
-        ? {}
-        : { clientSecret: yield* resolveSecret(server.id, clientSecret.id) }),
-      ...(issuer === undefined ? {} : { issuer }),
-      ...(tokenEndpoint === undefined ? {} : { tokenEndpoint }),
-    },
-  } satisfies ProjectMcpOAuthServer;
 });
 
 export type ProjectMcpOAuthAuthorizedHandler = (serverId: McpServerId) => Effect.Effect<void>;
@@ -235,6 +253,9 @@ interface Attempt {
 const signInServer = (server: ProjectMcpOAuthServer): McpClientOAuth.SignInServer => ({
   owner: server.serverId,
   name: server.name,
+  ...(server.client?.clientSecret === undefined
+    ? {}
+    : { clientSecret: server.client.clientSecret }),
   transport: {
     type: "http",
     url: server.resource,
@@ -248,9 +269,6 @@ const signInServer = (server: ProjectMcpOAuthServer): McpClientOAuth.SignInServe
             ...(server.client.tokenEndpoint === undefined
               ? {}
               : { tokenEndpoint: server.client.tokenEndpoint }),
-            ...(server.client.clientSecret === undefined
-              ? {}
-              : { clientSecret: { value: server.client.clientSecret, sensitive: true } }),
           },
         }),
   },

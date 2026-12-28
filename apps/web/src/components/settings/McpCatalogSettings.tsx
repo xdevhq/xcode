@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { resolveHarnessInstanceDisplayName } from "@xcode/client-runtime/state/harness-instance-display";
 import {
+  AuthHarnessesManageScope,
   McpCatalogOverrideId,
   McpServerId,
   type McpCatalogDefinition,
@@ -9,6 +10,7 @@ import {
   type McpCatalogTestConnectionResult,
   type McpCatalogTransportInput,
   type ProjectMcpOAuthStatus,
+  type EnvironmentId,
   type HarnessInstanceId,
 } from "@xcode/contracts";
 import * as Redacted from "effect/Redacted";
@@ -70,6 +72,12 @@ import {
 import { STARTUP_HINT, STARTUP_LABEL } from "@xcode/client-runtime/mcp-server-form";
 import { matchesResourceQuery, type ResourceSettingsTarget } from "./resourceInventory";
 import { SettingsSection } from "./settingsLayout";
+import { SecretSourceSelect } from "./SecretSourceInput";
+import {
+  configuredSecretSources,
+  supportsSecretReferences,
+} from "@xcode/client-runtime/secret-request";
+import { useEnvironmentScope } from "../../state/session";
 import { useResourceCommand, type ResourceCommandRunner } from "./useResourceCommand";
 
 /** The scope and revision an editor opened against; its save never uses a newer one. */
@@ -545,6 +553,7 @@ export function McpCatalogSettings({
             {dialog.kind === "override" ? (
               <McpOverrideEditor
                 key={dialogKey}
+                environmentId={environmentId}
                 row={dialog.row}
                 scopeLabel={dialog.baseline.scope === "session" ? "this thread" : "this project"}
                 harnesses={harnesses}
@@ -557,6 +566,7 @@ export function McpCatalogSettings({
             ) : (
               <McpServerEditor
                 key={dialogKey}
+                environmentId={environmentId}
                 initial={
                   dialog.kind === "edit"
                     ? mcpFormFromDefinition(dialog.definition)
@@ -1068,6 +1078,7 @@ function McpEditorConflict({
  * be overridden; leaving one as inherited keeps following the definition.
  */
 function McpOverrideEditor({
+  environmentId,
   row,
   scopeLabel,
   harnesses,
@@ -1077,6 +1088,7 @@ function McpOverrideEditor({
   onSave,
   onClose,
 }: {
+  environmentId: EnvironmentId;
   row: McpCatalogRow;
   scopeLabel: string;
   harnesses: ReadonlyArray<HarnessOption>;
@@ -1170,13 +1182,14 @@ function McpOverrideEditor({
         {form.replaceTransport ? (
           <>
             <McpTransportFields
+              environmentId={environmentId}
               form={form.server}
               onChange={(server) => setForm((current) => ({ ...current, server }))}
             />
             {ownTransport === undefined ? (
               <ResourceHint>
-                Secrets don't carry over from the inherited connection. Enter each one again for
-                this override.
+                Stored secrets don't carry over from the inherited connection. Enter each one again
+                for this override.
               </ResourceHint>
             ) : null}
           </>
@@ -1201,40 +1214,109 @@ function McpOverrideEditor({
  * masked field and leaves this client only through the protected secret
  * request when saving.
  */
+interface CredentialSourceOptions {
+  readonly variables: boolean;
+  readonly providers: ReturnType<typeof configuredSecretSources>;
+}
+
+/** What a secret can be read from here, instead of being typed in. */
+function useCredentialSourceOptions(environmentId: EnvironmentId): CredentialSourceOptions {
+  const messages = useMessages();
+  const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  // The server reads a secret provider only for sessions that manage harnesses.
+  const canReference = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
+  const variables = config?.environment.capabilities.mcpCredentialSources === true;
+  return {
+    variables,
+    providers:
+      variables && canReference && supportsSecretReferences(config)
+        ? configuredSecretSources(config?.settings.secretProviders ?? {}, messages)
+        : [],
+  };
+}
+
 function CredentialEditor({
   value,
   label,
+  options,
   onChange,
 }: {
   value: McpCredentialField;
   label: string;
+  options: CredentialSourceOptions;
   onChange: (next: McpCredentialField) => void;
 }) {
-  if (value.kind === "new-secret")
+  const { name } = value;
+  const source = value.kind === "stored" || value.kind === "source" ? value.source : undefined;
+  if (value.kind !== "new-secret" && source === undefined)
     return (
-      <Input
-        size="sm"
-        type="password"
-        aria-label={`${label} secret value`}
-        placeholder="Secret value"
-        autoComplete="new-password"
-        spellCheck={false}
-        value={value.value}
-        onChange={(event) => onChange({ ...value, value: event.target.value })}
-      />
+      <div className="flex items-center gap-2">
+        <Badge size="sm" variant="secondary">
+          Stored secret
+        </Badge>
+        <Button
+          size="xs"
+          variant="ghost"
+          onClick={() => onChange({ kind: "new-secret", name, value: "" })}
+        >
+          Replace
+        </Button>
+      </div>
     );
+  const provider = source !== undefined && "provider" in source ? source : null;
+  const variables = source !== undefined && "environment" in source ? source : null;
+  const picked = options.providers.find((candidate) => candidate.id === provider?.provider);
   return (
-    <div className="flex items-center gap-2">
-      <Badge size="sm" variant="secondary">
-        Stored secret
-      </Badge>
-      <Button
-        size="xs"
-        variant="ghost"
-        onClick={() => onChange({ kind: "new-secret", name: value.name, value: "" })}
-      >
-        Replace
-      </Button>
+    <div className="flex min-w-0 items-center gap-1.5">
+      {options.variables || source !== undefined ? (
+        <SecretSourceSelect
+          value={provider?.provider ?? null}
+          sources={options.providers}
+          label={label}
+          variables={{
+            selected: variables !== null,
+            onSelect: () => onChange({ kind: "source", name, source: { environment: "" } }),
+          }}
+          onValueChange={(next) =>
+            onChange(
+              next === null
+                ? { kind: "new-secret", name, value: "" }
+                : { kind: "source", name, source: { provider: next, reference: "" } },
+            )
+          }
+        />
+      ) : null}
+      {source === undefined ? (
+        <Input
+          size="sm"
+          type="password"
+          aria-label={`${label} secret value`}
+          placeholder="Secret value"
+          autoComplete="new-password"
+          spellCheck={false}
+          value={value.kind === "new-secret" ? value.value : ""}
+          onChange={(event) => onChange({ kind: "new-secret", name, value: event.target.value })}
+        />
+      ) : (
+        <Input
+          size="sm"
+          font="mono"
+          aria-label={variables ? `${label} variable` : `${label} reference`}
+          placeholder={variables ? "${TOKEN}" : picked?.referencePlaceholder}
+          autoComplete="off"
+          spellCheck={false}
+          value={variables ? variables.environment : (provider?.reference ?? "")}
+          onChange={(event) =>
+            onChange({
+              kind: "source",
+              name,
+              source: provider
+                ? { provider: provider.provider, reference: event.target.value }
+                : { environment: event.target.value },
+            })
+          }
+        />
+      )}
     </div>
   );
 }
@@ -1243,11 +1325,13 @@ function CredentialList({
   title,
   namePlaceholder,
   items,
+  options,
   onChange,
 }: {
   title: string;
   namePlaceholder: string;
   items: ReadonlyArray<McpNamedCredential>;
+  options: CredentialSourceOptions;
   onChange: (next: ReadonlyArray<McpNamedCredential>) => void;
 }) {
   return (
@@ -1277,6 +1361,7 @@ function CredentialList({
           <CredentialEditor
             value={item.credential}
             label={item.name || title}
+            options={options}
             onChange={(credential) =>
               onChange(
                 items.map((entry, position) =>
@@ -1318,12 +1403,15 @@ function CredentialList({
 
 /** The connection part of a server form, shared by definitions and overrides. */
 function McpTransportFields({
+  environmentId,
   form,
   onChange,
 }: {
+  environmentId: EnvironmentId;
   form: McpServerForm;
   onChange: (next: McpServerForm) => void;
 }) {
+  const options = useCredentialSourceOptions(environmentId);
   const m = useMessages();
   const update = (patch: Partial<McpServerForm>) => onChange({ ...form, ...patch });
   const authorization = form.authorization;
@@ -1427,6 +1515,7 @@ function McpTransportFields({
                   <CredentialEditor
                     value={authorization.clientSecret}
                     label="Client secret"
+                    options={options}
                     onChange={(clientSecret) =>
                       update({ authorization: { ...authorization, clientSecret } })
                     }
@@ -1463,6 +1552,7 @@ function McpTransportFields({
             title="Secret headers"
             namePlaceholder="X-Api-Key"
             items={form.headers}
+            options={options}
             onChange={(headers) => update({ headers })}
           />
         </>
@@ -1502,6 +1592,7 @@ function McpTransportFields({
             title="Secret environment variables"
             namePlaceholder="API_TOKEN"
             items={form.env}
+            options={options}
             onChange={(env) => update({ env })}
           />
         </>
@@ -1515,6 +1606,7 @@ function McpTransportFields({
 }
 
 function McpServerEditor({
+  environmentId,
   initial,
   isNew,
   harnesses,
@@ -1525,6 +1617,7 @@ function McpServerEditor({
   onTest,
   onClose,
 }: {
+  environmentId: EnvironmentId;
   initial: McpServerForm;
   isNew: boolean;
   harnesses: ReadonlyArray<HarnessOption>;
@@ -1588,7 +1681,7 @@ function McpServerEditor({
           selection={{ all: form.allHarnesses, ids: form.harnessInstanceIds }}
           onChange={({ all, ids }) => update({ harnessInstanceIds: ids, allHarnesses: all })}
         />
-        <McpTransportFields form={form} onChange={setForm} />
+        <McpTransportFields environmentId={environmentId} form={form} onChange={setForm} />
         {testCurrent && test.result !== null ? <McpTestResult result={test.result} /> : null}
         <ResourceFailure message={testCurrent ? testRunner.failureFor(MCP_TEST_KEY) : null} />
         <ResourceFailure message={runner.failureFor("editor")} />

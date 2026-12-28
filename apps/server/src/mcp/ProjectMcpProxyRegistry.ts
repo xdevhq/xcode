@@ -18,6 +18,7 @@ import {
   describeProjectMcpFailure,
   PROJECT_MCP_HANDSHAKE_TIMEOUT_MS,
 } from "./ProjectMcpConnection.ts";
+import * as Sources from "./McpCredentialSources.ts";
 import * as Secrets from "./ProjectMcpSecretStore.ts";
 import * as OAuth from "./ProjectMcpOAuth.ts";
 
@@ -58,6 +59,8 @@ export class ProjectMcpProxyRegistry extends Context.Service<
 const make = Effect.gen(function* () {
   const secrets = yield* Secrets.ProjectMcpSecretStore;
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+  const sources = yield* Sources.McpCredentialSources;
+  const bindServer = yield* OAuth.makeServerBinding;
   const signInTo = yield* OAuth.makeServerSignIn;
   const path = yield* Path.Path;
   const directory = path.join((yield* ServerConfig.ServerConfig).stateDir, "mcp-catalogs");
@@ -122,18 +125,19 @@ const make = Effect.gen(function* () {
           owner,
           Secrets.credentialIdsForTransport(entry.transport),
         );
-        const resolved = new Map<string, string>();
-        for (const ref of Secrets.credentialIdsForTransport(entry.transport))
-          resolved.set(ref, yield* lease.resolve(ref));
-        const binding = yield* OAuth.resolveServerBinding(
-          { id: owner, name: entry.name, transport: entry.transport },
-          (_id, ref) => lease.resolve(ref),
-        );
+        const credentials = Secrets.connectionCredentials(entry.transport);
+        const sourced = yield* sources
+          .read(credentials)
+          .pipe(Effect.mapError(({ detail }) => new ProjectMcpConnectionError({ reason: detail })));
+        const resolved = new Map(sourced.values);
+        for (const { id, source } of credentials)
+          if (source === undefined) resolved.set(id, yield* lease.resolve(id));
+        const binding = bindServer({ id: owner, name: entry.name, transport: entry.transport });
         const describe = (cause: unknown) =>
           describeProjectMcpFailure(
             cause,
             entry.transport,
-            resolved.values(),
+            [...resolved.values(), ...sourced.secrets],
             binding === undefined,
           );
         const command =
