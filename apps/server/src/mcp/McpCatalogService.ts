@@ -8,6 +8,7 @@ import {
   McpCatalogOverride,
   McpCatalogOperationError,
   McpCatalogStaleRevisionError,
+  type McpCatalogServerFailure,
   McpCatalogSnapshot,
   McpCatalogSessionId,
   McpDefinitionId,
@@ -86,6 +87,8 @@ export interface CatalogApplicationInput extends CatalogSessionRequest {
   readonly revision: number;
   readonly status: "applied" | "failed" | "pending" | "restart-required";
   readonly reason?: string;
+  /** Servers the applied revision runs without. */
+  readonly failures?: ReadonlyArray<McpCatalogServerFailure>;
 }
 const fail = (message: string) => new McpCatalogOperationError({ message });
 const ScopeState = Schema.Struct({
@@ -573,7 +576,12 @@ const make = Effect.gen(function* () {
               input.status === "pending"
                 ? undefined
                 : input.status === "applied"
-                  ? { status: "applied", revision: input.revision, appliedAt: now }
+                  ? {
+                      status: "applied",
+                      revision: input.revision,
+                      appliedAt: now,
+                      ...(input.failures?.length ? { failures: input.failures } : {}),
+                    }
                   : {
                       status: input.status,
                       revision: input.revision,

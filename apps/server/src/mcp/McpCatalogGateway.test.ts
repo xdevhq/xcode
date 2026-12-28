@@ -91,7 +91,7 @@ const setupWith = Effect.fn("testMcpCatalogGateway.setup")(function* (
     revokeAll: Effect.void,
   });
   let connect: Parameters<typeof ProjectMcpProxyRegistry.of>[0]["connect"] = () =>
-    Effect.fail(new ProjectMcpConnectionError());
+    Effect.fail(new ProjectMcpConnectionError({ reason: "Connection refused." }));
   const proxy = ProjectMcpProxyRegistry.of({
     connect: (entry) => Effect.suspend(() => connect(entry)),
   });
@@ -246,7 +246,7 @@ const rpc = Effect.fn("testMcpCatalogGateway.rpc")(function* (
   return yield* Effect.promise(() => response.json());
 });
 
-it.effect("failed complete staging retains the previous applied catalog", () =>
+it.effect("a revision whose aliases cannot be stored retains the previous applied catalog", () =>
   Effect.gen(function* () {
     const memory = memoryAliasStore();
     let aliasWriteFails = false;
@@ -273,10 +273,6 @@ it.effect("failed complete staging retains the previous applied catalog", () =>
         },
       ],
     };
-    const failure = yield* gateway.applyCatalogRevision(weather).pipe(Effect.flip);
-    expect(failure.message).toBe("MCP catalog apply failed.");
-    expect((yield* gateway.resolveCatalogSession(input.catalogSessionId))?.revision).toBe(1);
-
     // A connected revision whose aliases cannot be stored must not install or leak its upstreams.
     aliasWriteFails = true;
     const closed = yield* Deferred.make<void>();
@@ -290,6 +286,67 @@ it.effect("failed complete staging retains the previous applied catalog", () =>
     expect(writeFailure.message).toBe("MCP catalog apply failed.");
     yield* Deferred.await(closed);
     expect((yield* gateway.resolveCatalogSession(input.catalogSessionId))?.revision).toBe(1);
+  }),
+);
+it.effect("a server that cannot connect or list its tools leaves the others usable", () =>
+  Effect.gen(function* () {
+    const { gateway, input, setConnect } = yield* setup;
+    let listed = 0;
+    setConnect((entry) =>
+      Effect.gen(function* () {
+        if (entry.name === "Down")
+          return yield* new ProjectMcpConnectionError({ reason: "Connection refused." });
+        const [left, right] = InMemoryTransport.createLinkedPair();
+        const upstream = new Server(
+          { name: "fixture", version: "1" },
+          { capabilities: { tools: {} } },
+        );
+        upstream.setRequestHandler(ListToolsRequestSchema, () => {
+          if (entry.name === "Broken" && listed++ === 0) throw new Error("fixture failure");
+          return { tools: [{ name: "find", inputSchema: { type: "object" } }] };
+        });
+        const client = new Client({ name: "fixture", version: "1" });
+        yield* Effect.acquireRelease(
+          Effect.promise(async () => {
+            await upstream.connect(right);
+            await client.connect(left);
+          }),
+          () => Effect.promise(() => client.close()),
+        );
+        return { entry, client };
+      }),
+    );
+    const applied = yield* gateway.applyCatalogRevision({
+      ...input,
+      entries: ["Docs", "Down", "Broken"].map((name) => ({
+        logicalServerId: McpServerId.make(name),
+        transportDefinitionId: McpDefinitionId.make(name),
+        name,
+        harnessInstanceId: input.harnessInstanceId,
+        scope: "project" as const,
+        scopeId: "project",
+        transport: { type: "stdio" as const, command: "unused", args: [], env: [] },
+      })),
+    });
+    const down = { logicalServerId: "Down", reason: "Connection refused." };
+    expect(applied.failures).toEqual([down]);
+    expect(yield* rpc(gateway, input, "tools/list", {})).toMatchObject({
+      result: { tools: [{ name: "docs__find" }] },
+    });
+    expect((yield* gateway.resolveCatalogSession(input.catalogSessionId))?.failures).toEqual([
+      down,
+      { logicalServerId: "Broken", reason: "The server connected but didn't list its tools." },
+    ]);
+    expect(
+      yield* rpc(gateway, input, "tools/call", { name: "down__find", arguments: {} }),
+    ).toMatchObject({ error: { message: "Down is not connected: Connection refused." } });
+    // The next list asks again, so a server that recovers comes back.
+    expect(yield* rpc(gateway, input, "tools/list", {})).toMatchObject({
+      result: { tools: [{ name: "docs__find" }, { name: "broken__find" }] },
+    });
+    expect((yield* gateway.resolveCatalogSession(input.catalogSessionId))?.failures).toEqual([
+      down,
+    ]);
   }),
 );
 it.effect("requires exact issued identity and revokes endpoint with native credential", () =>
@@ -509,9 +566,14 @@ it.effect("forwards every prompt and resource template page through the real MCP
   }),
 );
 
-it.effect.each(["tools/list", "resources/list", "resources/templates/list", "prompts/list"])(
-  "bounds empty unique-cursor pages for %s without returning a partial catalog",
-  (method) =>
+it.effect.each([
+  ["tools/list", "tools"],
+  ["resources/list", "resources"],
+  ["resources/templates/list", "resourceTemplates"],
+  ["prompts/list", "prompts"],
+])(
+  "bounds empty unique-cursor pages for %s and leaves that server's items out",
+  ([method, items]) =>
     Effect.gen(function* () {
       const { gateway, input, setConnect } = yield* setup;
       let requests = 0;
@@ -581,11 +643,11 @@ it.effect.each(["tools/list", "resources/list", "resources/templates/list", "pro
         }),
       );
       const result = yield* Effect.promise(() => response.json());
-      expect(result).toMatchObject({
-        error: { message: "MCP upstream discovery limit exceeded." },
-      });
-      expect(result).not.toHaveProperty("result");
+      expect(result).toMatchObject({ result: { [items!]: [] } });
       expect(requests).toBe(100);
+      expect((yield* gateway.resolveCatalogSession(input.catalogSessionId))?.failures.length).toBe(
+        method === "tools/list" ? 1 : 0,
+      );
     }),
 );
 

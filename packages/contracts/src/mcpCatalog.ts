@@ -163,11 +163,19 @@ export const McpCatalogGlobalState = Schema.Struct({
 });
 export type McpCatalogGlobalState = typeof McpCatalogGlobalState.Type;
 
+/** A server the session runs without; the others in the same revision still work. */
+export const McpCatalogServerFailure = Schema.Struct({
+  logicalServerId: McpServerId,
+  reason: TrimmedNonEmptyString.check(Schema.isMaxLength(512)),
+});
+export type McpCatalogServerFailure = typeof McpCatalogServerFailure.Type;
+
 export const McpCatalogApplication = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("applied"),
     revision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
     appliedAt: IsoDateTime,
+    failures: Schema.optional(Schema.Array(McpCatalogServerFailure)),
   }),
   Schema.Struct({
     status: Schema.Literals(["failed", "restart-required"]),

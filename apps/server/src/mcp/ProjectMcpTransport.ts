@@ -54,6 +54,8 @@ const sdkConstructors: ProjectMcpTransportConstructors<Transport> = {
 export interface MakeProjectMcpTransportInput {
   readonly serverId: McpServerId;
   readonly transport: ProjectMcpTransport;
+  /** Where a command without a folder of its own runs. */
+  readonly workspaceCwd?: string | undefined;
   readonly resolveSecret: (secretRef: string) => string | undefined;
   readonly oauthProvider?: OAuthClientProvider;
   readonly constructors?: ProjectMcpTransportConstructors<unknown>;
@@ -80,6 +82,7 @@ const resolveHeaders = (
 export const makeProjectMcpTransport = ({
   serverId,
   transport,
+  workspaceCwd,
   resolveSecret,
   oauthProvider,
   constructors = sdkConstructors,
@@ -87,10 +90,11 @@ export const makeProjectMcpTransport = ({
   switch (transport.type) {
     case "stdio": {
       const env = resolveHeaders(serverId, transport.env, resolveSecret);
+      const cwd = transport.cwd ?? workspaceCwd;
       return constructors.stdio({
         command: transport.command,
         args: [...transport.args],
-        ...(transport.cwd ? { cwd: transport.cwd } : {}),
+        ...(cwd ? { cwd } : {}),
         env: { ...getDefaultEnvironment(), ...env },
         // Stdio servers may write arbitrary diagnostics, including secrets.
         // Discard them at the OS boundary so an unread pipe cannot block the child.

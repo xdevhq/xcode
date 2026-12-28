@@ -15,7 +15,8 @@ its management section; **MCP**, **Skills**, **Commands** and **Snippets** show 
 ## MCP servers
 
 Add a server with its URL or local command and assign it to the harnesses that should receive
-it. **All harnesses** also covers harnesses you add later. A server assigned to no harness reaches no session. Type a secret header or environment
+it. A command runs in the thread's folder unless you give it a working directory. If a server
+can't connect, the others still work. **All harnesses** also covers harnesses you add later. A server assigned to no harness reaches no session. Type a secret header or environment
 variable into its masked field; it is sent privately when you test or save and is never shown
 again. A stored secret stays as it is until you replace it. **Test** connects with the form as
 it is, before you save, and lists the server's tools or says why it couldn't connect; an OAuth
@@ -28,7 +29,7 @@ reachable right now.
 
 A thread's MCP servers belong to its agent session. Until the agent has run, the thread has no
 session and shows its project's servers. Once it has one, the thread view shows what the session
-wants, what its harness confirmed, and whether it needs a restart, and **Use project servers
+wants, what its harness confirmed, which servers couldn't connect and why, and whether it needs a restart, and **Use project servers
 again** drops the thread's own changes. Saving changes what sessions should receive; each session
 applies it on its next delivery, and some harnesses need a restart. MCP servers are edited on web
 and desktop.

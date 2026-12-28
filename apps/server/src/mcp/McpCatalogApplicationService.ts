@@ -50,6 +50,7 @@ const make = Effect.gen(function* () {
       harnessSessionId: config.harnessSessionId,
       runtimeId: config.nativeRuntimeId,
       revision: snapshot.desiredRevision,
+      workspaceCwd: config.workspaceCwd,
       entries: resolveSessionCatalog({
         desired: snapshot.desired,
         harnessInstanceId: snapshot.harnessInstanceId,
@@ -85,11 +86,15 @@ const make = Effect.gen(function* () {
       : config?.appliesMcpCatalogOnTurn
         ? "pending"
         : "restart-required";
+    const session = config
+      ? yield* gateway.resolveHarnessSession(config.harnessSessionId, snapshot.catalogSessionId)
+      : undefined;
     yield* catalog.recordApplication({
       threadId: snapshot.threadId,
       mcpCatalogSessionId: snapshot.catalogSessionId,
       revision: snapshot.desiredRevision,
       status,
+      failures: session?.failures ?? [],
       ...(status === "restart-required"
         ? { reason: "Restart the harness session to load the current MCP catalog." }
         : {}),
@@ -148,6 +153,7 @@ const make = Effect.gen(function* () {
       readonly projectId: ProjectId;
       readonly harnessInstanceId: HarnessInstanceId;
       readonly runtimeId: string;
+      readonly workspaceCwd?: string | undefined;
     }) {
       const config = yield* sessions.read(input.threadId);
       if (
@@ -186,7 +192,7 @@ const make = Effect.gen(function* () {
               ? {}
               : { nativeRuntimeId: config.nativeRuntimeId }),
           },
-          { ...config, nativeRuntimeId: input.runtimeId },
+          { ...config, nativeRuntimeId: input.runtimeId, workspaceCwd: input.workspaceCwd },
         ))
       )
         return;

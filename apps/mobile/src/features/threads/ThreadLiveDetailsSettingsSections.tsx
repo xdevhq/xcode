@@ -251,7 +251,7 @@ export function ThreadMcpSection(props: { readonly target: LiveDetailsTarget }) 
         mcp.rows.length > 0 && !mcp.hasSession
           ? "Servers can be switched for this thread once it has run."
           : mcp.delivery && (mcp.delivery.tone === "warning" || mcp.delivery.tone === "error")
-            ? mcp.delivery.label
+            ? (mcp.delivery.detail ?? mcp.delivery.label)
             : undefined
       }
     >

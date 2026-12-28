@@ -5,7 +5,9 @@ import {
   EMPTY_PLUGIN_CALL_CONTEXT,
   PLUGIN_LIMITS,
   PluginRequestError,
+  type McpCatalogServerFailure,
   type McpCatalogSessionId,
+  type McpServerId,
   type PluginId,
   type HarnessInstanceId,
   type ResolvedMcpCatalogEntry,
@@ -40,6 +42,7 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as AliasStore from "./McpCatalogAliasStore.ts";
 import * as Registry from "./McpSessionRegistry.ts";
+import { PROJECT_MCP_HANDSHAKE_TIMEOUT_MS } from "./ProjectMcpConnection.ts";
 import * as Proxy from "./ProjectMcpProxyRegistry.ts";
 import {
   type CatalogAliases,
@@ -60,8 +63,12 @@ export interface RegisterCatalogSessionInput {
   readonly runtimeId: string;
   readonly revision: number;
   readonly entries: ReadonlyArray<ResolvedMcpCatalogEntry>;
+  /** The thread's folder, where commands without a folder of their own run. */
+  readonly workspaceCwd?: string | undefined;
 }
-export interface McpCatalogGatewaySession extends RegisterCatalogSessionInput {}
+export interface McpCatalogGatewaySession extends RegisterCatalogSessionInput {
+  readonly failures: ReadonlyArray<McpCatalogServerFailure>;
+}
 export class McpCatalogGatewayError extends Schema.TaggedError<McpCatalogGatewayError>()(
   "McpCatalogGatewayError",
   {},
@@ -97,7 +104,9 @@ export class McpCatalogGateway extends Context.Service<McpCatalogGateway, McpCat
   "xcode/mcp/McpCatalogGateway",
 ) {}
 interface Generation {
-  readonly session: McpCatalogGatewaySession;
+  readonly session: RegisterCatalogSessionInput;
+  /** Servers agents do without, and why. The rest of the generation still serves. */
+  readonly failures: Map<McpServerId, string>;
   readonly scope: Scope.Closeable;
   readonly connections: ReadonlyArray<Proxy.ProjectMcpConnection>;
   readonly aliases: CatalogAliases;
@@ -107,6 +116,8 @@ interface Generation {
 }
 export const PLUGIN_MUTATION_REFUSED_MESSAGE =
   "This tool changes state; the thread needs full access.";
+const TOOLS_FAILED_REASON = "The server connected but didn't list its tools.";
+const DISCOVERY_OPTIONS = { timeout: PROJECT_MCP_HANDSHAKE_TIMEOUT_MS };
 const UNKNOWN_ITEM_MESSAGE = "Unknown MCP catalog item.";
 const UNKNOWN_RESOURCE_MESSAGE = "Unknown MCP catalog resource.";
 const ASSISTANT_TOOL_REFUSED_MESSAGE = "This tool is not selected in the assistant configuration.";
@@ -161,6 +172,10 @@ const collectCatalogPages = async <A>(
   }
   throw new Error("MCP upstream discovery limit exceeded.");
 };
+const sessionOf = ({ session, failures }: Generation): McpCatalogGatewaySession => ({
+  ...session,
+  failures: [...failures].map(([logicalServerId, reason]) => ({ logicalServerId, reason })),
+});
 const makeServer = (
   generation: Generation,
   policy: () => Promise<ReadonlyArray<string> | undefined>,
@@ -194,9 +209,45 @@ const makeServer = (
   const byAlias = new Map(
     generation.connections.map((connection) => [alias(connection.entry), connection]),
   );
+  // One server that hangs or refuses a list must not take the others' items with it.
+  const discover = async <A>(
+    kind: "tools" | "resources" | "prompts",
+    list: (connection: Proxy.ProjectMcpConnection) => Promise<ReadonlyArray<A>>,
+  ) => {
+    const found = await Promise.all(
+      generation.connections
+        .filter(({ client }) => client.getServerCapabilities()?.[kind])
+        .map(async (connection) => {
+          const { logicalServerId } = connection.entry;
+          try {
+            const items = await list(connection);
+            if (kind === "tools") generation.failures.delete(logicalServerId);
+            return items;
+          } catch {
+            // Servers may leave out optional lists, but one without its tools is of no use.
+            if (kind === "tools") generation.failures.set(logicalServerId, TOOLS_FAILED_REASON);
+            return [];
+          }
+        }),
+    );
+    const items = found.flat();
+    if (items.length > MAX_DISCOVERY_ITEMS)
+      throw new Error("MCP upstream discovery limit exceeded.");
+    return items;
+  };
   const named = (name: string) => {
     const parts = splitNamespacedName(name);
     const connection = parts && byAlias.get(parts.alias);
+    const missing = generation.session.entries.find(
+      (entry) =>
+        connection === undefined &&
+        generation.failures.has(entry.logicalServerId) &&
+        alias(entry) === parts?.alias,
+    );
+    if (missing)
+      throw new Error(
+        `${missing.name} is not connected: ${generation.failures.get(missing.logicalServerId)}`,
+      );
     if (parts === undefined || connection === undefined)
       throw new Error("Unknown MCP catalog item.");
     return { ...connection, name: parts.name };
@@ -210,30 +261,22 @@ const makeServer = (
   };
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     const allowed = await policy();
-    const tools = [];
-    for (const { entry, client } of generation.connections) {
-      if (!client.getServerCapabilities()?.tools) continue;
+    const upstreamTools = await discover("tools", async ({ entry, client }) => {
       const upstream = await collectCatalogPages(async (cursor) => {
-        const page = await client.listTools(cursor ? { cursor } : {});
+        const page = await client.listTools(cursor ? { cursor } : {}, DISCOVERY_OPTIONS);
         return { items: page.tools, nextCursor: page.nextCursor };
       });
-      tools.push(
-        ...upstream
-          .filter(
-            (tool) =>
-              allowed === undefined ||
-              allowed.includes(`${entry.transportDefinitionId}:${tool.name}`),
-          )
-          .map((tool) => ({
-            ...tool,
-            name: namespaceName(alias(entry), tool.name),
-          })),
-      );
-      if (tools.length > MAX_DISCOVERY_ITEMS)
-        throw new Error("MCP upstream discovery limit exceeded.");
-    }
+      return upstream
+        .filter(
+          (tool) =>
+            allowed === undefined ||
+            allowed.includes(`${entry.transportDefinitionId}:${tool.name}`),
+        )
+        .map((tool) => ({ ...tool, name: namespaceName(alias(entry), tool.name) }));
+    });
+    const pluginTools = [];
     for (const entry of await plugins.catalog())
-      tools.push(
+      pluginTools.push(
         ...pluginAgentTools({
           id: entry.pluginId,
           backend: {
@@ -245,7 +288,7 @@ const makeServer = (
           },
         }),
       );
-    return { tools };
+    return { tools: [...upstreamTools, ...pluginTools] };
   });
   server.setRequestHandler(CallToolRequestSchema, (request, extra) =>
     cancellable(extra, async (signal) => {
@@ -287,23 +330,17 @@ const makeServer = (
   );
   server.setRequestHandler(ListResourcesRequestSchema, async () => {
     if ((await policy()) !== undefined) return { resources: [] };
-    const resources = [];
-    for (const { entry, client } of generation.connections) {
-      if (!client.getServerCapabilities()?.resources) continue;
+    const resources = await discover("resources", async ({ entry, client }) => {
       const upstream = await collectCatalogPages(async (cursor) => {
-        const page = await client.listResources(cursor ? { cursor } : {});
+        const page = await client.listResources(cursor ? { cursor } : {}, DISCOVERY_OPTIONS);
         return { items: page.resources, nextCursor: page.nextCursor };
       });
-      resources.push(
-        ...upstream.map((item) => ({
-          ...item,
-          uri: namespaceResourceUri(entry.logicalServerId, item.uri),
-          name: namespaceName(alias(entry), item.name),
-        })),
-      );
-      if (resources.length > MAX_DISCOVERY_ITEMS)
-        throw new Error("MCP upstream discovery limit exceeded.");
-    }
+      return upstream.map((item) => ({
+        ...item,
+        uri: namespaceResourceUri(entry.logicalServerId, item.uri),
+        name: namespaceName(alias(entry), item.name),
+      }));
+    });
     for (const entry of await plugins.catalog())
       resources.push(
         ...readableResources(entry).map((item) => ({
@@ -317,23 +354,20 @@ const makeServer = (
   });
   server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => {
     if ((await policy()) !== undefined) return { resourceTemplates: [] };
-    const resourceTemplates = [];
-    for (const { entry, client } of generation.connections) {
-      if (!client.getServerCapabilities()?.resources) continue;
+    const resourceTemplates = await discover("resources", async ({ entry, client }) => {
       const upstream = await collectCatalogPages(async (cursor) => {
-        const page = await client.listResourceTemplates(cursor ? { cursor } : {});
+        const page = await client.listResourceTemplates(
+          cursor ? { cursor } : {},
+          DISCOVERY_OPTIONS,
+        );
         return { items: page.resourceTemplates, nextCursor: page.nextCursor };
       });
-      resourceTemplates.push(
-        ...upstream.map((item) => ({
-          ...item,
-          uriTemplate: namespaceResourceTemplate(entry.logicalServerId, item.uriTemplate),
-          name: namespaceName(alias(entry), item.name),
-        })),
-      );
-      if (resourceTemplates.length > MAX_DISCOVERY_ITEMS)
-        throw new Error("MCP upstream discovery limit exceeded.");
-    }
+      return upstream.map((item) => ({
+        ...item,
+        uriTemplate: namespaceResourceTemplate(entry.logicalServerId, item.uriTemplate),
+        name: namespaceName(alias(entry), item.name),
+      }));
+    });
     return { resourceTemplates };
   });
   server.setRequestHandler(ReadResourceRequestSchema, (request, extra) =>
@@ -356,22 +390,13 @@ const makeServer = (
   );
   server.setRequestHandler(ListPromptsRequestSchema, async () => {
     if ((await policy()) !== undefined) return { prompts: [] };
-    const prompts = [];
-    for (const { entry, client } of generation.connections) {
-      if (!client.getServerCapabilities()?.prompts) continue;
+    const prompts = await discover("prompts", async ({ entry, client }) => {
       const upstream = await collectCatalogPages(async (cursor) => {
-        const page = await client.listPrompts(cursor ? { cursor } : {});
+        const page = await client.listPrompts(cursor ? { cursor } : {}, DISCOVERY_OPTIONS);
         return { items: page.prompts, nextCursor: page.nextCursor };
       });
-      prompts.push(
-        ...upstream.map((item) => ({
-          ...item,
-          name: namespaceName(alias(entry), item.name),
-        })),
-      );
-      if (prompts.length > MAX_DISCOVERY_ITEMS)
-        throw new Error("MCP upstream discovery limit exceeded.");
-    }
+      return upstream.map((item) => ({ ...item, name: namespaceName(alias(entry), item.name) }));
+    });
     return { prompts };
   });
   server.setRequestHandler(GetPromptRequestSchema, (request, extra) =>
@@ -530,17 +555,25 @@ const make = Effect.gen(function* () {
         // Provider history outlives generations and restarts, so issued aliases are durable.
         const issued = yield* aliasStore.read(input.catalogSessionId);
         const scope = yield* Scope.make("parallel");
-        const connections = yield* Effect.forEach(
+        const failures = new Map<McpServerId, string>();
+        const connections = (yield* Effect.forEach(
           input.entries,
           (entry) =>
             Effect.gen(function* () {
               const connectionScope = yield* Scope.fork(scope, "sequential");
-              return yield* proxy
-                .connect(entry)
-                .pipe(Effect.provideService(Scope.Scope, connectionScope));
+              return yield* proxy.connect(entry, input.workspaceCwd).pipe(
+                Effect.provideService(Scope.Scope, connectionScope),
+                Effect.map((connection) => [connection]),
+                Effect.catch((error) =>
+                  Effect.sync(() => {
+                    failures.set(entry.logicalServerId, error.reason);
+                    return [];
+                  }).pipe(Effect.tap(() => Scope.close(connectionScope, Exit.void))),
+                ),
+              );
             }),
           { concurrency: "unbounded" },
-        ).pipe(Effect.onError(() => Scope.close(scope, Exit.void)));
+        ).pipe(Effect.onError(() => Scope.close(scope, Exit.void)))).flat();
         if (!(yield* valid(input)) || stage.revoked) {
           yield* Scope.close(scope, Exit.void);
           return yield* new McpCatalogGatewayError();
@@ -554,13 +587,14 @@ const make = Effect.gen(function* () {
           session: { ...input, entries: [...input.entries] },
           scope,
           connections,
+          failures,
           aliases,
           active: 0,
           retired: false,
         };
         sessions.set(input.catalogSessionId, generation);
         if (previous) yield* retire(previous);
-        return generation.session;
+        return sessionOf(generation);
       } finally {
         stages.delete(stage);
       }
@@ -591,12 +625,17 @@ const make = Effect.gen(function* () {
     registerCatalogSession: apply,
     applyCatalogRevision: apply,
     resolveCatalogSession: Effect.fn("McpCatalogGateway.resolveCatalogSession")((id) =>
-      Effect.sync(() => sessions.get(id)?.session),
+      Effect.sync(() => {
+        const generation = sessions.get(id);
+        return generation && sessionOf(generation);
+      }),
     ),
     resolveHarnessSession: Effect.fn("McpCatalogGateway.resolveHarnessSession")((identity, id) =>
       Effect.sync(() => {
-        const session = sessions.get(id)?.session;
-        return session?.harnessSessionId === identity ? session : undefined;
+        const generation = sessions.get(id);
+        return generation?.session.harnessSessionId === identity
+          ? sessionOf(generation)
+          : undefined;
       }),
     ),
     revokeRuntime,
@@ -613,7 +652,7 @@ const make = Effect.gen(function* () {
         return unauthorized();
       // Native clients can initialize their stable endpoint before the first apply.
       const emptyScope = generation ? undefined : yield* Scope.make();
-      const active = generation ?? {
+      const active: Generation = generation ?? {
         session: {
           catalogSessionId: pathIdentity as McpCatalogSessionId,
           threadId: binding.threadId,
@@ -625,6 +664,7 @@ const make = Effect.gen(function* () {
         },
         scope: emptyScope!,
         connections: [],
+        failures: new Map(),
         aliases: catalogAliases([]),
         active: 0,
         retired: false,

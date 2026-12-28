@@ -600,6 +600,8 @@ export function mcpOverridePatchFromFields(
 /** Desired versus delivered, never inferred: only the gateway's receipt says applied. */
 export function mcpApplicationSummary(snapshot: McpCatalogSnapshot): {
   readonly label: string;
+  /** Which servers the session runs without, and why. */
+  readonly detail?: string;
   readonly tone: "success" | "warning" | "error" | "info";
 } {
   if (snapshot.disposedAt !== undefined) return { label: "Session ended", tone: "info" };
@@ -611,8 +613,22 @@ export function mcpApplicationSummary(snapshot: McpCatalogSnapshot): {
     return { label: `Restart required: ${application.reason}`, tone: "warning" };
   if (application?.status === "failed" && application.revision === snapshot.desiredRevision)
     return { label: `Delivery failed: ${application.reason}`, tone: "error" };
-  if (application?.status === "applied" && snapshot.appliedRevision === snapshot.desiredRevision)
-    return { label: "Applied", tone: "success" };
+  if (application?.status === "applied" && snapshot.appliedRevision === snapshot.desiredRevision) {
+    const failures = application.failures ?? [];
+    if (failures.length === 0) return { label: "Applied", tone: "success" };
+    const reasons = failures.map(({ logicalServerId, reason }) => {
+      const server = snapshot.applied.find((entry) => entry.logicalServerId === logicalServerId);
+      return `${server?.name ?? "MCP server"}: ${reason.replace(/[.\s]+$/, "")}.`;
+    });
+    return {
+      label:
+        failures.length === 1
+          ? "1 server not connected"
+          : `${failures.length} servers not connected`,
+      detail: `${reasons.join(" ")} Restart the agent session to try again.`,
+      tone: "warning",
+    };
+  }
   return { label: "Waiting for delivery", tone: "info" };
 }
 

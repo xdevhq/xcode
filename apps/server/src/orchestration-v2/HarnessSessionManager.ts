@@ -4133,6 +4133,7 @@ export const layerWithOptions = (
                     projectId: thread.projectId,
                     harnessInstanceId: input.modelSelection.instanceId,
                     runtimeId: instructionRuntimeId,
+                    workspaceCwd: input.runtimePolicy.cwd ?? undefined,
                   })
                   .pipe(Effect.ignore);
               }

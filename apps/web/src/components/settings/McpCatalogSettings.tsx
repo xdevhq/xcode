@@ -645,6 +645,7 @@ function McpSessionStatus({
           </Button>
         ) : null}
       </div>
+      {summary.detail ? <ResourceHint>{summary.detail}</ResourceHint> : null}
       <ResourceFailure message={runner.failureFor("session-reset")} />
     </div>
   );

@@ -486,6 +486,28 @@ describe("mcpApplicationSummary", () => {
       label: "Restart required: Provider must restart",
       tone: "warning",
     });
+    expect(
+      mcpApplicationSummary(
+        snapshot({
+          applied: [definition()],
+          appliedRevision: 2,
+          application: {
+            status: "applied",
+            revision: 2,
+            appliedAt: "2026-10-21T00:00:00.000Z",
+            failures: [
+              { logicalServerId: definition().logicalServerId, reason: "Connection refused." },
+              { logicalServerId: definition().logicalServerId, reason: "Command not found: foo" },
+            ],
+          },
+        }),
+      ),
+    ).toEqual({
+      label: "2 servers not connected",
+      detail:
+        "Docs: Connection refused. Docs: Command not found: foo. Restart the agent session to try again.",
+      tone: "warning",
+    });
   });
 });
 

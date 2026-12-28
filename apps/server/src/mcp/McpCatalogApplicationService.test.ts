@@ -51,8 +51,16 @@ it.effect(
         applyCatalogRevision: (input) =>
           Effect.sync(() => {
             actions.push("stage:" + input.harnessInstanceId);
-            current = input;
-            return input;
+            // The second runtime starts with one server down.
+            const [entry] = input.entries;
+            current = {
+              ...input,
+              failures:
+                input.revision === 2 && entry
+                  ? [{ logicalServerId: entry.logicalServerId, reason: "Connection refused." }]
+                  : [],
+            };
+            return current;
           }),
         disposeCatalogSession: () =>
           Effect.sync(() => {
@@ -178,6 +186,7 @@ it.effect(
           projectId,
           harnessInstanceId: claude,
           runtimeId: "new-runtime",
+          workspaceCwd: "/work/thread",
         });
         const rebound = yield* catalog.activeSessionForThread(threadId);
         assert.equal(rebound?.catalogSessionId, original.catalogSessionId);
@@ -197,11 +206,18 @@ it.effect(
           current?.entries.map((entry) => entry.name),
           ["Shared"],
         );
+        assert.equal(current?.workspaceCwd, "/work/thread");
         const config = yield* sessions.read(threadId);
         assert.ok(config);
         assert.equal(config.catalogRevision, 2);
         yield* sessions.acknowledgeCatalogEndpoint(config);
-        assert.equal((yield* catalog.activeSessionForThread(threadId))?.appliedRevision, 2);
+        const applied = yield* catalog.activeSessionForThread(threadId);
+        assert.equal(applied?.appliedRevision, 2);
+        assert.deepEqual(
+          applied?.application?.status === "applied" &&
+            applied.application.failures?.map(({ reason }) => reason),
+          ["Connection refused."],
+        );
         const entered = yield* Deferred.make<void>();
         const resume = yield* Deferred.make<void>();
         const lookup = catalog.activeSessionForThread;
@@ -438,8 +454,9 @@ it.effect(
               disconnected
                 ? Effect.fail(new McpCatalogGatewayError())
                 : Effect.sync(() => {
-                    active.set(input.catalogSessionId, input);
-                    return input;
+                    const session = { ...input, failures: [] };
+                    active.set(input.catalogSessionId, session);
+                    return session;
                   }),
             ),
           disposeCatalogSession: (id) =>

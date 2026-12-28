@@ -4,8 +4,12 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { McpServerId } from "@xcode/contracts";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
-import { connectProjectMcp } from "./ProjectMcpConnection.ts";
+import * as FileSystem from "effect/FileSystem";
+import { connectProjectMcp, describeProjectMcpFailure } from "./ProjectMcpConnection.ts";
+import { makeProjectMcpTransport } from "./ProjectMcpTransport.ts";
 
 it.live("stdio runs on the host and closes the exact SDK-owned child", () =>
   Effect.gen(function* () {
@@ -60,3 +64,46 @@ it.live("native HTTP transport handshakes and forwards tools without exposing he
     expect(header).toBe("Bearer fixture-private");
   }),
 );
+it.live("a command runs in the workspace unless it names its own folder", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const workspaceCwd = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+    const own = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+    const source = `import {Server} from ${JSON.stringify(import.meta.resolve("@modelcontextprotocol/sdk/server/index.js"))}; import {StdioServerTransport} from ${JSON.stringify(import.meta.resolve("@modelcontextprotocol/sdk/server/stdio.js"))}; await new Server({name:process.cwd(),version:'1'},{capabilities:{}}).connect(new StdioServerTransport());`;
+    for (const cwd of [undefined, own]) {
+      const client = yield* Effect.acquireRelease(
+        Effect.promise(() =>
+          connectProjectMcp(
+            makeProjectMcpTransport({
+              serverId: McpServerId.make("fixture"),
+              transport: {
+                type: "stdio",
+                command: process.execPath,
+                args: ["--input-type=module", "-e", source],
+                env: [],
+                ...(cwd ? { cwd } : {}),
+              },
+              workspaceCwd,
+              resolveSecret: () => undefined,
+            }),
+          ),
+        ),
+        (value) => Effect.promise(() => value.close()),
+      );
+      expect(client.getServerVersion()?.name).toBe(cwd ?? workspaceCwd);
+    }
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+it("leaves out failure text that could hold a token it does not know", () => {
+  const transport = {
+    type: "streamable-http" as const,
+    url: "https://example.test/mcp",
+    headers: [],
+    authorization: { type: "none" as const },
+  };
+  const cause = new Error("refused Bearer private-token");
+  expect(describeProjectMcpFailure(cause, transport)).toContain("private-token");
+  expect(describeProjectMcpFailure(cause, transport, [], false)).toBe(
+    "Couldn't connect to the MCP server.",
+  );
+});

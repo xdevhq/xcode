@@ -67,6 +67,8 @@ export interface McpHarnessSessionConfig {
   readonly catalogRevision?: number;
   readonly appliesMcpCatalogOnTurn?: boolean;
   readonly nativeRuntimeId?: string;
+  /** The folder the runtime works in, where catalog commands run by default. */
+  readonly workspaceCwd?: string | undefined;
   readonly authorizationHeader: string;
   /** Omit preview_* instructions when the user withholds agent browser access. */
   readonly browserToolsAvailable: boolean;

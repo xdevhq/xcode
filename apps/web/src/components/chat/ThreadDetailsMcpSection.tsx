@@ -127,7 +127,9 @@ export default function ThreadDetailsMcpSection(props: {
           Servers can be switched for this thread once it has run.
         </p>
       ) : delivery && (delivery.tone === "warning" || delivery.tone === "error") ? (
-        <p className="px-2.5 pt-1 text-2xs text-muted-foreground">{delivery.label}</p>
+        <p className="px-2.5 pt-1 text-2xs text-muted-foreground [overflow-wrap:anywhere]">
+          {delivery.detail ?? delivery.label}
+        </p>
       ) : null}
     </ThreadDetailsSection>
   );

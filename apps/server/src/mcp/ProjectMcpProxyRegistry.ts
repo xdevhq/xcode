@@ -6,18 +6,21 @@ import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 import { makeProjectMcpTransport } from "./ProjectMcpTransport.ts";
-import { connectProjectMcp } from "./ProjectMcpConnection.ts";
+import { connectProjectMcp, describeProjectMcpFailure } from "./ProjectMcpConnection.ts";
 import * as Secrets from "./ProjectMcpSecretStore.ts";
 import * as OAuth from "./ProjectMcpOAuth.ts";
 
 export class ProjectMcpConnectionError extends Schema.TaggedError<ProjectMcpConnectionError>()(
   "ProjectMcpConnectionError",
-  {},
+  /** Safe to show: known secrets are removed. */
+  { reason: Schema.String },
 ) {
   override get message(): string {
     return "MCP upstream connection failed.";
   }
 }
+
+const isConnectionError = Schema.is(ProjectMcpConnectionError);
 
 export interface ProjectMcpConnection {
   readonly entry: ResolvedMcpCatalogEntry;
@@ -28,6 +31,7 @@ export class ProjectMcpProxyRegistry extends Context.Service<
   {
     readonly connect: (
       entry: ResolvedMcpCatalogEntry,
+      workspaceCwd?: string,
     ) => Effect.Effect<ProjectMcpConnection, ProjectMcpConnectionError, Scope.Scope>;
   }
 >()("xcode/mcp/ProjectMcpProxyRegistry") {}
@@ -36,7 +40,7 @@ const make = Effect.gen(function* () {
   const oauth = yield* OAuth.ProjectMcpOAuth;
   return ProjectMcpProxyRegistry.of({
     connect: Effect.fn("ProjectMcpProxyRegistry.connect")(
-      function* (entry) {
+      function* (entry, workspaceCwd) {
         const owner = Secrets.credentialOwnerIdForDefinition(
           entry.logicalServerId,
           entry.transportDefinitionId,
@@ -67,11 +71,20 @@ const make = Effect.gen(function* () {
                 makeProjectMcpTransport({
                   serverId: owner,
                   transport: entry.transport,
+                  workspaceCwd,
                   resolveSecret: (ref) => resolved.get(ref),
                   ...(provider ? { oauthProvider: provider } : {}),
                 }),
               ),
-            catch: () => new ProjectMcpConnectionError(),
+            catch: (cause) =>
+              new ProjectMcpConnectionError({
+                reason: describeProjectMcpFailure(
+                  cause,
+                  entry.transport,
+                  resolved.values(),
+                  provider === undefined,
+                ),
+              }),
           }),
           (value) =>
             Effect.promise(() => value.close().catch(() => undefined)).pipe(
@@ -81,7 +94,13 @@ const make = Effect.gen(function* () {
         );
         return { entry, client };
       },
-      Effect.mapError(() => new ProjectMcpConnectionError()),
+      Effect.mapError((error) =>
+        isConnectionError(error)
+          ? error
+          : new ProjectMcpConnectionError({
+              reason: "A stored secret or sign-in for this server is unavailable. Set it up again.",
+            }),
+      ),
     ),
   });
 });

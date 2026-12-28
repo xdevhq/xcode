@@ -50,6 +50,8 @@ export const describeProjectMcpFailure = (
   cause: unknown,
   transport: ProjectMcpTransport,
   secretValues: Iterable<string> = [],
+  /** Off when a secret could be in the text that is not in `secretValues`, such as an OAuth token. */
+  includeDetail = true,
 ): string => {
   const errors: Array<unknown> = [];
   for (let current = cause; current !== undefined && errors.length < 8;) {
@@ -85,6 +87,7 @@ export const describeProjectMcpFailure = (
     if (code === "ECONNREFUSED") return "Connection refused. Check that the server is running.";
     if (code === "ENOTFOUND" || code === "EAI_AGAIN") return "Couldn't resolve the server's host.";
   }
+  if (!includeDetail) return "Couldn't connect to the MCP server.";
   const innermost = errors.findLast((error) => error instanceof Error);
   let detail = innermost instanceof Error ? innermost.message : "";
   for (const value of secretValues)
