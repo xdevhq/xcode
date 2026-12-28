@@ -374,7 +374,7 @@ export function agentServersToImport(
         ? msg("In Settings → Tools")
         : canImportAgentServer(server)
           ? null
-          : msg("Needs an https:// address"),
+          : msg("Needs an https:// address for its headers"),
   }));
   return rows.sort(
     (left, right) =>

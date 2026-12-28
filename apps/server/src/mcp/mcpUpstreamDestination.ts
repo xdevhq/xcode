@@ -8,13 +8,18 @@ const isLoopbackHost = (hostname: string): boolean => {
 };
 
 /**
- * Where X may send an upstream credential: HTTPS anywhere, plain HTTP only to this machine.
- * A URL with userinfo is refused, since fetch would turn it into another credential.
+ * An address X Code may connect to at all. A URL with userinfo is refused, since fetch would turn it
+ * into a credential.
  */
-export const parseCredentialDestination = (text: string): URL | undefined => {
+export const parseServerAddress = (text: string): URL | undefined => {
   if (!URL.canParse(text)) return undefined;
   const url = new URL(text);
   if (url.username !== "" || url.password !== "") return undefined;
-  if (url.protocol === "https:") return url;
-  return url.protocol === "http:" && isLoopbackHost(url.hostname) ? url : undefined;
+  return url.protocol === "https:" || url.protocol === "http:" ? url : undefined;
+};
+
+/** Where X may send an upstream credential: HTTPS anywhere, plain HTTP only to this machine. */
+export const parseCredentialDestination = (text: string): URL | undefined => {
+  const url = parseServerAddress(text);
+  return url?.protocol === "https:" || (url && isLoopbackHost(url.hostname)) ? url : undefined;
 };

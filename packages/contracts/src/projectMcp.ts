@@ -18,24 +18,28 @@ const isLoopbackHostname = (hostname: string): boolean =>
   hostname === "::1" ||
   /^127(?:\.\d{1,3}){3}$/.test(hostname);
 
+const serverUrl = (value: string): URL | undefined => {
+  if (!URL.canParse(value)) return undefined;
+  const url = new URL(value);
+  return (url.protocol === "https:" || url.protocol === "http:") &&
+    url.username === "" &&
+    url.password === ""
+    ? url
+    : undefined;
+};
+
 const isCredentialUrl = (value: string): boolean => {
-  try {
-    const url = new URL(value);
-    const isAllowedScheme =
-      url.protocol === "https:" || (url.protocol === "http:" && isLoopbackHostname(url.hostname));
-    return isAllowedScheme && url.username === "" && url.password === "";
-  } catch {
-    return false;
-  }
+  const url = serverUrl(value);
+  return url !== undefined && (url.protocol === "https:" || isLoopbackHostname(url.hostname));
 };
 
 /**
  * A variable can stand for any part of an address, so this only refuses one that could never be
  * allowed. What the variables make of it is checked each time it is used.
  */
-const isAddressTemplate = (value: string): boolean =>
+const mayBecome = (value: string, isAllowed: (url: string) => boolean): boolean =>
   value.search(ENVIRONMENT_REFERENCE) === 0 ||
-  isCredentialUrl(
+  isAllowed(
     value.replace(ENVIRONMENT_REFERENCE, (_match, _name, _fallback, offset: number) =>
       /:\d*$/.test(value.slice(0, offset)) ? "0" : "localhost",
     ),
@@ -45,11 +49,14 @@ export const ProjectMcpUrl = Schema.String.check(
   Schema.isTrimmed(),
   Schema.isNonEmpty(),
   Schema.isMaxLength(PROJECT_MCP_URL_MAX_LENGTH),
-  Schema.makeFilter(isAddressTemplate, {
-    message: "Expected an HTTPS or loopback HTTP MCP URL",
+  Schema.makeFilter((value) => mayBecome(value, (url) => serverUrl(url) !== undefined), {
+    message: "Expected an HTTP or HTTPS MCP URL without a user name or password",
   }),
 );
 export type ProjectMcpUrl = typeof ProjectMcpUrl.Type;
+
+/** Whether a header or sign-in may go to this address: over HTTPS, or to X Code's own machine. */
+export const mcpAddressTakesSecrets = (url: string): boolean => mayBecome(url, isCredentialUrl);
 
 /** An address of a sign-in server the user trusts with their client; a token endpoint may have a query. */
 export const ProjectMcpOAuthAddress = Schema.String.check(
@@ -267,31 +274,38 @@ const hasNoOAuthAuthorizationHeader = (input: {
   input.authorization.type !== "oauth" ||
   !input.headers.some(({ name }) => name.toLowerCase() === "authorization");
 
+const sendsNoSecretInClear = (input: {
+  readonly url: string;
+  readonly authorization: { readonly type: "none" | "detect" | "oauth" };
+  readonly headers: ReadonlyArray<unknown>;
+}): boolean =>
+  (input.headers.length === 0 && input.authorization.type !== "oauth") ||
+  mcpAddressTakesSecrets(input.url);
+
+const isSafeHttpTransport = (transport: {
+  readonly url: string;
+  readonly authorization: { readonly type: "none" | "detect" | "oauth" };
+  readonly headers: ReadonlyArray<{ readonly name: string }>;
+}): boolean =>
+  hasDistinctHeaderNames(transport.headers) &&
+  hasNoOAuthAuthorizationHeader(transport) &&
+  sendsNoSecretInClear(transport);
+const SAFE_HTTP_TRANSPORT =
+  "Expected distinct headers, no Authorization header with OAuth, and HTTPS for headers or a sign-in";
+
 const ProjectMcpHttpTransport = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("streamable-http"),
     url: ProjectMcpUrl,
     headers: Schema.Array(ProjectMcpHeader).check(Schema.isMaxLength(PROJECT_MCP_HEADER_LIMIT)),
     authorization: ProjectMcpHttpAuthorizationWithDefault,
-  }).check(
-    Schema.makeFilter(
-      (transport) =>
-        hasDistinctHeaderNames(transport.headers) && hasNoOAuthAuthorizationHeader(transport),
-      { message: "Expected distinct headers and no Authorization header with OAuth" },
-    ),
-  ),
+  }).check(Schema.makeFilter(isSafeHttpTransport, { message: SAFE_HTTP_TRANSPORT })),
   Schema.Struct({
     type: Schema.Literal("legacy-sse"),
     url: ProjectMcpUrl,
     headers: Schema.Array(ProjectMcpHeader).check(Schema.isMaxLength(PROJECT_MCP_HEADER_LIMIT)),
     authorization: ProjectMcpHttpAuthorizationWithDefault,
-  }).check(
-    Schema.makeFilter(
-      (transport) =>
-        hasDistinctHeaderNames(transport.headers) && hasNoOAuthAuthorizationHeader(transport),
-      { message: "Expected distinct headers and no Authorization header with OAuth" },
-    ),
-  ),
+  }).check(Schema.makeFilter(isSafeHttpTransport, { message: SAFE_HTTP_TRANSPORT })),
 ]);
 
 const ProjectMcpHttpTransportDraft = Schema.Union([
@@ -302,13 +316,7 @@ const ProjectMcpHttpTransportDraft = Schema.Union([
       Schema.isMaxLength(PROJECT_MCP_HEADER_LIMIT),
     ),
     authorization: ProjectMcpHttpAuthorizationDraftWithDefault,
-  }).check(
-    Schema.makeFilter(
-      (transport) =>
-        hasDistinctHeaderNames(transport.headers) && hasNoOAuthAuthorizationHeader(transport),
-      { message: "Expected distinct headers and no Authorization header with OAuth" },
-    ),
-  ),
+  }).check(Schema.makeFilter(isSafeHttpTransport, { message: SAFE_HTTP_TRANSPORT })),
   Schema.Struct({
     type: Schema.Literal("legacy-sse"),
     url: ProjectMcpUrl,
@@ -316,13 +324,7 @@ const ProjectMcpHttpTransportDraft = Schema.Union([
       Schema.isMaxLength(PROJECT_MCP_HEADER_LIMIT),
     ),
     authorization: ProjectMcpHttpAuthorizationDraftWithDefault,
-  }).check(
-    Schema.makeFilter(
-      (transport) =>
-        hasDistinctHeaderNames(transport.headers) && hasNoOAuthAuthorizationHeader(transport),
-      { message: "Expected distinct headers and no Authorization header with OAuth" },
-    ),
-  ),
+  }).check(Schema.makeFilter(isSafeHttpTransport, { message: SAFE_HTTP_TRANSPORT })),
 ]);
 
 /**
@@ -736,14 +738,15 @@ const catalogTransportNames = Schema.makeFilter(
       | { readonly type: "stdio"; readonly env: ReadonlyArray<{ readonly name: string }> }
       | {
           readonly type: "streamable-http" | "legacy-sse";
+          readonly url: string;
           readonly authorization: { readonly type: "none" | "detect" | "oauth" };
           readonly headers: ReadonlyArray<{ readonly name: string }>;
         },
   ) =>
     transport.type === "stdio"
       ? hasDistinctEnvironmentVariableNames(transport.env)
-      : hasDistinctHeaderNames(transport.headers) && hasNoOAuthAuthorizationHeader(transport),
-  { message: "Expected distinct names and no Authorization header with OAuth" },
+      : isSafeHttpTransport(transport),
+  { message: `Expected distinct environment variables. ${SAFE_HTTP_TRANSPORT}` },
 );
 export const McpCatalogTransportInput =
   catalogTransportInput(McpCatalogCredentialInput).check(catalogTransportNames);

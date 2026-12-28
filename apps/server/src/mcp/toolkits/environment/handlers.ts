@@ -402,13 +402,11 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
                     .consume({ ref, projectId: caller.projectId })
                     .pipe(Effect.mapError((error) => invalid(error.message))),
           });
-          if (saved) return yield* mcpServersEverywhere(current, projectId);
-          // Tools also takes what Resources can't hold: an http:// address on another machine.
-          if (!isToolsServerName(name))
-            return yield* invalid(
-              "Give this server a name of lowercase letters, digits, `-` and `_`, starting with a letter.",
-            );
+          if (!saved)
+            return yield* invalid("The environment has no server by that name to switch.");
+          return yield* mcpServersEverywhere(current, projectId);
         }
+        if (!isToolsServerName(name)) return yield* invalid("No server has this name.");
         if (projectId !== undefined) {
           const entry =
             server === null

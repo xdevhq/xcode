@@ -227,6 +227,14 @@ it.effect("xcode_mcp_server_update saves a secretRef as a secret and never shows
   }).pipe(
     Effect.provide(
       layerEnvironment({
+        settings: {
+          mcpServers: {
+            linear: {
+              enabled: true,
+              transport: { type: "http", url: "https://mcp.linear.app/mcp", headers: [] },
+            },
+          },
+        },
         consumeSecret: (input) =>
           input.ref === ref
             ? Effect.succeed("lin-secret")
@@ -398,7 +406,20 @@ it.effect("xcode_mcp_server_update sets how a command server starts, in its own 
       transport: { command: "own-2" },
       eager: false,
     });
-  }).pipe(Effect.provide(layerEnvironment())),
+  }).pipe(
+    Effect.provide(
+      layerEnvironment({
+        settings: {
+          mcpServers: {
+            watcher: {
+              enabled: true,
+              transport: { type: "stdio", command: "old", args: [], env: [] },
+            },
+          },
+        },
+      }),
+    ),
+  ),
 );
 
 it("preferences cuts writing-style instructions at a whole grapheme", () => {

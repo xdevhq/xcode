@@ -14,9 +14,7 @@ import {
   makeReadVariables,
   referencedNames,
 } from "./mcpEnvironmentReferences.ts";
-import { parseCredentialDestination } from "./mcpUpstreamDestination.ts";
-
-const isAllowedAddress = (url: string) => parseCredentialDestination(url) !== undefined;
+import { parseCredentialDestination, parseServerAddress } from "./mcpUpstreamDestination.ts";
 
 /** Safe to show: names the variable or secret provider, never a value. */
 export class McpCredentialSourceError extends Schema.TaggedError<McpCredentialSourceError>()(
@@ -110,12 +108,18 @@ const make = Effect.gen(function* () {
       return yield* new McpCredentialSourceError({
         detail: `${what} needs ${[...unset].join(", ")}, which isn't set on the machine X Code runs on.`,
       });
-    if (filled.type === "stdio" ? filled.command.trim() === "" : !isAllowedAddress(filled.url))
-      return yield* new McpCredentialSourceError({
-        detail: local
+    const problem =
+      filled.type === "stdio"
+        ? filled.command.trim() === ""
           ? "The variable in the command is empty."
-          : "The variables in the address don't make an https:// address, or an http:// one on this machine.",
-      });
+          : undefined
+        : parseServerAddress(filled.url) === undefined
+          ? "The variables in the address don't make an https:// or http:// address."
+          : (filled.headers.length > 0 || filled.authorization.type === "oauth") &&
+              parseCredentialDestination(filled.url) === undefined
+            ? "The variables in the address make an http:// address on another machine, where X Code sends no headers or sign-in. Use https://."
+            : undefined;
+    if (problem !== undefined) return yield* new McpCredentialSourceError({ detail: problem });
     return {
       transport: filled,
       secrets: names.flatMap((name) => lookup(name) || []),

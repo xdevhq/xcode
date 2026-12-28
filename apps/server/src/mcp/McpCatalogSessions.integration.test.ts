@@ -654,9 +654,11 @@ it.live("an agent adds, changes, switches and removes servers in Resources", () 
     // Resources can't hold this one, so no one-use secret is read for it.
     yield* Queue.clear(secrets);
     const plain = { url: "http://nas.example/mcp", headers: { "X-Key": key } };
-    assert.isFalse(yield* save("plain", plain));
-    assert.include((yield* save("open", plain).pipe(Effect.flip)).message, "needs an https://");
+    for (const name of ["plain", "open"])
+      assert.include((yield* save(name, plain).pipe(Effect.flip)).message, "an https:// `url`");
     assert.lengthOf(yield* Queue.clear(secrets), 0);
+    yield* save("plain", { url: plain.url });
+    yield* save("plain", null);
 
     // Authority that ends while the save waits stops it.
     const ended = new OrchestratorMcpFailure({ code: "capability_denied", message: "ended" });

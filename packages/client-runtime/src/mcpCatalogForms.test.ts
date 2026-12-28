@@ -111,7 +111,7 @@ describe("MCP editor form", () => {
     });
   });
 
-  it("rejects an Authorization header alongside OAuth and plain HTTP to remote hosts", () => {
+  it("rejects an Authorization header alongside OAuth, and secrets over plain HTTP to another machine", () => {
     const form = mcpFormFromDefinition(definition());
     expect(
       mcpDefinitionInputFromForm({
@@ -120,9 +120,18 @@ describe("MCP editor form", () => {
         headers: [{ ...form.headers[0]!, name: "Authorization" }],
       }),
     ).toMatchObject({ ok: false });
+    const plain = { ...form, url: "http://nas.example/mcp" };
+    expect(mcpDefinitionInputFromForm(plain)).toMatchObject({ ok: false });
     expect(
-      mcpDefinitionInputFromForm({ ...form, url: "http://mcp.example.com/mcp" }),
+      mcpDefinitionInputFromForm({
+        ...plain,
+        headers: [],
+        authorization: { type: "oauth-automatic" },
+      }),
     ).toMatchObject({ ok: false });
+    expect(
+      mcpDefinitionInputFromForm({ ...plain, headers: [], authorization: { type: "none" } }),
+    ).toMatchObject({ ok: true });
     expect(mcpDefinitionInputFromForm({ ...form, url: "http://127.0.0.1:8080/mcp" })).toMatchObject(
       { ok: true },
     );
@@ -199,12 +208,9 @@ describe("MCP editor form", () => {
       ]),
     ).toBe(true);
     expect(canImportAgentServer(server)).toBe(true);
-    expect(
-      canImportAgentServer({
-        ...server,
-        legacySse: { url: "http://nas.example/sse", headers: [] },
-      }),
-    ).toBe(false);
+    const onNas = { ...server.legacySse!, url: "http://nas.example/sse" };
+    expect(canImportAgentServer({ ...server, legacySse: onNas })).toBe(false);
+    expect(canImportAgentServer({ ...server, legacySse: { ...onNas, headers: [] } })).toBe(true);
   });
 
   it("keeps stdio arguments one per line, including spaces", () => {

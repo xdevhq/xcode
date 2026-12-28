@@ -5,6 +5,7 @@ import {
   ProjectMcpEnvironmentVariableName,
   ProjectMcpHeaderName,
   ProjectMcpOAuthAddress,
+  mcpAddressTakesSecrets,
   ProjectMcpUrl,
   SecretRef,
   type SecretProviderId,
@@ -243,11 +244,18 @@ export const isAgentServerInResources = (
       : agentServerAddress(server) === transport.url,
   );
 
-/** Whether Resources can hold it: not an http:// address on another machine, or a kind X can't run. */
+/** Whether Resources can hold it: not headers for an http:// address on another machine, or a kind X can't run. */
 export const canImportAgentServer = (server: AgentMcpServer): boolean => {
   if (server.transport?.type === "stdio") return true;
   const url = agentServerAddress(server);
-  return url !== undefined && decodeUrl(url)._tag === "Some";
+  const headers =
+    server.legacySse?.headers ??
+    (server.transport?.type === "http" ? server.transport.headers : []);
+  return (
+    url !== undefined &&
+    decodeUrl(url)._tag === "Some" &&
+    (headers.length === 0 || mcpAddressTakesSecrets(url))
+  );
 };
 
 /** What importing leaves behind; unlike Settings → Tools, Resources keeps the working folder. */
@@ -457,11 +465,7 @@ function transportFromForm<C>(
   if (url._tag === "None")
     return {
       ok: false,
-      error: resolve(
-        msg(
-          "Enter an https:// URL without a user name or password (http:// only for this machine).",
-        ),
-      ),
+      error: resolve(msg("Enter an https:// or http:// URL without a user name or password.")),
     };
   const headers = [];
   for (const entry of form.headers) {
@@ -527,6 +531,18 @@ function transportFromForm<C>(
     }
   })();
   if (!authorization.ok) return authorization;
+  if (
+    (headers.length > 0 || authorization.value.type === "oauth") &&
+    !mcpAddressTakesSecrets(url.value)
+  )
+    return {
+      ok: false,
+      error: resolve(
+        msg(
+          "Use an https:// URL. X Code sends headers and sign-ins over http:// only to its own machine.",
+        ),
+      ),
+    };
   return {
     ok: true,
     value: {

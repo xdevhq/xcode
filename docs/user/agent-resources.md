@@ -19,8 +19,8 @@ it. A command runs in the thread's folder unless you give it a working directory
 can't connect, the others still work. **All harnesses** also covers harnesses you add later. You can also
 ask an agent to add, change, switch off or remove a server, for everything or for one project, from a
 thread with full access. It adds new servers here for all harnesses and asks for secrets in a private
-card. A server you keep in Settings → Tools is changed there, and so is a new one with an `http://`
-address on another machine, which Resources doesn't take. A server assigned to no harness reaches no session. Type a secret header or environment
+card. A server you keep in Settings → Tools is changed there. A server on another machine needs an
+`https://` address if it has headers or a sign-in; without them, `http://` works too. A server assigned to no harness reaches no session. Type a secret header or environment
 variable into its masked field; it is sent privately when you test or save and is never shown
 again. A stored secret stays as it is until you replace it. Instead of typing a secret you can pick
 where to read it from: an **Environment variable** of the machine X Code runs on, written like

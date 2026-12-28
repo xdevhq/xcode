@@ -4,7 +4,6 @@ import {
   McpDefinitionId,
   McpServerId,
   ProjectId,
-  type AgentMcpServer,
   type McpCatalogDefinition,
 } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
@@ -140,9 +139,13 @@ describe("MCP catalog editor", () => {
   });
 
   it("lists agents' servers that can be imported before those that can't", () => {
-    const server = (name: string, url: string): AgentMcpServer => ({
+    const server = (name: string, url: string, headers: ReadonlyArray<string> = []) => ({
       name,
-      transport: { type: "http", url, headers: [] },
+      transport: {
+        type: "http" as const,
+        url,
+        headers: headers.map((header) => ({ name: header, value: "", sensitive: true })),
+      },
       valuesToEnter: [],
       dropped: [],
       sources: [],
@@ -150,16 +153,18 @@ describe("MCP catalog editor", () => {
     const rows = agentServersToImport(
       [
         server("docs", "https://docs.example/mcp"),
-        server("nas", "http://nas.example/mcp"),
+        server("nas", "http://nas.example/mcp", ["X-Key"]),
+        server("open-nas", "http://nas.example/open"),
         server("zoo", "https://zoo.example/mcp"),
       ],
       [definition.transport],
       {},
     );
     expect(rows.map(({ server: { name }, status }) => [name, status])).toEqual([
+      ["open-nas", null],
       ["zoo", null],
       ["docs", "Added"],
-      ["nas", "Needs an https:// address"],
+      ["nas", "Needs an https:// address for its headers"],
     ]);
   });
 });

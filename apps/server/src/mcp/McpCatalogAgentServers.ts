@@ -130,8 +130,8 @@ export class McpCatalogAgentServers extends Context.Service<
       projectId: ProjectId | undefined,
     ) => Effect.Effect<{ readonly [name: string]: McpServerView }, OrchestratorMcpFailure>;
     /**
-     * Adds, replaces or removes (`server: null`) a server. False when it is a new one that
-     * Resources can't hold, which leaves everything as it was, its secrets unread.
+     * Adds, replaces or removes (`server: null`) a server. One that Resources can't hold fails with
+     * its secrets unread. False when a switch names a server the environment doesn't have.
      */
     readonly save: <R>(input: SaveInput<R>) => Effect.Effect<boolean, OrchestratorMcpFailure, R>;
   }
@@ -420,12 +420,10 @@ const make = Effect.gen(function* () {
     const existing = own?.transport ?? inherited?.override?.transport;
     // With stand-ins first: a secret can be read only once, so not for a server that won't fit.
     const fits = yield* draftFor(server, existing, () => Effect.succeed("stand-in"));
-    if (fits === undefined || Option.isNone(decodeName(name))) {
-      if (own === undefined && inherited === undefined) return false;
+    if (fits === undefined || Option.isNone(decodeName(name)))
       return yield* invalid(
-        "This server is in Settings → Resources, which needs an https:// `url`, or an http:// one on this machine, and valid names in `env` and `headers`.",
+        "Settings → Resources can't hold this server. It needs valid names in `env` and `headers`, and an https:// `url` if it has headers or a sign-in and runs on another machine.",
       );
-    }
     const transport = yield* draftFor(server, existing, readSecret);
     if (transport === undefined)
       return yield* invalid("A secret has a value this server can't use.");

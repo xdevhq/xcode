@@ -33,7 +33,7 @@ describe("P7 public catalog credential custody", () => {
       ),
     ).toBe(false);
   });
-  it("rejects unbounded names, URL credentials, and plain HTTP to another machine", () => {
+  it("rejects unbounded names, URL credentials, and secrets over plain HTTP to another machine", () => {
     const draft = input({ name: "Token", secretRef: "secret-reference" });
     expect(
       accepts({
@@ -44,9 +44,15 @@ describe("P7 public catalog credential custody", () => {
         },
       }),
     ).toBe(false);
-    for (const [url, accepted] of [
+    for (const [url, accepted, change] of [
       ["https://user:pass@example.test/mcp", false],
       ["http://remote.example.test/mcp", false],
+      ["http://remote.example.test/mcp", true, { headers: [] }],
+      [
+        "http://remote.example.test/mcp",
+        false,
+        { headers: [], authorization: { type: "oauth", registration: { type: "automatic" } } },
+      ],
       ["ftp://${HOST}/mcp", false],
       ["https://example.test/mcp?team=${TEAM}", true],
       ["${DOCS_URL}", true],
@@ -59,7 +65,7 @@ describe("P7 public catalog credential custody", () => {
             ...draft.operation,
             definition: {
               ...draft.operation.definition,
-              transport: { ...draft.operation.definition.transport, url },
+              transport: { ...draft.operation.definition.transport, url, ...change },
             },
           },
         }),
