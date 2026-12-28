@@ -29,6 +29,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -347,6 +348,9 @@ const make = Effect.gen(function* () {
       orElse: () => Effect.fail(testFailure("The test didn't finish within 30 seconds.")),
     }),
   );
+  // Reconciling treats a prepared secret the catalog doesn't name yet as abandoned, so no write may
+  // be between the two while another one reconciles.
+  const writing = yield* Semaphore.make(1);
   const write = Effect.fn("McpCatalogClientService.write")(function* (
     input: McpCatalogWriteInput,
     sessionId: AuthSessionId,
@@ -511,8 +515,17 @@ const make = Effect.gen(function* () {
       Effect.uninterruptible,
     );
     yield* application.drain().pipe(Effect.ignore);
+    // After the drain, which closes the connections still holding a removed server's secrets.
+    if (operation.type !== "create")
+      yield* application.reconcile().pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("Could not delete unused MCP secrets; the next start tries again.", {
+            error: error._tag,
+          }),
+        ),
+      );
     return result;
-  });
+  }, writing.withPermits(1));
   const sessionReset = Effect.fn("McpCatalogClientService.sessionReset")(function* (
     input: McpCatalogSessionMutationInput,
     sessionId: AuthSessionId,

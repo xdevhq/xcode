@@ -605,16 +605,16 @@ it.effect(
         {
           scope: "session",
           scopeId: session.catalogSessionId,
-          expectedRevision: 1,
+          expectedRevision: 2,
           operation: { type: "reset" },
         },
         actor,
       );
       assert.equal(reset.snapshot?.desired.length, 1);
-      assert.equal(
-        (yield* service.read({ scope: "project", scopeId: projectId }, actor)).revision,
-        2,
-      );
+      // The project's change to the removed server goes with it.
+      const project = yield* service.read({ scope: "project", scopeId: projectId }, actor);
+      assert.equal(project.revision, 3);
+      assert.deepStrictEqual(project.overrides, []);
     }).pipe(Effect.provide(layer)),
 );
 

@@ -365,6 +365,10 @@ function fixture(
       recover: unused,
       reconnect: unused,
       disconnect: unused,
+      reconcile: () =>
+        Effect.sync(() => {
+          calls.push("reconcile");
+        }),
       drain: () =>
         Effect.sync(() => {
           calls.push("drain");

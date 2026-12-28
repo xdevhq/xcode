@@ -134,11 +134,21 @@ const make = Effect.gen(function* () {
       }),
     );
   });
+  /** A catalog that can't be replaced stays active, but never with a server it should have lost. */
+  const closeRemoved = Effect.fn("McpCatalogApplicationService.closeRemoved")(function* (
+    snapshot: McpCatalogSnapshot,
+  ) {
+    const wanted = new Set(snapshot.desired.map(({ logicalServerId }) => logicalServerId));
+    const session = yield* gateway.resolveCatalogSession(snapshot.catalogSessionId);
+    if (session?.entries.some(({ logicalServerId }) => !wanted.has(logicalServerId)))
+      yield* gateway.disposeCatalogSession(snapshot.catalogSessionId);
+  });
   const applySnapshot = Effect.fn("McpCatalogApplicationService.applySnapshot")(function* (
     snapshot: McpCatalogSnapshot,
   ) {
     yield* stage(snapshot).pipe(
       Effect.flatMap((staged) => (staged ? record(snapshot) : Effect.void)),
+      Effect.tapError(() => closeRemoved(snapshot)),
       Effect.catch(() =>
         catalog
           .recordApplication({
@@ -309,6 +319,8 @@ const make = Effect.gen(function* () {
     prepareNativeRuntime: (input: Parameters<typeof prepareNativeRuntime>[0]) =>
       prepareLock.withLock(input.threadId, prepareNativeRuntime(input)),
     drain,
+    /** Deletes stored secrets that no server, thread or project refers to anymore. */
+    reconcile,
   };
   yield* Effect.acquireRelease(
     sessions.onCatalogEndpointAcknowledged((acknowledged) =>

@@ -1,0 +1,362 @@
+// oxlint-disable effecttsgo/node-builtin-import -- a real MCP server whose open streams show whether a connection was closed
+import * as NodeHttp from "node:http";
+
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it } from "@effect/vitest";
+import {
+  AuthOrchestrationReadScope,
+  AuthSessionId,
+  AuthSettingsWriteScope,
+  EnvironmentId,
+  HarnessInstanceId,
+  McpServerId,
+  ProjectId,
+  ProjectMcpHeaderName,
+  SecretRef,
+  ThreadId,
+} from "@xcode/contracts";
+import {
+  layer as sessionsLayer,
+  McpHarnessSessions,
+} from "@xcode/harness-core/server/McpHarnessSessions";
+import * as SecretResolver from "@xcode/secret-provider-core/server/SecretResolver";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import { FetchHttpClient } from "effect/http";
+import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import { AssistantNativeResources } from "../assistants/AssistantNativeResources.ts";
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerConfig from "../config.ts";
+import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
+import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
+import * as AuthSessions from "../persistence/AuthSessions.ts";
+import * as Sqlite from "../persistence/Sqlite.ts";
+import { PluginService } from "../plugins/PluginService.ts";
+import { SecretRequests } from "../secrets/SecretRequests.ts";
+import * as McpCatalogAliasStore from "./McpCatalogAliasStore.ts";
+import * as McpCatalogApplicationService from "./McpCatalogApplicationService.ts";
+import * as McpCatalogClientService from "./McpCatalogClientService.ts";
+import * as McpCatalogGateway from "./McpCatalogGateway.ts";
+import * as McpCatalogService from "./McpCatalogService.ts";
+import { approve, oauthServer } from "./McpClientOAuth.testkit.ts";
+import * as McpCredentialSources from "./McpCredentialSources.ts";
+import { type McpNativeRuntimeBinding, McpSessionRegistry } from "./McpSessionRegistry.ts";
+import * as ProjectMcpOAuth from "./ProjectMcpOAuth.ts";
+import * as ProjectMcpProxyRegistry from "./ProjectMcpProxyRegistry.ts";
+import * as ProjectMcpSecretStore from "./ProjectMcpSecretStore.ts";
+
+const environmentId = EnvironmentId.make("environment");
+const projectId = ProjectId.make("project");
+const harnessInstanceId = HarnessInstanceId.make("codex");
+const authSessionId = AuthSessionId.make("session");
+const serverId = McpServerId.make("tickets");
+const NOW = "2026-01-01T00:00:00.000Z";
+const redirectOrigin = "http://127.0.0.1:4100";
+const thread = (name: string) => ThreadId.make(name);
+
+/** An MCP server that takes the mock issuer's tokens and says when a connection opens or closes. */
+const mcpServer = (issuer: string) =>
+  Effect.gen(function* () {
+    const streams = yield* Queue.unbounded<"opened" | "closed">();
+    const server = yield* Effect.acquireRelease(
+      Effect.callback<NodeHttp.Server>((resume) => {
+        const http = NodeHttp.createServer((request, response) => {
+          let body = "";
+          request.on("data", (chunk) => (body += chunk));
+          request.on("end", () => {
+            const json = (status: number, value: unknown) => {
+              response.writeHead(status, { "content-type": "application/json" });
+              response.end(JSON.stringify(value));
+            };
+            const url = `http://${request.headers.host}/mcp`;
+            if (request.url?.startsWith("/.well-known/oauth-protected-resource"))
+              return json(200, { resource: url, authorization_servers: [issuer] });
+            if (request.url !== "/mcp") return json(404, {});
+            if (request.headers["x-key"] !== "typed-secret") return json(403, {});
+            if (!request.headers.authorization) return json(401, {});
+            if (request.method === "GET") {
+              response.writeHead(200, { "content-type": "text/event-stream" });
+              response.flushHeaders();
+              Queue.offerUnsafe(streams, "opened");
+              response.on("close", () => void Queue.offerUnsafe(streams, "closed"));
+              return;
+            }
+            const message = JSON.parse(body) as { id?: number; method: string; params: any };
+            if (message.id === undefined) return response.writeHead(202).end();
+            json(200, {
+              jsonrpc: "2.0",
+              id: message.id,
+              result:
+                message.method === "initialize"
+                  ? {
+                      protocolVersion: message.params.protocolVersion,
+                      capabilities: { tools: {} },
+                      serverInfo: { name: "tickets", version: "1" },
+                    }
+                  : { tools: [] },
+            });
+          });
+        });
+        http.listen(0, "127.0.0.1", () => resume(Effect.succeed(http)));
+      }),
+      (http) =>
+        Effect.sync(() => {
+          http.closeAllConnections();
+          http.close();
+        }),
+    );
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    return {
+      url: `http://127.0.0.1:${port}/mcp`,
+      /** The next connections to open or close; fails soon when one stays as it was. */
+      next: (count: number) => Queue.takeN(streams, count).pipe(Effect.timeout("3 seconds")),
+    };
+  });
+
+const registryLayer = Layer.sync(McpSessionRegistry, () => {
+  const bindings = new Map<string, McpNativeRuntimeBinding>();
+  return McpSessionRegistry.of({
+    bindNativeRuntime: (binding) =>
+      Effect.sync(() => void bindings.set(binding.harnessSessionId, binding)),
+    resolveNativeRuntime: (identity) => Effect.sync(() => bindings.get(identity)),
+    onRevoke: () => Effect.succeed(() => {}),
+    issue: () => Effect.die("no session is issued here"),
+    resolve: () => Effect.undefined,
+    touch: () => Effect.void,
+    revokeHarnessSession: (identity) => Effect.sync(() => void bindings.delete(identity)),
+    revokeThread: () => Effect.void,
+    revokeAll: Effect.void,
+  });
+});
+
+/** The one operation of a surrounding service that these flows reach. */
+const only = <I, S extends object>(service: Context.Key<I, S>, reached: Partial<S>) =>
+  Layer.succeed(service, reached as S);
+
+const person = Layer.mergeAll(
+  only(SecretRequests, { consume: () => Effect.succeed("typed-secret") }),
+  only(ServerEnvironment, { getEnvironmentId: Effect.succeed(environmentId) }),
+);
+
+const surroundings = Layer.mergeAll(
+  only(AssistantNativeResources, { tools: () => Effect.undefined }),
+  only(PluginService, { agentCatalog: Effect.succeed([]) }),
+  only(ProjectionStoreV2, { getThreadShell: () => Effect.succeed(null) }),
+);
+
+const gatewayLayer = Layer.effect(
+  McpCatalogGateway.McpCatalogGateway,
+  McpCatalogGateway.__testing.make,
+).pipe(Layer.provide(McpCatalogAliasStore.layer), Layer.provide(surroundings));
+
+const layer = McpCatalogClientService.layer.pipe(
+  Layer.provideMerge(McpCatalogApplicationService.layer),
+  Layer.provideMerge(gatewayLayer),
+  Layer.provideMerge(ProjectMcpProxyRegistry.layer),
+  Layer.provideMerge(ProjectMcpOAuth.layer),
+  Layer.provideMerge(McpCredentialSources.layer),
+  Layer.provideMerge(ProjectMcpSecretStore.layer),
+  Layer.provideMerge(McpCatalogService.layer),
+  Layer.provideMerge(Layer.mergeAll(sessionsLayer, registryLayer, person)),
+  Layer.provide(SecretResolver.layer({ drivers: [], secretProviders: Effect.succeed({}) })),
+  Layer.provide(ServerSecretStore.layer),
+  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-mcp-removal-" })),
+  Layer.provideMerge(AuthSessions.layer),
+  Layer.provideMerge(Sqlite.layerMemory),
+  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, FetchHttpClient.layer)),
+);
+
+/** Threads that each ran with the server, which needs a typed secret and a sign-in. */
+const setup = Effect.fn("McpServerRemoval.setup")(function* (threads: ReadonlyArray<ThreadId>) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`INSERT INTO projection_projects(project_id,title,workspace_root,scripts_json,created_at,updated_at) VALUES(${projectId},'Project','/project','[]',${NOW},${NOW})`;
+  yield* (yield* AuthSessions.AuthSessionRepository).create({
+    sessionId: authSessionId,
+    subject: "human",
+    scopes: [AuthOrchestrationReadScope, AuthSettingsWriteScope],
+    method: "browser-session-cookie",
+    client: {
+      label: null,
+      ipAddress: null,
+      userAgent: null,
+      deviceType: "unknown",
+      os: null,
+      browser: null,
+    },
+    issuedAt: DateTime.makeUnsafe(NOW),
+    expiresAt: DateTime.makeUnsafe("2099-01-01T00:00:00Z"),
+  });
+
+  const mock = yield* oauthServer();
+  const upstream = yield* mcpServer(mock.base);
+  const client = yield* McpCatalogClientService.McpCatalogClientService;
+  const application = yield* McpCatalogApplicationService.McpCatalogApplicationService;
+  const sessions = yield* McpHarnessSessions;
+  const oauth = yield* ProjectMcpOAuth.ProjectMcpOAuth;
+  const created = yield* client.write(
+    {
+      scope: "global",
+      scopeId: environmentId,
+      expectedRevision: 0,
+      operation: {
+        type: "create",
+        logicalServerId: serverId,
+        definition: {
+          name: "Tickets",
+          enabled: true,
+          harnessInstanceIds: [harnessInstanceId],
+          transport: {
+            type: "streamable-http",
+            url: upstream.url,
+            headers: [
+              {
+                name: ProjectMcpHeaderName.make("X-Key"),
+                credential: { name: "Key", secretRef: SecretRef.make("secret-ref") },
+              },
+            ],
+            authorization: { type: "oauth", registration: { type: "automatic" } },
+          },
+        },
+      },
+    },
+    authSessionId,
+  );
+  const target = {
+    projectId,
+    logicalServerId: serverId,
+    transportDefinitionId: created.definitions[0]!.definitionId,
+  };
+  const open = Effect.fnUntraced(function* (threadId: ThreadId) {
+    yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_harness,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES(${threadId},${projectId},'Thread',${harnessInstanceId},'full-access','default',${NOW},${NOW},'{}')`;
+    yield* sessions.set({
+      environmentId,
+      threadId,
+      harnessSessionId: `session:${threadId}`,
+      harnessInstanceId,
+      endpoint: "http://127.0.0.1/mcp",
+      catalogEndpoint: `http://127.0.0.1/mcp/catalog/session:${threadId}`,
+      authorizationHeader: "Bearer test",
+      browserToolsAvailable: false,
+    });
+    yield* application.prepareNativeRuntime({
+      threadId,
+      projectId,
+      harnessInstanceId,
+      runtimeId: `runtime:${threadId}`,
+    });
+  });
+  yield* Effect.forEach(threads, open, { discard: true });
+  const signIn = Effect.gen(function* () {
+    const { authorizationUrl } = yield* client.oauthBegin(target, authSessionId, redirectOrigin);
+    const response = yield* oauth.completeCallback(new Request(approve(authorizationUrl)));
+    assert.strictEqual(response.status, 200);
+  });
+  return { client, target, upstream, signIn, sql };
+});
+
+/** Files of secrets that belong to servers, as they are on disk. */
+const secretFiles = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const { secretsDir } = yield* ServerConfig.ServerConfig;
+  const files = yield* fs.readDirectory(secretsDir);
+  return files.filter((file) => file.startsWith("project-mcp-credential-")).length;
+});
+
+const failureIn = Effect.fnUntraced(function* (threadId: ThreadId) {
+  const catalog = yield* McpCatalogService.McpCatalogService;
+  const gateway = yield* McpCatalogGateway.McpCatalogGateway;
+  const snapshot = yield* catalog.activeSessionForThread(threadId);
+  const session = yield* gateway.resolveCatalogSession(snapshot!.catalogSessionId);
+  return {
+    wants: snapshot!.desired.map(({ name }) => name),
+    serves: session?.entries.map(({ name }) => name),
+    failures: session?.failures.map(({ reason }) => reason),
+  };
+});
+
+it.live("removing a server closes its connections and deletes its secrets everywhere", () =>
+  Effect.gen(function* () {
+    const running = [thread("one"), thread("two")];
+    const { client, upstream, signIn, target } = yield* setup(running);
+    yield* signIn;
+    assert.deepStrictEqual(yield* upstream.next(2), ["opened", "opened"]);
+    assert.deepStrictEqual(yield* failureIn(running[0]!), {
+      wants: ["Tickets"],
+      serves: ["Tickets"],
+      failures: [],
+    });
+    assert.strictEqual(yield* secretFiles, 2);
+
+    yield* client.write(
+      {
+        scope: "global",
+        scopeId: environmentId,
+        expectedRevision: 1,
+        operation: { type: "remove", logicalServerId: serverId },
+      },
+      authSessionId,
+    );
+
+    assert.deepStrictEqual(yield* upstream.next(2), ["closed", "closed"]);
+    for (const threadId of running)
+      assert.deepStrictEqual(yield* failureIn(threadId), { wants: [], serves: [], failures: [] });
+    assert.strictEqual(yield* secretFiles, 0);
+    const secrets = yield* ProjectMcpSecretStore.ProjectMcpSecretStore;
+    assert.deepStrictEqual(yield* secrets.listServerIds(), []);
+    const oauth = yield* ProjectMcpOAuth.ProjectMcpOAuth;
+    assert.isUndefined(
+      yield* oauth.accessToken({
+        serverId: ProjectMcpSecretStore.credentialOwnerIdForDefinition(
+          serverId,
+          target.transportDefinitionId,
+        ),
+        name: "Tickets",
+        resource: upstream.url,
+      }),
+    );
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.live("signing out closes the server's connections and keeps its other secrets", () =>
+  Effect.gen(function* () {
+    const running = thread("one");
+    const { client, upstream, signIn, target } = yield* setup([running]);
+    yield* signIn;
+    assert.deepStrictEqual(yield* upstream.next(1), ["opened"]);
+    yield* client.oauthDisconnect(target, authSessionId);
+    assert.deepStrictEqual(yield* upstream.next(1), ["closed"]);
+    assert.strictEqual(yield* secretFiles, 1);
+    const after = yield* failureIn(running);
+    assert.deepStrictEqual(after.serves, ["Tickets"]);
+    assert.include(after.failures?.[0], "Sign in");
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.live("a deleted thread neither blocks other threads nor keeps a removed server's secrets", () =>
+  Effect.gen(function* () {
+    const running = thread("running");
+    const deleted = ["a", "b", "c", "d"].map(thread);
+    const { client, upstream, signIn, sql } = yield* setup([...deleted, running]);
+    yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at=${NOW} WHERE thread_id<>${running}`;
+    yield* signIn;
+    assert.deepStrictEqual(yield* upstream.next(1), ["opened"]);
+    assert.deepStrictEqual((yield* failureIn(running)).failures, []);
+    yield* client.write(
+      {
+        scope: "global",
+        scopeId: environmentId,
+        expectedRevision: 1,
+        operation: { type: "remove", logicalServerId: serverId },
+      },
+      authSessionId,
+    );
+    assert.strictEqual(yield* secretFiles, 0);
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);

@@ -318,6 +318,55 @@ const make = Effect.gen(function* () {
       try: () => validateEffectiveCatalog({ definitions }),
       catch: (e) => e as McpCatalogMutationError,
     });
+  /**
+   * Edits leave a session's own copy alone, but a removed server's secrets are deleted, so it goes
+   * from every session and from every project's changes to it.
+   */
+  const removeFromCopies = Effect.fn("McpCatalogService.removeFromCopies")(function* (
+    removed: McpServerId,
+  ) {
+    const projects = yield* sql<{
+      scope_id: string;
+      overrides_json: string;
+    }>`SELECT scope_id,overrides_json FROM xcode_workflow_v2_mcp_catalog_scopes WHERE scope='project'`;
+    for (const project of projects) {
+      const overrides = yield* decodeJson(Schema.Array(McpCatalogOverride), project.overrides_json);
+      const kept = overrides.filter(({ targetId }) => targetId !== removed);
+      if (kept.length < overrides.length)
+        yield* sql`UPDATE xcode_workflow_v2_mcp_catalog_scopes SET overrides_json=${encodeJson(kept)},revision=revision+1 WHERE scope='project' AND scope_id=${project.scope_id}`;
+    }
+    const rows =
+      yield* sql<SessionRow>`SELECT catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json FROM xcode_workflow_v2_mcp_catalog_sessions`;
+    const others = (definitions: ReadonlyArray<McpCatalogDefinition>) =>
+      definitions.filter(({ logicalServerId }) => logicalServerId !== removed);
+    for (const row of rows) {
+      const snapshot = yield* decodeJson(McpCatalogSnapshot, row.snapshot_json);
+      const { baseline, desired, applied } = snapshot;
+      if (
+        snapshot.disposedAt !== undefined ||
+        [...baseline, ...desired, ...applied].every(
+          ({ logicalServerId }) => logicalServerId !== removed,
+        )
+      )
+        continue;
+      const definitions = yield* decodeJson(
+        Schema.Array(McpCatalogDefinition),
+        row.definitions_json,
+      );
+      const overrides = yield* decodeJson(Schema.Array(McpCatalogOverride), row.overrides_json);
+      yield* sql`UPDATE xcode_workflow_v2_mcp_catalog_sessions SET definitions_json=${encodeJson(others(definitions))},overrides_json=${encodeJson(overrides.filter(({ targetId }) => targetId !== removed))} WHERE catalog_session_id=${row.catalog_session_id}`;
+      yield* saveSession(
+        {
+          ...snapshot,
+          baseline: others(baseline),
+          desired: others(desired),
+          applied: others(applied),
+          desiredRevision: snapshot.desiredRevision + 1,
+        },
+        true,
+      );
+    }
+  });
   const write = Effect.fn("McpCatalogService.write")(function* (
     input: PersistedMcpCatalogWriteInput,
     actor: McpCatalogActor,
@@ -411,6 +460,13 @@ const make = Effect.gen(function* () {
             {
               ...row.snapshot,
               desired,
+              // What was applied keeps a server's secrets, which a removal deletes.
+              applied:
+                operation.type === "remove"
+                  ? row.snapshot.applied.filter(
+                      ({ logicalServerId }) => logicalServerId !== operation.logicalServerId,
+                    )
+                  : row.snapshot.applied,
               baseline: operation.type === "reset" ? definitions : row.snapshot.baseline,
               desiredRevision: current.revision + 1,
             },
@@ -451,6 +507,7 @@ const make = Effect.gen(function* () {
             );
         }
         yield* sql`INSERT INTO xcode_workflow_v2_mcp_catalog_scopes(scope,scope_id,revision,definitions_json,overrides_json) VALUES(${input.scope},${input.scopeId},${current.revision + 1},${encodeJson(definitions)},${encodeJson(overrides)}) ON CONFLICT(scope,scope_id) DO UPDATE SET revision=excluded.revision,definitions_json=excluded.definitions_json,overrides_json=excluded.overrides_json`;
+        if (operation.type === "remove") yield* removeFromCopies(operation.logicalServerId);
         return { revision: current.revision + 1, definitions, overrides };
       }),
     ).pipe(Effect.ensuring(notifySessionChanges));
@@ -631,10 +688,12 @@ const make = Effect.gen(function* () {
       }),
     ).pipe(Effect.ensuring(notifySessionChanges));
   });
+  /** Deleting is final for threads and projects, so nothing of theirs is used or kept again. */
+  const ofDeletedThread = sql`(EXISTS(SELECT 1 FROM orchestration_v2_projection_threads t WHERE t.thread_id=xcode_workflow_v2_mcp_catalog_sessions.thread_id AND t.deleted_at IS NOT NULL) OR EXISTS(SELECT 1 FROM projection_projects p WHERE p.project_id=xcode_workflow_v2_mcp_catalog_sessions.project_id AND p.deleted_at IS NOT NULL))`;
   const retainedSessions = Effect.fn("McpCatalogService.retainedSessions")(function* () {
     const rows = yield* sql<{
       snapshot_json: string;
-    }>`SELECT snapshot_json FROM xcode_workflow_v2_mcp_catalog_sessions ORDER BY catalog_session_id`;
+    }>`SELECT snapshot_json FROM xcode_workflow_v2_mcp_catalog_sessions WHERE NOT ${ofDeletedThread} ORDER BY catalog_session_id`;
     const sessions = yield* Effect.forEach(rows, (row) =>
       decodeJson(McpCatalogSnapshot, row.snapshot_json),
     );
@@ -647,7 +706,7 @@ const make = Effect.gen(function* () {
         const rows = yield* sql<{
           definitions_json: string;
           overrides_json: string;
-        }>`SELECT definitions_json,overrides_json FROM xcode_workflow_v2_mcp_catalog_scopes`;
+        }>`SELECT definitions_json,overrides_json FROM xcode_workflow_v2_mcp_catalog_scopes WHERE NOT (scope='project' AND EXISTS(SELECT 1 FROM projection_projects p WHERE p.project_id=scope_id AND p.deleted_at IS NOT NULL))`;
         const definitions: Array<McpCatalogDefinition> = [];
         for (const row of rows) {
           definitions.push(
@@ -669,7 +728,7 @@ const make = Effect.gen(function* () {
               });
         }
         const sessions =
-          yield* sql<SessionRow>`SELECT catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json FROM xcode_workflow_v2_mcp_catalog_sessions`;
+          yield* sql<SessionRow>`SELECT catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json FROM xcode_workflow_v2_mcp_catalog_sessions WHERE NOT ${ofDeletedThread}`;
         for (const row of sessions) {
           const session = yield* decodeJson(McpCatalogSnapshot, row.snapshot_json);
           if (session.disposedAt) continue;
