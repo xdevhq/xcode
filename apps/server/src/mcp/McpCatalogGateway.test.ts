@@ -93,7 +93,7 @@ const setupWith = Effect.fn("testMcpCatalogGateway.setup")(function* (
   let connect: Parameters<typeof ProjectMcpProxyRegistry.of>[0]["connect"] = () =>
     Effect.fail(new ProjectMcpConnectionError({ reason: "Connection refused." }));
   const proxy = ProjectMcpProxyRegistry.of({
-    connect: (entry) => Effect.suspend(() => connect(entry)),
+    connect: (...input) => Effect.suspend(() => connect(...input)),
   });
   let allowedTools: ReadonlyArray<string> | undefined;
   // Absent by default so catalog-only cases keep their exact tool lists.
@@ -347,6 +347,66 @@ it.effect("a server that cannot connect or list its tools leaves the others usab
     expect((yield* gateway.resolveCatalogSession(input.catalogSessionId))?.failures).toEqual([
       down,
     ]);
+  }),
+);
+it.effect("reports a command that can't start when it is first used, until it can", () =>
+  Effect.gen(function* () {
+    const { gateway, input, setConnect } = yield* setup;
+    let startFailure: string | undefined;
+    setConnect((entry) =>
+      Effect.gen(function* () {
+        const [left, right] = InMemoryTransport.createLinkedPair();
+        const upstream = new Server(
+          { name: "fixture", version: "1" },
+          { capabilities: { tools: {} } },
+        );
+        upstream.setRequestHandler(CallToolRequestSchema, () => {
+          if (startFailure) throw new Error("not running");
+          return { content: [] };
+        });
+        const client = new Client({ name: "fixture", version: "1" });
+        yield* Effect.promise(async () => {
+          await upstream.connect(right);
+          await client.connect(left);
+        });
+        return { entry, client, startFailure: () => startFailure };
+      }),
+    );
+    const id = McpServerId.make("docs");
+    yield* gateway.applyCatalogRevision({
+      ...input,
+      entries: [
+        {
+          logicalServerId: id,
+          transportDefinitionId: McpDefinitionId.make("docs"),
+          name: "Docs",
+          harnessInstanceId: input.harnessInstanceId,
+          scope: "project",
+          scopeId: "project",
+          transport: { type: "stdio", command: "docs", args: [], env: [] },
+        },
+      ],
+    });
+    const changes = yield* Queue.unbounded<ThreadId>();
+    gateway.onFailuresChanged((threadId) => Queue.offer(changes, threadId).pipe(Effect.asVoid));
+    const call = Effect.suspend(() =>
+      rpc(gateway, input, "tools/call", { name: "docs__find", arguments: {} }),
+    );
+    const failures = gateway
+      .resolveCatalogSession(input.catalogSessionId)
+      .pipe(Effect.map((session) => session?.failures));
+
+    startFailure = "Command not found: docs";
+    expect(yield* call).toMatchObject({
+      error: { message: "Docs is not connected: Command not found: docs" },
+    });
+    expect(yield* Queue.take(changes)).toBe(input.threadId);
+    expect(yield* failures).toEqual([{ logicalServerId: id, reason: startFailure }]);
+
+    startFailure = undefined;
+    expect(yield* call).toMatchObject({ result: { content: [] } });
+    expect(yield* Queue.take(changes)).toBe(input.threadId);
+    expect(yield* failures).toEqual([]);
   }),
 );
 it.effect("requires exact issued identity and revokes endpoint with native credential", () =>

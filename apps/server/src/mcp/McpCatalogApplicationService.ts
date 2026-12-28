@@ -100,6 +100,22 @@ const make = Effect.gen(function* () {
         : {}),
     });
   });
+  /** A command server first runs, and first fails, after its catalog was applied. */
+  const recordFailures = (threadId: ThreadId) =>
+    prepareLock
+      .withLock(
+        threadId,
+        Effect.gen(function* () {
+          const snapshot = yield* catalog.activeSessionForThread(threadId);
+          // Before the harness confirms the catalog, the confirmation records them.
+          if (
+            snapshot?.application?.status === "applied" &&
+            snapshot.application.revision === snapshot.desiredRevision
+          )
+            yield* record(snapshot);
+        }),
+      )
+      .pipe(Effect.ignore);
   const reconcile = Effect.fn("McpCatalogApplicationService.reconcile")(function* () {
     const definitions = yield* catalog.retainedDefinitions();
     yield* secrets.reconcile(
@@ -314,6 +330,10 @@ const make = Effect.gen(function* () {
         )
         .pipe(Effect.ignore),
     ),
+    (dispose) => Effect.sync(dispose),
+  );
+  yield* Effect.acquireRelease(
+    Effect.sync(() => gateway.onFailuresChanged(recordFailures)),
     (dispose) => Effect.sync(dispose),
   );
   yield* Effect.acquireRelease(

@@ -22,6 +22,7 @@ import {
 } from "@xcode/shared/pluginManifest";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { DEFAULT_REQUEST_TIMEOUT_MSEC } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import {
   ListToolsRequestSchema,
   CallToolRequestSchema,
@@ -99,6 +100,8 @@ export interface McpCatalogGatewayShape {
   readonly revokeRuntime: (identity: string) => Effect.Effect<void>;
   readonly disposeCatalogSession: (id: McpCatalogSessionId) => Effect.Effect<void>;
   readonly revokeAll: Effect.Effect<void>;
+  /** Hears when a server of an applied catalog stops or starts working. Returns the unsubscribe. */
+  readonly onFailuresChanged: (listener: (threadId: ThreadId) => Effect.Effect<void>) => () => void;
 }
 export class McpCatalogGateway extends Context.Service<McpCatalogGateway, McpCatalogGatewayShape>()(
   "xcode/mcp/McpCatalogGateway",
@@ -181,7 +184,28 @@ const makeServer = (
   policy: () => Promise<ReadonlyArray<string> | undefined>,
   plugins: PluginSource,
   inflight: Map<RequestId, AbortController>,
+  failuresChanged: () => void,
 ) => {
+  const setFailure = (id: McpServerId, reason: string | undefined) => {
+    if (generation.failures.get(id) === reason) return;
+    if (reason === undefined) generation.failures.delete(id);
+    else generation.failures.set(id, reason);
+    failuresChanged();
+  };
+  /** Runs a request on one server, and tells the agent and the user when its command can't start. */
+  const upstream = async <A>(connection: Proxy.ProjectMcpConnection, run: () => Promise<A>) => {
+    const { logicalServerId, name } = connection.entry;
+    try {
+      const result = await run();
+      if (connection.startFailure) setFailure(logicalServerId, undefined);
+      return result;
+    } catch {
+      const reason = connection.startFailure?.();
+      if (reason === undefined) throw new Error("MCP upstream request failed.");
+      setFailure(logicalServerId, reason);
+      throw new Error(`${name} is not connected: ${reason}`);
+    }
+  };
   const server = new Server(
     { name: "xcode-catalog", version: "1" },
     { capabilities: { tools: {}, resources: {}, prompts: {} } },
@@ -221,11 +245,12 @@ const makeServer = (
           const { logicalServerId } = connection.entry;
           try {
             const items = await list(connection);
-            if (kind === "tools") generation.failures.delete(logicalServerId);
+            if (kind === "tools") setFailure(logicalServerId, connection.startFailure?.());
             return items;
           } catch {
             // Servers may leave out optional lists, but one without its tools is of no use.
-            if (kind === "tools") generation.failures.set(logicalServerId, TOOLS_FAILED_REASON);
+            if (kind === "tools")
+              setFailure(logicalServerId, connection.startFailure?.() ?? TOOLS_FAILED_REASON);
             return [];
           }
         }),
@@ -320,11 +345,12 @@ const makeServer = (
         !allowed.includes(`${target.entry.transportDefinitionId}:${target.name}`)
       )
         throw new Error(ASSISTANT_TOOL_REFUSED_MESSAGE);
-      const result = await target.client
-        .callTool({ ...request.params, name: target.name }, undefined, { signal })
-        .catch(() => {
-          throw new Error("MCP upstream request failed.");
-        });
+      const result = await upstream(target, () =>
+        target.client.callTool({ ...request.params, name: target.name }, undefined, {
+          signal,
+          timeout: DEFAULT_REQUEST_TIMEOUT_MSEC + PROJECT_MCP_HANDSHAKE_TIMEOUT_MS,
+        }),
+      );
       return namespaceContentUris(target.entry.logicalServerId, result) as typeof result;
     }),
   );
@@ -382,9 +408,9 @@ const makeServer = (
         return { contents: [{ uri: request.params.uri, mimeType: "application/json", text }] };
       }
       const target = resource(request.params.uri);
-      const result = await target.client.readResource({ uri: target.uri }, { signal }).catch(() => {
-        throw new Error("MCP upstream request failed.");
-      });
+      const result = await upstream(target, () =>
+        target.client.readResource({ uri: target.uri }, { signal }),
+      );
       return namespaceContentUris(target.entry.logicalServerId, result) as typeof result;
     }),
   );
@@ -404,11 +430,9 @@ const makeServer = (
       if ((await policy()) !== undefined)
         throw new Error("Assistant prompt access requires a configured selection.");
       const target = named(request.params.name);
-      const result = await target.client
-        .getPrompt({ ...request.params, name: target.name }, { signal })
-        .catch(() => {
-          throw new Error("MCP upstream request failed.");
-        });
+      const result = await upstream(target, () =>
+        target.client.getPrompt({ ...request.params, name: target.name }, { signal }),
+      );
       return namespaceContentUris(target.entry.logicalServerId, result) as typeof result;
     }),
   );
@@ -491,6 +515,7 @@ const make = Effect.gen(function* () {
   });
   const sessions = new Map<McpCatalogSessionId, Generation>();
   const inflight = new Map<string, Map<RequestId, AbortController>>();
+  const failureListeners = new Set<(threadId: ThreadId) => Effect.Effect<void>>();
   const stages = new Set<{ readonly input: RegisterCatalogSessionInput; revoked: boolean }>();
   const lock = yield* Semaphore.make(1);
   const valid = (input: RegisterCatalogSessionInput) =>
@@ -554,6 +579,9 @@ const make = Effect.gen(function* () {
           return yield* new McpCatalogGatewayError();
         // Provider history outlives generations and restarts, so issued aliases are durable.
         const issued = yield* aliasStore.read(input.catalogSessionId);
+        const thread = yield* projections
+          .getThreadShell(input.threadId)
+          .pipe(Effect.orElseSucceed(() => null));
         const scope = yield* Scope.make("parallel");
         const failures = new Map<McpServerId, string>();
         const connections = (yield* Effect.forEach(
@@ -561,16 +589,22 @@ const make = Effect.gen(function* () {
           (entry) =>
             Effect.gen(function* () {
               const connectionScope = yield* Scope.fork(scope, "sequential");
-              return yield* proxy.connect(entry, input.workspaceCwd).pipe(
-                Effect.provideService(Scope.Scope, connectionScope),
-                Effect.map((connection) => [connection]),
-                Effect.catch((error) =>
-                  Effect.sync(() => {
-                    failures.set(entry.logicalServerId, error.reason);
-                    return [];
-                  }).pipe(Effect.tap(() => Scope.close(connectionScope, Exit.void))),
-                ),
-              );
+              return yield* proxy
+                .connect(entry, {
+                  threadId: input.threadId,
+                  projectId: thread?.projectId,
+                  workspaceCwd: input.workspaceCwd,
+                })
+                .pipe(
+                  Effect.provideService(Scope.Scope, connectionScope),
+                  Effect.map((connection) => [connection]),
+                  Effect.catch((error) =>
+                    Effect.sync(() => {
+                      failures.set(entry.logicalServerId, error.reason);
+                      return [];
+                    }).pipe(Effect.tap(() => Scope.close(connectionScope, Exit.void))),
+                  ),
+                );
             }),
           { concurrency: "unbounded" },
         ).pipe(Effect.onError(() => Scope.close(scope, Exit.void)))).flat();
@@ -641,6 +675,10 @@ const make = Effect.gen(function* () {
     revokeRuntime,
     disposeCatalogSession,
     revokeAll,
+    onFailuresChanged: (listener) => {
+      failureListeners.add(listener);
+      return () => void failureListeners.delete(listener);
+    },
     handle: Effect.fn("McpCatalogGateway.handle")(function* (identity, pathIdentity, request) {
       if (identity !== pathIdentity) return unauthorized();
       const binding = yield* registry.resolveNativeRuntime(identity);
@@ -685,6 +723,11 @@ const make = Effect.gen(function* () {
             runPromise(callPlugin(active.session.threadId, pluginRequest), { signal }),
         },
         calls,
+        () => {
+          if (sessions.get(active.session.catalogSessionId) !== active) return;
+          for (const listener of failureListeners)
+            void runPromise(listener(active.session.threadId));
+        },
       );
       return yield* Effect.tryPromise({
         try: async () => {

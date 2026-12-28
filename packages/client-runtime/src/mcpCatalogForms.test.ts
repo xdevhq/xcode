@@ -131,6 +131,7 @@ describe("MCP editor form", () => {
         command: "npx",
         args: "-y\n@scope/server\n--root=/a dir",
         env: [],
+        startWithSession: true,
       }),
     ).toMatchObject({
       ok: true,
@@ -139,6 +140,7 @@ describe("MCP editor form", () => {
           type: "stdio",
           command: "npx",
           args: ["-y", "@scope/server", "--root=/a dir"],
+          startWithSession: true,
         },
       },
     });

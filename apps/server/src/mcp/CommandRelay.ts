@@ -5,23 +5,18 @@ import type {
   McpCommandHost,
   McpHarnessSessionConfig,
 } from "@xcode/harness-core/server/mcpSession";
-import { AgentScope } from "@xcode/shared/AgentScope";
-import * as HostProcess from "@xcode/shared/HostProcess";
-import { resolveSpawnCommand } from "@xcode/shared/shell";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ServerConfig from "../config.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
-import * as LaunchedChild from "../process/launchedChild.ts";
-import * as SpawnWorker from "../process/SpawnWorker.ts";
 import * as McpGateway from "./McpGateway.ts";
+import { makeStartCommand } from "./McpCommandProcess.ts";
 import { digest, lastingVariables, openCatalogRoute } from "./StdioCatalog.ts";
-import { type Connect, connectStdio, makeSharedStdioRoute, type StdioServer } from "./StdioMcp.ts";
+import { makeSharedStdioRoute } from "./StdioMcp.ts";
 
 export class CommandRelay extends Context.Service<
   CommandRelay,
@@ -36,55 +31,10 @@ export class CommandRelay extends Context.Service<
 
 const make = Effect.gen(function* () {
   const gateway = yield* McpGateway.McpGateway;
-  const agentScope = yield* AgentScope;
-  const platform = yield* HostProcess.Platform;
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const path = yield* Path.Path;
   const directory = path.join((yield* ServerConfig.ServerConfig).stateDir, "mcp-catalogs");
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
-  const runFork = Effect.runForkWith(context);
-  const launch =
-    platform === "linux" ? LaunchedChild.makeLaunch(spawner) : LaunchedChild.spawnNative;
-
-  const start = Effect.fn("CommandRelay.start")(function* (
-    session: McpHarnessSessionConfig,
-    { transport }: StdioServer,
-    { agent, cwd }: McpCommandHost,
-    env: NodeJS.ProcessEnv,
-    push: Parameters<Connect>[0],
-  ) {
-    const command = yield* resolveSpawnCommand(transport.command, transport.args, { env });
-    // Its own scope: an agent several threads share must not hold one thread's servers.
-    const scoped =
-      platform === "win32"
-        ? undefined
-        : yield* agentScope.wrap({ ...command, name: "mcp", shared: true, env });
-    const child = scoped
-      ? launch(scoped.command, scoped.args, {
-          cwd,
-          env,
-          detached: true,
-          stdio: ["pipe", "pipe", "ignore"],
-        })
-      : SpawnWorker.spawnPiped(command.command, command.args, {
-          cwd,
-          env,
-          shell: command.shell,
-          windowsHide: true,
-        });
-    child.stderr?.resume();
-    child.once("spawn", () => {
-      const unregister =
-        child.pid && agentScope.processes?.register(child.pid, agent, session.threadId);
-      if (unregister) child.once("exit", unregister);
-    });
-    const { unit } = scoped ?? {};
-    // As long as `connectStdio` gives the group to clean up after itself.
-    if (unit) {
-      child.once("exit", () => runFork(agentScope.stop(unit, { stopDelay: "2 seconds" })));
-    }
-    return connectStdio(child, push);
-  });
+  const start = yield* makeStartCommand;
 
   return CommandRelay.of({
     relay: Effect.fn("CommandRelay.relay")(function* (session, host) {
@@ -114,7 +64,9 @@ const make = Effect.gen(function* () {
               environment: env,
               key,
               connect: (push) =>
-                Effect.runPromiseWith(context)(start(session, server, host, env, push)),
+                Effect.runPromiseWith(context)(
+                  start(server, { ...host, threadId: session.threadId, env }, push),
+                ),
             });
             routes.set(
               id,

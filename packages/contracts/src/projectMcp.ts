@@ -264,6 +264,12 @@ const ProjectMcpHttpTransportDraft = Schema.Union([
   ),
 ]);
 
+/**
+ * Whether the command starts with every session. Unset, it starts on its first call and stops
+ * when idle. How it starts is not part of the server's identity, so changing it keeps its secrets.
+ */
+const ProjectMcpStartWithSession = Schema.optional(Schema.Boolean);
+
 const ProjectMcpStdioTransport = Schema.Struct({
   type: Schema.Literal("stdio"),
   command: ProjectMcpStdioCommand,
@@ -271,6 +277,7 @@ const ProjectMcpStdioTransport = Schema.Struct({
     Schema.isMaxLength(PROJECT_MCP_STDIO_ARGUMENT_LIMIT),
   ),
   cwd: Schema.optional(TrimmedNonEmptyString),
+  startWithSession: ProjectMcpStartWithSession,
   env: Schema.Array(ProjectMcpStdioEnvironmentVariable).check(
     Schema.isMaxLength(PROJECT_MCP_ENVIRONMENT_VARIABLE_LIMIT),
   ),
@@ -288,6 +295,7 @@ const ProjectMcpStdioTransportDraft = Schema.Struct({
     Schema.isMaxLength(PROJECT_MCP_STDIO_ARGUMENT_LIMIT),
   ),
   cwd: Schema.optional(TrimmedNonEmptyString),
+  startWithSession: ProjectMcpStartWithSession,
   env: Schema.Array(ProjectMcpStdioEnvironmentVariableDraft).check(
     Schema.isMaxLength(PROJECT_MCP_ENVIRONMENT_VARIABLE_LIMIT),
   ),
@@ -647,6 +655,7 @@ const catalogTransportInput = <C extends Schema.Top>(credential: C) =>
         Schema.isMaxLength(PROJECT_MCP_STDIO_ARGUMENT_LIMIT),
       ),
       cwd: Schema.optional(TrimmedNonEmptyString),
+      startWithSession: ProjectMcpStartWithSession,
       env: Schema.Array(
         Schema.Struct({ name: ProjectMcpEnvironmentVariableName, credential }),
       ).check(Schema.isMaxLength(PROJECT_MCP_ENVIRONMENT_VARIABLE_LIMIT)),

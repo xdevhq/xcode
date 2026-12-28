@@ -33,6 +33,7 @@ it.effect("a catalog URL is not authority and builtin /mcp routing coexists", ()
       ),
       Layer.provideMerge(
         Layer.mock(McpCatalogGateway)({
+          onFailuresChanged: () => () => undefined,
           handle: (identity, path) =>
             Effect.succeed(
               new Response(identity === path ? "catalog" : "denied", {

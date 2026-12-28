@@ -44,7 +44,12 @@ it.effect(
       let current: McpCatalogGatewaySession | undefined;
       const bindings = new Map<string, McpNativeRuntimeBinding>();
       const actions: string[] = [];
+      let failuresChanged: (threadId: ThreadId) => Effect.Effect<void> = () => Effect.void;
       const gateway = Layer.mock(McpCatalogGateway)({
+        onFailuresChanged: (listener) => {
+          failuresChanged = listener;
+          return () => undefined;
+        },
         resolveCatalogSession: () => Effect.sync(() => current),
         resolveHarnessSession: (identity) =>
           Effect.sync(() => (current?.harnessSessionId === identity ? current : undefined)),
@@ -217,6 +222,15 @@ it.effect(
           applied?.application?.status === "applied" &&
             applied.application.failures?.map(({ reason }) => reason),
           ["Connection refused."],
+        );
+        // A command server can fail later, on its first call.
+        const [broken] = current!.failures;
+        current = { ...current!, failures: [{ ...broken!, reason: "Command not found: docs" }] };
+        yield* failuresChanged(threadId);
+        const updated = (yield* catalog.activeSessionForThread(threadId))?.application;
+        assert.deepEqual(
+          updated?.status === "applied" && updated.failures?.map(({ reason }) => reason),
+          ["Command not found: docs"],
         );
         const entered = yield* Deferred.make<void>();
         const resume = yield* Deferred.make<void>();
@@ -444,6 +458,7 @@ it.effect(
               ),
         });
         const gateway = Layer.mock(McpCatalogGateway)({
+          onFailuresChanged: () => () => undefined,
           resolveCatalogSession: (id) => Effect.sync(() => active.get(id)),
           resolveHarnessSession: (identity, id) =>
             Effect.sync(() =>

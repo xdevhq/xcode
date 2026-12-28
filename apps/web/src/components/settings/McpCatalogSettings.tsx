@@ -12,6 +12,7 @@ import {
   type HarnessInstanceId,
 } from "@xcode/contracts";
 import * as Redacted from "effect/Redacted";
+import { useMessages } from "gt-react";
 import { MoreHorizontalIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
@@ -65,6 +66,7 @@ import {
   type McpOverridePatch,
   type McpServerForm,
 } from "@xcode/client-runtime/mcp-catalog-forms";
+import { STARTUP_HINT, STARTUP_LABEL } from "@xcode/client-runtime/mcp-server-form";
 import { matchesResourceQuery, type ResourceSettingsTarget } from "./resourceInventory";
 import { SettingsSection } from "./settingsLayout";
 import { useResourceCommand, type ResourceCommandRunner } from "./useResourceCommand";
@@ -1321,6 +1323,7 @@ function McpTransportFields({
   form: McpServerForm;
   onChange: (next: McpServerForm) => void;
 }) {
+  const m = useMessages();
   const update = (patch: Partial<McpServerForm>) => onChange({ ...form, ...patch });
   const authorization = form.authorization;
   return (
@@ -1459,6 +1462,16 @@ function McpTransportFields({
           <label className="block space-y-1.5 text-sm">
             <span>Working directory (optional)</span>
             <Input value={form.cwd} onChange={(event) => update({ cwd: event.target.value })} />
+          </label>
+          <label className="flex items-start justify-between gap-6 text-sm">
+            <span className="grid gap-0.5">
+              <span>{m(STARTUP_LABEL)}</span>
+              <span className="text-xs text-muted-foreground">{m(STARTUP_HINT)}</span>
+            </span>
+            <Switch
+              checked={form.startWithSession}
+              onCheckedChange={(startWithSession) => update({ startWithSession })}
+            />
           </label>
           <CredentialList
             title="Secret environment variables"

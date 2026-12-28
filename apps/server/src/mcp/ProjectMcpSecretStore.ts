@@ -551,6 +551,7 @@ const make = Effect.gen(function* () {
           command: draft.command,
           args: draft.args,
           ...(draft.cwd === undefined ? {} : { cwd: draft.cwd }),
+          ...(draft.startWithSession ? { startWithSession: true } : {}),
           env: preparedEnv.map(({ name, prepared }) => ({ name, credential: prepared.ref })),
         },
         created: preparedEnv.flatMap(({ prepared }) =>

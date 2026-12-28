@@ -65,6 +65,8 @@ export interface McpServerForm {
   /** One argument per line, so arguments may contain spaces. */
   readonly args: string;
   readonly cwd: string;
+  /** Command servers only: start with every session instead of on the first call. */
+  readonly startWithSession: boolean;
   readonly env: ReadonlyArray<McpNamedCredential>;
 }
 
@@ -80,6 +82,7 @@ export const EMPTY_MCP_SERVER_FORM: McpServerForm = {
   command: "",
   args: "",
   cwd: "",
+  startWithSession: false,
   env: [],
 };
 
@@ -112,6 +115,7 @@ export function mcpFormFromDefinition(
       command: transport.command,
       args: transport.args.join("\n"),
       cwd: transport.cwd ?? "",
+      startWithSession: transport.startWithSession === true,
       env: transport.env.map((entry, index) => ({
         rowId: `env:${index}`,
         name: entry.name,
@@ -200,6 +204,7 @@ type FormTransport<C> =
       readonly command: string;
       readonly args: ReadonlyArray<string>;
       readonly cwd?: string;
+      readonly startWithSession?: boolean;
       readonly env: ReadonlyArray<{
         readonly name: ProjectMcpEnvironmentVariableName;
         readonly credential: C;
@@ -251,6 +256,7 @@ function transportFromForm<C>(
         command: command.value,
         args: form.args.split("\n").filter((arg) => arg.length > 0),
         ...(cwd._tag === "Some" ? { cwd: cwd.value } : {}),
+        ...(form.startWithSession ? { startWithSession: true } : {}),
         env,
       },
     };

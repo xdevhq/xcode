@@ -4,12 +4,19 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { McpServerId } from "@xcode/contracts";
+import { HarnessInstanceId, McpDefinitionId, McpServerId, ThreadId } from "@xcode/contracts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
 import { connectProjectMcp, describeProjectMcpFailure } from "./ProjectMcpConnection.ts";
-import { makeProjectMcpTransport } from "./ProjectMcpTransport.ts";
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerConfig from "../config.ts";
+import * as ProjectMcpOAuth from "./ProjectMcpOAuth.ts";
+import * as ProjectMcpProxyRegistry from "./ProjectMcpProxyRegistry.ts";
+import * as ProjectMcpSecretStore from "./ProjectMcpSecretStore.ts";
 
 it.live("stdio runs on the host and closes the exact SDK-owned child", () =>
   Effect.gen(function* () {
@@ -70,25 +77,35 @@ it.live("a command runs in the workspace unless it names its own folder", () =>
     const workspaceCwd = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
     const own = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
     const source = `import {Server} from ${JSON.stringify(import.meta.resolve("@modelcontextprotocol/sdk/server/index.js"))}; import {StdioServerTransport} from ${JSON.stringify(import.meta.resolve("@modelcontextprotocol/sdk/server/stdio.js"))}; await new Server({name:process.cwd(),version:'1'},{capabilities:{}}).connect(new StdioServerTransport());`;
+    const registry = ProjectMcpProxyRegistry.layer.pipe(
+      Layer.provide(ProjectMcpOAuth.layer({ servers: [] })),
+      Layer.provide(ProjectMcpSecretStore.layer),
+      Layer.provide(ServerSecretStore.layer),
+      Layer.provide(NodeCrypto.layer),
+      Layer.provide(ServerConfig.layerTest(workspaceCwd, { prefix: "xcode-mcp-cwd-" })),
+    );
+    const { connect } = Context.get(
+      yield* Layer.build(registry),
+      ProjectMcpProxyRegistry.ProjectMcpProxyRegistry,
+    );
     for (const cwd of [undefined, own]) {
-      const client = yield* Effect.acquireRelease(
-        Effect.promise(() =>
-          connectProjectMcp(
-            makeProjectMcpTransport({
-              serverId: McpServerId.make("fixture"),
-              transport: {
-                type: "stdio",
-                command: process.execPath,
-                args: ["--input-type=module", "-e", source],
-                env: [],
-                ...(cwd ? { cwd } : {}),
-              },
-              workspaceCwd,
-              resolveSecret: () => undefined,
-            }),
-          ),
-        ),
-        (value) => Effect.promise(() => value.close()),
+      const { client } = yield* connect(
+        {
+          logicalServerId: McpServerId.make("fixture"),
+          transportDefinitionId: McpDefinitionId.make("fixture"),
+          name: "Fixture",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
+          scope: "global",
+          scopeId: "environment",
+          transport: {
+            type: "stdio",
+            command: process.execPath,
+            args: ["--input-type=module", "-e", source],
+            env: [],
+            ...(cwd ? { cwd } : {}),
+          },
+        },
+        { threadId: ThreadId.make("thread"), workspaceCwd },
       );
       expect(client.getServerVersion()?.name).toBe(cwd ?? workspaceCwd);
     }

@@ -58,7 +58,8 @@ export const digest = (value: unknown) =>
 /** A route that answers from the tool list an earlier session saved, and saves what this one learns. */
 export const openCatalogRoute = Effect.fn("StdioCatalog.openCatalogRoute")(function* (input: {
   readonly server: StdioServer;
-  readonly session: McpHarnessSessionConfig;
+  /** What the saved list must not contain, beside the command's own secrets. */
+  readonly session: Pick<McpHarnessSessionConfig, "authorizationHeader" | "tools">;
   readonly directory: string;
   readonly environment: NodeJS.ProcessEnv;
   /** What else the list depends on, such as the harness instance and the project. */
@@ -161,7 +162,7 @@ function exposesSecret(
   text: string,
   transport: McpStdioTransport,
   env: NodeJS.ProcessEnv,
-  session: McpHarnessSessionConfig,
+  session: Pick<McpHarnessSessionConfig, "authorizationHeader" | "tools">,
 ) {
   const secrets = [
     ...transport.args.flatMap((arg, i, args) => {
