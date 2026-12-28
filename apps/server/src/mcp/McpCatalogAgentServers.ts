@@ -28,6 +28,7 @@ import * as McpCatalogClientService from "./McpCatalogClientService.ts";
 import { foldName } from "./McpCatalogResolver.ts";
 import * as McpCatalogService from "./McpCatalogService.ts";
 import { referencedNames } from "./mcpEnvironmentReferences.ts";
+import * as McpCredentialSources from "./McpCredentialSources.ts";
 import * as ProjectMcpOAuth from "./ProjectMcpOAuth.ts";
 import * as ProjectMcpSecretStore from "./ProjectMcpSecretStore.ts";
 import { unavailable } from "./threadAccess.ts";
@@ -141,6 +142,7 @@ const make = Effect.gen(function* () {
   const client = yield* McpCatalogClientService.McpCatalogClientService;
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const oauth = yield* ProjectMcpOAuth.ProjectMcpOAuth;
+  const sources = yield* McpCredentialSources.McpCredentialSources;
   const bindServer = yield* ProjectMcpOAuth.makeServerBinding;
   const random = yield* SecureRandom.SecureRandom;
   const actor = environment.getEnvironmentId.pipe(
@@ -180,14 +182,17 @@ const make = Effect.gen(function* () {
       server: { readonly logicalServerId: McpServerId; readonly definitionId: McpDefinitionId },
       transport: ProjectMcpTransport,
     ) {
-      const binding = bindServer({
-        id: ProjectMcpSecretStore.credentialOwnerIdForDefinition(
-          server.logicalServerId,
-          server.definitionId,
-        ),
-        name,
-        transport,
-      });
+      const connection = yield* sources.connection(transport).pipe(Effect.option);
+      const binding = Option.isNone(connection)
+        ? undefined
+        : bindServer({
+            id: ProjectMcpSecretStore.credentialOwnerIdForDefinition(
+              server.logicalServerId,
+              server.definitionId,
+            ),
+            name,
+            transport: connection.value.transport,
+          });
       const signedOut =
         binding !== undefined &&
         (yield* oauth.status(binding).pipe(
@@ -239,7 +244,7 @@ const make = Effect.gen(function* () {
       registeredClientOf(existing) === undefined
     )
       return existing.authorization;
-    return (yield* oauth.offersSignIn(server.url))
+    return (yield* client.offersSignIn(server.url))
       ? { type: "oauth" as const, registration: { type: "automatic" as const } }
       : { type: "none" as const };
   });
@@ -282,10 +287,6 @@ const make = Effect.gen(function* () {
     );
     const client = registeredClientOf(existing);
     const sameClient = client?.clientId === server.oauth?.clientId ? client : undefined;
-    const addresses =
-      server.command === undefined ? [server.url!] : [server.command, ...(server.args ?? [])];
-    // Agents read these as written, so an unexpanded reference would connect to the wrong thing.
-    if (addresses.some((text) => referencedNames(text).length > 0)) return undefined;
     return Option.getOrUndefined(
       decodeDraft(
         server.command === undefined
@@ -422,7 +423,7 @@ const make = Effect.gen(function* () {
     if (fits === undefined || Option.isNone(decodeName(name))) {
       if (own === undefined && inherited === undefined) return false;
       return yield* invalid(
-        "This server is in Settings → Resources, which needs an HTTPS or loopback `url` without a query, and takes `${ENV_VAR}` only in `env` and `headers`.",
+        "This server is in Settings → Resources, which needs an https:// `url`, or an http:// one on this machine, and valid names in `env` and `headers`.",
       );
     }
     const transport = yield* draftFor(server, existing, readSecret);

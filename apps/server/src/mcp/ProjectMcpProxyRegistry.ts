@@ -133,17 +133,20 @@ const make = Effect.gen(function* () {
         const resolved = new Map(sourced.values);
         for (const { id, source } of credentials)
           if (source === undefined) resolved.set(id, yield* lease.resolve(id));
-        const binding = bindServer({ id: owner, name: entry.name, transport: entry.transport });
+        const { transport, secrets: filledIn } = yield* sources
+          .connection(entry.transport)
+          .pipe(Effect.mapError(({ detail }) => new ProjectMcpConnectionError({ reason: detail })));
+        const binding = bindServer({ id: owner, name: entry.name, transport });
         const describe = (cause: unknown) =>
           describeProjectMcpFailure(
             cause,
             entry.transport,
-            [...resolved.values(), ...sourced.secrets],
+            [...resolved.values(), ...sourced.secrets, ...filledIn],
             binding === undefined,
           );
         const command =
-          entry.transport.type === "stdio"
-            ? yield* openCommand(entry, entry.transport, session, (ref) => resolved.get(ref)!)
+          transport.type === "stdio"
+            ? yield* openCommand(entry, transport, session, (ref) => resolved.get(ref)!)
             : undefined;
         const client = yield* Effect.acquireRelease(
           Effect.tryPromise({
@@ -152,7 +155,7 @@ const make = Effect.gen(function* () {
                 command?.transport ??
                   makeProjectMcpTransport({
                     serverId: owner,
-                    transport: entry.transport,
+                    transport,
                     resolveSecret: (ref) => resolved.get(ref),
                     signIn: binding && signInTo(binding),
                   }),

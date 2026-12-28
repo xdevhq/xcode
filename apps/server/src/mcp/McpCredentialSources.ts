@@ -1,4 +1,8 @@
-import { isSecretReference, type ProjectMcpCredentialRef } from "@xcode/contracts";
+import {
+  isSecretReference,
+  type ProjectMcpCredentialRef,
+  type ProjectMcpTransport,
+} from "@xcode/contracts";
 import * as SecretResolver from "@xcode/secret-provider-core/server/SecretResolver";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -10,6 +14,9 @@ import {
   makeReadVariables,
   referencedNames,
 } from "./mcpEnvironmentReferences.ts";
+import { parseCredentialDestination } from "./mcpUpstreamDestination.ts";
+
+const isAllowedAddress = (url: string) => parseCredentialDestination(url) !== undefined;
 
 /** Safe to show: names the variable or secret provider, never a value. */
 export class McpCredentialSourceError extends Schema.TaggedError<McpCredentialSourceError>()(
@@ -40,13 +47,82 @@ export class McpCredentialSources extends Context.Service<
       credentials: ReadonlyArray<ProjectMcpCredentialRef>,
       options?: { readonly fresh?: boolean },
     ) => Effect.Effect<McpSourcedCredentials, McpCredentialSourceError>;
+    /** The connection with the variables that its address or command names filled in. */
+    readonly connection: (transport: ProjectMcpTransport) => Effect.Effect<
+      {
+        readonly transport: ProjectMcpTransport;
+        /** What the variables held, for scrubbing text. */
+        readonly secrets: ReadonlyArray<string>;
+      },
+      McpCredentialSourceError
+    >;
   }
 >()("xcode/mcp/McpCredentialSources") {}
 
 const make = Effect.gen(function* () {
   const resolver = yield* SecretResolver.SecretResolver;
   const readVariables = yield* makeReadVariables;
+  const connection = Effect.fn("McpCredentialSources.connection")(function* (
+    transport: ProjectMcpTransport,
+  ) {
+    const local = transport.type === "stdio";
+    const registration =
+      !local && transport.authorization.type === "oauth"
+        ? transport.authorization.registration
+        : undefined;
+    const names = [
+      ...new Set(
+        (local
+          ? [transport.command, ...transport.args, transport.cwd ?? ""]
+          : [transport.url, registration?.type === "pre-registered" ? registration.clientId : ""]
+        ).flatMap(referencedNames),
+      ),
+    ];
+    if (names.length === 0) return { transport, secrets: [] };
+    const lookup = yield* readVariables(names);
+    const unset = new Set<string>();
+    const expand = (text: string) => {
+      const { value, missing } = expandReferences(text, lookup);
+      for (const name of missing) unset.add(name);
+      return value;
+    };
+    const filled: ProjectMcpTransport = local
+      ? {
+          ...transport,
+          command: expand(transport.command),
+          args: transport.args.map(expand),
+          ...(transport.cwd === undefined ? {} : { cwd: expand(transport.cwd) }),
+        }
+      : {
+          ...transport,
+          url: expand(transport.url),
+          ...(registration?.type === "pre-registered"
+            ? {
+                authorization: {
+                  type: "oauth",
+                  registration: { ...registration, clientId: expand(registration.clientId) },
+                },
+              }
+            : {}),
+        };
+    const what = local ? "The command" : "The address";
+    if (unset.size > 0)
+      return yield* new McpCredentialSourceError({
+        detail: `${what} needs ${[...unset].join(", ")}, which isn't set on the machine X Code runs on.`,
+      });
+    if (filled.type === "stdio" ? filled.command.trim() === "" : !isAllowedAddress(filled.url))
+      return yield* new McpCredentialSourceError({
+        detail: local
+          ? "The variable in the command is empty."
+          : "The variables in the address don't make an https:// address, or an http:// one on this machine.",
+      });
+    return {
+      transport: filled,
+      secrets: names.flatMap((name) => lookup(name) || []),
+    };
+  });
   return McpCredentialSources.of({
+    connection,
     read: Effect.fn("McpCredentialSources.read")(function* (credentials, options) {
       const sourced = credentials.flatMap(({ id, name, source }) =>
         source === undefined ? [] : [{ id, name, source }],

@@ -403,7 +403,7 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
                     .pipe(Effect.mapError((error) => invalid(error.message))),
           });
           if (saved) return yield* mcpServersEverywhere(current, projectId);
-          // Tools also takes what Resources can't hold yet, such as `${NAME}` in an address.
+          // Tools also takes what Resources can't hold: an http:// address on another machine.
           if (!isToolsServerName(name))
             return yield* invalid(
               "Give this server a name of lowercase letters, digits, `-` and `_`, starting with a letter.",

@@ -1,6 +1,6 @@
 /**
- * Reads the MCP servers agents load from their own config files, so Settings → Tools can offer
- * to add them to X's list. Read-only: X never writes a provider's config.
+ * Reads the MCP servers agents load from their own config files, so Resources and Settings → Tools
+ * can offer to add them to theirs. Read-only: X never writes a provider's config.
  */
 import {
   ClaudeSettings,
@@ -37,6 +37,8 @@ export interface FoundMcpServer {
   readonly name: string;
   readonly transport?: McpServerTransport;
   readonly unsupported?: "sse";
+  readonly legacySse?: NonNullable<AgentMcpServer["legacySse"]>;
+  readonly cwd?: string;
   readonly valuesToEnter: ReadonlyArray<string>;
   readonly dropped: ReadonlyArray<string>;
   readonly disabled: boolean;
@@ -102,6 +104,11 @@ const JSON_ENTRY_KEYS = new Set([
   "enabled",
 ]);
 
+const workingFolder = (entry: Record<string, unknown>) => {
+  const cwd = stringOf(entry.cwd)?.trim();
+  return cwd ? { cwd } : {};
+};
+
 function jsonEntry(name: string, entry: unknown, project?: string): FoundMcpServer | undefined {
   if (!isRecord(entry)) return undefined;
   const valuesToEnter: Array<string> = [];
@@ -122,12 +129,11 @@ function jsonEntry(name: string, entry: unknown, project?: string): FoundMcpServ
     return found(
       name,
       { type: "stdio", command, args, env: variables(entry.env, valuesToEnter) },
-      common,
+      { ...common, ...workingFolder(entry) },
     );
   }
   const url = stringOf(entry.url) ?? stringOf(entry.serverUrl) ?? stringOf(entry.httpUrl);
   if (url === undefined) return undefined;
-  if (entry.type === "sse") return found(name, undefined, { ...common, unsupported: "sse" });
   // Claude's WebSocket servers aren't HTTP ones, and X has no transport for them.
   if (entry.type === "ws") return undefined;
   const headers = variables(
@@ -136,6 +142,8 @@ function jsonEntry(name: string, entry: unknown, project?: string): FoundMcpServ
     (header) => `${header} header`,
     headerKey,
   );
+  if (entry.type === "sse")
+    return found(name, undefined, { ...common, unsupported: "sse", legacySse: { url, headers } });
   return found(name, { type: "http", url, headers }, common);
 }
 
@@ -216,7 +224,13 @@ export function parseCodexToml(text: string): ReadonlyArray<FoundMcpServer> {
         ? entry.args.filter((arg) => typeof arg === "string")
         : [];
       const env = firstByName([...variables(entry.env, valuesToEnter), ...passedThrough]);
-      return found(name, { type: "stdio", command, args, env }, common) ?? [];
+      return (
+        found(
+          name,
+          { type: "stdio", command, args, env },
+          { ...common, ...workingFolder(entry) },
+        ) ?? []
+      );
     }
     const url = stringOf(entry.url);
     if (url === undefined) return [];
@@ -345,14 +359,19 @@ const configFiles = Effect.fn("AgentMcpServers.configFiles")(function* (
 });
 
 /** Two files name the same server when everything X would save matches. */
-function sameServerKey({ name, transport, unsupported }: Omit<FoundMcpServer, "disabled">) {
-  if (transport === undefined) return [name, unsupported].join("\n");
+function sameServerKey(server: Omit<FoundMcpServer, "disabled">) {
+  const { name, cwd = "" } = server;
+  const transport =
+    server.transport ??
+    (server.legacySse === undefined ? undefined : { type: "sse" as const, ...server.legacySse });
+  if (transport === undefined) return [name, server.unsupported].join("\n");
   const values = transport.type === "stdio" ? transport.env : transport.headers;
   // Length-prefixed, so arguments that join to the same command line stay apart.
   const exact = (text: string) => `${text.length}:${text}`;
   return [
     name,
     transport.type,
+    cwd,
     ...(transport.type === "stdio" ? [transport.command, ...transport.args] : [transport.url]),
     ...values.flatMap(({ name: key, value }) => [key, value]),
   ]
@@ -448,10 +467,12 @@ const listFrom = Effect.fn("AgentMcpServers.listFrom")(function* (
     servers: yield* Effect.forEach(
       servers,
       (server) =>
-        server.transport?.type !== "http"
+        server.transport?.type !== "http" && server.legacySse === undefined
           ? Effect.succeed(server)
           : icons.value
-              .iconFor(server.transport.url)
+              .iconFor(
+                server.transport?.type === "http" ? server.transport.url : server.legacySse!.url,
+              )
               .pipe(Effect.map((icon) => (icon === undefined ? server : { ...server, icon }))),
       { concurrency: 4 },
     ),

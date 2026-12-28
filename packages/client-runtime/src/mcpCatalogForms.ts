@@ -8,6 +8,7 @@ import {
   ProjectMcpUrl,
   SecretRef,
   TrimmedNonEmptyString,
+  type AgentMcpServer,
   type EnvironmentId,
   type McpCatalogDefinition,
   type McpCatalogOverride,
@@ -19,6 +20,7 @@ import {
   type ProjectMcpCredentialId,
   type ProjectMcpCredentialRef,
   type McpCatalogWriteInput,
+  type McpServerVariable,
   type ProjectId,
   type ProjectMcpTransport,
   type HarnessInstanceId,
@@ -57,6 +59,8 @@ export interface McpNamedCredential {
 
 export type McpAuthorizationForm =
   | { readonly type: "none" }
+  /** The environment finds out when it saves; a saved server has one of the others. */
+  | { readonly type: "detect" }
   | { readonly type: "oauth-automatic" }
   | {
       readonly type: "oauth-pre-registered";
@@ -88,6 +92,8 @@ export interface McpServerForm {
   readonly command: string;
   /** One argument per line, so arguments may contain spaces. */
   readonly args: string;
+  /** The arguments as saved, kept exactly while the lines above say the same. */
+  readonly savedArgs?: ReadonlyArray<string>;
   readonly cwd: string;
   /** Command servers only: start with every session instead of on the first call. */
   readonly startWithSession: boolean;
@@ -139,6 +145,7 @@ export function mcpFormFromDefinition(
       transport: "stdio",
       command: transport.command,
       args: transport.args.join("\n"),
+      savedArgs: transport.args,
       cwd: transport.cwd ?? "",
       startWithSession: transport.startWithSession === true,
       env: transport.env.map((entry, index) => ({
@@ -172,6 +179,72 @@ export function mcpFormFromDefinition(
       credential: stored(entry.credential),
     })),
     authorization,
+  };
+}
+
+/** The part of a server found in an agent's config that says where it is. */
+const agentServerAddress = (server: AgentMcpServer) =>
+  server.legacySse?.url ?? (server.transport?.type === "http" ? server.transport.url : undefined);
+
+/** Whether one of `transports` already is the server an agent names. */
+export const isAgentServerInResources = (
+  server: AgentMcpServer,
+  transports: ReadonlyArray<ProjectMcpTransport>,
+): boolean =>
+  transports.some((transport) =>
+    transport.type === "stdio"
+      ? server.transport?.type === "stdio" &&
+        server.transport.command === transport.command &&
+        server.transport.args.length === transport.args.length &&
+        server.transport.args.every((arg, index) => arg === transport.args[index])
+      : agentServerAddress(server) === transport.url,
+  );
+
+/** Whether Resources can hold it: not an http:// address on another machine, or a kind X can't run. */
+export const canImportAgentServer = (server: AgentMcpServer): boolean => {
+  if (server.transport?.type === "stdio") return true;
+  const url = agentServerAddress(server);
+  return url !== undefined && decodeUrl(url)._tag === "Some";
+};
+
+/** What importing leaves behind; unlike Settings → Tools, Resources keeps the working folder. */
+export const agentServerLeftOut = ({ dropped, cwd }: AgentMcpServer): ReadonlyArray<string> =>
+  cwd === undefined ? dropped : dropped.filter((setting) => setting !== "cwd");
+
+/**
+ * A server from an agent's own config as a new one for every harness. Values written there never
+ * reach clients, so each is a secret to enter again; one that only names a variable comes along.
+ */
+export function mcpFormFromAgentServer(server: AgentMcpServer): McpServerForm {
+  const { transport, legacySse } = server;
+  const credentials = (variables: ReadonlyArray<McpServerVariable>) =>
+    variables
+      // An empty value is no secret, and says nothing that leaving it out doesn't.
+      .filter(({ value, sensitive }) => sensitive || value !== "")
+      .map(({ name, value, sensitive }, index): McpNamedCredential => ({
+        rowId: `imported:${index}`,
+        name,
+        credential: sensitive
+          ? { kind: "new-secret", name, value: "" }
+          : { kind: "source", name, source: { environment: value } },
+      }));
+  const base = { ...EMPTY_MCP_SERVER_FORM, name: server.name, allHarnesses: true };
+  if (transport?.type === "stdio")
+    return {
+      ...base,
+      transport: "stdio",
+      command: transport.command,
+      args: transport.args.join("\n"),
+      savedArgs: transport.args,
+      cwd: server.cwd ?? "",
+      env: credentials(transport.env),
+    };
+  return {
+    ...base,
+    transport: legacySse === undefined ? "streamable-http" : "legacy-sse",
+    url: agentServerAddress(server) ?? "",
+    headers: credentials(legacySse?.headers ?? transport?.headers ?? []),
+    authorization: { type: "detect" },
   };
 }
 
@@ -270,7 +343,7 @@ type FormTransport<C> =
         readonly credential: C;
       }>;
       readonly authorization:
-        | { readonly type: "none" }
+        | { readonly type: "none" | "detect" }
         | {
             readonly type: "oauth";
             readonly registration:
@@ -308,7 +381,11 @@ function transportFromForm<C>(
       value: {
         type: "stdio",
         command: command.value,
-        args: form.args.split("\n").filter((arg) => arg.length > 0),
+        // One can hold a line break or nothing at all, which lines can't show.
+        args:
+          form.savedArgs?.join("\n") === form.args
+            ? form.savedArgs
+            : form.args.split("\n").filter((arg) => arg.length > 0),
         ...(cwd._tag === "Some" ? { cwd: cwd.value } : {}),
         ...(form.startWithSession ? { startWithSession: true } : {}),
         env,
@@ -319,14 +396,15 @@ function transportFromForm<C>(
   if (url._tag === "None")
     return {
       ok: false,
-      error: "Enter an https:// URL without credentials or a query (http:// only for localhost).",
+      error:
+        "Enter an https:// URL without a user name or password (http:// only for this machine).",
     };
   const headers = [];
   for (const entry of form.headers) {
     const name = decodeHeaderName(entry.name.trim());
     if (name._tag === "None")
       return { ok: false, error: `"${entry.name}" isn't a valid header name.` };
-    if (form.authorization.type !== "none" && name.value.toLowerCase() === "authorization")
+    if (form.authorization.type.startsWith("oauth") && name.value.toLowerCase() === "authorization")
       return {
         ok: false,
         error: "OAuth sets the Authorization header. Remove the header or OAuth.",
@@ -338,7 +416,8 @@ function transportFromForm<C>(
   const authorization = (() => {
     switch (form.authorization.type) {
       case "none":
-        return { ok: true as const, value: { type: "none" as const } };
+      case "detect":
+        return { ok: true as const, value: { type: form.authorization.type } };
       case "oauth-automatic":
         return {
           ok: true as const,

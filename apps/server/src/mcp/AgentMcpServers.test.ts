@@ -95,6 +95,30 @@ enabled = false
   );
 });
 
+it("reads an SSE server's address and headers, and a command's working folder", () => {
+  const [old, local] = parseClaudeJson(
+    JSON.stringify({
+      mcpServers: {
+        old: {
+          type: "sse",
+          url: "https://old.example/sse?team=${TEAM}",
+          headers: { "X-Key": "sk-live-123", "X-Team": "${TEAM}" },
+        },
+        local: { command: "notes-mcp", args: [""], cwd: "/work/notes" },
+      },
+    }),
+  );
+  assert.deepStrictEqual(old?.legacySse, {
+    url: "https://old.example/sse?team=${TEAM}",
+    headers: [
+      { name: "X-Key", value: "", sensitive: true },
+      { name: "X-Team", value: "${TEAM}", sensitive: false },
+    ],
+  });
+  assert.deepStrictEqual(old?.valuesToEnter, ["X-Key header"]);
+  assert.strictEqual(local?.cwd, "/work/notes");
+});
+
 it.effect("lists a server several agents share once, with each file", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;

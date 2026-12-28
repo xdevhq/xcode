@@ -33,7 +33,7 @@ describe("P7 public catalog credential custody", () => {
       ),
     ).toBe(false);
   });
-  it("rejects unbounded names, URL credentials, and query-bearing transports", () => {
+  it("rejects unbounded names, URL credentials, and plain HTTP to another machine", () => {
     const draft = input({ name: "Token", secretRef: "secret-reference" });
     expect(
       accepts({
@@ -44,11 +44,14 @@ describe("P7 public catalog credential custody", () => {
         },
       }),
     ).toBe(false);
-    for (const url of [
-      "https://user:pass@example.test/mcp",
-      "https://example.test/mcp?secret=value",
-      "http://remote.example.test/mcp",
-    ]) {
+    for (const [url, accepted] of [
+      ["https://user:pass@example.test/mcp", false],
+      ["http://remote.example.test/mcp", false],
+      ["ftp://${HOST}/mcp", false],
+      ["https://example.test/mcp?team=${TEAM}", true],
+      ["${DOCS_URL}", true],
+      ["http://localhost:${PORT:-8080}/mcp", true],
+    ] as const) {
       expect(
         accepts({
           ...draft,
@@ -60,7 +63,8 @@ describe("P7 public catalog credential custody", () => {
             },
           },
         }),
-      ).toBe(false);
+        url,
+      ).toBe(accepted);
     }
   });
 });

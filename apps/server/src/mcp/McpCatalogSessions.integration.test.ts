@@ -87,8 +87,9 @@ const mcpServer = (issuer: string) =>
             const url = `http://${request.headers.host}/mcp`;
             if (request.url?.startsWith("/.well-known/oauth-protected-resource"))
               return json(200, { resource: url, authorization_servers: [issuer] });
-            if (request.url !== "/mcp" && request.url !== "/open") return json(404, {});
-            if (request.url !== "/open") {
+            const isOpen = request.url === "/open" || request.url === "/open?team=blue";
+            if (request.url !== "/mcp" && !isOpen) return json(404, {});
+            if (!isOpen) {
               if (request.headers["x-key"] !== "typed-secret") return json(403, {});
               if (refusing || !request.headers.authorization) return json(401, {});
             } else if (request.method === "GET") return json(405, {});
@@ -467,28 +468,30 @@ it.live("a running agent learns of an added server without a new session", () =>
     });
     assert.isFalse(yield* needsRestart);
 
-    yield* client.write(
-      {
-        scope: "project",
-        scopeId: projectId,
-        expectedRevision: 0,
-        operation: {
-          type: "create",
-          definition: {
-            name: "Open",
-            enabled: true,
-            harnessInstanceIds: [harnessInstanceId],
-            transport: {
-              type: "streamable-http",
-              url: upstream.url.replace("/mcp", "/open"),
-              headers: [],
-              authorization: { type: "none" },
+    const add = (name: string, url: string, expectedRevision: number, enabled: boolean) =>
+      client.write(
+        {
+          scope: "project",
+          scopeId: projectId,
+          expectedRevision,
+          operation: {
+            type: "create",
+            definition: {
+              name,
+              enabled,
+              harnessInstanceIds: [harnessInstanceId],
+              transport: {
+                type: "streamable-http",
+                url,
+                headers: [],
+                authorization: { type: "detect" },
+              },
             },
           },
         },
-      },
-      authSessionId,
-    );
+        authSessionId,
+      );
+    const added = yield* add("Open", upstream.url.replace("/mcp", "/open"), 0, true);
     // Until the agent lists the tools again, only a new session would show them.
     assert.isTrue(yield* needsRestart);
     const catalog = yield* McpCatalogService.McpCatalogService;
@@ -498,6 +501,19 @@ it.live("a running agent learns of an added server without a new session", () =>
     assert.deepStrictEqual((yield* tools).toSorted(), ["open__count", "tickets__count"]);
     yield* Effect.yieldNow;
     assert.isFalse(yield* needsRestart);
+
+    // What is saved is what the server said about signing in.
+    const { definitions } = yield* add("Desk", upstream.url, added.revision, false);
+    assert.deepStrictEqual(
+      definitions.map(({ name, transport }) => [
+        name,
+        transport.type === "stdio" ? undefined : transport.authorization,
+      ]),
+      [
+        ["Open", { type: "none" }],
+        ["Desk", { type: "oauth", registration: { type: "automatic" } }],
+      ],
+    );
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 
@@ -593,9 +609,11 @@ it.live("an agent adds, changes, switches and removes servers in Resources", () 
     // The server says it takes a sign-in, which the agent's thread then asks for.
     yield* signIn;
     asked.length = 0;
+    // Resources fills in the variables, in the address too.
+    const deskUrl = upstream.url.replace(/:(\d+)/, ":${DESK_PORT:-$1}");
     assert.isTrue(
       yield* save("desk", {
-        url: upstream.url,
+        url: deskUrl,
         headers: { "X-Key": key, "X-Team": "team ${TEAM:-blue}" },
       }),
     );
@@ -603,7 +621,10 @@ it.live("an agent adds, changes, switches and removes servers in Resources", () 
       asked.map(({ server }) => server),
       ["desk"],
     );
-    const open = { url: upstream.url.replace("/mcp", "/open"), headers: {} };
+    const open = {
+      url: `${upstream.url.replace("/mcp", "/open")}?team=\${TEAM:-blue}`,
+      headers: {},
+    };
     yield* save("open", open);
     assert.deepStrictEqual((yield* failureIn(running)).serves, ["Tickets", "desk", "open"]);
     assert.lengthOf((yield* failureIn(running)).failures!, 1);
@@ -611,6 +632,7 @@ it.live("an agent adds, changes, switches and removes servers in Resources", () 
       Tickets: tickets,
       desk: {
         ...tickets,
+        url: deskUrl,
         headers: { "X-Key": { stored: true }, "X-Team": "team ${TEAM:-blue}" },
         needsUserSignIn: true,
       },
@@ -627,12 +649,11 @@ it.live("an agent adds, changes, switches and removes servers in Resources", () 
     }).pipe(Effect.flip);
     assert.include(refused.message, "No secret is stored for X-Other");
 
-    // Resources can't hold these, so no one-use secret is read for them.
+    // Resources can't hold this one, so no one-use secret is read for it.
     yield* Queue.clear(secrets);
-    const query = { url: "https://example.test/mcp?team=blue", headers: { "X-Key": key } };
-    assert.isFalse(yield* save("query", query));
-    assert.isFalse(yield* save("tool", { command: "${HOME}/tool", env: { KEY: key } }));
-    assert.include((yield* save("open", query).pipe(Effect.flip)).message, "without a query");
+    const plain = { url: "http://nas.example/mcp", headers: { "X-Key": key } };
+    assert.isFalse(yield* save("plain", plain));
+    assert.include((yield* save("open", plain).pipe(Effect.flip)).message, "needs an https://");
     assert.lengthOf(yield* Queue.clear(secrets), 0);
 
     // Authority that ends while the save waits stops it.

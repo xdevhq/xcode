@@ -393,6 +393,7 @@ function fixture(
     Layer.succeed(McpCredentialSources, {
       read: (credentials) =>
         credentials.length === 0 ? Effect.succeed({ values: new Map(), secrets: [] }) : unused(),
+      connection: (transport) => Effect.succeed({ transport, secrets: [] }),
     }),
     NodeCrypto.layer,
   );

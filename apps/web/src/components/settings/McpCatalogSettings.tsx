@@ -2,8 +2,10 @@ import { useAtomValue } from "@effect/atom-react";
 import { resolveHarnessInstanceDisplayName } from "@xcode/client-runtime/state/harness-instance-display";
 import {
   AuthHarnessesManageScope,
+  isManagedSettingPath,
   McpCatalogOverrideId,
   McpServerId,
+  type AgentMcpServer,
   type McpCatalogDefinition,
   type McpCatalogReadResult,
   type McpCatalogSnapshot,
@@ -53,6 +55,7 @@ import {
   mcpApplicationSummary,
   mcpCatalogDestinationView,
   mcpDefinitionInputFromForm,
+  mcpFormFromAgentServer,
   mcpFormFromDefinition,
   newRegisteredClient,
   mcpOverrideFieldsFromRow,
@@ -70,6 +73,7 @@ import {
   type McpServerForm,
 } from "@xcode/client-runtime/mcp-catalog-forms";
 import { STARTUP_HINT, STARTUP_LABEL } from "@xcode/client-runtime/mcp-server-form";
+import { McpImportDialog, McpImportNote } from "./McpImportDialog";
 import { matchesResourceQuery, type ResourceSettingsTarget } from "./resourceInventory";
 import { SettingsSection } from "./settingsLayout";
 import { SecretSourceSelect } from "./SecretSourceInput";
@@ -78,6 +82,7 @@ import {
   supportsSecretReferences,
 } from "@xcode/client-runtime/secret-request";
 import { useEnvironmentScope } from "../../state/session";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { useResourceCommand, type ResourceCommandRunner } from "./useResourceCommand";
 
 /** The scope and revision an editor opened against; its save never uses a newer one. */
@@ -93,6 +98,7 @@ type McpDialog =
       readonly baseline: McpWriteBaseline;
       /** Chosen up front so prepared secrets are bound to the server they are saved with. */
       readonly logicalServerId: McpServerId;
+      readonly imported?: AgentMcpServer;
     }
   | {
       readonly kind: "edit";
@@ -204,6 +210,11 @@ export function McpCatalogSettings({
     harnesses.find((harness) => harness.id === id)?.label ?? id;
   const runner = useResourceCommand();
   const [dialog, setDialog] = useState<McpDialog | null>(null);
+  const [importing, setImporting] = useState(false);
+  const canReadAgents = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
+  const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const capabilities = config?.environment.capabilities;
+  const updateSettings = useAtomCommand(serverEnvironment.updateSettings);
 
   const baseline: McpWriteBaseline | null =
     view?.own?.data && view.scope ? { ...view.scope, revision: view.own.data.revision } : null;
@@ -285,6 +296,8 @@ export function McpCatalogSettings({
   const saveDefinition = async (
     current: Extract<McpDialog, { kind: "create" | "edit" }>,
     form: McpServerForm,
+    /** The agent's own copy to stop loading beside this one. */
+    replaced?: string,
   ) => {
     const logicalServerId =
       current.kind === "create" ? current.logicalServerId : current.definition.logicalServerId;
@@ -305,7 +318,13 @@ export function McpCatalogSettings({
         ? { type: "update", logicalServerId, definition: input.value }
         : { type: "create", logicalServerId, definition: input.value },
     );
-    if (ok) setDialog(null);
+    if (!ok) return;
+    setDialog(null);
+    if (replaced !== undefined)
+      void updateSettings({
+        environmentId,
+        input: { patch: { setAgentMcpServerOff: { name: replaced, off: true } } },
+      });
   };
 
   /** Connects with the form's unsaved connection; typed values are used once and not stored. */
@@ -437,32 +456,54 @@ export function McpCatalogSettings({
               : dialog.row.definition.logicalServerId,
           ]);
 
+  const openCreate = (imported: AgentMcpServer | undefined) => {
+    if (baseline === null) return;
+    setDialog({
+      kind: "create",
+      baseline,
+      logicalServerId: McpServerId.make(randomUUID()),
+      ...(imported === undefined ? {} : { imported }),
+    });
+  };
+  const newForm = (imported: AgentMcpServer | undefined): McpServerForm => {
+    const form = imported === undefined ? EMPTY_MCP_SERVER_FORM : mcpFormFromAgentServer(imported);
+    return {
+      ...form,
+      authorization: { type: capabilities?.mcpSignInDetection === true ? "detect" : "none" },
+    };
+  };
+
   return (
     <SettingsSection
       id="mcp-servers"
       title="MCP servers"
       headerAction={
         target.threadId === null || sessionScope ? (
-          <Button
-            size="xs"
-            variant="outline"
-            disabled={!writable}
-            onClick={() =>
-              baseline &&
-              setDialog({
-                kind: "create",
-                baseline,
-                logicalServerId: McpServerId.make(randomUUID()),
-              })
-            }
-          >
-            <PlusIcon className="size-3.5" />
-            {sessionScope
-              ? "Add for this thread"
-              : target.projectId !== null
-                ? "Add project server"
-                : "Add server"}
-          </Button>
+          <div className="flex items-center gap-1.5">
+            {canReadAgents && !sessionScope ? (
+              <Button
+                size="xs"
+                variant="ghost"
+                disabled={!writable}
+                onClick={() => setImporting(true)}
+              >
+                Import…
+              </Button>
+            ) : null}
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={!writable}
+              onClick={() => openCreate(undefined)}
+            >
+              <PlusIcon className="size-3.5" />
+              {sessionScope
+                ? "Add for this thread"
+                : target.projectId !== null
+                  ? "Add project server"
+                  : "Add server"}
+            </Button>
+          </div>
         ) : null
       }
     >
@@ -570,14 +611,21 @@ export function McpCatalogSettings({
                 initial={
                   dialog.kind === "edit"
                     ? mcpFormFromDefinition(dialog.definition)
-                    : EMPTY_MCP_SERVER_FORM
+                    : newForm(dialog.imported)
+                }
+                imported={dialog.kind === "create" ? dialog.imported : undefined}
+                // An agent's own copy is switched for the whole environment, not for one project.
+                canReplaceOwn={
+                  dialog.baseline.scope === "global" &&
+                  capabilities?.agentMcpServerUpdates === true &&
+                  !isManagedSettingPath(config?.managedPolicy, "disabledAgentMcpServers")
                 }
                 isNew={dialog.kind === "create"}
                 harnesses={harnesses}
                 runner={runner}
                 conflict={dialogConflict}
                 onReload={reloadDialog}
-                onSave={(form) => void saveDefinition(dialog, form)}
+                onSave={(form, replaced) => void saveDefinition(dialog, form, replaced)}
                 onTest={
                   canTest ? (form, testRunner) => testDefinition(dialog, form, testRunner) : null
                 }
@@ -586,6 +634,17 @@ export function McpCatalogSettings({
             )}
           </DialogPopup>
         </Dialog>
+      ) : null}
+      {importing ? (
+        <McpImportDialog
+          environmentId={environmentId}
+          transports={rows.map((row) => row.transport)}
+          onPick={(server) => {
+            setImporting(false);
+            openCreate(server);
+          }}
+          onClose={() => setImporting(false)}
+        />
       ) : null}
     </SettingsSection>
   );
@@ -1393,10 +1452,13 @@ function CredentialList({
 function McpTransportFields({
   environmentId,
   form,
+  canDetect = false,
   onChange,
 }: {
   environmentId: EnvironmentId;
   form: McpServerForm;
+  /** Whether the environment may find out how a new server signs in. */
+  canDetect?: boolean;
   onChange: (next: McpServerForm) => void;
 }) {
   const options = useCredentialSourceOptions(environmentId);
@@ -1447,7 +1509,7 @@ function McpTransportFields({
             <Select
               value={authorization.type}
               onValueChange={(value) => {
-                if (value === "none" || value === "oauth-automatic")
+                if (value === "none" || value === "detect" || value === "oauth-automatic")
                   update({ authorization: { type: value } });
                 if (value === "oauth-pre-registered")
                   update({ authorization: newRegisteredClient });
@@ -1458,13 +1520,16 @@ function McpTransportFields({
                   {(value: McpServerForm["authorization"]["type"]) =>
                     value === "none"
                       ? "None or headers"
-                      : value === "oauth-automatic"
-                        ? "OAuth"
-                        : "OAuth with a registered client"
+                      : value === "detect"
+                        ? "Detect when saving"
+                        : value === "oauth-automatic"
+                          ? "OAuth"
+                          : "OAuth with a registered client"
                   }
                 </SelectValue>
               </SelectTrigger>
               <SelectPopup>
+                {canDetect ? <SelectItem value="detect">Detect when saving</SelectItem> : null}
                 <SelectItem value="none">None or headers</SelectItem>
                 <SelectItem value="oauth-automatic">OAuth</SelectItem>
                 <SelectItem value="oauth-pre-registered">OAuth with a registered client</SelectItem>
@@ -1597,6 +1662,8 @@ function McpServerEditor({
   environmentId,
   initial,
   isNew,
+  imported,
+  canReplaceOwn,
   harnesses,
   runner,
   conflict,
@@ -1608,11 +1675,13 @@ function McpServerEditor({
   environmentId: EnvironmentId;
   initial: McpServerForm;
   isNew: boolean;
+  imported: AgentMcpServer | undefined;
+  canReplaceOwn: boolean;
   harnesses: ReadonlyArray<HarnessOption>;
   runner: ResourceCommandRunner;
   conflict: string | null;
   onReload: () => void;
-  onSave: (form: McpServerForm) => void;
+  onSave: (form: McpServerForm, replaced: string | undefined) => void;
   onTest:
     | ((
         form: McpServerForm,
@@ -1622,6 +1691,9 @@ function McpServerEditor({
   onClose: () => void;
 }) {
   const [form, setForm] = useState(initial);
+  // Codex splits its settings' keys at dots, so it can't switch such a server off.
+  const replaceable = canReplaceOwn && imported?.name.includes(".") === false;
+  const [replaceOwn, setReplaceOwn] = useState(true);
   // Owned by this editor so a test outliving it never blocks or reports into the section.
   const testRunner = useResourceCommand();
   const [test, setTest] = useState<{
@@ -1638,11 +1710,13 @@ function McpServerEditor({
       className="flex min-h-0 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
-        onSave(form);
+        onSave(form, replaceable && replaceOwn ? imported?.name : undefined);
       }}
     >
       <DialogHeader>
-        <DialogTitle>{isNew ? "Add MCP server" : `Edit ${initial.name}`}</DialogTitle>
+        <DialogTitle>
+          {imported ? `Import ${imported.name}` : isNew ? "Add MCP server" : `Edit ${initial.name}`}
+        </DialogTitle>
         <DialogDescription>
           Saving updates what new and running sessions should receive. Each session reports when it
           actually applied the change.
@@ -1650,6 +1724,7 @@ function McpServerEditor({
       </DialogHeader>
       <DialogPanel>
         <McpEditorConflict conflict={conflict} onReload={onReload} />
+        {imported ? <McpImportNote server={imported} /> : null}
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
           <label className="block space-y-1.5 text-sm">
             <span>Name</span>
@@ -1669,7 +1744,24 @@ function McpServerEditor({
           selection={{ all: form.allHarnesses, ids: form.harnessInstanceIds }}
           onChange={({ all, ids }) => update({ harnessInstanceIds: ids, allHarnesses: all })}
         />
-        <McpTransportFields environmentId={environmentId} form={form} onChange={setForm} />
+        <McpTransportFields
+          environmentId={environmentId}
+          form={form}
+          canDetect={initial.authorization.type === "detect"}
+          onChange={setForm}
+        />
+        {replaceable ? (
+          <label className="flex items-start justify-between gap-6 text-sm">
+            <span className="grid gap-0.5">
+              <span>Use only this copy in X Code</span>
+              <span className="text-xs text-muted-foreground">
+                Agents here stop loading {imported?.name} from their own configs, so its tools don't
+                appear twice. Turn it back on in Settings → Tools.
+              </span>
+            </span>
+            <Switch checked={replaceOwn} onCheckedChange={setReplaceOwn} />
+          </label>
+        ) : null}
         {testCurrent && test.result !== null ? <McpTestResult result={test.result} /> : null}
         <ResourceFailure message={testCurrent ? testRunner.failureFor(MCP_TEST_KEY) : null} />
         <ResourceFailure message={runner.failureFor("editor")} />

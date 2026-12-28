@@ -74,8 +74,16 @@ const savedCredentials = (
       : Secrets.credentialsForTransport(transport).map((credential) => [credential.id, credential]),
   );
 
+type Settled<Transport> = Transport extends { readonly authorization: infer Authorization }
+  ? Omit<Transport, "authorization"> & {
+      readonly authorization: Exclude<Authorization, { readonly type: "detect" }>;
+    }
+  : Transport;
+
 const mapTransport = Effect.fn("McpCatalogClientService.mapTransport")(function* (
-  transport: McpCatalogTransportInput | McpCatalogTestTransportInput | ProjectMcpTransportDraft,
+  transport: Settled<
+    McpCatalogTransportInput | McpCatalogTestTransportInput | ProjectMcpTransportDraft
+  >,
   credential: (
     input: McpCatalogCredentialInput | McpCatalogTestCredentialInput | ProjectMcpCredentialDraft,
   ) => Effect.Effect<ProjectMcpCredentialDraft, McpCatalogOperationError>,
@@ -208,6 +216,37 @@ const make = Effect.gen(function* () {
         .pipe(Effect.mapError(failure)),
     };
   });
+  /** Whether `url`, with its variables filled in, says it takes a sign-in. */
+  const offersSignIn = Effect.fn("McpCatalogClientService.offersSignIn")(
+    function* (url: string) {
+      const { transport } = yield* sources.connection({
+        type: "streamable-http",
+        url,
+        headers: [],
+        authorization: { type: "none" },
+      });
+      return transport.type !== "stdio" && (yield* oauth.offersSignIn(transport.url));
+    },
+    (effect) => Effect.orElseSucceed(effect, () => false),
+  );
+  const settleSignIn = Effect.fn("McpCatalogClientService.settleSignIn")(function* <
+    Transport extends
+      | McpCatalogTransportInput
+      | McpCatalogTestTransportInput
+      | ProjectMcpTransportDraft,
+  >(transport: Transport) {
+    if (transport.type === "stdio" || transport.authorization.type !== "detect")
+      return transport as Settled<Transport>;
+    const automatic =
+      !transport.headers.some(({ name }) => name.toLowerCase() === "authorization") &&
+      (yield* offersSignIn(transport.url));
+    return {
+      ...transport,
+      authorization: automatic
+        ? { type: "oauth", registration: { type: "automatic" } }
+        : { type: "none" },
+    } as Settled<Transport>;
+  });
   const testConnection = Effect.fn("McpCatalogClientService.testConnection")(
     function* (input: McpCatalogTestConnectionInput, sessionId: AuthSessionId) {
       const actor = yield* actorFor(sessionId);
@@ -234,7 +273,7 @@ const make = Effect.gen(function* () {
       const values = new Map<string, string>();
       const sourced: Array<ProjectMcpCredentialRef> = [];
       const saved = savedCredentials(previous?.transport);
-      const draft = yield* mapTransport(input.transport, (credential) =>
+      const draft = yield* mapTransport(yield* settleSignIn(input.transport), (credential) =>
         Effect.gen(function* () {
           if ("secret" in credential && credential.secret !== undefined) {
             const id = ProjectMcpCredentialId.make(yield* random.uuidV4());
@@ -270,9 +309,12 @@ const make = Effect.gen(function* () {
         .read(sourced, { fresh: true })
         .pipe(Effect.mapError(({ detail }) => testFailure(detail)));
       for (const [id, value] of read.values) values.set(id, value);
-      const transport = yield* decodeTestTransport(draft).pipe(
+      const decoded = yield* decodeTestTransport(draft).pipe(
         Effect.mapError(() => testFailure("This connection isn't valid.")),
       );
+      const { transport, secrets: filledIn } = yield* sources
+        .connection(decoded)
+        .pipe(Effect.mapError(({ detail }) => testFailure(detail)));
       let binding: OAuth.ProjectMcpOAuthServer | undefined;
       if (transport.type !== "stdio" && transport.authorization.type === "oauth") {
         if (
@@ -284,7 +326,7 @@ const make = Effect.gen(function* () {
         binding = bindServer({
           id: owner,
           name: previous.name,
-          transport: previous.transport,
+          transport,
         });
         if (binding === undefined) return yield* failure();
         const status = yield* oauth.status(binding).pipe(Effect.mapError(signInFailure));
@@ -293,7 +335,11 @@ const make = Effect.gen(function* () {
       }
       const describe = (cause: unknown) =>
         testFailure(
-          describeProjectMcpFailure(cause, transport, [...values.values(), ...read.secrets]),
+          describeProjectMcpFailure(cause, decoded, [
+            ...values.values(),
+            ...read.secrets,
+            ...filledIn,
+          ]),
         );
       const client = yield* Effect.acquireRelease(
         Effect.tryPromise({
@@ -430,7 +476,7 @@ const make = Effect.gen(function* () {
       },
     ) {
       const saved = savedCredentials(previous?.transport);
-      let draft = yield* mapTransport(transport, (credential) =>
+      let draft = yield* mapTransport(yield* settleSignIn(transport), (credential) =>
         consume(logicalServerId, credential, saved),
       );
       if (previous !== undefined && !hasCatalogTransportIdentityChange(previous.transport, draft)) {
@@ -606,11 +652,10 @@ const make = Effect.gen(function* () {
       definition.logicalServerId,
       definition.definitionId,
     );
-    const binding = bindServer({
-      id: owner,
-      name: definition.name,
-      transport: definition.transport,
-    });
+    const { transport } = yield* sources
+      .connection(definition.transport)
+      .pipe(Effect.mapError(({ detail }) => testFailure(detail)));
+    const binding = bindServer({ id: owner, name: definition.name, transport });
     if (binding === undefined) return yield* failure();
     if (!readOnly) yield* secrets.ensureOAuthStateOwner(owner).pipe(Effect.mapError(failure));
     return binding;
@@ -654,6 +699,7 @@ const make = Effect.gen(function* () {
     read,
     write,
     writeAs,
+    offersSignIn,
     sessionGet,
     sessionForThread,
     sessionSubscribeForThread,

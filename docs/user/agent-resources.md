@@ -19,13 +19,15 @@ it. A command runs in the thread's folder unless you give it a working directory
 can't connect, the others still work. **All harnesses** also covers harnesses you add later. You can also
 ask an agent to add, change, switch off or remove a server, for everything or for one project, from a
 thread with full access. It adds new servers here for all harnesses and asks for secrets in a private
-card. A server you keep in Settings → Tools is changed there, and so is a new one with a query or a
-`${NAME}` in its address or command. A server assigned to no harness reaches no session. Type a secret header or environment
+card. A server you keep in Settings → Tools is changed there, and so is a new one with an `http://`
+address on another machine, which Resources doesn't take. A server assigned to no harness reaches no session. Type a secret header or environment
 variable into its masked field; it is sent privately when you test or save and is never shown
 again. A stored secret stays as it is until you replace it. Instead of typing a secret you can pick
 where to read it from: an **Environment variable** of the machine X Code runs on, written like
 `Bearer ${TOKEN}`, or a [secret provider](./secrets.md) such as 1Password. X Code reads it whenever it
-connects and never saves the value; the text naming it is shown as written. **Test** connects with the form as
+connects and never saves the value; the text naming it is shown as written. `${NAME}` also works in an
+address, a command, its arguments and its working directory. With **Detect when saving**, X Code asks
+a new server whether it takes a sign-in and sets it up that way. **Test** connects with the form as
 it is, before you save, and lists the server's tools or says why it couldn't connect; an OAuth
 server must be saved and signed in first. A project or thread can override any
 field of an inherited server, including its name and connection. Fields you leave alone keep
@@ -41,6 +43,13 @@ secret and the server signs in at another address, enter that address as the **I
 or the ones you enter. X Code sends a secret header or a sign-in only to the address you entered. If the
 server redirects to another address, connecting fails and says where to; enter that address if you
 trust it.
+
+**Import…** lists the servers your agents load from their own configs, for the whole environment or for
+one project. Importing one copies it here, for all harnesses, and leaves the agent's config as it is.
+Older servers that only speak SSE work too. X Code never reads a secret that an agent's config spells
+out, so you enter it again; one the config takes from a variable comes along. With **Use only this copy
+in X Code**, agents here stop loading their own server of that name, so its tools don't appear twice.
+Turn that back on in Settings → Tools.
 
 X Code starts a local command when an agent first uses one of its tools. The first session runs it
 once to learn its tools; later sessions of the same harness in the project see them right away. It

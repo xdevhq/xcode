@@ -29,11 +29,23 @@ const isCredentialUrl = (value: string): boolean => {
   }
 };
 
+/**
+ * A variable can stand for any part of an address, so this only refuses one that could never be
+ * allowed. What the variables make of it is checked each time it is used.
+ */
+const isAddressTemplate = (value: string): boolean =>
+  value.search(ENVIRONMENT_REFERENCE) === 0 ||
+  isCredentialUrl(
+    value.replace(ENVIRONMENT_REFERENCE, (_match, _name, _fallback, offset: number) =>
+      /:\d*$/.test(value.slice(0, offset)) ? "0" : "localhost",
+    ),
+  );
+
 export const ProjectMcpUrl = Schema.String.check(
   Schema.isTrimmed(),
   Schema.isNonEmpty(),
   Schema.isMaxLength(PROJECT_MCP_URL_MAX_LENGTH),
-  Schema.makeFilter((value) => isCredentialUrl(value) && new URL(value).search === "", {
+  Schema.makeFilter(isAddressTemplate, {
     message: "Expected an HTTPS or loopback HTTP MCP URL",
   }),
 );
@@ -249,7 +261,7 @@ const hasDistinctEnvironmentVariableNames = (
 ): boolean => new Set(values.map(({ name }) => name)).size === values.length;
 
 const hasNoOAuthAuthorizationHeader = (input: {
-  readonly authorization: { readonly type: "none" | "oauth" };
+  readonly authorization: { readonly type: "none" | "detect" | "oauth" };
   readonly headers: ReadonlyArray<{ readonly name: string }>;
 }): boolean =>
   input.authorization.type !== "oauth" ||
@@ -684,6 +696,8 @@ const catalogHttpTransportInput = <C extends Schema.Top>(
     ),
     authorization: Schema.Union([
       Schema.Struct({ type: Schema.Literal("none") }),
+      /** The environment asks the address whether it takes a sign-in, and saves the answer. */
+      Schema.Struct({ type: Schema.Literal("detect") }),
       Schema.Struct({
         type: Schema.Literal("oauth"),
         registration: Schema.Union([
@@ -722,7 +736,7 @@ const catalogTransportNames = Schema.makeFilter(
       | { readonly type: "stdio"; readonly env: ReadonlyArray<{ readonly name: string }> }
       | {
           readonly type: "streamable-http" | "legacy-sse";
-          readonly authorization: { readonly type: "none" | "oauth" };
+          readonly authorization: { readonly type: "none" | "detect" | "oauth" };
           readonly headers: ReadonlyArray<{ readonly name: string }>;
         },
   ) =>

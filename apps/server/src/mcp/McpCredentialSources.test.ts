@@ -68,6 +68,44 @@ it.effect("reads variables and secret references together, and leaves stored one
   }).pipe(provide({ "op://a/b/c": "one", "op://a/b/d": "two" }, asked));
 });
 
+it.effect("fills in the variables of an address or command, or says why it can't", () =>
+  Effect.gen(function* () {
+    const sources = yield* McpCredentialSources.McpCredentialSources;
+    const http = (url: string) => ({
+      type: "streamable-http" as const,
+      url,
+      headers: [],
+      authorization: { type: "none" as const },
+    });
+    const command = (text: string) => ({
+      type: "stdio" as const,
+      command: text,
+      args: ["--key=${TOKEN}"],
+      cwd: "/work/${TOKEN}",
+      env: [],
+    });
+    assert.deepStrictEqual(
+      yield* sources.connection(http("https://docs.example/${TOKEN}?a=${EMPTY:-b}")),
+      { transport: http("https://docs.example/abc?a=b"), secrets: ["abc"] },
+    );
+    const { transport } = yield* sources.connection(command("${EMPTY:-tool}"));
+    assert.deepStrictEqual(transport, {
+      ...command("tool"),
+      args: ["--key=abc"],
+      cwd: "/work/abc",
+    });
+    const failing = (broken: Parameters<typeof sources.connection>[0]) =>
+      sources.connection(broken).pipe(
+        Effect.flip,
+        Effect.map((error) => error.detail),
+      );
+    assert.include(yield* failing(http("https://${XCODE_TEST_UNSET}/mcp")), "XCODE_TEST_UNSET");
+    assert.include(yield* failing(http("${TOKEN}")), "https://");
+    assert.include(yield* failing(http("${SCHEME:-http}://nas.example/mcp")), "https://");
+    assert.include(yield* failing(command("${EMPTY:-}")), "is empty");
+  }).pipe(provide({}, [])),
+);
+
 it.effect(
   "names what couldn't be read, without asking the vault when a variable is missing",
   () => {

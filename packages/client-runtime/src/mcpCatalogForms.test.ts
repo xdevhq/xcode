@@ -8,17 +8,21 @@ import {
   ProjectMcpCredentialId,
   HarnessInstanceId,
   ThreadId,
+  type AgentMcpServer,
   type McpCatalogDefinition,
   type McpCatalogSnapshot,
 } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  canImportAgentServer,
   effectiveMcpDefinitions,
+  isAgentServerInResources,
   mcpApplicationSummary,
   mcpCatalogDestinationView,
   mcpCatalogRows,
   mcpDefinitionInputFromForm,
+  mcpFormFromAgentServer,
   mcpFormFromDefinition,
   mcpOverrideFieldsFromRow,
   mcpOverrideInput,
@@ -121,6 +125,85 @@ describe("MCP editor form", () => {
     expect(mcpDefinitionInputFromForm({ ...form, url: "http://127.0.0.1:8080/mcp" })).toMatchObject(
       { ok: true },
     );
+  });
+
+  it("keeps saved arguments exactly until they are edited", () => {
+    const args = ["-e", "one\ntwo", ""];
+    const form = mcpFormFromDefinition(
+      definition({ transport: { type: "stdio", command: "node", args, env: [] } }),
+    );
+    expect(mcpDefinitionInputFromForm({ ...form, name: "Renamed" })).toMatchObject({
+      ok: true,
+      value: { transport: { args } },
+    });
+    expect(mcpDefinitionInputFromForm({ ...form, args: "-v" })).toMatchObject({
+      ok: true,
+      value: { transport: { args: ["-v"] } },
+    });
+  });
+
+  it("imports an agent's server with its references, asking again for written secrets", () => {
+    const server: AgentMcpServer = {
+      name: "old",
+      sources: [],
+      dropped: ["timeout"],
+      valuesToEnter: ["X-Key header"],
+      unsupported: "sse",
+      legacySse: {
+        url: "https://old.example/sse?team=${TEAM}",
+        headers: [
+          { name: "X-Key", value: "", sensitive: true },
+          { name: "X-Team", value: "${TEAM}", sensitive: false },
+          { name: "X-Debug", value: "", sensitive: false },
+        ],
+      },
+    };
+    const form = mcpFormFromAgentServer(server);
+    expect(mcpDefinitionInputFromForm(form)).toMatchObject({ ok: false });
+    const saved = mcpDefinitionInputFromForm({
+      ...form,
+      headers: form.headers.map((header) =>
+        header.credential.kind === "new-secret"
+          ? {
+              ...header,
+              credential: { kind: "secret-ref", name: header.name, secretRef: "ref" } as const,
+            }
+          : header,
+      ),
+    });
+    expect(saved).toMatchObject({
+      ok: true,
+      value: {
+        name: "old",
+        allHarnesses: true,
+        transport: {
+          type: "legacy-sse",
+          url: "https://old.example/sse?team=${TEAM}",
+          headers: [
+            { name: "X-Key", credential: { secretRef: "ref" } },
+            { name: "X-Team", credential: { source: { environment: "${TEAM}" } } },
+          ],
+        },
+      },
+    });
+    expect(isAgentServerInResources(server, [])).toBe(false);
+    expect(
+      isAgentServerInResources(server, [
+        {
+          type: "legacy-sse",
+          url: "https://old.example/sse?team=${TEAM}",
+          headers: [],
+          authorization: { type: "none" },
+        },
+      ]),
+    ).toBe(true);
+    expect(canImportAgentServer(server)).toBe(true);
+    expect(
+      canImportAgentServer({
+        ...server,
+        legacySse: { url: "http://nas.example/sse", headers: [] },
+      }),
+    ).toBe(false);
   });
 
   it("keeps stdio arguments one per line, including spaces", () => {

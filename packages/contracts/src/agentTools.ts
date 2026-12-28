@@ -260,9 +260,15 @@ export const AgentMcpServer = Schema.Struct({
   /** Absent when X can't run it: `sse` servers predate the HTTP transport X speaks. */
   transport: Schema.optionalKey(McpServerTransport),
   unsupported: Schema.optionalKey(Schema.Literal("sse")),
+  /** The connection of an `sse` server, which Resources can run. */
+  legacySse: Schema.optionalKey(
+    Schema.Struct({ url: Schema.String, headers: Schema.Array(McpServerVariable) }),
+  ),
+  /** The folder its command runs in, which only Resources keeps. */
+  cwd: Schema.optionalKey(Schema.String),
   /** Variables and headers whose written values the user enters again. */
   valuesToEnter: Schema.Array(Schema.String),
-  /** Settings X keeps no place for, such as a working folder or timeouts. */
+  /** Settings that Settings → Tools keeps no place for, such as a working folder or timeouts. */
   dropped: Schema.Array(Schema.String),
   sources: Schema.Array(AgentMcpServerSource),
   /** Its icon as a small data URL: the one it advertises, else its site's favicon. */
