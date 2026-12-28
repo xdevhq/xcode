@@ -50,12 +50,14 @@ To receive inline replies:
 Reply directly to the message in Messages (touch and hold it, then choose **Reply**) within 24 hours. What a reply does depends on the message:
 
 - **Questions** list numbered options. Reply with a number, several numbers such as `1, 2` when more than one is allowed, or your own answer when the message offers it. For several questions, send one line each, such as `Q1: 2`.
-- **Permission requests** show what the agent wants to do. Reply with a number, `yes` or `no`. `yes` allows only that one action. When the message offers it, `no: your reason` tells the agent why. Only your own Apple account can answer these.
+- **Permission requests** show what the agent wants to do. Reply with a number, `yes` or `no`. `yes` allows only that one action. When the message offers it, `no: your reason` tells the agent why. The Apple account that sends the alerts can answer these, and so can anyone you let approve.
 - **Other thread alerts** continue the thread with your reply as the next message.
 
 Question and permission alerts include the question or command, so choose which chats receive them with that in mind.
 
-An allowed sender can instruct the agent with the thread's permissions. Only enable other senders you trust. The account webhook sends every new message for that account to X Code, which discards messages that do not match an allowed reply. X Code checks for missed replies after reconnecting.
+If you reply from a different Apple account than the one that sends the alerts, add your own phone number or email under **Additional reply senders** for that chat. Include the country code, such as `+1 555 010 0123`. Then select **can approve permission requests** for it.
+
+An allowed sender can instruct the agent with the thread's permissions, and one who can approve can also allow actions those permissions would stop. Only enable other senders you trust. The account webhook sends every new message for that account to X Code, which discards messages that do not match an allowed reply. X Code checks for missed replies after reconnecting.
 
 A scheduled task can send its final answer or a short failure notice to a saved chat. Select the chat in the task editor. A delivery problem appears separately from the task result.
 

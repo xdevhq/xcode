@@ -45,16 +45,24 @@ export class ChannelReplyService extends Context.Service<
   }
 >()("xcode/channels/ChannelReplyService") {}
 
-const replyAllowed = (config: ImessageNotificationChannel, reply: IncomingReply) => {
-  if (config.account !== reply.account) return false;
-  if (reply.isFromMe) return true;
-  if (reply.senderAddress === undefined) return false;
-  const address = reply.senderAddress.trim().toLowerCase();
-  return config.recipients.some(
-    (recipient) =>
-      recipient.chatId === reply.chatId &&
-      recipient.allowedReplySenders?.some((sender) => sender.trim().toLowerCase() === address),
-  );
+// Messages reports a bare number, while people type one with spaces and punctuation.
+const senderKey = (address: string) => {
+  const key = address.trim().toLowerCase();
+  return key.includes("@") ? key : key.replace(/[\s().-]/g, "");
+};
+
+/** Null when the sender may not reply at all. */
+const replyAccess = (config: ImessageNotificationChannel, reply: IncomingReply) => {
+  if (config.account !== reply.account) return null;
+  if (reply.isFromMe) return { canApprove: true };
+  if (reply.senderAddress === undefined) return null;
+  const sender = senderKey(reply.senderAddress);
+  const includesSender = (addresses: readonly string[] | undefined) =>
+    addresses?.some((address) => senderKey(address) === sender) === true;
+  const recipient = config.recipients.find(({ chatId }) => chatId === reply.chatId);
+  return includesSender(recipient?.allowedReplySenders)
+    ? { canApprove: includesSender(recipient?.approvalSenders) }
+    : null;
 };
 
 const make = Effect.gen(function* () {
@@ -80,7 +88,8 @@ const make = Effect.gen(function* () {
       const available = yield* Effect.result(channels.replyChannel());
       if (Result.isFailure(available)) return "filtered";
       const { config, channel } = available.success;
-      if (!replyAllowed(config, reply)) return "filtered";
+      const access = replyAccess(config, reply);
+      if (access === null) return "filtered";
       const replyKey = { channel, incomingMessageId: reply.messageId };
       if ((yield* store.readReplyOutcome(replyKey)) !== null) return "duplicate";
       const now = yield* Clock.currentTimeMillis;
@@ -99,7 +108,7 @@ const make = Effect.gen(function* () {
       const reference = parsed.value;
       const label = reply.senderName?.trim() || reply.senderAddress?.trim() || "iMessage owner";
       const sender = { label: label.slice(0, 160) };
-      let result: "answered" | "closed" | "invalid" | "unresumable" | "owner_only";
+      let result: "answered" | "closed" | "invalid" | "unresumable" | "not_approver";
       let choices: string | undefined;
       if (reference.kind === "workflow") {
         if (Option.isNone(workflows)) return "error";
@@ -118,7 +127,7 @@ const make = Effect.gen(function* () {
           threadId: reference.threadId,
           ...(reference.requestId === undefined ? {} : { requestId: reference.requestId }),
           showsRequest: reference.showsRequest === true,
-          fromOwner: reply.isFromMe,
+          canApprove: access.canApprove,
           channel,
           incomingMessageId: reply.messageId,
           sender,
@@ -139,8 +148,8 @@ const make = Effect.gen(function* () {
             choices ??
             "That reply did not match a choice. Please reply with one of the listed choices.",
           unresumable: "This request needs to be answered in X Code.",
-          owner_only:
-            "Only the owner's Apple account can answer permission requests. The request is still waiting.",
+          not_approver:
+            "You do not have permission to answer permission requests from this chat. The request is still waiting.",
         }[result];
         yield* channels.sendReplyNotice({
           channel,

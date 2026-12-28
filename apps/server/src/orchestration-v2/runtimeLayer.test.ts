@@ -2545,7 +2545,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       const reply = {
         threadId,
         requestId,
-        fromOwner: false,
+        canApprove: false,
         channel: "imessage:account",
         incomingMessageId: "incoming:1",
         sender: { label: "Avery" },

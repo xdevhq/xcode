@@ -11,6 +11,10 @@ import { ExternalNotificationEventType } from "./externalNotifications.ts";
 export const NOTIFICATION_CHANNEL_HOOK_PREFIX = "ch-";
 export const IMESSAGE_WEBHOOK_HOOK_ID = `${NOTIFICATION_CHANNEL_HOOK_PREFIX}imessage`;
 
+const SenderAddresses = Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(512))).check(
+  Schema.isMaxLength(100),
+);
+
 export const ImessageNotificationRecipient = Schema.Struct({
   chatId: TrimmedNonEmptyString.check(Schema.isMaxLength(1024)),
   label: TrimmedNonEmptyString.check(Schema.isMaxLength(512)),
@@ -18,11 +22,9 @@ export const ImessageNotificationRecipient = Schema.Struct({
   events: Schema.Array(ExternalNotificationEventType),
   projectIds: Schema.optionalKey(Schema.Array(ProjectId)),
   repoMergeAlerts: Schema.optionalKey(Schema.Boolean),
-  allowedReplySenders: Schema.optionalKey(
-    Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(512))).check(
-      Schema.isMaxLength(100),
-    ),
-  ),
+  allowedReplySenders: Schema.optionalKey(SenderAddresses),
+  /** Reply senders who may also answer permission requests. The sending account always may. */
+  approvalSenders: Schema.optionalKey(SenderAddresses),
 });
 export type ImessageNotificationRecipient = typeof ImessageNotificationRecipient.Type;
 

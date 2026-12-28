@@ -22,6 +22,43 @@ export const EMPTY_IMESSAGE_SETTINGS: ImessageSettings = {
   recipients: [],
 };
 
+/** The reply senders typed so far, as they will be saved. */
+export const imessageReplySenders = (recipient: ImessageRecipient): readonly string[] => [
+  ...new Set(
+    (recipient.allowedReplySenders ?? []).map((address) => address.trim()).filter(Boolean),
+  ),
+];
+
+export function toggleImessageApprovalSender(
+  recipient: ImessageRecipient,
+  address: string,
+): ImessageRecipient {
+  const current = recipient.approvalSenders ?? [];
+  return {
+    ...recipient,
+    approvalSenders: current.includes(address)
+      ? current.filter((sender) => sender !== address)
+      : [...current, address],
+  };
+}
+
+function savedRecipient(recipient: ImessageRecipient): ImessageRecipient {
+  if (recipient.allowedReplySenders === undefined) return recipient;
+  const allowedReplySenders = imessageReplySenders(recipient);
+  return {
+    ...recipient,
+    allowedReplySenders,
+    // Someone no longer allowed to reply must not keep approval for when they are added back.
+    ...(recipient.approvalSenders === undefined
+      ? {}
+      : {
+          approvalSenders: allowedReplySenders.filter((address) =>
+            recipient.approvalSenders?.includes(address),
+          ),
+        }),
+  };
+}
+
 export function imessageSettingsPatch(draft: ImessageSettings) {
   const { url, account, enabled, agentAccess, recipients, revision, apiKey, signingSecret } = draft;
   return {
@@ -32,20 +69,7 @@ export function imessageSettingsPatch(draft: ImessageSettings) {
           account: account.trim(),
           enabled,
           agentAccess,
-          recipients: recipients.map((recipient) =>
-            recipient.allowedReplySenders === undefined
-              ? recipient
-              : {
-                  ...recipient,
-                  allowedReplySenders: [
-                    ...new Set(
-                      recipient.allowedReplySenders
-                        .map((address) => address.trim())
-                        .filter(Boolean),
-                    ),
-                  ],
-                },
-          ),
+          recipients: recipients.map(savedRecipient),
           ...(revision === undefined ? {} : { revision }),
           ...(apiKey?.trim() ? { apiKey: apiKey.trim() } : {}),
           ...(signingSecret?.trim() ? { signingSecret: signingSecret.trim() } : {}),

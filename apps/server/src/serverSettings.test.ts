@@ -1009,6 +1009,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           agentAccess: "off" as const,
         };
         const projectIds = [ProjectId.make("project")];
+        const approvalSenders = ["owner-phone@example.com"];
         const save = (
           recipients: NonNullable<
             NonNullable<ServerSettingsPatch["notificationChannels"]>["imessage"]
@@ -1017,15 +1018,17 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           service.updateSettings({
             notificationChannels: { imessage: { ...imessage, recipients } },
           });
-        yield* save([{ ...recipient, projectIds, repoMergeAlerts: true }]);
+        yield* save([{ ...recipient, projectIds, repoMergeAlerts: true, approvalSenders }]);
         const renamed = { ...recipient, label: "Renamed group" };
         const preserved = yield* save([renamed]);
         assert.deepEqual(preserved.notificationChannels?.imessage?.recipients, [
-          { ...renamed, projectIds, repoMergeAlerts: true },
+          { ...renamed, projectIds, repoMergeAlerts: true, approvalSenders },
         ]);
-        const cleared = yield* save([{ ...renamed, projectIds: [], repoMergeAlerts: false }]);
+        const cleared = yield* save([
+          { ...renamed, projectIds: [], repoMergeAlerts: false, approvalSenders: [] },
+        ]);
         assert.deepEqual(cleared.notificationChannels?.imessage?.recipients, [
-          { ...renamed, projectIds: [], repoMergeAlerts: false },
+          { ...renamed, projectIds: [], repoMergeAlerts: false, approvalSenders: [] },
         ]);
       }).pipe(Effect.provide(ServerSettingsModule.ServerSettingsService.layerTest())),
   );

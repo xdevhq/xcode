@@ -7,6 +7,8 @@ import {
   imessageChatLabel,
   imessageRecipientForChat,
   imessageSettingsPatch,
+  imessageReplySenders,
+  toggleImessageApprovalSender,
   toggleImessageRecipientEvent,
   toggleImessageRecipientProject,
   type ImessageRecipient,
@@ -395,7 +397,7 @@ function RecipientSection({
   return (
     <ListSection
       title={recipient.label}
-      footer={gt`Your Apple account can reply by default. Anyone you add can instruct the agent with the thread’s permissions.`}
+      footer={gt`The sending Apple account can reply and approve by default. Anyone you add can instruct the agent with the thread’s permissions. Let someone approve only if you trust them to allow any action.`}
       separated
     >
       <SettingsField
@@ -406,6 +408,15 @@ function RecipientSection({
           onChange({ ...recipient, allowedReplySenders: addresses.split(",") })
         }
       />
+      {imessageReplySenders(recipient).map((address) => (
+        <ListToggleRow
+          key={address}
+          label={gt`${{ address }} can approve permission requests`}
+          value={recipient.approvalSenders?.includes(address) ?? false}
+          disabled={disabled}
+          onValueChange={() => onChange(toggleImessageApprovalSender(recipient, address))}
+        />
+      ))}
       <ListToggleRow
         label={gt`Automatic alerts for ${{ name: recipient.label }}`}
         value={recipient.enabled}

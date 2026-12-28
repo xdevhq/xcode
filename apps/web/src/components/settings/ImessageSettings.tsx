@@ -7,6 +7,8 @@ import {
   imessageChatLabel,
   imessageRecipientForChat,
   imessageSettingsPatch,
+  imessageReplySenders,
+  toggleImessageApprovalSender,
   toggleImessageRecipientEvent,
   toggleImessageRecipientProject,
   type ImessageRecipient,
@@ -466,8 +468,18 @@ function RecipientRow({
           onChange({ ...recipient, allowedReplySenders: addresses.split(",") })
         }
       />
+      {imessageReplySenders(recipient).map((address) => (
+        <label key={address} className="flex items-center gap-1.5 text-sm">
+          <Checkbox
+            checked={recipient.approvalSenders?.includes(address) ?? false}
+            disabled={disabled}
+            onCheckedChange={() => onChange(toggleImessageApprovalSender(recipient, address))}
+          />
+          {gt`${{ address }} can approve permission requests`}
+        </label>
+      ))}
       <p className="text-xs text-muted-foreground">
-        {gt`Your Apple account can reply by default. Anyone you add can instruct the agent with the thread’s permissions.`}
+        {gt`The sending Apple account can reply and approve by default. Anyone you add can instruct the agent with the thread’s permissions. Let someone approve only if you trust them to allow any action.`}
       </p>
       <div className="flex flex-wrap gap-x-4 gap-y-2">
         {DEFAULT_EXTERNAL_NOTIFICATION_EVENTS.map((event) => (

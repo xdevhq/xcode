@@ -65,7 +65,8 @@ const chat = Effect.gen(function* () {
             label: "Team",
             enabled: true,
             events: ["needs-approval", "completion"],
-            allowedReplySenders: ["friend@example.test"],
+            allowedReplySenders: ["friend@example.test", "+1 (555) 010-0123"],
+            approvalSenders: ["+1 (555) 010-0123"],
           },
         ],
       },
@@ -94,7 +95,7 @@ const reply = Effect.fn("reply")(function* (input: {
   readonly id: string;
   readonly to: string;
   readonly text: string;
-  readonly from: "owner" | "friend";
+  readonly from: "friend@example.test" | "+15550100123";
 }) {
   const replies = yield* Replies.ChannelReplyService;
   assert.equal(
@@ -104,8 +105,8 @@ const reply = Effect.fn("reply")(function* (input: {
       messageId: input.id,
       replyToMessageId: input.to,
       text: input.text,
-      isFromMe: input.from === "owner",
-      senderAddress: "friend@example.test",
+      isFromMe: false,
+      senderAddress: input.from,
     }),
     "accepted",
   );
@@ -123,7 +124,7 @@ const alert = (threadId: ThreadId, eventType: ExternalNotificationEvent["eventTy
 describe("Spec: Chat Alerts & Replies", () => {
   const story = Story.make({ name: "channel-replies" });
 
-  it.effect("answers a permission alert only for its owner", () => {
+  it.effect("answers a permission alert only for a sender who may approve", () => {
     const t = Thread.ref("chat-approval");
     return story(
       Story.runningTurn(t, "clean up"),
@@ -146,12 +147,12 @@ describe("Spec: Chat Alerts & Replies", () => {
               "\n\n> rm -rf build\n\n1. Allow once\n2. Allow for this session\n3. Decline\n\nReply to this message with a number, or yes or no.",
             );
 
-            yield* reply({ id: "in-1", to: asked.id, text: "yes", from: "friend" });
-            assert.include((yield* Queue.take(sent)).text, "Only the owner's Apple account");
-            yield* reply({ id: "in-2", to: asked.id, text: "hmm", from: "owner" });
+            yield* reply({ id: "in-1", to: asked.id, text: "yes", from: "friend@example.test" });
+            assert.include((yield* Queue.take(sent)).text, "You do not have permission");
+            yield* reply({ id: "in-2", to: asked.id, text: "hmm", from: "+15550100123" });
             const notice = yield* Queue.take(sent);
             assert.include(notice.text, "1. Allow once");
-            yield* reply({ id: "in-3", to: notice.id, text: "yes", from: "owner" });
+            yield* reply({ id: "in-3", to: notice.id, text: "yes", from: "+15550100123" });
           }).pipe(Effect.provide(layer));
         }).pipe(Effect.orDie),
       ),
@@ -174,7 +175,12 @@ describe("Spec: Chat Alerts & Replies", () => {
             yield* dispatcher.start;
             yield* dispatcher.notifyCommitted(alert(t, "completion"));
             const finished = yield* Queue.take(sent);
-            yield* reply({ id: "in-4", to: finished.id, text: "Now tag it", from: "friend" });
+            yield* reply({
+              id: "in-4",
+              to: finished.id,
+              text: "Now tag it",
+              from: "friend@example.test",
+            });
           }).pipe(Effect.provide(layer));
         }).pipe(Effect.orDie),
       ),

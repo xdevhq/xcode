@@ -1,3 +1,4 @@
+import { EMPTY_IMESSAGE_SETTINGS, imessageSettingsPatch } from "./imessageSettingsDraft.ts";
 import {
   DEFAULT_EXTERNAL_NOTIFICATION_EVENTS,
   DEFAULT_SERVER_SETTINGS,
@@ -223,5 +224,25 @@ it("toggles one alert using its revision and preserves notification routing", ()
         ],
       },
     },
+  });
+});
+
+it("drops approval with the reply sender it belonged to", () => {
+  const patch = imessageSettingsPatch({
+    ...EMPTY_IMESSAGE_SETTINGS,
+    recipients: [
+      {
+        chatId: "group",
+        label: "Group",
+        enabled: true,
+        events: [],
+        allowedReplySenders: [" me@example.com ", ""],
+        approvalSenders: ["me@example.com", "removed@example.com"],
+      },
+    ],
+  });
+  expect(patch.patch.notificationChannels.imessage.recipients[0]).toMatchObject({
+    allowedReplySenders: ["me@example.com"],
+    approvalSenders: ["me@example.com"],
   });
 });

@@ -37,7 +37,7 @@ type ReplyOutcome =
   | "closed"
   | "invalid"
   | "unresumable"
-  | "owner_only"
+  | "not_approver"
   | { readonly invalid: string };
 
 export class ChannelThreadReplies extends Context.Service<
@@ -50,7 +50,7 @@ export class ChannelThreadReplies extends Context.Service<
       readonly threadId: ThreadId;
       readonly requestId?: RuntimeRequestId | null;
       readonly showsRequest?: boolean;
-      readonly fromOwner: boolean;
+      readonly canApprove: boolean;
       readonly channel: string;
       readonly incomingMessageId: string;
       readonly sender: { readonly label: string };
@@ -150,7 +150,7 @@ const make = Effect.gen(function* () {
       ) {
         return "unresumable";
       }
-      if (prompt.kind === "approval" && !input.fromOwner) return "owner_only";
+      if (prompt.kind === "approval" && !input.canApprove) return "not_approver";
       if (request.responseCapability.type === "live") {
         const runningSession = yield* sessions
           .get(request.responseCapability.harnessSessionId)

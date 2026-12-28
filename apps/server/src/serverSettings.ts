@@ -391,11 +391,13 @@ function applyImessagePatch(
   const recipients = patch.recipients.map((recipient) => {
     const saved = savedRecipients.get(recipient.chatId);
     const allowedReplySenders = recipient.allowedReplySenders ?? saved?.allowedReplySenders;
+    const approvalSenders = recipient.approvalSenders ?? saved?.approvalSenders;
     const projectIds = recipient.projectIds ?? saved?.projectIds;
     const repoMergeAlerts = recipient.repoMergeAlerts ?? saved?.repoMergeAlerts;
     return {
       ...recipient,
       ...(allowedReplySenders === undefined ? {} : { allowedReplySenders }),
+      ...(approvalSenders === undefined ? {} : { approvalSenders }),
       ...(projectIds === undefined ? {} : { projectIds }),
       ...(repoMergeAlerts === undefined ? {} : { repoMergeAlerts }),
     };
