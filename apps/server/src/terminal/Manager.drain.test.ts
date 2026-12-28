@@ -242,83 +242,86 @@ it.layer(
 });
 
 if (HostProcess.Platform.defaultValue() === "linux") {
-  it.live.each(["", "set -m; "])(
-    "drains an actual waited native child before success (job control %s)",
-    (jobControl) =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const adapter = yield* PtyAdapter.PtyAdapter;
-        const logsDir = yield* fs.makeTempDirectoryScoped({ prefix: "terminal-native-drain-" });
-        const childReady = yield* Deferred.make<number>();
-        const script = `${jobControl}trap '' HUP; /bin/sh -c 'echo CHILD=$$; exec sleep 300' & wait`;
-        const manager = yield* TerminalManager.makeWithOptions({
-          logsDir,
-          shellResolver: () => "/bin/sh",
-          processKillGraceMs: 0,
-          ptyAdapter: { spawn: (input) => adapter.spawn({ ...input, args: ["-c", script] }) },
-          subprocessInspector: () =>
-            Effect.succeed({ hasRunningSubprocess: false, childCommand: null, processIds: [] }),
-        });
-        let output = "";
-        const stop = yield* manager.subscribe((event) => {
-          if (event.type !== "output") return Effect.void;
-          output = (output + event.data).slice(-1024);
-          const match = /CHILD=([0-9]+)/.exec(output);
-          return match
-            ? Deferred.succeed(childReady, Number(match[1])).pipe(Effect.asVoid)
-            : Effect.void;
-        });
-        yield* Effect.addFinalizer(() => Effect.sync(stop));
-        const input = {
-          threadId: "native-preparation",
-          terminalId: "setup",
-          cwd: logsDir,
-          cols: 80,
-          rows: 24,
-        };
-        const { snapshot, capture } = yield* manager.openCaptured(input);
-        const childPid = yield* Deferred.await(childReady);
-        const childStat = yield* fs.readFileString(`/proc/${childPid}/stat`);
-        if (jobControl) {
-          expect(Number(childStat.slice(childStat.lastIndexOf(")") + 2).split(" ")[2])).not.toBe(
-            snapshot.pid,
-          );
-        }
-        const childStart = childStat.slice(childStat.lastIndexOf(")") + 2).split(" ")[19];
-        // Cleanup is restricted to the PID emitted by this spawn, with matching start identity.
-        yield* Effect.addFinalizer(() =>
-          fs.readFileString(`/proc/${childPid}/stat`).pipe(
-            Effect.flatMap((stat) => {
-              const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-              return fields[19] === childStart && fields[0] !== "Z"
-                ? Effect.sync(() => {
-                    try {
-                      process.kill(childPid, "SIGKILL");
-                    } catch {}
-                  })
-                : Effect.void;
-            }),
-            Effect.ignore,
-          ),
+  it.live.each([
+    { jobControl: "", ignored: "", graceMs: 0 },
+    { jobControl: "set -m; ", ignored: "", graceMs: 0 },
+    // The shell ends at SIGTERM and only the later SIGKILL ends its child.
+    { jobControl: "", ignored: "trap '' TERM; ", graceMs: 500 },
+  ])("drains an actual waited native child before success %j", ({ jobControl, ignored, graceMs }) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const adapter = yield* PtyAdapter.PtyAdapter;
+      const logsDir = yield* fs.makeTempDirectoryScoped({ prefix: "terminal-native-drain-" });
+      const childReady = yield* Deferred.make<number>();
+      const script = `${jobControl}trap '' HUP; (${ignored}exec /bin/sh -c 'echo CHILD=$$; exec sleep 300') & wait`;
+      const manager = yield* TerminalManager.makeWithOptions({
+        logsDir,
+        shellResolver: () => "/bin/sh",
+        processKillGraceMs: graceMs,
+        ptyAdapter: { spawn: (input) => adapter.spawn({ ...input, args: ["-c", script] }) },
+        subprocessInspector: () =>
+          Effect.succeed({ hasRunningSubprocess: false, childCommand: null, processIds: [] }),
+      });
+      let output = "";
+      const stop = yield* manager.subscribe((event) => {
+        if (event.type !== "output") return Effect.void;
+        output = (output + event.data).slice(-1024);
+        const match = /CHILD=([0-9]+)/.exec(output);
+        return match
+          ? Deferred.succeed(childReady, Number(match[1])).pipe(Effect.asVoid)
+          : Effect.void;
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(stop));
+      const input = {
+        threadId: "native-preparation",
+        terminalId: "setup",
+        cwd: logsDir,
+        cols: 80,
+        rows: 24,
+      };
+      const { snapshot, capture } = yield* manager.openCaptured(input);
+      const childPid = yield* Deferred.await(childReady);
+      const childStat = yield* fs.readFileString(`/proc/${childPid}/stat`);
+      if (jobControl) {
+        expect(Number(childStat.slice(childStat.lastIndexOf(")") + 2).split(" ")[2])).not.toBe(
+          snapshot.pid,
         );
-        expect(snapshot.pid).not.toBe(childPid);
-        yield* manager.closeAndDrain({ ...input, capture });
-        const remaining = yield* fs.readFileString(`/proc/${childPid}/stat`).pipe(Effect.option);
-        if (remaining._tag === "Some") {
-          const fields = remaining.value.slice(remaining.value.lastIndexOf(")") + 2).split(" ");
-          expect(["Z", "X"]).toContain(fields[0]);
-        }
-      }).pipe(
-        Effect.provide(
-          hostPtyLayerTemp.pipe(
-            Layer.provideMerge(
-              Layer.merge(
-                NodeServices.layer,
-                ProcessRunner.layer.pipe(Layer.provide(NodeServices.layer)),
-              ),
+      }
+      const childStart = childStat.slice(childStat.lastIndexOf(")") + 2).split(" ")[19];
+      // Cleanup is restricted to the PID emitted by this spawn, with matching start identity.
+      yield* Effect.addFinalizer(() =>
+        fs.readFileString(`/proc/${childPid}/stat`).pipe(
+          Effect.flatMap((stat) => {
+            const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+            return fields[19] === childStart && fields[0] !== "Z"
+              ? Effect.sync(() => {
+                  try {
+                    process.kill(childPid, "SIGKILL");
+                  } catch {}
+                })
+              : Effect.void;
+          }),
+          Effect.ignore,
+        ),
+      );
+      expect(snapshot.pid).not.toBe(childPid);
+      yield* manager.closeAndDrain({ ...input, capture });
+      const remaining = yield* fs.readFileString(`/proc/${childPid}/stat`).pipe(Effect.option);
+      if (remaining._tag === "Some") {
+        const fields = remaining.value.slice(remaining.value.lastIndexOf(")") + 2).split(" ");
+        expect(["Z", "X"]).toContain(fields[0]);
+      }
+    }).pipe(
+      Effect.provide(
+        hostPtyLayerTemp.pipe(
+          Layer.provideMerge(
+            Layer.merge(
+              NodeServices.layer,
+              ProcessRunner.layer.pipe(Layer.provide(NodeServices.layer)),
             ),
           ),
         ),
       ),
+    ),
   );
 }

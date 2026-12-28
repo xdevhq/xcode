@@ -3,6 +3,7 @@ import type { XcodeHostSignal } from "@xcode/contracts";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import * as PtyAdapter from "@xcode/shared/PtyAdapter";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -275,9 +276,10 @@ class HostPty implements PtyAdapter.PtyProcess {
       },
       catch: (cause) => new PtyAdapter.PtyDrainError({ reason: "inspection-failed", cause }),
     }).pipe(
-      Effect.ensuring(
+      // A wait that is given up still needs the session: the SIGKILL that follows goes through it.
+      Effect.onExit((exit) =>
         Effect.sync(() => {
-          if (type === "awaitOwnedExit") this.release();
+          if (type === "awaitOwnedExit" && !Exit.hasInterrupts(exit)) this.release();
         }),
       ),
       Effect.flatMap((result) =>
