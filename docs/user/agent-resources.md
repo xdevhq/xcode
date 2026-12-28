@@ -6,8 +6,8 @@ with the scope above the page. Environment-wide entries apply to every project; 
 override or turn off an entry for itself without changing it elsewhere. When a project has
 several checkouts on one environment, choose the checkout first; each keeps its own resources.
 To change a single thread, choose **Skills, commands and MCP** from the thread's menu in the
-sidebar or the command palette. On mobile, open **Settings → Skills and commands**, the
-project's overview, or **Skills and commands** in a thread's menu.
+sidebar or the command palette. On mobile, open **Settings → Skills, commands and MCP**, the
+project's overview, or **Skills, commands and MCP** in a thread's menu or tools.
 
 Use search and the resource type filter to narrow the catalogs. **All** shows each resource in
 its management section; **MCP**, **Skills**, **Commands** and **Snippets** show only that type.
@@ -64,7 +64,7 @@ wants, what its harness confirmed, which servers couldn't connect and why, and w
 again** drops the thread's own changes. Changes you make in Settings reach every thread that uses the
 project, except where you changed or switched a server in the thread itself. Claude sees new tools
 right away and Codex with your next message; other harnesses may start a new agent session with your
-next message. MCP servers are edited on web and desktop.
+next message.
 
 ## Skills
 

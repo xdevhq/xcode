@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   mcpApplicationSummary,
-  mcpSessionToggleOperation,
+  mcpToggleOperation,
   type McpCatalogRow,
 } from "@xcode/client-runtime/mcp-catalog-forms";
 import {
@@ -59,8 +59,9 @@ export default function ThreadDetailsMcpSection(props: {
   const toggle = (row: McpCatalogRow) => {
     if (!writable || baseline === null) return;
     const key = row.definition.definitionId;
-    const operation = mcpSessionToggleOperation({
-      sessionId: baseline.scopeId,
+    const operation = mcpToggleOperation({
+      scope: "session",
+      scopeId: baseline.scopeId,
       row,
       newOverrideId: McpCatalogOverrideId.make(randomUUID()),
     });

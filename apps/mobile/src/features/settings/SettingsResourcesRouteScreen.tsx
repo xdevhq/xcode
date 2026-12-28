@@ -23,19 +23,16 @@ import {
   type SkillDeploymentTargetSummary,
   type SkillManagedCatalogSummary,
 } from "@xcode/contracts";
-import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useContext, useEffect, useRef, useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { SymbolView } from "../../components/ui/AppSymbol";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ListRow } from "../../components/ui/ListRow";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { ListSection } from "../../components/ui/ListSection";
-import { Menu } from "../../components/ui/Menu";
 import { Notice } from "../../components/ui/Notice";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
@@ -49,6 +46,7 @@ import {
   useResourceCatalogSubscriptions,
 } from "../../state/resources";
 import { WorkBlock, WorkFormActions, WorkInput, WorkText } from "../work/WorkParts";
+import { QueryFailure, RowMenu } from "./components/ResourceParts";
 import { SettingsScreen } from "./components/SettingsScreen";
 import {
   buildSkillSave,
@@ -75,6 +73,7 @@ import {
   type SkillMutation,
   type TextMutation,
 } from "./managedResourceActions";
+import { McpCatalogSection } from "./McpCatalogSection";
 
 function useScrollInsets() {
   const insets = useSafeAreaInsets();
@@ -99,7 +98,7 @@ export function SettingsResourcesRouteScreen() {
   const projects = useProjects();
   const open = useOpenSettingsScreen();
   return (
-    <SettingsScreen title="Skills and commands">
+    <SettingsScreen title="Skills, commands and MCP">
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         className="flex-1"
@@ -110,7 +109,7 @@ export function SettingsResourcesRouteScreen() {
           <EmptyState
             variant="plain"
             title="No environments"
-            detail="Connect an environment to manage its skills, commands and snippets."
+            detail="Connect an environment to manage its skills, commands, snippets and MCP servers."
           />
         ) : null}
         {environments.map((environment) => (
@@ -162,7 +161,7 @@ function useTarget(params: { readonly environmentId: string; readonly projectId?
   return { target, project };
 }
 
-type Section = "skills" | "commands" | "overview";
+type Section = "skills" | "commands" | "mcp" | "overview";
 
 export function SettingsResourceScopeRouteScreen({ route }: ScopeProps) {
   const { target, project } = useTarget(route.params);
@@ -190,6 +189,7 @@ export function SettingsResourceScopeRouteScreen({ route }: ScopeProps) {
               options={[
                 { value: "skills", label: "Skills" },
                 { value: "commands", label: "Commands" },
+                { value: "mcp", label: "MCP" },
                 { value: "overview", label: "Overview" },
               ]}
               selected={section}
@@ -199,6 +199,8 @@ export function SettingsResourceScopeRouteScreen({ route }: ScopeProps) {
               <SkillsSection target={target} />
             ) : section === "commands" ? (
               <TextResourcesSection target={target} />
+            ) : section === "mcp" ? (
+              <McpCatalogSection target={target} />
             ) : (
               <InventorySection target={target} />
             )}
@@ -472,48 +474,6 @@ const SKILL_ACTION_TITLES: Partial<Record<ReturnType<typeof skillActions>[number
   delete: "Delete",
 };
 const DESTRUCTIVE_SKILL_ACTIONS = new Set(["delete", "disable-project", "session-disable"]);
-
-function RowMenu(props: {
-  readonly label: string;
-  readonly actions: ReadonlyArray<{ id: string; title: string; destructive?: boolean }>;
-  readonly onSelect: (id: string) => void;
-}) {
-  if (props.actions.length === 0) return null;
-  const actions: MenuAction[] = props.actions.map((action) => ({
-    id: action.id,
-    title: action.title,
-    ...(action.destructive ? { attributes: { destructive: true } } : {}),
-  }));
-  return (
-    <Menu actions={actions} onPressAction={({ nativeEvent }) => props.onSelect(nativeEvent.event)}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Actions for ${props.label}`}
-        hitSlop={8}
-        className="px-1 py-1 active:opacity-60"
-      >
-        <SymbolView
-          name="ellipsis.circle"
-          size={20}
-          tintColorClassName="accent-icon-subtle"
-          type="monochrome"
-        />
-      </Pressable>
-    </Menu>
-  );
-}
-
-/** A failed read says what failed and offers a retry instead of loading forever. */
-function QueryFailure({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <View className="gap-2">
-      <Notice tone="danger" icon="exclamationmark.triangle" message={message} />
-      <View className="flex-row">
-        <Button label="Retry" tone="secondary" onPress={onRetry} />
-      </View>
-    </View>
-  );
-}
 
 const catalogInputFor = (target: MobileResourceTarget) => ({
   ...(target.projectId === null ? {} : { projectId: target.projectId }),
@@ -994,7 +954,7 @@ function TextResourcesSection({ target }: { target: MobileResourceTarget }) {
   );
 }
 
-/** Read-only composition of the real catalogs; MCP authoring stays on web and desktop. */
+/** Read-only composition of the real catalogs. */
 function InventorySection({ target }: { target: MobileResourceTarget }) {
   const input = target.projectId === null ? {} : { projectId: target.projectId };
   const skills = useEnvironmentQuery(
@@ -1051,11 +1011,7 @@ function InventorySection({ target }: { target: MobileResourceTarget }) {
   return (
     <ListSection
       title="Overview"
-      footer={
-        inventory.truncated
-          ? "Showing the first 200. MCP servers are edited on web or desktop."
-          : "MCP servers are edited on web or desktop."
-      }
+      {...(inventory.truncated ? { footer: "Showing the first 200." } : {})}
     >
       {inventory.rows.length === 0 ? (
         <WorkBlock>
@@ -1095,16 +1051,18 @@ function InventorySection({ target }: { target: MobileResourceTarget }) {
 type ThreadResourcesProps = StaticScreenProps<{
   readonly environmentId: string;
   readonly threadId: string;
+  /** The part it opens on. */
+  readonly section?: "skills" | "commands" | "mcp";
 }>;
 
-/** One thread's skill and command overlays: on, off, or back to what its project uses. */
+/** One thread's skills, commands and MCP servers: what differs from its project. */
 export function SettingsThreadResourcesRouteScreen({ route }: ThreadResourcesProps) {
   const environmentId = EnvironmentId.make(route.params.environmentId);
   const thread = useThreadShell(
     scopeThreadRef(environmentId, ThreadId.make(route.params.threadId)),
   );
   const style = useScrollInsets();
-  const [section, setSection] = useState<"skills" | "commands">("skills");
+  const [section, setSection] = useState(route.params.section ?? "skills");
   const target: MobileResourceTarget | null =
     thread === null
       ? null
@@ -1131,21 +1089,24 @@ export function SettingsThreadResourcesRouteScreen({ route }: ThreadResourcesPro
         ) : (
           <>
             <WorkText muted>
-              Changes here apply only to this thread. Edit shared skills and commands from the
-              project or environment.
+              Changes here apply only to this thread. Edit what is shared from the project or
+              environment.
             </WorkText>
             <SegmentedControl
               options={[
                 { value: "skills", label: "Skills" },
                 { value: "commands", label: "Commands" },
+                { value: "mcp", label: "MCP" },
               ]}
               selected={section}
               onSelect={setSection}
             />
             {section === "skills" ? (
               <SkillsSection target={target} />
-            ) : (
+            ) : section === "commands" ? (
               <TextResourcesSection target={target} />
+            ) : (
+              <McpCatalogSection target={target} />
             )}
           </>
         )}

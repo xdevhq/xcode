@@ -239,6 +239,7 @@ const MCP_SCOPE_LABELS = {
 export function ThreadMcpSection(props: { readonly target: LiveDetailsTarget }) {
   const shell = useThreadShell(props.target);
   const mcp = useThreadMcpServers(props.target, shell?.projectId ?? null);
+  const navigation = useNavigation();
   if (mcp.rows === null) return null;
   const enabledCount = mcp.rows.filter((row) => row.enabled).length;
   return (
@@ -246,7 +247,25 @@ export function ThreadMcpSection(props: { readonly target: LiveDetailsTarget }) 
       id="mcp"
       title="MCP servers"
       // X Code's own server is injected into every session; the catalog doesn't list it.
-      actions={`${enabledCount + 1} of ${mcp.rows.length + 1} on`}
+      summary={`${enabledCount + 1} of ${mcp.rows.length + 1} on`}
+      actions={
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Manage this thread's MCP servers"
+          hitSlop={8}
+          onPress={() =>
+            openSettings(navigation, "SettingsThreadResources", { ...props.target, section: "mcp" })
+          }
+          className="size-8 items-center justify-center active:opacity-60"
+        >
+          <SymbolView
+            name="gearshape"
+            size={15}
+            tintColorClassName="accent-icon-muted"
+            type="monochrome"
+          />
+        </Pressable>
+      }
       footer={
         mcp.rows.length > 0 && !mcp.hasSession
           ? "Servers can be switched for this thread once it has run."

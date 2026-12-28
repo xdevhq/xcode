@@ -1756,6 +1756,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
           server={catalogSignIn.server}
           target={catalogTarget}
           state={catalogSignInState}
+          asked
           onClose={() => setMcpSignInOpen(false)}
         />
       ) : null}

@@ -258,7 +258,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
         serverPage("SettingsHarnessAccounts", "person.crop.circle", gt`Harnesses`),
         serverPage("SettingsThreads", "text.bubble", gt`Threads`),
         page("SettingsAgents", "person.crop.circle", gt`Agents`),
-        page("SettingsResources", "wrench.and.screwdriver", gt`Skills and commands`),
+        page("SettingsResources", "wrench.and.screwdriver", gt`Skills, commands and MCP`),
         page("SettingsPlugins", "puzzlepiece.extension", gt`Plugins`),
         page("SettingsScheduledTasks", "clock", gt`Automations`),
         serverPage("SettingsTools", "wrench.and.screwdriver", gt`Tools`),

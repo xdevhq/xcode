@@ -241,6 +241,8 @@ export function ThreadHeader(props: {
     } else if (action.type === "git") findGitItem(gitPanelItems, action.itemId)?.onPress();
     else if (action.type === "guest-share")
       navigation.navigate("ThreadGuestShare", { environmentId, threadId });
+    else if (action.type === "resources")
+      navigation.navigate("SettingsThreadResources", { environmentId, threadId });
     else openHistory();
   };
 

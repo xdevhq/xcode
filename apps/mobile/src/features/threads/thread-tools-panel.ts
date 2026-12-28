@@ -16,6 +16,7 @@ export type ThreadToolAction =
   | { readonly type: "browser" }
   | { readonly type: "device" }
   | { readonly type: "history" }
+  | { readonly type: "resources" }
   | { readonly type: "guest-share" }
   | { readonly type: "git"; readonly itemId: string }
   | { readonly type: "project"; readonly section: ProjectWorkSection };
@@ -280,6 +281,19 @@ export function threadToolSections(input: ThreadToolsInput): ReadonlyArray<Threa
       disabled: !input.hasThread,
       action: { type: "history" },
     },
+    ...(input.hasThread
+      ? [
+          {
+            id: "resources",
+            title: "Skills, commands and MCP",
+            subtitle: "What this thread's agent can use",
+            icon: "wrench.and.screwdriver",
+            nested: false,
+            disabled: false,
+            action: { type: "resources" },
+          } satisfies ThreadToolRow,
+        ]
+      : []),
     ...(input.hasThread && input.canShareWithGuest
       ? [
           {

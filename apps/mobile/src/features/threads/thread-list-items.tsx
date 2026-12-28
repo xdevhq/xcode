@@ -1966,6 +1966,11 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         },
         m,
       ),
+      {
+        id: "thread-resources",
+        title: gt`Skills, commands and MCP`,
+        image: "wrench.and.screwdriver",
+      },
     ],
     [canMarkUnread, gt, m, props.titleRegenerationSupported, isRegeneratingTitle],
   );
@@ -2194,6 +2199,12 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       }
       if (nativeEvent.event === "copy-thread-id") {
         copyTextWithHaptic(thread.id, { target: "thread-id" });
+      }
+      if (nativeEvent.event === "thread-resources") {
+        navigation.navigate("SettingsThreadResources", {
+          environmentId: thread.environmentId,
+          threadId: thread.id,
+        });
       }
       if (nativeEvent.event === "share-guest") {
         navigation.navigate("ThreadGuestShare", {

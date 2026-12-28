@@ -16,6 +16,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   canImportAgentServer,
+  changesInheritedMcpServers,
   effectiveMcpDefinitions,
   isAgentServerInResources,
   mcpApplicationSummary,
@@ -27,7 +28,7 @@ import {
   mcpOverrideFieldsFromRow,
   mcpOverrideInput,
   mcpOverridePatchFromFields,
-  mcpSessionToggleOperation,
+  mcpToggleOperation,
   prepareMcpFormSecrets,
   withNewCredentialValues,
   type McpCatalogRow,
@@ -263,6 +264,9 @@ describe("mcpCatalogRows", () => {
 
   it("lists a session's own copy of an inherited server once, with the session's override", () => {
     const own = [definition({ scope: "session", name: "Docs (thread)" })];
+    expect(
+      changesInheritedMcpServers(mcpCatalogRows({ inherited: [definition()], own, overrides: [] })),
+    ).toBe(false);
     const disabled = {
       id: McpCatalogOverrideId.make("override-1"),
       scope: "session" as const,
@@ -691,7 +695,7 @@ describe("mcpCatalogDestinationView", () => {
   });
 });
 
-describe("mcpSessionToggleOperation", () => {
+describe("mcpToggleOperation", () => {
   const newOverrideId = McpCatalogOverrideId.make("override-new");
 
   it("overrides an inherited server for the session, keeping its other pins", () => {
@@ -708,8 +712,9 @@ describe("mcpSessionToggleOperation", () => {
         },
       ],
     });
-    const operation = mcpSessionToggleOperation({
-      sessionId: "session-1",
+    const operation = mcpToggleOperation({
+      scope: "session",
+      scopeId: "session-1",
       row: row!,
       newOverrideId,
     });
@@ -735,8 +740,9 @@ describe("mcpSessionToggleOperation", () => {
       own: [definition({ scope: "session", enabled: false })],
       overrides: [],
     });
-    const operation = mcpSessionToggleOperation({
-      sessionId: "session-1",
+    const operation = mcpToggleOperation({
+      scope: "session",
+      scopeId: "session-1",
       row: row!,
       newOverrideId,
     });

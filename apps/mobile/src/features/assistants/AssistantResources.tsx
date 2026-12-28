@@ -44,9 +44,9 @@ function pluginOperationDescription(
 
 /**
  * Chooses from the catalogs the agent's home thread actually resolves, the
- * same ones Settings › Skills and commands edits. A selection pins a revision;
+ * same ones Settings › Skills, commands and MCP edits. A selection pins a revision;
  * a changed entry stays pinned until the newer revision is picked on purpose.
- * MCP servers themselves are authored on web or desktop.
+ * MCP servers themselves are added there too.
  */
 export function AgentResourceBindings(props: {
   readonly binding: AssistantHomeBinding;
@@ -135,7 +135,7 @@ export function AgentResourceBindings(props: {
     <>
       <ListSection
         title="Skills"
-        footer="Managed skills its chat can use. Add or edit them in Settings › Skills and commands."
+        footer="Managed skills its chat can use. Add or edit them in Settings › Skills, commands and MCP."
       >
         {skills.data === null ? (
           <WorkBlock>
@@ -247,7 +247,7 @@ export function AgentResourceBindings(props: {
       </ListSection>
       <ListSection
         title="MCP tools"
-        footer="Name each tool the agent may call, separated by commas. A server with no names is not available to it. Servers are added on web or desktop."
+        footer="Name each tool the agent may call, separated by commas. A server with no names is not available to it. Add servers in Settings › Skills, commands and MCP."
       >
         {definitions === null ? (
           <WorkBlock>

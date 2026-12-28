@@ -2,8 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import {
   mcpApplicationSummary,
-  mcpCatalogDestinationView,
-  mcpSessionToggleOperation,
+  mcpToggleOperation,
   type McpCatalogRow,
 } from "@xcode/client-runtime/mcp-catalog-forms";
 import { threadRuntimeIsActive } from "@xcode/client-runtime/state/shell";
@@ -20,7 +19,7 @@ import {
 import { resolveHarnessSlashCommandsForCwd } from "@xcode/client-runtime/harnessSkills";
 import { markFailedAgentsSeen } from "@xcode/client-runtime/state/thread-details";
 import { AsyncResult } from "effect/reactivity";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { makeQueuedMessageMetadata } from "../../lib/commandMetadata";
@@ -29,9 +28,9 @@ import { uuidv4 } from "../../lib/uuid";
 import { useComposerModelDisplay } from "../../components/ComposerModelControl";
 import { buildModelOptions, serverConfigForCwd } from "../../lib/modelOptions";
 import { useEnvironmentServerConfig, useThreadReportedModelSelection } from "../../state/entities";
-import { useEnvironmentQuery } from "../../state/query";
 import { mcpCatalogEnvironment } from "../../state/resources";
 import { useEnvironmentScope } from "../../state/session";
+import { useMcpCatalogView } from "../settings/useMcpCatalog";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { enqueueThreadOutboxMessage, threadOutboxManager } from "../../state/thread-outbox";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
@@ -232,59 +231,22 @@ export function useCompactThread(target: LiveDetailsTarget) {
  */
 export function useThreadMcpServers(target: LiveDetailsTarget, projectId: ProjectId | null) {
   const { environmentId } = target;
-  const global = useEnvironmentQuery(
-    mcpCatalogEnvironment.read({
-      environmentId,
-      input: { scope: "global", scopeId: environmentId },
-    }),
-  );
-  const project = useEnvironmentQuery(
-    projectId === null
-      ? null
-      : mcpCatalogEnvironment.read({
-          environmentId,
-          input: { scope: "project", scopeId: projectId },
-        }),
-  );
-  const threadSession = useEnvironmentQuery(
-    mcpCatalogEnvironment.sessionForThread({
-      environmentId,
-      input: { threadId: target.threadId },
-    }),
-  );
-  const snapshot = threadSession.data?.snapshot ?? null;
-  const session = useEnvironmentQuery(
-    snapshot === null
-      ? null
-      : mcpCatalogEnvironment.read({
-          environmentId,
-          input: { scope: "session", scopeId: snapshot.catalogSessionId },
-        }),
-  );
-  const view = useMemo(
-    () =>
-      mcpCatalogDestinationView({
-        environmentId,
-        projectId,
-        threadId: target.threadId,
-        global: global.data,
-        project: project.data,
-        snapshot,
-        session: session.data,
-      }),
-    [environmentId, projectId, target.threadId, global.data, project.data, snapshot, session.data],
-  );
+  const { rows, baseline, snapshot, failed, refresh } = useMcpCatalogView({
+    environmentId,
+    projectId,
+    threadId: target.threadId,
+  });
   const canWrite = useAtomValue(mcpCatalogEnvironment.write.permissionAtom(environmentId));
   const write = useAtomCommand(mcpCatalogEnvironment.write, { reportFailure: false });
   const [busyKey, setBusyKey] = useState<string | null>(null);
-  const sessionScope = view?.scope?.scope === "session" ? view.scope : null;
-  const revision = session.data?.revision ?? null;
-  const writable = canWrite && sessionScope !== null && revision !== null;
+  const session = baseline?.scope === "session" ? baseline : null;
+  const writable = canWrite && session !== null;
 
   const toggle = async (row: McpCatalogRow) => {
-    if (!writable || busyKey !== null || sessionScope === null || revision === null) return;
-    const operation = mcpSessionToggleOperation({
-      sessionId: sessionScope.scopeId,
+    if (!writable || busyKey !== null || session === null) return;
+    const operation = mcpToggleOperation({
+      scope: "session",
+      scopeId: session.scopeId,
       row,
       newOverrideId: McpCatalogOverrideId.make(uuidv4()),
     });
@@ -295,19 +257,24 @@ export function useThreadMcpServers(target: LiveDetailsTarget, projectId: Projec
     setBusyKey(row.definition.definitionId);
     const result = await write({
       environmentId,
-      input: { ...sessionScope, expectedRevision: revision, operation: operation.value },
+      input: {
+        scope: "session",
+        scopeId: session.scopeId,
+        expectedRevision: session.revision,
+        operation: operation.value,
+      },
     }).finally(() => setBusyKey(null));
-    session.refresh();
+    refresh();
     if (result._tag === "Failure") Dialog.alert("Could not change server", "Try again.");
   };
 
   return {
-    rows: view?.rows ?? null,
+    rows,
     writable,
-    hasSession: sessionScope !== null,
+    hasSession: session !== null,
     delivery: snapshot === null ? null : mcpApplicationSummary(snapshot),
     busy: busyKey !== null,
-    failed: global.error ?? project.error ?? null,
+    failed: failed?.error ?? null,
     toggle,
   };
 }

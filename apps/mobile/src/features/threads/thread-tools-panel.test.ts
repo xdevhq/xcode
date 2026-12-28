@@ -71,6 +71,7 @@ describe("threadToolSections", () => {
       "terminal-new",
       "files",
       "history",
+      "resources",
     ]);
     expect(rows[0]).toMatchObject({
       subtitle: "2 open",

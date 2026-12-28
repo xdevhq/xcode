@@ -26,14 +26,16 @@ import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 /**
- * Signs in to a server in Resources from the chat whose agent goes without it. The browser reports
- * back to the environment, so there is nothing to paste.
+ * Signs in to a server in Resources, from its settings or the chat whose agent goes without it. The
+ * browser reports back to the environment, so there is nothing to paste.
  */
 export function McpCatalogSignInSheet(props: {
   readonly environmentId: EnvironmentId;
   readonly server: string;
   readonly target: McpCatalogOAuthTarget;
   readonly state: ReturnType<typeof mcpCatalogSignInState>;
+  /** Opened by a chat's notice, which can be stopped. */
+  readonly asked: boolean;
   readonly onClose: () => void;
 }) {
   const gt = useGT();
@@ -117,6 +119,8 @@ export function McpCatalogSignInSheet(props: {
             gt`Signed in to ${{ server }}`
           ) : waiting ? (
             <T>Waiting for you to approve access in your browser…</T>
+          ) : !props.asked ? (
+            <T>You'll finish in your browser.</T>
           ) : (
             <T>The agent needs this sign-in to use the server. You'll finish it in your browser.</T>
           )}
@@ -141,7 +145,8 @@ export function McpCatalogSignInSheet(props: {
             {error}
           </Text>
         ) : null}
-        {!signedIn &&
+        {props.asked &&
+        !signedIn &&
         !waiting &&
         canDismiss &&
         dismissed !== undefined &&

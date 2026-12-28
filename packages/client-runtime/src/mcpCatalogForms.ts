@@ -7,6 +7,7 @@ import {
   ProjectMcpOAuthAddress,
   ProjectMcpUrl,
   SecretRef,
+  type SecretProviderId,
   TrimmedNonEmptyString,
   type AgentMcpServer,
   type EnvironmentId,
@@ -28,6 +29,7 @@ import {
 } from "@xcode/contracts";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { mSource, msg, part, plural, type M } from "gt-i18n";
 
 /**
  * A credential is kept as stored, read from a source, typed as a new value, or (only after the
@@ -49,6 +51,47 @@ export type McpCredentialField =
     }
   | { readonly kind: "new-secret"; readonly name: string; readonly value: string }
   | { readonly kind: "secret-ref"; readonly name: string; readonly secretRef: string };
+
+/** The secret as `source` supplies it: null types it in, "environment" reads a variable. */
+export function withMcpCredentialSource(
+  { name }: McpCredentialField,
+  source: SecretProviderId | "environment" | null,
+): McpCredentialField {
+  return source === null
+    ? { kind: "new-secret", name, value: "" }
+    : {
+        kind: "source",
+        name,
+        source:
+          source === "environment" ? { environment: "" } : { provider: source, reference: "" },
+      };
+}
+
+/** Where a credential is read from, and the text that names it there or was typed. */
+export function mcpCredentialText(field: McpCredentialField): {
+  readonly source: SecretProviderId | "environment" | null;
+  readonly text: string;
+} {
+  const source = field.kind === "stored" || field.kind === "source" ? field.source : undefined;
+  if (source === undefined)
+    return { source: null, text: field.kind === "new-secret" ? field.value : "" };
+  return "provider" in source
+    ? { source: source.provider, text: source.reference }
+    : { source: "environment", text: source.environment };
+}
+
+/** The credential with new text in the field it has. */
+export function withMcpCredentialText(field: McpCredentialField, text: string): McpCredentialField {
+  const { source } = mcpCredentialText(field);
+  const { name } = field;
+  if (source === null) return { kind: "new-secret", name, value: text };
+  return {
+    kind: "source",
+    name,
+    source:
+      source === "environment" ? { environment: text } : { provider: source, reference: text },
+  };
+}
 
 export interface McpNamedCredential {
   /** Stable row identity while editing; never sent to the server. */
@@ -266,6 +309,7 @@ function sourceInput(
   name: ProjectMcpCredentialName,
   draft: ProjectMcpCredentialSource,
   label: string,
+  resolve: M,
 ): FormResult<{ readonly name: typeof name; readonly source: ProjectMcpCredentialSource }> {
   const source = decodeCredentialSource(
     "environment" in draft
@@ -278,23 +322,29 @@ function sourceInput(
         ok: false,
         error:
           "environment" in draft
-            ? `${label} needs a variable, such as \${TOKEN}.`
-            : `Enter the secret reference for ${label}.`,
+            ? resolve(msg`${{ label }} needs a variable, such as ${{ example: "${TOKEN}" }}.`)
+            : resolve(msg`Enter the secret reference for ${{ label }}.`),
       };
 }
 
 function credentialInput(
   field: McpCredentialField,
   label: string,
+  resolve: M,
 ): FormResult<Extract<McpCatalogTransportInput, { type: "stdio" }>["env"][number]["credential"]> {
   const name = decodeCredentialName(field.name.trim());
-  if (name._tag === "None") return { ok: false, error: `${label} needs a credential name.` };
+  if (name._tag === "None")
+    return { ok: false, error: resolve(msg`${{ label }} needs a credential name.`) };
   if (field.kind === "stored") return { ok: true, value: { id: field.id, name: name.value } };
-  if (field.kind === "source") return sourceInput(name.value, field.source, label);
-  if (field.kind === "new-secret") return { ok: false, error: `${label} has an unsaved secret.` };
+  if (field.kind === "source") return sourceInput(name.value, field.source, label, resolve);
+  if (field.kind === "new-secret")
+    return { ok: false, error: resolve(msg`${{ label }} has an unsaved secret.`) };
   const secretRef = decodeSecretRef(field.secretRef.trim());
   if (secretRef._tag === "None")
-    return { ok: false, error: `${label} needs a secret reference from a saved secret request.` };
+    return {
+      ok: false,
+      error: resolve(msg`${{ label }} needs a secret reference from a saved secret request.`),
+    };
   return { ok: true, value: { name: name.value, secretRef: secretRef.value } };
 }
 
@@ -304,23 +354,30 @@ function credentialInput(
  */
 export function mcpTransportInputFromForm(
   form: McpServerForm,
+  resolve: M = mSource,
 ): FormResult<McpCatalogTransportInput> {
-  return transportFromForm(form, credentialInput);
+  return transportFromForm(form, credentialInput, resolve);
 }
 
 /** A connection test sends typed values directly; it never consumes one-use references. */
 export function mcpTestTransportInputFromForm(
   form: McpServerForm,
+  resolve: M = mSource,
 ): FormResult<McpCatalogTestTransportInput> {
-  return transportFromForm(form, (field, label): FormResult<McpCatalogTestCredentialInput> => {
+  const credential = (
+    field: McpCredentialField,
+    label: string,
+  ): FormResult<McpCatalogTestCredentialInput> => {
     const name = decodeCredentialName(field.name.trim());
-    if (name._tag === "None") return { ok: false, error: `${label} needs a credential name.` };
+    if (name._tag === "None")
+      return { ok: false, error: resolve(msg`${{ label }} needs a credential name.`) };
     if (field.kind === "stored") return { ok: true, value: { id: field.id, name: name.value } };
-    if (field.kind === "source") return sourceInput(name.value, field.source, label);
+    if (field.kind === "source") return sourceInput(name.value, field.source, label, resolve);
     if (field.kind === "new-secret" && field.value.length > 0)
       return { ok: true, value: { name: name.value, secret: Redacted.make(field.value) } };
-    return { ok: false, error: `Enter the secret for ${label}.` };
-  });
+    return { ok: false, error: resolve(msg`Enter the secret for ${{ label }}.`) };
+  };
+  return transportFromForm(form, credential, resolve);
 }
 
 type FormTransport<C> =
@@ -360,18 +417,22 @@ type FormTransport<C> =
 
 function transportFromForm<C>(
   form: McpServerForm,
-  credentialInput: (field: McpCredentialField, label: string) => FormResult<C>,
+  credentialInput: (field: McpCredentialField, label: string, resolve: M) => FormResult<C>,
+  resolve: M,
 ): FormResult<FormTransport<C>> {
   if (form.transport === "stdio") {
     const command = decodeNonEmpty(form.command.trim());
     if (command._tag === "None")
-      return { ok: false, error: "Enter the command that starts the server." };
+      return { ok: false, error: resolve(msg("Enter the command that starts the server.")) };
     const env = [];
     for (const entry of form.env) {
       const name = decodeEnvName(entry.name.trim());
       if (name._tag === "None")
-        return { ok: false, error: `"${entry.name}" isn't a valid environment variable name.` };
-      const credential = credentialInput(entry.credential, name.value);
+        return {
+          ok: false,
+          error: resolve(msg`"${{ name: entry.name }}" isn't a valid environment variable name.`),
+        };
+      const credential = credentialInput(entry.credential, name.value, resolve);
       if (!credential.ok) return credential;
       env.push({ name: name.value, credential: credential.value });
     }
@@ -396,20 +457,26 @@ function transportFromForm<C>(
   if (url._tag === "None")
     return {
       ok: false,
-      error:
-        "Enter an https:// URL without a user name or password (http:// only for this machine).",
+      error: resolve(
+        msg(
+          "Enter an https:// URL without a user name or password (http:// only for this machine).",
+        ),
+      ),
     };
   const headers = [];
   for (const entry of form.headers) {
     const name = decodeHeaderName(entry.name.trim());
     if (name._tag === "None")
-      return { ok: false, error: `"${entry.name}" isn't a valid header name.` };
+      return {
+        ok: false,
+        error: resolve(msg`"${{ name: entry.name }}" isn't a valid header name.`),
+      };
     if (form.authorization.type.startsWith("oauth") && name.value.toLowerCase() === "authorization")
       return {
         ok: false,
-        error: "OAuth sets the Authorization header. Remove the header or OAuth.",
+        error: resolve(msg("OAuth sets the Authorization header. Remove the header or OAuth.")),
       };
-    const credential = credentialInput(entry.credential, name.value);
+    const credential = credentialInput(entry.credential, name.value, resolve);
     if (!credential.ok) return credential;
     headers.push({ name: name.value, credential: credential.value });
   }
@@ -426,21 +493,23 @@ function transportFromForm<C>(
       case "oauth-pre-registered": {
         const clientId = decodeNonEmpty(form.authorization.clientId.trim());
         if (clientId._tag === "None")
-          return { ok: false as const, error: "Enter the OAuth client ID." };
+          return { ok: false as const, error: resolve(msg("Enter the OAuth client ID.")) };
         const pins: { issuer?: string; tokenEndpoint?: string } = {};
-        for (const [pin, label] of [
-          ["issuer", "issuer"],
-          ["tokenEndpoint", "token endpoint"],
+        for (const [pin, problem] of [
+          ["issuer", msg("Enter an https:// address for the issuer.")],
+          ["tokenEndpoint", msg("Enter an https:// address for the token endpoint.")],
         ] as const) {
           const text = form.authorization[pin].trim();
           if (text === "") continue;
           const address = decodeOAuthAddress(text);
-          if (address._tag === "None")
-            return { ok: false as const, error: `Enter an https:// address for the ${label}.` };
+          if (address._tag === "None") return { ok: false as const, error: resolve(problem) };
           pins[pin] = address.value;
         }
         const secret = form.authorization.clientSecret;
-        const clientSecret = secret === null ? undefined : credentialInput(secret, "Client secret");
+        const clientSecret =
+          secret === null
+            ? undefined
+            : credentialInput(secret, resolve(msg("Client secret")), resolve);
         if (clientSecret?.ok === false) return clientSecret;
         return {
           ok: true as const,
@@ -469,11 +538,12 @@ function transportFromForm<C>(
   };
 }
 
-export function mcpDefinitionInputFromForm(form: McpServerForm) {
+const NAME_PROBLEM = msg("Name the server (up to 120 characters).");
+
+export function mcpDefinitionInputFromForm(form: McpServerForm, resolve: M = mSource) {
   const name = decodeName(form.name.trim());
-  if (name._tag === "None")
-    return { ok: false as const, error: "Name the server (up to 120 characters)." };
-  const transport = mcpTransportInputFromForm(form);
+  if (name._tag === "None") return { ok: false as const, error: resolve(NAME_PROBLEM) };
+  const transport = mcpTransportInputFromForm(form, resolve);
   if (!transport.ok) return transport;
   return {
     ok: true as const,
@@ -544,6 +614,10 @@ export function mcpCatalogRows(input: {
   ];
 }
 
+/** Whether a destination differs from what it inherits. A session's own copies are no difference. */
+export const changesInheritedMcpServers = (rows: ReadonlyArray<McpCatalogRow>): boolean =>
+  rows.some((row) => !row.inherited || row.override !== null);
+
 /** The definitions this destination effectively has, with overrides applied, for read-only views. */
 export function effectiveMcpDefinitions(
   rows: ReadonlyArray<McpCatalogRow>,
@@ -604,26 +678,34 @@ export function withNewCredentialValues(form: McpServerForm): McpServerForm {
 export async function prepareMcpFormSecrets(
   form: McpServerForm,
   prepare: (value: string) => Promise<string | null>,
+  resolve: M = mSource,
 ): Promise<FormResult<McpServerForm>> {
   const swap = async (
     field: McpCredentialField,
     label: string,
   ): Promise<FormResult<McpCredentialField>> => {
     if (field.kind !== "new-secret") return { ok: true, value: field };
-    if (field.value.length === 0) return { ok: false, error: `Enter the secret for ${label}.` };
+    if (field.value.length === 0)
+      return { ok: false, error: resolve(msg`Enter the secret for ${{ label }}.`) };
     const secretRef = await prepare(field.value);
     if (secretRef === null) return { ok: false, error: "" };
     return { ok: true, value: { kind: "secret-ref", name: field.name, secretRef } };
   };
   const headers: McpNamedCredential[] = [];
   for (const entry of form.transport === "stdio" ? [] : form.headers) {
-    const credential = await swap(entry.credential, entry.name || "a header");
+    const credential = await swap(
+      entry.credential,
+      entry.name || resolve(msg("the unnamed header")),
+    );
     if (!credential.ok) return credential;
     headers.push({ ...entry, credential: credential.value });
   }
   const env: McpNamedCredential[] = [];
   for (const entry of form.transport === "stdio" ? form.env : []) {
-    const credential = await swap(entry.credential, entry.name || "a variable");
+    const credential = await swap(
+      entry.credential,
+      entry.name || resolve(msg("the unnamed variable")),
+    );
     if (!credential.ok) return credential;
     env.push({ ...entry, credential: credential.value });
   }
@@ -633,7 +715,7 @@ export async function prepareMcpFormSecrets(
     authorization.type === "oauth-pre-registered" &&
     authorization.clientSecret !== null
   ) {
-    const clientSecret = await swap(authorization.clientSecret, "the client secret");
+    const clientSecret = await swap(authorization.clientSecret, resolve(msg("Client secret")));
     if (!clientSecret.ok) return clientSecret;
     authorization = { ...authorization, clientSecret: clientSecret.value };
   }
@@ -664,13 +746,14 @@ export function mcpOverrideInput(input: {
   readonly row: McpCatalogRow;
   readonly patch: McpOverridePatch;
   readonly newId: McpCatalogOverride["id"];
+  readonly resolve?: M;
 }) {
   const previous = input.row.override;
   const { patch } = input;
   const nameText = patch.name === undefined ? previous?.name : (patch.name ?? undefined);
   const name = nameText === undefined ? undefined : decodeName(nameText.trim());
   if (name?._tag === "None")
-    return { ok: false as const, error: "Name the server (up to 120 characters)." };
+    return { ok: false as const, error: (input.resolve ?? mSource)(NAME_PROBLEM) };
   const enabled = patch.enabled === undefined ? previous?.enabled : (patch.enabled ?? undefined);
   const harnessInstanceIds =
     patch.harnessInstanceIds === undefined
@@ -747,38 +830,49 @@ export function mcpOverridePatchFromFields(
 }
 
 /** Desired versus delivered, never inferred: only the gateway's receipt says applied. */
-export function mcpApplicationSummary(snapshot: McpCatalogSnapshot): {
+export function mcpApplicationSummary(
+  snapshot: McpCatalogSnapshot,
+  resolve: M = mSource,
+): {
   readonly label: string;
   /** Which servers the session runs without, and why. */
   readonly detail?: string;
   readonly tone: "success" | "warning" | "error" | "info";
 } {
-  if (snapshot.disposedAt !== undefined) return { label: "Session ended", tone: "info" };
+  if (snapshot.disposedAt !== undefined)
+    return { label: resolve(msg("Session ended")), tone: "info" };
   const application = snapshot.application;
   if (
     application?.status === "restart-required" &&
     application.revision === snapshot.desiredRevision
   )
-    return { label: `Restart required: ${application.reason}`, tone: "warning" };
+    return {
+      label: resolve(msg`Restart required: ${{ reason: application.reason }}`),
+      tone: "warning",
+    };
   if (application?.status === "failed" && application.revision === snapshot.desiredRevision)
-    return { label: `Delivery failed: ${application.reason}`, tone: "error" };
+    return {
+      label: resolve(msg`Delivery failed: ${{ reason: application.reason }}`),
+      tone: "error",
+    };
   if (application?.status === "applied" && snapshot.appliedRevision === snapshot.desiredRevision) {
     const failures = application.failures ?? [];
-    if (failures.length === 0) return { label: "Applied", tone: "success" };
+    if (failures.length === 0) return { label: resolve(msg("Applied")), tone: "success" };
     const reasons = failures.map(({ logicalServerId, reason }) => {
       const server = snapshot.applied.find((entry) => entry.logicalServerId === logicalServerId);
       return `${server?.name ?? "MCP server"}: ${reason.replace(/[.\s]+$/, "")}.`;
     });
     return {
-      label:
-        failures.length === 1
-          ? "1 server not connected"
-          : `${failures.length} servers not connected`,
-      detail: `${reasons.join(" ")} Restart the agent session to try again.`,
+      label: resolve(
+        msg`${plural({ count: failures.length }, { one: part`${{ count: failures.length }} server not connected`, other: part`${{ count: failures.length }} servers not connected` })}`,
+      ),
+      detail: resolve(
+        msg`${{ reasons: reasons.join(" ") }} Restart the agent session to try again.`,
+      ),
       tone: "warning",
     };
   }
-  return { label: "Waiting for delivery", tone: "info" };
+  return { label: resolve(msg("Waiting for delivery")), tone: "info" };
 }
 
 type McpCatalogReadData = Pick<McpCatalogReadResult, "definitions" | "overrides">;
@@ -830,19 +924,20 @@ export function mcpCatalogDestinationView(input: {
 }
 
 /**
- * Switches one server on or off for a thread's MCP session: an inherited server gets a session
- * override, a server the session owns is rewritten. The same write Settings makes for a thread.
+ * Switches one server on or off where it is shown: an inherited server gets an override there, one
+ * that belongs there is rewritten.
  */
-export function mcpSessionToggleOperation(input: {
-  readonly sessionId: string;
+export function mcpToggleOperation(input: {
+  readonly scope: "global" | "project" | "session";
+  readonly scopeId: string;
   readonly row: McpCatalogRow;
   readonly newOverrideId: McpCatalogOverride["id"];
 }): FormResult<McpCatalogWriteInput["operation"]> {
   const { row } = input;
-  if (row.inherited) {
+  if (row.inherited && input.scope !== "global") {
     const override = mcpOverrideInput({
-      scope: "session",
-      scopeId: input.sessionId,
+      scope: input.scope,
+      scopeId: input.scopeId,
       row,
       patch: { enabled: !row.enabled },
       newId: input.newOverrideId,

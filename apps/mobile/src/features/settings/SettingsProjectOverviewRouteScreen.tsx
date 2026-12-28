@@ -568,7 +568,7 @@ function ProjectResourceLinks(props: {
         <View key={`${member.environmentId}:${member.id}`}>
           <ListRow
             icon="wrench.and.screwdriver"
-            label={gt`Skills and commands`}
+            label={gt`Skills, commands and MCP`}
             description={label(member)}
             onPress={() =>
               navigation.navigate("SettingsResourceScope", {

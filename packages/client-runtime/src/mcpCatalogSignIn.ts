@@ -4,6 +4,17 @@ import type {
   ProjectMcpOAuthStatus,
   ThreadId,
 } from "@xcode/contracts";
+import { msg } from "gt-i18n";
+
+/** What Settings says about a server's sign-in, from what the environment has stored. */
+export const MCP_CATALOG_SIGN_IN_LABELS: Record<ProjectMcpOAuthStatus, string> = {
+  "not-required": msg("This server didn't ask for sign-in."),
+  "not-connected": msg("Not signed in."),
+  "authorization-pending": msg("Sign-in started. Finish it in your browser."),
+  // A stored grant is all the server knows; it doesn't prove the server accepts it right now.
+  connected: msg("Sign-in saved."),
+  error: msg("The server wants more access than this sign-in gives. Sign in again."),
+};
 
 export const mcpCatalogSignInTarget = (
   threadId: ThreadId,

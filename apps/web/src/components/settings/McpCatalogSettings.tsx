@@ -2,20 +2,15 @@ import { useAtomValue } from "@effect/atom-react";
 import { resolveHarnessInstanceDisplayName } from "@xcode/client-runtime/state/harness-instance-display";
 import {
   AuthHarnessesManageScope,
-  isManagedSettingPath,
-  McpCatalogOverrideId,
-  McpServerId,
+  type McpServerId,
   type AgentMcpServer,
   type McpCatalogDefinition,
   type McpCatalogReadResult,
   type McpCatalogSnapshot,
   type McpCatalogTestConnectionResult,
-  type McpCatalogTransportInput,
-  type ProjectMcpOAuthStatus,
   type EnvironmentId,
   type HarnessInstanceId,
 } from "@xcode/contracts";
-import * as Redacted from "effect/Redacted";
 import { useMessages } from "gt-react";
 import { MoreHorizontalIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
@@ -51,25 +46,33 @@ import {
   ResourceRow,
 } from "./ResourceSettingsParts";
 import {
-  EMPTY_MCP_SERVER_FORM,
+  createMcpCatalogEditor,
+  mcpEditorConflict,
+  mcpEditorKey,
+  mcpOverrideFormFor,
+  mcpServerFormFor,
+  reloadMcpEditor,
+  replaceableAgentServer,
+  type McpEditorResult,
+  type McpEditorTarget,
+  type McpOverrideForm,
+  type McpOverrideTarget,
+  type McpServerTarget,
+  type McpWriteBaseline,
+} from "@xcode/client-runtime/mcp-catalog-editor";
+import { MCP_CATALOG_SIGN_IN_LABELS } from "@xcode/client-runtime/mcp-catalog-sign-in";
+import {
+  changesInheritedMcpServers,
   mcpApplicationSummary,
   mcpCatalogDestinationView,
-  mcpDefinitionInputFromForm,
-  mcpFormFromAgentServer,
-  mcpFormFromDefinition,
+  mcpCredentialText,
   newRegisteredClient,
-  mcpOverrideFieldsFromRow,
-  mcpOverrideInput,
-  mcpOverridePatchFromFields,
-  mcpTestTransportInputFromForm,
-  mcpTransportInputFromForm,
-  prepareMcpFormSecrets,
-  withNewCredentialValues,
+  withMcpCredentialSource,
+  withMcpCredentialText,
   type McpCatalogRow,
   type McpCredentialField,
   type McpNamedCredential,
   type McpOverrideFields,
-  type McpOverridePatch,
   type McpServerForm,
 } from "@xcode/client-runtime/mcp-catalog-forms";
 import { STARTUP_HINT, STARTUP_LABEL } from "@xcode/client-runtime/mcp-server-form";
@@ -84,28 +87,6 @@ import {
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useResourceCommand, type ResourceCommandRunner } from "./useResourceCommand";
-
-/** The scope and revision an editor opened against; its save never uses a newer one. */
-interface McpWriteBaseline {
-  readonly scope: "global" | "project" | "session";
-  readonly scopeId: string;
-  readonly revision: number;
-}
-
-type McpDialog =
-  | {
-      readonly kind: "create";
-      readonly baseline: McpWriteBaseline;
-      /** Chosen up front so prepared secrets are bound to the server they are saved with. */
-      readonly logicalServerId: McpServerId;
-      readonly imported?: AgentMcpServer;
-    }
-  | {
-      readonly kind: "edit";
-      readonly baseline: McpWriteBaseline;
-      readonly definition: McpCatalogDefinition;
-    }
-  | { readonly kind: "override"; readonly baseline: McpWriteBaseline; readonly row: McpCatalogRow };
 
 type HarnessOption = { id: HarnessInstanceId; label: string; enabled: boolean };
 
@@ -209,12 +190,12 @@ export function McpCatalogSettings({
   const harnessLabel = (id: HarnessInstanceId) =>
     harnesses.find((harness) => harness.id === id)?.label ?? id;
   const runner = useResourceCommand();
-  const [dialog, setDialog] = useState<McpDialog | null>(null);
+  const [dialog, setDialog] = useState<McpEditorTarget | null>(null);
   const [importing, setImporting] = useState(false);
   const canReadAgents = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
   const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
-  const capabilities = config?.environment.capabilities;
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings);
+  const m = useMessages();
 
   const baseline: McpWriteBaseline | null =
     view?.own?.data && view.scope ? { ...view.scope, revision: view.own.data.revision } : null;
@@ -224,253 +205,56 @@ export function McpCatalogSettings({
   const sessionScope = baseline?.scope === "session";
   const inheritedFrom = sessionScope ? "From the project" : "From environment";
 
-  const write = async (
-    key: string,
-    against: McpWriteBaseline,
-    operation: Parameters<typeof mcpCatalogEnvironment.write.run>[1]["input"]["operation"],
-  ) => {
-    const result = await runner.run(key, mcpCatalogEnvironment.write, {
+  const editorFor = (key: string) =>
+    createMcpCatalogEditor({
       environmentId,
-      input: { ...against, expectedRevision: against.revision, operation },
+      commands: mcpCatalogEnvironment,
+      run: (command, input) => runner.run(key, command, input),
+      newId: randomUUID,
+      resolve: m,
     });
+  /** Shows why a write failed at `key` and reads back what is there now. */
+  const settle = async (key: string, write: Promise<McpEditorResult>) => {
+    const result = await write;
+    if (!result.ok && result.error !== null) runner.reportFailure(key, result.error);
     view?.own?.refresh();
     return result.ok;
   };
-
-  /** Exchanges typed values for one-use references bound to this exact write. */
-  const prepareSecrets = (
-    key: string,
-    against: McpWriteBaseline,
-    logicalServerId: McpServerId,
-    form: McpServerForm,
-  ) =>
-    prepareMcpFormSecrets(form, async (value) => {
-      const result = await runner.run(key, mcpCatalogEnvironment.secretPrepare, {
-        environmentId,
-        input: {
-          scope: against.scope,
-          scopeId: against.scopeId,
-          expectedRevision: against.revision,
-          logicalServerId,
-          secret: Redacted.make(value),
-        },
-      });
-      return result.ok ? result.value.secretRef : null;
-    });
-
-  const putOverride = (row: McpCatalogRow, against: McpWriteBaseline, patch: McpOverridePatch) => {
-    if (against.scope === "global") return Promise.resolve(false);
-    const override = mcpOverrideInput({
-      scope: against.scope,
-      scopeId: against.scopeId,
-      row,
-      patch,
-      newId: McpCatalogOverrideId.make(randomUUID()),
-    });
-    if (!override.ok) {
-      runner.reportFailure(row.definition.definitionId, override.error);
-      return Promise.resolve(false);
-    }
-    return write(row.definition.definitionId, against, {
-      type: "put-override",
-      override: override.value,
-    });
-  };
-
-  const toggleOwn = (definition: McpCatalogDefinition, against: McpWriteBaseline) => {
-    const input = mcpDefinitionInputFromForm({
-      ...mcpFormFromDefinition(definition),
-      enabled: !definition.enabled,
-    });
-    if (!input.ok) {
-      runner.reportFailure(definition.definitionId, input.error);
-      return;
-    }
-    void write(definition.definitionId, against, {
-      type: "update",
-      logicalServerId: definition.logicalServerId,
-      definition: input.value,
-    });
-  };
-
-  const saveDefinition = async (
-    current: Extract<McpDialog, { kind: "create" | "edit" }>,
+  const saveServer = async (
+    current: McpServerTarget,
     form: McpServerForm,
     /** The agent's own copy to stop loading beside this one. */
-    replaced?: string,
+    replaced: string | null,
   ) => {
-    const logicalServerId =
-      current.kind === "create" ? current.logicalServerId : current.definition.logicalServerId;
-    const prepared = await prepareSecrets("editor", current.baseline, logicalServerId, form);
-    if (!prepared.ok) {
-      if (prepared.error) runner.reportFailure("editor", prepared.error);
-      return;
-    }
-    const input = mcpDefinitionInputFromForm(prepared.value);
-    if (!input.ok) {
-      runner.reportFailure("editor", input.error);
-      return;
-    }
-    const ok = await write(
-      "editor",
-      current.baseline,
-      current.kind === "edit"
-        ? { type: "update", logicalServerId, definition: input.value }
-        : { type: "create", logicalServerId, definition: input.value },
-    );
-    if (!ok) return;
+    if (!(await settle("editor", editorFor("editor").save(current, form)))) return;
     setDialog(null);
-    if (replaced !== undefined)
+    if (replaced !== null)
       void updateSettings({
         environmentId,
         input: { patch: { setAgentMcpServerOff: { name: replaced, off: true } } },
       });
   };
-
-  /** Connects with the form's unsaved connection; typed values are used once and not stored. */
-  const testDefinition = async (
-    current: Extract<McpDialog, { kind: "create" | "edit" }>,
-    form: McpServerForm,
-    testRunner: ResourceCommandRunner,
-  ) => {
-    const transport = mcpTestTransportInputFromForm(form);
-    if (!transport.ok) {
-      testRunner.reportFailure(MCP_TEST_KEY, transport.error);
-      return null;
-    }
-    const result = await testRunner.run(MCP_TEST_KEY, mcpCatalogEnvironment.testConnection, {
-      environmentId,
-      input: {
-        scope: current.baseline.scope,
-        scopeId: current.baseline.scopeId,
-        ...(current.kind === "edit"
-          ? {
-              existing: {
-                logicalServerId: current.definition.logicalServerId,
-                definitionId: current.definition.definitionId,
-              },
-            }
-          : {}),
-        transport: transport.value,
-      },
-    });
-    return result.ok ? result.value : null;
+  const saveOverride = async (current: McpOverrideTarget, form: McpOverrideForm) => {
+    const key = current.row.definition.definitionId;
+    if (await settle(key, editorFor(key).saveOverride(current, form))) setDialog(null);
   };
-
-  const saveOverride = async (
-    current: Extract<McpDialog, { kind: "override" }>,
-    form: McpOverrideForm,
-  ) => {
-    let transport: McpCatalogTransportInput | null = null;
-    if (form.replaceTransport) {
-      const prepared = await prepareSecrets(
-        current.row.definition.definitionId,
-        current.baseline,
-        current.row.definition.logicalServerId,
-        form.server,
-      );
-      if (!prepared.ok) {
-        if (prepared.error)
-          runner.reportFailure(current.row.definition.definitionId, prepared.error);
-        return;
-      }
-      const input = mcpTransportInputFromForm(prepared.value);
-      if (!input.ok) {
-        runner.reportFailure(current.row.definition.definitionId, input.error);
-        return;
-      }
-      transport = input.value;
-    }
-    const patch = mcpOverridePatchFromFields(form.fields);
-    // Nothing pinned is no override: follow the definition entirely.
-    if (
-      transport === null &&
-      patch.name === null &&
-      patch.enabled === null &&
-      patch.harnessInstanceIds === null &&
-      patch.allHarnesses === null
-    ) {
-      const ok =
-        current.row.override === null ||
-        (await write(current.row.definition.definitionId, current.baseline, {
-          type: "remove-override",
-          overrideId: current.row.override.id,
-        }));
-      if (ok) setDialog(null);
-      return;
-    }
-    const ok = await putOverride(current.row, current.baseline, { ...patch, transport });
-    if (ok) setDialog(null);
-  };
-
-  // An open editor whose scope moved on shows it instead of saving over newer state.
-  const dialogConflict = (() => {
-    if (dialog === null) return null;
-    if (baseline === null || baseline.scope !== dialog.baseline.scope)
-      return "This destination isn't editable anymore.";
-    if (baseline.scopeId !== dialog.baseline.scopeId)
-      return "This thread started a new MCP session since you opened this.";
-    if (dialog.kind === "edit" || dialog.kind === "override") {
-      const logicalServerId =
-        dialog.kind === "edit"
-          ? dialog.definition.logicalServerId
-          : dialog.row.definition.logicalServerId;
-      if (!rows.some((row) => row.definition.logicalServerId === logicalServerId))
-        return "This server was removed elsewhere. Your changes are kept here; close to discard them.";
-    }
-    if (baseline.revision !== dialog.baseline.revision)
-      return "These servers changed elsewhere since you opened this. Saving would be rejected; reload to start from the current version.";
-    return null;
-  })();
+  const dialogConflict = dialog === null ? null : mcpEditorConflict(dialog, baseline, rows);
   const reloadDialog = () => {
-    if (dialog === null || baseline === null) return;
-    if (dialog.kind === "create") return setDialog({ ...dialog, baseline });
-    if (dialog.kind === "edit") {
-      const definition = rows.find(
-        (row) =>
-          !row.inherited && row.definition.logicalServerId === dialog.definition.logicalServerId,
-      )?.definition;
-      setDialog(definition ? { kind: "edit", baseline, definition } : null);
-      return;
-    }
-    const row = rows.find(
-      (candidate) =>
-        candidate.inherited &&
-        candidate.definition.logicalServerId === dialog.row.definition.logicalServerId,
-    );
-    setDialog(row ? { kind: "override", baseline, row } : null);
+    if (dialog !== null && baseline !== null) setDialog(reloadMcpEditor(dialog, baseline, rows));
   };
 
-  const dialogKey =
-    dialog === null
-      ? ""
-      : // A new server has nothing stored to replace, so reloading its baseline
-        // keeps the typed form mounted; existing servers remount on their new version.
-        dialog.kind === "create"
-        ? JSON.stringify([dialog.kind, dialog.logicalServerId])
-        : JSON.stringify([
-            dialog.kind,
-            dialog.baseline,
-            dialog.kind === "edit"
-              ? dialog.definition.logicalServerId
-              : dialog.row.definition.logicalServerId,
-          ]);
-
-  const openCreate = (imported: AgentMcpServer | undefined) => {
-    if (baseline === null) return;
-    setDialog({
-      kind: "create",
-      baseline,
-      logicalServerId: McpServerId.make(randomUUID()),
-      ...(imported === undefined ? {} : { imported }),
-    });
+  const openCreate = (imported?: AgentMcpServer) => {
+    if (baseline !== null) setDialog(editorFor("editor").newServer(baseline, imported));
   };
-  const newForm = (imported: AgentMcpServer | undefined): McpServerForm => {
-    const form = imported === undefined ? EMPTY_MCP_SERVER_FORM : mcpFormFromAgentServer(imported);
-    return {
-      ...form,
-      authorization: { type: capabilities?.mcpSignInDetection === true ? "detect" : "none" },
-    };
+  const rowWrite = (
+    row: McpCatalogRow,
+    write: (
+      editor: ReturnType<typeof createMcpCatalogEditor>,
+      baseline: McpWriteBaseline,
+    ) => Promise<McpEditorResult>,
+  ) => {
+    const key = row.definition.definitionId;
+    if (baseline !== null) void settle(key, write(editorFor(key), baseline));
   };
 
   return (
@@ -490,12 +274,7 @@ export function McpCatalogSettings({
                 Import…
               </Button>
             ) : null}
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={!writable}
-              onClick={() => openCreate(undefined)}
-            >
+            <Button size="xs" variant="outline" disabled={!writable} onClick={() => openCreate()}>
               <PlusIcon className="size-3.5" />
               {sessionScope
                 ? "Add for this thread"
@@ -516,6 +295,7 @@ export function McpCatalogSettings({
           threadSession={threadSession}
           sessionRead={sessionRead}
           snapshot={snapshot}
+          customized={sessionScope && changesInheritedMcpServers(rows)}
           runner={runner}
           canReset={canReset && target.threadId !== null}
           onReset={async () => {
@@ -561,26 +341,11 @@ export function McpCatalogSettings({
             baseline && setDialog({ kind: "edit", baseline, definition: row.definition })
           }
           onOverride={() => baseline && setDialog({ kind: "override", baseline, row })}
-          onToggle={() => {
-            if (baseline === null) return;
-            if (row.inherited) void putOverride(row, baseline, { enabled: !row.enabled });
-            else toggleOwn(row.definition, baseline);
-          }}
+          onToggle={() => rowWrite(row, (editor, against) => editor.toggle(against, row))}
           onResetOverride={() =>
-            row.override === null || baseline === null
-              ? undefined
-              : void write(row.definition.definitionId, baseline, {
-                  type: "remove-override",
-                  overrideId: row.override.id,
-                })
+            rowWrite(row, (editor, against) => editor.removeOverride(against, row))
           }
-          onRemove={() =>
-            baseline &&
-            void write(row.definition.definitionId, baseline, {
-              type: "remove",
-              logicalServerId: row.definition.logicalServerId,
-            })
-          }
+          onRemove={() => rowWrite(row, (editor, against) => editor.remove(against, row))}
         />
       ))}
       {dialog !== null ? (
@@ -593,7 +358,7 @@ export function McpCatalogSettings({
           <DialogPopup className="max-w-2xl">
             {dialog.kind === "override" ? (
               <McpOverrideEditor
-                key={dialogKey}
+                key={mcpEditorKey(dialog)}
                 environmentId={environmentId}
                 row={dialog.row}
                 scopeLabel={dialog.baseline.scope === "session" ? "this thread" : "this project"}
@@ -606,28 +371,33 @@ export function McpCatalogSettings({
               />
             ) : (
               <McpServerEditor
-                key={dialogKey}
+                key={mcpEditorKey(dialog)}
                 environmentId={environmentId}
-                initial={
-                  dialog.kind === "edit"
-                    ? mcpFormFromDefinition(dialog.definition)
-                    : newForm(dialog.imported)
-                }
+                initial={mcpServerFormFor(dialog, config)}
                 imported={dialog.kind === "create" ? dialog.imported : undefined}
-                // An agent's own copy is switched for the whole environment, not for one project.
-                canReplaceOwn={
-                  dialog.baseline.scope === "global" &&
-                  capabilities?.agentMcpServerUpdates === true &&
-                  !isManagedSettingPath(config?.managedPolicy, "disabledAgentMcpServers")
-                }
+                replaceable={replaceableAgentServer(dialog, config)}
                 isNew={dialog.kind === "create"}
                 harnesses={harnesses}
                 runner={runner}
                 conflict={dialogConflict}
                 onReload={reloadDialog}
-                onSave={(form, replaced) => void saveDefinition(dialog, form, replaced)}
+                onSave={(form, replaced) => void saveServer(dialog, form, replaced)}
                 onTest={
-                  canTest ? (form, testRunner) => testDefinition(dialog, form, testRunner) : null
+                  canTest
+                    ? async (form, testRunner) => {
+                        const result = await createMcpCatalogEditor({
+                          environmentId,
+                          commands: mcpCatalogEnvironment,
+                          run: (command, input) => testRunner.run(MCP_TEST_KEY, command, input),
+                          newId: randomUUID,
+                          resolve: m,
+                        }).test(dialog, form);
+                        if (result.ok) return result.value;
+                        if (result.error !== null)
+                          testRunner.reportFailure(MCP_TEST_KEY, result.error);
+                        return null;
+                      }
+                    : null
                 }
                 onClose={() => setDialog(null)}
               />
@@ -659,6 +429,7 @@ function McpSessionStatus({
   threadSession,
   sessionRead,
   snapshot,
+  customized,
   runner,
   canReset,
   onReset,
@@ -668,10 +439,13 @@ function McpSessionStatus({
     data: McpCatalogReadResult | null;
   };
   snapshot: McpCatalogSnapshot | null;
+  /** Whether the thread has servers or changes of its own. */
+  customized: boolean;
   runner: ResourceCommandRunner;
   canReset: boolean;
   onReset: () => void;
 }) {
+  const m = useMessages();
   if (threadSession.data === null)
     return <ResourceQueryNotice query={threadSession} subject="this thread's MCP session" />;
   if (snapshot === null)
@@ -683,10 +457,7 @@ function McpSessionStatus({
         </ResourceHint>
       </div>
     );
-  const summary = mcpApplicationSummary(snapshot);
-  const customized =
-    sessionRead.data !== null &&
-    (sessionRead.data.definitions.length > 0 || sessionRead.data.overrides.length > 0);
+  const summary = mcpApplicationSummary(snapshot, m);
   return (
     <div className="space-y-1.5 px-3 py-2 sm:px-4">
       <ResourceQueryNotice query={sessionRead} subject="this thread's MCP servers" />
@@ -873,15 +644,6 @@ interface McpOAuthSession {
   readonly mcpCatalogSessionId: McpCatalogSnapshot["catalogSessionId"];
 }
 
-const OAUTH_STATUS_LABELS: Record<ProjectMcpOAuthStatus, string> = {
-  "not-required": "This server didn't ask for sign-in.",
-  "not-connected": "Not signed in.",
-  "authorization-pending": "Sign-in started. Finish it in your browser.",
-  // A stored grant is all the server knows; it doesn't prove the server accepts it right now.
-  connected: "Sign-in saved. Sessions use it on their next delivery.",
-  error: "The server wants more access than this sign-in gives. Sign in again.",
-};
-
 /**
  * OAuth grants belong to a project and the exact connection in use, or to one
  * thread's session. The status is what the server has stored, never a claim
@@ -901,6 +663,7 @@ function McpOAuthControls({
   enabled: boolean;
 }) {
   const runner = useResourceCommand();
+  const m = useMessages();
   const environmentId = target.environmentId;
   const oauthTarget =
     target.projectId === null
@@ -942,7 +705,7 @@ function McpOAuthControls({
           ? status.error !== null
             ? `Sign-in state unavailable: ${status.error}`
             : "Checking sign-in…"
-          : OAUTH_STATUS_LABELS[current]}
+          : m(MCP_CATALOG_SIGN_IN_LABELS[current])}
       </span>
       {current !== "not-required" ? (
         <Button
@@ -1071,13 +834,6 @@ function HarnessChecklist({
   );
 }
 
-interface McpOverrideForm {
-  readonly fields: McpOverrideFields;
-  /** The replacement connection, used only when `replaceTransport` is on. */
-  readonly server: McpServerForm;
-  readonly replaceTransport: boolean;
-}
-
 /** Says whether a field follows the definition, with the way back when it doesn't. */
 function McpInheritedFieldHint({
   overridden,
@@ -1109,10 +865,11 @@ function McpEditorConflict({
   conflict: string | null;
   onReload: () => void;
 }) {
+  const m = useMessages();
   if (conflict === null) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <ResourceFailure message={conflict} />
+      <ResourceFailure message={m(conflict)} />
       <Button size="xs" variant="outline" onClick={onReload}>
         Reload current version
       </Button>
@@ -1145,15 +902,7 @@ function McpOverrideEditor({
   onSave: (form: McpOverrideForm) => void;
   onClose: () => void;
 }) {
-  const ownTransport = row.override?.transport;
-  const [form, setForm] = useState<McpOverrideForm>(() => ({
-    fields: mcpOverrideFieldsFromRow(row),
-    server:
-      ownTransport !== undefined
-        ? mcpFormFromDefinition({ ...row.definition, transport: ownTransport })
-        : withNewCredentialValues(mcpFormFromDefinition(row.definition)),
-    replaceTransport: ownTransport !== undefined,
-  }));
+  const [form, setForm] = useState(() => mcpOverrideFormFor(row));
   const update = (patch: Partial<McpOverrideFields>) =>
     setForm((current) => ({ ...current, fields: { ...current.fields, ...patch } }));
   const { fields } = form;
@@ -1233,7 +982,7 @@ function McpOverrideEditor({
               form={form.server}
               onChange={(server) => setForm((current) => ({ ...current, server }))}
             />
-            {ownTransport === undefined ? (
+            {row.override?.transport === undefined ? (
               <ResourceHint>
                 Stored secrets don't carry over from the inherited connection. Enter each one again
                 for this override.
@@ -1293,9 +1042,8 @@ function CredentialEditor({
   options: CredentialSourceOptions;
   onChange: (next: McpCredentialField) => void;
 }) {
-  const { name } = value;
-  const source = value.kind === "stored" || value.kind === "source" ? value.source : undefined;
-  if (value.kind !== "new-secret" && source === undefined)
+  const { source, text } = mcpCredentialText(value);
+  if (value.kind !== "new-secret" && source === null)
     return (
       <div className="flex items-center gap-2">
         <Badge size="sm" variant="secondary">
@@ -1304,36 +1052,30 @@ function CredentialEditor({
         <Button
           size="xs"
           variant="ghost"
-          onClick={() => onChange({ kind: "new-secret", name, value: "" })}
+          onClick={() => onChange(withMcpCredentialSource(value, null))}
         >
           Replace
         </Button>
       </div>
     );
-  const provider = source !== undefined && "provider" in source ? source : null;
-  const variables = source !== undefined && "environment" in source ? source : null;
-  const picked = options.providers.find((candidate) => candidate.id === provider?.provider);
+  const variables = source === "environment";
+  const provider = variables ? null : source;
+  const picked = options.providers.find((candidate) => candidate.id === provider);
   return (
     <div className="flex min-w-0 items-center gap-1.5">
-      {options.variables || source !== undefined ? (
+      {options.variables || source !== null ? (
         <SecretSourceSelect
-          value={provider?.provider ?? null}
+          value={provider}
           sources={options.providers}
           label={label}
           variables={{
-            selected: variables !== null,
-            onSelect: () => onChange({ kind: "source", name, source: { environment: "" } }),
+            selected: variables,
+            onSelect: () => onChange(withMcpCredentialSource(value, "environment")),
           }}
-          onValueChange={(next) =>
-            onChange(
-              next === null
-                ? { kind: "new-secret", name, value: "" }
-                : { kind: "source", name, source: { provider: next, reference: "" } },
-            )
-          }
+          onValueChange={(next) => onChange(withMcpCredentialSource(value, next))}
         />
       ) : null}
-      {source === undefined ? (
+      {source === null ? (
         <Input
           size="sm"
           type="password"
@@ -1341,8 +1083,8 @@ function CredentialEditor({
           placeholder="Secret value"
           autoComplete="new-password"
           spellCheck={false}
-          value={value.kind === "new-secret" ? value.value : ""}
-          onChange={(event) => onChange({ kind: "new-secret", name, value: event.target.value })}
+          value={text}
+          onChange={(event) => onChange(withMcpCredentialText(value, event.target.value))}
         />
       ) : (
         <Input
@@ -1352,16 +1094,8 @@ function CredentialEditor({
           placeholder={variables ? "${TOKEN}" : picked?.referencePlaceholder}
           autoComplete="off"
           spellCheck={false}
-          value={variables ? variables.environment : (provider?.reference ?? "")}
-          onChange={(event) =>
-            onChange({
-              kind: "source",
-              name,
-              source: provider
-                ? { provider: provider.provider, reference: event.target.value }
-                : { environment: event.target.value },
-            })
-          }
+          value={text}
+          onChange={(event) => onChange(withMcpCredentialText(value, event.target.value))}
         />
       )}
     </div>
@@ -1663,7 +1397,7 @@ function McpServerEditor({
   initial,
   isNew,
   imported,
-  canReplaceOwn,
+  replaceable,
   harnesses,
   runner,
   conflict,
@@ -1676,12 +1410,13 @@ function McpServerEditor({
   initial: McpServerForm;
   isNew: boolean;
   imported: AgentMcpServer | undefined;
-  canReplaceOwn: boolean;
+  /** The agent's own copy that this one can stand in for. */
+  replaceable: string | null;
   harnesses: ReadonlyArray<HarnessOption>;
   runner: ResourceCommandRunner;
   conflict: string | null;
   onReload: () => void;
-  onSave: (form: McpServerForm, replaced: string | undefined) => void;
+  onSave: (form: McpServerForm, replaced: string | null) => void;
   onTest:
     | ((
         form: McpServerForm,
@@ -1691,8 +1426,6 @@ function McpServerEditor({
   onClose: () => void;
 }) {
   const [form, setForm] = useState(initial);
-  // Codex splits its settings' keys at dots, so it can't switch such a server off.
-  const replaceable = canReplaceOwn && imported?.name.includes(".") === false;
   const [replaceOwn, setReplaceOwn] = useState(true);
   // Owned by this editor so a test outliving it never blocks or reports into the section.
   const testRunner = useResourceCommand();
@@ -1710,7 +1443,7 @@ function McpServerEditor({
       className="flex min-h-0 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
-        onSave(form, replaceable && replaceOwn ? imported?.name : undefined);
+        onSave(form, replaceOwn ? replaceable : null);
       }}
     >
       <DialogHeader>
@@ -1750,12 +1483,12 @@ function McpServerEditor({
           canDetect={initial.authorization.type === "detect"}
           onChange={setForm}
         />
-        {replaceable ? (
+        {replaceable !== null ? (
           <label className="flex items-start justify-between gap-6 text-sm">
             <span className="grid gap-0.5">
               <span>Use only this copy in X Code</span>
               <span className="text-xs text-muted-foreground">
-                Agents here stop loading {imported?.name} from their own configs, so its tools don't
+                Agents here stop loading {replaceable} from their own configs, so its tools don't
                 appear twice. Turn it back on in Settings → Tools.
               </span>
             </span>
