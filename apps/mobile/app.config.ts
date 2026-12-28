@@ -545,12 +545,7 @@ const config: ExpoConfig = {
       tracesDataset: repoEnv.EXPO_PUBLIC_OTLP_TRACES_DATASET ?? null,
       tracesToken: repoEnv.EXPO_PUBLIC_OTLP_TRACES_TOKEN ?? null,
     },
-    eas: {
-      ...(ownerIdentity.easProjectId ? { projectId: ownerIdentity.easProjectId } : {}),
-      // Compiled into the native project. There is no crash report ingest, and without an
-      // endpoint Observe could dispatch to Expo's own; `.invalid` never resolves (RFC 6761).
-      observe: { endpointUrl: "https://observe.invalid" },
-    },
+    ...(ownerIdentity.easProjectId ? { eas: { projectId: ownerIdentity.easProjectId } } : {}),
   },
   ...(ownerIdentity.expoOwner ? { owner: ownerIdentity.expoOwner } : {}),
   experiments: {

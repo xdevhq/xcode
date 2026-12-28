@@ -1,11 +1,6 @@
 import type { ErrorUtils } from "react-native";
-import { Observe } from "expo-observe";
 
 import { recordCrash } from "./crashReports";
-
-// expo-observe reads its ingest from the build manifest and cannot authenticate, so it stays inert
-// (`https://observe.invalid`); crash reports go to the paired self-hosted relay instead.
-Observe.configure({ dispatchingEnabled: false });
 
 interface PromiseRejectionTracker {
   readonly enablePromiseRejectionTracker?: (options: {
