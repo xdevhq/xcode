@@ -80,6 +80,8 @@ export interface ToolsEnvironment extends MatrixEnvironment {
   readonly agentMcpServerUpdates: boolean;
   /** Takes edits to a project's own server. */
   readonly projectMcpServerEdits: boolean;
+  /** Keeps its servers in Resources; the ones here couldn't move there. */
+  readonly movesToResources: boolean;
   /** Changing servers and reading other agents' configs both need the harnesses permission. */
   readonly canManage: boolean;
   readonly canWriteSettings: boolean;
@@ -138,6 +140,7 @@ export function createToolsEnvironmentsAtom(input: {
         policy: config?.managedPolicy,
         agentMcpServerUpdates: config?.environment.capabilities.agentMcpServerUpdates === true,
         projectMcpServerEdits: config?.environment.capabilities.projectMcpServerEdits === true,
+        movesToResources: config?.environment.capabilities.mcpServersMoveToResources === true,
         canManage,
         canWriteSettings:
           session !== null &&
@@ -731,7 +734,9 @@ export const toolAddLock = (
   scopeLock(projectSelected) ??
   (environment.policy?.lockedSettings.includes("mcpServers")
     ? msg`Managed by ${{ organization: environment.policy.organization }}.`
-    : null);
+    : environment.movesToResources
+      ? msg("Add MCP servers in Settings → Skills, commands and MCP.")
+      : null);
 
 const agentLock = (environment: ToolsEnvironment, projectSelected: boolean): ToolLock | null =>
   permissionLock(environment) ??

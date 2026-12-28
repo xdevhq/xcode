@@ -150,6 +150,19 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
     serverEnvironment.configValueAtom(environmentId),
     (config) => config?.environment.capabilities.projectMcpServerEdits === true,
   );
+  const movesToResources = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.environment.capabilities.mcpServersMoveToResources === true,
+  );
+  const openResources = (
+    <Button
+      size="sm"
+      variant="outline"
+      render={<Link to="/settings/resources" search={(search) => search} hash="mcp-servers" />}
+    >
+      <T>Open Resources</T>
+    </Button>
+  );
   // A server just added at an address signs in as soon as its row shows it offers one.
   const [signInNext, setSignInNext] = useState<string | null>(null);
   const servers = useMcpServerDialog({
@@ -305,8 +318,21 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
         onSignInNextHandled={() => setSignInNext(null)}
         sectionId="mcp-servers"
         title={gt`MCP servers`}
+        {...(movesToResources
+          ? {
+              description: (
+                <T>
+                  X Code keeps MCP servers in Resources. A server listed here couldn't be moved yet
+                  and works as before.
+                </T>
+              ),
+              empty: <T>All MCP servers are in Resources.</T>,
+            }
+          : {})}
         headerAction={
-          canManage ? (
+          movesToResources ? (
+            openResources
+          ) : canManage ? (
             <EditControl lockedReason={addLockedReason} disabledReason={editDisabledReason}>
               <Button size="sm" variant="outline" disabled={!canEdit} onClick={servers.add}>
                 <PlusIcon aria-hidden />
@@ -325,7 +351,7 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
           addLockedReason={addLockedReason}
           switchLockedReason={agentServersLockedReason}
           editDisabledReason={editDisabledReason}
-          onImport={servers.importServer}
+          {...(movesToResources ? {} : { onImport: servers.importServer })}
         />
       ) : null}
       {rememberedApprovals.length > 0 ? (
@@ -400,6 +426,7 @@ function McpServerRows({
   sectionId,
   title,
   description,
+  empty,
   headerAction,
 }: {
   readonly environmentId: EnvironmentId;
@@ -418,6 +445,8 @@ function McpServerRows({
   readonly sectionId: string;
   readonly title: string;
   readonly description?: ReactNode;
+  /** Replaces the hint to add a server where none can be added. */
+  readonly empty?: ReactNode;
   readonly headerAction?: ReactNode;
 }) {
   const m = useMessages();
@@ -486,7 +515,9 @@ function McpServerRows({
         <SettingsRow
           title={<T>No MCP servers</T>}
           description={
-            canManage ? (
+            empty ? (
+              empty
+            ) : canManage ? (
               <T>Add one here, or from the servers your agents use below.</T>
             ) : (
               <T>No MCP servers configured on this environment.</T>
@@ -906,6 +937,11 @@ function McpGatewayServerRow({
           )}
         >
           <ServerAddressText summary={server.summary} />
+          {note?.kind === "not-moved" ? (
+            <p className="text-xs leading-5 text-muted-foreground">
+              {m(mcpServerNoteCopy(note, projectId !== undefined).detail)}
+            </p>
+          ) : null}
         </div>
 
         {noteBadge === null ? null : (
@@ -1032,7 +1068,8 @@ function AgentMcpServerRows({
   /** Why an administrator's policy keeps the agents' servers that are off as they are. */
   readonly switchLockedReason: string | undefined;
   readonly editDisabledReason: string | undefined;
-  readonly onImport: (server: AgentMcpServer, name: string) => void;
+  /** Absent where servers are imported in Resources instead. */
+  readonly onImport?: (server: AgentMcpServer, name: string) => void;
 }) {
   const gt = useGT();
   const query = useEnvironmentQuery(
@@ -1081,10 +1118,14 @@ function AgentMcpServerRows({
       id="agent-mcp-servers"
       title={gt`Found in your agents`}
       description={
-        <T>
-          Servers from your agents' own configs. Adding one copies it to X Code without changing
-          their files.
-        </T>
+        onImport === undefined ? (
+          <T>Servers from your agents' own configs. Use Import in Resources to copy one.</T>
+        ) : (
+          <T>
+            Servers from your agents' own configs. Adding one copies it to X Code without changing
+            their files.
+          </T>
+        )
       }
       headerAction={filter}
     >
@@ -1266,7 +1307,7 @@ function AgentMcpServerRows({
                     <span aria-hidden className="size-2 shrink-0 rounded-full bg-warning" />
                     <T context="agent MCP server uses unsupported transport">Unsupported</T>
                   </SharedTooltipTrigger>
-                ) : (
+                ) : onImport === undefined ? null : (
                   <EditControl lockedReason={addLockedReason} disabledReason={editDisabledReason}>
                     <Button
                       size="sm"

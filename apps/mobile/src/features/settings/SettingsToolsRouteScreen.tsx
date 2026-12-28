@@ -90,17 +90,26 @@ export function SettingsToolsRouteScreen() {
                   {gt`No MCP servers`}
                 </Text>
               )}
-              <ListActionRow
-                icon="plus"
-                label={gt`Add server`}
-                disabled={addable.length === 0}
-                onPress={() =>
-                  setForm({
-                    mode: { kind: "add" },
-                    environmentIds: addable.map(({ environmentId }) => environmentId),
-                  })
-                }
-              />
+              {online.some(({ movesToResources }) => movesToResources) ? (
+                <ListActionRow
+                  icon="wrench.and.screwdriver"
+                  label={gt`Skills, commands and MCP`}
+                  onPress={() => pushSettingsPage(navigation, "SettingsResources")}
+                />
+              ) : null}
+              {online.every(({ movesToResources }) => movesToResources) ? null : (
+                <ListActionRow
+                  icon="plus"
+                  label={gt`Add server`}
+                  disabled={addable.length === 0}
+                  onPress={() =>
+                    setForm({
+                      mode: { kind: "add" },
+                      environmentIds: addable.map(({ environmentId }) => environmentId),
+                    })
+                  }
+                />
+              )}
             </EnvironmentMatrix>
           </>
         )}

@@ -142,6 +142,7 @@ import * as McpCatalogService from "./mcp/McpCatalogService.ts";
 import * as McpCatalogApplicationService from "./mcp/McpCatalogApplicationService.ts";
 import * as McpCatalogAgentServers from "./mcp/McpCatalogAgentServers.ts";
 import * as McpCatalogClientService from "./mcp/McpCatalogClientService.ts";
+import * as McpToolsServersMove from "./mcp/McpToolsServersMove.ts";
 import * as McpCatalogGateway from "./mcp/McpCatalogGateway.ts";
 import * as McpCatalogGatewayHttpServer from "./mcp/McpCatalogGatewayHttpServer.ts";
 import * as ProjectMcpProxyRegistry from "./mcp/ProjectMcpProxyRegistry.ts";
@@ -1240,11 +1241,12 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.effectDiscard(
     ThreadHandoff.ThreadHandoff.pipe(Effect.flatMap((handoff) => handoff.start_())),
   ),
+  Layer.effectDiscard(McpToolsServersMove.follow.pipe(Effect.forkScoped)),
   // Shares the WebSocket's HarnessMaintenanceRunner, so its updates queue behind manual ones.
   HarnessAutoUpdate.layer,
 )
   .pipe(
-    Layer.provide(McpCatalogAgentServers.layer),
+    Layer.provide(McpCatalogAgentServers.layer.pipe(Layer.provideMerge(McpToolsServersMove.layer))),
     Layer.provide(McpCatalogClientService.layer),
     Layer.provide(ProjectTerminals.ProjectTerminalServiceLive),
     Layer.provide(IssueSearch.layer),

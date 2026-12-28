@@ -85,6 +85,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { attachmentRelativePath } from "../../attachmentStore.ts";
 import { agentTools, resolveAgentTools } from "../../mcp/resolveAgentTools.ts";
 import { StdioRoutes } from "../../mcp/StdioMcp.ts";
+import { claudeCatalogToolDecision } from "./claudeCatalogRules.ts";
 import { prepareClaudeStdio } from "./ClaudeStdio.ts";
 import { EnvironmentToolkit } from "../../mcp/toolkits/environment/tools.ts";
 import { HtmlToolkit } from "../../mcp/toolkits/html/tools.ts";
@@ -6328,6 +6329,44 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
       );
     }).pipe(Effect.provide(layerAdapterTest)),
   );
+
+  it.each([
+    { rule: "mcp__linear__create", behavior: "allow", decision: "allow" },
+    { rule: "mcp__linear", behavior: "allow", decision: "allow" },
+    { rule: "mcp__linear__*", behavior: "deny", decision: "deny" },
+    { rule: "mcp__*__create", behavior: "ask", decision: "ask" },
+    { rule: "mcp__linear__create(title:*)", behavior: "deny", decision: "deny" },
+    { rule: "mcp__linear__create(title:*)", behavior: "allow", decision: undefined },
+    { rule: "mcp__linear__delete", behavior: "deny", decision: undefined },
+    { rule: "mcp__linear_two__create", behavior: "deny", decision: undefined },
+    { rule: "Bash", behavior: "deny", decision: undefined },
+  ] as const)("reads $behavior $rule for the same server in Resources", (row) => {
+    const rules = [{ behavior: row.behavior, rule: row.rule }];
+    assert.equal(
+      claudeCatalogToolDecision("mcp__xcode_catalog__linear__create", rules),
+      row.decision,
+    );
+    assert.isUndefined(claudeCatalogToolDecision("mcp__linear__create", rules));
+  });
+
+  it("matches a rule for a server whose name Resources writes with underscores", () => {
+    assert.equal(
+      claudeCatalogToolDecision("mcp__xcode_catalog__my_server__create", [
+        { behavior: "deny", rule: "mcp__my-server__create" },
+      ]),
+      "deny",
+    );
+  });
+
+  it("lets a deny rule win over an allow rule for a server in Resources", () => {
+    assert.equal(
+      claudeCatalogToolDecision("mcp__xcode_catalog__linear__create", [
+        { behavior: "allow", rule: "mcp__linear" },
+        { behavior: "deny", rule: "mcp__linear__create" },
+      ]),
+      "deny",
+    );
+  });
 
   it.effect("retries a timed-out MCP command until it connects or its wait expires", () =>
     Effect.gen(function* () {

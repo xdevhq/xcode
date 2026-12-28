@@ -98,6 +98,22 @@ export const McpGatewayUnavailableReason = Schema.Literals([
 ]);
 export type McpGatewayUnavailableReason = typeof McpGatewayUnavailableReason.Type;
 
+/**
+ * Why a server of Settings → Tools hasn't moved to Resources. `name-taken`: Resources has another
+ * server of that name; `needs-https`: it sends a header or sign-in over plain HTTP to another
+ * machine; `unreachable`: it didn't say whether it takes a sign-in, so the next start asks again.
+ */
+export const McpServerNotMovedReason = Schema.Literals([
+  "name-taken",
+  "needs-https",
+  "unreachable",
+  "variable-not-set",
+  "not-supported",
+  "limit-reached",
+  "failed",
+]);
+export type McpServerNotMovedReason = typeof McpServerNotMovedReason.Type;
+
 /** One configured server as the gateway sees it. Never carries a secret, token or header. */
 export const McpGatewayServer = Schema.Struct({
   name: McpServerName,
@@ -112,6 +128,7 @@ export const McpGatewayServer = Schema.Struct({
    * a command), `unreachable` when nothing answered to tell.
    */
   signIn: Schema.Literals(["signed-in", "signed-out", "no-sign-in", "unreachable"]),
+  notMoved: Schema.optionalKey(McpServerNotMovedReason),
   /** Older clients still show the generic sign-in check failure. */
   unreachableReason: Schema.optionalKey(Schema.Literal("untrusted-certificate")),
 });

@@ -42,6 +42,7 @@ const environment = (
   policy: undefined,
   agentMcpServerUpdates: true,
   projectMcpServerEdits: true,
+  movesToResources: false,
   canManage: true,
   canWriteSettings: true,
   gateway: read({ enabled: true, servers: [] }),

@@ -101,7 +101,17 @@ it.effect("fills in the variables of an address or command, or says why it can't
       );
     assert.include(yield* failing(http("https://${XCODE_TEST_UNSET}/mcp")), "XCODE_TEST_UNSET");
     assert.include(yield* failing(http("${TOKEN}")), "https://");
-    assert.include(yield* failing(http("${SCHEME:-http}://nas.example/mcp")), "https://");
+    // Without a header or sign-in to protect, plain HTTP to another machine is fine.
+    const nas = http("${SCHEME:-http}://nas.example/mcp");
+    assert.deepStrictEqual(
+      (yield* sources.connection(nas)).transport,
+      http("http://nas.example/mcp"),
+    );
+    const signedIn = {
+      type: "oauth" as const,
+      registration: { type: "automatic" as const },
+    };
+    assert.include(yield* failing({ ...nas, authorization: signedIn }), "Use https://");
     assert.include(yield* failing(command("${EMPTY:-}")), "is empty");
   }).pipe(provide({}, [])),
 );

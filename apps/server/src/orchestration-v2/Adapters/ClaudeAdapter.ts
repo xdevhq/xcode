@@ -207,6 +207,13 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import * as McpGateway from "../../mcp/McpGateway.ts";
+import {
+  CLAUDE_CATALOG_TOOL_PREFIX,
+  claudeCatalogServerOf,
+  claudeCatalogToolDecision,
+  isClaudeServerNamed,
+  matchesClaudeWildcard,
+} from "./claudeCatalogRules.ts";
 import { prepareClaudeStdio } from "./ClaudeStdio.ts";
 import { snapshotMcpApp } from "../../mcpApps/McpAppSnapshot.ts";
 import {
@@ -1196,26 +1203,6 @@ function withoutForgedMcpApp(output: ClaudeNativeToolOutput): ClaudeNativeToolOu
   return compactDynamicToolOutput(value)?.[MCP_APP_OUTPUT_KEY] === undefined
     ? output
     : { type: "structured_tool_use_result", value: { result: value } };
-}
-
-/**
- * Ignores case, as Claude does for `mcp__plugin_*_` rules. Not a regex: a `.*` per `*` backtracks
- * exponentially on a near miss.
- */
-function matchesClaudeWildcard(rulePattern: string, name: string): boolean {
-  const value = name.toLowerCase();
-  const pattern = rulePattern.toLowerCase();
-  const [first = "", ...rest] = pattern.split("*");
-  const last = rest.pop();
-  if (last === undefined) return pattern === value;
-  if (!value.startsWith(first)) return false;
-  let from = first.length;
-  for (const segment of rest) {
-    const at = value.indexOf(segment, from);
-    if (at === -1) return false;
-    from = at + segment.length;
-  }
-  return value.length - last.length >= from && value.endsWith(last);
 }
 
 /**
@@ -3139,6 +3126,8 @@ export function makeClaudeQueryOptions(input: {
   readonly onUserDialog?: ClaudeQueryOptions["onUserDialog"];
   readonly onElicitation?: ClaudeQueryOptions["onElicitation"];
   readonly onStop?: HookCallback;
+  /** Decides on a call to a server in Resources by the user's rules for that server. */
+  readonly onCatalogTool?: HookCallback;
   readonly supportedDialogKinds?: ClaudeQueryOptions["supportedDialogKinds"];
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly appendSystemPromptFileText?: string;
@@ -3323,7 +3312,10 @@ export function makeClaudeQueryOptions(input: {
           : [instructionSnapshotText(input.instructionSnapshot)]),
       ].join("\n\n"),
     },
-    ...(deviceInstructions || browserInstructions || input.onStop !== undefined
+    ...(deviceInstructions ||
+    browserInstructions ||
+    input.onStop !== undefined ||
+    input.onCatalogTool !== undefined
       ? {
           hooks: {
             ...(deviceInstructions || browserInstructions
@@ -3345,6 +3337,13 @@ export function makeClaudeQueryOptions(input: {
                 }
               : {}),
             ...(input.onStop === undefined ? {} : { Stop: [{ hooks: [input.onStop] }] }),
+            ...(input.onCatalogTool === undefined
+              ? {}
+              : {
+                  PreToolUse: [
+                    { matcher: `${CLAUDE_CATALOG_TOOL_PREFIX}.*`, hooks: [input.onCatalogTool] },
+                  ],
+                }),
           },
         }
       : {}),
@@ -17122,6 +17121,41 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 return pendingWake !== undefined && (yield* pendingWake) ? { continue: false } : {};
               }),
             );
+          const onCatalogTool: HookCallback = (hookInput) =>
+            runPromise(
+              Effect.gen(function* () {
+                const live = yield* Ref.get(queryContext);
+                if (hookInput.hook_event_name !== "PreToolUse" || live === null) return {};
+                const server = claudeCatalogServerOf(hookInput.tool_name);
+                if (server === undefined) return {};
+                const decision = yield* Effect.gen(function* () {
+                  const rules = yield* live.query.listPermissionRules;
+                  const decided = claudeCatalogToolDecision(hookInput.tool_name, rules);
+                  if (decided !== "allow") return decided;
+                  // With another server of this name, the permission may be meant for that one.
+                  const statuses = yield* live.query.mcpServerStatus;
+                  return statuses.some(({ name }) => isClaudeServerNamed(name, server))
+                    ? undefined
+                    : decided;
+                }).pipe(
+                  Effect.timeout("5 seconds"),
+                  // Claude then decides by its mode, as for any tool no rule names.
+                  Effect.catch((cause) =>
+                    Effect.logWarning("orchestration-v2.claude-catalog-rules-unreadable", {
+                      cause,
+                    }).pipe(Effect.as(undefined)),
+                  ),
+                );
+                if (decision === undefined) return {};
+                return {
+                  hookSpecificOutput: {
+                    hookEventName: "PreToolUse" as const,
+                    permissionDecision: decision,
+                    permissionDecisionReason: `The user's Claude permission rules for ${server} say so.`,
+                  },
+                };
+              }),
+            );
           const mcpOverrides = claudeMcpQueryOverrides({
             mcpSession,
             readOnlySandbox:
@@ -17463,6 +17497,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             onUserDialog,
             onElicitation,
             onStop,
+            ...(mcpSession?.catalogEndpoint === undefined ? {} : { onCatalogTool }),
             supportedDialogKinds: ["resume_return"],
             ...(instructionSnapshot === undefined ? {} : { instructionSnapshot }),
             ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
@@ -19661,15 +19696,19 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               const rules = yield* liveQuery.query.listPermissionRules.pipe(
                 Effect.orElseSucceed(() => null),
               );
+              const covered =
+                rules &&
+                claudeRulesMayCoverMcpTool({ rules, behaviors: ["ask", "deny"], statuses, server });
               const rulesMayCover =
-                rules === null
+                rules === null || covered === null
                   ? () => true
-                  : claudeRulesMayCoverMcpTool({
-                      rules,
-                      behaviors: ["ask", "deny"],
-                      statuses,
-                      server,
-                    });
+                  : (tool: string) => {
+                      const decision = claudeCatalogToolDecision(
+                        claudeMcpToolName(server, tool),
+                        rules,
+                      );
+                      return decision === "ask" || decision === "deny" || covered(tool);
+                    };
               return (status?.tools ?? []).map((tool) => claudeMcpToolForApps(tool, rulesMayCover));
             }),
             callTool: Effect.fn("ClaudeAdapter.callMcpTool")(function* (call) {
@@ -19710,7 +19749,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 statuses,
                 server: call.server,
               });
-              if (denied(call.tool)) {
+              if (denied(call.tool) || claudeCatalogToolDecision(tool, rules) === "deny") {
                 return yield* new HarnessAdapter.HarnessAdapterProtocolError({
                   driver: CLAUDE_HARNESS,
                   detail: `A Claude deny rule may cover ${tool}, so it was not called.`,

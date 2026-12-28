@@ -1,0 +1,629 @@
+/**
+ * Moves the MCP servers of settings.json (Settings → Tools) into Resources, with their secrets,
+ * sign-ins and project versions. It runs at every start and whenever those servers change, so
+ * settings.json stays a way to add one. A server that can't move stays as it is, with a reason.
+ */
+import {
+  AuthOrchestrationReadScope,
+  AuthSettingsWriteScope,
+  isManagedSettingPath,
+  McpCatalogName,
+  McpCatalogOverrideId,
+  mcpAddressTakesSecrets,
+  McpServerName,
+  McpServerNotMovedReason,
+  type McpServerProjectOverride,
+  type McpServerTransport,
+  type McpServerVariable,
+  ProjectId,
+  ProjectMcpTransportDraft,
+  type McpCatalogDefinition,
+  type McpCatalogOverride,
+  type McpServerId,
+  type ProjectMcpCredentialDraft,
+  type ProjectMcpTransport,
+  type ResolvedMcpServer,
+  type ServerSettings,
+} from "@xcode/contracts";
+import { mcpServerStartsEagerly } from "@xcode/shared/agentTools";
+import * as Context from "effect/Context";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as ProjectService from "../project/ProjectService.ts";
+import * as ServerSettingsService from "../serverSettings.ts";
+import * as AgentMcpServers from "./AgentMcpServers.ts";
+import * as McpCatalogClientService from "./McpCatalogClientService.ts";
+import { foldName } from "./McpCatalogResolver.ts";
+import * as McpCatalogService from "./McpCatalogService.ts";
+import * as McpClientOAuth from "./McpClientOAuth.ts";
+import * as McpCredentialSources from "./McpCredentialSources.ts";
+import { referencedNames } from "./mcpEnvironmentReferences.ts";
+import { parseCredentialDestination } from "./mcpUpstreamDestination.ts";
+import * as ProjectMcpSecretStore from "./ProjectMcpSecretStore.ts";
+
+class NotMoved extends Schema.TaggedError<NotMoved>()("NotMoved", {
+  reason: McpServerNotMovedReason,
+}) {}
+const notMoved = (reason: McpServerNotMovedReason) => new NotMoved({ reason });
+
+export class McpToolsServersMove extends Context.Service<
+  McpToolsServersMove,
+  {
+    /** Moves what can move now. */
+    readonly run: Effect.Effect<void>;
+    /** Why each server still in settings.json didn't move, by name. */
+    readonly notMoved: Effect.Effect<ReadonlyMap<string, McpServerNotMovedReason>>;
+  }
+>()("xcode/mcp/McpToolsServersMove") {}
+
+const decodeDraft = Schema.decodeUnknownOption(ProjectMcpTransportDraft);
+const decodeServerName = Schema.decodeUnknownOption(McpServerName);
+const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
+/** A plain reference is no secret; one inside a value marked secret could be shown with the rest of it. */
+const WHOLE_REFERENCE = /^(?:(?:Bearer|Basic|Token) )?\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*\}$/;
+
+const credentialDraft = (name: string, value: string, sensitive: boolean) =>
+  referencedNames(value).length === 0
+    ? { name, value }
+    : !sensitive || WHOLE_REFERENCE.test(value)
+      ? { name, source: { environment: value } }
+      : undefined;
+
+const credentialsOf = (transport: ProjectMcpTransportDraft | ProjectMcpTransport) => {
+  if (transport.type === "stdio") return transport.env;
+  const { authorization } = transport;
+  const secret =
+    authorization.type === "oauth" && authorization.registration.type === "pre-registered"
+      ? authorization.registration.clientSecret
+      : undefined;
+  return [
+    ...transport.headers,
+    ...(secret === undefined ? [] : [{ name: "", credential: secret }]),
+  ];
+};
+
+/** Everything about a connection but its credentials, to compare two of them. */
+const shapeOf = (transport: ProjectMcpTransportDraft | ProjectMcpTransport) => {
+  const names = credentialsOf(transport).map(({ name }) => name);
+  if (transport.type === "stdio")
+    return encodeJson([
+      transport.command,
+      transport.args,
+      transport.cwd ?? null,
+      transport.startWithSession === true,
+      names,
+    ]);
+  const registration =
+    transport.authorization.type === "oauth" ? transport.authorization.registration : undefined;
+  return encodeJson([
+    transport.type,
+    transport.url,
+    registration?.type ?? null,
+    registration?.type === "pre-registered"
+      ? [registration.clientId, registration.issuer ?? null, registration.tokenEndpoint ?? null]
+      : null,
+    names,
+  ]);
+};
+
+/** One entry of settings.json as Resources would hold it. */
+interface Entry {
+  readonly enabled: boolean;
+  readonly transport: ProjectMcpTransportDraft;
+  readonly grant: string | undefined;
+  /** The same server as settings.json has it, with its variables filled in. */
+  readonly server: ResolvedMcpServer | undefined;
+}
+interface ProjectEntry {
+  readonly projectId: ProjectId;
+  readonly enabled: boolean;
+  /** None for a switch on the environment's server. */
+  readonly own: Entry | undefined;
+}
+interface Unit {
+  readonly name: McpServerName;
+  readonly environment: Entry | undefined;
+  readonly projects: ReadonlyArray<ProjectEntry>;
+}
+
+const projectEntriesOf = (settings: ServerSettings, name: string) =>
+  Object.entries(settings.projectSettingsOverrides).flatMap(
+    ([id, overrides]): ReadonlyArray<readonly [ProjectId, McpServerProjectOverride]> => {
+      const servers = overrides.mcpServers;
+      const entry =
+        servers !== undefined && Object.hasOwn(servers, name)
+          ? servers[McpServerName.make(name)]
+          : undefined;
+      return entry === undefined ? [] : [[ProjectId.make(id), entry]];
+    },
+  );
+const namesIn = (settings: ServerSettings) => [
+  ...new Set([
+    ...Object.keys(settings.mcpServers),
+    ...Object.values(settings.projectSettingsOverrides).flatMap(({ mcpServers }) =>
+      Object.keys(mcpServers ?? {}),
+    ),
+  ]),
+];
+/** What settings.json says about one server, to see whether it changed. */
+const stateOf = (settings: ServerSettings, name: string) =>
+  encodeJson([
+    Object.entries(settings.mcpServers).find(([key]) => key === name)?.[1] ?? null,
+    projectEntriesOf(settings, name),
+    settings.eagerMcpServers.includes(name),
+  ]);
+
+const make = Effect.gen(function* () {
+  const settings = yield* ServerSettingsService.ServerSettingsService;
+  const catalog = yield* McpCatalogService.McpCatalogService;
+  const client = yield* McpCatalogClientService.McpCatalogClientService;
+  const environment = yield* ServerEnvironment.ServerEnvironment;
+  const projects = yield* ProjectService.ProjectService;
+  const secrets = yield* ProjectMcpSecretStore.ProjectMcpSecretStore;
+  const sources = yield* McpCredentialSources.McpCredentialSources;
+  const oauth = yield* McpClientOAuth.McpClientOAuth;
+  const grants = yield* McpClientOAuth.settingsGrants;
+  const agentServers = yield* AgentMcpServers.AgentMcpServers;
+  const random = yield* SecureRandom.SecureRandom;
+  const reasons = yield* Ref.make<ReadonlyMap<string, McpServerNotMovedReason>>(new Map());
+  const actor = environment.getEnvironmentId.pipe(
+    Effect.map((environmentId) => ({
+      environmentId,
+      scopes: [AuthOrchestrationReadScope, AuthSettingsWriteScope],
+    })),
+  );
+  const read = Effect.fnUntraced(function* (projectId?: ProjectId) {
+    const reader = yield* actor;
+    return yield* catalog
+      .readForWrite(
+        projectId === undefined
+          ? { scope: "global", scopeId: reader.environmentId }
+          : { scope: "project", scopeId: projectId },
+        reader,
+      )
+      .pipe(Effect.mapError(() => notMoved("failed")));
+  });
+  const commit = Effect.fnUntraced(function* (
+    projectId: ProjectId | undefined,
+    expectedRevision: number,
+    operation: McpCatalogClientService.CatalogWrite["operation"],
+  ) {
+    const { environmentId } = yield* actor;
+    return yield* client
+      .writeAs(
+        projectId === undefined
+          ? { scope: "global", scopeId: environmentId, expectedRevision, operation }
+          : { scope: "project", scopeId: projectId, expectedRevision, operation },
+        actor,
+      )
+      .pipe(
+        Effect.catchTags({
+          McpCatalogNameConflictError: () => notMoved("name-taken"),
+          McpCatalogHarnessLimitExceededError: () => notMoved("limit-reached"),
+          McpCatalogStaleRevisionError: () => notMoved("failed"),
+          McpCatalogStaleSessionError: () => notMoved("failed"),
+          McpCatalogUnsupportedHarnessError: () => notMoved("failed"),
+          McpCatalogOperationError: () => notMoved("failed"),
+        }),
+      );
+  });
+
+  const entryFor = Effect.fn("McpToolsServersMove.entryFor")(function* (
+    name: McpServerName,
+    enabled: boolean,
+    transport: McpServerTransport,
+    eager: boolean,
+  ) {
+    const credentials = (variables: ReadonlyArray<McpServerVariable>) =>
+      variables.map((variable) => ({
+        name: variable.name,
+        credential: credentialDraft(variable.name, variable.value, variable.sensitive),
+      }));
+    const decoded = Effect.fnUntraced(function* (draft: unknown) {
+      const result = decodeDraft(draft);
+      return Option.isSome(result) ? result.value : yield* notMoved("not-supported");
+    });
+    if (transport.type === "stdio")
+      return {
+        enabled,
+        transport: yield* decoded({
+          type: "stdio",
+          command: transport.command,
+          args: transport.args,
+          ...(eager ? { startWithSession: true } : {}),
+          env: credentials(transport.env),
+        }),
+        grant: undefined,
+        server: undefined,
+      } satisfies Entry;
+
+    const headers = credentials(transport.headers);
+    const { oauth: registered } = transport;
+    const carriesSecret = headers.length > 0 || registered !== undefined;
+    if (carriesSecret && !mcpAddressTakesSecrets(transport.url))
+      return yield* notMoved("needs-https");
+    const http = (authorization: unknown) =>
+      decoded({ type: "streamable-http", url: transport.url, headers, authorization });
+    const plain = yield* http({ type: "none" });
+    const { transport: filled } = yield* sources
+      .connection({
+        type: "streamable-http",
+        url: transport.url,
+        headers: [],
+        authorization: { type: "none" },
+      })
+      .pipe(Effect.mapError(() => notMoved("variable-not-set")));
+    const url = filled.type === "stdio" ? transport.url : filled.url;
+    const takesSecrets = parseCredentialDestination(url) !== undefined;
+    if (carriesSecret && !takesSecrets) return yield* notMoved("needs-https");
+    const server: ResolvedMcpServer = { name, transport: { ...transport, url } };
+    const grant = Option.getOrUndefined(
+      yield* grants.keyOf(server).pipe(
+        Effect.flatMap(grants.get),
+        Effect.mapError(() => notMoved("failed")),
+      ),
+    );
+    if (registered !== undefined) {
+      const secret = registered.clientSecret;
+      return {
+        enabled,
+        transport: yield* http({
+          type: "oauth",
+          registration: {
+            type: "pre-registered",
+            clientId: registered.clientId,
+            issuer: registered.issuer,
+            tokenEndpoint: registered.tokenEndpoint,
+            ...(secret === undefined || secret.value === ""
+              ? {}
+              : {
+                  clientSecret: credentialDraft(
+                    "OAuth client secret",
+                    secret.value,
+                    secret.sensitive,
+                  ),
+                }),
+          },
+        }),
+        grant,
+        server,
+      } satisfies Entry;
+    }
+    const cannotSignIn =
+      !takesSecrets || headers.some((header) => foldName(header.name) === "authorization");
+    const takesSignIn = cannotSignIn
+      ? false
+      : grant !== undefined ||
+        (yield* oauth.status(server).pipe(
+          Effect.timeoutOption("20 seconds"),
+          Effect.flatMap((status) => {
+            const known = Option.getOrUndefined(status);
+            return known === "signedOut" || known === "signedIn"
+              ? Effect.succeed(true)
+              : known === "noSignIn"
+                ? Effect.succeed(false)
+                : // Guessing wrong would leave it without the sign-in it needs; the next start asks again.
+                  notMoved("unreachable");
+          }),
+        ));
+    return {
+      enabled,
+      transport: takesSignIn
+        ? yield* http({ type: "oauth", registration: { type: "automatic" } })
+        : plain,
+      grant: takesSignIn ? grant : undefined,
+      server,
+    } satisfies Entry;
+  });
+
+  const unitFor = Effect.fn("McpToolsServersMove.unitFor")(function* (
+    current: ServerSettings,
+    text: string,
+  ) {
+    const parsed = decodeServerName(text);
+    if (Option.isNone(parsed)) return yield* notMoved("not-supported");
+    const name = parsed.value;
+    const saved = Object.hasOwn(current.mcpServers, name) ? current.mcpServers[name] : undefined;
+    const found: Array<ProjectEntry> = [];
+    for (const [projectId, entry] of projectEntriesOf(current, name)) {
+      const project = yield* projects
+        .getById(projectId)
+        .pipe(Effect.mapError(() => notMoved("failed")));
+      // Deleting a project is final, so what it had goes with the rest.
+      if (Option.isNone(project)) continue;
+      yield* read(projectId);
+      found.push({
+        projectId,
+        enabled: entry.enabled,
+        own:
+          entry.transport &&
+          (yield* entryFor(
+            name,
+            entry.enabled,
+            entry.transport,
+            mcpServerStartsEagerly(current, projectId, name),
+          )),
+      });
+    }
+    return {
+      name,
+      environment:
+        saved &&
+        (yield* entryFor(
+          name,
+          saved.enabled,
+          saved.transport,
+          mcpServerStartsEagerly(current, undefined, name),
+        )),
+      projects: found,
+    } satisfies Unit;
+  });
+
+  /** Whether Resources holds this very connection, down to the values of its secrets. */
+  const holds = Effect.fn("McpToolsServersMove.holds")(function* (
+    held: {
+      readonly logicalServerId: McpServerId;
+      readonly definitionId: McpCatalogDefinition["definitionId"];
+      readonly transport: ProjectMcpTransport;
+    },
+    draft: ProjectMcpTransportDraft,
+  ) {
+    if (held.transport.type !== draft.type || shapeOf(held.transport) !== shapeOf(draft))
+      return false;
+    const owner = ProjectMcpSecretStore.credentialOwnerIdForDefinition(
+      held.logicalServerId,
+      held.definitionId,
+    );
+    const wanted: ReadonlyArray<{ readonly credential: ProjectMcpCredentialDraft }> =
+      credentialsOf(draft);
+    for (const [index, { credential }] of credentialsOf(held.transport).entries()) {
+      const { value, source } = wanted[index]!.credential;
+      if (source !== undefined || credential.source !== undefined) {
+        if (encodeJson(source ?? null) !== encodeJson(credential.source ?? null)) return false;
+        continue;
+      }
+      const stored = yield* secrets.resolve(owner, credential.id!).pipe(Effect.option);
+      if (Option.isNone(stored) || stored.value !== value) return false;
+    }
+    return true;
+  });
+  const definitionHolds = Effect.fnUntraced(function* (held: McpCatalogDefinition, entry: Entry) {
+    return (
+      held.enabled === entry.enabled &&
+      held.allHarnesses === true &&
+      (yield* holds(held, entry.transport))
+    );
+  });
+  const overrideHolds = Effect.fnUntraced(function* (
+    held: McpCatalogOverride,
+    { enabled, own }: ProjectEntry,
+  ) {
+    if ((held.enabled ?? enabled) !== enabled) return false;
+    if (own === undefined) return true;
+    const { transport, transportDefinitionId } = held;
+    return (
+      transport !== undefined &&
+      transportDefinitionId !== undefined &&
+      (yield* holds(
+        { logicalServerId: held.targetId, definitionId: transportDefinitionId, transport },
+        own.transport,
+      ))
+    );
+  });
+
+  const copyGrant = Effect.fn("McpToolsServersMove.copyGrant")(
+    function* (
+      logicalServerId: McpServerId,
+      definitionId: McpCatalogDefinition["definitionId"],
+      { grant }: Entry,
+    ) {
+      if (grant === undefined) return;
+      const owner = ProjectMcpSecretStore.credentialOwnerIdForDefinition(
+        logicalServerId,
+        definitionId,
+      );
+      yield* secrets.ensureOAuthStateOwner(owner);
+      // One already there is newer: the user signed in to the copy.
+      if ((yield* secrets.listAuxiliarySecrets(owner)).length > 0) return;
+      const saved = yield* secrets.createAuxiliarySecret(owner, grant);
+      if ((yield* secrets.resolve(owner, saved)) !== grant) return yield* notMoved("failed");
+    },
+    Effect.mapError(() => notMoved("failed")),
+  );
+
+  const named = <A extends { readonly name: string }>(items: ReadonlyArray<A>, name: string) =>
+    items.find((item) => foldName(item.name) === foldName(name));
+
+  const define = Effect.fn("McpToolsServersMove.define")(function* (
+    name: McpServerName,
+    projectId: ProjectId | undefined,
+    entry: Entry,
+  ) {
+    const state = yield* read(projectId);
+    let held = named(state.definitions, name);
+    if (held === undefined) {
+      const written = yield* commit(projectId, state.revision, {
+        type: "create",
+        definition: {
+          name: McpCatalogName.make(name),
+          enabled: entry.enabled,
+          harnessInstanceIds: [],
+          allHarnesses: true,
+          transport: entry.transport,
+        },
+      });
+      held = named(written.definitions, name);
+      if (held === undefined || !(yield* definitionHolds(held, entry))) {
+        if (held !== undefined)
+          yield* commit(projectId, written.revision, {
+            type: "remove",
+            logicalServerId: held.logicalServerId,
+          });
+        return yield* notMoved("failed");
+      }
+    } else if (!(yield* definitionHolds(held, entry))) return yield* notMoved("name-taken");
+    yield* copyGrant(held.logicalServerId, held.definitionId, entry);
+    return held.logicalServerId;
+  });
+
+  const moveProjectEntry = Effect.fn("McpToolsServersMove.moveProjectEntry")(function* (
+    name: McpServerName,
+    entry: ProjectEntry,
+    target: McpServerId | undefined,
+    movedNow: boolean,
+  ) {
+    const { projectId, enabled, own } = entry;
+    if (target === undefined) {
+      // A switch on a server that is gone does nothing.
+      if (own !== undefined) yield* define(name, projectId, own);
+      return;
+    }
+    const state = yield* read(projectId);
+    let override = state.overrides.find(({ targetId }) => targetId === target);
+    if (override === undefined) {
+      if (!movedNow) return own === undefined ? undefined : yield* notMoved("name-taken");
+      const written = yield* commit(projectId, state.revision, {
+        type: "put-override",
+        override: {
+          id: McpCatalogOverrideId.make(yield* random.uuidV4()),
+          scope: "project",
+          scopeId: projectId,
+          targetId: target,
+          enabled,
+          ...(own === undefined ? {} : { transport: own.transport }),
+        },
+      });
+      override = written.overrides.find(({ targetId }) => targetId === target);
+    }
+    if (override === undefined || !(yield* overrideHolds(override, entry)))
+      return yield* notMoved("name-taken");
+    if (own !== undefined && override.transportDefinitionId !== undefined)
+      yield* copyGrant(target, override.transportDefinitionId, own);
+  });
+
+  /** Takes the server out of settings.json, unless it changed there while it was being copied. */
+  const forget = Effect.fn("McpToolsServersMove.forget")(
+    function* (
+      unit: Unit,
+      seen: string,
+      serverId: McpServerId | undefined,
+      agentOwn: ReadonlySet<string>,
+    ) {
+      const { name } = unit;
+      const current = yield* settings.getSettings;
+      if (stateOf(current, name) !== seen) return yield* notMoved("failed");
+      // An agent's own server of this name was hidden behind it, and would now come back beside it.
+      const hidden =
+        unit.environment?.enabled === true &&
+        agentOwn.has(name) &&
+        !isManagedSettingPath(settings.managedPolicy, "disabledAgentMcpServers");
+      yield* settings.updateSettings({
+        mcpServers: { [name]: null },
+        ...(current.eagerMcpServers.includes(name) &&
+        !isManagedSettingPath(settings.managedPolicy, "eagerMcpServers")
+          ? { setMcpServerEager: { name, eager: false } }
+          : {}),
+        ...(hidden ? { setAgentMcpServerOff: { name, off: true } } : {}),
+        ...(current.dismissedMcpSignIns.includes(name)
+          ? {
+              dismissedMcpSignIns: current.dismissedMcpSignIns.flatMap((entry) =>
+                entry !== name ? [entry] : serverId === undefined ? [] : [serverId],
+              ),
+            }
+          : {}),
+      });
+      for (const [projectId] of projectEntriesOf(current, name))
+        yield* settings.updateProjectMcpServer(projectId, name, null);
+      // The copies hold the sign-in now, and only one of the two may renew it.
+      for (const entry of [unit.environment, ...unit.projects.map(({ own }) => own)])
+        if (entry?.server !== undefined && entry.grant !== undefined)
+          yield* oauth.signOut(entry.server);
+    },
+    Effect.mapError((error) => (error._tag === "NotMoved" ? error : notMoved("failed"))),
+  );
+
+  const move = Effect.fn("McpToolsServersMove.move")(function* (
+    unit: Unit,
+    seen: string,
+    agentOwn: ReadonlySet<string>,
+  ) {
+    const { name, environment: shared } = unit;
+    const target =
+      shared === undefined
+        ? named((yield* read()).definitions, name)?.logicalServerId
+        : yield* define(name, undefined, shared);
+    for (const entry of unit.projects)
+      yield* moveProjectEntry(name, entry, target, shared !== undefined);
+    yield* forget(unit, seen, target, agentOwn);
+    yield* Effect.logInfo("Moved an MCP server from settings.json to Resources.", { server: name });
+  });
+
+  const run = Effect.gen(function* () {
+    const current = yield* settings.getSettings;
+    const names = namesIn(current).filter(
+      (name) => !isManagedSettingPath(settings.managedPolicy, `mcpServers.${name}`),
+    );
+    if (names.length === 0) return yield* Ref.set(reasons, new Map());
+    const units = yield* Effect.forEach(
+      names,
+      (name) =>
+        unitFor(current, name).pipe(
+          Effect.result,
+          Effect.map((unit) => ({ name, unit })),
+        ),
+      { concurrency: 4 },
+    );
+    const agentOwn = new Set(
+      (yield* agentServers.list).servers
+        .map(({ name }) => name)
+        .filter((name) => !name.includes(".")),
+    );
+    const left = new Map<string, McpServerNotMovedReason>();
+    for (const { name, unit } of units) {
+      const moved =
+        unit._tag === "Failure"
+          ? unit
+          : yield* move(unit.success, stateOf(current, name), agentOwn).pipe(Effect.result);
+      if (moved._tag === "Failure") left.set(name, moved.failure.reason);
+    }
+    if (left.size > 0)
+      yield* Effect.logInfo("Some MCP servers stay in settings.json.", {
+        servers: Object.fromEntries(left),
+      });
+    yield* Ref.set(reasons, left);
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.logWarning("Could not move MCP servers to Resources.", { error: error._tag }),
+    ),
+    Effect.withSpan("McpToolsServersMove.run"),
+  );
+  return McpToolsServersMove.of({ run, notMoved: Ref.get(reasons) });
+});
+
+/** Moves servers at the start and after each change to them, one pass at a time. */
+export const follow = Effect.gen(function* () {
+  const move = yield* McpToolsServersMove;
+  const settings = yield* ServerSettingsService.ServerSettingsService;
+  const changes = yield* settings.subscribeChanges;
+  yield* settings.ready;
+  yield* Stream.concat(Stream.fromEffect(settings.getSettings), changes).pipe(
+    Stream.map((current) => encodeJson(namesIn(current).map((name) => stateOf(current, name)))),
+    Stream.changes,
+    Stream.runForEach(() => move.run),
+  );
+}).pipe(
+  Effect.scoped,
+  Effect.catch((error) =>
+    Effect.logWarning("Stopped moving MCP servers to Resources.", { error: error._tag }),
+  ),
+);
+
+export const layer = Layer.effect(McpToolsServersMove, make);

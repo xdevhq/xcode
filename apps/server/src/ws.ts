@@ -206,6 +206,7 @@ import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
 import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
 import * as PluginService from "./plugins/PluginService.ts";
 import * as McpCatalogClientService from "./mcp/McpCatalogClientService.ts";
+import * as McpToolsServersMove from "./mcp/McpToolsServersMove.ts";
 import * as McpSignIn from "./mcpApps/McpSignIn.ts";
 import * as HarnessSessionManager from "./orchestration-v2/HarnessSessionManager.ts";
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
@@ -4195,6 +4196,7 @@ const layerRemainingWsRpc = (
         const harnessSessionsV2 = yield* HarnessSessionManager.HarnessSessionManagerV2;
         const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
         const mcpSignIn = yield* McpSignIn.McpSignIn;
+        const toolsServersMove = yield* McpToolsServersMove.McpToolsServersMove;
         const agentMcpServers = yield* AgentMcpServers.AgentMcpServers;
         const analytics = yield* AnalyticsService.AnalyticsService;
         const originProps = clientAnalyticsProps;
@@ -4996,7 +4998,18 @@ const layerRemainingWsRpc = (
           [WS_METHODS.mcpAppsReadResource]: (input) => mcpAppRequests.readResource(input),
           [WS_METHODS.harnessMcpSignInStart]: (input) => mcpSignIn.start(input),
           [WS_METHODS.harnessMcpSignInComplete]: (input) => mcpSignIn.complete(input),
-          [WS_METHODS.mcpGatewayServers]: (input) => mcpSignIn.gatewayServers(input),
+          [WS_METHODS.mcpGatewayServers]: (input) =>
+            Effect.zipWith(
+              mcpSignIn.gatewayServers(input),
+              toolsServersMove.notMoved,
+              (listed, reasons) => ({
+                ...listed,
+                servers: listed.servers.map((server) => {
+                  const notMoved = reasons.get(server.name);
+                  return notMoved === undefined ? server : { ...server, notMoved };
+                }),
+              }),
+            ),
           [WS_METHODS.mcpServerIcons]: () => mcpSignIn.serverIcons,
           [WS_METHODS.mcpGatewaySignInStart]: (input) => mcpSignIn.gatewaySignInStart(input),
           [WS_METHODS.mcpGatewaySignInComplete]: (input) => mcpSignIn.gatewaySignInComplete(input),
@@ -6403,6 +6416,7 @@ export const layer = Layer.unwrap(
     const issueSearch = yield* IssueSearch.IssueSearchService;
     const projectionStore = yield* ProjectionStoreV2.ProjectionStoreV2;
     const mcpCatalog = yield* McpCatalogClientService.McpCatalogClientService;
+    const toolsServersMove = yield* McpToolsServersMove.McpToolsServersMove;
     const serverBrowser = yield* ServerBrowser.ServerBrowser;
     const serverSelfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
     const refusedUpdates = yield* ServerSelfUpdate.RefusedUpdates;
@@ -6439,7 +6453,10 @@ export const layer = Layer.unwrap(
               ),
             ).pipe(
               Layer.provide(
-                Layer.succeed(McpCatalogClientService.McpCatalogClientService, mcpCatalog),
+                Layer.merge(
+                  Layer.succeed(McpCatalogClientService.McpCatalogClientService, mcpCatalog),
+                  Layer.succeed(McpToolsServersMove.McpToolsServersMove, toolsServersMove),
+                ),
               ),
               // Handler-context reporters see only request defects, not server-wide defects.
               Layer.provide(DefectReporter.layer),

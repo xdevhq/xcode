@@ -138,6 +138,7 @@ import * as ResourceAuthority from "./ResourceMutationAuthority.ts";
 import * as IssueSearch from "./sourceControl/IssueSearchService.ts";
 import * as NativeProjection from "./orchestration-v2/ProjectionStore.ts";
 import * as McpCatalogClientService from "./mcp/McpCatalogClientService.ts";
+import * as McpToolsServersMove from "./mcp/McpToolsServersMove.ts";
 import * as ProjectWorkGateway from "./projectWork/ProjectWorkGateway.ts";
 import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as AcpRegistryRuntimeCoordinator from "@xcode/harness-acp-registry/server/AcpRegistryRuntimeCoordinator";
@@ -1856,6 +1857,10 @@ const layerUnusedRpcServices = Layer.mergeAll(
     Layer.mock(WorkflowRuntime.WorkflowDefinitions)({}),
     Layer.mock(SecretRequests.SecretRequests)({}),
     Layer.mock(McpCatalogClientService.McpCatalogClientService)({}),
+    Layer.succeed(McpToolsServersMove.McpToolsServersMove, {
+      run: Effect.void,
+      notMoved: Effect.succeed(new Map()),
+    }),
     Layer.mock(FeedbackStore.FeedbackStore)({}),
     Layer.mock(SecretResolver.SecretResolver)({}),
     Layer.mock(GuestShareService.GuestShareService)({}),

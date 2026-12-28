@@ -329,7 +329,7 @@ export class McpClientOAuth extends Context.Service<
 >()("xcode/mcp/McpClientOAuth") {}
 
 /** Sign-ins of the servers in settings, which have no id: each is kept by name and address. */
-const settingsGrants = Effect.gen(function* () {
+export const settingsGrants = Effect.gen(function* () {
   const store = yield* ServerSecretStore.ServerSecretStore;
   const digest = yield* Digest.Digest;
   return {

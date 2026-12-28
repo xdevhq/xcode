@@ -260,6 +260,7 @@ export const make = Effect.gen(function* () {
       textGeneratorUpdates: true,
       agentMcpServerUpdates: true,
       projectMcpServerEdits: true,
+      mcpServersMoveToResources: true,
       secretSourceCheck: true,
       mcpCredentialSources: true,
       mcpSignInDetection: true,

@@ -13,6 +13,7 @@ import * as TextCatalog from "../managedTextResources/ManagedTextResourceCatalog
 import * as ResourceAuthority from "../ResourceMutationAuthority.ts";
 import * as IssueSearch from "../sourceControl/IssueSearchService.ts";
 import * as McpCatalogClientService from "../mcp/McpCatalogClientService.ts";
+import * as McpToolsServersMove from "../mcp/McpToolsServersMove.ts";
 import * as AcpRegistryRuntimeCoordinator from "@xcode/harness-acp-registry/server/AcpRegistryRuntimeCoordinator";
 import * as AcpRegistrySupport from "@xcode/harness-acp-registry/server/AcpRegistrySupport";
 import * as AgentSessionImporter from "../project/AgentSessionImporter.ts";
@@ -149,6 +150,10 @@ export const layerControlledFixtureBoundaries = Layer.mergeAll(
   Layer.mock(ReviewService.ReviewService)({}),
   Layer.mock(SecretRequests.SecretRequests)({}),
   Layer.mock(McpCatalogClientService.McpCatalogClientService)({}),
+  Layer.succeed(McpToolsServersMove.McpToolsServersMove, {
+    run: Effect.void,
+    notMoved: Effect.succeed(new Map()),
+  }),
   Layer.mock(ServerLifecycleEvents.ServerLifecycleEvents)({}),
   Layer.mock(ServerRuntimeStartup.ServerRuntimeStartup)({}),
   Layer.mock(ServerSelfUpdate.ServerSelfUpdate)({}),

@@ -15,8 +15,10 @@ import {
   EnvironmentId,
   HarnessInstanceId,
   McpServerId,
+  McpServerName,
   OrchestratorMcpFailure,
   type OrchestrationV2McpCatalogSignIn,
+  type Project,
   ProjectId,
   ProjectMcpHeaderName,
   SecretRef,
@@ -33,6 +35,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { FetchHttpClient, HttpRouter } from "effect/http";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -45,7 +48,9 @@ import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
 import * as AuthSessions from "../persistence/AuthSessions.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { PluginService } from "../plugins/PluginService.ts";
+import { ProjectService } from "../project/ProjectService.ts";
 import { SecretRequests } from "../secrets/SecretRequests.ts";
+import { AgentMcpServers } from "./AgentMcpServers.ts";
 import * as McpCatalogAgentServers from "./McpCatalogAgentServers.ts";
 import * as McpCatalogAliasStore from "./McpCatalogAliasStore.ts";
 import * as McpCatalogApplicationService from "./McpCatalogApplicationService.ts";
@@ -54,9 +59,11 @@ import * as McpCatalogGateway from "./McpCatalogGateway.ts";
 import * as McpCatalogGatewayHttpServer from "./McpCatalogGatewayHttpServer.ts";
 import * as McpCatalogService from "./McpCatalogService.ts";
 import { approve, oauthServer } from "./McpClientOAuth.testkit.ts";
+import * as McpClientOAuth from "./McpClientOAuth.ts";
 import * as McpCredentialSources from "./McpCredentialSources.ts";
 import { McpSignInNotices } from "./McpSignInNotices.ts";
 import { type McpNativeRuntimeBinding, McpSessionRegistry } from "./McpSessionRegistry.ts";
+import { McpToolsServersMove, layer as moveLayer } from "./McpToolsServersMove.ts";
 import * as ProjectMcpOAuth from "./ProjectMcpOAuth.ts";
 import * as ProjectMcpProxyRegistry from "./ProjectMcpProxyRegistry.ts";
 import * as ProjectMcpSecretStore from "./ProjectMcpSecretStore.ts";
@@ -177,6 +184,15 @@ const only = <I, S extends object>(service: Context.Key<I, S>, reached: Partial<
 const person = Layer.mergeAll(
   only(SecretRequests, { consume: () => Effect.succeed("typed-secret") }),
   only(ServerEnvironment, { getEnvironmentId: Effect.succeed(environmentId) }),
+  only(ProjectService, {
+    getById: (id) =>
+      Effect.succeed(id === projectId ? Option.some({ id } as Project) : Option.none()),
+  }),
+  only(AgentMcpServers, {
+    list: Effect.succeed({
+      servers: [{ name: "tickets", valuesToEnter: [], dropped: [], sources: [] }],
+    }),
+  }),
 );
 
 /** The sign-ins asked for in chats, in order. */
@@ -208,7 +224,7 @@ const gatewayLayer = Layer.effect(
   McpCatalogGateway.__testing.make,
 ).pipe(Layer.provide(McpCatalogAliasStore.layer), Layer.provide(surroundings));
 
-const layer = McpCatalogAgentServers.layer.pipe(
+const layer = Layer.merge(McpCatalogAgentServers.layer, moveLayer).pipe(
   Layer.provideMerge(McpCatalogClientService.layer),
   Layer.provideMerge(McpCatalogApplicationService.layer),
   Layer.provideMerge(askedLayer),
@@ -218,10 +234,11 @@ const layer = McpCatalogAgentServers.layer.pipe(
   Layer.provideMerge(McpCredentialSources.layer),
   Layer.provideMerge(ProjectMcpSecretStore.layer),
   Layer.provideMerge(McpCatalogService.layer),
+  Layer.provideMerge(McpClientOAuth.layer),
   Layer.provideMerge(Layer.mergeAll(sessionsLayer, registryLayer, person)),
   Layer.provide(SecretResolver.layer({ drivers: [], secretProviders: Effect.succeed({}) })),
-  Layer.provide(ServerSettings.layerTest()),
-  Layer.provide(ServerSecretStore.layer),
+  Layer.provideMerge(ServerSettings.layerTest()),
+  Layer.provideMerge(ServerSecretStore.layer),
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-mcp-removal-" })),
   Layer.provideMerge(AuthSessions.layer),
   Layer.provideMerge(Sqlite.layerMemory),
@@ -680,5 +697,146 @@ it.live("an agent adds, changes, switches and removes servers in Resources", () 
     for (const name of ["open", "desk", "Tickets"]) yield* save(name, null);
     assert.deepStrictEqual(yield* agents.list(undefined), {});
     assert.strictEqual(yield* secretFiles, 0);
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.live("moves the servers of settings.json with their secrets, sign-ins and switches", () =>
+  Effect.gen(function* () {
+    const { client, upstream, sql } = yield* setup([thread("before")]);
+    const move = yield* McpToolsServersMove;
+    const settings = yield* ServerSettings.ServerSettingsService;
+    const engine = yield* McpClientOAuth.McpClientOAuth;
+    const agents = yield* McpCatalogAgentServers.McpCatalogAgentServers;
+    const catalog = yield* McpCatalogService.McpCatalogService;
+    yield* client.write(
+      {
+        scope: "global",
+        scopeId: environmentId,
+        expectedRevision: 1,
+        operation: { type: "remove", logicalServerId: serverId },
+      },
+      authSessionId,
+    );
+
+    const key = (value: string) => ({ name: "X-Key", value, sensitive: true });
+    const http = (path: string, headers: ReadonlyArray<ReturnType<typeof key>> = []) => ({
+      type: "http" as const,
+      url: upstream.url.replace("/mcp", path),
+      headers,
+    });
+    const tickets = {
+      name: McpServerName.make("tickets"),
+      transport: http("/mcp", [key("typed-secret")]),
+    };
+    const { authorizationUrl } = yield* engine.start(tickets);
+    yield* engine.complete(tickets, approve(authorizationUrl).toString());
+    const watcher = {
+      type: "stdio" as const,
+      command: "watch",
+      args: ["-v"],
+      env: [{ ...key("s3cret"), name: "WATCH_KEY" }],
+    };
+    const before = yield* settings.updateSettings({
+      mcpServers: {
+        tickets: { enabled: true, transport: tickets.transport },
+        watcher: { enabled: false, transport: watcher },
+        open: { enabled: true, transport: http("/open") },
+        nas: {
+          enabled: true,
+          transport: { type: "http", url: "http://nas.example/mcp", headers: [key("x")] },
+        },
+        gone: {
+          enabled: true,
+          transport: { type: "http", url: "http://127.0.0.1:1/mcp", headers: [] },
+        },
+      },
+      eagerMcpServers: ["watcher"],
+      dismissedMcpSignIns: ["open"],
+      projectSettingsOverrides: {
+        [projectId]: {
+          mcpServers: {
+            tickets: { enabled: false },
+            watcher: { enabled: true, transport: { ...watcher, command: "own-watch" } },
+            local: { enabled: true, transport: http("/open") },
+          },
+        },
+        [ProjectId.make("deleted")]: { mcpServers: { tickets: { enabled: false } } },
+      },
+    });
+    // The thread had its own switches, by name.
+    yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json=${'{"toolOverrides":{"mcpServers":{"open":false,"tickets":true}}}'}`;
+
+    yield* move.run;
+
+    const left = yield* settings.getSettings;
+    assert.sameMembers(Object.keys(left.mcpServers), ["nas", "gone"]);
+    assert.deepStrictEqual(left.projectSettingsOverrides[projectId]?.mcpServers, {});
+    assert.deepStrictEqual(left.eagerMcpServers, []);
+    // The agents' own server of this name stays hidden, as it was.
+    assert.deepStrictEqual(left.disabledAgentMcpServers, ["tickets"]);
+    assert.deepStrictEqual(
+      new Map(yield* move.notMoved),
+      new Map([
+        ["nas", "needs-https"],
+        ["gone", "unreachable"],
+      ]),
+    );
+    const stored = { stored: true };
+    // The sign-in came along, so none is asked for.
+    assert.deepStrictEqual(yield* agents.list(undefined), {
+      tickets: { enabled: true, url: upstream.url, headers: { "X-Key": stored } },
+      watcher: {
+        enabled: false,
+        command: "watch",
+        args: ["-v"],
+        eager: true,
+        env: { WATCH_KEY: stored },
+      },
+      open: { enabled: true, url: http("/open").url, headers: {} },
+    });
+    assert.isFalse(yield* engine.holdsToken(tickets));
+    assert.deepStrictEqual(yield* agents.list(projectId), {
+      tickets: { enabled: false },
+      watcher: {
+        enabled: true,
+        command: "own-watch",
+        args: ["-v"],
+        eager: true,
+        env: { WATCH_KEY: stored },
+      },
+      local: { enabled: true, url: http("/open").url, headers: {} },
+    });
+    const snapshot = yield* catalog.activeSessionForThread(thread("before"));
+    assert.deepStrictEqual(
+      Object.fromEntries(snapshot!.desired.map(({ name, enabled }) => [name, enabled])),
+      { tickets: true, watcher: true, open: false, local: true },
+    );
+    const open = snapshot!.desired.find(({ name }) => name === "open")!;
+    assert.deepStrictEqual(left.dismissedMcpSignIns, [open.logicalServerId]);
+
+    // As after a stop between the copy and the removal: the same servers count as moved.
+    const revisions = Effect.map(
+      catalog.read(
+        { scope: "global", scopeId: environmentId },
+        { environmentId, scopes: [AuthOrchestrationReadScope] },
+      ),
+      ({ revision }) => revision,
+    );
+    const revision = yield* revisions;
+    const again = {
+      tickets: before.mcpServers[tickets.name]!,
+      open: before.mcpServers[McpServerName.make("open")]!,
+    };
+    yield* settings.updateSettings({ mcpServers: again });
+    yield* move.run;
+    assert.sameMembers(Object.keys((yield* settings.getSettings).mcpServers), ["nas", "gone"]);
+    // Another secret makes it another server, and neither one replaces the other.
+    yield* settings.updateSettings({
+      mcpServers: { tickets: { enabled: true, transport: http("/mcp", [key("other")]) } },
+    });
+    yield* move.run;
+    assert.strictEqual((yield* move.notMoved).get("tickets"), "name-taken");
+    assert.isDefined((yield* settings.getSettings).mcpServers[tickets.name]);
+    assert.strictEqual(yield* revisions, revision);
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );

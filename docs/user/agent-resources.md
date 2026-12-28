@@ -62,6 +62,11 @@ Some servers answer with an app: a card in the thread that you can click and typ
 servers show in Claude and Codex threads. A card can use only the server it came from, never your other
 servers.
 
+Agents see a tool here as `<server>__<tool>` of one server called `xcode_catalog`. Claude's own permission
+rules still count: a rule such as `mcp__linear__create_issue` also covers that tool of a Resources server
+named Linear, except that an allow rule doesn't when Claude has its own server of that name too. For other
+agents, write rules for the new name, for example if you had denied a tool there.
+
 A thread's MCP servers belong to its agent session. Until the agent has run, the thread has no
 session and shows its project's servers. Once it has one, the thread view shows what the session
 wants, what its harness confirmed, which servers couldn't connect and why, and whether it needs a restart, and **Use project servers

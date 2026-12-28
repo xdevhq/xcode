@@ -6,6 +6,7 @@ import {
   AuthSettingsWriteScope,
   McpCatalogDefinition,
   McpCatalogOverride,
+  McpCatalogOverrideId,
   McpCatalogOperationError,
   McpCatalogStaleRevisionError,
   type McpCatalogServerFailure,
@@ -36,6 +37,7 @@ import type * as SqlError from "effect/sql/SqlError";
 import {
   applyMcpCatalogOverrides,
   catalogBaselineForProject,
+  foldName,
   resolveSessionCatalog,
   validateEffectiveCatalog,
 } from "./McpCatalogResolver.ts";
@@ -150,6 +152,39 @@ const make = Effect.gen(function* () {
       yield* sql`SELECT project_id FROM projection_projects WHERE project_id=${projectId} AND deleted_at IS NULL`;
     if (!rows.length) return yield* fail("MCP catalog project is unavailable.");
   });
+  /**
+   * A thread's own switches from when its servers came from Settings → Tools, for the ones among
+   * `joining` that carry the same name now. Later changes are made to the session itself.
+   */
+  const threadSwitches = Effect.fn("McpCatalogService.threadSwitches")(function* (
+    threadId: string,
+    catalogSessionId: string,
+    joining: ReadonlyArray<McpCatalogDefinition>,
+  ) {
+    if (joining.length === 0) return [];
+    const rows = yield* sql<{
+      switches: string | null;
+    }>`SELECT json_extract(payload_json,'$.toolOverrides.mcpServers') AS switches FROM orchestration_v2_projection_threads WHERE thread_id=${threadId}`;
+    if (!rows[0]?.switches) return [];
+    const switches = yield* decodeJson(
+      Schema.Record(Schema.String, Schema.Boolean),
+      rows[0].switches,
+    );
+    const overrides: Array<McpCatalogOverride> = [];
+    for (const [name, enabled] of Object.entries(switches)) {
+      const server = joining.find((definition) => foldName(definition.name) === foldName(name));
+      // Kept even where it changes nothing yet: a project's switch may still follow.
+      if (server === undefined) continue;
+      overrides.push({
+        id: McpCatalogOverrideId.make(yield* random.uuidV4()),
+        scope: "session",
+        scopeId: catalogSessionId,
+        targetId: server.logicalServerId,
+        enabled,
+      });
+    }
+    return overrides;
+  });
   const sessionRow = Effect.fn("McpCatalogService.sessionRow")(function* (id: string) {
     const rows =
       yield* sql<SessionRow>`SELECT catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json FROM xcode_workflow_v2_mcp_catalog_sessions WHERE catalog_session_id=${id}`;
@@ -189,9 +224,17 @@ const make = Effect.gen(function* () {
         scope === "session" &&
         (inheritedIds.has(logicalServerId) || !inheritedBefore.has(logicalServerId)),
     );
+    const known = [
+      ...row.overrides,
+      ...(yield* threadSwitches(
+        row.thread_id,
+        row.catalog_session_id,
+        inherited.filter(({ logicalServerId }) => !inheritedBefore.has(logicalServerId)),
+      )),
+    ];
     const compose = (definitions: ReadonlyArray<McpCatalogDefinition>) => {
       const ids = idsOf(definitions);
-      const overrides = row.overrides.filter(({ targetId }) => ids.has(targetId));
+      const overrides = known.filter(({ targetId }) => ids.has(targetId));
       return {
         definitions,
         overrides,
@@ -636,19 +679,22 @@ const make = Effect.gen(function* () {
           return snapshot;
         }
         const definitions = yield* baseline(input.projectId);
-        yield* validate(definitions);
+        const catalogSessionId =
+          input.mcpCatalogSessionId ?? McpCatalogSessionId.make(yield* random.uuidV4());
+        const overrides = yield* threadSwitches(input.threadId, catalogSessionId, definitions);
+        const desired = [...applyMcpCatalogOverrides(definitions, overrides)];
+        yield* validate(desired);
         const snapshot: McpCatalogSnapshot = {
-          catalogSessionId:
-            input.mcpCatalogSessionId ?? McpCatalogSessionId.make(yield* random.uuidV4()),
+          catalogSessionId,
           threadId: input.threadId,
           harnessInstanceId: input.harnessInstanceId,
           baseline: definitions,
-          desired: definitions,
+          desired,
           applied: [],
           desiredRevision: 1,
           appliedRevision: 0,
         };
-        yield* sql`INSERT INTO xcode_workflow_v2_mcp_catalog_sessions(catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json,pending_apply) VALUES(${snapshot.catalogSessionId},${input.threadId},${input.projectId},${encodeJson(snapshot)},${encodeJson(definitions)},${encodeJson([])},1)`;
+        yield* sql`INSERT INTO xcode_workflow_v2_mcp_catalog_sessions(catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json,pending_apply) VALUES(${snapshot.catalogSessionId},${input.threadId},${input.projectId},${encodeJson(snapshot)},${encodeJson(definitions)},${encodeJson(overrides)},1)`;
         return snapshot;
       }),
     ).pipe(Effect.ensuring(notifySessionChanges));

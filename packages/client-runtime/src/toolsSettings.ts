@@ -6,6 +6,7 @@ import {
   type AgentMcpServer,
   type AgentMcpServerSource,
   type McpGatewayServer,
+  type McpServerNotMovedReason,
   type McpGatewaySignOutInput,
   type McpServerConfig,
   type McpServerTransport,
@@ -29,6 +30,7 @@ const MCP_SERVER_GROUPS = ["signed-in", "needs-sign-in", "other"] as const;
 export type McpServerGroup = (typeof MCP_SERVER_GROUPS)[number];
 
 export type McpServerNoteKind =
+  | "not-moved"
   | "signed-in-turned-off"
   | "signed-in-local"
   | "signed-in-insecure"
@@ -45,7 +47,26 @@ export interface McpServerNote {
   readonly kind: McpServerNoteKind;
   readonly tone: McpServerNoteTone;
   readonly unreachableReason?: McpGatewayServer["unreachableReason"];
+  readonly notMoved?: McpServerNotMovedReason;
 }
+
+const NOT_MOVED_REASONS: Readonly<Record<McpServerNotMovedReason, string | Msg>> = {
+  "name-taken": msg(
+    "Resources already has a different server with this name. Rename one of them, or remove the one you don't need.",
+  ),
+  "needs-https": msg(
+    "It sends headers or a sign-in over http:// to another machine. Resources needs an https:// address for that.",
+  ),
+  unreachable: msg(
+    "It didn't answer, so X Code can't tell whether it takes a sign-in. X Code tries again when it next starts.",
+  ),
+  "variable-not-set": msg(
+    "Its address names a variable that isn't set on the machine X Code runs on.",
+  ),
+  "not-supported": msg("Resources can't take one of its names or values. Check its settings."),
+  "limit-reached": msg("Resources already has as many servers as an agent can get."),
+  failed: msg("Moving it failed. X Code tries again when it next starts."),
+};
 
 export interface GroupedMcpServers {
   readonly group: McpServerGroup;
@@ -275,6 +296,8 @@ export function mcpServerNote(
   server: McpGatewayServer,
   config: McpServerConfig | undefined,
 ): McpServerNote | null {
+  if (server.notMoved !== undefined)
+    return { kind: "not-moved", tone: "warning", notMoved: server.notMoved };
   if (server.signIn === "signed-in") {
     switch (server.unavailable) {
       case "turned-off":
@@ -556,6 +579,11 @@ export function mcpServerNoteCopy(
   project: boolean,
 ): { readonly label: string | Msg; readonly detail: string | Msg } {
   switch (note.kind) {
+    case "not-moved":
+      return {
+        label: msg({ context: "MCP server not moved to Resources" })`Not moved`,
+        detail: NOT_MOVED_REASONS[note.notMoved ?? "failed"],
+      };
     case "signed-in-turned-off":
       return {
         label: msg({ context: "MCP server status" })`Turned off`,
