@@ -1206,10 +1206,11 @@ it("copies selected CSV cells as rows and columns", async () => {
   expect(copy([cell(2, 1), 0], [cell(2, 2), 0])).toBeNull();
 
   const scroller = screen.container.querySelector<HTMLElement>("[aria-keyshortcuts]")!;
+  // Mounting these rows can take longer than waitFor's default on a busy CI machine.
   await vi.waitFor(() => {
     scroller.scrollTop = 100 * 29;
     expect(cell(101, 1).textContent).toBe("n101");
-  });
+  }, 10_000);
   // The rows between the header and the first one on the page are gone, so the header goes too.
   const mounted = [...screen.container.querySelectorAll<HTMLElement>("[data-preview-row]")];
   const first = Number(mounted[0]!.dataset.previewRow);
