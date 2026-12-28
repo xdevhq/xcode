@@ -90,6 +90,7 @@ fragment IssueDetailFields on Issue {
       body
       createdAt
       url
+      isMinimized
       ...Reactions
       ...Reactors
     }
@@ -270,6 +271,7 @@ query IssueComments($owner: String!, $name: String!, $number: Int!, $cursor: Str
           body
           createdAt
           url
+          isMinimized
           ...Reactions
           ...Reactors
         }
