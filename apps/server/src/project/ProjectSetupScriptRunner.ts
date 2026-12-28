@@ -254,7 +254,7 @@ function wrapCommandForCompletion(
       // PowerShell also reads typographic apostrophes as single quotes.
       const script = `\r${body}\r`.replace(/['\u2018-\u201b]/g, "$&$&");
       return [
-        `$global:LASTEXITCODE = $null; $global:__t3ok = $null; $__t3s = '${script}'`,
+        `$global:LASTEXITCODE = $null; $global:__xcodeok = $null; $__xcodes = '${script}'`,
         // Parse the script at run time: a syntax error or a throw would otherwise drop the sentinel.
         // Only the script itself sees its `$?`: record it at the end of its last block, inside a named block's braces.
         // A native success leaves `$LASTEXITCODE` at 0 through a later cmdlet failure, so a zero code defers to `$?`.

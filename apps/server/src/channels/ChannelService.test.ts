@@ -1,5 +1,7 @@
 import { ProjectId } from "@xcode/contracts";
 import { expect, it } from "@effect/vitest";
+import { vi } from "vite-plus/test";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
@@ -136,8 +138,22 @@ it.effect("waits for a successful history read before retrying an uncertain aler
     yield* TestClock.adjust("18 minutes");
     expect(sends).toBe(1);
     expect((yield* store.listUncertain()).map(({ status }) => status)).toEqual(["uncertain"]);
+    const delivered = yield* Deferred.make<void>();
+    const { finish } = store;
+    using _finish = vi
+      .spyOn(store, "finish")
+      .mockImplementation((input) =>
+        finish(input).pipe(
+          Effect.tap(() =>
+            input.status === "sent" ? Deferred.succeed(delivered, undefined) : Effect.void,
+          ),
+        ),
+      );
     readHistory = true;
+    // A check still in flight at 18 minutes only schedules the next one once it ends.
     yield* TestClock.adjust("2 minutes");
+    yield* TestClock.adjust("2 minutes");
+    yield* Deferred.await(delivered);
     expect(sends).toBe(2);
     expect(yield* store.listUncertain()).toEqual([]);
     yield* channels.notify(fact);
