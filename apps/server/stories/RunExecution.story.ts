@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   ChatAttachmentId,
   ChatFileAttachment,
+  type ThreadId,
   type OrchestrationV2ThreadProjection,
   HarnessInstanceId,
 } from "@xcode/contracts";
@@ -11,6 +12,7 @@ import * as Effect from "effect/Effect";
 import { CodexAppServerRequestError } from "effect-codex-app-server/errors";
 import { vi } from "vite-plus/test";
 import * as McpAppModelContext from "../src/mcpApps/McpAppModelContext.ts";
+import * as ProjectionStore from "../src/orchestration-v2/ProjectionStore.ts";
 
 const messageText = (projection: OrchestrationV2ThreadProjection, id: string) =>
   projection.messages.find((message) => message.id === id)?.text;
@@ -396,11 +398,41 @@ describe("Spec: Turn Lifecycle & Runtime Requests", () => {
 const errorText = (projection: OrchestrationV2ThreadProjection) =>
   projection.turnItems.flatMap((item) => (item.type === "error" ? [item.failure.message] : []));
 
+// Fails run reads between `failNext(n)` and the next `recover`, as a locked database would.
+const unreadableRuns = (name: string, thread: ThreadId) => {
+  let remaining = 0;
+  const failNext = (reads: number) =>
+    Story.projection(thread, () => {
+      remaining = reads;
+    });
+  return {
+    failNext,
+    recover: failNext(0),
+    story: Story.make({
+      name,
+      wrapProjectionStore: (store) => ({
+        ...store,
+        getRun: (threadId, runId) =>
+          Effect.suspend(() => {
+            if (remaining === 0) return store.getRun(threadId, runId);
+            remaining -= 1;
+            return Effect.fail(
+              new ProjectionStore.ProjectionStoreReadError({
+                threadId,
+                cause: new Error("database is locked"),
+              }),
+            );
+          }),
+      }),
+    }),
+  };
+};
+
 /** High-consequence regression guards migrated from RunExecutionService. */
 describe("Regressions: Run Execution", () => {
   const story = Story.make({ name: "run-execution-regressions" });
 
-  it.effect("[#52467] Stop during the app context read releases the agent's browser focus", () =>
+  it.effect("Stop during the app context read releases the agent's browser focus", () =>
     Effect.gen(function* () {
       const thread = Thread.ref("stop-during-context");
       using _context = vi
@@ -424,7 +456,7 @@ describe("Regressions: Run Execution", () => {
     }),
   );
 
-  it.effect("[#25715] Stop wins over a provider start that is still in flight", () => {
+  it.effect("Stop wins over a provider start that is still in flight", () => {
     const t1 = Thread.ref("stop-during-start");
     return story(
       Story.when(Thread.create(t1)),
@@ -452,7 +484,58 @@ describe("Regressions: Run Execution", () => {
     },
   );
 
-  it.effect("[#54037] a failed first turn keeps its checkpoint and the thread baseline", () => {
+  it.effect.each([true, false])(
+    "one failed ownership read neither outruns Stop nor ends a live turn (stopped: %s)",
+    (stopped) => {
+      const t1 = Thread.ref(`ownership-read-once-${String(stopped)}`);
+      const runs = unreadableRuns("ownership-read-once", t1);
+      return runs.story(
+        Story.when(Thread.create(t1)),
+        Story.when(Thread.send(t1, "first")),
+        Story.call(Provider.startTurn, { threadId: t1 }),
+        Story.succeed(Provider.startTurn),
+        // Stop lands before the harness reports the turn, so it finds none to interrupt.
+        ...(stopped ? [Story.when(Thread.stop(t1))] : []),
+        runs.failNext(1),
+        Story.emit(Provider.turnRunning(t1)),
+        ...(stopped
+          ? [...Story.turnInterrupts(t1), Story.runs(t1, ["interrupted"])]
+          : [Story.emit(Provider.turnCompleted(t1)), Story.runs(t1, ["completed"])]),
+      );
+    },
+  );
+
+  it.effect(
+    "a send waits for the stopped turn to end when the ownership read keeps failing",
+    () => {
+      const t1 = Thread.ref("ownership-read-down");
+      const runs = unreadableRuns("ownership-read-down", t1);
+      const ingestion = Story.tag("ingestion", Provider.interruptTurn);
+      const followUp = Story.tag("follow-up", Provider.interruptTurn);
+      return runs.story(
+        Story.when(Thread.create(t1)),
+        Story.when(Thread.send(t1, "first")),
+        Story.call(Provider.startTurn, { threadId: t1 }),
+        Story.succeed(Provider.startTurn),
+        Story.when(Thread.stop(t1)),
+        runs.failNext(Infinity),
+        Story.emit(Provider.noWait(Provider.turnRunning(t1))),
+        Story.call(ingestion, { threadId: t1, requestRuntimeRestart: true }),
+        runs.recover,
+        // Sent while the harness is still stopping the first turn, so it must not start yet.
+        Story.when(Thread.send(t1, "follow-up")),
+        Story.call(followUp, { threadId: t1, requestRuntimeRestart: true }),
+        Story.succeed(ingestion),
+        Story.runs(t1, ["interrupted", "starting"]),
+        Story.succeed(followUp),
+        Story.turnStarts(t1, /follow-up$/),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.runs(t1, ["interrupted", "completed"]),
+      );
+    },
+  );
+
+  it.effect("a failed first turn keeps its checkpoint and the thread baseline", () => {
     const t1 = Thread.ref("failed-turn-checkpoint");
     return story(
       Story.runningTurn(t1, "first"),
@@ -469,99 +552,90 @@ describe("Regressions: Run Execution", () => {
     );
   });
 
-  it.effect(
-    "[#23019] records a provider's input rejection at turn start as the run's failure",
-    () => {
-      const t1 = Thread.ref("start-rejected");
-      const rejection = "goal objective must be at most 4000 characters";
-      return story(
-        Story.when(Thread.create(t1)),
-        Story.when(Thread.send(t1, "set a long goal")),
-        Story.call(Provider.startTurn, { threadId: t1 }),
-        Story.fail(
-          Provider.startTurn,
-          Provider.startError(
-            new CodexAppServerRequestError({
-              code: -32600,
-              errorMessage: rejection,
-              method: "thread/goal/set",
-            }),
-          ),
+  it.effect("records a provider's input rejection at turn start as the run's failure", () => {
+    const t1 = Thread.ref("start-rejected");
+    const rejection = "goal objective must be at most 4000 characters";
+    return story(
+      Story.when(Thread.create(t1)),
+      Story.when(Thread.send(t1, "set a long goal")),
+      Story.call(Provider.startTurn, { threadId: t1 }),
+      Story.fail(
+        Provider.startTurn,
+        Provider.startError(
+          new CodexAppServerRequestError({
+            code: -32600,
+            errorMessage: rejection,
+            method: "thread/goal/set",
+          }),
         ),
-        Story.runs(t1, ["failed"]),
-        Story.projection(t1, (p) => {
-          assert.isTrue(errorText(p).some((message) => message.includes(rejection)));
-        }),
-      );
-    },
-  );
+      ),
+      Story.runs(t1, ["failed"]),
+      Story.projection(t1, (p) => {
+        assert.isTrue(errorText(p).some((message) => message.includes(rejection)));
+      }),
+    );
+  });
 
   it.effect.each([
     { name: "below the trigger", from: 3_000, count: 60, keeps: [3_000] },
     { name: "across the trigger", from: 64_960, count: 128, keeps: [64_960, 65_000] },
-  ])(
-    "[#58594] background compaction holds unwatched usage ticks $name",
-    ({ from, count, keeps }) => {
-      const t1 = Thread.ref(`bg-compaction-usage-${from}`);
-      const compactingStory = Story.make({
-        name: "bg-compaction-usage",
-        harnesses: { claude: { driver: "claudeAgent", prepareCompaction: true } },
-        defaultModel: { instanceId: HarnessInstanceId.make("claude"), model: "claude-opus-5-5" },
-        settings: { backgroundCompactionEnabled: true },
-      });
-      const last = from + count - 1;
-      return compactingStory(
-        Story.runningTurn(t1, "work"),
-        Story.emit(Provider.noWait(Provider.usageTicks(t1, from, count, 100_000))),
-        Story.emit(Provider.turnCompleted(t1)),
-        Story.runs(t1, ["completed"]),
-        Story.events(t1, (events) => {
-          const stored = events.flatMap((event) =>
-            event.type === "harness-turn.updated" &&
-            event.payload.status === "running" &&
-            event.payload.tokenUsage
-              ? [event.payload.tokenUsage.usedTokens]
-              : [],
-          );
-          // The first snapshot and the exact crossing stay immediate; the rest coalesce.
-          assert.deepStrictEqual(stored, [...keeps, last]);
-        }),
-        Story.projection(t1, (p) => {
-          assert.equal(p.harnessTurns.at(-1)?.tokenUsage?.usedTokens, last);
-        }),
-      );
-    },
-  );
+  ])("background compaction holds unwatched usage ticks $name", ({ from, count, keeps }) => {
+    const t1 = Thread.ref(`bg-compaction-usage-${from}`);
+    const compactingStory = Story.make({
+      name: "bg-compaction-usage",
+      harnesses: { claude: { driver: "claudeAgent", prepareCompaction: true } },
+      defaultModel: { instanceId: HarnessInstanceId.make("claude"), model: "claude-opus-5-5" },
+      settings: { backgroundCompactionEnabled: true },
+    });
+    const last = from + count - 1;
+    return compactingStory(
+      Story.runningTurn(t1, "work"),
+      Story.emit(Provider.noWait(Provider.usageTicks(t1, from, count, 100_000))),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.runs(t1, ["completed"]),
+      Story.events(t1, (events) => {
+        const stored = events.flatMap((event) =>
+          event.type === "harness-turn.updated" &&
+          event.payload.status === "running" &&
+          event.payload.tokenUsage
+            ? [event.payload.tokenUsage.usedTokens]
+            : [],
+        );
+        // The first snapshot and the exact crossing stay immediate; the rest coalesce.
+        assert.deepStrictEqual(stored, [...keeps, last]);
+      }),
+      Story.projection(t1, (p) => {
+        assert.equal(p.harnessTurns.at(-1)?.tokenUsage?.usedTokens, last);
+      }),
+    );
+  });
 
-  it.effect(
-    "[#37290] fails the run and ends its running command when the provider process exits",
-    () => {
-      const t1 = Thread.ref("process-exit");
-      return story(
-        Story.runningTurn(t1, "run the tests"),
-        Story.emit(Provider.turnRunning(t1, 100)),
-        Story.emit(Provider.noWait(Provider.turnRunning(t1, 125))),
-        Story.emit(Provider.commandItem(t1, { id: "cmd:tests", command: "vp test" })),
-        Story.emit(Provider.streamFailed(t1, { cause: "provider process exited" })),
-        // The dead process cannot take the interrupt either.
-        Story.call(Provider.interruptTurn, { threadId: t1 }),
-        Story.fail(Provider.interruptTurn, Provider.interruptError("provider already exited")),
-        Story.runs(t1, ["failed"]),
-        Story.projection(t1, (p) => {
-          assert.isTrue(
-            errorText(p).some((message) =>
-              message.includes("provider event stream closed unexpectedly"),
-            ),
-          );
-          assert.notEqual(p.turnItems.find((item) => item.id === "cmd:tests")?.status, "running");
-          assert.equal(p.harnessTurns[0]?.tokenUsage?.usedTokens, 125);
-          assert.equal(p.harnessTurns[0]?.status, "running");
-        }),
-      );
-    },
-  );
+  it.effect("fails the run and ends its running command when the provider process exits", () => {
+    const t1 = Thread.ref("process-exit");
+    return story(
+      Story.runningTurn(t1, "run the tests"),
+      Story.emit(Provider.turnRunning(t1, 100)),
+      Story.emit(Provider.noWait(Provider.turnRunning(t1, 125))),
+      Story.emit(Provider.commandItem(t1, { id: "cmd:tests", command: "vp test" })),
+      Story.emit(Provider.streamFailed(t1, { cause: "provider process exited" })),
+      // The dead process cannot take the interrupt either.
+      Story.call(Provider.interruptTurn, { threadId: t1 }),
+      Story.fail(Provider.interruptTurn, Provider.interruptError("provider already exited")),
+      Story.runs(t1, ["failed"]),
+      Story.projection(t1, (p) => {
+        assert.isTrue(
+          errorText(p).some((message) =>
+            message.includes("provider event stream closed unexpectedly"),
+          ),
+        );
+        assert.notEqual(p.turnItems.find((item) => item.id === "cmd:tests")?.status, "running");
+        assert.equal(p.harnessTurns[0]?.tokenUsage?.usedTokens, 125);
+        assert.equal(p.harnessTurns[0]?.status, "running");
+      }),
+    );
+  });
 
-  it.effect("[#19127] fails the run when its event stream ends without a terminal", () => {
+  it.effect("fails the run when its event stream ends without a terminal", () => {
     const t1 = Thread.ref("stream-eof");
     return story(
       Story.runningTurn(t1, "work"),
@@ -579,32 +653,29 @@ describe("Regressions: Run Execution", () => {
     );
   });
 
-  it.effect(
-    "[#19127] cancels an in-flight run on shutdown without recording a provider failure",
-    () => {
-      const t1 = Thread.ref("stream-shutdown");
-      const recovering = Story.make({
-        name: "run-execution-shutdown",
-        continueThreadsAfterServerUpdate: false,
-      });
-      return recovering(
-        Story.runningTurn(t1, "work"),
-        // Recovery cancels the run; shutdown never reports it as a provider failure.
-        Story.reconcile("shutdown"),
-        Story.runs(t1, ["cancelled"]),
-        Story.projection(t1, (p) => assert.deepEqual(errorText(p), [])),
-      );
-    },
-  );
+  it.effect("cancels an in-flight run on shutdown without recording a provider failure", () => {
+    const t1 = Thread.ref("stream-shutdown");
+    const recovering = Story.make({
+      name: "run-execution-shutdown",
+      continueThreadsAfterServerUpdate: false,
+    });
+    return recovering(
+      Story.runningTurn(t1, "work"),
+      // Recovery cancels the run; shutdown never reports it as a provider failure.
+      Story.reconcile("shutdown"),
+      Story.runs(t1, ["cancelled"]),
+      Story.projection(t1, (p) => assert.deepEqual(errorText(p), [])),
+    );
+  });
 
   const streamEnds: ReadonlyArray<{
     readonly name: string;
     readonly raisedByXcode: boolean;
     readonly expected: "failed" | "running";
   }> = [
-    { name: "[#37290] a dead provider fails it", raisedByXcode: false, expected: "failed" },
+    { name: "a dead provider fails it", raisedByXcode: false, expected: "failed" },
     {
-      name: "[#40724] a release X started leaves it to Stop",
+      name: "a release X started leaves it to Stop",
       raisedByXcode: true,
       expected: "running",
     },
@@ -680,7 +751,7 @@ describe("Regressions: Run Execution", () => {
   });
 
   it.effect(
-    "[#17154] Stop settles a run's native children and a late child completion cannot reopen them",
+    "Stop settles a run's native children and a late child completion cannot reopen them",
     () => {
       const parent = Thread.ref("stop-cascade-parent");
       const child = Thread.ref("stop-cascade-child");

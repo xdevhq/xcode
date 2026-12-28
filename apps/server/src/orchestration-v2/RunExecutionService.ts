@@ -2283,16 +2283,18 @@ export const layer: Layer.Layer<
           if (deliveredEvent && startedRootTurn !== undefined && shouldStartHarnessTurn) {
             rootTurnOwnershipChecked = true;
             // Stop plans under this lock from stored turns. Storing the first turn and rechecking
-            // the attempt under it means Stop either saw the turn or already settled the run.
-            const [stored, owned] = yield* threadCommands.withLock(
+            // the attempt under it means Stop either saw the turn or already settled the run. A read
+            // that keeps failing fails ingestion, but only once the turn is stored: the next start
+            // finds the turn by its row and waits for it to stop.
+            const [stored, ownership] = yield* threadCommands.withLock(
               input.run.threadId,
               Effect.all([
                 ingestDelivered(event, deliveredEvent),
-                shouldStartHarnessTurn().pipe(Effect.orElseSucceed(() => true)),
+                shouldStartHarnessTurn().pipe(Effect.retry({ times: 2 }), Effect.exit),
               ]),
             );
             storedEventCount = stored;
-            if (!owned) {
+            if (!(yield* ownership)) {
               // Steering also supersedes an attempt. Only a recorded Stop should end its children.
               const closeSession =
                 input.session.closeSessionOnStop === true &&
