@@ -365,12 +365,13 @@ function ProjectDetail({
     if (!api) return;
 
     const threads = readThreadShells();
-    const { projectThreads, isWholeGroup, confirmationMessage, confirmedThreads } =
+    const { projectThreads, isWholeGroup, confirmationMessage, confirmedThreads, draftMoves } =
       planProjectRemoval(
         {
           members,
           groupMemberCount: group.memberProjects.length,
           hasOtherMembers,
+          checkouts: allMembers,
           displayName: group.displayName,
           threads,
           unloadedThreadCount: readUnloadedThreadCount(members, threads),
@@ -388,43 +389,38 @@ function ProjectDetail({
     if (checkProjectAccess(members, gt`Failed to remove project`, resolveMessage)) return;
 
     const draftStore = useComposerDraftStore.getState();
-    const remainingMember = allMembers.find(
-      (candidate) =>
-        !members.some(
-          (member) =>
-            member.environmentId === candidate.environmentId && member.id === candidate.id,
-        ),
-    );
-    for (const member of members) {
-      if (checkProjectAccess([member], gt`Failed to remove project`, resolveMessage)) return;
-      const memberThreads = projectThreads.filter(
-        (thread) => thread.environmentId === member.environmentId && thread.projectId === member.id,
-      );
-      const result = mapAtomCommandResult(
-        await deleteProject({
-          environmentId: member.environmentId,
-          input: {
-            projectId: member.id,
-            force: true,
-            ...confirmedThreads(member),
-          },
-        }),
-        () => undefined,
-      );
-      if (result._tag === "Failure") {
-        reportProjectFailure(
-          gt`Failed to remove "${{ title: member.title }}"`,
-          result,
-          resolveMessage,
+    const removed: Array<SidebarProjectGroupMember> = [];
+    const deleteMembers = async () => {
+      for (const member of members) {
+        if (checkProjectAccess([member], gt`Failed to remove project`, resolveMessage))
+          return false;
+        const result = mapAtomCommandResult(
+          await deleteProject({
+            environmentId: member.environmentId,
+            input: {
+              projectId: member.id,
+              force: true,
+              ...confirmedThreads(member),
+            },
+          }),
+          () => undefined,
         );
-        return;
+        if (result._tag === "Failure") {
+          reportProjectFailure(
+            gt`Failed to remove "${{ title: member.title }}"`,
+            result,
+            resolveMessage,
+          );
+          return false;
+        }
+        removed.push(member);
+        await waitForProjectRemoval(scopeProjectRef(member.environmentId, member.id));
       }
+      return true;
+    };
+    const allRemoved = await deleteMembers();
+    for (const { from: member, to: remainingMember } of draftMoves(removed)) {
       const projectRef = scopeProjectRef(member.environmentId, member.id);
-      await waitForProjectRemoval(projectRef);
-      releaseProjectDraftUploads(
-        projectRef,
-        memberThreads.map((thread) => scopeThreadRef(thread.environmentId, thread.id)),
-      );
       // A checkout holds its ordinary draft plus one draft per thread group; move them all.
       if (remainingMember) {
         const drafts = Object.entries(useComposerDraftStore.getState().draftThreadsByThreadKey);
@@ -440,10 +436,19 @@ function ProjectDetail({
           });
         }
       }
+      // After the move, so only drafts that go with the checkout lose their files.
+      releaseProjectDraftUploads(
+        projectRef,
+        projectThreads.flatMap((thread) =>
+          thread.environmentId === member.environmentId && thread.projectId === member.id
+            ? [scopeThreadRef(thread.environmentId, thread.id)]
+            : [],
+        ),
+      );
       draftStore.clearProjectDraftThreadId(projectRef);
     }
 
-    if (isWholeGroup && !hasOtherMembers) {
+    if (allRemoved && isWholeGroup && !hasOtherMembers) {
       void navigate({
         to: "/settings/projects",
         search: ({ machine }) => ({ project: undefined, machine, checkout: undefined }),
