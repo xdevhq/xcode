@@ -643,6 +643,17 @@ const make = Effect.gen(function* () {
                 return yield* new HistoryRecoveryError({
                   reason: "shared-workspace",
                 });
+              // Once the restore has begun, a failure needs reconciling before anything else can
+              // rewind or restore. Refuse what cannot work while it still changes nothing.
+              if (
+                !(yield* checkpoints.hasCheckpointRef({
+                  cwd: ref.cwd,
+                  checkpointRef: CheckpointRef.make(ref.retained_ref),
+                }))
+              )
+                return yield* new HistoryRecoveryError({ reason: "unavailable" });
+              if (yield* checkpoints.isIndexLocked(ref.cwd))
+                return yield* new HistoryRecoveryError({ reason: "busy" });
               yield* archives.prepare({
                 ...operation,
                 reason: "file-restore",

@@ -451,7 +451,7 @@ export function describeHistoryFailure(error: unknown): string {
   if (isHistoryRpcError(error)) {
     switch (error.reason) {
       case "busy":
-        return "The thread is working. Wait for the current run to finish.";
+        return "The thread or its Git repository is busy. Wait for the current work to finish, then try again.";
       case "forbidden":
         return "This thread does not allow that. Agent home threads accept context restore only, into the same home.";
       case "shared-workspace":

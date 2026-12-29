@@ -198,6 +198,27 @@ it.live("ordinary recovery refuses assistant canonical homes before file/provide
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 
+it.live("a file restore refused over a held Git index can be tried again", () =>
+  Effect.gen(function* () {
+    const { fs, cwd } = yield* setup();
+    const archive = yield* Archive.ThreadHistoryArchiveService;
+    const recovery = yield* Recovery.ThreadHistoryRecoveryService;
+    const input = {
+      threadId,
+      archiveId: "locked-recovery-source",
+      checkpointId: CheckpointId.make("checkpoint-stable"),
+      commandId: CommandId.make("restore-locked"),
+    };
+    yield* archive.prepare({ ...input, reason: "rollback" });
+    yield* fs.writeFileString(`${cwd}/proof.txt`, "current files");
+    yield* fs.writeFileString(`${cwd}/.git/index.lock`, "");
+    assert.equal((yield* recovery.restoreFiles(input).pipe(Effect.flip)).reason, "busy");
+    yield* fs.remove(`${cwd}/.git/index.lock`);
+    assert.equal((yield* recovery.restoreFiles(input)).state, "completed");
+    assert.equal(yield* fs.readFileString(`${cwd}/proof.txt`), "before");
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
 it.live("refuses explicit file recovery when another current thread shares the checkout", () =>
   Effect.gen(function* () {
     const { sql, fs, cwd } = yield* setup();
