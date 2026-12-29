@@ -7,6 +7,7 @@ import type {
   ScopedProjectRef,
   ServerConfig,
   ServerHarness,
+  HarnessInstanceConfig,
 } from "@xcode/contracts";
 import { vendorCliInstallCommand } from "@xcode/shared/vendorCliInstall";
 import { scopeProjectRef, scopeThreadRef } from "@xcode/client-runtime/environment";
@@ -67,11 +68,7 @@ import {
   isFirstClassAgentDriver,
   welcomeAgentState,
 } from "../../onboarding/welcomePage.logic";
-import {
-  openSetupAgent,
-  setUpInstance,
-  welcomeSetupStep,
-} from "../../onboarding/welcomeSetup.logic";
+import { openSetupAgent, welcomeSetupStep } from "../../onboarding/welcomeSetup.logic";
 import {
   StoredWelcomeImportSelection,
   type WelcomeImportSelection,
@@ -81,10 +78,7 @@ import { newProjectId, randomUUID } from "../../lib/utils";
 import { agentSessionImport } from "../../state/agentSessions";
 import { readProjects, useProjects, waitForProject } from "../../state/entities";
 import { useEnvironmentIdentities, usePrimaryEnvironmentId } from "../../state/environments";
-import {
-  managedInstanceLocks,
-  withHarnessEnabled,
-} from "@xcode/client-runtime/harness-instance-settings";
+import { withHarnessEnabled } from "@xcode/client-runtime/harness-instance-settings";
 import { useManagedPolicy } from "../../state/managedPolicy";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useProjectScans } from "../../onboarding/useProjectScans";
@@ -121,6 +115,7 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { cn } from "../../lib/utils";
 import { formatCompactRelativeTime } from "@xcode/client-runtime/relative-time";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { codexCliSwitch } from "@xcode/client-runtime/codex-cli-switch";
 
 const AGENT_ONBOARDING_THREAD_ID = ThreadId.make("onboarding-agent-setup");
 const SCAN_LIMIT_MESSAGE = msg(
@@ -615,7 +610,6 @@ function AgentsSection({
   const { serverConfig, checking, readyCount, firstClass, found, available } =
     useWelcomeAgents(environmentId);
   const gt = useGT();
-  const m = useMessages();
   const managedPolicy = useManagedPolicy(environmentId);
   const refreshHarnesses = useAtomCommand(serverEnvironment.refreshHarnesses, {
     reportFailure: false,
@@ -641,8 +635,20 @@ function AgentsSection({
   const acpAllowed = isManagedDriverAllowed(serverConfig?.managedPolicy, ACP_REGISTRY_DRIVER_KIND);
   const settings = serverConfig?.settings;
   const stateOf = (harness: ServerHarness) => welcomeAgentState(harness, settings);
+  /** A ChatGPT account instance on the CLI; null for the others, and where it has to stay. */
+  const onCodexCli = (harness: ServerHarness, instance: HarnessInstanceConfig | undefined) => {
+    const offer =
+      instance &&
+      codexCliSwitch({
+        instanceId: harness.instanceId,
+        instance,
+        harness,
+        policy: managedPolicy,
+      });
+    return offer?.kind === "ready" ? offer.next : null;
+  };
   const setupModeLocked = (harness: ServerHarness) =>
-    managedInstanceLocks(managedPolicy, harness.driver, m)?.configKeys.has("setupMode") ?? false;
+    onCodexCli(harness, settings?.harnessInstances[harness.instanceId]) === null;
   const stepOf = (harness: ServerHarness) => {
     const step = welcomeSetupStep(harness, settings, setupModeLocked(harness));
     // With no sign-in command to type, such as Antigravity on an older server, Settings signs in.
@@ -693,9 +699,10 @@ function AgentsSection({
     const result = await persistHarnessInstance({
       operation: "upsert",
       instanceId: harness.instanceId,
-      instance: setUp
-        ? setUpInstance(instance, setupModeLocked(harness))
-        : withHarnessEnabled(instance, true),
+      instance: withHarnessEnabled(
+        (setUp ? onCodexCli(harness, instance) : null) ?? instance,
+        true,
+      ),
     });
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {

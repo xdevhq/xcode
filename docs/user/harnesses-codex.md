@@ -42,8 +42,14 @@ X Code can also run its own Codex runtime on a ChatGPT account connection. Open 
 - **Usage limits**: X Code cannot show 5-hour and weekly limits for this connection. **Manage usage** opens shared usage and credits in ChatGPT. Use a Codex CLI subscription sign-in to see limits in X Code.
 - **Remote sign-in**: If sign-in doesn't return automatically, paste the full `localhost` redirect URL into the sign-in panel.
 - **Speed options**: Fast and Ultrafast speeds are not available on this connection. Use the Codex CLI sign-in for them.
-- **Use existing CLI** on the connection's settings switches it to the Codex CLI.
 - Disconnecting stops running threads while preserving history.
+
+To move a connection to the Codex CLI and its own sign-in, open it in **Settings → Harnesses** and choose **Switch** next to **Codex CLI**:
+
+- Let running threads finish first. Switching stops them, keeps their history, and continues each one in a new session from a summary.
+- The main Codex harness then uses the Codex CLI sign-in on that environment. It may be a different account or an API key, so check the account before you send a message. If the CLI is missing or signed out, install it and sign in on the same page.
+- Other connections keep their own account folder and CLI sign-in.
+- Choose **Switch back** on the same page to return to the ChatGPT connection.
 
 ## Features and options
 

@@ -560,6 +560,7 @@ interface HarnessInstanceCardProps {
   readonly onDelete?: (() => void) | undefined;
   readonly headerAction?: ReactNode | undefined;
   readonly setup?: ReactNode;
+  readonly accountSwitch?: ReactNode;
   readonly runtime?: ReactNode;
   readonly hiddenModels: ReadonlyArray<string>;
   readonly favoriteModels: ReadonlyArray<string>;
@@ -636,6 +637,7 @@ export function HarnessInstanceCard({
   onDelete,
   headerAction,
   setup,
+  accountSwitch,
   runtime,
   hiddenModels,
   favoriteModels,
@@ -1194,9 +1196,10 @@ export function HarnessInstanceCard({
         ) : null}
       </SettingsSection>
 
-      {setup || environmentFields.length > 0 ? (
+      {setup || accountSwitch || environmentFields.length > 0 ? (
         <SettingsSection title={gt`Setup`}>
           {setup}
+          {accountSwitch}
           {environmentFields.length > 0 ? (
             <div
               inert={readOnly}

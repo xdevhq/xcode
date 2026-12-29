@@ -1245,6 +1245,17 @@ export function createServerEnvironmentAtoms<R, E>(
       Atom.withLabel(`environment-data:server:providers:${environmentId}`),
     ),
   );
+  // A server picks an instance's installer when it is watched. Only Codex on a ChatGPT connection,
+  // which runs a download of X Code's own, reports its folders.
+  const harnessInstallerAtom = Atom.family((key: string) => {
+    const [environmentId, instanceId] = JSON.parse(key) as [EnvironmentId, string];
+    return Atom.make((get) => {
+      const harness = get(harnessesValueAtom(environmentId))?.find(
+        (candidate) => candidate.instanceId === instanceId,
+      );
+      return harness && harness.runtimePaths !== undefined;
+    });
+  });
   const lifecycleStateFamily = Atom.family((environmentId: EnvironmentId) =>
     runtime
       .atom(
@@ -1523,6 +1534,8 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:provider:install-state",
       tag: WS_METHODS.harnessInstallSubscribe,
       idleTtlMs: 0,
+      restartTrigger: ({ environmentId, input }) =>
+        harnessInstallerAtom(JSON.stringify([environmentId, input.instanceId])),
     }),
     startHarnessInstall: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider:install-start",

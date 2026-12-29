@@ -15,6 +15,9 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { act, render } from "../../../test/render";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { harnessManualRefreshStampAtom } from "../../state/server";
+import { EnvironmentHarnessSettings } from "./HarnessSettingsPanel";
 
 const state = vi.hoisted(() => ({
   harnesses: null as unknown as Atom.Writable<ReadonlyArray<ServerHarness>>,
@@ -168,10 +171,6 @@ vi.mock(import("../HarnessUpdatesAction"), async (original) => ({
   HarnessUpdatesAction: (() => null) as never,
   UncheckedHarnessesNote: (() => null) as never,
 }));
-
-import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { harnessManualRefreshStampAtom } from "../../state/server";
-import { EnvironmentHarnessSettings } from "./HarnessSettingsPanel";
 
 const environmentId = EnvironmentId.make("remote-device");
 const codexId = HarnessInstanceId.make("codex");
@@ -354,7 +353,7 @@ describe("EnvironmentHarnessSettings routing", () => {
     expect(page.getByRole("switch", { name: "Enable Antigravity" }).elements()).toHaveLength(1);
   });
 
-  it("lets a signed-out managed Codex account switch to the existing CLI", async () => {
+  it("switches a ChatGPT connection to the Codex CLI in the folder it already uses", async () => {
     await setup();
     const codex = HarnessDriverKind.make("codex");
     state.settings = {
@@ -381,12 +380,15 @@ describe("EnvironmentHarnessSettings routing", () => {
         ...harness(),
         auth: { status: "unauthenticated" },
         setup: { canAuthenticate: true, canInstall: true },
+        runtimePaths: { homePath: "/home/me/.codex", shadowHomePath: null },
       },
     ]);
     await using _screen = await render(panel({ targetInstanceId: codexId }));
     await expect.element(page.getByRole("button", { name: "Reconnect account" })).toBeVisible();
-    await userEvent.click(page.getByRole("button", { name: "Use existing CLI" }).element());
+    state.confirm.mockResolvedValue(true);
+    await userEvent.click(page.getByRole("button", { name: "Switch", exact: true }).element());
 
+    await vi.waitFor(() => expect(state.mutateHarnessInstance).toHaveBeenCalledOnce());
     expect(state.mutateHarnessInstance).toHaveBeenCalledWith(
       {
         operation: "upsert",
@@ -394,7 +396,12 @@ describe("EnvironmentHarnessSettings routing", () => {
         instance: {
           driver: codex,
           enabled: true,
-          config: { enabled: true, setupMode: "existing" },
+          config: {
+            enabled: true,
+            setupMode: "existing",
+            switchedFromChatGpt: true,
+            homePath: "/home/me/.codex",
+          },
         },
       },
       {},

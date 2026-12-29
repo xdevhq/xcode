@@ -101,6 +101,8 @@ import { TextGeneratorsSettings } from "./TextGeneratorsSettings";
 import { UsageHarnessSettings } from "./UsageHarnessSettings";
 import { HarnessSetupSection, readAntigravityAuthMethod } from "./HarnessSetupSection";
 import { HarnessAuthenticationSection } from "./HarnessAuthenticationSection";
+import { describeCodexSwitch } from "@xcode/client-runtime/codex-cli-switch";
+import { CodexCliSwitchRow } from "./CodexCliSwitchRow";
 import { CodexSetupSection, CodexManagedRuntimeFields } from "./CodexSetupSection";
 import {
   readCodexSetupMode,
@@ -115,7 +117,6 @@ import {
   removedInstanceManagedAgent,
   resolveHarnessInstanceEnablement,
   settleHarnessInstanceSave,
-  withCodexSetupMode,
   withHarnessEnabled,
 } from "@xcode/client-runtime/harness-instance-settings";
 import { harnessClients } from "./harnessDriverMeta";
@@ -1177,6 +1178,8 @@ function HarnessInstanceRow({
   readonly actions: HarnessInstanceRowActions;
 }) {
   const gt = useGT();
+  const m = useMessages();
+  const managedPolicy = useManagedPolicy(environmentId);
   const allProjects = useProjects();
   const secretSources = useSecretSources(environmentId);
   const acpProjects =
@@ -1206,6 +1209,14 @@ function HarnessInstanceRow({
       }
     : undefined;
   const codexSetupMode = driver === "codex" ? readCodexSetupMode(instance.config) : null;
+  const codexSwitch =
+    mode === "editor" && codexSetupMode !== null
+      ? describeCodexSwitch(
+          { instanceId, instance, harness: liveHarness, policy: managedPolicy },
+          environmentLabel,
+          m,
+        )
+      : null;
   return (
     <HarnessInstanceCard
       environmentId={environmentId}
@@ -1233,6 +1244,15 @@ function HarnessInstanceRow({
         ) : undefined
       }
       canWriteSettings={canWriteSettings}
+      accountSwitch={
+        codexSwitch === null ? null : (
+          <CodexCliSwitchRow
+            offer={codexSwitch}
+            readOnly={readOnly}
+            onUpdate={(next) => actions.updateInstance(instanceId, instance, next)}
+          />
+        )
+      }
       setup={
         mode === "editor" && driver === "antigravity" ? (
           <HarnessSetupSection
@@ -1255,12 +1275,8 @@ function HarnessInstanceRow({
             environmentId={environmentId}
             instanceId={instanceId}
             harness={liveHarness}
-            mode={codexSetupMode}
             enabled={resolveHarnessInstanceEnabled(instance)}
             readOnly={readOnly}
-            onModeChange={(setupMode) =>
-              actions.updateInstance(instanceId, instance, withCodexSetupMode(instance, setupMode))
-            }
           />
         ) : mode === "editor" && !readOnly && liveHarness?.setup?.canInstall ? (
           // The server offers install only for the default command, so no binary path is custom here.

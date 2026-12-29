@@ -19,6 +19,9 @@ import { expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
 import { act, render } from "../../../test/render";
+import { createLocalApi } from "../../localApi";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { WelcomePage } from "./WelcomePage";
 
 type SessionResult = AsyncResult.AsyncResult<AuthSessionState, Error>;
 type Live<A> = Atom.Writable<AsyncResult.AsyncResult<A | null, never>>;
@@ -119,10 +122,6 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
       : vi.fn().mockResolvedValue(AsyncResult.success(undefined))) as never,
 }));
 
-import { createLocalApi } from "../../localApi";
-import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { WelcomePage } from "./WelcomePage";
-
 const primaryId = EnvironmentId.make("primary");
 const CAN_SET_UP = { canInstall: true, canAuthenticate: true } as const;
 const NO_CHATGPT_CONNECTION = /Sign in with ChatGPT|Continue with ChatGPT|ChatGPT account|sharing/i;
@@ -151,6 +150,7 @@ function agent(
 }
 const notInstalled = { installed: false, status: "error", auth: { status: "unknown" } } as const;
 const signedOut = { status: "error", auth: { status: "unauthenticated" } } as const;
+const chatGptPaths = { runtimePaths: { homePath: "/home/me/.codex", shadowHomePath: null } };
 
 function install(overrides: Partial<HarnessInstallState>): HarnessInstallState {
   return {
@@ -727,7 +727,7 @@ it("keeps a signed-in ChatGPT account ready, and moves a signed-out one to the C
 
   setup(
     [
-      agent("codex", "Codex", signedOut),
+      agent("codex", "Codex", { ...signedOut, ...chatGptPaths }),
       agent("codex", "Codex Work", { ...signedOut, instanceId: codexWork }),
     ],
     managed,
@@ -737,7 +737,7 @@ it("keeps a signed-in ChatGPT account ready, and moves a signed-out one to the C
   await vi.waitFor(() => expect(state.mutateHarnessInstance).toHaveBeenCalledOnce());
   const saved = () =>
     state.mutateHarnessInstance.mock.lastCall![0].input.harnessInstanceMutation.instance;
-  expect(saved().config).toEqual({ setupMode: "existing" });
+  expect(saved().config).toMatchObject({ setupMode: "existing" });
 
   // Turn on only enables a second account; it keeps its ChatGPT account mode.
   await click("Add more agents");
@@ -750,7 +750,8 @@ it("follows the Codex CLI install after Set up moves a signed-out ChatGPT accoun
   type Instances = Record<string, { readonly config?: { readonly setupMode?: string } }>;
   type Config = { readonly settings: { readonly harnessInstances: Instances } };
   type Mutation = { readonly instanceId: string; readonly instance: Instances[string] };
-  setup([agent("codex", "Codex", notInstalled), agent("claudeAgent", "Claude Code")], {
+  const codex = agent("codex", "Codex", { ...notInstalled, ...chatGptPaths });
+  setup([codex, agent("claudeAgent", "Claude Code")], {
     [HarnessInstanceId.make("codex")]: {
       driver: HarnessDriverKind.make("codex"),
       config: { setupMode: "managed" },

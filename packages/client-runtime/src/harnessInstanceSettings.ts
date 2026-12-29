@@ -370,7 +370,7 @@ export function deriveHarnessInstanceRows(
   return [...rows, ...[...byDriver.values()].flat()];
 }
 
-function harnessInstanceName(instance: HarnessInstanceConfig): string {
+export function harnessInstanceName(instance: HarnessInstanceConfig): string {
   return (
     instance.displayName?.trim() ||
     harnessClients.get(instance.driver)?.label ||
@@ -387,19 +387,6 @@ export function readHarnessConfigText(config: unknown, key: string): string | nu
 export function readCodexSetupMode(config: unknown): "managed" | "existing" {
   return readHarnessConfigText(config, "setupMode") === "managed" ? "managed" : "existing";
 }
-
-export const withCodexSetupMode = (
-  instance: HarnessInstanceConfig,
-  setupMode: "managed" | "existing",
-): HarnessInstanceConfig => ({
-  ...instance,
-  enabled: true,
-  config: {
-    ...(instance.config !== null && typeof instance.config === "object" ? instance.config : {}),
-    enabled: true,
-    setupMode,
-  },
-});
 
 /** Older settings can also keep `enabled: false` inside `config`, which would still turn it off. */
 export function withHarnessEnabled(

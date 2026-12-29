@@ -42,6 +42,7 @@
     "./text-generators": "./src/textGenerators.ts",
     "./usage-sources": "./src/usageSources.ts",
     "./chatgpt-accounts": "./src/chatGptAccounts.ts",
+    "./codex-cli-switch": "./src/codexCliSwitch.ts",
     "./harness-sign-in": "./src/harnessSignIn.ts",
     "./harness-instance-draft": "./src/harnessInstanceDraft.ts",
     "./harness-instance-saves": "./src/harnessInstanceSaves.ts",

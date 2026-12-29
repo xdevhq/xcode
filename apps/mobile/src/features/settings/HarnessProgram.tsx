@@ -9,7 +9,7 @@ import {
 } from "@xcode/client-runtime/state/runtime";
 import type { ServerHarness } from "@xcode/contracts";
 import { useGT, useMessages } from "gt-react-native";
-import { type ReactNode, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { ListActionRow } from "../../components/ui/ListActionRow";
@@ -128,17 +128,12 @@ export function HarnessProgramSection({
   config,
   enabled,
   locked,
-  footer,
-  children,
 }: {
   readonly environment: Environment;
   readonly harness: ServerHarness | undefined;
   readonly config: unknown;
   readonly enabled: boolean;
   readonly locked: boolean;
-  readonly footer?: string;
-  /** Rows of the page's own, which show without a program too. */
-  readonly children?: ReactNode;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -172,36 +167,30 @@ export function HarnessProgramSection({
           megabytes,
           m,
         );
-  if (program === null && !children) return null;
+  if (program === null) return null;
   const signingIn =
     auth.data?.phase === "starting" ||
     auth.data?.phase === "waiting" ||
     auth.data?.phase === "verifying";
   // Without its state, nothing here can be trusted to still apply.
   const disabled = pending || signingIn || auth.error !== null || installation.error !== null;
-  const operationId = program?.running?.operationId;
-  const problem = error ?? installation.error ?? program?.problem ?? null;
+  const operationId = program.running?.operationId;
+  const problem = error ?? installation.error ?? program.problem ?? null;
   const confirmRemoval = () =>
     void Dialog.confirm({
-      title: gt`Remove the downloaded ${{ harness: program!.name }} runtime from ${{ environment: environment.label }}?`,
+      title: gt`Remove the downloaded ${{ harness: program.name }} runtime from ${{ environment: environment.label }}?`,
       message: gt`Your sign-in and thread history are kept.`,
       confirmText: gt`Remove`,
       destructive: true,
       onConfirm: () => void run(() => remove(target!)),
     });
   return (
-    <SettingsSection
-      title={gt`Runtime`}
-      separated
-      footer={[...(program?.notes ?? []), footer].filter(Boolean).join("\n") || undefined}
-    >
-      {program === null ? null : (
-        <ListRowLayout key="status" label={program.name} description={program.status} />
-      )}
+    <SettingsSection title={gt`Runtime`} separated footer={program.notes.join("\n") || undefined}>
+      <ListRowLayout key="status" label={program.name} description={program.status} />
       {problem === null ? null : (
         <ProblemRow key="problem" title={gt`Something went wrong`} reason={problem} />
       )}
-      {program?.running ? (
+      {program.running ? (
         <Progress
           key="progress"
           className="px-4 py-3"
@@ -220,7 +209,7 @@ export function HarnessProgramSection({
           }
         />
       ) : null}
-      {program?.action ? (
+      {program.action ? (
         <ListActionRow
           key="install"
           icon="arrow.down.circle"
@@ -229,7 +218,7 @@ export function HarnessProgramSection({
           onPress={() => void run(() => install(target!))}
         />
       ) : null}
-      {program?.canRemove ? (
+      {program.canRemove ? (
         <ListActionRow
           key="remove"
           icon="trash"
@@ -239,7 +228,6 @@ export function HarnessProgramSection({
           onPress={confirmRemoval}
         />
       ) : null}
-      {children}
     </SettingsSection>
   );
 }

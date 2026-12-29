@@ -10,10 +10,10 @@ import {
   readCodexSetupMode,
   resolveRemoteOperateAccess,
   selectedProjectIds,
-  withCodexSetupMode,
   withHarnessAccentColor,
   withHarnessEnabled,
 } from "@xcode/client-runtime/harness-instance-settings";
+import { describeCodexSwitch } from "@xcode/client-runtime/codex-cli-switch";
 import {
   applyHarnessDraft,
   clearedHarnessDraft,
@@ -297,6 +297,24 @@ function HarnessDetail(props: {
       : undefined;
   const closeSheet = () => setSheet(null);
   const managedCodex = row.driver === "codex" && readCodexSetupMode(instance.config) === "managed";
+  const codexSwitch = describeCodexSwitch(
+    { instanceId, instance, harness, policy: environment.serverConfig?.managedPolicy },
+    environment.label,
+    m,
+  );
+  const confirmCodexSwitch = ({
+    label,
+    question,
+    consequence,
+    next,
+  }: NonNullable<NonNullable<typeof codexSwitch>["action"]>) => {
+    void Dialog.confirm({
+      title: question,
+      message: consequence,
+      confirmText: label,
+      onConfirm: () => void saveNow(next),
+    });
+  };
 
   const confirmRemoval = () => {
     const { question, consequence } = harnessInstanceRemovalPrompt(row, m);
@@ -427,6 +445,17 @@ function HarnessDetail(props: {
         {!locked && harness && canManageHarnessAccount(harness) ? (
           <HarnessAccount environment={environment} harness={harness} />
         ) : null}
+        {codexSwitch === null ? null : (
+          <SettingsSection title={codexSwitch.title} footer={codexSwitch.description}>
+            <ListActionRow
+              label={codexSwitch.action?.label ?? gt`Update required`}
+              disabled={disabled || codexSwitch.action === null}
+              onPress={() => {
+                if (codexSwitch.action !== null) confirmCodexSwitch(codexSwitch.action);
+              }}
+            />
+          </SettingsSection>
+        )}
         <HarnessUsageAccess
           instance={instance}
           disabled={disabled}
@@ -469,14 +498,7 @@ function HarnessDetail(props: {
             config={instance.config}
             enabled={enablement.enabled}
             locked={locked}
-            footer={gt`Use the existing CLI to set its path and home folder yourself.`}
-          >
-            <ListActionRow
-              label={gt`Use existing CLI`}
-              disabled={disabled}
-              onPress={() => void saveNow(withCodexSetupMode(instance, "existing"))}
-            />
-          </HarnessProgramSection>
+          />
         ) : description.definition === undefined ? (
           <SettingsSection
             title={gt`Runtime`}
