@@ -7,6 +7,7 @@ import {
   getCloneDestinationPath,
   getCloneDirectoryPath,
   projectSubdirectory,
+  projectPathWhitespaceMessage,
 } from "@xcode/client-runtime/operations/projects";
 import { resolvePastedPath } from "@xcode/shared/path";
 import {
@@ -63,6 +64,8 @@ import { MiddleTruncate } from "./ui/middle-truncate";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "./ui/select";
 import { Toggle, ToggleGroup } from "./ui/toggle-group";
 import { textDirection } from "~/textDirection";
+import { hasUnrepresentableProjectPathWhitespace } from "@xcode/client-runtime/state/projects";
+import { getEnvironmentBrowsePlatform } from "./CommandPalette.logic";
 
 interface AddProjectToMachineRequest {
   readonly projectRef: ScopedProjectRef;
@@ -233,6 +236,15 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
     if (!project || !target || submitting) return;
     if (destinationPath.trim().length === 0) {
       setError(gt`Choose a folder on the other machine.`);
+      return;
+    }
+    if (
+      hasUnrepresentableProjectPathWhitespace(
+        destinationPath.trim(),
+        getEnvironmentBrowsePlatform(targetEnvironment?.serverConfig?.environment.platform.os),
+      )
+    ) {
+      setError(m(projectPathWhitespaceMessage));
       return;
     }
     setSubmitting(true);

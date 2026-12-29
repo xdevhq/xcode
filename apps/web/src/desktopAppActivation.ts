@@ -8,6 +8,7 @@ import type {
   ScopedProjectRef,
   ThreadId,
 } from "@xcode/contracts";
+import { hasUnrepresentableProjectPathWhitespace } from "@xcode/client-runtime/state/projects";
 
 export interface DesktopAppActivationProject {
   readonly id: ProjectId;
@@ -76,7 +77,10 @@ export async function handleDesktopAppActivationRequest(
     );
   }
 
-  let projectId = dependencies.findProject(target.environmentId, request.workspaceRoot)?.id ?? null;
+  // Matching trims the path, so a folder whose name ends in a space would open its sibling's project.
+  let projectId = hasUnrepresentableProjectPathWhitespace(request.workspaceRoot, target.platform)
+    ? null
+    : (dependencies.findProject(target.environmentId, request.workspaceRoot)?.id ?? null);
   if (projectId === null) {
     try {
       projectId = await dependencies.createProject(target.environmentId, request.workspaceRoot);

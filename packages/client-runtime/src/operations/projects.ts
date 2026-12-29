@@ -37,6 +37,9 @@ import {
   isExplicitRelativeProjectPath,
   isUnsupportedWindowsProjectPath,
   resolveProjectPathForDispatch,
+  getBrowseLeafPathSegment,
+  hasTrailingPathSeparator,
+  hasUnrepresentableProjectPathWhitespace,
 } from "../state/projects.ts";
 import type { EnvironmentProject } from "../state/models.ts";
 import { sourceControlClients, readHostCredentialSettings } from "../sourceControlClients.ts";
@@ -470,11 +473,18 @@ export function getCloneDestinationForPickedFolder(input: {
   }
   return getCloneDestinationBrowsePath({
     browseDirectoryPath: parentPath,
-    selectedDirectoryName: inferProjectTitleFromPath(input.pickedPath),
+    // Untrimmed: `/srv/demo ` is not `/srv/demo`.
+    selectedDirectoryName: getBrowseLeafPathSegment(
+      hasTrailingPathSeparator(input.pickedPath) ? input.pickedPath.slice(0, -1) : input.pickedPath,
+    ),
     cloneDirectoryName: input.cloneDirectoryName,
     caseSensitive: input.caseSensitive,
   });
 }
+
+export const projectPathWhitespaceMessage = msg(
+  "This folder's name ends in whitespace, which project paths cannot keep. Rename the folder, then choose it again.",
+);
 
 export function resolveAddProjectPath(
   input: {
@@ -487,6 +497,9 @@ export function resolveAddProjectPath(
   const rawPath = input.rawPath.trim();
   if (rawPath.length === 0) {
     return { ok: false, error: resolve(msg("Enter a project path.")) };
+  }
+  if (hasUnrepresentableProjectPathWhitespace(rawPath, input.platform, input.currentProjectCwd)) {
+    return { ok: false, error: resolve(projectPathWhitespaceMessage) };
   }
   if (isUnsupportedWindowsProjectPath(rawPath, input.platform)) {
     return {
