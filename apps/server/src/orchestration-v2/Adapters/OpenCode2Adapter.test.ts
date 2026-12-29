@@ -33,6 +33,7 @@ import {
 import * as AdapterHarness from "@xcode/harness-testing/adapterHarness";
 import { makeHarnessReplayGate } from "@xcode/harness-testing/replayGate";
 import { XCODEAPP_MCP_TOOL_NAMES } from "@xcode/shared/xcodeMcpToolPresentation";
+import { resolveXcodeMcpToolId } from "@xcode/shared/xcodeMcpToolPresentation";
 import {
   htmlRenderFromToolItem,
   sentMessageFromToolItem,
@@ -4171,6 +4172,58 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
               e.node.status === "running",
           ),
       );
+    }),
+  );
+
+  it.effect("names the MCP server of a tool instead of guessing its kind", () =>
+    Effect.gen(function* () {
+      const text = [{ type: "text", text: "done" }];
+      const call = (
+        name: string,
+        lookup: ReadonlyArray<HarnessReplayEntry> = [],
+        metadata = {},
+      ) => {
+        const [started, ...rest] = toolOk(`call-${name}`, name, { id: 1 }, text, metadata);
+        return [started!, ...lookup, ...rest];
+      };
+      const resources = "xcode-c26f2f1fb6fbbcc2_catalog_linear__list_issues";
+      const moved = `${WORK}/moved`;
+      const { harness, thread } = yield* openResumed([
+        ...promptSeq(),
+        ...call("my_hub_write", req("mcp.list", "<any>", { status: 500, body: {} })),
+        ...call("my_hub_edit_issue", listMcp("my.hub", "connected")),
+        ...call("my_hub_shell", [], { exit: 1 }),
+        ...call(resources),
+        ev("mcp.status.changed", { server: "late" }),
+        ...call("late_search", listMcp("late", "connected")),
+        ev("session.moved", {
+          sessionID: SESSION,
+          location: { directory: moved },
+          projectID: "global",
+        }),
+        ...call("other_edit", listMcp("other", "connected", moved)),
+        execOk(),
+      ]);
+      yield* thread.turn("hi");
+      const updates = harness
+        .eventsOf("turn_item.updated")
+        .flatMap(({ turnItem: i }) =>
+          i.nativeItemRef?.nativeId?.includes("call-")
+            ? [[i.type, i.status, i.title, i.toolSource?.key]]
+            : [],
+        );
+      const lifecycle = (type: string, title: string | null, key?: string) =>
+        ["running", "running", "completed"].map((status) => [type, status, title, key]);
+      assert.deepEqual<unknown>(updates, [
+        // A failed read costs only the call that needed it.
+        ...lifecycle("file_change", null),
+        ...lifecycle("dynamic_tool", "edit issue", "mcp:my.hub"),
+        ...lifecycle("dynamic_tool", "shell", "mcp:my.hub"),
+        ...lifecycle("dynamic_tool", "list issues", "mcp:linear"),
+        ...lifecycle("dynamic_tool", "search", "mcp:late"),
+        ...lifecycle("dynamic_tool", "edit", "mcp:other"),
+      ]);
+      assert.isNull(resolveXcodeMcpToolId(resources));
     }),
   );
 
