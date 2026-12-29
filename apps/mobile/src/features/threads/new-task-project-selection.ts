@@ -6,7 +6,7 @@ import {
 } from "@xcode/client-runtime/state/project-grouping";
 import type { EnvironmentProject } from "@xcode/client-runtime/state/shell";
 import { repositoryGroupingKeyOf, type EnvironmentId, type ServerConfig } from "@xcode/contracts";
-import { fileBasename, foldLatinDiacritics } from "@xcode/shared/path";
+import { fileBasename, foldSearchText } from "@xcode/shared/path";
 
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import type { HomeProjectScope } from "../home/homeThreadList";
@@ -66,15 +66,15 @@ export function filterProjectScopes(
   scopes: ReadonlyArray<HomeProjectScope>,
   searchText: string,
 ): ReadonlyArray<HomeProjectScope> {
-  const fold = (text: string) => foldLatinDiacritics(text).toLowerCase();
-  const query = fold(searchText.trim());
+  const query = foldSearchText(searchText.trim());
   if (!query) return scopes;
   return scopes.filter(
     (scope) =>
-      fold(scope.title).includes(query) ||
+      foldSearchText(scope.title).includes(query) ||
       scope.projects.some(
         (project) =>
-          fold(project.title).includes(query) || fold(project.workspaceRoot).includes(query),
+          foldSearchText(project.title).includes(query) ||
+          foldSearchText(project.workspaceRoot).includes(query),
       ),
   );
 }
