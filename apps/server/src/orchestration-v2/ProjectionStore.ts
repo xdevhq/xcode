@@ -6884,6 +6884,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               )
               OR (thread_id = ${threadId}
                 AND harness_thread_id = ${latestTodoList?.harness_thread_id ?? null})
+              -- No item of an imported history names the harness thread that holds its context size.
+              OR (thread_id = ${threadId}
+                AND harness_thread_id = (
+                  SELECT active_harness_thread_id FROM orchestration_v2_projection_threads
+                  WHERE thread_id = ${threadId}
+                ))
             ORDER BY COALESCE(first_run_ordinal, 0), harness_thread_id ASC
           `,
           (fields !== undefined && !fields.includes("harnessTurns")) ||
