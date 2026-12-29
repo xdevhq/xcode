@@ -1,4 +1,4 @@
-import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@xcode/contracts";
+import { DEFAULT_SERVER_SETTINGS, type ServerSettings, EnvironmentId } from "@xcode/contracts";
 import { applyServerSettingsPatch } from "@xcode/shared/serverSettings";
 import { describe, expect, it } from "vite-plus/test";
 import {
@@ -6,7 +6,9 @@ import {
   sameUsageSourceAddress,
   usageSourceId,
   usageSourceTarget,
+  buildUsageSourceRows,
 } from "./usageSources.ts";
+import type { HarnessesEnvironment } from "./harnessesMatrix.ts";
 
 describe("adding usage limit sources", () => {
   it.each([["http://proxy.test:8318/hub-a", "http://proxy.test:8318/hub-b"]])(
@@ -90,4 +92,25 @@ describe("command usage sources", () => {
       }),
     ).toBe("usage --json");
   });
+});
+
+it("lists a loopback quota source once per environment", () => {
+  const environment = (id: string, url: string) =>
+    ({
+      environmentId: EnvironmentId.make(id),
+      label: id,
+      online: true,
+      config: {
+        settings: {
+          ...DEFAULT_SERVER_SETTINGS,
+          usageLimitSources: { quota: { kind: "http", url, managementKey: "", enabled: true } },
+        },
+      },
+    }) as unknown as HarnessesEnvironment;
+  const targets = (url: string) =>
+    buildUsageSourceRows([environment("a", url), environment("b", url)]).map(({ cells }) =>
+      cells.map((cell) => cell.environment.environmentId),
+    );
+  expect(targets("https://quota.test/quota")).toEqual([["a", "b"]]);
+  expect(targets("http://127.0.0.1:9000/quota")).toEqual([["a"], ["b"]]);
 });

@@ -26,6 +26,7 @@ import {
   settingSecretSources,
 } from "./secretRequest.ts";
 import type { AtomCommandResult } from "./state/runtime.ts";
+import { isMachineLocalUrlHost } from "@xcode/shared/hostClassification";
 
 type UsageSources = ServerSettings["usageLimitSources"];
 export type UsageSourceKind = UsageLimitSourceConfig["kind"];
@@ -101,11 +102,19 @@ export interface UsageSourceCell {
   readonly source: UsageLimitSourceConfig;
 }
 
-/** A place quotas are read from, once for every environment that reads it. */
+/** A place quotas are read from. Environments share one unless its address is local to each. */
 export interface UsageSourceRow extends MatrixRow {
   readonly kind: UsageSourceKind;
   readonly target: string;
   readonly cells: ReadonlyArray<UsageSourceCell>;
+}
+
+/** Whether each environment reaches a different place through this address. */
+function isMachineLocalSource({ kind, url }: SourceAddress): boolean {
+  if (kind === "command") return false;
+  // Native URL polyfills can misparse IPv6 hosts.
+  const host = url?.match(/^https?:\/\/(\[[^\]]*\]|[^:/?#]+)/i)?.[1];
+  return host !== undefined && isMachineLocalUrlHost(host);
 }
 
 export function buildUsageSourceRows(
@@ -116,7 +125,10 @@ export function buildUsageSourceRows(
     for (const [id, source] of Object.entries(
       environment.config?.settings.usageLimitSources ?? {},
     )) {
-      const key = usageSourceKey(source);
+      const address = usageSourceKey(source);
+      const key = isMachineLocalSource(source)
+        ? `${environment.environmentId}:${address}`
+        : address;
       const cells = found.get(key) ?? [];
       cells.push({ environment, id: UsageLimitSourceId.make(id), source });
       found.set(key, cells);
