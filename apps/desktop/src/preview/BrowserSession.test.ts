@@ -121,6 +121,7 @@ const layerPreReadyOptions = Layer.succeed(DesktopPreReadyElectronOptions, {
   linux: null,
   linuxPasswordStoreCommandLine: null,
   verifiedRoutes: [],
+  completeForwardedLaunch: Effect.void,
 });
 const layer = browserSessionLayer.pipe(Layer.provide(layerPreReadyOptions));
 
@@ -709,6 +710,7 @@ describe("BrowserSession", () => {
               spkiSha256: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
             },
           ],
+          completeForwardedLaunch: Effect.void,
         }),
       ),
   );

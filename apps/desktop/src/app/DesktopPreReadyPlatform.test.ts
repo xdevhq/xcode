@@ -137,6 +137,7 @@ describe("DesktopPreReadyPlatform", () => {
         assert.include(identity.handler ?? "", "app='/Applications/current.AppImage'");
         assert.include(identity.handler ?? "", "XCODEAPP_HOME='/home/alice/.xcode-desktop'");
         assert.include(identity.desktopEntry ?? "", "Name=X Code (Beta)");
+        assert.include(identity.desktopEntry ?? "", "StartupNotify=true");
         assert.include(identity.desktopEntry ?? "", "MimeType=x-scheme-handler/xcodeapp;");
         assert.include(identity.desktopEntry ?? "", "Icon=/xdg/icons/com.xcode.XCode.desktop.png");
         assert.equal(
@@ -261,6 +262,7 @@ describe("DesktopPreReadyPlatform", () => {
             linux: null,
             linuxPasswordStoreCommandLine: null,
             verifiedRoutes: [],
+            completeForwardedLaunch: Effect.void,
           },
         });
         assert.deepEqual(events, ["pre-ready", "launch"]);

@@ -27,6 +27,7 @@ import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as DesktopLaunch from "./DesktopLaunch.ts";
+import * as DesktopPreReadyPlatform from "./DesktopPreReadyPlatform.ts";
 import * as DesktopState from "./DesktopState.ts";
 import * as DesktopWebLinks from "./DesktopWebLinks.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
@@ -97,6 +98,14 @@ const layerDesktopLaunch = (
         Layer.succeed(DesktopEnvironment.DesktopEnvironment, environment),
         Layer.succeed(ElectronApp.ElectronApp, electronApp),
         Layer.succeed(ElectronShell.ElectronShell, shell),
+        Layer.succeed(DesktopPreReadyPlatform.DesktopPreReadyElectronOptions, {
+          linux: null,
+          linuxPasswordStoreCommandLine: null,
+          verifiedRoutes: [],
+          completeForwardedLaunch: Effect.sync(() => {
+            events.push("completeForwardedLaunch");
+          }),
+        }),
         fileSystemLayer,
       ),
     ),
@@ -305,6 +314,7 @@ describe("DesktopLaunch", () => {
         assert.deepEqual(events, [
           "setPath:userData:/tmp/app-data/xcode",
           "requestSingleInstanceLock",
+          "completeForwardedLaunch",
           "quit",
         ]);
       }),

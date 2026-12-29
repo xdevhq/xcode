@@ -132,6 +132,7 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
           linux: null,
           linuxPasswordStoreCommandLine: "basic",
           verifiedRoutes: [],
+          completeForwardedLaunch: Effect.void,
         }),
         Effect.provideService(DesktopShellEnvironment.DesktopShellEnvironment, {
           installIntoProcess: Effect.succeed(true),
