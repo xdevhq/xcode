@@ -94,8 +94,10 @@ export const ServerHarnessUsageLimits = Schema.Struct({
       url: TrimmedNonEmptyString,
     }),
   ),
-  /** Limits need X Code to read the provider's sign-in, and the user has not allowed usage access yet. */
+  /** Limits need X Code to read the harness's sign-in, and the user has not allowed usage access. */
   needsUsageAccess: Schema.optional(Schema.Literal(true)),
+  /** Set with `needsUsageAccess` when the user turned usage access off instead of not answering. */
+  usageAccessDenied: Schema.optional(Schema.Literal(true)),
   unavailable: Schema.optional(
     Schema.Struct({
       reason: Schema.Literals(["unsupported", "probeFailed"]),

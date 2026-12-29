@@ -1155,6 +1155,7 @@ export function collectLimitNotices(
     const environmentLabel = presentation.entry.target.label;
     for (const harness of harnessesWithLimits(presentation.serverConfig?.harnesses ?? [])) {
       const limits = harness.usageLimits;
+      if (limits?.usageAccessDenied) continue;
       // A bare unsupported means the account has no limits; an external usage link shows its message.
       if (
         limits?.unavailable?.reason === "unsupported" &&

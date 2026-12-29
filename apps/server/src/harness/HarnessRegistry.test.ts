@@ -2761,6 +2761,110 @@ it.layer(
         }),
     );
 
+    it.effect("publishes a usage access answer for an instance the registry kept live", () =>
+      Effect.gen(function* () {
+        const driverKind = HarnessDriverKind.make("pi");
+        const instanceId = HarnessInstanceId.make("usage-access");
+        // Like a driver that already asked for access, it has nothing new to publish.
+        const snapshot = {
+          instanceId,
+          driver: driverKind,
+          status: "ready",
+          enabled: true,
+          installed: true,
+          auth: { status: "authenticated" },
+          checkedAt: "2026-10-03T00:00:00.000Z",
+          version: "1.0.0",
+          models: [],
+          slashCommands: [],
+          skills: [],
+          usageLimits: {
+            checkedAt: "2026-10-03T00:00:00.000Z",
+            windows: [],
+            needsUsageAccess: true,
+          },
+        } as const satisfies ServerHarness;
+        const driver: AnyHarnessDriver = {
+          driverKind,
+          metadata: { displayName: "Usage access fixture" },
+          configSchema: Schema.Unknown,
+          defaultConfig: () => ({}),
+          create: () =>
+            Effect.succeed({
+              instanceId,
+              driverKind,
+              enabled: true,
+              displayName: undefined,
+              continuationIdentity: { driverKind, continuationKey: `${driverKind}:usage-access` },
+              snapshot: {
+                resolveMaintenance: () =>
+                  Effect.succeed(
+                    makeManualOnlyHarnessMaintenanceCapabilities({
+                      harness: driverKind,
+                      packageName: null,
+                    }),
+                  ),
+                getSnapshot: Effect.succeed(snapshot),
+                refresh: Effect.succeed(snapshot),
+                streamChanges: Stream.empty,
+                applyUsageLimits: () => Effect.void,
+              },
+              orchestrationAdapter: {} as HarnessInstance["orchestrationAdapter"],
+              textGeneration: {} as HarnessInstance["textGeneration"],
+            } satisfies HarnessInstance),
+        };
+        const entry = { driver: driverKind, enabled: true };
+        const built = yield* HarnessInstanceRegistry.makeHarnessInstanceRegistry({
+          drivers: [driver],
+          configMap: { [instanceId]: entry },
+        }).pipe(
+          Effect.provide(
+            SecretResolver.layer({ drivers: [], secretProviders: Effect.succeed({}) }),
+          ),
+        );
+        yield* Effect.gen(function* () {
+          const registry = yield* HarnessRegistry.HarnessRegistry;
+          const [unanswered] = yield* registry.getHarnesses;
+          expect(unanswered?.usageLimits).toEqual(snapshot.usageLimits);
+          const answer = Effect.fnUntraced(function* (
+            usageAccess: "allowed" | "denied",
+            denied: true | undefined,
+          ) {
+            const published = yield* registry.streamChanges.pipe(
+              Stream.filter(([row]) => row?.usageLimits?.usageAccessDenied === denied),
+              Stream.runHead,
+              Effect.forkChild({ startImmediately: true }),
+            );
+            yield* built.mutator.reconcile({ [instanceId]: { ...entry, usageAccess } });
+            yield* Fiber.join(published);
+          });
+          yield* answer("denied", true);
+          yield* answer("allowed", undefined);
+        }).pipe(
+          Effect.provide(
+            HarnessRegistry.layer.pipe(
+              Layer.provide(
+                Layer.succeed(HarnessInstanceRegistry.HarnessInstanceRegistry, built.registry),
+              ),
+              Layer.provide(
+                Layer.succeed(
+                  HarnessInstanceRegistryMutator.HarnessInstanceRegistryMutator,
+                  built.mutator,
+                ),
+              ),
+            ),
+          ),
+        );
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          ServerConfig.layerTest(process.cwd(), { prefix: "xcode-usage-access-" }).pipe(
+            Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+          ),
+        ),
+      ),
+    );
+
     it.effect("rescans a requested cwd whose snapshot is still current", () =>
       Effect.gen(function* () {
         const h = yield* makeWorkspaceRescanHarness;

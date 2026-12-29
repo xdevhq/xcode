@@ -16,6 +16,7 @@ import {
   type AntigravitySettings,
   type HarnessInstallState,
   type ServerHarness,
+  type HarnessUsageAccess,
 } from "@xcode/contracts";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Cause from "effect/Cause";
@@ -54,6 +55,9 @@ import { resolveHarnessCompatibility } from "../harnessCompatibility.ts";
 import { AntigravityDriver } from "./AntigravityDriver.ts";
 import * as HarnessHostLive from "../HarnessHostLive.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
+import * as SecretResolver from "@xcode/secret-provider-core/server/SecretResolver";
+import { collectLimitNotices } from "@xcode/shared/usageLimits";
+import { makeHarnessInstanceRegistry } from "../HarnessInstanceRegistry.ts";
 
 const hostPlatform = HostProcess.Platform.defaultValue();
 const windowsHost = hostPlatform === "win32";
@@ -138,6 +142,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     readonly defaultChatModel?: string;
     /** Whether the user allows usage reads. Absent leaves the driver default. */
     readonly usageAccess?: Effect.Effect<boolean>;
+    /** Creates the instance through the registry with this saved answer. */
+    readonly savedUsageAccess?: HarnessUsageAccess;
     /** Write a Google token so `agy usage` would run if the driver probed. */
     readonly signedIn?: boolean;
     /** Version reported by the acquired executable for usage-probe tests. */
@@ -342,11 +348,10 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       }),
     );
   }
-  const instance = yield* AntigravityDriver.create({
+  const createInput = {
     instanceId,
     displayName: "Google test account",
     enabled: true,
-    ...(options.usageAccess !== undefined ? { usageAccess: options.usageAccess } : {}),
     config: { ...AntigravityDriver.defaultConfig(), ...options.config },
     environment: [
       { name: "PATH", value: instancePath },
@@ -360,7 +365,31 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       { name: "BROWSER", value: "must-not-run" },
       ...(options.environment ?? []),
     ].map((variable) => ({ ...variable, sensitive: false })),
-  }).pipe(
+  };
+  const { savedUsageAccess } = options;
+  const create =
+    savedUsageAccess === undefined
+      ? AntigravityDriver.create({
+          ...createInput,
+          ...(options.usageAccess !== undefined ? { usageAccess: options.usageAccess } : {}),
+        })
+      : Effect.gen(function* () {
+          const { instanceId: _instanceId, ...entry } = createInput;
+          const { registry } = yield* makeHarnessInstanceRegistry({
+            drivers: [AntigravityDriver],
+            configMap: {
+              [instanceId]: {
+                ...entry,
+                driver: AntigravityDriver.driverKind,
+                config: { ...entry.config, enabled: true },
+                usageAccess: savedUsageAccess,
+              },
+            },
+          });
+          const created = yield* registry.getInstance(instanceId);
+          return created ?? (yield* Effect.die("The registry did not create Antigravity."));
+        });
+  const instance = yield* create.pipe(
     Effect.provideService(AntigravityInstallation.AntigravityInstallation, installation),
     Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, observedSpawner),
     Effect.provideService(
@@ -434,6 +463,7 @@ const layerDeps = ServerConfig.layerTest(process.cwd(), {
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 const layerTest = HarnessHostLive.layer.pipe(
+  Layer.provideMerge(SecretResolver.layer({ drivers: [], secretProviders: Effect.succeed({}) })),
   Layer.provideMerge(ServerSecretStore.layer),
   Layer.provideMerge(layerDeps),
 );
@@ -1534,6 +1564,28 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       expect(snapshot.usageLimits?.needsUsageAccess).toBe(true);
       expect(snapshot.auth.email).toBeUndefined();
       expect(h.launches.filter((launch) => launch.args.includes("usage"))).toEqual([]);
+      yield* h.assertClosed;
+    }),
+  );
+
+  it.effect.skipIf(windowsHost)("shows no limits notice after the user turns usage off", () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness({ savedUsageAccess: "denied" });
+      const harness = yield* h.instance.snapshot.refresh;
+      expect(harness).toMatchObject({ enabled: true, installed: true });
+      expect(
+        collectLimitNotices(
+          new Map([
+            [
+              EnvironmentId.make("env-a"),
+              {
+                entry: { target: { label: "Laptop" } },
+                serverConfig: { harnesses: [harness] },
+              },
+            ],
+          ]),
+        ),
+      ).toEqual([]);
       yield* h.assertClosed;
     }),
   );
