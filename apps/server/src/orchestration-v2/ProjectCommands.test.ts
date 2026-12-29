@@ -146,4 +146,47 @@ describe("planProjectCommand", () => {
       }
     }
   });
+
+  it("refuses a second setup or settle action", () => {
+    const action = (
+      id: string,
+      roles: { runOnWorktreeCreate: boolean; runOnSettle?: boolean },
+    ) => ({
+      id,
+      name: id,
+      command: id,
+      icon: "play" as const,
+      ...roles,
+    });
+    const setup = { runOnWorktreeCreate: true };
+    const settle = { runOnWorktreeCreate: false, runOnSettle: true };
+    const save = (scripts: ReadonlyArray<ReturnType<typeof action>>) => {
+      const command = { commandId: CommandId.make("cmd-roles"), projectId, scripts };
+      return [
+        plan({
+          ...command,
+          type: "project.create",
+          title: "Roles",
+          workspaceRoot: "/tmp/scripts",
+        }),
+        plan({ ...command, type: "project.meta.update" }, { project: row() }),
+      ];
+    };
+    for (const result of save([action("install", setup), action("skills", setup)]))
+      assert.include(failureOf(result).message, "only one action that runs on worktree creation");
+    for (const result of save([action("clean", settle), action("prune", settle)]))
+      assert.include(failureOf(result).message, "only one action that runs on settle");
+    for (const result of save([action("install", setup), action("clean", settle)]))
+      assert.isTrue(Result.isSuccess(result));
+
+    // A project saved with doubled roles before this rule still takes other edits.
+    const doubled = [action("clean", settle), action("prune", settle)];
+    const update = (scripts: ReadonlyArray<ReturnType<typeof action>>) =>
+      plan(
+        { type: "project.meta.update", commandId: CommandId.make("cmd-roles"), projectId, scripts },
+        { project: { ...row(), scripts: doubled } },
+      );
+    assert.isTrue(Result.isSuccess(update([...doubled, action("install", setup)])));
+    assert.isTrue(Result.isFailure(update([...doubled, action("sweep", settle)])));
+  });
 });
