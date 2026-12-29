@@ -1,6 +1,6 @@
 import { AuthHarnessesManageScope } from "@xcode/contracts";
 import { ProjectId } from "@xcode/contracts/baseSchemas";
-import type { ManagedPolicySummary } from "@xcode/contracts";
+import type { ManagedPolicySummary, ServerHarness } from "@xcode/contracts";
 import { HarnessDriverKind, HarnessInstanceId } from "@xcode/contracts";
 import type { ServerSettings } from "@xcode/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
@@ -11,6 +11,7 @@ import {
   canWriteHarnessOverride,
   resolveHarnessInstanceEnablement,
   resolveRemoteOperateAccess,
+  planHarnessInstanceUpdate,
 } from "./harnessInstanceSettings.ts";
 
 describe("buildHarnessInstanceOverridePatch", () => {
@@ -164,5 +165,41 @@ describe("managedInstanceLocks", () => {
     expect(locks && [...locks.configKeys]).toEqual(["binaryPath"]);
     expect(locks && [...locks.environmentNames]).toEqual(["OPENAI_BASE_URL", "HTTPS_PROXY"]);
     expect(locks?.reason).toBe("Managed by Example Corp.");
+  });
+});
+
+describe("planHarnessInstanceUpdate", () => {
+  it("keeps a text generator selection when the first enabled harness is turned off", () => {
+    const instanceId = HarnessInstanceId.make("codex");
+    const harnesses = ["codex", "claudeAgent"].map((id) => ({
+      instanceId: HarnessInstanceId.make(id),
+      driver: HarnessDriverKind.make(id),
+      enabled: true,
+    })) as unknown as ServerHarness[];
+    const settings = {
+      textGenerators: {
+        [HarnessInstanceId.make("my-title-generator")]: {
+          kind: "openaiCompatible",
+          baseUrl: "http://127.0.0.1:8080/v1",
+          apiKey: "",
+          enabled: true,
+        },
+      },
+      textGenerationModelSelection: {
+        instanceId: HarnessInstanceId.make("my-title-generator"),
+        model: "my-title-model",
+      },
+    } satisfies Pick<ServerSettings, "textGenerators" | "textGenerationModelSelection">;
+
+    const { patch } = planHarnessInstanceUpdate({
+      settings,
+      harnesses,
+      instanceId,
+      previous: { driver: codex, enabled: true },
+      next: { driver: codex, enabled: false },
+      canWriteSettings: true,
+    });
+
+    expect(patch).toEqual({});
   });
 });

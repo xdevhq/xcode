@@ -28,6 +28,7 @@ import {
   type ProjectSettingsOverrides,
   type ServerSettings,
   type ServerSettingsPatch,
+  textGeneratorForSelection,
 } from "@xcode/contracts/settings";
 import { mSource, msg, type M } from "gt-i18n";
 
@@ -510,7 +511,7 @@ type HarnessInstanceUpsert = Extract<HarnessInstanceMutation, { readonly operati
 
 /** The write that saves `next`. Turning off the text generation harness also resets that choice. */
 export function planHarnessInstanceUpdate(input: {
-  readonly settings: Pick<ServerSettings, "textGenerationModelSelection">;
+  readonly settings: Pick<ServerSettings, "textGenerators" | "textGenerationModelSelection">;
   readonly harnesses: ReadonlyArray<ServerHarness>;
   readonly instanceId: HarnessInstanceId;
   readonly previous: HarnessInstanceConfig;
@@ -521,12 +522,13 @@ export function planHarnessInstanceUpdate(input: {
   readonly harnessInstanceMutation: HarnessInstanceUpsert;
 } {
   const { settings, harnesses, instanceId, previous, next } = input;
+  const selectedId = settings.textGenerationModelSelection.instanceId;
   const resetsTextGeneration =
     input.canWriteSettings &&
     next.enabled === false &&
     resolveHarnessInstanceEnabled(previous) &&
-    resolveTextGenerationHarness(settings.textGenerationModelSelection.instanceId, harnesses)
-      ?.instanceId === instanceId;
+    textGeneratorForSelection(settings, selectedId) === undefined &&
+    resolveTextGenerationHarness(selectedId, harnesses)?.instanceId === instanceId;
   return {
     patch: resetsTextGeneration
       ? { textGenerationModelSelection: DEFAULT_SERVER_SETTINGS.textGenerationModelSelection }
