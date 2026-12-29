@@ -27,7 +27,6 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/compat";
-
 import type * as AcpSessionRuntime from "@xcode/harness-acp/server/AcpSessionRuntime";
 import {
   acpHarnessOptionDescriptors,
@@ -51,7 +50,6 @@ import {
   resolveUsageLimitsAfterProbe,
   withUsageAccess,
 } from "@xcode/harness-core/server/usageLimits";
-
 import { antigravityThinkingConfig } from "./acp/AntigravityConfig.ts";
 
 const EMPTY_MODEL_CAPABILITIES = createModelCapabilities({ optionDescriptors: [] });
@@ -91,6 +89,33 @@ function thinkingCapabilities(config: ThinkingConfig | null | undefined) {
     : undefined;
   if (descriptor?.type !== "select") return EMPTY_MODEL_CAPABILITIES;
   return createModelCapabilities({ optionDescriptors: [descriptor] });
+}
+
+/** Levels the last run published, so a restart keeps the defaults the picker still shows. */
+function rememberedThinkingLevels(
+  models: ReadonlyArray<ServerHarnessModel>,
+): ReadonlyArray<readonly [string, ThinkingConfig]> {
+  return models.flatMap((model) => {
+    const descriptor = model.capabilities?.optionDescriptors?.find(
+      (option) => option.type === "select" && option.role === "reasoning",
+    );
+    if (descriptor?.type !== "select") return [];
+    const { id, label, description, currentValue, options } = descriptor;
+    const config: ThinkingConfig = {
+      id,
+      name: label,
+      description: description ?? null,
+      category: "thought_level",
+      type: "select",
+      currentValue,
+      options: options.map((option) => ({
+        value: option.id,
+        name: option.label,
+        description: option.description ?? null,
+      })),
+    };
+    return [[model.slug, config] as const];
+  });
 }
 
 function selectOptionValues(config: ThinkingConfig): ReadonlyArray<string> {
@@ -270,8 +295,8 @@ interface AntigravityHarnessOptions {
   /** Modes the last session advertised, saved because initialize alone does not report them. */
   readonly rememberedRuntimeModes?: ReadonlyArray<RuntimeMode>;
   readonly rememberRuntimeModes?: (modes: ReadonlyArray<RuntimeMode>) => Effect.Effect<void>;
-  /** Last saved values, because passive health checks do not open an ACP session to observe slash commands or unversioned overrides. */
-  readonly rememberedMetadata?: Pick<ServerHarness, "version" | "slashCommands">;
+  /** Last saved values, because passive health checks do not open an ACP session to observe slash commands, thinking levels, or unversioned overrides. */
+  readonly rememberedMetadata?: Pick<ServerHarness, "version" | "slashCommands" | "models">;
 }
 
 const RUNTIME_MODES_WITHOUT_AUTO = [
@@ -339,7 +364,9 @@ export const makeAntigravityHarness = Effect.fn("makeAntigravityHarness")(functi
   const discoveredSkills = new Map<string, ServerHarness["skills"]>();
   // Commands of folders whose draft entry a skill scan dropped, so later scans still report them.
   const workspaceCommands = new Map<string, ServerHarness["slashCommands"]>();
-  const thinkingLevels = new Map<string, ThinkingConfig | null>();
+  const thinkingLevels = new Map<string, ThinkingConfig | null>(
+    rememberedThinkingLevels(options.rememberedMetadata?.models ?? []),
+  );
   let defaultModelSlug: string | undefined;
   const observeThinkingLevels = (
     configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption> | null | undefined,
@@ -612,13 +639,17 @@ export const makeAntigravityHarness = Effect.fn("makeAntigravityHarness")(functi
     session?: { readonly resumed?: boolean },
   ) {
     if (!settings.enabled) return;
-    const authoritative = session?.resumed !== true;
+    const fresh = session?.resumed !== true;
+    const modelSlug = sessionModelSlug(started.sessionSetupResult);
+    // A new chat can start at another level than the one the catalog probe recorded for the model.
+    const authoritative =
+      fresh &&
+      (session === undefined ||
+        modelSlug === undefined ||
+        thinkingLevels.get(modelSlug)?.currentValue === undefined);
     const supportsAudioInput =
       started.initializeResult.agentCapabilities?.promptCapabilities?.audio === true;
-    if (authoritative) {
-      const modelSlug = sessionModelSlug(started.sessionSetupResult);
-      if (modelSlug) defaultModelSlug = modelSlug;
-    }
+    if (fresh && modelSlug) defaultModelSlug = modelSlug;
     observeThinkingLevels(started.sessionSetupResult.configOptions, authoritative);
     const before = yield* SubscriptionRef.get(metadata);
     const supportsTextGeneration = yield* options.supportsTextGeneration;

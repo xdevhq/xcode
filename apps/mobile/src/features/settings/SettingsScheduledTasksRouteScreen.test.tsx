@@ -10,6 +10,13 @@ import { Atom } from "effect/reactivity";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { editDraft } from "./scheduledTaskDraft";
+import {
+  scheduledTaskEditorSessionAtom,
+  startScheduledTaskEditor,
+} from "./scheduled-task-editor-state";
+import { SettingsScheduledTaskEditRouteScreen } from "./SettingsScheduledTasksRouteScreen";
 
 const { Children, mocks } = vi.hoisted(() => ({
   Children: ({ children }: { children?: ReactNode }) => children,
@@ -155,14 +162,6 @@ vi.mock("../../state/queries", () => ({
   usePaginatedBranches: () => ({ refs: [], data: null, error: null }),
 }));
 
-import { appAtomRegistry } from "../../state/atom-registry";
-import { editDraft } from "./scheduledTaskDraft";
-import {
-  scheduledTaskEditorSessionAtom,
-  startScheduledTaskEditor,
-} from "./scheduled-task-editor-state";
-import { SettingsScheduledTaskEditRouteScreen } from "./SettingsScheduledTasksRouteScreen";
-
 let root: Root;
 let container: HTMLDivElement;
 beforeEach(() => {
@@ -173,7 +172,6 @@ beforeEach(() => {
   mocks.confirm.mockReset();
   mocks.upsert.mockReset();
   mocks.timePicker = null;
-  mocks.upsert.mockResolvedValue({ _tag: "Success" });
   const task: ScheduledTask = {
     id: ScheduledTaskId.make("task"),
     title: "Task",
@@ -201,6 +199,7 @@ beforeEach(() => {
     runCount: 0,
   };
   mocks.tasks = [task];
+  mocks.upsert.mockResolvedValue({ _tag: "Success", value: { task } });
   const draft = editDraft(task);
   startScheduledTaskEditor({
     environmentId: EnvironmentId.make("environment"),
@@ -262,6 +261,14 @@ describe("scheduled task batched edits", () => {
       prompt: live.prompt,
       enabled: false,
     });
+  });
+  it("updates the task it created when saved again after another screen covered it", async () => {
+    const editor = appAtomRegistry.get(scheduledTaskEditorSessionAtom)?.current;
+    if (!editor) throw new Error("Missing editor");
+    act(() => startScheduledTaskEditor({ ...editor, draft: { ...editor.draft, task: null } }));
+    await act(async () => button("Create task").click());
+    await act(async () => button("Save changes").click());
+    expect(mocks.upsert.mock.calls.map(([{ input }]) => input.id)).toEqual([undefined, "task"]);
   });
   it("keeps a fixed time on a DST spring-forward day in the phone's zone", () => {
     const editor = appAtomRegistry.get(scheduledTaskEditorSessionAtom)?.current;

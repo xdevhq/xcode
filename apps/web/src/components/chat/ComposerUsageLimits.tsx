@@ -4,7 +4,6 @@ import { usageWindows } from "@xcode/shared/usageLimits";
 import { limitsNotice } from "@xcode/shared/usageLimitsCopy";
 import { mSource, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { GaugeIcon } from "lucide-react";
-
 import type { MessageResolver } from "../../i18n/messages";
 import { ensureLocalApi } from "../../localApi";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
@@ -78,6 +77,7 @@ export function usageLimitsBannerItem(
     description: summary,
     dismissLabel: resolve(msg("Dismiss usage limits")),
     onDismiss,
+    closesOnEscape: true,
     children: <UsageLimitsBannerBody report={report} environmentId={environmentId} />,
   };
 }

@@ -1,5 +1,4 @@
 import * as NodeSqlite from "node:sqlite";
-
 import { assert, it, vi } from "@effect/vitest";
 import {
   EnvironmentId,
@@ -51,7 +50,6 @@ import * as Statement from "effect/sql/Statement";
 import { historicalMessage, limitCommandOutput } from "@xcode/harness-core/server/handoffBudget";
 import { projectThreadAwarenessV2 } from "@xcode/shared/agentAwareness";
 import { MCP_APP_OUTPUT_KEY } from "@xcode/shared/mcpApp";
-
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
@@ -70,7 +68,6 @@ import {
 } from "./threadHistoryPaging.ts";
 import { buildBoundedThreadStreamSnapshot } from "./ThreadStream.ts";
 import { PULL_REQUEST_WATCH_CANDIDATE_CONDITION } from "./pullRequestWatch.ts";
-
 import { layerReaderDatabase, traceSqlRouting } from "../persistence/testkit/SqliteRouting.ts";
 import {
   makeMessage,
@@ -680,11 +677,40 @@ it.effect("record reads restrict provider histories to delivery identities", () 
         { ownerNodeId, lastRunOrdinal: null, firstRunOrdinal: 2 },
       ),
     });
+    // Step retention can delete a subagent's node, so its record alone must name the owner's thread.
+    for (const [name, owner] of [
+      ["task-owned", threadId],
+      ["foreign-task-owned", ThreadId.make("thread:delivery-identities:other")],
+    ] as const) {
+      const taskId = NodeId.make(`node:delivery-identities:${name}`);
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_subagents
+          (subagent_id, thread_id, parent_node_id, harness, origin, status, updated_at, payload_json)
+        VALUES (${taskId}, ${owner}, ${ownerNodeId}, 'codex', 'harness_native', 'completed', '', '{}')
+      `;
+      yield* store.apply({
+        id: EventId.make(`event:delivery-identities:${name}`),
+        type: "harness-thread.updated",
+        threadId,
+        occurredAt: now,
+        payload: makeHarnessThread(
+          ThreadId.make("thread:delivery-identities:child"),
+          HarnessThreadId.make(`harness-thread:${name}`),
+          now,
+          { ownerNodeId: taskId, lastRunOrdinal: null, firstRunOrdinal: 3 },
+        ),
+      });
+    }
     assert.deepEqual(
       (yield* store.getThreadRecords(threadId, ["harnessThreads"])).harnessThreads.map(
         (row) => row.id,
       ),
-      ["harness-thread:history", "harness-thread:selected", "harness-thread:owned"],
+      [
+        "harness-thread:history",
+        "harness-thread:selected",
+        "harness-thread:owned",
+        "harness-thread:task-owned",
+      ],
     );
     // Unselected history must not be decoded, even if its payload is unreadable.
     yield* sql`UPDATE orchestration_v2_projection_harness_threads SET payload_json = '{}'
@@ -2759,6 +2785,8 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
         // A shared session can hold every harness thread of the server: read no row of either table.
         "SEARCH shared USING COVERING INDEX orchestration_v2_projection_harness_threads_session_idx (harness_session_id=?)",
         "USING COVERING INDEX orchestration_v2_projection_subagents_harness_thread_idx (harness_thread_id=? AND thread_id=?)",
+        // The same for the owner of every owned harness thread.
+        "SEARCH owner_task USING COVERING INDEX orchestration_v2_projection_subagents_id_thread_idx (subagent_id=?)",
         ...unsettledTaskSeeks,
       ],
     ],

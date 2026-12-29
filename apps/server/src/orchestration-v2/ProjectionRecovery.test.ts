@@ -1345,6 +1345,12 @@ it.effect("bounds runtime harness-thread reads by ownership and preserves recove
       plan.some((row) => row.detail.includes("harness_threads_owner_idx")),
       JSON.stringify(plan),
     );
+    assert.isTrue(
+      plan.some((row) =>
+        row.detail.includes("COVERING INDEX orchestration_v2_projection_subagents_id_thread_idx"),
+      ),
+      JSON.stringify(plan),
+    );
     assert.isFalse(
       plan.some((row) => /SEARCH (owner|n) USING INDEX .*nodes_thread/.test(row.detail)),
       JSON.stringify(plan),
@@ -2107,3 +2113,120 @@ it.effect("a parent resumes its cut turn before it gets a delegated result after
     ),
   );
 });
+
+it.effect("startup recovery records an awaited dynamic_tool monitor once and keeps its wait", () =>
+  Effect.gen(function* () {
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const recovery = yield* HarnessRuntimeRecovery.HarnessRuntimeRecoveryService;
+    const sql = yield* SqlClient.SqlClient;
+    const now = yield* DateTime.now;
+    const slug = "awaited-monitor";
+    const threadId = yield* createThread(slug);
+    const harnessThreadId = HarnessThreadId.make(`harness-thread:${threadId}`);
+    const harnessSessionId = HarnessSessionId.make(`session:${threadId}`);
+    const itemId = TurnItemId.make(`item:${threadId}:bg`);
+    const nativeId = `call_${slug}`;
+
+    yield* projections.apply({
+      id: EventId.make(`event:${threadId}:session`),
+      type: "harness-session.attached",
+      threadId,
+      driver,
+      harnessInstanceId,
+      occurredAt: now,
+      payload: {
+        id: harnessSessionId,
+        driver,
+        harnessInstanceId,
+        status: "ready",
+        cwd: "/workspace",
+        model: modelSelection.model,
+        capabilities: CodexHarnessCapabilities,
+        createdAt: now,
+        updatedAt: now,
+        lastError: null,
+      },
+    });
+    const settledRun = yield* createRun(threadId, "completed", { harnessThreadId });
+    yield* projections.apply({
+      id: EventId.make(`event:${threadId}:harness-thread`),
+      type: "harness-thread.updated",
+      threadId,
+      driver,
+      harnessInstanceId,
+      occurredAt: now,
+      payload: {
+        id: harnessThreadId,
+        appThreadId: threadId,
+        ownerNodeId: null,
+        driver,
+        harnessInstanceId,
+        harnessSessionId,
+        nativeThreadRef: { driver, nativeId: `native:${slug}`, strength: "strong" },
+        nativeConversationHeadRef: null,
+        status: "idle",
+        firstRunOrdinal: 1,
+        lastRunOrdinal: 1,
+        handoffIds: [],
+        forkedFrom: null,
+        createdAt: now,
+        updatedAt: now,
+        pendingBackgroundTasks: [
+          {
+            taskId: nativeId,
+            description: "node verify.mjs",
+            kind: "monitor",
+            awaited: true,
+          },
+        ],
+      },
+    });
+    yield* projections.apply({
+      id: EventId.make(`event:${threadId}:turn-item`),
+      type: "turn-item.updated",
+      threadId,
+      runId: settledRun,
+      harnessInstanceId,
+      occurredAt: now,
+      payload: {
+        id: itemId,
+        threadId,
+        runId: settledRun,
+        nodeId: null,
+        harnessThreadId,
+        harnessTurnId: null,
+        nativeItemRef: { driver, nativeId, strength: "strong" },
+        parentItemId: null,
+        ordinal: 1,
+        type: "dynamic_tool",
+        status: "running",
+        title: "Watch verification",
+        toolName: "Monitor",
+        input: { persistent: true },
+        output: null,
+        startedAt: now,
+        completedAt: null,
+        updatedAt: now,
+      },
+    });
+
+    yield* recovery.reconcile("startup");
+
+    const projection = yield* projections.getThreadProjection(threadId);
+    assert.deepEqual(projection.harnessThreads[0]?.pendingBackgroundTasks ?? [], []);
+    assert.equal(projection.turnItems.find((item) => item.id === itemId)?.status, "cancelled");
+    assert.deepEqual(projection.runs[0]?.restartCancelledBackgroundWork, [
+      {
+        kind: "monitor",
+        label: "Watch verification",
+        id: itemId,
+        runId: settledRun,
+        awaited: true,
+      },
+    ]);
+    const effects = yield* sql<{ readonly effect_id: string }>`
+        SELECT effect_id FROM orchestration_v2_effect_outbox WHERE thread_id = ${threadId}
+      `;
+    assert.deepEqual(effects, [{ effect_id: `effect:restart-continuation:${settledRun}` }]);
+  }).pipe(Effect.provide(layerRecoveryTest)),
+);

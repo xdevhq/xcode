@@ -2163,7 +2163,9 @@ describe("pullCurrentBranch", () => {
         const { cwd, initialBranch, remoteHead } = yield* cloneBehindRemote;
         yield* git(cwd, ["fetch", "origin"]);
         const originalHead = yield* git(cwd, ["rev-parse", "HEAD"]);
-        yield* git(cwd, ["branch", "separate-work"]);
+        // Git allows a trailing nonbreaking space, so trimming it would name the wrong branch.
+        const otherBranch = `${initialBranch}\u00a0`;
+        yield* git(cwd, ["branch", otherBranch]);
         const moveStarted = yield* Deferred.make<void>();
         const releaseMove = yield* Deferred.make<void>();
         const spawner = ChildProcessSpawner.make((command) =>
@@ -2186,7 +2188,7 @@ describe("pullCurrentBranch", () => {
         const switchToSeparateWork = external.execute({
           operation: "GitVcsDriver.test.switch",
           cwd,
-          args: ["switch", "separate-work"],
+          args: ["switch", otherBranch],
           allowNonZeroExit: true,
           timeoutMs: 10_000,
         });
@@ -2202,7 +2204,7 @@ describe("pullCurrentBranch", () => {
         yield* Deferred.succeed(releaseMove, undefined);
         const refreshed = yield* Fiber.join(moving);
 
-        assert.equal(yield* git(cwd, ["rev-parse", "separate-work"]), originalHead);
+        assert.equal(yield* git(cwd, ["rev-parse", otherBranch]), originalHead);
         assert.equal(refreshed.moved, when === "during");
         assert.equal(
           yield* git(cwd, ["rev-parse", initialBranch]),
@@ -2603,6 +2605,14 @@ it.effect.each([
     retryable: true,
   },
   {
+    name: "dropped HTTPS connection",
+    stderr:
+      "fatal: unable to access 'https://example.com/private/': Recv failure: Connection reset by peer",
+    expected: "git fetch origin failed",
+    attempts: 2,
+    retryable: true,
+  },
+  {
     name: "broken local ref",
     stderr: "fatal: bad object refs/remotes/origin/dev 2",
     expected: "broken local ref",
@@ -2996,7 +3006,7 @@ it.effect("lets a worktree checkout that is still working run past five minutes"
   ),
 );
 
-// regression: #18537 the fetch before creating a worktree outgrew the 30s default
+// regression: the fetch before creating a worktree outgrew the 30s default
 it.effect.each(["healthy"] as const)("bounds a %s remote fetch at five minutes", (fetch) =>
   Effect.gen(function* () {
     const started = yield* Deferred.make<void>();
@@ -3122,7 +3132,7 @@ describe("rejected git refs", () => {
 });
 
 it.layer(layerTest)("GitVcsDriver core integration", (it) => {
-  // regression: #26577 a timed-out git that outlives its timeout holds a process permit
+  // regression: a timed-out git that outlives its timeout holds a process permit
   it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
     "kills a timed-out git command that ignores SIGTERM",
     () =>
@@ -3193,7 +3203,7 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
-    // regression: #8645 name the cause of a failed git command
+    // regression: name the cause of a failed git command
     it.effect("names a missing repository behind a failed command", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTmpDir();
@@ -8267,7 +8277,7 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
-    // regression: #63378 the background index named a running repack's temporary pack
+    // regression: the background index named a running repack's temporary pack
     it.effect("indexes a partial clone's packs without a running repack's temporary pack", (ctx) =>
       Effect.gen(function* () {
         if (!gitAtLeast(41) || gitAtLeast(53))
@@ -8318,7 +8328,7 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
-    // regression: #56907 a server protected at a low OOM score handed it to its background repack
+    // regression: a server protected at a low OOM score handed it to its background repack
     it.effect(
       "runs the background repack no more protected from the OOM killer than an agent",
       (ctx) =>
@@ -9276,7 +9286,7 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         assert.include(yield* git(cwd, ["worktree", "list", "--porcelain"]), "locked user-kept");
       }),
     );
-    // regression: #25367 a checkout that writes over 1 MB to stderr failed on the output cap
+    // regression: a checkout that writes over 1 MB to stderr failed on the output cap
     it.effect.each([true])(
       "creates the worktree when git worktree add writes over 1 MB (progress: %s)",
       (withProgress) =>
@@ -9337,7 +9347,7 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
-    // regression: #28354 a failed worktree add left its new branch behind and blocked retries
+    // regression: a failed worktree add left its new branch behind and blocked retries
     it.effect("removes the new branch when the worktree cannot be added", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTmpDir();
@@ -10721,7 +10731,7 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
-    // regression: #12485 explain fetch failures without exposing remote output
+    // regression: explain fetch failures without exposing remote output
     it.effect("explains a real fetch failure for a missing local remote", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTmpDir();
@@ -12379,7 +12389,7 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
-    // regression: #56332 a failed pre-push hook whose output has its own `error:` line
+    // regression: a failed pre-push hook whose output has its own `error:` line
     it.effect("names a pre-push hook that stopped the push", () =>
       Effect.gen(function* () {
         const repo = yield* repoToPush();
@@ -12437,7 +12447,7 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
-    // regression: #56608 a git wrapper on PATH that invokes git before exec'ing the push
+    // regression: a git wrapper on PATH that invokes git before exec'ing the push
     it.effect("names a pre-push hook when a git wrapper runs git before the push", () =>
       Effect.gen(function* () {
         if ((yield* HostProcess.Platform) === "win32") return;

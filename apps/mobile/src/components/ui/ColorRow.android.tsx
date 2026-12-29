@@ -2,11 +2,11 @@ import {
   canBecomeHexColor,
   COLOR_SWATCH_ROWS,
   typedHexColor,
+  shortHexColor,
 } from "@xcode/client-runtime/color-picker";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Keyboard, Pressable, View } from "react-native";
-
 import { cn } from "../../lib/cn";
 import { AppText } from "./AppText";
 import type { ColorRowProps } from "./ColorRow.types";
@@ -142,7 +142,7 @@ function ColorSheet(props: {
             returnKeyType="done"
             onChangeText={(next) => {
               setText(next);
-              props.onChange(typedHexColor(next) ?? props.value);
+              props.onChange(typedHexColor(next) ?? shortHexColor(next) ?? props.value);
             }}
           />
           {props.canClear && props.value !== undefined ? (

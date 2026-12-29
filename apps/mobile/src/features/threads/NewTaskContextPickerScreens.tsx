@@ -20,12 +20,10 @@ import {
 import * as Haptics from "expo-haptics";
 import { useNavigation } from "@react-navigation/native";
 import { T, useGT, useMessages, Var } from "gt-react-native";
-
 import { useRef, useState, type ReactNode } from "react";
 import { sanitizeNewRefName } from "@xcode/shared/git";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
 import { AppBar } from "../../components/ui/AppBar";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -44,7 +42,6 @@ import { checkoutNewTaskBranch } from "./checkout-new-task-branch";
 import { filterNewTaskBranches } from "./new-task-context-presentation";
 import { useDebouncedValue, usePaginatedBranches } from "../../state/queries";
 import { setPendingConnectionError } from "../../state/use-remote-environment-registry";
-
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
@@ -225,7 +222,7 @@ export function NewTaskEnvironmentPickerRouteScreen() {
           onPress={() => {
             void Haptics.selectionAsync();
             void flow.switchEnvironment(environment.environmentId).then((switched) => {
-              if (switched) navigation.goBack();
+              if (switched && navigation.isFocused()) navigation.goBack();
             });
           }}
           onTogglePinned={() => {

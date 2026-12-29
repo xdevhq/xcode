@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
-
 import { scopeProjectRef } from "@xcode/client-runtime/environment";
 import type {
   DesktopPreviewAnnotationVoiceConfig,
@@ -10,7 +9,6 @@ import type {
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import { useEffect, useRef } from "react";
-
 import { resolveSpeechPresentation } from "~/components/chat/ComposerSpeechButton";
 import { VoiceInputSetup } from "~/components/chat/VoiceInputSetup";
 import { toastManager } from "~/components/ui/toast";
@@ -88,7 +86,6 @@ export function PreviewAnnotationSpeech({
     speech,
     disabled: false,
     terminalOpen: false,
-    modelPickerOpen: false,
     previewFocus: true,
     ownsFocus: () => guestFocused.current,
     subscribeKeys,

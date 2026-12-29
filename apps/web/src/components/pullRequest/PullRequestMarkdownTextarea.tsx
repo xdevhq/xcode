@@ -19,12 +19,10 @@ import { msg, useMessages } from "gt-react";
 import { CircleCheckIcon, CircleDotIcon } from "lucide-react";
 import { useId, useState, type Ref } from "react";
 import { flushSync } from "react-dom";
-
 import { cn } from "~/lib/utils";
 import { usePullRequestFilterOptions } from "~/state/pullRequests";
 import { useDebouncedValue } from "~/state/queries";
 import { markdownProseDirection, textDirection } from "~/textDirection";
-
 import { Popover, PopoverPopup } from "../ui/popover";
 import { Textarea, type TextareaProps } from "../ui/textarea";
 import { PULL_REQUEST_STATE_PRESENTATION } from "./pullRequestIcons";
@@ -54,7 +52,8 @@ const SUGGESTION_LIST_HEIGHT = 320;
 
 function suggestionSide(target: HTMLTextAreaElement): "top" | "bottom" {
   const rect = target.getBoundingClientRect();
-  const below = window.innerHeight - rect.bottom;
+  const view = target.ownerDocument.defaultView ?? window;
+  const below = view.innerHeight - rect.bottom;
   return below < SUGGESTION_LIST_HEIGHT && rect.top > below ? "top" : "bottom";
 }
 

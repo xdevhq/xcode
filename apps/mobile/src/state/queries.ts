@@ -40,7 +40,6 @@ import { turnItemDetailRevision } from "@xcode/client-runtime/work-log/item-deta
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
-
 import { appAtomRegistry } from "./atom-registry";
 import { orchestrationEnvironment } from "./orchestration";
 import { olderSettledThreads, threadFamilies } from "./threads";
@@ -98,8 +97,14 @@ export interface ComposerPathSearchTarget {
   readonly query: string | null;
 }
 
-export function useDebouncedValue<A>(value: A, delayMs: number): A {
+/** A value `isCleared` accepts skips the delay, so typing again at once cannot revive the old one. */
+export function useDebouncedValue<A>(
+  value: A,
+  delayMs: number,
+  isCleared?: (value: A) => boolean,
+): A {
   const [debounced, setDebounced] = useState(value);
+  if (isCleared?.(value) && !isCleared(debounced)) setDebounced(value);
 
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- timer that publishes the value after the delay and clears on change
   useEffect(() => {

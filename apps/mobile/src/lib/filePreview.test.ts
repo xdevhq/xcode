@@ -1,7 +1,6 @@
 import { act, createElement, Fragment, useEffect, useMemo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-
 import { inlineFilePreviewKind, isPdfFile } from "./filePreview";
 import { ThreadInlineFilePreview } from "../features/threads/ThreadInlineFilePreview";
 import {
@@ -71,6 +70,7 @@ vi.mock("../features/read-aloud/playback", () => ({
     subscribe: () => () => {},
     isReading: () => false,
     stop: vi.fn(),
+    stopMatching: vi.fn(),
   },
 }));
 vi.mock("expo-audio", () => ({

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vite-plus/test";
-
 import { filterSettingsSections } from "./settings-search";
 
 const SECTIONS = [
@@ -52,6 +51,7 @@ describe("filterSettingsSections", () => {
     { query: "haptics", expected: [["Interface", ["Chat"]]] },
     { query: "opening threads", expected: [["Interface", ["Chat"]]] },
     { query: "read aloud", expected: [["Interface", ["Voice"]]] },
+    { query: "unarchive project", expected: [["Code", ["Projects"]]] },
     { query: "automatic updates", expected: [["Server settings", ["Provider accounts"]]] },
     { query: "status checks", expected: [["Server settings", ["Provider accounts"]]] },
     { query: "compact idle threads", expected: [["Server settings", ["Provider accounts"]]] },

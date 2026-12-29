@@ -20,7 +20,6 @@ import * as Statement from "effect/sql/Statement";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vite-plus/test";
-
 import { daily, every, Tick, webhook, WebhookRequest } from "./triggers.ts";
 import { issues, pullRequests } from "./forgeApi.ts";
 import { cancel, runs, signalAll, start, withdraw } from "./stepServices.ts";
@@ -4385,6 +4384,43 @@ it.effect("one run moving sends a watcher an update about that run, not the whol
           assert.isBelow(many, few * 2, `${few} bytes beside 10 runs, ${many} beside 300`);
         }
       }).pipe(Effect.scoped),
+    );
+  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+);
+
+it.effect("a start that loses the key executes the input that won it", () =>
+  Effect.gen(function* () {
+    const store = Layer.effect(
+      WorkflowStore.WorkflowStore,
+      Effect.map(WorkflowStore.make, (real) =>
+        WorkflowStore.WorkflowStore.of({
+          ...real,
+          // Another start saved its input after the lookup and stopped before dispatch.
+          runStarted: (run) =>
+            run.input === "second"
+              ? Effect.andThen(real.runStarted({ ...run, input: "first" }), real.runStarted(run))
+              : real.runStarted(run),
+        }),
+      ),
+    );
+    const echo = workflow(
+      "echo",
+      { version: 1, payload: Schema.String, returns: Schema.String },
+      (input) => Effect.succeed(input),
+    );
+    const { boot } = yield* harness(store);
+    yield* boot(
+      Effect.gen(function* () {
+        const workflows = yield* Workflows.Workflows;
+        const { runId } = yield* workflows.start("echo", "second", {
+          idempotencyKey: "one",
+          subject: { kind: "thread", key: "t2", address: { threadId: "t2" }, title: "" },
+        });
+        const done = yield* workflows.waitFor(runId, status("completed"));
+        assert.equal(done.result, "first");
+        assert.equal(done.subject, undefined);
+      }),
+      [echo],
     );
   }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
 );

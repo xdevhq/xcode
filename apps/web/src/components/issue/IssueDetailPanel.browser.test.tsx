@@ -3,8 +3,9 @@ import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-
 import { act, render } from "../../../test/render";
+import { IssueDetailPanel } from "./IssueDetailPanel";
+
 const detail = vi.hoisted(() => ({
   tracker: "github",
   host: "github.com",
@@ -139,7 +140,6 @@ vi.mock(import("~/state/issues"), async (original) => {
     },
   };
 });
-import { IssueDetailPanel } from "./IssueDetailPanel";
 
 const reference = {
   projectId: "project-1" as never,
@@ -179,7 +179,7 @@ describe("IssueDetailPanel", () => {
     );
   });
 
-  it("leaves focus alone when it moved elsewhere while the title saved", async () => {
+  it("leaves focus and a newly opened editor alone when the title finishes saving", async () => {
     setComments([]);
     const saved = Promise.withResolvers<AsyncResult.AsyncResult<void, string>>();
     state.update.mockClear().mockImplementationOnce(() => saved.promise);
@@ -200,6 +200,18 @@ describe("IssueDetailPanel", () => {
     await act(async () => saved.resolve(AsyncResult.success(undefined)));
     await expect.element(input).not.toBeInTheDocument();
     await expect.element(editDescriptionButton).toHaveFocus();
+
+    // An editor opened after the save was sent stays open, even for the same field.
+    const savedAgain = Promise.withResolvers<AsyncResult.AsyncResult<void, string>>();
+    state.update.mockImplementationOnce(() => savedAgain.promise);
+    await userEvent.click(page.getByRole("button", { name: "Edit title" }));
+    await userEvent.type(input, " again{Enter}");
+    await userEvent.click(editDescriptionButton);
+    await userEvent.click(page.getByRole("button", { name: "Edit title" }));
+    await expect.element(input).toBeDisabled();
+    await act(async () => savedAgain.resolve(AsyncResult.success(undefined)));
+    await expect.element(input).toBeEnabled();
+    await expect.element(input).toHaveValue("Something is broken again");
   });
 
   it("keeps an unsent draft and its audience across issues until it posts", async () => {

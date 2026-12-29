@@ -20,7 +20,6 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/compat";
-
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
 import * as ServerConfig from "../config.ts";
@@ -154,6 +153,7 @@ const makeHarness = Effect.fn("makeAntigravityHarnessHarness")(function* (
     readonly readAccountEmail?: Effect.Effect<string | undefined>;
     readonly usageAccess?: Effect.Effect<boolean>;
     readonly rememberedRuntimeModes?: ReadonlyArray<RuntimeMode>;
+    readonly rememberedMetadata?: ServerHarness;
   } = {},
 ) {
   const savedRuntimeModes = yield* Ref.make<ReadonlyArray<ReadonlyArray<RuntimeMode>>>([]);
@@ -174,6 +174,7 @@ const makeHarness = Effect.fn("makeAntigravityHarnessHarness")(function* (
       ...(options.rememberedRuntimeModes
         ? { rememberedRuntimeModes: options.rememberedRuntimeModes }
         : {}),
+      ...(options.rememberedMetadata ? { rememberedMetadata: options.rememberedMetadata } : {}),
       rememberRuntimeModes: (modes) => Ref.update(savedRuntimeModes, (saved) => [...saved, modes]),
       probe: Ref.update(probeCalls, (count) => count + 1).pipe(
         Effect.andThen(Ref.get(probe)),
@@ -670,6 +671,30 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         expect(
           updatedAfterFresh.models.find((model) => model.slug === "carbon")?.aliases,
         ).toContain(ANTIGRAVITY_DEFAULT_MODEL);
+
+        // After a restart, a new chat starting at another level keeps the saved defaults.
+        const remembering = yield* makeHarness({ rememberedMetadata: probed });
+        yield* remembering.initialize;
+        yield* remembering.harness.onSessionStarted(
+          {
+            ...started,
+            sessionSetupResult: {
+              sessionId: "session-new-chat",
+              configOptions: [catalogModels, thinking("xhigh")],
+            },
+          },
+          "/workspace",
+          { resumed: false },
+        );
+        expect(
+          (yield* remembering.harness.snapshot.getSnapshot).models.map((model) => [
+            model.slug,
+            model.capabilities?.optionDescriptors?.[0]?.currentValue,
+          ]),
+        ).toEqual([
+          ["neon", "medium"],
+          ["carbon", "medium"],
+        ]);
       }),
   );
 

@@ -25,7 +25,6 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-
 import * as ServerSettings from "../serverSettings.ts";
 import {
   makeSpeechTextCorrector,
@@ -939,6 +938,7 @@ const make = Effect.gen(function* () {
       translateToEnglish =
         options.speechTranslateToEnglish &&
         !streamModel.supportsStreaming &&
+        definition.supportsTranslation &&
         streamModel.supportsTranslation &&
         language !== "en";
       const vocabulary =

@@ -10,7 +10,6 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-
 import {
   HarnessAdapterCapabilitiesError,
   HarnessAdapterOpenSessionError,
@@ -62,6 +61,7 @@ export interface LazyHarnessAdapterOptions<Module, E, R> {
     input: HarnessSelectionTransitionInput,
   ) => Effect.Effect<HarnessSelectionTransitionPlan, HarnessAdapterError>;
   readonly hasNeedsOwnTurn?: boolean;
+  readonly hasReadSteers?: boolean;
   readonly loadModule: () => Promise<Module>;
   readonly create: (module: Module) => Effect.Effect<HarnessAdapter["Service"], E, R | Scope.Scope>;
 }
@@ -143,6 +143,16 @@ export const makeLazyHarnessAdapter = Effect.fn("HarnessAdapter.makeLazy")(funct
       ? {
           needsOwnTurn: (input) =>
             loaded?.needsOwnTurn ? loaded.needsOwnTurn(input) : Effect.succeed(false),
+        }
+      : {}),
+    // Asked right after a restart, before any session has loaded the adapter.
+    ...(options.hasReadSteers
+      ? {
+          readSteers: (input) =>
+            Cache.get(cache, "adapter").pipe(
+              Effect.flatMap((adapter) => adapter.readSteers?.(input) ?? Effect.succeed([])),
+              Effect.orElseSucceed(() => []),
+            ),
         }
       : {}),
     openSession: Effect.fn("HarnessAdapter.lazyOpenSession")(function* (input) {

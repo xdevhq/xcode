@@ -14,7 +14,6 @@ import {
   remoteWebOrigin,
   type SourceControlAppSignIn,
 } from "@xcode/source-control-core/shared/definition";
-
 import { gitHubMediaUrl, gitHubRawFileUrl } from "./gitHubMedia.ts";
 import { icon } from "./icon.ts";
 import { gitHubReferenceAutolinks } from "./referenceAutolinks.ts";
@@ -31,7 +30,7 @@ const COMMIT_PATH =
 const ISSUE_PATH = /^\/([^/]+\/[^/]+)\/issues\/(\d+)(?:\/|$)/u;
 // A repository is exactly two segments here, so its bare URL matches too and loses a `?tab=` suffix.
 const REPOSITORY_PAGE_PATH =
-  /^\/(?!(?:orgs|organizations|enterprises|settings|marketplace|sponsors|apps|topics|collections|users|pulls|issues)\/)([^/]+\/[^/]+)(?:\/?$|\/(?:tree|blob|blame|raw|pulls?|issues|commits?|compare|releases|tags|branches|actions|discussions|wiki|labels|milestones?|projects|packages|deployments|settings|security|pulse|graphs|network|activity|forks|stargazers|watchers|edit|search|find|community|codespaces)(?:\/|$))/u;
+  /^\/(?!(?:orgs|organizations|enterprises|settings|marketplace|sponsors|apps|topics|collections|users|pulls|issues)\/)([^/]+\/[^/]+)(?:\/?$|\/(?:tree|blob|blame|raw|pulls?|issues|commits?|compare|releases|tags|branches|actions|discussions|wiki|labels|milestones?|projects|packages|deployments|settings|security|pulse|graphs|network|activity|forks?|stargazers|watchers|edit|new|upload|delete|search|find|community|codespaces)(?:\/|$))/u;
 
 const KIND = SourceControlProviderKind.make("github");
 

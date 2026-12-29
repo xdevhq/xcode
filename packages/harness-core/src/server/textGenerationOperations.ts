@@ -1,7 +1,6 @@
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-
 import {
   type ChatAttachment,
   type ModelSelection,
@@ -10,7 +9,6 @@ import {
 } from "@xcode/contracts";
 import { formatGeneratedBranchName, sanitizeFeatureBranchName } from "@xcode/shared/git";
 import { extractJsonObject } from "@xcode/shared/schemaJson";
-
 import type { HarnessTextGeneration } from "./textGeneration.ts";
 import {
   buildBranchNamePrompt,
@@ -304,6 +302,7 @@ export function fromRunner(
         projectTitle: input.projectTitle,
         previousTitle: input.previousTitle,
         forkSource: input.forkSource,
+        referencedThreadTitles: input.referencedThreadTitles,
         linkedContext: input.linkedContext,
         attachments: input.attachments,
         instructions: input.instructions,

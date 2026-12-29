@@ -8,7 +8,6 @@ import {
 import type { EnvironmentProject } from "@xcode/client-runtime/state/shell";
 import { repositoryGroupingKeyOf, type EnvironmentId, type ServerConfig } from "@xcode/contracts";
 import { fileBasename, foldSearchText } from "@xcode/shared/path";
-
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import type { HomeProjectScope } from "../home/homeThreadList";
 

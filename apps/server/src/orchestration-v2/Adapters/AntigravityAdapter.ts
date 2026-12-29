@@ -17,7 +17,6 @@ import * as Fiber from "effect/Fiber";
 import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as EffectAcpErrors from "effect-acp/errors";
-
 import * as HarnessHost from "@xcode/harness-core/server/HarnessHost";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@xcode/harness-core/server/runtimeInstructions";
 import type { AntigravityAuth } from "../../harness/AntigravityAuth.ts";
@@ -33,6 +32,7 @@ import {
   legacyAntigravityFamily,
   type AntigravityAcpRuntimeInput,
   waitForAntigravityProfileMcpServers,
+  applyAntigravityThinkingLevel,
 } from "../../harness/acp/AntigravityAcpSupport.ts";
 import {
   ANTIGRAVITY_SUBAGENT_BATCH_TITLE,
@@ -45,6 +45,7 @@ import {
   readAntigravityPromptBackgroundActivity,
   readAntigravitySubagentTranscript,
   makeAntigravitySubagentTranscriptBatch,
+  readAntigravityBackgroundTaskToolCallId,
 } from "../../harness/acp/AntigravityChildWork.ts";
 import { readAntigravityClientTextFile } from "../../harness/acp/AntigravityClientFiles.ts";
 import { antigravitySessionBelongsToOtherWorkspace } from "../../harness/acp/AntigravitySessionFiles.ts";
@@ -79,7 +80,6 @@ import {
   type AcpAdapterFlavor,
   type AcpAdapterRuntimeInput,
 } from "@xcode/harness-acp/server/adapter";
-
 import { AntigravityHarnessCapabilities } from "../../harness/acp/AntigravityConfig.ts";
 
 const ANTIGRAVITY_IDLE_TIMEOUT_MS = 30 * 60_000;
@@ -478,13 +478,20 @@ export function makeAntigravityAcpAdapterFlavor(
       modelSelection,
     }) {
       const defaultModel = yield* options.defaultModel;
-      return yield* applyAntigravityAcpModelSelection({
+      const appliedModel = yield* applyAntigravityAcpModelSelection({
         runtime,
         model:
           modelSelection.model === ANTIGRAVITY_DEFAULT_MODEL ? undefined : modelSelection.model,
         defaultModel,
         mapError: (cause) => cause,
       });
+      yield* applyAntigravityThinkingLevel({
+        runtime,
+        modelSelection,
+        appliedModel,
+        models: yield* options.models ?? Effect.succeed([]),
+      });
+      return appliedModel;
     }),
     sessionModeForPolicy: (policy) => antigravityPermissionMode(policy.runtimeMode),
     runtimeModeForSessionMode: antigravityRuntimeModeForSessionMode,
@@ -577,6 +584,8 @@ export function makeAntigravityAcpAdapterFlavor(
               sessionId,
               promptSentAt,
             }),
+          backgroundTaskToolCallId: (sessionId, taskId) =>
+            readAntigravityBackgroundTaskToolCallId({ profileDirectory, sessionId, taskId }),
           readPromptBackgroundActivity: (sessionId: string, agentStartedAt: number) =>
             readAntigravityPromptBackgroundActivity({
               profileDirectory,

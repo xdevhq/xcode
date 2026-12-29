@@ -2,7 +2,11 @@ import {
   scheduledTaskEventFromDraft,
   type ScheduledTaskEventType,
 } from "@xcode/client-runtime/scheduled-task-events";
-import { isWebhookDedupeTemplate, scheduledTaskThreadMode } from "@xcode/contracts";
+import {
+  isWebhookDedupeTemplate,
+  scheduledTaskThreadMode,
+  scheduledTaskEffectiveIntervalMs,
+} from "@xcode/contracts";
 import type {
   ModelSelection,
   ProjectId,
@@ -14,7 +18,6 @@ import type {
   ScheduledTaskWebhookSignature,
   ThreadId,
 } from "@xcode/contracts";
-
 import {
   parseMaxDeliveryAge,
   parseWebhookFilterDrafts,
@@ -78,7 +81,7 @@ export function scheduleDraftForTask(task: Pick<ScheduledTask, "schedule">): Sch
       return {
         ...DEFAULT_SCHEDULE,
         mode: "interval",
-        intervalMinutes: String(Math.max(1, task.schedule.everyMs / 60_000)),
+        intervalMinutes: String(scheduledTaskEffectiveIntervalMs(task.schedule.everyMs) / 60_000),
       };
     case "event":
       return {

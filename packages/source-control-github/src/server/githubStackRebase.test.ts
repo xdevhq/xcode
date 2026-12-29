@@ -4,10 +4,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-
 import * as SourceControlHost from "@xcode/source-control-core/server/SourceControlHost";
 import * as TestSourceControlHost from "@xcode/source-control-testing/TestSourceControlHost";
-
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
 import { cascadeRebaseStack } from "./githubStackRebase.ts";
 
@@ -185,6 +183,7 @@ it.layer(layer)("cascadeRebaseStack", (it) => {
         }),
       );
       expect(error).toMatchObject({ _tag: "GitHubStackRebaseGitError", number: 2, completed: 1 });
+      expect(error.message).toContain("1 layer was rebased");
       expect(yield* repo.head("feat/answer-doc")).toBe(repo.layers[1]!.headSha);
     }),
   );
@@ -227,6 +226,7 @@ it.layer(layer)("cascadeRebaseStack", (it) => {
         number: 1,
         completed: 0,
       });
+      expect(error.message).toContain("0 layers were rebased");
       expect(yield* repo.head("feat/answer-42")).toBe(repo.layers[0]!.headSha);
     }),
   );

@@ -5,6 +5,8 @@ import {
   HARNESS_SEND_TURN_MAX_IMAGE_BYTES,
   type HarnessSendTurnInput,
   type RuntimeMode,
+  type ModelSelection,
+  type ServerHarnessModel,
 } from "@xcode/contracts";
 import { directoryCandidateNames } from "@xcode/shared/directoryEntries";
 import * as Duration from "effect/Duration";
@@ -22,7 +24,6 @@ import * as Stream from "effect/Stream";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/compat";
-
 import {
   makeAntigravityStderrHandler,
   makeAntigravityStdoutTransform,
@@ -35,7 +36,6 @@ import {
 } from "@xcode/harness-acp/server/clientPolicy";
 import { imageMimeTypeFromBytes } from "@xcode/shared/image";
 import { XCODEAPP_MCP_TOOL_NAMES } from "@xcode/shared/xcodeMcpToolPresentation";
-import packageJson from "../../../package.json" with { type: "json" };
 import { TOOL_CALL, TOOL_SEARCH } from "../../mcp/McpToolExposure.ts";
 import { ANTIGRAVITY_PLUGIN_MANIFEST_PATHS } from "../Drivers/AntigravitySkills.ts";
 import {
@@ -48,6 +48,11 @@ import {
   OPEN_MODEL_ACCESS_RELEASE,
   parseAntigravityVersion,
 } from "./AntigravityConfig.ts";
+import { normalizeAntigravitySessionUpdate } from "./AntigravityProtocol.ts";
+import { collectSessionConfigOptionValues } from "@xcode/harness-acp/server/runtimeModel";
+import { getHarnessOptionCurrentValue } from "@xcode/shared/model";
+
+import packageJson from "../../../package.json" with { type: "json" };
 export {
   antigravityModelOptions,
   antigravityServesXcodeCode,
@@ -56,7 +61,6 @@ export {
   legacyAntigravityFamily,
   OPEN_MODEL_ACCESS_RELEASE,
 };
-import { normalizeAntigravitySessionUpdate } from "./AntigravityProtocol.ts";
 
 export interface AntigravityAcpRuntimeInput extends Omit<
   AcpSessionRuntime.AcpSessionRuntimeOptions,
@@ -352,6 +356,48 @@ export const applyAntigravityAcpModelSelection = Effect.fn("applyAntigravityAcpM
       })
       .pipe(Effect.mapError(input.mapError));
     return unlisted ? (legacyAntigravityFamily(listed, resolved) ?? resolved) : resolved;
+  },
+);
+
+/** agy keeps the session's level when only the model is set, so an unpicked level is sent too. */
+export const applyAntigravityThinkingLevel = Effect.fn("applyAntigravityThinkingLevel")(
+  function* (input: {
+    readonly runtime: Pick<
+      AcpSessionRuntime.AcpSessionRuntime["Service"],
+      "getConfigOptions" | "setConfigOption"
+    >;
+    readonly modelSelection: ModelSelection;
+    /** The model `applyAntigravityAcpModelSelection` selected. */
+    readonly appliedModel: string | undefined;
+    readonly models: ReadonlyArray<ServerHarnessModel>;
+  }): Effect.fn.Return<void, EffectAcpErrors.AcpError> {
+    const thinking = antigravityThinkingConfig(yield* input.runtime.getConfigOptions);
+    if (thinking === undefined) return;
+    const { model, options } = input.modelSelection;
+    // A saved 1.3 ID sets its own level and is not in the catalog, so it gets no default.
+    const slug = model === ANTIGRAVITY_DEFAULT_MODEL ? input.appliedModel : model;
+    const catalogDefault = getHarnessOptionCurrentValue(
+      input.models
+        .find((entry) => entry.slug === slug)
+        ?.capabilities?.optionDescriptors?.find((descriptor) => descriptor.id === thinking.id),
+    );
+    const offered = collectSessionConfigOptionValues(thinking);
+    const level = [
+      options?.find((option) => option.id === thinking.id)?.value,
+      catalogDefault,
+    ].find((value) => typeof value === "string" && offered.includes(value));
+    if (level === undefined || level === thinking.currentValue) return;
+    yield* input.runtime.setConfigOption(thinking.id, level).pipe(
+      Effect.catchTags({
+        AcpRequestError: (error) =>
+          error.code === -32602
+            ? Effect.logDebug("Antigravity rejected the thinking level", {
+                optionId: thinking.id,
+                value: level,
+              })
+            : Effect.fail(error),
+      }),
+    );
   },
 );
 

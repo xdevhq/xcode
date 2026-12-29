@@ -21,7 +21,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-
 import * as DelegateLaunches from "./DelegateLaunches.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
@@ -50,6 +49,8 @@ import {
   mergeRestartCancelledBackgroundWork,
   latestStartedRun,
   neverStarted,
+  rosterTaskOfItem,
+  withRosterTask,
 } from "./RestartBackgroundNote.ts";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
@@ -443,19 +444,13 @@ export const make = Effect.gen(function* () {
         );
         if (work === undefined) return;
         const nativeId = item.nativeItemRef?.nativeId;
-        // The roster lists this shell too, by its own id or the item's: record it once, keeping its wait.
-        const rosterTask =
-          item.type === "command_execution" && nativeId != null
-            ? projection.harnessThreads
-                ?.find((candidate) => candidate.id === awaitingId)
-                ?.pendingBackgroundTasks?.find(
-                  (task) => task.taskId === nativeId || task.nativeItemId === nativeId,
-                )
-            : undefined;
-        recordCancelledBackgroundWork(
-          awaitingId,
-          rosterTask?.awaited === true ? { ...work, awaited: true } : work,
+        // The roster can list this work too: record it once, keeping its wait.
+        const rosterTask = rosterTaskOfItem(
+          item,
+          projection.harnessThreads?.find((candidate) => candidate.id === awaitingId)
+            ?.pendingBackgroundTasks ?? [],
         );
+        recordCancelledBackgroundWork(awaitingId, withRosterTask(work, rosterTask));
         if (nativeId != null) {
           cancelledBackgroundNativeIds.add(nativeId);
         }

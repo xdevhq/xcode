@@ -4,6 +4,7 @@ import { cn } from "~/lib/utils";
 import { Sheet, SheetHeader, SheetPopup, SheetTitle } from "./ui/sheet";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { useCloseMobileSidebarOnOpen } from "./ui/sidebar";
+import { isCodeSearchEscape } from "./files/fileEditorDismissal";
 
 export function RightPanelSheet(props: {
   animationDurationMs: number;
@@ -24,7 +25,10 @@ export function RightPanelSheet(props: {
       onOpenChange={(open, eventDetails) => {
         if (open) return;
         // Base UI's dismiss handler fires on held Esc repeats after a nested popup closes.
-        if (eventDetails.reason === "escape-key" && eventDetails.event.repeat) {
+        if (
+          eventDetails.reason === "escape-key" &&
+          (eventDetails.event.repeat || isCodeSearchEscape(eventDetails.event))
+        ) {
           return eventDetails.cancel();
         }
         props.onClose();

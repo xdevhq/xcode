@@ -26,7 +26,6 @@ import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { CodexHarnessCapabilities } from "./Adapters/CodexAdapterSupport.ts";
@@ -962,7 +961,7 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
       }),
   );
 
-  // regression: #23701 a head no check runs on never woke the watch
+  // regression: a head no check runs on never woke the watch
   it.effect(
     "reads a watched pull request when the host reports a change or the agent pushes, and wakes once per change",
     () =>
@@ -1783,6 +1782,20 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
       assert.equal(yield* runOf("raced"), undefined);
       yield* read("bbbbbbbbbb");
       assert.equal((yield* runOf("wake"))?.status, "cancelled");
+
+      // Dropping a wake after a turn ends leaves that turn as the thread's latest.
+      yield* send("last");
+      yield* read("bbbbbbbbbb", "unseen");
+      yield* orchestrator.dispatch({
+        type: "thread.pull-request-watch.checks-reopen",
+        commandId: CommandId.make(`${threadId}-push-again`),
+        threadId,
+      });
+      yield* end("last");
+      yield* TestClock.adjust("1 second");
+      yield* read("cccccccccc");
+      assert.equal((yield* runOf("unseen"))?.status, "cancelled");
+      assert.equal((yield* orchestrator.getThreadShell(threadId))?.status, "completed");
     }),
   );
 

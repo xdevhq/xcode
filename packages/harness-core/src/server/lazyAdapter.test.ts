@@ -7,6 +7,9 @@ import {
   TextGenerationError,
   ThreadId,
   type OrchestrationV2HarnessCapabilities,
+  MessageId,
+  HarnessTurnId,
+  type OrchestrationV2HarnessThread,
 } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -14,7 +17,6 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
-
 import { makeLazyHarnessAdapter, makeLazyHarnessTextGeneration } from "./lazyAdapter.ts";
 import {
   HarnessAdapter,
@@ -353,6 +355,7 @@ it.effect("reads capabilities from the loaded adapter once it has loaded", () =>
     const adapter = yield* makeLazyHarnessAdapter({
       instanceId: INSTANCE_ID,
       driver: DRIVER,
+      hasReadSteers: true,
       planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
       loadModule: () => Promise.resolve(),
       create: () =>
@@ -363,12 +366,23 @@ it.effect("reads capabilities from the loaded adapter once it has loaded", () =>
             driver: DRIVER,
             getCapabilities: () => Effect.succeed(loadedCapabilities),
             planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
+            readSteers: ({ steers }) => Effect.succeed(steers.map((steer) => steer.messageId)),
             openSession: () => Effect.succeed({} as HarnessAdapterSessionRuntime),
           });
         }),
     });
 
     assert.strictEqual(loadAttempts, 0);
+    // A restarted server asks before any session has loaded the adapter.
+    const messageId = MessageId.make("steer");
+    assert.deepStrictEqual(
+      yield* adapter.readSteers!({
+        cwd: null,
+        harnessThread: {} as OrchestrationV2HarnessThread,
+        steers: [{ harnessTurnId: HarnessTurnId.make("turn"), messageId }],
+      }),
+      [messageId],
+    );
     assert.deepStrictEqual(yield* adapter.getCapabilities(), loadedCapabilities);
     assert.deepStrictEqual(yield* adapter.getCapabilities(), loadedCapabilities);
     assert.strictEqual(loadAttempts, 1);

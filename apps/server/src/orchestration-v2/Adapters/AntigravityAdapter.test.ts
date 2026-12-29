@@ -1,7 +1,6 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Tests run the native status fixture on a loopback HTTP server and sqlite step logs.
 import * as NodeHttp from "node:http";
 import * as NodeSqlite from "node:sqlite";
-
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
@@ -62,7 +61,6 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpErrors from "effect-acp/errors";
-
 import * as ServerConfig from "../../config.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import { normalizeAntigravitySessionUpdate } from "../../harness/acp/AntigravityProtocol.ts";
@@ -312,46 +310,47 @@ const makeAgyProfile = Effect.fn("makeAgyProfile")(function* (prefix = "xcode-ag
         db.close();
       }
     });
-  const writePlannerStep = (
-    index: number,
-    options?: { readonly status?: number; readonly withToolCall?: boolean },
-  ) =>
+  const field = (n: number, body: Uint8Array) => {
+    const varint = (v: number) => {
+      const bytes: number[] = [];
+      let rem = v;
+      do {
+        let b = rem & 0x7f;
+        rem >>>= 7;
+        if (rem > 0) b |= 0x80;
+        bytes.push(b);
+      } while (rem > 0);
+      return Buffer.from(bytes);
+    };
+    return Buffer.concat([varint((n << 3) | 2), varint(body.length), body]);
+  };
+  const writeStep = (index: number, type: number, status: number, payload: Uint8Array) =>
     Effect.sync(() => {
-      const varint = (v: number) => {
-        const bytes: number[] = [];
-        let rem = v;
-        do {
-          let b = rem & 0x7f;
-          rem >>>= 7;
-          if (rem > 0) b |= 0x80;
-          bytes.push(b);
-        } while (rem > 0);
-        return Buffer.from(bytes);
-      };
-      const field = (n: number, body: Uint8Array) =>
-        Buffer.concat([varint((n << 3) | 2), varint(body.length), body]);
-      const body = options?.withToolCall
-        ? Buffer.concat([
-            field(1, Buffer.from("Running tool.")),
-            field(7, field(1, Buffer.from("call_1"))),
-          ])
-        : field(1, Buffer.from("Recovered reply."));
       const db = new NodeSqlite.DatabaseSync(dbPath);
       try {
         db.exec(
           "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_format INTEGER, step_payload BLOB)",
         );
-        db.prepare("INSERT INTO steps VALUES (?, ?, ?, ?, ?)").run(
-          index,
-          15,
-          options?.status ?? 3,
-          0,
-          field(20, body),
-        );
+        db.prepare("INSERT INTO steps VALUES (?, ?, ?, ?, ?)").run(index, type, status, 0, payload);
       } finally {
         db.close();
       }
     });
+  const writePlannerStep = (
+    index: number,
+    options?: { readonly status?: number; readonly withToolCall?: boolean },
+  ) => {
+    const body = options?.withToolCall
+      ? Buffer.concat([
+          field(1, Buffer.from("Running tool.")),
+          field(7, field(1, Buffer.from("call_1"))),
+        ])
+      : field(1, Buffer.from("Recovered reply."));
+    return writeStep(index, 15, options?.status ?? 3, field(20, body));
+  };
+  /** agy 1.6.4's `run_command` step: metadata{4: tool call{1: id}}; its task id is `task-<index>`. */
+  const writeCommandStep = (index: number, toolCallId: string) =>
+    writeStep(index, 132, 6, field(5, field(4, field(1, Buffer.from(toolCallId)))));
   return {
     dir,
     dbPath,
@@ -364,6 +363,7 @@ const makeAgyProfile = Effect.fn("makeAgyProfile")(function* (prefix = "xcode-ag
     seedSwarmWorker,
     appendStep,
     writePlannerStep,
+    writeCommandStep,
   };
 });
 
@@ -377,6 +377,7 @@ interface OpenAgyOptions {
   readonly interactionMode?: "default" | "plan";
   readonly runtimePolicy?: Partial<HarnessAdapter.HarnessAdapterRuntimePolicy>;
   readonly modelSelection?: ModelSelection;
+  readonly models?: AntigravityAdapterOptions["models"];
   readonly initialNativeThreadId?: string;
   readonly supportsNativeGoals?: Effect.Effect<boolean>;
   readonly onSessionEvent?: AntigravityAdapterOptions["onSessionEvent"];
@@ -407,25 +408,27 @@ const openAgyHarness = Effect.fn("openAgyHarness")(function* (options: OpenAgyOp
     selfInvocation,
     withProcess: (_stop, task) => task,
     defaultModel: Effect.undefined,
-    models: Effect.succeed([
-      {
-        slug: "gemini-4-neon",
-        name: "Gemini 4 Neon",
-        provider: "OpenAI",
-        isCustom: false,
-        capabilities: {
-          optionDescriptors: [
-            {
-              id: "thought_level",
-              label: "Thinking",
-              type: "select",
-              role: "reasoning",
-              options: [{ id: "high", label: "High" }],
-            },
-          ],
+    models:
+      options.models ??
+      Effect.succeed([
+        {
+          slug: "gemini-4-neon",
+          name: "Gemini 4 Neon",
+          provider: "OpenAI",
+          isCustom: false,
+          capabilities: {
+            optionDescriptors: [
+              {
+                id: "thought_level",
+                label: "Thinking",
+                type: "select",
+                role: "reasoning",
+                options: [{ id: "high", label: "High" }],
+              },
+            ],
+          },
         },
-      },
-    ]),
+      ]),
     ...(options.profileDirectory ? { profileDirectory: options.profileDirectory } : {}),
     ...(options.supportsNativeGoals ? { supportsNativeGoals: options.supportsNativeGoals } : {}),
     ...(options.onSessionEvent ? { onSessionEvent: options.onSessionEvent } : {}),
@@ -862,7 +865,7 @@ describe("AntigravityAdapter profile MCP wait", () => {
       }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
-  // regression: #57798 a steer sent while the first prompt waits on profile MCP overtook it
+  // regression: a steer sent while the first prompt waits on profile MCP overtook it
   it.live("sends a steer after the prompt that was already waiting on profile MCP", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
@@ -959,7 +962,7 @@ describe("AntigravityAdapter profile MCP wait", () => {
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
-  // regression: #57798 agy takes concurrent prompts in any order, so dispatch alone was too early
+  // regression: agy takes concurrent prompts in any order, so dispatch alone was too early
   it.effect("holds a steer until agy works on the prompt before it", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
@@ -1356,7 +1359,7 @@ describe("AntigravityAdapter workspace changes", () => {
 });
 
 describe("AntigravityAdapter silent prompts", () => {
-  // regression: #44286 agy finished the reply but never answered session/prompt
+  // regression: agy finished the reply but never answered session/prompt
   it.effect("completes a silent prompt whose session log already records the finished reply", () =>
     Effect.gen(function* () {
       const profile = yield* makeAgyProfile("xcode-ag-silent-");
@@ -2140,7 +2143,7 @@ describe("AntigravityAdapter work after the prompt ends", () => {
     }).pipe(Effect.provide(layerSession)),
   );
 
-  // regression: #45844 coordinator wakes idle swarm worker and waits on board
+  // regression: coordinator wakes idle swarm worker and waits on board
   it.effect(
     "keeps a silent coordinator turn open while a woken swarm worker makes progress or runs a background command, and retires once that work ends",
     () =>
@@ -2634,7 +2637,7 @@ describe("AntigravityAdapter work after the prompt ends", () => {
       }).pipe(Effect.provide(layerSession)),
     );
 
-    // regression: #51206 agy left the steer's session/prompt open after its final reply
+    // regression: agy left the steer's session/prompt open after its final reply
     it.effect("completes a steered turn whose steer prompt stays open", () =>
       Effect.gen(function* () {
         const profile = yield* makeAgyProfile("xcode-ag-open-steer-");
@@ -3303,6 +3306,69 @@ describe("AntigravityAdapter executed model", () => {
   );
 });
 
+it.effect("runs at the catalog's default thinking level when the thread picked none", () =>
+  Effect.gen(function* () {
+    const instanceId = HarnessInstanceId.make("antigravity-thinking-test");
+    const modelSelection = { instanceId, model: "gemini-test-low" };
+    const agy = yield* openAgyHarness({
+      instanceId,
+      modelSelection,
+      models: Effect.succeed([
+        {
+          slug: "gemini-test-low",
+          name: "Gemini Test Low",
+          provider: "test",
+          isCustom: false,
+          capabilities: {
+            optionDescriptors: [
+              {
+                id: "thought_level",
+                label: "Thinking",
+                type: "select",
+                role: "reasoning",
+                currentValue: "medium",
+                options: [
+                  { id: "medium", label: "Medium" },
+                  { id: "high", label: "High" },
+                ],
+              },
+            ],
+          },
+        },
+      ]),
+      runtime: {
+        configOptions: [
+          ...agyConfigOptions(),
+          {
+            id: "thought_level",
+            name: "Thinking",
+            category: "thought_level",
+            type: "select",
+            currentValue: "high",
+            options: [
+              { value: "medium", name: "Medium" },
+              { value: "high", name: "High" },
+            ],
+          },
+        ],
+      },
+    });
+    yield* agy.thread.turn("use the default");
+    yield* agy.thread.turn("use high", {
+      modelSelection: { ...modelSelection, options: [{ id: "thought_level", value: "high" }] },
+    });
+    yield* agy.thread.turn("return to the default", { modelSelection });
+    assert.deepEqual(
+      agy
+        .controller()
+        .configWrites()
+        .filter(({ configId }) => configId === "thought_level")
+        .map(({ value }) => value),
+      ["medium", "high", "medium"],
+    );
+  }).pipe(Effect.provide(layerSession)),
+);
+
 describe("AntigravityAdapter runtime mode ceiling", () => {
   const modesSetFor = Effect.fn("modesSetFor")(function* (
     pickedMode: string,
@@ -3352,7 +3418,7 @@ describe("AntigravityAdapter runtime mode ceiling", () => {
   );
 });
 
-// regression: #39917 a runtime replacing a dead agent must resume rather than dropping the model list
+// regression: a runtime replacing a dead agent must resume rather than dropping the model list
 describe("AntigravityAdapter runtime restart", () => {
   const threadAfterExit = Effect.fn("threadAfterExit")(function* (omits: "load" | "first-resume") {
     const activations: Array<"load" | "resume"> = [];
@@ -3405,7 +3471,7 @@ describe("AntigravityAdapter runtime restart", () => {
   );
 });
 
-// regression: #58400 agy ignores the cwd sent with session/resume
+// regression: agy ignores the cwd sent with session/resume
 describe("AntigravityAdapter workspace change", () => {
   const NATIVE_SESSION_ID = "047c62f6-607b-44db-bfbe-f83b67e9e8b1";
   const openAfterMove = Effect.fn("openAfterMove")(function* (recordedCwd: "old" | "new") {
@@ -3510,7 +3576,7 @@ describe("AntigravityAdapter update_steps checklist", () => {
 });
 
 describe("AntigravityAdapter mid-turn restart recovery", () => {
-  // regression: #47620 silent prompt after usage_update once native log finishes recycles runtime
+  // regression: silent prompt after usage_update once native log finishes recycles runtime
   it.effect(
     "completes a silent prompt after usage_update once the native log finishes and recycles the runtime",
     () =>
@@ -3572,7 +3638,7 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
       }).pipe(Effect.provide(layerSession)),
   );
 
-  // regression: #53466 detach running non-daemon command after reply end so queued turns run and wake
+  // regression: detach running non-daemon command after reply end so queued turns run and wake
   it.effect(
     "detaches a running background command after reply end so queued turns run and its completion wakes",
     () =>
@@ -3661,7 +3727,7 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
           pendingTask,
         );
 
-        // regression: #57798 the next message must not wait for turn 2's still open RPC
+        // regression: the next message must not wait for turn 2's still open RPC
         const turn3 = yield* agy.thread.startTurn("turn 3");
         yield* Deferred.await(turn3UsageSent);
         assert.lengthOf(agy.prompts, 3);
@@ -3746,7 +3812,7 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
     }).pipe(Effect.provide(layerSession)),
   );
 
-  // regression: #55866 the wake turn must not keep advertising the command that woke it
+  // regression: the wake turn must not keep advertising the command that woke it
   it.effect(
     "drops a finished detached command from pendingBackgroundTasks when its wake turn starts",
     () =>
@@ -3850,7 +3916,60 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
       }).pipe(Effect.provide(layerSession)),
   );
 
-  // regression: #56585 a detached command blocked on stdin must not hold a finished thread forever
+  // regression: the Waiting strip kept a finished command until the later turn ended
+  it.effect(
+    "drops a detached command from pendingBackgroundTasks when it ends in a later turn",
+    () =>
+      Effect.gen(function* () {
+        const profile = yield* makeAgyProfile("xcode-agy-later-turn-end-");
+        const agy = yield* openRunningCommand(
+          { WaitMsBeforeAsync: 10000 },
+          {
+            profileDirectory: profile.dir,
+            agentVersion: "1.5.29",
+            holdsFirstPrompt: true,
+            skipInitialUsage: true,
+            onFollowUpPrompt: ({ send }) => send(u.msg("On it.")).pipe(Effect.as(undefined)),
+          },
+        );
+        const awaitReply = (text: string) =>
+          agy.harness.awaitEventOf(
+            "turn_item.updated",
+            (e) => e.turnItem.type === "assistant_message" && e.turnItem.text.includes(text),
+          );
+        const pendingTaskIds = () =>
+          (
+            agy.harness.eventsOf("harness_thread.updated").at(-1)?.harnessThread
+              .pendingBackgroundTasks ?? []
+          ).map((task) => task.taskId);
+        const turn1 = yield* agy.thread.startTurn("turn 1");
+        yield* awaitReply("render once the fetch finishes");
+        yield* profile.writePlannerStep(0, { status: 3 });
+        yield* agy.send(AGY_USAGE);
+        yield* TestClock.adjust("11 seconds");
+        assert.equal((yield* turn1.awaitTerminal()).status, "completed");
+
+        yield* agy.thread.startTurn("turn 2");
+        yield* awaitReply("On it.");
+        assert.deepEqual(pendingTaskIds(), [agy.command.toolCallId]);
+
+        yield* agy.send(u.cmdDone(agy.command));
+        yield* agy.harness.awaitEventOf(
+          "turn_item.updated",
+          (e) =>
+            e.turnItem.nativeItemRef?.nativeId === agy.command.toolCallId &&
+            e.turnItem.status === "completed",
+        );
+        yield* agy.send(u.tc("call_later", "Run view_file", "read", "completed", {}));
+        yield* agy.harness.awaitEventOf(
+          "turn_item.updated",
+          (e) => e.turnItem.nativeItemRef?.nativeId === "call_later",
+        );
+        assert.deepEqual(pendingTaskIds(), []);
+      }).pipe(Effect.provide(layerSession)),
+  );
+
+  // regression: a detached command blocked on stdin must not hold a finished thread forever
   it.effect("stops awaiting a detached command that never reports again", () =>
     Effect.gen(function* () {
       const profile = yield* makeAgyProfile("xcode-agy-silent-");
@@ -3885,6 +4004,128 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
             (event.harnessThread.pendingBackgroundTasks ?? []).length === 0,
         );
       assert.isDefined(released, "the thread still awaits a command silent for 3 hours");
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  // regression: a later turn could not wait on a command an earlier turn left running
+  it.effect("waits on a running command from an earlier turn by its native task ID", () =>
+    Effect.gen(function* () {
+      const profile = yield* makeAgyProfile("xcode-agy-later-wait-");
+      const endFollowUp = yield* Deferred.make<void>();
+      const agy = yield* openRunningCommand(
+        { WaitMsBeforeAsync: 10000 },
+        {
+          profileDirectory: profile.dir,
+          agentVersion: "1.5.29",
+          holdsFirstPrompt: true,
+          skipInitialUsage: true,
+          onFollowUpPrompt: ({ send }) =>
+            send(u.msg("Waiting on it now.")).pipe(
+              Effect.andThen(Deferred.await(endFollowUp)),
+              Effect.andThen(send(AGY_USAGE)),
+              Effect.as(END_TURN),
+            ),
+        },
+      );
+      const turn1 = yield* agy.thread.startTurn("turn 1");
+      yield* agy.harness.awaitEventOf(
+        "turn_item.updated",
+        (e) => e.turnItem.type === "assistant_message",
+      );
+      yield* profile.writePlannerStep(0, { status: 3 });
+      yield* agy.send(AGY_USAGE);
+      yield* TestClock.adjust("11 seconds");
+      assert.equal((yield* turn1.awaitTerminal()).status, "completed");
+      yield* TestClock.adjust("3 hours");
+      yield* profile.writeCommandStep(1, "call_finished");
+      yield* profile.writeCommandStep(2, agy.command.toolCallId);
+
+      const turn2 = yield* agy.thread.startTurn("wait for the command");
+      yield* agy.harness.awaitEventOf(
+        "turn_item.updated",
+        (e) => e.turnItem.type === "assistant_message" && e.turnItem.text === "Waiting on it now.",
+      );
+      const taskIds = [`${SESSION_ID}/task-2`];
+      assert.deepEqual(
+        (yield* agy.harness.session.awaitBackgroundTasks!({
+          harnessThread: agy.thread.currentHarnessThread(),
+          taskIds: [`${SESSION_ID}/task-1`, ...taskIds],
+          awaited: true,
+        })).matched,
+        taskIds,
+      );
+      yield* Deferred.succeed(endFollowUp, undefined);
+      yield* TestClock.adjust("11 seconds");
+      assert.equal((yield* turn2.awaitTerminal()).status, "completed");
+      const pending = agy.harness.eventsOf("harness_thread.updated").at(-1)
+        ?.harnessThread.pendingBackgroundTasks;
+      assert.deepEqual(
+        pending?.map(({ taskId, awaited }) => ({ taskId, awaited })),
+        [{ taskId: agy.command.toolCallId, awaited: true }],
+      );
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect.each([
+    { last: "waits again on", awaited: true },
+    { last: "releases", awaited: false },
+  ])("from a later turn, $last only the released command it names", ({ awaited }) =>
+    Effect.gen(function* () {
+      const profile = yield* makeAgyProfile("xcode-agy-later-stale-");
+      const endFollowUp = yield* Deferred.make<void>();
+      const agy = yield* openRunningCommand(
+        { WaitMsBeforeAsync: 10000 },
+        {
+          profileDirectory: profile.dir,
+          agentVersion: "1.5.29",
+          holdsFirstPrompt: true,
+          skipInitialUsage: true,
+          onFollowUpPrompt: ({ send }) =>
+            send(u.msg("On it.")).pipe(
+              Effect.andThen(Deferred.await(endFollowUp)),
+              Effect.andThen(send(AGY_USAGE)),
+              Effect.as(END_TURN),
+            ),
+        },
+      );
+      const wait = (taskId: string, awaited: boolean) =>
+        agy.harness.session.awaitBackgroundTasks!({
+          harnessThread: agy.thread.currentHarnessThread(),
+          taskIds: [taskId],
+          awaited,
+        }).pipe(Effect.map(({ matched }) => matched));
+      const turn1 = yield* agy.thread.startTurn("turn 1");
+      yield* agy.harness.awaitEventOf(
+        "turn_item.updated",
+        (e) => e.turnItem.type === "assistant_message",
+      );
+      assert.deepEqual(yield* wait("task-2", false), ["task-2"]);
+      yield* profile.writePlannerStep(0, { status: 3 });
+      yield* agy.send(AGY_USAGE);
+      yield* TestClock.adjust("11 seconds");
+      assert.equal((yield* turn1.awaitTerminal()).status, "completed");
+
+      yield* profile.writeCommandStep(1, "call_finished");
+      yield* profile.writeCommandStep(2, agy.command.toolCallId);
+
+      const turn2 = yield* agy.thread.startTurn("turn 2");
+      yield* agy.harness.awaitEventOf(
+        "turn_item.updated",
+        (e) => e.turnItem.type === "assistant_message" && e.turnItem.text === "On it.",
+      );
+      assert.deepEqual(yield* wait("task-1", true), []);
+      assert.deepEqual(yield* wait("task-2", true), ["task-2"]);
+      assert.deepEqual(yield* wait("task-1", false), []);
+      if (!awaited) assert.deepEqual(yield* wait("task-2", false), ["task-2"]);
+      yield* Deferred.succeed(endFollowUp, undefined);
+      yield* TestClock.adjust("11 seconds");
+      assert.equal((yield* turn2.awaitTerminal()).status, "completed");
+      const pending = agy.harness.eventsOf("harness_thread.updated").at(-1)
+        ?.harnessThread.pendingBackgroundTasks;
+      assert.deepEqual(
+        (pending ?? []).map((task) => task.taskId),
+        awaited ? [agy.command.toolCallId] : [],
+      );
     }).pipe(Effect.provide(layerSession)),
   );
 
@@ -3985,7 +4226,7 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
     }).pipe(Effect.provide(layerSession)),
   );
 
-  // regression: #60043 a command started by a wake must survive a follow-up after the wake's hold expires
+  // regression: a command started by a wake must survive a follow-up after the wake's hold expires
   it.effect(
     "keeps agy running for a wake's command after its hold expires and a follow-up ends",
     () =>
@@ -4062,6 +4303,64 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
       }).pipe(Effect.provide(layerSession)),
   );
 
+  it.effect(
+    "reports the settled thread's lost command before clearing it when the agent exits",
+    () =>
+      Effect.gen(function* () {
+        const profile = yield* makeAgyProfile("xcode-agy-exit-bg-");
+        const agy = yield* openRunningCommand(
+          { WaitMsBeforeAsync: 10000 },
+          {
+            profileDirectory: profile.dir,
+            agentVersion: "1.5.29",
+            holdsFirstPrompt: true,
+            skipInitialUsage: true,
+          },
+        );
+        const turn1 = yield* agy.thread.startTurn("turn 1");
+        yield* agy.harness.awaitEventOf(
+          "turn_item.updated",
+          (e) => e.turnItem.type === "assistant_message",
+        );
+        yield* profile.writePlannerStep(0, { status: 3 });
+        yield* agy.send(AGY_USAGE);
+        yield* TestClock.adjust("11 seconds");
+        assert.equal((yield* turn1.awaitTerminal()).status, "completed");
+        const eventsBeforeExit = agy.harness.events().length;
+        const updatesBeforeExit = new Set(agy.harness.eventsOf("harness_thread.updated"));
+
+        yield* agy.controller().terminate(acpTransportError("agent exited"));
+        const clearedThread = yield* agy.harness.awaitEventOf(
+          "harness_thread.updated",
+          (event) =>
+            !updatesBeforeExit.has(event) &&
+            (event.harnessThread.pendingBackgroundTasks ?? []).length === 0,
+        );
+        const afterExit = agy.harness.events().slice(eventsBeforeExit);
+        const lostIndex = afterExit.findIndex((event) => event.type === "background_work.lost");
+        const clearIndex = afterExit.findIndex(
+          (event) =>
+            event.type === "harness_thread.updated" &&
+            (event.harnessThread.pendingBackgroundTasks ?? []).length === 0,
+        );
+        assert.isAtLeast(lostIndex, 0);
+        assert.isBelow(lostIndex, clearIndex);
+        const lost = afterExit[lostIndex];
+        assert.equal(lost?.type, "background_work.lost");
+        if (lost?.type === "background_work.lost") {
+          assert.deepEqual(lost.tasks, [
+            {
+              taskId: agy.command.toolCallId,
+              kind: "command",
+              description: agy.command.title,
+              awaited: true,
+            },
+          ]);
+        }
+        assert.equal(clearedThread.harnessThread.status, "idle");
+      }).pipe(Effect.provide(layerSession)),
+  );
+
   it.effect("keeps an open prompt running when PLANNER_RESPONSE still has pending tool calls", () =>
     Effect.gen(function* () {
       const profile = yield* makeAgyProfile("xcode-agy-toolcall-");
@@ -4086,7 +4385,7 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
     }).pipe(Effect.provide(layerSession)),
   );
 
-  // regression: #47620 Stop on an unsettled prompt recycles the desynchronized agy process
+  // regression: Stop on an unsettled prompt recycles the desynchronized agy process
   it.effect("recycles the Antigravity runtime after Stop on an unsettled prompt", () =>
     Effect.gen(function* () {
       const resumedSessions: Array<string> = [];
@@ -4119,7 +4418,7 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
     }).pipe(Effect.provide(layerSession)),
   );
 
-  // regression: #47620 cancel agy auto-resume before RestartContinuation prompts unless detached subagents run
+  // regression: cancel agy auto-resume before RestartContinuation prompts unless detached subagents run
   it.effect.each([
     {
       label: "cancels before a restart continuation on a freshly resumed session",

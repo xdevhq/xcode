@@ -5,10 +5,8 @@ import {
   type EnvironmentId,
   type ScopedThreadRef,
 } from "@xcode/contracts";
-
 import { cn } from "~/lib/utils";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
-
 import { Button } from "../ui/button";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { PullRequestMarkdown } from "./PullRequestMarkdown";
@@ -53,7 +51,8 @@ export function PullRequestMarkdownEditor({
   const [seed, setSeed] = useState(value);
   if (seed !== value) {
     setSeed(value);
-    setDraft(value);
+    // Each issue or comment mounts its own editor, so a new value is a refresh: keep typed text.
+    if (draft === seed) setDraft(value);
   }
   const empty = draft.trim().length === 0;
   const saveDisabled = !canWriteSourceControl || saving || (empty && !allowEmpty);

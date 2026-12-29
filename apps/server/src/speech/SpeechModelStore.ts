@@ -13,9 +13,7 @@ import * as PlatformError from "effect/PlatformError";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-
 import * as HostProcess from "@xcode/shared/HostProcess";
-
 import * as ServerConfig from "../config.ts";
 import { UNTRUSTED_CERTIFICATE_CODES } from "../httpClientErrors.ts";
 import { expandHomePath } from "../os-jank.ts";
@@ -334,13 +332,14 @@ const make = Effect.gen(function* () {
       const linked = new Set<ModelFile>();
       for (const { file, size } of yield* filesUnder(root)) {
         for (const model of models) {
-          if (model.size !== size || linked.has(model)) continue;
+          const version = fileVersion(model, size);
+          if (!version || linked.has(model)) continue;
           const finalPath = modelPath(model);
           // Pointing at X Code's own model folder must not replace a file with a link to itself.
           if ((yield* realPath(file)) === (yield* realPath(finalPath))) continue;
           if (yield* verifiedPath(model, finalPath)) continue;
           const hashed = yield* expectedFile(model, file);
-          if (!hashed || !(yield* digestMatches(model.sha256, file))) continue;
+          if (!hashed || !(yield* digestMatches(version.sha256, file))) continue;
           // Staged then renamed, so a failed link never removes the file already installed.
           const staged = `${finalPath}.${yield* random.uuidV4()}.part`;
           // Windows grants symlinks only to privileged accounts; a hard link also shares the bytes.

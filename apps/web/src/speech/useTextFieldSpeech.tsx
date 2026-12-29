@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, ProjectId } from "@xcode/contracts";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
-
 import {
   ComposerDictationLevel,
   ComposerDictationLevelPill,
@@ -66,7 +65,6 @@ export function useTextFieldSpeech(input: {
     speech,
     disabled: input.disabled ?? false,
     terminalOpen: false,
-    modelPickerOpen: false,
     targetRef: input.textareaRef,
   });
   return { ...speech, ownerKey: input.ownerKey, shortcutLabel };

@@ -15,7 +15,6 @@ import {
   useState,
 } from "react";
 import { T, useGT } from "gt-react";
-
 import { Button } from "~/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import { Tooltip, TooltipTrigger } from "~/components/ui/tooltip";
@@ -178,11 +177,13 @@ export function PreviewChromeRow({
                     if (event.nativeEvent.isComposing || event.keyCode === 229) {
                       // A trusted Enter would still submit the form implicitly.
                       if (event.key === "Enter") event.preventDefault();
+                      if (event.key === "Escape") event.stopPropagation();
                       return;
                     }
                     if (event.key === "Enter") submit(event);
                     if (event.key === "Escape") {
                       event.preventDefault();
+                      event.stopPropagation();
                       setDraft(url);
                       inputRef.current?.blur();
                     }

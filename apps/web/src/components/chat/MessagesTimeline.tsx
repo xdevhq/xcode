@@ -44,13 +44,6 @@ import { flushSync } from "react-dom";
 import { observeResize } from "~/lib/observeResize";
 import { preserveReadingPosition } from "~/lib/preserveReadingPosition";
 import { useStableCallback } from "~/hooks/useStableCallback";
-
-const NOOP_USE_ARTIFACT_TEMPLATE = () => {};
-const EMPTY_PENDING_APPROVALS: ReadonlyArray<PendingApproval> = [];
-const EMPTY_RESPONDING_REQUEST_IDS: TimelineRowSharedState["respondingRequestIds"] = [];
-
-const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
-
 import { resolveChatListAnchoredEndSpace } from "@xcode/shared/chatList";
 import { observeVisibleAnimation } from "../../lib/visibleAnimation";
 import {
@@ -129,7 +122,6 @@ import { type ClientSettings, type TimestampFormat } from "@xcode/contracts/sett
 import { useClientSettings } from "../../hooks/useSettings";
 import { DiffStatLabel } from "./DiffStatLabel";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
-
 import { TimelineMinimap } from "./TimelineMinimap";
 import {
   type TimelineRowSharedState,
@@ -187,6 +179,12 @@ import {
   runFoldsAfterLatestRunChange,
   toggleRunFold,
 } from "@xcode/client-runtime/work-log/run-folds";
+
+const NOOP_USE_ARTIFACT_TEMPLATE = () => {};
+const EMPTY_PENDING_APPROVALS: ReadonlyArray<PendingApproval> = [];
+const EMPTY_RESPONDING_REQUEST_IDS: TimelineRowSharedState["respondingRequestIds"] = [];
+
+const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
 
 function timelineListStateFor(identity: string): {
   readonly identity: string;
@@ -407,8 +405,7 @@ export function MessagesTimeline(props: MessagesTimelineProps) {
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- Speech follows the displayed thread rather than the lifetime of virtualized message rows.
   useEffect(
     () => () => {
-      if (readAloudController.getSnapshot().id?.startsWith(`${props.routeThreadKey}:`))
-        readAloudController.stop();
+      readAloudController.stopMatching((id) => id.startsWith(`${props.routeThreadKey}:`));
     },
     [props.routeThreadKey],
   );
@@ -2060,6 +2057,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 hasPersistentGutter={minimapHasPersistentGutter}
                 hitStrip={minimapHitStrip}
                 stripMap={minimapStripMap}
+                onMarksRegroup={scheduleMinimapRefresh}
                 onSelect={(item) => {
                   navigateTimeline();
                   void listRef.current?.scrollToIndex({

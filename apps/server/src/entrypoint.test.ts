@@ -5,12 +5,9 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeURL from "node:url";
-
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { renderBootServiceUnit } from "./cloud/bootService.ts";
-import { isEntrypoint } from "./entrypoint.ts";
-import { symlinksSupported } from "@xcode/shared/testing/symlinks";
 
 const binPath = NodeURL.fileURLToPath(new URL("./bin.ts", import.meta.url));
 const isLinux = HostProcess.Platform.defaultValue() === "linux";
@@ -21,42 +18,7 @@ const makeTempDir = () => {
   return dir;
 };
 
-describe("isEntrypoint", () => {
-  it("matches the entrypoint path when the runtime has no import.meta.main", () => {
-    // Node 22.16, 22.17 and 23.11 are inside `engines.node` but leave it undefined.
-    const dir = makeTempDir();
-    const entry = NodePath.join(dir, "bin.mjs");
-    NodeFS.writeFileSync(entry, "");
-
-    expect(
-      isEntrypoint({
-        moduleUrl: NodeURL.pathToFileURL(entry).href,
-        entryPath: entry,
-        runtimeMain: undefined,
-      }),
-    ).toBe(true);
-  });
-
-  it.skipIf(!symlinksSupported)(
-    "matches through a symlinked entrypoint, as npm and npx install it",
-    () => {
-      const dir = makeTempDir();
-      const real = NodePath.join(dir, "bin.mjs");
-      const link = NodePath.join(dir, "xcode-cli");
-      NodeFS.writeFileSync(real, "");
-      NodeFS.symlinkSync(real, link);
-
-      // macOS temp directories can be symlinks; Node resolves module URLs to real paths.
-      expect(
-        isEntrypoint({
-          moduleUrl: NodeURL.pathToFileURL(NodeFS.realpathSync(real)).href,
-          entryPath: link,
-          runtimeMain: undefined,
-        }),
-      ).toBe(true);
-    },
-  );
-
+describe("xcode CLI", () => {
   it.skipIf(!isLinux)(
     "sets /proc/<pid>/comm to xcode without overwriting /proc/<pid>/cmdline",
     () => {
@@ -104,9 +66,7 @@ describe("isEntrypoint", () => {
       expect(proc.cmdline.join(" ")).toMatch(/ serve --host 127\.0\.0\.1 --port \d+/);
     },
   );
-});
 
-describe("xcode CLI", () => {
   // regression: #62813
   it.skipIf(!isLinux)("doctor restarts the service when its terminal hangs up", () => {
     const dir = makeTempDir();

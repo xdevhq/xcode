@@ -24,7 +24,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
-
 import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
 import * as ProjectStore from "../../../orchestration-v2/ProjectStore.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
@@ -585,6 +584,20 @@ it.effect("a launch with a model its provider does not advertise creates no thre
   Effect.scoped(
     Effect.gen(function* () {
       const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+      const configuredFast: ServerHarness["models"][number]["capabilities"] = {
+        optionDescriptors: [
+          {
+            id: "serviceTier",
+            label: "Service Tier",
+            type: "select",
+            options: [
+              { id: "default", label: "Standard" },
+              { id: "priority", label: "Fast", isDefault: true },
+            ],
+            currentValue: "priority",
+          },
+        ],
+      };
       const harnesses: ServerHarness[] = ["claudeAgent", "codex"].map((driver) => ({
         instanceId: HarnessInstanceId.make(driver),
         driver: HarnessDriverKind.make(driver),
@@ -609,7 +622,7 @@ it.effect("a launch with a model its provider does not advertise creates no thre
                 name: "GPT",
                 provider: "test",
                 isCustom: false,
-                capabilities: null,
+                capabilities: configuredFast,
               },
         ],
         slashCommands: [],
@@ -629,14 +642,14 @@ it.effect("a launch with a model its provider does not advertise creates no thre
                       name: "GPT",
                       provider: "test",
                       isCustom: false,
-                      capabilities: null,
+                      capabilities: configuredFast,
                     },
                     {
                       slug: "folder-local",
                       name: "Local",
                       provider: "test",
                       isCustom: false,
-                      capabilities: null,
+                      capabilities: configuredFast,
                     },
                   ],
                 },
@@ -647,6 +660,8 @@ it.effect("a launch with a model its provider does not advertise creates no thre
         runtimeModeCeiling: "auto",
         launched,
         harnesses,
+        linked: true,
+        overrideModel: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
       });
       const launchWith = (instanceId: string, model: string) =>
         call("xcode_thread_launch", {
@@ -672,9 +687,18 @@ it.effect("a launch with a model its provider does not advertise creates no thre
         modelSelection: { instanceId: "claudeAgent", model: "Opus" },
       });
       expect(yield* launchWith("codex", "folder-local")).toMatchObject({
-        modelSelection: { instanceId: "codex", model: "folder-local" },
+        modelSelection: {
+          instanceId: "codex",
+          model: "folder-local",
+          // Nobody chose the Fast tier that the user's Codex config sets.
+          options: [{ id: "serviceTier", value: "default" }],
+        },
       });
-      expect(launched).toHaveLength(2);
+      const byDefault = yield* call("xcode_thread_launch", { title: "Fix", projectId });
+      expect(byDefault.at(-1)?.result).toMatchObject({
+        modelSelection: { model: "gpt-5.4", options: [{ id: "serviceTier", value: "default" }] },
+      });
+      expect(launched).toHaveLength(3);
     }),
   ),
 );

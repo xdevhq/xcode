@@ -1,7 +1,6 @@
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
-
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { issueEnvironment, refreshIssueLists } from "../../state/issues";
@@ -52,7 +51,7 @@ export function IssueEditScreen({ route }: StaticScreenProps<IssueEditParams>) {
       return;
     }
     refreshIssueLists(target.environmentId);
-    navigation.goBack();
+    if (navigation.isFocused()) navigation.goBack();
   };
   return (
     <PullRequestSheetContent

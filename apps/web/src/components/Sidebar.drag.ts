@@ -105,7 +105,10 @@ export function restrictCarriedRowsToScrollContent(
 
 export function createSidebarCollisionDetection(
   isValidTarget: (id: string) => boolean,
-  { items }: { items?: readonly SidebarListItem[] } = {},
+  {
+    items,
+    passedOver,
+  }: { items?: readonly SidebarListItem[]; passedOver?: ReadonlySet<string> } = {},
 ): CollisionDetection {
   const validity = new Map<string, boolean>();
   const settledId = sidebarMarkerId("settled-header");
@@ -122,7 +125,16 @@ export function createSidebarCollisionDetection(
     if (items && source?.kind === "group") {
       return [{ id: groupDragOver(items, source, args, valid) }];
     }
-    const nearest = closestCenter(args)[0]?.id;
+    const nearest = closestCenter(
+      passedOver
+        ? {
+            ...args,
+            droppableContainers: args.droppableContainers.filter(
+              ({ id }) => !passedOver.has(String(id)),
+            ),
+          }
+        : args,
+    )[0]?.id;
     if (nearest === undefined) return [];
     if (nearest === active.id || valid(String(nearest))) return [{ id: nearest }];
     // In a short list the card stops at the list's end with its middle still nearer to the shelf
@@ -264,8 +276,11 @@ export function createSidebarSortingStrategy(input: {
       marker("pinned-header");
       projected.push(...groups.pinned);
     }
-    marker("pinned-divider");
-    section("active");
+    // Between project folders only Saved sorts, so the list holds nothing above it.
+    if (hasMarker("pinned-divider")) {
+      marker("pinned-divider");
+      section("active");
+    }
     if (hasMarker("working-header")) {
       marker("working-header");
       projected.push(...groups.working);

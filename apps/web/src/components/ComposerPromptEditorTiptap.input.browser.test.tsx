@@ -30,6 +30,7 @@ import {
   flatToPm,
   markdownToFlat,
   pmToFlat,
+  buildDocJson,
 } from "@xcode/client-runtime/composer-editor/rich-text-doc";
 import { isMacPlatform } from "~/lib/utils";
 import { registerCommands } from "~/shortcuts/dispatcher";
@@ -446,7 +447,6 @@ function RecordingComposer({ cancel }: { cancel: () => void }) {
     },
     disabled: false,
     terminalOpen: false,
-    modelPickerOpen: false,
   });
   return composer("");
 }
@@ -623,7 +623,7 @@ it("keeps unknown dollar names editable when restoring and pasting a draft", asy
   expect(serializeEditorDoc(editor.state.doc).value).toBe(value);
 });
 
-// regression: #25180 Tiptap's paste rules styled the pasted text a second time
+// regression: Tiptap's paste rules styled the pasted text a second time
 it.each([
   "Read https://example.com/_handle_/status/1 and open src/__test__.tsx",
   "signal = (7 * 2**3 * 5)**4",
@@ -689,7 +689,7 @@ it.each([{ value: "before after", caret: "before ".length, expected: "before foo
   },
 );
 
-// regression: #31079 paste rules restyled dropped text, and dropped Markdown skipped the composer's parser
+// regression: paste rules restyled dropped text, and dropped Markdown skipped the composer's parser
 it.each([["a **bold** and *soft* word", "a bold and soft word"]])(
   "drops %s like a paste",
   async (dropped, shown) => {
@@ -1203,11 +1203,12 @@ it("syncs the code block language picker with the composer editable state", asyn
   expect(editor.state.doc.firstChild?.attrs.language).toBe("ts");
 });
 
-// regression: #55105 pasting lines into an empty item kept only the first pasted line in the list
+// regression: pasting lines into an empty item kept only the first pasted line in the list
 it.each([
   ["- a\n- b\n- c", "- a\n- b\n- c"],
   ["- a\n- b\n", "- a\n- b\n- "],
   ["- a\n- b\n\n", "- a\n- b\n- \n- "],
+  ["  + a\n    * nested\n  * b\n", "- a\n  * nested\n- b\n- "],
   [
     "First example line.\nSecond example line.\nThird example line.\nFourth example line.",
     "- First example line.\n- Second example line.\n- Third example line.\n- Fourth example line.",
@@ -1228,14 +1229,55 @@ it.each([
     clipboardData.setData("text/plain", pasted);
     editor.view.dom.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
   });
-  expect(serializeEditorDoc(editor.state.doc).value).toBe(`- test\n- test\n${items}\n- test`);
+  const serialized = serializeEditorDoc(editor.state.doc).value;
+  expect(serialized).toBe(`- test\n- test\n${items}\n- test`);
+  const rebuilt = editor.schema.nodeFromJSON(buildDocJson(serialized, () => null));
+  expect(editor.state.doc.toString()).toBe(rebuilt.toString());
 });
 
 it.each([
-  ["1. a\n2. b\n   - c", "8. x\n9. a\n10. b\n    - c\n11. y\n    - z"],
-  ["1. a\n2. b\n   - c\n3. d", "8. x\n9. a\n10. b\n    - c\n11. d\n12. y\n    - z"],
-])("pastes %j into item 9 with nested items kept under item 10", async (pasted, expected) => {
-  await using screen = await mountEditor("8. x\n9. \n10. y\n    - z");
+  ["* a\n* [x] b", "- a\n* [x] b", ""],
+  ["* a\n  - [x", "- a\n  * [x] b", "] b"],
+])(
+  "keeps pasted marker when normalizing %j would change item type",
+  async (pasted, items, target) => {
+    await using screen = await mountEditor(`- test\n- ${target}\n- test`);
+    const { editor } = screen;
+    let at = -1;
+    editor.state.doc.descendants((node, pos) => {
+      if (at === -1 && node.type.name === "paragraph" && node.textContent === target) at = pos + 1;
+    });
+    expect(at).toBeGreaterThan(0);
+    await act(async () => {
+      editor.commands.setTextSelection(at);
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", pasted);
+      editor.view.dom.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData, cancelable: true }),
+      );
+    });
+    const serialized = serializeEditorDoc(editor.state.doc).value;
+    expect(serialized).toBe(`- test\n${items}\n- test`);
+    const rebuilt = editor.schema.nodeFromJSON(buildDocJson(serialized, () => null));
+    expect(editor.state.doc.toString()).toBe(rebuilt.toString());
+  },
+);
+
+it.each([
+  ["1. a\n2. b\n   - c", "8. x\n9. \n10. y\n    - z", "8. x\n9. a\n10. b\n    - c\n11. y\n    - z"],
+  [
+    "1. a\n2. b\n   - c\n3. d",
+    "8. x\n9. \n10. y\n    - z",
+    "8. x\n9. a\n10. b\n    - c\n11. d\n12. y\n    - z",
+  ],
+  ["  1. parent\n     - child", "9. x\n10. \n11. y", "9. x\n10. parent\n    - child\n11. y"],
+  [
+    "    * a\n      + a1\n  + b",
+    "- parent\n  - \n  - after",
+    "- parent\n  - a\n    + a1\n  - b\n  - after",
+  ],
+])("pastes %j into %j keeping nested items aligned", async (pasted, initial, expected) => {
+  await using screen = await mountEditor(initial);
   const { editor } = screen;
   let emptyItemAt = -1;
   editor.state.doc.descendants((node, pos) => {
@@ -1249,7 +1291,10 @@ it.each([
     clipboardData.setData("text/plain", pasted);
     editor.view.dom.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
   });
-  expect(serializeEditorDoc(editor.state.doc).value).toBe(expected);
+  const serialized = serializeEditorDoc(editor.state.doc).value;
+  expect(serialized).toBe(expected);
+  const rebuilt = editor.schema.nodeFromJSON(buildDocJson(serialized, () => null));
+  expect(editor.state.doc.toString()).toBe(rebuilt.toString());
 });
 
 it.each([

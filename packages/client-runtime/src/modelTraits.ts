@@ -1,19 +1,16 @@
-import type {
-  ModelSelection,
-  HarnessOptionChoice,
-  HarnessOptionDescriptor,
-} from "@xcode/contracts";
+import type { ModelSelection, HarnessOptionDescriptor } from "@xcode/contracts";
 import {
   buildHarnessOptionSelectionsFromDescriptors,
   getHarnessOptionCurrentLabel,
   getHarnessOptionCurrentValue,
   isClaudeUltrathinkPrompt,
+  serviceTierSpeed,
 } from "@xcode/shared/model";
 import { REASONING_EFFORT_OPTION_IDS } from "./state/threadExecution.ts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
-export { selectableHarnessOptionChoices } from "@xcode/shared/model";
+export { selectableHarnessOptionChoices, serviceTierSpeed } from "@xcode/shared/model";
 
 /** The model's reasoning control: a known effort id, or a select its agent marked as reasoning. */
 export function isReasoningControl(descriptor: HarnessOptionDescriptor): boolean {
@@ -97,16 +94,6 @@ export function getTraitSelectChange(
       replaceDescriptorCurrentValue(selected.descriptors, descriptor.id, value),
     ),
   };
-}
-
-/** Custom model presets store translated labels. Providers can also give a named tier their own id. */
-export function serviceTierSpeed(
-  option: HarnessOptionChoice | undefined,
-): "fast" | "ultrafast" | null {
-  if (!option || option.id === "default") return null;
-  if (option.id === "ultrafast") return "ultrafast";
-  if (option.id === "fast" || option.id === "priority") return "fast";
-  return option.label === "Fast" ? "fast" : option.label === "Ultrafast" ? "ultrafast" : null;
 }
 
 export function buildTraitsTriggerDisplay(

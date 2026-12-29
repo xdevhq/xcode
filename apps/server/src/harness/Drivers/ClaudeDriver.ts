@@ -15,7 +15,6 @@ import * as Stream from "effect/Stream";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { makeUnavailableUsageLimits } from "@xcode/harness-core/server/usageLimits";
-
 import { makeClaudeTextGeneration } from "../../textGeneration/ClaudeTextGeneration.ts";
 import { resolveClaudeSkillInstallTargets } from "./ClaudeSkillInstallTargets.ts";
 import * as HarnessLatestVersions from "@xcode/harness-core/server/HarnessLatestVersions";
@@ -74,6 +73,7 @@ import {
 import { makeClaudeAuth } from "../ClaudeAuth.ts";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { makeClaudeMaintenanceResolution } from "./ClaudeMaintenance.ts";
+
 const decodeClaudeSettings = Schema.decodeSync(ClaudeSettings);
 
 const DRIVER_KIND = HarnessDriverKind.make("claudeAgent");
@@ -202,6 +202,7 @@ export const ClaudeDriver: HarnessDriver<ClaudeSettings, ClaudeDriverEnv, Path.P
       instanceId,
       driver: DRIVER_KIND,
       hasNeedsOwnTurn: true,
+      hasReadSteers: true,
       // A restart drops the state of stdio MCP servers, and can miss the prompt cache behind a
       // gateway. A running Claude follows external logins itself, so nothing invalidates it.
       viewedIdlePolicy: () => ({ timeoutMs: 8 * 60 * 1000, invalidated: Effect.never }),

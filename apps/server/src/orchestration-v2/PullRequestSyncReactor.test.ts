@@ -31,7 +31,6 @@ import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import { TestClock } from "effect/testing";
-
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ServerActivation from "../serverActivation.ts";
@@ -1115,6 +1114,12 @@ describe("PullRequestSyncReactor", () => {
     {
       name: "a create that unsets a token for the command",
       input: "env -u GITHUB_TOKEN gh pr create --fill",
+      output: "https://github.com/owner/repository/pull/124",
+      linked: [124],
+    },
+    {
+      name: "a token read by a command",
+      input: "GH_TOKEN=$(gh auth token --user work) gh pr create --fill",
       output: "https://github.com/owner/repository/pull/124",
       linked: [124],
     },

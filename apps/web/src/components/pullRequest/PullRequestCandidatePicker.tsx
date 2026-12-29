@@ -1,6 +1,5 @@
 // Menu typeahead consumes search keystrokes; use a combobox.
 import type { ReactNode } from "react";
-
 import { Button } from "../ui/button";
 import {
   Combobox,
@@ -92,6 +91,9 @@ export function PullRequestCandidatePicker<T>({
           return;
         }
         onOpenChange(nextOpen);
+      }}
+      onOpenChangeComplete={(nextOpen) => {
+        if (!nextOpen) onQueryChange("");
       }}
     >
       <ComboboxTrigger

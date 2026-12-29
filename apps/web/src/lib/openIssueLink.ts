@@ -1,8 +1,7 @@
 import type { EnvironmentId, IssueTrackerConnectionList, ScopedThreadRef } from "@xcode/contracts";
 import { resolveIssueLinkTarget } from "@xcode/client-runtime/issue-links";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import type { MouseEvent } from "react";
-
 import { readIssueListPreferences } from "../components/issue/issueListPreferences";
 import { ISSUES_PANEL_REF, PULL_REQUESTS_PANEL_REF, useRightPanelStore } from "../rightPanelStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -29,6 +28,7 @@ export function useOpenIssueLink(
   trackers?: IssueTrackerConnectionList,
 ) => boolean {
   const navigate = useNavigate();
+  const router = useRouter();
   return (event, targetUrl, targetEnvironmentId, trackers) => {
     // Shift and Alt keep their browser meaning (new window, download), as on commit links.
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
@@ -69,7 +69,7 @@ export function useOpenIssueLink(
         key: target.ref.key,
       };
       // Already on the Issues page, the list keeps the filters it is showing.
-      if (window.location.pathname === "/issues") {
+      if (router.state.location.pathname === "/issues") {
         void navigate({
           from: "/issues",
           to: "/issues",

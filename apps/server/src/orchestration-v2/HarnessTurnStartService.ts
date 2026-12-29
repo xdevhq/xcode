@@ -101,6 +101,7 @@ import {
   historicalMessage,
   latestNativeContextUsage,
   handoffWindow,
+  compactionSinceUsage,
 } from "@xcode/harness-core/server/handoffBudget";
 import {
   deliverContextHandoffs,
@@ -139,6 +140,9 @@ import {
   stoppedDelegatedTasksNote,
   stoppedPullRequestWatchesNote,
 } from "./RestartBackgroundNote.ts";
+import { runRanAfter } from "@xcode/shared/orchestrationV2ThreadError";
+import * as Deferred from "effect/Deferred";
+import * as Fiber from "effect/Fiber";
 
 export class HarnessTurnStartError extends Schema.TaggedError<HarnessTurnStartError>()(
   "HarnessTurnStartError",
@@ -269,6 +273,60 @@ export const findBaselineSourceOrdinal = Effect.fn("findBaselineSourceOrdinal")(
 const CUT_TURN_SETTLED = "cut-turn-settled" as const;
 const EARLIER_TURN_ENDED = "earlier-turn-ended" as const;
 const RETRY_ADMISSION = "retry-admission" as const;
+const NATIVE_FORK_PENDING = "native-fork-pending" as const;
+
+/**
+ * Runs a start's native fork in the caller's scope. Copying a long conversation takes minutes and
+ * does not touch the checkout, so a slow one outlives the start, which gives up its checkout lease
+ * and picks the same copy up when it starts again.
+ */
+const makeNativeFork = Effect.fnUntraced(function* (
+  holdForTurnStart: HarnessSessionManager.HarnessSessionManagerV2Shape["holdForTurnStart"],
+) {
+  type Session = HarnessAdapter.HarnessAdapterSessionRuntime;
+  type Fork = ReturnType<Session["forkThread"]>;
+  const scope = yield* Effect.scope;
+  let current:
+    | {
+        readonly session: Session;
+        readonly result: Deferred.Deferred<Effect.Success<Fork>, Effect.Error<Fork>>;
+        readonly fiber: Fiber.Fiber<unknown, unknown>;
+      }
+    | undefined;
+  return {
+    isFor: (session: Session) => current?.session === session,
+    /** None while the copy is still being made. */
+    run: Effect.fnUntraced(function* (
+      session: Session,
+      hold: Parameters<typeof holdForTurnStart>[0],
+      fork: Fork,
+    ) {
+      if (current?.session !== session) {
+        if (current !== undefined) yield* Fiber.interrupt(current.fiber);
+        const result = yield* Deferred.make<Effect.Success<Fork>, Effect.Error<Fork>>();
+        // The session must not be released as idle before the start picks the copy up.
+        const fiber = yield* holdForTurnStart(
+          hold,
+          fork.pipe(
+            Effect.onExit((exit) => Deferred.done(result, exit)),
+            Effect.andThen(Effect.never),
+          ),
+        ).pipe(Effect.forkIn(scope));
+        current = { session, result, fiber };
+      }
+      const { result, fiber } = current;
+      const settled = yield* Deferred.await(result).pipe(
+        Effect.result,
+        Effect.timeoutOption("5 seconds"),
+      );
+      if (Option.isSome(settled)) yield* Fiber.interrupt(fiber);
+      return settled;
+    }),
+    settled: Effect.suspend(() =>
+      current === undefined ? Effect.void : Deferred.await(current.result).pipe(Effect.exit),
+    ),
+  };
+});
 
 /**
  * The latest cancelled or interrupted turn when no adapter said whether it kept the request. Later
@@ -678,6 +736,53 @@ export const layer: Layer.Layer<
                   Effect.succeed({ subagents: [], nodes: [], turnItems: [] }),
               }),
             ),
+        loadOpenStreamedSteps: Effect.fn("HarnessTurnStartService.loadOpenStreamedSteps")(
+          function* (harnessTurnId: HarnessTurnId) {
+            const stored = yield* projectionStore.getThreadRecords(
+              input.threadId,
+              ["messages", "nodes", "turnItems"],
+              {
+                messageRunIds: [input.runId],
+                messageRoles: ["assistant"],
+                nodeRunId: input.runId,
+                turnItemRunIds: [input.runId],
+                turnItemTypes: ["assistant_message", "reasoning", "compaction"],
+                turnItemStatuses: ["pending", "running", "waiting"],
+              },
+            );
+            const turnItems = stored.turnItems.filter(
+              (item) => item.harnessTurnId === harnessTurnId,
+            );
+            const messageIds = new Set(
+              turnItems.flatMap((item) =>
+                item.type === "assistant_message" ? [item.messageId] : [],
+              ),
+            );
+            // Compactions have no node kind of their own: some share the root node, others get a
+            // tool or system node with the same native item.
+            const compactions = new Map(
+              turnItems.flatMap((item) =>
+                item.type === "compaction" && item.nodeId !== null && item.nativeItemRef !== null
+                  ? [[item.nodeId, item.nativeItemRef.nativeId] as const]
+                  : [],
+              ),
+            );
+            return {
+              turnItems,
+              messages: stored.messages.filter(
+                (message) => message.streaming && messageIds.has(message.id),
+              ),
+              nodes: stored.nodes.filter(
+                (node) =>
+                  node.harnessTurnId === harnessTurnId &&
+                  (node.kind === "assistant_message" ||
+                    node.kind === "reasoning" ||
+                    (node.nativeItemRef !== null &&
+                      compactions.get(node.id) === node.nativeItemRef.nativeId)),
+              ),
+            };
+          },
+        ),
         loadRunInterruptReason: () =>
           projectionStore
             .getThreadRecords(input.threadId, ["turnItems"], {
@@ -1139,6 +1244,7 @@ export const layer: Layer.Layer<
       captureRestoredSetup: (setup: RestoredWorktreeSetup) => void,
       admissionValid: Effect.Effect<boolean> | undefined,
       sharedPaths: ReadonlySet<string> | undefined,
+      nativeFork: Effect.Success<ReturnType<typeof makeNativeFork>>,
     ) {
       const { runId, threadId } = input;
       let projection = yield* projectionStore.getTurnStartContext(input.threadId, runId);
@@ -2445,16 +2551,57 @@ export const layer: Layer.Layer<
           (source) =>
             source.harnessThreadId === harnessThread.id && deliveredAttemptIds.has(source.id),
         );
-        // Without telemetry a handoff's budget includes every accepted native input.
-        const nativeContextEstimate = Effect.gen(function* () {
+        // Without telemetry a handoff's budget includes every native input accepted since /compact.
+        const nativeContextEstimate = Effect.fnUntraced(function* (
+          budgetHarnessThread: OrchestrationV2HarnessThread,
+          compactedBy: OrchestrationV2Run | undefined,
+        ) {
           if (!sameNativeThread) return 0;
+          if (compactedBy !== undefined) {
+            // The projection always holds the last completed run, so it shows whether any ran since.
+            const ranSince = new Set(
+              projection.runs
+                .filter((source) => runRanAfter(source, compactedBy))
+                .map((source) => source.id),
+            );
+            if (
+              !acceptedAttempts.some(
+                (source) => source.runId !== run.id && ranSince.has(source.runId),
+              ) &&
+              !settledHandoffs.some((handoff) =>
+                ranSince.has(handoff.delivery?.runId ?? handoff.targetRunId),
+              )
+            )
+              return 0;
+          }
           const records = yield* fullTurnRecords;
           const delivered = new Set(
             records.harnessTurns.filter(isDeliveredHarnessTurn).map((turn) => turn.runAttemptId),
           );
-          const accepted = records.attempts.filter(
-            (source) => source.harnessThreadId === harnessThread.id && delivered.has(source.id),
+          const compactedRunIds = new Set(
+            compactedBy === undefined
+              ? []
+              : records.runs
+                  .filter((source) => !runRanAfter(source, compactedBy))
+                  .map((source) => source.id),
           );
+          const accepted = records.attempts.filter(
+            (source) =>
+              source.harnessThreadId === harnessThread.id &&
+              delivered.has(source.id) &&
+              !compactedRunIds.has(source.runId),
+          );
+          const nativeHandoffItemIds =
+            compactedBy === undefined
+              ? deliveredItemIds
+              : new Set(
+                  settledHandoffs
+                    .filter(
+                      (handoff) =>
+                        !compactedRunIds.has(handoff.delivery?.runId ?? handoff.targetRunId),
+                    )
+                    .flatMap((handoff) => handoff.delivery?.itemIds ?? []),
+                );
           const nativeInputRunIds = new Set(
             accepted
               .filter(
@@ -2500,7 +2647,10 @@ export const layer: Layer.Layer<
                     !isCovered(item) &&
                     !legacyRecoveredRunIds.has(item.runId) &&
                     !rolledBackRunIds.has(item.runId)));
-              if (item.runId === run.id || (!acceptedNatively && !deliveredItemIds.has(item.id)))
+              if (
+                item.runId === run.id ||
+                (!acceptedNatively && !nativeHandoffItemIds.has(item.id))
+              )
                 return 0;
               const historical = historicalMessage(item);
               const nativeAttachments =
@@ -2517,10 +2667,6 @@ export const layer: Layer.Layer<
         const modelContextWindow =
           knownModelWindow ??
           (handoffUsage !== null || reuseTelemetry ? previousUsage?.maxTokens : undefined);
-        const budgetHarnessThread = {
-          ...loadedHarnessThread,
-          contextUsage: handoffUsage,
-        };
         const missedRuns = projection.runs.filter(
           (source) =>
             source.ordinal < run.ordinal &&
@@ -2540,6 +2686,15 @@ export const layer: Layer.Layer<
           missedRuns,
           missedRunIds,
           budget: Effect.gen(function* () {
+            // Adapters that report usage on the harness thread reset it there when they compact.
+            const compactedBy =
+              handoffUsage === null || measuredContext === undefined
+                ? undefined
+                : compactionSinceUsage(projection, harnessThread.id, measuredContext.reportedAt);
+            const budgetHarnessThread = {
+              ...loadedHarnessThread,
+              contextUsage: compactedBy === undefined ? handoffUsage : null,
+            };
             return handoffBudget({
               tokenCap,
               modelContextWindow,
@@ -2548,7 +2703,7 @@ export const layer: Layer.Layer<
               harnessThread: budgetHarnessThread,
               nativeContextEstimate:
                 budgetHarnessThread.contextUsage?.usedTokens === undefined
-                  ? yield* nativeContextEstimate
+                  ? yield* nativeContextEstimate(budgetHarnessThread, compactedBy)
                   : 0,
             });
           }),
@@ -2835,19 +2990,26 @@ export const layer: Layer.Layer<
           );
           let nativeForkFailure: string | undefined;
           if (
-            (sourceRun.status === "completed" || sourceRun.status === "waiting") &&
-            (!sourceBusy ||
-              canForkBusySourceNatively(
-                session.harnessSession.capabilities,
-                sourceHarnessTurn?.nativeTurnRef != null,
-              ))
+            nativeFork.isFor(session) ||
+            ((sourceRun.status === "completed" || sourceRun.status === "waiting") &&
+              (!sourceBusy ||
+                canForkBusySourceNatively(
+                  session.harnessSession.capabilities,
+                  sourceHarnessTurn?.nativeTurnRef != null,
+                )))
           ) {
             const sourceMessage = (yield* projectionStore.getThreadRecords(
               nativeForkTransfer.sourceThreadId,
               ["messages"],
               { messageIds: [sourceRun.userMessageId] },
             )).messages.find((message) => message.id === sourceRun.userMessageId);
-            const forked = yield* Effect.result(
+            const settledFork = yield* nativeFork.run(
+              session,
+              {
+                harnessSessionId,
+                harnessThreadId: harnessThread.id,
+                runOrdinal: run.ordinal,
+              },
               session.forkThread({
                 sourceHarnessThread,
                 sourceRunHasAssistantMessage: projectionStore
@@ -2868,6 +3030,8 @@ export const layer: Layer.Layer<
                 ...(sourceMessage === undefined ? {} : { message: sourceMessage }),
               }),
             );
+            if (Option.isNone(settledFork)) return NATIVE_FORK_PENDING;
+            const forked = settledFork.value;
             if (forked._tag === "Success") return forked.success;
             if (input.willRetry === true) return yield* forked.failure;
             if (!(yield* isCurrentAttemptInStatus("starting"))) return undefined;
@@ -3342,6 +3506,11 @@ export const layer: Layer.Layer<
       });
       const loadedHarnessThread = yield* loadHarnessThread;
       if (loadedHarnessThread === undefined) return;
+      if (loadedHarnessThread === NATIVE_FORK_PENDING) {
+        // The repeated start captures the same baseline; never let the two write at once.
+        yield* baseline;
+        return NATIVE_FORK_PENDING;
+      }
       if (!(yield* isCurrentAttemptInStatus("starting"))) {
         return;
       }
@@ -4327,6 +4496,7 @@ export const layer: Layer.Layer<
             }),
           ),
         loadUnsettledWork: runControls.loadUnsettledWork,
+        loadOpenStreamedSteps: runControls.loadOpenStreamedSteps,
         ...(prompt.steers.length === 0
           ? {}
           : { onPromptAccepted: settleJoinedSteers(run, prompt.steers) }),
@@ -4432,6 +4602,7 @@ export const layer: Layer.Layer<
           }
           const admissionValid = admission?.valid;
           let policyPaths: ReadonlyArray<string> = [];
+          const nativeFork = yield* makeNativeFork(harnessSessions.holdForTurnStart);
           const withLease = Effect.gen(function* () {
             const project =
               thread.worktreePath === null
@@ -4449,6 +4620,7 @@ export const layer: Layer.Layer<
                   captureRestoredSetup,
                   admissionValid,
                   shared?.paths,
+                  nativeFork,
                 ),
               ),
             );
@@ -4475,11 +4647,15 @@ export const layer: Layer.Layer<
           let harnessTurn = yield* withLease;
           while (
             harnessTurn === RETRY_ADMISSION ||
+            harnessTurn === NATIVE_FORK_PENDING ||
             (harnessTurn && ("retryCheckout" in harnessTurn || "worktreeSetup" in harnessTurn))
           ) {
             if (harnessTurn === RETRY_ADMISSION) {
               if (!admission) return;
               yield* admission.retry;
+            } else if (harnessTurn === NATIVE_FORK_PENDING) {
+              yield* nativeFork.settled;
+              thread = (yield* projectionStore.getThreadRecords(input.threadId, [])).thread;
             } else if (harnessTurn.retryCheckout !== undefined) {
               thread = harnessTurn.retryCheckout.thread;
               // A policy override can name a cwd outside the project. Lease it on retry, but

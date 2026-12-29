@@ -1,6 +1,5 @@
 import { recognizeRemoteWith } from "@xcode/source-control-core/shared/definition";
 import { describe, expect, it } from "vite-plus/test";
-
 import { definition } from "./definition.ts";
 
 const parse = (url: string) => definition.parseChangeRequestUrl(new URL(url));
@@ -180,6 +179,15 @@ describe("GitHub repository page URLs", () => {
     );
     expect(repositoryUrl("https://github.com/o/r.git?ref=main")).toBe("https://github.com/o/r.git");
     expect(repositoryUrl("https://github.com/o/r/pulls")).toBe("https://github.com/o/r");
+    for (const page of [
+      "fork",
+      "forks",
+      "new/main/docs?filename=guide.md",
+      "upload/main",
+      "delete/main/README.md",
+    ]) {
+      expect(repositoryUrl(`https://github.com/o/r/${page}`)).toBe("https://github.com/o/r");
+    }
     expect(repositoryUrl("https://github.com/o/r/security/advisories")).toBe(
       "https://github.com/o/r",
     );

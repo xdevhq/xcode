@@ -242,7 +242,6 @@ import {
   type NativeMarkdownTextStyle,
   type SelectableMarkdownSkill,
 } from "../../native/SelectableMarkdownText";
-
 import { AppText as Text } from "../../components/ui/AppText";
 import { Toast } from "../../components/ui/Toast";
 import { VideoPreviewModal, type VideoPreviewSource } from "../../components/ui/VideoPreviewModal";
@@ -3755,21 +3754,18 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   // Reading stops on leaving the thread: when another thread shows, or this one closes. Screens
   // opened over it, such as a file preview, keep it reading.
   const readsHere = useCallback(
-    () =>
-      readAloudController
-        .getSnapshot()
-        .id?.startsWith(`${props.environmentId}:${props.threadId}:`) === true,
+    (id: string) => id.startsWith(`${props.environmentId}:${props.threadId}:`),
     [props.environmentId, props.threadId],
   );
   useFocusEffect(
     useCallback(() => {
-      if (readAloudController.getSnapshot().id && !readsHere()) readAloudController.stop();
+      readAloudController.stopMatching((id) => !readsHere(id));
     }, [readsHere]),
   );
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- Closing the thread stops its reading, which outlives the screen otherwise.
   useEffect(
     () => () => {
-      if (readsHere()) readAloudController.stop();
+      readAloudController.stopMatching(readsHere);
     },
     [readsHere],
   );

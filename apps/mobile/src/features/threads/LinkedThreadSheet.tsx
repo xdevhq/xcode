@@ -26,7 +26,6 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } fro
 import type * as React from "react";
 import { AppState, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
@@ -441,6 +440,7 @@ export function LinkedThreadView(props: {
   const connect = async () => {
     const outcome = await connection.connect();
     if (outcome.type === "unreachable" || !shown.current) return;
+    if (!inInspector && !navigation.isFocused()) return;
     // The read-only view gives way either way: the thread opens where the app is now connected,
     // or the add-environment screen takes its place. In the inspector the thread replaces it there.
     if (outcome.type === "connected") {

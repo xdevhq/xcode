@@ -8,8 +8,8 @@ import {
   type PreviewStreamInput,
   type PreviewStreamPointer,
   type PreviewStreamViewport,
+  previewStreamShortcutEditsInput,
 } from "@xcode/client-runtime/preview/server-browser-stream";
-
 import type { PreviewStreamConfiguration, PreviewStreamMessage } from "./preview-stream-document";
 
 declare global {
@@ -560,7 +560,7 @@ export function start(configuration: PreviewStreamConfiguration) {
       action === "down" &&
       !shortcut &&
       (text !== undefined || event.key === "Backspace" || event.key === "Delete");
-    if (!shortcut) event.preventDefault();
+    if (!shortcut || previewStreamShortcutEditsInput(event)) event.preventDefault();
   };
   const resetInput = () => {
     input.value = SENTINEL;

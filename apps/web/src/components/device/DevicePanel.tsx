@@ -9,7 +9,6 @@ import { ArrowUpRight, CircleAlert, Play, Smartphone, Square, X } from "lucide-r
 import { useAtomMount } from "@effect/atom-react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { type ReactNode, useState } from "react";
-
 import { usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
 import {
   rightPanelHostRef,
@@ -302,7 +301,11 @@ export function DevicePanel(props: {
               />
             ))}
           </div>
-          <DeviceHostUpdates state={state} environmentId={environmentId} />
+          <DeviceHostUpdates
+            state={state}
+            environmentId={environmentId}
+            activeHostId={activeDevice?.hostId}
+          />
           {bootingDevices.length > 0 ? (
             <div role="status" className="border-b px-3 py-2 text-xs text-muted-foreground">
               <T>

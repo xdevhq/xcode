@@ -1,5 +1,4 @@
 import * as NodeSqlite from "node:sqlite";
-
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
@@ -54,6 +53,7 @@ import * as HarnessReplayHarness from "../../testkit/HarnessReplayHarness.ts";
 import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import { CodexHarnessCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as EffectWorker from "./EffectWorker.ts";
+import { withTurnStartLease } from "../workspace/workspaceLease.ts";
 
 declare module "node:sqlite" {
   interface StatementSync {
@@ -4924,7 +4924,18 @@ it.effect.each<{
                     strength: "strong" as const,
                   },
                 };
-              }),
+                // A slow copy must not cost the start its idle session, nor keep other turns on the
+                // checkout from starting.
+              }).pipe(
+                Effect.tap(() => TestClock.adjust("5 minutes")),
+                Effect.tap(() =>
+                  withTurnStartLease("/repo", Effect.succeed("checkout free")).pipe(
+                    Effect.timeoutOption("3 seconds"),
+                    TestClock.withLive,
+                    Effect.map((lease) => providerCalls.push(Option.getOrNull(lease))),
+                  ),
+                ),
+              ),
             startTurn: (turn) =>
               Effect.sync(() => {
                 providerCalls.push({
@@ -4940,6 +4951,13 @@ it.effect.each<{
       const projections = yield* ProjectionStore.ProjectionStoreV2;
       const sql = yield* SqlClient.SqlClient;
       const { threadId, run } = yield* forkSourceThread();
+      yield* sql`INSERT INTO projection_projects (
+          project_id, title, has_custom_title, workspace_root, default_thread_env_mode, auto_pull,
+          scripts_json, tracked_folders_json, created_at, updated_at
+        ) VALUES (
+          'project:fork-source', 'Fork source', 0, '/repo', 'local', 0,
+          '[]', '[]', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'
+        )`;
       yield* sql`INSERT INTO orchestration_v2_projection_harness_turns
       (harness_turn_id, thread_id, harness_thread_id, node_id, ordinal, status, payload_json)
       SELECT 'before-source', thread_id, harness_thread_id, node_id, 1, status,
@@ -5017,6 +5035,7 @@ it.effect.each<{
           forkedFromTurnId: "harness-turn:fork-source",
           sourceTurnIds: ["before-source", "harness-turn:fork-source"],
         },
+        "checkout free",
         { startedText: "What changed?", nativeThreadId: "native:forked" },
       ]);
     }).pipe(Effect.provide(layer));

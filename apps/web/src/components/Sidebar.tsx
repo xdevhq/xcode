@@ -1261,6 +1261,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     /** The group the dragged thread would join or stay in. */
     readonly targetGroup: string | null;
     readonly contextDrag: boolean;
+    /** The pointer is on a project folder the thread can move to. */
+    readonly overFolder: boolean;
     /** How far drop hints and a row turning into a card can reach past the list end. */
     readonly reach: number;
   } | null>(null);
@@ -2209,12 +2211,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
 
   // Folder rows drag out to the composer or onto another project's folder. Folders own their
-  // order, so nothing sorts in the list.
+  // order, so only Saved sorts in the list.
   const isContextDrag =
-    projectFolders !== null ||
+    (projectFolders !== null && dragState?.activeSection !== "pinned") ||
     dragState?.contextDrag === true ||
     dragState?.activeSection === "working";
-  const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
+  // Over a folder that takes the thread, the lifted row goes home so it does not cover the folder.
+  // The section labels stay, or the folder would move away from the pointer.
+  const rowsAtRest = isContextDrag || dragState?.overFolder === true;
+  const dragTargetSection = rowsAtRest ? null : (dragState?.targetSection ?? null);
   const finishThreadDrag = (started: boolean) => {
     dragSensorRef.current = null;
     contextDragKeyRef.current = null;
@@ -2272,8 +2277,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ) {
       return null;
     }
+    // A lifted pinned row lies between the pointer and the folder.
     const row = document
-      .elementFromPoint(point.x, point.y)
+      .elementsFromPoint(point.x, point.y)
+      .find((element) => element.closest("[data-project-folder]"))
       ?.closest<HTMLElement>("[data-project-folder]");
     const group = row
       ? projectGroupsRef.current.find((group) => group.projectKey === row.dataset.projectFolder)
@@ -2306,17 +2313,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const moveThreadContextDrag = (point: { x: number; y: number }) => {
     // Search results cannot reorder, so their context preview starts inside the list.
     const contextDrag = searchResultsListRef.current !== null || pointerOutsideThreadList(point);
+    const folderMove = contextDrag ? null : resolveFolderMove(point);
+    const overFolder = folderMove !== null;
     const scroll = dragScrollRef.current;
     const updateDragState = () =>
       setDragState((current) =>
-        current === null || current.contextDrag === contextDrag
+        current === null ||
+        (current.contextDrag === contextDrag && current.overFolder === overFolder)
           ? current
-          : { ...current, contextDrag },
+          : { ...current, contextDrag, overFolder },
       );
     // The list regains the labels' room before the scroll back, or a short list clamps it.
     if (!contextDrag && scroll?.outside) flushSync(updateDragState);
     else updateDragState();
-    const folderMove = contextDrag ? null : resolveFolderMove(point);
     showFolderMoveTarget(folderMove?.row ?? null);
     if (!contextDrag) {
       if (scroll?.outside) {
@@ -2519,10 +2528,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       (SIDEBAR_DRAG_LABEL_HEIGHT *
         Number.parseFloat(getComputedStyle(document.documentElement).fontSize)) /
       16;
+    // Folders open no label: only Saved sorts between them, and it has its own header.
+    const openedLabelHeight = projectFolders === null && !draggedGroup ? labelHeight : 0;
     // dnd-kit compensates for the label above the lifted row once, on pickup.
     dragScrollRef.current =
-      viewport && projectFolders === null && activeSection !== "working" && !draggedGroup
-        ? { viewport, top: viewport.scrollTop, labelHeight, outside: false }
+      viewport &&
+      (projectFolders === null || activeSection === "pinned") &&
+      activeSection !== "working" &&
+      !draggedGroup
+        ? { viewport, top: viewport.scrollTop, labelHeight: openedLabelHeight, outside: false }
         : null;
     // The lifted row stops under the label of the first section it can drop in.
     const header = list?.querySelector<HTMLElement>('[data-testid="sidebar-pinned-divider"]');
@@ -2530,9 +2544,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const listRect = list.getBoundingClientRect();
       const scale = list.offsetWidth > 0 ? listRect.width / list.offsetWidth : 1;
       dragLabelOffsetRef.current =
-        header.getBoundingClientRect().top -
-        listRect.top +
-        (draggedGroup ? 0 : labelHeight * scale);
+        header.getBoundingClientRect().top - listRect.top + openedLabelHeight * scale;
     } else {
       dragLabelOffsetRef.current = 0;
     }
@@ -2583,6 +2595,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       targetSection: activeSection,
       targetGroup: outlines.get(activeKey)?.group.id ?? null,
       contextDrag: false,
+      overFolder: false,
       // The label, the hints, and a slim row turning into a card, less the space above the shelves
       // and the room the list gains for the label.
       reach:
@@ -2718,6 +2731,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Update the local list too; threadByKey already omits rows moved into collapsed shelves.
     sidebarListItems = sidebarListItemsFresh;
   }
+  // Only Saved takes a drop between folders, and the sorting strategy has no place for folder
+  // headers, so the other rows stay out of it.
+  const sortableListItems =
+    projectFolders !== null && dragState?.activeSection === "pinned"
+      ? sidebarListItems.filter((item) =>
+          item.kind === "marker" ? item.marker === "saved-header" : item.section === "pinned",
+        )
+      : sidebarListItems;
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- cancels the dnd-kit drag sensor when the dragged row leaves the list
   useEffect(() => {
     if (
@@ -2798,6 +2819,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const target = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
     if (target === null) return null;
     const outline = groupOutlines.get(activeKey);
+    const listed = outline?.section ?? sectionByThreadKey.get(activeKey);
+    // Between folders, only a drag within Saved changes the list.
+    if (projectFolders !== null && (listed !== "pinned" || target.section !== "pinned"))
+      return null;
     if (outline) {
       const pinned = target.section === "pinned";
       const order = pinned ? target.pinnedOrder : target.activeOrder;
@@ -2831,7 +2856,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       };
     }
     const thread = threadByKey.get(activeKey);
-    const listed = sectionByThreadKey.get(activeKey);
     if (thread === undefined || listed === undefined) return null;
     // An unpinned member of a pinned group lists under Pinned. A drop there pins it.
     const source = listed === "pinned" && thread.pinnedAt == null ? "active" : listed;
@@ -2887,9 +2911,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? createSidebarCollisionDetection(() => true)
       : createSidebarCollisionDetection((id) => planDrop(draggedKey, id) !== null, {
           items: sidebarListItems,
+          // Between folders, a drop past the end of Saved goes last instead of nowhere.
+          ...(sortableListItems === sidebarListItems
+            ? {}
+            : {
+                passedOver: new Set(
+                  sidebarListItems
+                    .slice(sidebarListItems.indexOf(sortableListItems.at(-1)!) + 1)
+                    .map(sidebarListItemId),
+                ),
+              }),
         });
   const handleThreadDragEnd = (event: DragEndEvent) => {
-    if (projectFolders !== null) return;
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
     const overId = event.collisions?.[0]?.id ?? event.over?.id;
     const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));
@@ -4075,6 +4108,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             // dnd-kit scrolls by the label that opens above the lifted row; a short list must have that room.
             dragState !== null &&
               !isContextDrag &&
+              projectFolders === null &&
               !groupOutlines.has(dragState.activeKey) &&
               "min-h-[calc(100%+1.5rem)]",
           )}
@@ -4224,7 +4258,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               {showThreadList ? (
                 <DndContext
                   sensors={dndSensors}
-                  autoScroll={isContextDrag ? false : SIDEBAR_AUTO_SCROLL}
+                  autoScroll={rowsAtRest ? false : SIDEBAR_AUTO_SCROLL}
                   collisionDetection={dndCollisionDetection}
                   modifiers={dndModifiers}
                   onDragStart={handleThreadDragStart}
@@ -4232,9 +4266,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   onDragEnd={handleThreadDragEnd}
                 >
                   <SidebarSortableContext
-                    items={sidebarListItems}
+                    items={sortableListItems}
                     dragging={dragState !== null}
-                    enabled={!isContextDrag}
+                    enabled={!rowsAtRest}
                     settledOrder={draggedSettledOrder}
                     settledExpanded={settledShelfExpanded}
                     settledVisibleCount={settledVisibleCount}
@@ -4255,6 +4289,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         // A group drag projects none.
                         dragState !== null &&
                           !isContextDrag &&
+                          projectFolders === null &&
                           !groupOutlines.has(dragState.activeKey) &&
                           "after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-(--sidebar-drag-reach) after:h-px after:content-['']",
                       )}
@@ -4294,7 +4329,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <MemoSortableThreadRow
                               key={threadKey}
                               sortableId={threadKey}
-                              contextDrag={isContextDrag}
+                              contextDrag={rowsAtRest}
                               sortableDisabled={
                                 renamingThreadKey === threadKey ||
                                 !draggableThreadKeys.has(threadKey) ||
@@ -4307,7 +4342,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               }
                               followsGroupDrag={outline !== undefined && outline === draggedOutline}
                               dragInGroup={
-                                dragState?.activeKey === threadKey && !isContextDrag
+                                dragState?.activeKey === threadKey && !rowsAtRest
                                   ? dragState.targetSection !== "settled" &&
                                     dragState.targetGroup !== null
                                   : null
@@ -4458,7 +4493,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   canOperateThreads(pinTargets)
                                 }
                                 onPin={pinThreadGroup}
-                                contextDrag={isContextDrag}
+                                contextDrag={rowsAtRest}
                                 draggable={
                                   (item.section === "pinned" || item.section === "active") &&
                                   optimisticDrop === null
@@ -4607,7 +4642,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   key="pinned-divider"
                                   marker="pinned-divider"
                                   label={gt({ context: "sidebar section" })`Active`}
-                                  visible={from !== null}
+                                  visible={from !== null && projectFolders === null}
                                   isDropTarget={dragTargetSection === "active"}
                                 />,
                               );
@@ -4685,7 +4720,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   className={cn(bottomShelf === "settled" && "mt-auto")}
                                   label={gt({ context: "sidebar section" })`Settled`}
                                   count={settledCount}
-                                  dragging={from !== null}
+                                  dragging={from !== null && projectFolders === null}
                                   isDropTarget={dragTargetSection === "settled"}
                                   toggle={{
                                     expanded: settledShelfExpanded,
@@ -4702,6 +4737,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   label={gt({ context: "sidebar section" })`Settled`}
                                   showHint={
                                     from !== null &&
+                                    projectFolders === null &&
                                     (renderedSettledThreads.length === 0 ||
                                       (from === "settled" &&
                                         renderedSettledThreads.length === 1 &&

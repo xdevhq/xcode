@@ -1,4 +1,4 @@
-import { HarnessSetupError, TextGenerationError } from "@xcode/contracts";
+import { HarnessSetupError, TextGenerationError, type ServerHarnessModel } from "@xcode/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -10,10 +10,9 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { type AcpError, AcpRequestError } from "effect-acp/errors";
-
 import {
-  antigravityThinkingConfig,
   applyAntigravityAcpModelSelection,
+  applyAntigravityThinkingLevel,
 } from "../harness/acp/AntigravityAcpSupport.ts";
 import { removeAntigravitySessionFiles } from "../harness/acp/AntigravitySessionFiles.ts";
 import {
@@ -21,10 +20,9 @@ import {
   isAntigravitySignInRequiredError,
 } from "../harness/antigravityAuthSupport.ts";
 import type * as AcpSessionRuntime from "@xcode/harness-acp/server/AcpSessionRuntime";
-import { collectSessionConfigOptionValues } from "@xcode/harness-acp/server/runtimeModel";
 import * as TextGenerationOperations from "@xcode/harness-core/server/textGenerationOperations";
-
 import { isAntigravityTextGenerationAvailable } from "../harness/acp/AntigravityConfig.ts";
+
 export { isAntigravityTextGenerationAvailable };
 
 const ANTIGRAVITY_TIMEOUT_MS = 180_000;
@@ -58,6 +56,7 @@ type AntigravityTextRuntime = Pick<
 export interface AntigravityTextGenerationOptions {
   readonly profileDirectory: string;
   readonly defaultModel?: Effect.Effect<string | undefined>;
+  readonly models?: Effect.Effect<ReadonlyArray<ServerHarnessModel>>;
   readonly makeRuntime: (
     cwd: string,
   ) => Effect.Effect<AntigravityTextRuntime, AcpError | HarnessSetupError, Scope.Scope>;
@@ -216,7 +215,7 @@ export const makeAntigravityTextGeneration = Effect.fn("makeAntigravityTextGener
               });
             }
             yield* runtime.setMode("default");
-            yield* applyAntigravityAcpModelSelection({
+            const appliedModel = yield* applyAntigravityAcpModelSelection({
               runtime,
               model: input.modelSelection.model,
               defaultModel: yield* options.defaultModel ?? Effect.undefined,
@@ -227,29 +226,12 @@ export const makeAntigravityTextGeneration = Effect.fn("makeAntigravityTextGener
                   cause,
                 }),
             });
-            const savedOptions = input.modelSelection.options;
-            if (savedOptions?.length) {
-              const thinking = antigravityThinkingConfig(yield* runtime.getConfigOptions);
-              const selected = savedOptions.find((option) => option.id === thinking?.id)?.value;
-              if (
-                thinking !== undefined &&
-                typeof selected === "string" &&
-                selected !== thinking.currentValue &&
-                collectSessionConfigOptionValues(thinking).includes(selected)
-              ) {
-                yield* runtime.setConfigOption(thinking.id, selected).pipe(
-                  Effect.catchTags({
-                    AcpRequestError: (error) =>
-                      error.code === -32602
-                        ? Effect.logDebug("Antigravity rejected the saved thinking level", {
-                            optionId: thinking.id,
-                            value: selected,
-                          })
-                        : Effect.fail(error),
-                  }),
-                );
-              }
-            }
+            yield* applyAntigravityThinkingLevel({
+              runtime,
+              modelSelection: input.modelSelection,
+              appliedModel,
+              models: yield* options.models ?? Effect.succeed([]),
+            });
 
             const prompt = runtime.prompt({
               prompt: [

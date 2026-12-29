@@ -1,5 +1,4 @@
 import * as NodeModule from "node:module";
-
 import { FileFinder, type GrepResult, type WatchEvent } from "@ff-labs/fff-node";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterEach, expect, it } from "@effect/vitest";
@@ -14,7 +13,6 @@ import * as Path from "effect/Path";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vite-plus/test";
-
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as WorkspaceSearchIndex from "./WorkspaceSearchIndex.ts";
 
@@ -868,6 +866,10 @@ it.live(
         path.join(cwd, "fields.ts"),
         `${"user.identity, user.name字段\n".repeat(110)}userXid, user.id, user.name\n`,
       );
+      yield* fileSystem.writeFileString(
+        path.join(cwd, "query.sql"),
+        `${"WHERE thread_id = 1\n".repeat(110)}WHERE thread.id = 1\n`,
+      );
       yield* fileSystem.writeFileString(path.join(cwd, "dashes.ts"), "xa-a-a\n");
       yield* fileSystem.writeFileString(path.join(cwd, "out/dense.ts"), "igncap\n".repeat(150));
       yield* fileSystem.writeFileString(path.join(cwd, "other.ts"), "overcap\nexactcap\nigncap\n");
@@ -913,6 +915,11 @@ it.live(
           truncated: false,
         });
 
+        expect(yield* search("WHERE thread", { wholeWord: true })).toMatchObject({
+          matches: [{ lineNumber: 111, matchRanges: [{ start: 0, end: 12 }] }],
+          truncated: false,
+        });
+
         expect(yield* search("a-a", { wholeWord: true })).toMatchObject({
           matches: [{ path: "dashes.ts", matchRanges: [{ start: 3, end: 6 }] }],
         });
@@ -933,6 +940,11 @@ it.live(
       });
       yield* runChecks();
       expect(grep).toHaveBeenCalled();
+      // Only the index applies file filters.
+      expect(yield* search("WHERE thread *.sql", { wholeWord: true })).toMatchObject({
+        matches: [{ lineNumber: 111, matchRanges: [{ start: 0, end: 12 }] }],
+        truncated: false,
+      });
       expect(yield* search("user.name", { wholeWord: true })).toMatchObject({
         matches: [{ lineNumber: 111, matchRanges: [{ start: 18, end: 27 }] }],
         truncated: false,

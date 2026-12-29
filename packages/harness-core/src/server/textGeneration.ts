@@ -9,7 +9,6 @@ import type {
 } from "@xcode/contracts";
 import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
-
 import type { TextGenerationPolicy } from "./textGenerationPolicy.ts";
 import type { ChangeProducer, ThreadTitleForkSource } from "./textGenerationPrompts.ts";
 
@@ -72,6 +71,8 @@ export interface ThreadTitleGenerationInput {
   projectTitle?: string | undefined;
   previousTitle?: string | undefined;
   forkSource?: ThreadTitleForkSource | undefined;
+  /** Titles of the existing threads the message names by chip, link, or id. */
+  referencedThreadTitles?: ReadonlyArray<string> | undefined;
   attachments?: ReadonlyArray<ChatAttachment> | undefined;
   instructions?: string | undefined;
   modelSelection: ModelSelection;

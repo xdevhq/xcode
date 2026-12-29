@@ -1,5 +1,4 @@
 import { useMessages, msg } from "gt-react";
-
 import { ConnectionBlockedError, ConnectionTransientError } from "@xcode/client-runtime/connection";
 import { EnvironmentRpcUnavailableError } from "@xcode/client-runtime/rpc";
 import { scopeThreadRef } from "@xcode/client-runtime/environment";
@@ -84,6 +83,7 @@ import {
   type AttachmentAddition,
   beginAttachmentAddition,
   endAttachmentAddition,
+  isSameAttachmentFile,
 } from "@xcode/client-runtime/state/attachments";
 
 const isUnreachable = Schema.is(
@@ -207,16 +207,6 @@ export function useComposerContextImport(input: {
         !composerFileNeedsReattach(file) &&
         composerFileDedupKey(file) === composerFileDedupKey(attachment),
     ) ?? [];
-  // Name, type and size can match an edited copy; only these prove it is the pasted file.
-  const isSameFile = (
-    held: ComposerFileAttachment,
-    file: File | undefined,
-    attachmentId: string,
-    sourceEnvironmentId: EnvironmentId,
-  ) =>
-    (file !== undefined && held.file === file) ||
-    (held.uploadedAttachmentId === attachmentId &&
-      held.uploadEnvironmentId === sourceEnvironmentId);
   const runAttachmentImport = async (
     record: Extract<ComposerContextRecord, { kind: "image" | "file" }>,
     localId: string,
@@ -304,9 +294,14 @@ export function useComposerContextImport(input: {
         (image) => composerImageDedupKey(image) === composerImageDedupKey(stagedImage),
       );
     }
+    const pastedFile = {
+      file,
+      uploadedAttachmentId: record.attachmentId,
+      uploadEnvironmentId: sourceEnvironmentId,
+    };
     let compared = false;
     for (const candidate of candidates) {
-      if (isSameFile(candidate, file, record.attachmentId, sourceEnvironmentId)) {
+      if (isSameAttachmentFile(candidate, pastedFile)) {
         held = candidate;
         break;
       }
@@ -599,7 +594,13 @@ export function useComposerContextImport(input: {
                   copied
                     ? { name: record.name, mimeType: copied.type, sizeBytes: copied.size }
                     : record,
-                ).find((file) => isSameFile(file, copied, record.attachmentId, sourceEnvironmentId))
+                ).find((file) =>
+                  isSameAttachmentFile(file, {
+                    file: copied,
+                    uploadedAttachmentId: record.attachmentId,
+                    uploadEnvironmentId: sourceEnvironmentId,
+                  }),
+                )
               : undefined;
           if (held) {
             rewritten.set(record.contextId, toKindScopedComposerContextId(record.kind, held.id));

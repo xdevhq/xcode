@@ -32,7 +32,6 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
-
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -830,6 +829,63 @@ it.effect(
       expect(waited.run?.id).toBe(retry.id);
       expect(waited.resultRun?.id).toBe(retry.id);
     }).pipe(Effect.provide(makeLayer())),
+);
+
+it.effect.each([{ read: true }, { read: false }])(
+  "a restart holds a steer for resending only when its harness has no record of it ($read)",
+  ({ read }) =>
+    Effect.gen(function* () {
+      const { sink, now, active, steer } = yield* promotedMessage;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const harnessThread = makeHarnessThread(
+        active.threadId,
+        HarnessThreadId.make("harness-thread:cut"),
+        now,
+      );
+      yield* sink.write({
+        commandId: CommandId.make("command:runtime-reconcile:cut"),
+        events: [
+          harnessThreadUpdatedEvent("cut-harness-thread", harnessThread),
+          turnItemUpdatedEvent("cut-steer", {
+            ...steer,
+            harnessThreadId: harnessThread.id,
+            harnessTurnId: HarnessTurnId.make("turn:cut"),
+          }),
+          runEvent("cut", "run.updated", {
+            ...active,
+            harnessThreadId: harnessThread.id,
+            status: "cancelled",
+            completedAt: now,
+          }),
+        ],
+      });
+
+      yield* orchestrator.recoverDelegatedTasks;
+
+      const { runs, turnItems } = yield* orchestrator.getThreadProjection(active.threadId);
+      expect(runs.filter((run) => run.queueHeld === true)).toHaveLength(read ? 0 : 1);
+      expect(turnItems.find((item) => item.id === steer.id)).toMatchObject(
+        read ? { runId: active.id, status: "completed" } : { inputIntent: "queued_turn" },
+      );
+    }).pipe(
+      Effect.provide(
+        makeLayer({
+          adapters: [
+            {
+              ...makeStubAdapter(codexInstanceId),
+              readSteers: ({ steers }) =>
+                Effect.succeed(
+                  read
+                    ? steers.flatMap((steer) =>
+                        steer.harnessTurnId === "turn:cut" ? [steer.messageId] : [],
+                      )
+                    : [],
+                ),
+            },
+          ],
+        }),
+      ),
+    ),
 );
 
 it.effect("waitForThread settles once Stop discards the promoted message's unread steer", () =>

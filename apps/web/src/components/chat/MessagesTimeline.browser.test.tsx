@@ -33,7 +33,6 @@ import { createPortal } from "react-dom";
 import * as DateTime from "effect/DateTime";
 import { Atom, AsyncResult, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
-
 import "~/index.css";
 import { updateClientSettings } from "../../hooks/useSettings";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
@@ -3097,6 +3096,7 @@ it("keeps the selected minimap turn on assistive activation without pointer coor
         hitStrip={{ left: 0, width: 24 }}
         items={items}
         stripMap={new Map()}
+        onMarksRegroup={() => {}}
         scrollNode={document.body}
         onSelect={onSelect}
       />
@@ -3142,6 +3142,7 @@ it("restores timeline minimap interactivity after mouse release in a thread pop-
               hitStrip={{ left: 0, width: 24 }}
               items={items}
               stripMap={new Map()}
+              onMarksRegroup={() => {}}
               scrollNode={popoutWindow.document.body}
               onSelect={vi.fn()}
             />

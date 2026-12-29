@@ -14,7 +14,11 @@ import { createPositionMemory, previewPositionKey } from "./previewPosition";
 import { buildFileLinkParentSuffixByPath, fileLinkLabel } from "@xcode/shared/fileLinks";
 import { isMarkdownFileLinkLabel } from "@xcode/shared/markdownLinks";
 import { THREAD_FIND_BLOCK_TAGS } from "@xcode/shared/threadFindBlockTags";
-import { markdownFileChips, type MarkdownLinkBase } from "~/components/chat/markdownFileChips";
+import {
+  markdownFileChips,
+  type MarkdownLinkBase,
+  markdownImageFileLinkMeta,
+} from "~/components/chat/markdownFileChips";
 import { hastPlainTextDeep } from "~/components/chat/markdownHast.logic";
 import { countLineBreaks } from "./fullFileText";
 import { findMarkdownFragment, type MarkdownPiece } from "./markdownPieces";
@@ -68,11 +72,6 @@ export function renderedMarkdownText(tree: Root, base: MarkdownLinkBase): string
     }
     const meta = node.type === "element" ? chips.get(node) : undefined;
     if (meta && node.type === "element") {
-      if (tag === "img" && inLink) {
-        // A chip inside a link would nest links, so ChatMarkdown shows the alt text instead.
-        text += String(node.properties.alt ?? "") || meta.basename;
-        return;
-      }
       if (tag === "code" || tag === "img") {
         text += chipLabel(meta);
         return;
@@ -85,6 +84,14 @@ export function renderedMarkdownText(tree: Root, base: MarkdownLinkBase): string
         for (const child of node.children) visit(child, inPre, true);
       }
       return;
+    }
+    if (tag === "img" && inLink && node.type === "element") {
+      const imageMeta = markdownImageFileLinkMeta(node, base);
+      if (imageMeta) {
+        // A chip inside a link would nest links, so ChatMarkdown shows the alt text instead.
+        text += String(node.properties.alt ?? "") || imageMeta.basename;
+        return;
+      }
     }
     const block = THREAD_FIND_BLOCK_TAGS.has(tag);
     if (block) flush();

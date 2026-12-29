@@ -3,7 +3,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Base64 from "effect/encoding/Base64";
-
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
 import * as SourceControlHost from "@xcode/source-control-core/server/SourceControlHost";
 
@@ -13,12 +12,15 @@ export interface CascadeLayer {
   readonly headSha: string;
 }
 
+const layersRebased = (completed: number) =>
+  `${completed} ${completed === 1 ? "layer was" : "layers were"} rebased`;
+
 export class GitHubStackRebaseConflictError extends Schema.TaggedError<GitHubStackRebaseConflictError>()(
   "GitHubStackRebaseConflictError",
   { number: Schema.Int, completed: Schema.Int },
 ) {
   override get message(): string {
-    return `PR #${this.number} conflicts with the layer below it. ${this.completed} layers were rebased; resolve #${this.number} with \`gh stack rebase\` and push.`;
+    return `PR #${this.number} conflicts with the layer below it. ${layersRebased(this.completed)}; resolve #${this.number} with \`gh stack rebase\` and push.`;
   }
 }
 
@@ -27,7 +29,7 @@ export class GitHubStackRebaseGitError extends Schema.TaggedError<GitHubStackReb
   { step: Schema.String, number: Schema.Int, completed: Schema.Int, cause: Schema.Defect() },
 ) {
   override get message(): string {
-    return `Stack rebase stopped at PR #${this.number} while ${this.step}. ${this.completed} layers were rebased.`;
+    return `Stack rebase stopped at PR #${this.number} while ${this.step}. ${layersRebased(this.completed)}.`;
   }
 }
 

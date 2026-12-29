@@ -1,6 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { HARNESS_SEND_TURN_MAX_IMAGE_BYTES } from "@xcode/contracts";
 import type { ImagePickerAsset } from "expo-image-picker";
+import {
+  convertPastedFilesToAttachments,
+  isComposerImageAttachment,
+  isPastedFileUri,
+  pickComposerFiles,
+  pickComposerImages,
+  pickComposerMedia,
+  removePersistedComposerAttachmentFile,
+} from "./composerImages";
+import { isForegroundHandoffActive } from "./foreground-handoff";
 
 // Bytes of image files the tests create, so stored attachments can be read back and measured.
 const imageFiles = new Map<string, string>();
@@ -100,17 +110,6 @@ vi.mock("expo-image-manipulator", () => ({
   ImageManipulator: { manipulate: mocks.manipulate },
 }));
 vi.mock("./uuid", () => ({ uuidv4: () => "attachment-id" }));
-
-import {
-  convertPastedFilesToAttachments,
-  isComposerImageAttachment,
-  isPastedFileUri,
-  pickComposerFiles,
-  pickComposerImages,
-  pickComposerMedia,
-  removePersistedComposerAttachmentFile,
-} from "./composerImages";
-import { isForegroundHandoffActive } from "./foreground-handoff";
 
 const STORED = "file:///documents/xcode-composer-attachments/attachment-id";
 const ONE_PIXEL_PNG =
@@ -268,6 +267,26 @@ describe("composer file attachments", () => {
         expect(imageFiles.get(`${STORED}-${name}`)).toBe(original.base64);
       },
     );
+
+    it("deletes ImagePicker cache copies after import or refusal and keeps external originals", async () => {
+      const staged = "file:///caches/ImagePicker/11111111-1111-4111-8111-111111111111.png";
+      const external = "file:///picker/keep.png";
+      imageFiles.set(staged, ONE_PIXEL_PNG);
+      imageFiles.set(external, ONE_PIXEL_PNG);
+      mocks.pickMedia.mockResolvedValue({
+        canceled: false,
+        assets: [staged, external].map((uri) => ({ ...photo, uri, mimeType: "image/png" })),
+      });
+
+      const accepted = await pickComposerMedia({ existingCount: 0 });
+      expect(accepted.attachments).toHaveLength(2);
+      expect(mocks.copy).toHaveBeenCalledBefore(mocks.delete);
+      expect(mocks.delete.mock.calls).toEqual([[staged]]);
+
+      mocks.delete.mockClear();
+      await pickComposerMedia({ existingCount: 0, acceptSelection: () => false });
+      expect(mocks.delete.mock.calls).toEqual([[staged]]);
+    });
   });
 
   describe("composer videos", () => {
@@ -565,6 +584,7 @@ describe("composer file attachments", () => {
         error: null,
       });
       expect(imageFiles.get(`${STORED}-photo.png`)).toBe("YWJj");
+      expect(mocks.delete).toHaveBeenCalledWith("file:///cache/fitted.png");
     });
   });
 

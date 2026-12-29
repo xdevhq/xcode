@@ -8,6 +8,7 @@ import { Button } from "../ui/button";
 import { Popover, PopoverClose, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { normalizeHarnessAccentColor } from "../../harnessInstances";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { shortHexColor, typedHexColor } from "@xcode/client-runtime/hex-color";
 
 const FALLBACK_ACCENT_COLOR = "#2563eb";
 
@@ -55,6 +56,17 @@ function HarnessCustomColorPanel(props: {
     if (color !== null) onCommit(color);
   };
 
+  const applyHexColor = (color: string) => {
+    setHsv(hexToHsv(color));
+    onCommit(color);
+  };
+  // Shorthand is usually a longer hex mid-typing, so it waits for Enter, blur or the add button.
+  const shortDraft = hexDraft === null ? null : shortHexColor(hexDraft);
+  const settleHexDraft = () => {
+    setHexDraft(null);
+    if (shortDraft !== null) applyHexColor(shortDraft);
+  };
+
   return (
     <div className="w-56 bg-popover">
       <div onPointerDownCapture={startDrag}>
@@ -80,13 +92,24 @@ function HarnessCustomColorPanel(props: {
           size="compact"
           value={hexDraft ?? currentColor}
           onChange={(event) => {
-            const nextColor = event.currentTarget.value;
-            setHexDraft(nextColor);
-            if (!/^#[\da-f]{6}$/i.test(nextColor)) return;
-            setHsv(hexToHsv(nextColor));
-            onCommit(nextColor);
+            const nextValue = event.currentTarget.value;
+            setHexDraft(nextValue);
+            const nextColor = typedHexColor(nextValue);
+            if (nextColor !== null) applyHexColor(nextColor);
           }}
-          onBlur={() => setHexDraft(null)}
+          onBlur={settleHexDraft}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+            // Escape closes the popover, and the blur that follows must not commit the draft.
+            if (event.key === "Escape") setHexDraft(null);
+            if (
+              event.key === "Enter" &&
+              hexDraft !== null &&
+              (shortDraft !== null || typedHexColor(hexDraft) !== null)
+            ) {
+              settleHexDraft();
+            }
+          }}
           font="mono"
           aria-label={gt`Custom hex accent color`}
           spellCheck={false}
@@ -94,7 +117,16 @@ function HarnessCustomColorPanel(props: {
         {props.showAddButton ? (
           <PopoverClose
             render={
-              <Button type="button" size="compact" onClick={() => onCommit(currentColor)}>
+              <Button
+                type="button"
+                size="compact"
+                // Blurring the input commits shorthand, which would remove this button mid-click.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setHexDraft(null);
+                  onCommit(shortDraft ?? currentColor);
+                }}
+              >
                 <T>Add color</T>
               </Button>
             }

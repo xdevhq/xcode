@@ -14,7 +14,6 @@ import { GENERIC_MIME_TYPES, imageMimeTypeFromBytes } from "@xcode/shared/image"
 import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
 import type { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-
 import { requestInSession, requestSignedTransferUrl } from "../rpc/client.ts";
 import { ConnectionTransientError } from "../connection/model.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
@@ -341,6 +340,23 @@ export function previewFileMimeType(input: {
       ? imageMimeTypeFromBytes(input.head)
       : null;
   return sniffed ?? reported;
+}
+
+interface AttachmentSource {
+  /** The client's own handle on the bytes, compared by identity. */
+  readonly file?: object | null | undefined;
+  readonly uploadedAttachmentId?: string | undefined;
+  readonly uploadEnvironmentId?: EnvironmentId | undefined;
+}
+
+/** Name, type and size can match an edited copy; only these prove two attachments are one file. */
+export function isSameAttachmentFile(a: AttachmentSource, b: AttachmentSource): boolean {
+  return (
+    (a.file != null && a.file === b.file) ||
+    (a.uploadedAttachmentId !== undefined &&
+      a.uploadedAttachmentId === b.uploadedAttachmentId &&
+      a.uploadEnvironmentId === b.uploadEnvironmentId)
+  );
 }
 
 /**

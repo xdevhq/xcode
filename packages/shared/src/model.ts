@@ -7,6 +7,7 @@ import {
   HarnessInstanceId,
   type HarnessOptionDescriptor,
   type HarnessOptionSelection,
+  type HarnessOptionChoice,
 } from "@xcode/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -349,6 +350,16 @@ export function getHarnessOptionCurrentLabel(
         ? "Unknown"
         : undefined)
   );
+}
+
+/** Custom model presets store translated labels. Harnesses can also give a named tier their own id. */
+export function serviceTierSpeed(
+  option: HarnessOptionChoice | undefined,
+): "fast" | "ultrafast" | null {
+  if (!option || option.id === "default") return null;
+  if (option.id === "ultrafast") return "ultrafast";
+  if (option.id === "fast" || option.id === "priority") return "fast";
+  return option.label === "Fast" ? "fast" : option.label === "Ultrafast" ? "ultrafast" : null;
 }
 
 export function buildHarnessOptionSelectionsFromDescriptors(

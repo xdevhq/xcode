@@ -24,7 +24,6 @@ import * as Fiber from "effect/Fiber";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as HarnessReplayHarness from "../../testkit/HarnessReplayHarness.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -409,7 +408,7 @@ describe("xcode_worktree_handoff", () => {
     });
   });
 
-  // regression: #22971 a separate send let the detach settle the run before its follow-up existed
+  // regression: a separate send let the detach settle the run before its follow-up existed
   it.effect("commits the continuation with the thread binding", () => {
     const harness = makeHarness();
     return Effect.gen(function* () {
@@ -442,7 +441,7 @@ describe("xcode_worktree_handoff", () => {
     });
   });
 
-  it.effect("rejects an existing branch with an actionable error naming its checkout", () => {
+  it.effect("names the checkout of a taken branch or the branch blocking a handoff", () => {
     const harness = makeHarness({ existingBranchWorktreePath: "/elsewhere/checkout" });
     return Effect.gen(function* () {
       const exit = yield* Effect.exit(runHandoff(harness, { branch: "feature/taken" }));
@@ -450,6 +449,18 @@ describe("xcode_worktree_handoff", () => {
         code: "invalid_request",
         message: expect.stringMatching(/feature\/taken.*already exists.*\/elsewhere\/checkout/s),
       });
+      for (const [branch, blocker] of [
+        ["dev/login", "dev"],
+        ["feature", "feature/taken"],
+      ] as const) {
+        const conflict = yield* Effect.exit(runHandoff(harness, { branch, startFromOrigin: true }));
+        expectTypedFailure(conflict, {
+          code: "invalid_request",
+          message: expect.stringContaining(
+            `'${branch}' conflicts with existing branch '${blocker}'`,
+          ),
+        });
+      }
       expect(harness.createWorktree).not.toHaveBeenCalled();
       expect(harness.fetchWorktreeBaseCommit).not.toHaveBeenCalled();
     });
@@ -589,7 +600,7 @@ describe("xcode_worktree_handoff", () => {
 });
 
 describe("xcode_worktree_status", () => {
-  // regression: #51676 status returned the recorded branch after the agent switched it in the shell
+  // regression: status returned the recorded branch after the agent switched it in the shell
   it.effect("reports the branch Git has checked out in the thread's worktree", () => {
     const harness = makeHarness({
       thread: { branch: "feature/start", worktreePath: "/worktrees/project/feature/start" },

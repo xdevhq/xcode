@@ -27,7 +27,6 @@ import { Platform, Pressable, TextInput, View } from "react-native";
 import { LegendList } from "@legendapp/list/react-native";
 import type { WebView } from "react-native-webview";
 import * as Clipboard from "expo-clipboard";
-
 import { AppText } from "../../components/ui/AppText";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { Sheet } from "../../components/ui/Sheet";
@@ -39,11 +38,10 @@ import {
 } from "../../lib/verifiedViewerBridge";
 import { sendVerifiedChooserFiles } from "./verifiedFileChooser";
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
-import { removeDocumentPickerCacheFiles } from "../../lib/composerImages";
+import { removePickerCacheFiles } from "../../lib/composerImages";
 import { beginForegroundHandoff } from "../../lib/foreground-handoff";
 import { usePreviewStreamAccess } from "../../state/preview";
 import { previewPromptText } from "./previewPromptText";
-
 import {
   previewStreamDocument,
   previewStreamMessage,
@@ -243,7 +241,7 @@ export function PreviewStreamWebView({
           }
           await sendFilesToPage(offer, files, signal);
         };
-        await send().finally(() => removeDocumentPickerCacheFiles(files.map((file) => file.uri)));
+        await send().finally(() => removePickerCacheFiles(files.map((file) => file.uri)));
       };
       return answer()
         .then(

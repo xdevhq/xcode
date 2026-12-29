@@ -1,6 +1,5 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- reuse keys need a synchronous SHA-256; Crypto.digest is effectful.
 import * as NodeCrypto from "node:crypto";
-
 import type { OrchestrationV2HistoricalMessage } from "@xcode/contracts";
 import {
   type AgentFeedbackMode,
@@ -48,7 +47,6 @@ import * as Schema from "effect/Schema";
 import type * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
-
 import type {
   HarnessSelectionTransitionInput,
   HarnessSelectionTransitionPlan,
@@ -1237,6 +1235,18 @@ export class HarnessAdapter extends Context.Service<
       readonly text: string;
       readonly harnessThreadId: HarnessThreadId;
     }) => Effect.Effect<boolean>;
+    /**
+     * The steers the harness's own record shows it read. A server that stopped before it stored
+     * the acknowledgement would otherwise send them again.
+     */
+    readonly readSteers?: (input: {
+      readonly cwd: string | null;
+      readonly harnessThread: OrchestrationV2HarnessThread;
+      readonly steers: ReadonlyArray<{
+        readonly harnessTurnId: HarnessTurnId;
+        readonly messageId: MessageId;
+      }>;
+    }) => Effect.Effect<ReadonlyArray<MessageId>>;
     readonly openSession: (
       input: HarnessAdapterOpenSessionInput,
     ) => Effect.Effect<HarnessAdapterSessionRuntime, HarnessAdapterError, Scope.Scope>;

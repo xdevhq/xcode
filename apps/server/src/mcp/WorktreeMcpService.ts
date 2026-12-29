@@ -23,7 +23,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as PlatformError from "effect/PlatformError";
-
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -34,6 +33,7 @@ import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
 import type { McpInvocationScope, McpThreadInvocationScope } from "./McpInvocationContext.ts";
 import { dispatchFailure, unavailable } from "./threadAccess.ts";
+import { isTemporaryWorktreeBranch } from "@xcode/shared/git";
 
 export class WorktreeMcpService extends Context.Service<
   WorktreeMcpService,
@@ -250,6 +250,22 @@ const make = Effect.gen(function* () {
           checkoutPath === null ? "" : " and its worktree"
         } first.`,
       );
+    }
+
+    // Task folders can flatten temporary names or let the project's layout choose the checkout.
+    if (
+      taskPlan === null ||
+      (!taskPlan.laysOutFolder && !isTemporaryWorktreeBranch(input.branch))
+    ) {
+      const conflict = localBranchNames.find(
+        (name) => name.startsWith(`${input.branch}/`) || input.branch.startsWith(`${name}/`),
+      );
+      if (conflict !== undefined) {
+        return yield* failure(
+          "invalid_request",
+          `Branch '${input.branch}' conflicts with existing branch '${conflict}'. Choose a different branch name.`,
+        );
+      }
     }
 
     let baseRef = input.baseRef;

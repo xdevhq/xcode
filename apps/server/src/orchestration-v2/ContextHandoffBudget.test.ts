@@ -30,6 +30,7 @@ import {
   selectHistory,
   historicalMessage,
   renderHistory,
+  compactionSinceUsage,
 } from "@xcode/harness-core/server/handoffBudget";
 import { projectContextHandoffForWire } from "./WireProjection.ts";
 import { deliverContextHandoffs } from "./ContextHandoffDelivery.ts";
@@ -1143,7 +1144,7 @@ describe("handoff delivery", () => {
     }),
   );
 
-  // regression: #48992 Antigravity ran `/teamwork` and `/goal` quoted in inline handoff history as user commands.
+  // regression: Antigravity ran `/teamwork` and `/goal` quoted in inline handoff history as user commands.
   it.effect("delivers stored attached context while it fits, with its slash commands quoted", () =>
     Effect.gen(function* () {
       const commented = {
@@ -1197,4 +1198,23 @@ describe("handoff delivery", () => {
       assert.notMatch(result.context, /(?:^|\s)\/(?:goal|swarm|teamwork)\b/u);
     }),
   );
+
+  it("treats only usage reported before the latest /compact as stale", () => {
+    const messageId = MessageId.make("msg:compact");
+    const compaction = {
+      harnessThreadId: harnessThread.id,
+      status: "completed" as const,
+      startedAt: DateTime.makeUnsafe("2026-01-01T00:01:00.000Z"),
+      userMessageId: messageId,
+    };
+    const projection = {
+      runs: [compaction],
+      messages: [{ id: messageId, role: "user" as const, text: "/compact", attachments: [] }],
+    };
+    const since = (reportedAt: string) =>
+      compactionSinceUsage(projection, harnessThread.id, reportedAt);
+    assert.strictEqual(since("2026-01-01T00:00:59.000Z"), compaction);
+    // The compaction's own report, or one from a later run that never completed.
+    assert.isUndefined(since("2026-01-01T00:01:01.000Z"));
+  });
 });
