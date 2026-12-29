@@ -4,12 +4,10 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
-
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-
 import { matchesTestPath, readRunSummary } from "./lib/cached-tests.ts";
 import { shardedTestFiles } from "./lib/sharded-tests.ts";
 
@@ -76,9 +74,6 @@ const request = JSON.stringify({
   run,
   files,
   groupSize,
-  // The server sequencer returns each shard heaviest first. Start one wave
-  // before task keys and alphabetical grouping lose that information.
-  startFirst: values.shard ? files.slice(0, concurrency) : [],
   uncached: values.uncached.map((file) => NodePath.relative(root, NodePath.resolve(file))),
 });
 function runCachedTests(requestFile: string) {
