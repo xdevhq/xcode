@@ -3,7 +3,7 @@ import {
   serializeAssistantCitation,
   withAssistantCitationComment,
 } from "@xcode/shared/assistantCitations";
-import { createRef, useState } from "react";
+import { createRef, Suspense, use, useState } from "react";
 import { expect, it } from "vite-plus/test";
 
 import { page, userEvent } from "vite-plus/test/browser";
@@ -104,6 +104,24 @@ function Composer({
     </>
   );
 }
+
+// React holds back content that replaces a fallback, and Tiptap destroys an editor by then.
+it("shows its draft in a panel that was still loading", async () => {
+  const loaded = Promise.withResolvers<void>();
+  const Panel = () => {
+    use(loaded.promise);
+    return <Composer question={false} editorRef={createRef()} initialPrompt="unsent draft" />;
+  };
+  await using screen = await render(
+    <Suspense fallback="Loading">
+      <Panel />
+    </Suspense>,
+    { router: false },
+  );
+  expect(screen.container.textContent).toBe("Loading");
+  loaded.resolve();
+  await expect.element(page.getByRole("textbox")).toHaveTextContent("unsent draft");
+});
 
 it("clears the sent prompt when an empty citation comment sends it", async () => {
   const editorRef = createRef<ComposerPromptEditorHandle>();
