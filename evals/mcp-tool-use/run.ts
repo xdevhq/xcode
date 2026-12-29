@@ -30,6 +30,8 @@ import {
   orchestratorMcpReadOnlySubagentSend,
   orchestratorMcpThreadReadOnly,
   PullRequestOperationError,
+  OrchestrationV2LinkedSender,
+  withMessageSenderNote,
 } from "@xcode/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -168,6 +170,7 @@ import {
   makePullRequestMachine,
   type PullRequestMachine,
 } from "./pull-request-machine.ts";
+import { notListedHint } from "../../apps/server/src/peer/PeerForwarding.ts";
 /**
  * Replays small fake threads on a Claude or Codex model to check X Code's MCP tool use. A trimmed
  * harness capture supplies the prompt and native tools; a cheap model plays the shell. See
@@ -561,6 +564,8 @@ export const McpToolUseCase = Schema.Struct({
     forge: Schema.optional(Schema.Boolean),
     /** delegate_task `role` for a delegated child. X Code builds the child's first message from it. */
     delegateRole: Schema.optional(OrchestratorMcpTaskRole),
+    /** The linked thread that delegated here, and this environment's name, for X Code's sender note. */
+    linkedSender: Schema.optional(OrchestrationV2LinkedSender),
     context: Schema.optional(Schema.String),
     precedingScheduledResponse: Schema.optional(Schema.String),
     remoteQuestion: Schema.optional(
@@ -1710,7 +1715,13 @@ export const buildMessages = (sample: Sample) => {
     sideChatContext ?? (scheduled === undefined ? "" : scheduledResponseContext(scheduled)),
     userText,
   );
-  const childPrompt = () => taskPrompt({ task: prompt, role: delegateRole });
+  const childPrompt = () => {
+    const task = taskPrompt({ task: prompt, role: delegateRole });
+    const { linkedSender } = testCase.setup;
+    return linkedSender === undefined
+      ? task
+      : withMessageSenderNote({ createdBy: "agent", creationSource: "mcp", linkedSender }, task);
+  };
   if (testCase.prompt !== "")
     push("user", text(role === "delegated-child" ? childPrompt() : prompt));
   // Claude Code gives a subagent its SubagentStart hooks' context as a reminder after the task.
@@ -2419,11 +2430,19 @@ const withQueueSendNext = (name: string, input: unknown, value: unknown): unknow
     : value;
 
 /** Fields X Code adds to real thread and task results, applied to mocks and defaults alike. */
-const withProductFields = (name: string, value: unknown, child: boolean): unknown => {
+const withProductFields = (
+  name: string,
+  value: unknown,
+  child: boolean,
+  hereLabel?: string,
+): unknown => {
   if (!isRecord(value)) return value;
   // The guide is the checkout's text, so a case's mock cannot go stale.
   if (name === "xcode_theme_read") {
     return { ...value, guide: `${THEME_GUIDE}\n\n${SIDEBAR_ROW_LAYOUT_GUIDE}` };
+  }
+  if (name === "xcode_environment_links") {
+    return { ...value, notListed: notListedHint(hereLabel ?? valueText(value.environmentId)) };
   }
   const linked = (thread: unknown, idKey = "threadId") => {
     if (!isRecord(thread) || thread.link !== undefined) return thread;
@@ -3135,6 +3154,7 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
                 }
               : withQueueSendNext(name, input, mock),
             testCase.setup.role === "delegated-child",
+            testCase.setup.linkedSender?.receiverLabel,
           ),
     );
   }
@@ -3176,6 +3196,7 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
             name,
             withQueueSendNext(name, input, value),
             testCase.setup.role === "delegated-child",
+            testCase.setup.linkedSender?.receiverLabel,
           ),
     );
   }
