@@ -60,6 +60,9 @@ export const OPENROUTER_URL = "https://openrouter.ai/api/v1";
 const OPENROUTER_MODELS: Readonly<Record<string, string>> = {
   "gpt-6.1-sol": "openai/gpt-6.1-sol",
   "claude-haiku-5-5": "anthropic/claude-haiku-5.5",
+  "claude-sonnet-5-5": "anthropic/claude-sonnet-5.5",
+  "claude-opus-5-5": "anthropic/claude-opus-5.5",
+  "claude-opus-5-6": "anthropic/claude-opus-5.6",
 };
 
 export type ModelTransport = {
@@ -104,6 +107,7 @@ const namespaceMember = (tool: unknown) =>
 /**
  * The wire body for a transport. OpenRouter takes its own model ids, and Codex's
  * `additional_tools` input items become top-level tools, in order, without changing their text.
+ * Claude requests stay on Anthropic's own servers, so runs compare with direct ones.
  */
 export const transportBody = <B extends Record<string, unknown>>(
   transport: Pick<ModelTransport, "backend">,
@@ -111,6 +115,7 @@ export const transportBody = <B extends Record<string, unknown>>(
 ): B => {
   if (transport.backend !== "openrouter") return body;
   const model = openRouterModel(String(body.model));
+  if (model.startsWith("anthropic/")) return { ...body, model, provider: { only: ["anthropic"] } };
   if (!Array.isArray(body.input)) return { ...body, model };
   const isExtra = (item: unknown) => isRecord(item) && item.type === "additional_tools";
   const extra = body.input

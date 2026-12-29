@@ -2747,7 +2747,7 @@ const simulate = Effect.fn("evaluateMcpToolUse.simulate")(function* (
   if (output === undefined) {
     const body = shellRequest(sample, call, config.shellModel);
     const response = isPricedModel(config.shellModel)
-      ? yield* callModel(config.apiKey, body, config.apiKey ? undefined : config.proxy)
+      ? yield* callClaude(config, body)
       : yield* callCodex(config, shellResponsesRequest(body));
     addUsage(sample.shellUsage, response.usage);
     output = shellOutput(response.content);
@@ -3665,7 +3665,9 @@ const postModel = Effect.fn("evaluateMcpToolUse.postModel")(function* (
       ...(apiKey ? { "x-api-key": apiKey } : {}),
       "anthropic-version": "2023-06-01",
       // Claude Code sends this beta for `defer_loading` tools and `tool_reference` results.
-      "anthropic-beta": "advanced-tool-use-2025-11-20",
+      // OpenRouter reads it under its own name.
+      [proxy?.backend === "openrouter" ? "x-anthropic-beta" : "anthropic-beta"]:
+        "advanced-tool-use-2025-11-20",
       ...proxy?.headers,
     }),
     HttpClientRequest.bodyJson(proxy && isRecord(body) ? transportBody(proxy, body) : body),
@@ -3677,8 +3679,9 @@ const postModel = Effect.fn("evaluateMcpToolUse.postModel")(function* (
   }
   return yield* response.text;
 });
-const callModel = (apiKey: string, body: unknown, proxy?: Config["proxy"]) =>
-  postModel(apiKey, body, proxy).pipe(
+/** Calls Claude with the Anthropic key, or without one through the transport GPT models use. */
+const callClaude = ({ apiKey, proxy }: Config, body: unknown) =>
+  postModel(apiKey, body, apiKey ? undefined : proxy).pipe(
     Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(ApiResponse))),
   );
 
@@ -3746,7 +3749,7 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
     modelCalls++;
     const response = input
       ? yield* callCodex(config, codexRequest(base, input))
-      : yield* callModel(config.apiKey, requestBody(sample, config.effort, messages));
+      : yield* callClaude(config, requestBody(sample, config.effort, messages));
     addUsage(usage, response.usage);
     if ("raw" in response) {
       input?.push(...response.raw);
@@ -4367,15 +4370,18 @@ const main = Effect.gen(function* () {
   // oxlint-disable-next-line xcode/prefer-redacted-config -- the runner strips this key from its own output through privateValues
   const apiKey = yield* Config.String("ANTHROPIC_API_KEY").pipe(Config.withDefault(""));
   const out = flags.out;
-  if ((!apiKey && !codex) || out === undefined) {
+  const claudeOverOpenRouter = !codex && !apiKey && Redacted.value(openRouterKey) !== "";
+  if ((!apiKey && !codex && !claudeOverOpenRouter) || out === undefined) {
     const message =
-      "Set ANTHROPIC_API_KEY and pass --out <directory>. ANTHROPIC_AUTH_TOKEN and ANTHROPIC_BASE_URL are never used; set XCODEAPP_EVAL_ANTHROPIC_URL to use another endpoint.";
+      "Set ANTHROPIC_API_KEY or OPENROUTER_API_KEY and pass --out <directory>. ANTHROPIC_AUTH_TOKEN and ANTHROPIC_BASE_URL are never used; set XCODEAPP_EVAL_ANTHROPIC_URL to use another endpoint.";
     return yield* Effect.die(new Error(message));
   }
   const config: Config = {
     apiKey,
     model: flags.model,
-    ...(codex || !isPricedModel(flags["shell-model"]) ? { proxy: modelTransport() } : {}),
+    ...(codex || claudeOverOpenRouter || !isPricedModel(flags["shell-model"])
+      ? { proxy: modelTransport() }
+      : {}),
     effort,
     maxSteps: flags["max-steps"] ?? (codex ? 10 : 6),
     shellModel: flags["shell-model"],
@@ -4504,6 +4510,9 @@ const main = Effect.gen(function* () {
     {
       header: [
         header,
+        ...(claudeOverOpenRouter
+          ? ["- Claude ran through OpenRouter, on Anthropic's servers."]
+          : []),
         ...(ompCases.length
           ? [
               `OMP cases use the imported provider-local append and simulated OMP context recorded in omp-context.json, over ${transport?.backend} (${transport?.apiModel}).`,

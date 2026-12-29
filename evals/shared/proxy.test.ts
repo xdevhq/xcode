@@ -55,9 +55,10 @@ it("maps OpenRouter model ids and moves additional_tools to top-level tools", ()
       },
     ],
   });
-  expect(transportBody(transport, { model: "claude-haiku-5-5", messages: [] })).toEqual({
-    model: "anthropic/claude-haiku-5.5",
+  expect(transportBody(transport, { model: "claude-opus-5-6", messages: [] })).toEqual({
+    model: "anthropic/claude-opus-5.6",
     messages: [],
+    provider: { only: ["anthropic"] },
   });
   expect(() => transportBody(transport, { model: "gpt-6-astra" })).toThrow(/gpt-6-astra/);
 });
