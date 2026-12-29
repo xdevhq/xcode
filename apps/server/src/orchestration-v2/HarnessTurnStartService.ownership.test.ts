@@ -430,6 +430,7 @@ function makeStartHarness(input: {
         Layer.mock(GitWorkflow.GitWorkflowService)({
           pruneWorktrees: () => Effect.void,
           listLocalBranchNames: () => Effect.succeed(["feature/restore"]),
+          findSavedWorktreeHead: () => Effect.succeed(null),
           repositoryRoot: () => Effect.succeed(null),
           createWorktree,
         }),
