@@ -148,6 +148,38 @@ describe.runIf(HostProcess.Platform.defaultValue() === "linux")("HarnessProcesse
     ),
   );
 
+  it.live("sees a live server whose record has the hostname from before a rename", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const directory = NodePath.join(config.stateDir, "harness-processes");
+      NodeFS.mkdirSync(directory, { recursive: true });
+      const { pid, startTime } = yield* ownedProcess;
+      const instanceId = NodeCrypto.randomUUID();
+      NodeFS.writeFileSync(
+        NodePath.join(directory, `${instanceId}.json`),
+        JSON.stringify({
+          version: 1,
+          instanceId,
+          hostname: `${NodeOS.hostname()}-before-rename`,
+          stateDir: config.stateDir,
+          owner: { pid, startTime },
+          processes: [],
+        }),
+      );
+
+      const context = yield* Layer.build(HarnessProcesses.layer);
+      expect(Context.get(context, HarnessProcesses.HarnessProcesses).hasOtherLiveOwner).toBe(true);
+    }).pipe(
+      Effect.scoped,
+      Effect.provideService(HostProcess.Platform, "linux"),
+      Effect.provide(
+        ServerConfig.layerTest(process.cwd(), { prefix: "xcode-renamed-host-" }).pipe(
+          Layer.provideMerge(NodeServices.layer),
+        ),
+      ),
+    ),
+  );
+
   it.live("registers providers spawned through the server's ProcessLauncher", () =>
     Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;
