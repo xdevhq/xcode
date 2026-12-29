@@ -1,9 +1,6 @@
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import type { ContextMenuSource } from "@xcode/contracts";
 import { contextMenuSourceOf } from "../../contextMenuSource";
-import { assistantCitationsToPlainText } from "@xcode/shared/assistantCitations";
-import { replaceComposerContextReferences } from "@xcode/shared/composerContextReferences";
-import { composerFileLinksToPlainText } from "@xcode/shared/composerInlineTokens";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 import { SquarePenIcon, XIcon } from "lucide-react";
 import {
@@ -16,7 +13,6 @@ import {
 import type { EnvironmentProject } from "@xcode/client-runtime/state/shell";
 import type { EnvironmentId, ThreadId } from "@xcode/contracts";
 import { useShallow } from "zustand/react/shallow";
-import { terminalContextDisplayLabels } from "~/lib/terminalContext";
 import { cn } from "~/lib/utils";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useTerminalLabelsByThreadKey } from "~/state/terminalSessions";
@@ -40,6 +36,7 @@ import {
 } from "./SidebarThreadRow";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { resolveSidebarRowLines, type SidebarRowLayout } from "./sidebarRowLayout";
+import { composerDraftPreview } from "~/lib/terminalContext";
 
 /**
  * As tall as a thread card with something for every item on the layout, but never shorter than the
@@ -147,21 +144,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   const composer = props.composer ?? EMPTY_COMPOSER_PARTS;
   const gt = useGT();
   const resolve = useMessages();
-  const terminalLabels = terminalContextDisplayLabels(composer.terminalContexts, resolve);
-  const promptPreview =
-    assistantCitationsToPlainText(
-      composerFileLinksToPlainText(
-        replaceComposerContextReferences(
-          composer.prompt,
-          (occurrence) =>
-            (occurrence.kind === "terminal"
-              ? terminalLabels.get(occurrence.contextId)
-              : undefined) ?? occurrence.label,
-        ),
-      ),
-    )
-      .trim()
-      .split("\n", 1)[0] ?? "";
+  const promptPreview = composerDraftPreview(composer, resolve);
   // images mirrors persistedAttachments once rehydration finishes; before
   // that only the persisted list is populated, hence max not sum.
   const attachmentCount =
