@@ -11,6 +11,8 @@ import {
   waitForComposerDraftsLoaded,
 } from "../../state/use-composer-drafts";
 import { linkedThreadDraftAction, promptLinkNotice } from "./prompt-link-model";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { voiceInputAtom } from "../voice-input/VoiceInputProvider";
 
 export function showPromptLinkNotice(m: M, notice: string): void {
   Dialog.alert(m(msg("Prompt from a link")), notice);
@@ -47,7 +49,12 @@ export async function applyLinkedPromptToThreadDraft(
     { text: m(msg("Keep mine")), style: "cancel" },
     {
       text: m(msg({ context: "verb, replaces the draft" })`Replace`),
-      onPress: () => replaceDraftWithPrompt(draftKey, prompt.text),
+      onPress: () => {
+        // A voice note belongs to the replaced draft; dictation still goes into the new text.
+        const { session } = appAtomRegistry.get(voiceInputAtom);
+        if (session.getSnapshot().rawAudio) session.cancel(draftKey);
+        replaceDraftWithPrompt(draftKey, prompt.text);
+      },
     },
   ]);
 }

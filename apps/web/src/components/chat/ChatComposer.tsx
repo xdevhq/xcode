@@ -204,6 +204,7 @@ import {
   shouldHandleComposerAttachmentPaste,
   readComposerImageBytes,
   clipboardImageNotReady,
+  environmentFileUploadLimit,
 } from "./composerAttachmentFiles";
 import { readResizeImageAttachments } from "../../hooks/useResizeImageAttachments";
 import { prepareImageForAttachment } from "../../lib/imageCompression";
@@ -430,6 +431,7 @@ import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSugges
 import { useFreshSessionArmed } from "./freshSessionArms";
 import type { AttachmentAddition } from "@xcode/client-runtime/state/attachments";
 import { endsWithDividerOrClosedCodeBlock } from "@xcode/client-runtime/composer-editor/rich-text-doc";
+import { attachStoredVoiceRecording } from "./attachStoredVoiceRecording";
 
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 
@@ -2537,6 +2539,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ? questionVoicePersistentDraft
       : {
           readStoredText: () => readComposerDraftPrompt(composerDraftTarget),
+          attachStoredAudio: (wav, addition) => {
+            // The original editor may be gone, so read the limit now instead of from its last render.
+            const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
+            const attached = attachStoredVoiceRecording({
+              target: composerDraftTarget,
+              wav,
+              addition,
+              fileStagingLimit: fileAttachmentStagingLimit({
+                attachmentUploadsCapabilityKnown: config !== null,
+                supportsAttachmentUploads: config !== null,
+                ...environmentFileUploadLimit(config, readPreparedConnection(environmentId)),
+              }),
+              pendingImports: pendingThreadImportsRef.current,
+            });
+            if (!attached) throw new Error(gt`Could not finish voice recording.`);
+          },
           commitStoredText: (text) => {
             const live = resolveLiveComposerDraftTarget(composerDraftTarget);
             if (live !== null) setComposerDraftPrompt(live, text);

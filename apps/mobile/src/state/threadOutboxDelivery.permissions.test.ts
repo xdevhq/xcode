@@ -14,6 +14,14 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { threadOutboxRetryDelayMs, type QueuedThreadMessage } from "./thread-outbox-model";
+import { usePendingTaskListActions } from "../features/home/usePendingTaskListActions";
+import { appAtomRegistry } from "./atom-registry";
+import { buildPendingNewTasks } from "./pending-new-tasks-model";
+import { pendingThreadCreationOutcomesAtom } from "./pending-thread-creation";
+import { environmentSession } from "./session";
+import { dispatchingQueuedMessageIdsAtom, editingQueuedMessageIdsAtom } from "./use-thread-outbox";
+import { createThreadOutboxDelivery } from "./threadOutboxDelivery";
+import { workspaceConnections } from "./workspace";
 
 const state = vi.hoisted(() => ({
   draftText: "Keep this draft separate",
@@ -70,6 +78,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("react-native", () => ({ Alert: { alert: vi.fn() } }));
 vi.mock("../components/ui/Dialog", () => ({ alert: vi.fn(), confirm: state.pendingTaskConfirm }));
+vi.mock("../features/voice-input/VoiceInputProvider", () => ({ voiceInputAtom: {} }));
 vi.mock("./shell", () => ({ environmentShell: {} }));
 vi.mock("./session", async () => {
   const { Atom } = await import("effect/reactivity");
@@ -182,16 +191,7 @@ vi.mock("./use-composer-drafts", async () => {
   };
 });
 
-import { usePendingTaskListActions } from "../features/home/usePendingTaskListActions";
-import { appAtomRegistry } from "./atom-registry";
-import { buildPendingNewTasks } from "./pending-new-tasks-model";
-import { pendingThreadCreationOutcomesAtom } from "./pending-thread-creation";
-import { environmentSession } from "./session";
-import { dispatchingQueuedMessageIdsAtom, editingQueuedMessageIdsAtom } from "./use-thread-outbox";
-
 const sendingMessageIds = () => Object.keys(appAtomRegistry.get(dispatchingQueuedMessageIdsAtom));
-import { createThreadOutboxDelivery } from "./threadOutboxDelivery";
-import { workspaceConnections } from "./workspace";
 
 const message = (overrides: Partial<QueuedThreadMessage> = {}): QueuedThreadMessage => ({
   environmentId: EnvironmentId.make("secondary"),

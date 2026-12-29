@@ -24,7 +24,7 @@ import type {
   SpeechBenchmarkTier,
 } from "@xcode/contracts";
 import { resolveProjectSettings } from "@xcode/shared/projectSettings";
-import { chooseSetupSpeechModel, encodeSpeechWav } from "@xcode/shared/speech";
+import { chooseSetupSpeechModel } from "@xcode/shared/speech";
 import { useNavigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
@@ -62,11 +62,7 @@ import {
   type VoiceInputSessionActivity,
   type VoiceInputTarget,
 } from "./voiceInputSession";
-import {
-  type AttachmentAddition,
-  beginAttachmentAddition,
-  endAttachmentAddition,
-} from "@xcode/client-runtime/state/attachments";
+import type { AttachmentAddition } from "@xcode/client-runtime/state/attachments";
 
 /** A product name, shown untranslated. */
 export const APPLE_SPEECH_LABEL = "Apple Speech";
@@ -109,6 +105,9 @@ type DraftInput = {
 export type VoiceInputPersistentDraft = {
   readonly readStoredText: () => string | null;
   readonly commitStoredText: (text: string) => void;
+  readonly attachStoredAudio?:
+    | ((wav: Uint8Array<ArrayBuffer>, addition: AttachmentAddition) => void)
+    | undefined;
   readonly open: () => void;
 };
 
@@ -434,23 +433,18 @@ export function useEnvironmentSpeechInput(input: HookInput) {
     return {
       ownerKey: owner,
       attachRecording: rawAudio
-        ? (uri, { signal }) => {
-            // The recording has ended: what joins the draft while it is read goes behind it.
-            const addition = beginAttachmentAddition();
-            const attach = async () => {
-              const response = await fetch(uri, { signal });
-              const samples = new Float32Array(await response.arrayBuffer());
-              signal.throwIfAborted();
-              const current = latestRef.current.input;
-              if (!live() || current.disabled || !current.attachAudio) {
-                throw new VoiceTranscriptionError({
-                  code: "unavailable",
-                  ...translatableMessage(msg("This draft is no longer available.")),
-                });
-              }
-              await current.attachAudio(encodeSpeechWav(samples), addition);
-            };
-            return attach().finally(() => endAttachmentAddition(addition));
+        ? async (wav, addition) => {
+            const current = latestRef.current.input;
+            if (live()) {
+              if (!current.disabled && current.attachAudio)
+                return current.attachAudio(wav, addition);
+            } else if (persistent?.attachStoredAudio && persistent.readStoredText() !== null) {
+              return persistent.attachStoredAudio(wav, addition);
+            }
+            throw new VoiceTranscriptionError({
+              code: "unavailable",
+              ...translatableMessage(msg("This draft is no longer available.")),
+            });
           }
         : null,
       label: latestRef.current.input.label ?? null,

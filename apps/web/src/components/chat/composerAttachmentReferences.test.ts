@@ -1,21 +1,66 @@
 import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import { EnvironmentId, ThreadId } from "@xcode/contracts";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-
+import { afterEach, describe, expect, it, vi, onTestFinished } from "vite-plus/test";
 import {
   composerTargetKey,
   type ComposerImageAttachment,
   useComposerDraftStore,
+  DraftId,
 } from "../../composerDraftStore";
-import { imageContextReference } from "../../lib/composerContextRecords";
+import { imageContextReference, fileContextReference } from "../../lib/composerContextRecords";
 import { ensureInlineContextReferences } from "@xcode/client-runtime/composer-editor/inline-context-references";
 import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
+import {
+  beginAttachmentAddition,
+  endAttachmentAddition,
+} from "@xcode/client-runtime/state/attachments";
+import { collectComposerContextReferences } from "@xcode/shared/composerContextReferences";
+import { encodeSpeechWav } from "@xcode/shared/speech";
+import { attachStoredVoiceRecording } from "./attachStoredVoiceRecording";
 
 afterEach(() => {
   useComposerDraftStore.setState({ draftsByThreadKey: {} });
 });
 
 describe("async attachment references", () => {
+  it("keeps a delayed voice note and its reference ahead of a file added while it was read", () => {
+    const store = useComposerDraftStore.getState();
+    const target = DraftId.make("voice-before-file");
+    const addition = beginAttachmentAddition();
+    onTestFinished(() => endAttachmentAddition(addition));
+    const later = beginAttachmentAddition();
+    const file = new File(["text"], "after.txt", { type: "text/plain" });
+    store.addFiles(
+      target,
+      [
+        {
+          id: "after",
+          type: "file",
+          name: file.name,
+          sizeBytes: file.size,
+          mimeType: file.type,
+          file,
+        },
+      ],
+      { addition: later, appendReference: true },
+    );
+    endAttachmentAddition(later);
+    expect(
+      attachStoredVoiceRecording({
+        target,
+        wav: encodeSpeechWav(Float32Array.of(0.5)),
+        addition,
+        fileStagingLimit: 1024,
+        pendingImports: new Map(),
+      }),
+    ).toBe(true);
+    const draft = store.getComposerDraft(target)!;
+    expect(draft.files.map((entry) => entry.mimeType)).toEqual(["audio/wav", "text/plain"]);
+    expect(collectComposerContextReferences(draft.prompt).map((ref) => ref.contextId)).toEqual(
+      draft.files.map((entry) => fileContextReference(entry).contextId),
+    );
+  });
+
   it("keeps a deferred image in its original draft after a thread switch", async () => {
     const targetA = scopeThreadRef(EnvironmentId.make("env-A"), ThreadId.make("thread-A"));
     const targetB = scopeThreadRef(EnvironmentId.make("env-A"), ThreadId.make("thread-B"));

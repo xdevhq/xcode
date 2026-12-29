@@ -13,6 +13,7 @@ import {
   releaseEditingQueuedMessage,
 } from "../../state/use-thread-outbox";
 import { withThreadDismissal } from "./thread-dismissal";
+import { voiceInputAtom } from "../voice-input/VoiceInputProvider";
 
 // A repeated Delete tap would read the first confirmation's hold as an editor's and drop it.
 const deletingMessageIds = new Set<string>();
@@ -56,6 +57,7 @@ export function usePendingTaskListActions(
               text: m(msg({ context: "verb, discards a draft" })`Discard`),
               style: "destructive",
               onPress: () => {
+                appAtomRegistry.get(voiceInputAtom).session.cancel(pendingTask.draftKey);
                 void withThreadDismissal(
                   pendingTask.key,
                   async () =>
