@@ -44,6 +44,11 @@ or the ones you enter. X Code sends a secret header or a sign-in only to the add
 server redirects to another address, connecting fails and says where to; enter that address if you
 trust it.
 
+Servers from older versions of X Code, and ones you write into `settings.json`, move here on their own.
+If one doesn't answer at the time, X Code asks it later whether it takes a sign-in. Any that can't move are
+listed under **Couldn't be moved here**. Most often a server on another machine gets a secret over
+`http://`: choose **Change address** and enter its `https://` address, and it moves with its secrets.
+
 **Import…** lists the servers your agents load from their own configs, for the whole environment or for
 one project. Importing one copies it here, for all harnesses, and leaves the agent's config as it is.
 Older servers that only speak SSE work too. X Code never reads a secret that an agent's config spells

@@ -51,6 +51,7 @@ import { QueryFailure, RowMenu } from "./components/ResourceParts";
 import type { MobileResourceTarget } from "./managedResourceActions";
 import { McpCatalogImportSheet } from "./McpCatalogImportSheet";
 import { McpCatalogOverrideSheet, McpCatalogServerSheet } from "./McpCatalogSheets";
+import { McpServersNotMoved } from "./McpServersNotMoved";
 import { useMcpCatalogView, useMcpCommand } from "./useMcpCatalog";
 
 const SESSION_RESET = "session-reset";
@@ -244,6 +245,9 @@ export function McpCatalogSection({ target }: { readonly target: MobileResourceT
           />
         ) : null}
       </ListSection>
+      {threadId === null ? (
+        <McpServersNotMoved environmentId={environmentId} projectId={projectId} />
+      ) : null}
       {importing ? (
         <McpCatalogImportSheet
           environmentId={environmentId}

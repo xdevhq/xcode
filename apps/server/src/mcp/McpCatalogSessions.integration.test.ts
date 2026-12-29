@@ -82,7 +82,7 @@ const redirectOrigin = "http://127.0.0.1:4100";
 const thread = (name: string) => ThreadId.make(name);
 
 /** An MCP server that takes the mock issuer's tokens and says when a connection opens or closes. */
-const mcpServer = (issuer: string) =>
+const mcpServer = (issuer: string, atPort = 0) =>
   Effect.gen(function* () {
     const streams = yield* Queue.unbounded<"opened" | "closed">();
     let refusing = false;
@@ -132,7 +132,7 @@ const mcpServer = (issuer: string) =>
             });
           });
         });
-        http.listen(0, "127.0.0.1", () => resume(Effect.succeed(http)));
+        http.listen(atPort, "127.0.0.1", () => resume(Effect.succeed(http)));
       }),
       (http) =>
         Effect.sync(() => {
@@ -737,6 +737,8 @@ it.live("moves the servers of settings.json with their secrets, sign-ins and swi
     };
     const { authorizationUrl } = yield* engine.start(tickets);
     yield* engine.complete(tickets, approve(authorizationUrl).toString());
+    // Down for now, at an address where it answers later.
+    const late = yield* mcpServer("https://unused.example").pipe(Effect.scoped);
     const watcher = {
       type: "stdio" as const,
       command: "watch",
@@ -754,7 +756,7 @@ it.live("moves the servers of settings.json with their secrets, sign-ins and swi
         },
         gone: {
           enabled: true,
-          transport: { type: "http", url: "http://127.0.0.1:1/mcp", headers: [] },
+          transport: { type: "http", url: late.url, headers: [] },
         },
       },
       eagerMcpServers: ["watcher"],
@@ -776,17 +778,14 @@ it.live("moves the servers of settings.json with their secrets, sign-ins and swi
     yield* move.run;
 
     const left = yield* settings.getSettings;
-    assert.sameMembers(Object.keys(left.mcpServers), ["nas", "gone"]);
+    assert.deepStrictEqual(Object.keys(left.mcpServers), ["nas"]);
     assert.deepStrictEqual(left.projectSettingsOverrides[projectId]?.mcpServers, {});
     assert.deepStrictEqual(left.eagerMcpServers, []);
     // The agents' own server of this name stays hidden, as it was.
     assert.deepStrictEqual(left.disabledAgentMcpServers, ["tickets"]);
     assert.deepStrictEqual(
       new Map(yield* move.notMoved),
-      new Map([
-        ["nas", "needs-https"],
-        ["gone", "unreachable"],
-      ]),
+      new Map([["nas", "needs-https" as const]]),
     );
     const stored = { stored: true };
     // The sign-in came along, so none is asked for.
@@ -799,6 +798,7 @@ it.live("moves the servers of settings.json with their secrets, sign-ins and swi
         eager: true,
         env: { WATCH_KEY: stored },
       },
+      gone: { enabled: true, url: late.url, headers: {} },
       open: { enabled: true, url: http("/open").url, headers: {} },
     });
     assert.isFalse(yield* engine.holdsToken(tickets));
@@ -816,7 +816,7 @@ it.live("moves the servers of settings.json with their secrets, sign-ins and swi
     const snapshot = yield* catalog.activeSessionForThread(thread("before"));
     assert.deepStrictEqual(
       Object.fromEntries(snapshot!.desired.map(({ name, enabled }) => [name, enabled])),
-      { tickets: true, watcher: true, open: false, local: true },
+      { tickets: true, watcher: true, open: false, gone: true, local: true },
     );
     const open = snapshot!.desired.find(({ name }) => name === "open")!;
     assert.deepStrictEqual(left.dismissedMcpSignIns, [open.logicalServerId]);
@@ -836,15 +836,35 @@ it.live("moves the servers of settings.json with their secrets, sign-ins and swi
     };
     yield* settings.updateSettings({ mcpServers: again });
     yield* move.run;
-    assert.sameMembers(Object.keys((yield* settings.getSettings).mcpServers), ["nas", "gone"]);
-    // Another secret makes it another server, and neither one replaces the other.
+    assert.strictEqual(yield* revisions, revision);
+    assert.deepStrictEqual(Object.keys((yield* settings.getSettings).mcpServers), ["nas"]);
+    // Another secret makes it another server, which goes in beside the first.
     yield* settings.updateSettings({
       mcpServers: { tickets: { enabled: true, transport: http("/mcp", [key("other")]) } },
     });
     yield* move.run;
-    assert.strictEqual((yield* move.notMoved).get("tickets"), "name-taken");
-    assert.isDefined((yield* settings.getSettings).mcpServers[tickets.name]);
-    assert.strictEqual(yield* revisions, revision);
+    assert.deepStrictEqual(Object.keys((yield* settings.getSettings).mcpServers), ["nas"]);
+    const both = yield* agents.list(undefined);
+    assert.deepStrictEqual(both["tickets"], {
+      enabled: true,
+      url: upstream.url,
+      headers: { "X-Key": stored },
+    });
+    assert.isDefined(both["tickets-2"]);
+
+    // Once it answers, it turns out to take a sign-in, which the thread then asks for.
+    const asked = yield* Asked;
+    asked.length = 0;
+    yield* move.settle;
+    assert.notInclude((yield* agents.list(undefined))["gone"], { needsUserSignIn: true });
+    const issuer = yield* oauthServer();
+    yield* mcpServer(issuer.base, Number(new URL(late.url).port));
+    yield* move.settle;
+    assert.include((yield* agents.list(undefined))["gone"], { needsUserSignIn: true });
+    assert.include(
+      asked.map(({ server }) => server),
+      "gone",
+    );
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 

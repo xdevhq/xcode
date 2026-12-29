@@ -310,6 +310,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.harnessUploadFeedback]: "provider",
   [WS_METHODS.mcpCatalogRead]: "mcpCatalog",
   [WS_METHODS.mcpCatalogSessionSubscribeForThread]: "mcpCatalog",
+  [WS_METHODS.mcpCatalogSubscribeNotMoved]: "mcpCatalog",
   [WS_METHODS.mcpCatalogSessionForThread]: "mcpCatalog",
   [WS_METHODS.mcpCatalogOAuthStatus]: "mcpCatalog",
   [WS_METHODS.mcpCatalogSecretPrepare]: "mcpCatalog",

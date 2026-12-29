@@ -8,6 +8,7 @@ import {
   AuthSettingsWriteScope,
   isManagedMcpServer,
   isManagedSettingPath,
+  isUndecidedMcpTransport,
   McpCatalogName,
   McpCatalogOverrideId,
   mcpAddressTakesSecrets,
@@ -32,14 +33,16 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ServerSettingsService from "../serverSettings.ts";
 import * as AgentMcpServers from "./AgentMcpServers.ts";
+import * as McpCatalogApplicationService from "./McpCatalogApplicationService.ts";
 import * as McpCatalogClientService from "./McpCatalogClientService.ts";
 import { foldName } from "./McpCatalogResolver.ts";
 import * as McpCatalogService from "./McpCatalogService.ts";
@@ -50,9 +53,21 @@ import { parseCredentialDestination } from "./mcpUpstreamDestination.ts";
 import * as ProjectMcpSecretStore from "./ProjectMcpSecretStore.ts";
 
 class NotMoved extends Schema.TaggedError<NotMoved>()("NotMoved", {
-  reason: McpServerNotMovedReason,
+  /** `name-taken`: Resources has another server of this name, so it goes there under the next one. */
+  reason: Schema.Union([McpServerNotMovedReason, Schema.Literal("name-taken")]),
 }) {}
-const notMoved = (reason: McpServerNotMovedReason) => new NotMoved({ reason });
+const notMoved = (reason: NotMoved["reason"]) => new NotMoved({ reason });
+const shownReason = ({ reason }: NotMoved): McpServerNotMovedReason =>
+  reason === "name-taken" ? "failed" : reason;
+
+/** `house`, `house-2` and so on, for a server whose name is taken. */
+const NAME_LIMIT = 48;
+const namesFor = (name: McpServerName) => [
+  name,
+  ...Array.from({ length: 20 }, (_, index) =>
+    McpServerName.make(`${name.slice(0, NAME_LIMIT - 3)}-${index + 2}`),
+  ),
+];
 
 export class McpToolsServersMove extends Context.Service<
   McpToolsServersMove,
@@ -63,6 +78,9 @@ export class McpToolsServersMove extends Context.Service<
     readonly fromPolicy: Effect.Effect<ReadonlySet<string>>;
     /** Why each server still in settings.json didn't move, by name. */
     readonly notMoved: Effect.Effect<ReadonlyMap<string, McpServerNotMovedReason>>;
+    readonly notMovedChanges: Stream.Stream<ReadonlyMap<string, McpServerNotMovedReason>>;
+    /** Asks the servers that couldn't be asked before whether they take a sign-in. */
+    readonly settle: Effect.Effect<void>;
   }
 >()("xcode/mcp/McpToolsServersMove") {}
 
@@ -116,6 +134,14 @@ const shapeOf = (transport: ProjectMcpTransportDraft | ProjectMcpTransport) => {
     names,
   ]);
 };
+
+/** The same shape with what is still undecided about it left open. */
+const matchesShape = (held: ProjectMcpTransport, draft: ProjectMcpTransportDraft) =>
+  shapeOf(
+    isUndecidedMcpTransport(draft) && held.type !== "stdio"
+      ? { ...held, authorization: { type: "none" } }
+      : held,
+  ) === shapeOf(draft);
 
 /** One entry of settings.json as Resources would hold it. */
 interface Entry {
@@ -176,7 +202,14 @@ const make = Effect.gen(function* () {
   const grants = yield* McpClientOAuth.settingsGrants;
   const agentServers = yield* AgentMcpServers.AgentMcpServers;
   const random = yield* SecureRandom.SecureRandom;
-  const reasons = yield* Ref.make<ReadonlyMap<string, McpServerNotMovedReason>>(new Map());
+  const reasons = yield* SubscriptionRef.make<ReadonlyMap<string, McpServerNotMovedReason>>(
+    new Map(),
+  );
+  /** What settings.json said about each server when its reason was found. */
+  let judged: ReadonlyMap<string, string> = new Map();
+  const applications = yield* McpCatalogApplicationService.McpCatalogApplicationService;
+  /** One pass at a time, since each builds on what Resources holds. */
+  const passes = yield* Semaphore.make(1);
   const actor = environment.getEnvironmentId.pipe(
     Effect.map((environmentId) => ({
       environmentId,
@@ -226,6 +259,20 @@ const make = Effect.gen(function* () {
       );
   });
 
+  /** Whether the server takes a sign-in; undefined when it doesn't answer. */
+  const takesSignIn = (server: ResolvedMcpServer) =>
+    oauth.status(server).pipe(
+      Effect.timeoutOption("5 seconds"),
+      Effect.map((status) => {
+        const known = Option.getOrUndefined(status);
+        return known === "signedOut" || known === "signedIn"
+          ? true
+          : known === "noSignIn"
+            ? false
+            : undefined;
+      }),
+    );
+
   const entryFor = Effect.fn("McpToolsServersMove.entryFor")(function* (
     name: McpServerName,
     enabled: boolean,
@@ -262,25 +309,32 @@ const make = Effect.gen(function* () {
       return yield* notMoved("needs-https");
     const http = (authorization: unknown) =>
       decoded({ type: "streamable-http", url: transport.url, headers, authorization });
-    const plain = yield* http({ type: "none" });
-    const { transport: filled } = yield* sources
+    const filled = yield* sources
       .connection({
         type: "streamable-http",
         url: transport.url,
         headers: [],
         authorization: { type: "none" },
       })
-      .pipe(Effect.mapError(() => notMoved("variable-not-set")));
-    const url = filled.type === "stdio" ? transport.url : filled.url;
-    const takesSecrets = parseCredentialDestination(url) !== undefined;
+      .pipe(Effect.option);
+    // Without a variable's value there is no address to ask; the server says so when it is used.
+    const url =
+      Option.isSome(filled) && filled.value.transport.type !== "stdio"
+        ? filled.value.transport.url
+        : undefined;
+    const takesSecrets = url === undefined || parseCredentialDestination(url) !== undefined;
     if (carriesSecret && !takesSecrets) return yield* notMoved("needs-https");
-    const server: ResolvedMcpServer = { name, transport: { ...transport, url } };
-    const grant = Option.getOrUndefined(
-      yield* grants.keyOf(server).pipe(
-        Effect.flatMap(grants.get),
-        Effect.mapError(() => notMoved("failed")),
-      ),
-    );
+    const server: ResolvedMcpServer | undefined =
+      url === undefined ? undefined : { name, transport: { ...transport, url } };
+    const grant =
+      server === undefined
+        ? undefined
+        : Option.getOrUndefined(
+            yield* grants.keyOf(server).pipe(
+              Effect.flatMap(grants.get),
+              Effect.mapError(() => notMoved("failed")),
+            ),
+          );
     if (registered !== undefined) {
       const secret = registered.clientSecret;
       return {
@@ -307,29 +361,18 @@ const make = Effect.gen(function* () {
         server,
       } satisfies Entry;
     }
-    const cannotSignIn =
-      !takesSecrets || headers.some((header) => foldName(header.name) === "authorization");
-    const takesSignIn = cannotSignIn
-      ? false
-      : grant !== undefined ||
-        (yield* oauth.status(server).pipe(
-          Effect.timeoutOption("20 seconds"),
-          Effect.flatMap((status) => {
-            const known = Option.getOrUndefined(status);
-            return known === "signedOut" || known === "signedIn"
-              ? Effect.succeed(true)
-              : known === "noSignIn"
-                ? Effect.succeed(false)
-                : // Guessing wrong would leave it without the sign-in it needs; the next start asks again.
-                  notMoved("unreachable");
-          }),
-        ));
+    const signIn =
+      !takesSecrets || headers.some((header) => foldName(header.name) === "authorization")
+        ? false
+        : grant !== undefined || (server && (yield* takesSignIn(server)));
     return {
       enabled,
-      transport: takesSignIn
-        ? yield* http({ type: "oauth", registration: { type: "automatic" } })
-        : plain,
-      grant: takesSignIn ? grant : undefined,
+      transport: yield* http(
+        signIn === true
+          ? { type: "oauth", registration: { type: "automatic" } }
+          : { type: "none", ...(signIn === undefined ? { undecided: true } : {}) },
+      ),
+      grant: signIn === true ? grant : undefined,
       server,
     } satisfies Entry;
   });
@@ -386,8 +429,7 @@ const make = Effect.gen(function* () {
     },
     draft: ProjectMcpTransportDraft,
   ) {
-    if (held.transport.type !== draft.type || shapeOf(held.transport) !== shapeOf(draft))
-      return false;
+    if (held.transport.type !== draft.type || !matchesShape(held.transport, draft)) return false;
     const owner = ProjectMcpSecretStore.credentialOwnerIdForDefinition(
       held.logicalServerId,
       held.definitionId,
@@ -566,21 +608,108 @@ const make = Effect.gen(function* () {
     Effect.mapError((error) => (error._tag === "NotMoved" ? error : notMoved("failed"))),
   );
 
-  const move = Effect.fn("McpToolsServersMove.move")(function* (
-    unit: Unit,
-    seen: string,
-    agentOwn: ReadonlySet<string>,
-  ) {
-    const { name, environment: shared } = unit;
+  /** Puts the server and its project versions into Resources as `name`. */
+  const place = Effect.fn("McpToolsServersMove.place")(function* (unit: Unit, name: McpServerName) {
+    const { environment: shared } = unit;
     const target =
       shared === undefined
         ? named((yield* read()).definitions, name)?.logicalServerId
         : yield* define(name, undefined, shared);
     for (const entry of unit.projects)
       yield* moveProjectEntry(name, entry, target, shared !== undefined);
-    yield* forget(unit, seen, target, agentOwn);
-    yield* Effect.logInfo("Moved an MCP server from settings.json to Resources.", { server: name });
+    return target;
   });
+
+  const move = Effect.fn("McpToolsServersMove.move")(function* (
+    unit: Unit,
+    seen: string,
+    agentOwn: ReadonlySet<string>,
+  ) {
+    for (const name of namesFor(unit.name)) {
+      const placed = yield* place(unit, name).pipe(Effect.result);
+      if (placed._tag === "Failure") {
+        if (placed.failure.reason === "name-taken") continue;
+        return yield* placed.failure;
+      }
+      yield* forget(unit, seen, placed.success, agentOwn);
+      return yield* Effect.logInfo("Moved an MCP server from settings.json to Resources.", {
+        server: unit.name,
+        ...(name === unit.name ? {} : { as: name }),
+      });
+    }
+    return yield* notMoved("failed");
+  });
+
+  const settle = Effect.gen(function* () {
+    const undecided = (yield* catalog.retainedDefinitions()).filter(({ transport }) =>
+      isUndecidedMcpTransport(transport),
+    );
+    /** The connection with its sign-in decided, or undefined while the server doesn't answer. */
+    const decide = Effect.fnUntraced(function* (name: string, transport: ProjectMcpTransport) {
+      if (!isUndecidedMcpTransport(transport)) return undefined;
+      const filled = yield* sources.connection(transport).pipe(Effect.option);
+      if (Option.isNone(filled) || filled.value.transport.type === "stdio") return undefined;
+      const { url } = filled.value.transport;
+      const answer =
+        parseCredentialDestination(url) === undefined
+          ? false
+          : yield* takesSignIn({
+              name: McpServerName.make("server"),
+              transport: { type: "http", url, headers: [] },
+            });
+      if (answer === undefined || transport.type === "stdio") return undefined;
+      yield* Effect.logInfo("An MCP server said whether it takes a sign-in.", {
+        server: name,
+        signIn: answer,
+      });
+      return {
+        ...transport,
+        authorization: answer
+          ? { type: "oauth" as const, registration: { type: "automatic" as const } }
+          : { type: "none" as const },
+      };
+    });
+    const scopes = new Set(
+      undecided.map(({ scope, scopeId }) =>
+        scope === "project" ? ProjectId.make(scopeId) : undefined,
+      ),
+    );
+    for (const projectId of scopes) {
+      const { definitions, overrides } = yield* read(projectId);
+      for (const definition of definitions) {
+        const transport = yield* decide(definition.name, definition.transport);
+        if (transport === undefined) continue;
+        yield* commit(
+          projectId,
+          (yield* read(projectId)).revision,
+          {
+            type: "update",
+            logicalServerId: definition.logicalServerId,
+            definition: { ...definition, transport },
+          },
+          definition.managed === true ? true : undefined,
+        );
+      }
+      for (const { transportDefinitionId: _id, ...override } of overrides) {
+        const transport =
+          override.transport && (yield* decide(override.name ?? "", override.transport));
+        if (transport === undefined) continue;
+        yield* commit(projectId, (yield* read(projectId)).revision, {
+          type: "put-override",
+          override: { ...override, transport },
+        });
+      }
+    }
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.logWarning("Could not ask MCP servers whether they take a sign-in.", {
+        error: error._tag,
+      }),
+    ),
+    passes.withPermits(1),
+    Effect.withSpan("McpToolsServersMove.settle"),
+  );
+  applications.setUndecidedHandler(settle);
 
   /** Gives sessions the servers a policy sets, which stay in the policy, and drops its former ones. */
   const provideManaged = Effect.fn("McpToolsServersMove.provideManaged")(function* (
@@ -614,7 +743,7 @@ const make = Effect.gen(function* () {
     });
     for (const name of names) {
       const result = yield* define(name).pipe(Effect.result);
-      if (result._tag === "Failure") left.set(name, result.failure.reason);
+      if (result._tag === "Failure") left.set(name, shownReason(result.failure));
     }
     const kept = new Set(names.map(foldName));
     for (const { name, managed, logicalServerId } of (yield* read()).definitions) {
@@ -628,9 +757,16 @@ const make = Effect.gen(function* () {
   const run = Effect.gen(function* () {
     const current = yield* settings.getSettings;
     const isManaged = (name: string) => isManagedMcpServer(settings.managedPolicy, name);
+    // Moving can wait on servers that don't answer; what was wrong before a change no longer counts.
+    yield* SubscriptionRef.update(
+      reasons,
+      (known) =>
+        new Map([...known].filter(([name]) => judged.get(name) === stateOf(current, name))),
+    );
+    judged = new Map(namesIn(current).map((name) => [name, stateOf(current, name)]));
     const left = yield* provideManaged(current, Object.keys(current.mcpServers).filter(isManaged));
     const names = namesIn(current).filter((name) => !isManaged(name));
-    if (names.length === 0) return yield* Ref.set(reasons, left);
+    if (names.length === 0) return yield* SubscriptionRef.set(reasons, left);
     const units = yield* Effect.forEach(
       names,
       (name) =>
@@ -650,17 +786,18 @@ const make = Effect.gen(function* () {
         unit._tag === "Failure"
           ? unit
           : yield* move(unit.success, stateOf(current, name), agentOwn).pipe(Effect.result);
-      if (moved._tag === "Failure") left.set(name, moved.failure.reason);
+      if (moved._tag === "Failure") left.set(name, shownReason(moved.failure));
     }
     if (left.size > 0)
       yield* Effect.logInfo("Some MCP servers stay in settings.json.", {
         servers: Object.fromEntries(left),
       });
-    yield* Ref.set(reasons, left);
+    yield* SubscriptionRef.set(reasons, left);
   }).pipe(
     Effect.catch((error) =>
       Effect.logWarning("Could not move MCP servers to Resources.", { error: error._tag }),
     ),
+    passes.withPermits(1),
     Effect.withSpan("McpToolsServersMove.run"),
   );
   return McpToolsServersMove.of({
@@ -669,7 +806,9 @@ const make = Effect.gen(function* () {
       Effect.map((servers) => new Set<string>(servers.map(({ name }) => name))),
       Effect.orElseSucceed(() => new Set<string>()),
     ),
-    notMoved: Ref.get(reasons),
+    notMoved: SubscriptionRef.get(reasons),
+    notMovedChanges: SubscriptionRef.changes(reasons),
+    settle,
   });
 });
 
@@ -679,6 +818,7 @@ export const follow = Effect.gen(function* () {
   const settings = yield* ServerSettingsService.ServerSettingsService;
   const changes = yield* settings.subscribeChanges;
   yield* settings.ready;
+  yield* move.settle;
   yield* Stream.concat(Stream.fromEffect(settings.getSettings), changes).pipe(
     Stream.map((current) => encodeJson(namesIn(current).map((name) => stateOf(current, name)))),
     Stream.changes,

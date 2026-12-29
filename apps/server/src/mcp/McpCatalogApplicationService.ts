@@ -1,4 +1,5 @@
 import {
+  isUndecidedMcpTransport,
   type McpCatalogDefinition,
   type McpCatalogSnapshot,
   type McpServerId,
@@ -34,6 +35,8 @@ const make = Effect.gen(function* () {
   const notices = yield* McpSignInNotices.McpSignInNotices;
   const settings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
   const prepareLock = yield* KeyedLock.make<ThreadId>();
+  const scope = yield* Effect.scope;
+  let undecidedHandler: Effect.Effect<void> = Effect.void;
   const stage = Effect.fn("McpCatalogApplicationService.stage")(function* (
     snapshot: McpCatalogSnapshot,
   ) {
@@ -140,6 +143,15 @@ const make = Effect.gen(function* () {
         : {}),
     });
     if (session) yield* askToSignIn(session, signedOutOf(session), false);
+    const failed = new Set(session?.failures.map(({ logicalServerId }) => logicalServerId));
+    if (
+      session?.entries.some(
+        ({ logicalServerId, transport }) =>
+          failed.has(logicalServerId) && isUndecidedMcpTransport(transport),
+      )
+    )
+      // On its own: what it decides is applied under the lock this runs in.
+      yield* undecidedHandler.pipe(Effect.forkIn(scope));
   });
   /** A command server first runs, and first fails, after its catalog was applied. */
   const recordFailures = (threadId: ThreadId) =>
@@ -386,6 +398,10 @@ const make = Effect.gen(function* () {
         );
       }
     }),
+    /** Told when a server fails that nobody could ask yet whether it takes a sign-in. */
+    setUndecidedHandler: (handler: Effect.Effect<void>) => {
+      undecidedHandler = handler;
+    },
     requiresRestart: Effect.fn("McpCatalogApplicationService.requiresRestart")(function* (input: {
       readonly threadId: ThreadId;
       readonly projectId: ProjectId;

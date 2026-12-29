@@ -278,6 +278,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.mcpAppsCallTool]: AuthOrchestrationOperateScope,
   [WS_METHODS.mcpCatalogRead]: AuthOrchestrationReadScope,
   [WS_METHODS.mcpCatalogSessionSubscribeForThread]: AuthOrchestrationReadScope,
+  [WS_METHODS.mcpCatalogSubscribeNotMoved]: AuthOrchestrationReadScope,
   [WS_METHODS.mcpCatalogSessionForThread]: AuthOrchestrationReadScope,
   [WS_METHODS.mcpCatalogOAuthStatus]: AuthOrchestrationReadScope,
   [WS_METHODS.mcpCatalogSecretPrepare]: AuthSettingsWriteScope,

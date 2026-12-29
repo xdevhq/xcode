@@ -1513,6 +1513,7 @@ const RelayAdminServerWsRpcGroup = pickServerWsRpcGroup(relayAdminRpcMethods);
 
 const catalogRpcMethods = [
   WS_METHODS.mcpCatalogSessionSubscribeForThread,
+  WS_METHODS.mcpCatalogSubscribeNotMoved,
   WS_METHODS.mcpCatalogSessionForThread,
   WS_METHODS.mcpCatalogOAuthStatus,
   WS_METHODS.mcpCatalogSecretPrepare,
@@ -5970,8 +5971,13 @@ export const layerWsRpc = (
     CatalogServerWsRpcGroup.toLayer(
       Effect.gen(function* () {
         const mcpCatalog = yield* McpCatalogClientService.McpCatalogClientService;
+        const toolsServersMove = yield* McpToolsServersMove.McpToolsServersMove;
         const currentSessionId = currentSession.sessionId;
         return CatalogServerWsRpcGroup.of({
+          [WS_METHODS.mcpCatalogSubscribeNotMoved]: () =>
+            toolsServersMove.notMovedChanges.pipe(
+              Stream.map((reasons) => ({ reasons: Object.fromEntries(reasons) })),
+            ),
           [WS_METHODS.mcpCatalogSessionSubscribeForThread]: (input) =>
             mcpCatalog.sessionSubscribeForThread(input, currentSessionId),
           [WS_METHODS.mcpCatalogSessionForThread]: (input) =>

@@ -99,20 +99,23 @@ export const McpGatewayUnavailableReason = Schema.Literals([
 export type McpGatewayUnavailableReason = typeof McpGatewayUnavailableReason.Type;
 
 /**
- * Why a server of Settings → Tools hasn't moved to Resources. `name-taken`: Resources has another
- * server of that name; `needs-https`: it sends a header or sign-in over plain HTTP to another
- * machine; `unreachable`: it didn't say whether it takes a sign-in, so the next start asks again.
+ * Why a server of settings.json hasn't moved to Resources. `needs-https`: it sends a header or
+ * sign-in over plain HTTP to another machine; `not-supported`: Resources can't hold one of its names
+ * or values; `failed`: something else went wrong, and the next start tries again.
  */
 export const McpServerNotMovedReason = Schema.Literals([
-  "name-taken",
   "needs-https",
-  "unreachable",
-  "variable-not-set",
   "not-supported",
   "limit-reached",
   "failed",
 ]);
 export type McpServerNotMovedReason = typeof McpServerNotMovedReason.Type;
+
+/** The servers settings.json still holds that couldn't move, by name. */
+export const McpServersNotMoved = Schema.Struct({
+  reasons: Schema.Record(Schema.String, McpServerNotMovedReason),
+});
+export type McpServersNotMoved = typeof McpServersNotMoved.Type;
 
 /** One configured server as the gateway sees it. Never carries a secret, token or header. */
 export const McpGatewayServer = Schema.Struct({

@@ -367,6 +367,7 @@ function fixture(
       recover: unused,
       reconnect: unused,
       disconnect: unused,
+      setUndecidedHandler: unused,
       reconcile: () =>
         Effect.sync(() => {
           calls.push("reconcile");

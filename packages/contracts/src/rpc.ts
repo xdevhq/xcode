@@ -401,6 +401,7 @@ import {
   McpGatewayServerInput,
   McpGatewaySignOutInput,
   McpGatewayServers,
+  McpServersNotMoved,
   McpGatewayServersInput,
   McpServerIcons,
   McpGatewaySignInCompleteInput,
@@ -751,6 +752,7 @@ export class ProjectWorkRpcError extends Schema.TaggedError<ProjectWorkRpcError>
 
 export const WS_METHODS = {
   mcpCatalogSessionSubscribeForThread: "mcpCatalog.sessionSubscribeForThread",
+  mcpCatalogSubscribeNotMoved: "mcpCatalog.subscribeNotMoved",
   mcpCatalogSessionForThread: "mcpCatalog.sessionForThread",
   mcpCatalogOAuthStatus: "mcpCatalog.oauthStatus",
   mcpCatalogSecretPrepare: "mcpCatalog.secretPrepare",
@@ -3217,6 +3219,12 @@ const WsMcpCatalogSessionSubscribeForThreadRpc = Rpc.make(
     stream: true,
   },
 );
+const WsMcpCatalogSubscribeNotMovedRpc = Rpc.make(WS_METHODS.mcpCatalogSubscribeNotMoved, {
+  payload: Schema.Struct({}),
+  success: McpServersNotMoved,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
 const WsMcpCatalogSessionForThreadRpc = Rpc.make(WS_METHODS.mcpCatalogSessionForThread, {
   payload: McpCatalogSessionForThreadInput,
   success: McpCatalogSessionForThreadResult,
@@ -3871,6 +3879,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectWorkIssueRpc,
   WsProjectWorkDeliveryRpc,
   WsMcpCatalogSessionSubscribeForThreadRpc,
+  WsMcpCatalogSubscribeNotMovedRpc,
   WsMcpCatalogSessionForThreadRpc,
   WsMcpCatalogOAuthStatusRpc,
   WsMcpCatalogSecretPrepareRpc,

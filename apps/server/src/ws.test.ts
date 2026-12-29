@@ -1861,6 +1861,8 @@ const layerUnusedRpcServices = Layer.mergeAll(
       run: Effect.void,
       fromPolicy: Effect.succeed(new Set<string>()),
       notMoved: Effect.succeed(new Map()),
+      notMovedChanges: Stream.empty,
+      settle: Effect.void,
     }),
     Layer.mock(FeedbackStore.FeedbackStore)({}),
     Layer.mock(SecretResolver.SecretResolver)({}),

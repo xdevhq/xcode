@@ -1,9 +1,10 @@
 # MCP servers and skills
 
 > **MCP servers now live in [Resources](./agent-resources.md#mcp-servers).** X Code moves the ones you
-> added here on its own, with their secrets, sign-ins and project versions. One that can't move stays in
-> **Settings → Tools** and works as before; its row says what is in the way, and X Code moves it once
-> you fix that. A server you write into `settings.json` moves the same way. The rest of this page is about
+> added here on its own, with their secrets, sign-ins and project versions. If Resources already has a
+> different server of that name, the moved one gets a number, as in `house-2`. One that can't move works
+> as before; **Settings → Resources** lists it under **Couldn't be moved here** with what is in the way,
+> and X Code moves it once you fix that. A server you write into `settings.json` moves the same way. The rest of this page is about
 > servers that are still here.
 
 X Code can add MCP servers to the agent sessions on an environment and hide skills from its

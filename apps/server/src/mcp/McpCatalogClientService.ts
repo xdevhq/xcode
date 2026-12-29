@@ -108,7 +108,12 @@ const mapTransport = Effect.fn("McpCatalogClientService.mapTransport")(function*
     ),
     authorization:
       registration === undefined
-        ? { type: "none" as const }
+        ? {
+            type: "none" as const,
+            ...("undecided" in transport.authorization && transport.authorization.undecided
+              ? { undecided: true }
+              : {}),
+          }
         : {
             type: "oauth" as const,
             registration:

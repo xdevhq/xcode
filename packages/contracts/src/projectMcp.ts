@@ -241,14 +241,20 @@ const ProjectMcpOAuthRegistrationDraft = Schema.Union([
   }),
 ]);
 
+const NoHttpAuthorization = Schema.Struct({
+  type: Schema.Literal("none"),
+  /** The server couldn't be asked yet whether it takes a sign-in. X Code asks once it answers. */
+  undecided: Schema.optional(Schema.Boolean),
+});
+
 export const ProjectMcpHttpAuthorization = Schema.Union([
-  Schema.Struct({ type: Schema.Literal("none") }),
+  NoHttpAuthorization,
   Schema.Struct({ type: Schema.Literal("oauth"), registration: ProjectMcpOAuthRegistration }),
 ]);
 export type ProjectMcpHttpAuthorization = typeof ProjectMcpHttpAuthorization.Type;
 
 const ProjectMcpHttpAuthorizationDraft = Schema.Union([
-  Schema.Struct({ type: Schema.Literal("none") }),
+  NoHttpAuthorization,
   Schema.Struct({ type: Schema.Literal("oauth"), registration: ProjectMcpOAuthRegistrationDraft }),
 ]);
 
@@ -380,6 +386,14 @@ export const ProjectMcpTransportDraft = Schema.Union([
   ProjectMcpStdioTransportDraft,
 ]);
 export type ProjectMcpTransportDraft = typeof ProjectMcpTransportDraft.Type;
+
+/** Whether X Code still has to ask the server if it takes a sign-in. */
+export const isUndecidedMcpTransport = (
+  transport: ProjectMcpTransport | ProjectMcpTransportDraft,
+): boolean =>
+  transport.type !== "stdio" &&
+  transport.authorization.type === "none" &&
+  transport.authorization.undecided === true;
 
 export const ProjectMcpOAuthStatus = Schema.Literals([
   "not-required",

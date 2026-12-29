@@ -37,6 +37,7 @@ vi.mock("../../state/resources", async () => {
     },
     mcpCatalogEnvironment: {
       read: () => loaded("mcp"),
+      notMoved: () => loaded("mcp"),
       write: permission,
       oauthBegin: permission,
       sessionReset: permission,

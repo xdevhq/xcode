@@ -4,6 +4,7 @@ import * as AgentMcpServers from "../mcp/AgentMcpServers.ts";
 import { IssueService } from "../issue/IssueService.ts";
 import { IssueTrackerConnections } from "../issue/IssueTrackerConnections.ts";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import * as DocumentText from "../harness/DocumentText.ts";
 import * as GuestShareService from "../guest/GuestShareService.ts";
 import * as Effect from "effect/Effect";
@@ -154,6 +155,8 @@ export const layerControlledFixtureBoundaries = Layer.mergeAll(
     run: Effect.void,
     fromPolicy: Effect.succeed(new Set<string>()),
     notMoved: Effect.succeed(new Map()),
+    notMovedChanges: Stream.empty,
+    settle: Effect.void,
   }),
   Layer.mock(ServerLifecycleEvents.ServerLifecycleEvents)({}),
   Layer.mock(ServerRuntimeStartup.ServerRuntimeStartup)({}),

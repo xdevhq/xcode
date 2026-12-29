@@ -3674,6 +3674,7 @@ it.effect.each(["session", "turn", "irreplaceable"] as const)(
       const restart = yield* Ref.make(false);
       const calls: string[] = [];
       const coordinator = Layer.mock(McpCatalogApplicationService)({
+        setUndecidedHandler: () => undefined,
         requiresRestart: () => Ref.get(restart),
         prepareNativeRuntime: () =>
           Ref.set(restart, false).pipe(
@@ -3772,6 +3773,7 @@ it.effect.each([false, true])(
         ReadonlyArray<{ readonly threadId: ThreadId; readonly runtimeId: string }>
       >([]);
       const coordinator = Layer.mock(McpCatalogApplicationService)({
+        setUndecidedHandler: () => undefined,
         requiresRestart: () => Ref.get(restart),
         prepareNativeRuntime: ({ threadId, runtimeId }) =>
           Ref.update(prepared, (all) => [...all, { threadId, runtimeId }]),
@@ -3865,6 +3867,7 @@ it.effect.each(["interrupt", "finish"] as const)(
       const candidateResume = yield* Deferred.make<void>();
       let blockedId: HarnessSessionId | undefined;
       const coordinator = Layer.mock(McpCatalogApplicationService)({
+        setUndecidedHandler: () => undefined,
         requiresRestart: () => Effect.succeed(false),
         prepareNativeRuntime: () => Effect.void,
         drain: () => Effect.void,

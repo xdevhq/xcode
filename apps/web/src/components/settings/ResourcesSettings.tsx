@@ -9,6 +9,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { McpCatalogSettings } from "./McpCatalogSettings";
+import { McpServersNotMoved } from "./McpServersNotMoved";
 import { ResourceEmpty, ResourceHint, ResourceRow } from "./ResourceSettingsParts";
 import {
   resolveResourceCheckout,
@@ -196,7 +197,12 @@ function ResourcesContent({ target }: { target: ResourceSettingsTarget }) {
         </div>
       </div>
       {kind === "all" || kind === "mcp" ? (
-        <McpCatalogSettings target={target} query={query} />
+        <>
+          <McpCatalogSettings target={target} query={query} />
+          {target.threadId === null ? (
+            <McpServersNotMoved environmentId={target.environmentId} projectId={target.projectId} />
+          ) : null}
+        </>
       ) : null}
       {kind === "all" || kind === "skill" ? <SkillsSettings target={target} query={query} /> : null}
       {kind === "all" || kind === "command" || kind === "snippet" ? (

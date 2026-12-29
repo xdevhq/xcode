@@ -1,5 +1,9 @@
 import {
   isManagedSettingPath,
+  mcpAddressTakesSecrets,
+  mcpServerTransportSummary,
+  ProjectMcpUrl,
+  type McpServersNotMoved,
   isSuggestedMcpServerName,
   type EnvironmentId,
   type ManagedPolicySummary,
@@ -11,7 +15,7 @@ import {
   type McpServerConfig,
   type McpServerTransport,
   type McpStartupFailure,
-  type ProjectId,
+  ProjectId,
   type HarnessInstanceId,
   type ServerHarness,
   type ServerSettings,
@@ -21,6 +25,7 @@ import {
 import { isAgentMcpServerOff, isXcodeMcpServer } from "@xcode/shared/agentTools";
 import { fileDisplayName } from "@xcode/shared/path";
 import { Atom } from "effect/reactivity";
+import * as Schema from "effect/Schema";
 import { msg, type Msg } from "gt-i18n";
 
 import type { EnvironmentPresentation } from "./connection/presentation.ts";
@@ -50,18 +55,12 @@ export interface McpServerNote {
   readonly notMoved?: McpServerNotMovedReason;
 }
 
+const isMcpServerUrl = Schema.is(ProjectMcpUrl);
+
+/** What keeps a server of settings.json out of Resources. */
 const NOT_MOVED_REASONS: Readonly<Record<McpServerNotMovedReason, string | Msg>> = {
-  "name-taken": msg(
-    "Resources already has a different server with this name. Rename one of them, or remove the one you don't need.",
-  ),
   "needs-https": msg(
     "It sends headers or a sign-in over http:// to another machine. Resources needs an https:// address for that.",
-  ),
-  unreachable: msg(
-    "It didn't answer, so X Code can't tell whether it takes a sign-in. X Code tries again when it next starts.",
-  ),
-  "variable-not-set": msg(
-    "Its address names a variable that isn't set on the machine X Code runs on.",
   ),
   "not-supported": msg("Resources can't take one of its names or values. Check its settings."),
   "limit-reached": msg("Resources already has as many servers as an agent can get."),
@@ -103,6 +102,75 @@ export const saveMcpServerPatch = (
   projectId === undefined
     ? { mcpServers: { [name]: server } }
     : { setProjectMcpServer: { projectId, name, server } };
+
+/** A server settings.json still holds because it couldn't move to Resources. */
+export interface McpServerNotMoved {
+  readonly key: string;
+  readonly name: string;
+  /** Set for one project's own server. */
+  readonly projectId: ProjectId | undefined;
+  readonly config: McpServerConfig;
+  readonly address: string;
+  readonly reason: string | Msg;
+  /** An https:// address is all it takes to move it. */
+  readonly needsAddress: boolean;
+}
+
+/** What to list where servers are kept: everything for the environment, or one project's own. */
+export function mcpServersNotMoved(
+  settings: Pick<ServerSettings, "mcpServers" | "projectSettingsOverrides"> | null,
+  reasons: McpServersNotMoved["reasons"] | undefined,
+  projectId: ProjectId | null,
+): ReadonlyArray<McpServerNotMoved> {
+  if (settings === null || reasons === undefined) return [];
+  const rows = (
+    configs: Readonly<Record<string, McpServerConfig>>,
+    owner: ProjectId | undefined,
+  ): ReadonlyArray<McpServerNotMoved> =>
+    Object.entries(configs).flatMap(([name, config]) => {
+      const reason = Object.hasOwn(reasons, name) ? reasons[name] : undefined;
+      return reason === undefined
+        ? []
+        : [
+            {
+              key: JSON.stringify([owner ?? null, name]),
+              name,
+              projectId: owner,
+              config,
+              address: mcpServerTransportSummary(config.transport),
+              reason: NOT_MOVED_REASONS[reason],
+              needsAddress: reason === "needs-https" && config.transport.type === "http",
+            },
+          ];
+    });
+  if (projectId !== null) return rows(projectMcpServerConfigs(settings, projectId), projectId);
+  return [
+    ...rows(settings.mcpServers, undefined),
+    ...Object.keys(settings.projectSettingsOverrides).flatMap((text) => {
+      const id = ProjectId.make(text);
+      return rows(projectMcpServerConfigs(settings, id), id);
+    }),
+  ];
+}
+
+/** Gives the server another address, keeping its saved secrets, which then moves it. */
+export const mcpServerAddressPatch = (
+  { name, config, projectId }: McpServerNotMoved,
+  text: string,
+): ServerSettingsPatch | null => {
+  const url = text.trim();
+  return config.transport.type === "http" && isMcpServerUrl(url) && mcpAddressTakesSecrets(url)
+    ? saveMcpServerPatch(name, { ...config, transport: { ...config.transport, url } }, projectId)
+    : null;
+};
+
+export const removeNotMovedMcpServerPatch = ({
+  name,
+  projectId,
+}: McpServerNotMoved): ServerSettingsPatch =>
+  projectId === undefined
+    ? { mcpServers: { [name]: null } }
+    : { removeProjectMcpServer: { projectId, name } };
 
 /** An MCP server an agent couldn't start in a thread, and the provider that reported it. */
 export interface McpServerFailure extends McpStartupFailure {

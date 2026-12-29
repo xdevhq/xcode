@@ -1,4 +1,5 @@
 import {
+  isUndecidedMcpTransport,
   McpServerId,
   ProjectMcpCredentialId,
   type ProjectMcpCredentialDraft,
@@ -568,7 +569,9 @@ const make = Effect.gen(function* () {
         url: draft.url,
         headers: preparedHeaders.map(({ name, prepared }) => ({ name, credential: prepared.ref })),
         authorization:
-          registration === undefined ? { type: "none" } : { type: "oauth", registration },
+          authorization.type === "none" || registration === undefined
+            ? { type: "none", ...(isUndecidedMcpTransport(draft) ? { undecided: true } : {}) }
+            : { type: "oauth", registration },
       },
       created: [...preparedHeaders.map(({ prepared }) => prepared), clientSecret].flatMap(
         (prepared) => (prepared?.created ? [prepared.created] : []),

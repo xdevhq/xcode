@@ -82,8 +82,23 @@ export function createMcpCatalogEnvironmentAtoms<R, E>(
       }),
     idleTtlMs: 0,
   });
+  /** The servers of settings.json that couldn't move to Resources; empty on an older server. */
+  const notMoved = createEnvironmentSubscriptionAtomFamily(runtime, {
+    label: "environment-data:mcp-catalog:not-moved",
+    subscribe: (_input: null) => subscribe(WS_METHODS.mcpCatalogSubscribeNotMoved, {}),
+    // One that did move is new in Resources.
+    onValue: ({ environmentId }, _value, registry) =>
+      Effect.sync(() =>
+        registry.update(
+          signals(mcpCatalogScopeKey({ environmentId, scope: "global", scopeId: environmentId })),
+          (n) => n + 1,
+        ),
+      ),
+    idleTtlMs: 0,
+  });
   return {
     sessionForThread,
+    notMoved,
     oauthStatus: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:mcp-catalog:oauth-status",
       tag: WS_METHODS.mcpCatalogOAuthStatus,
