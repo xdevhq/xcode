@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopConfig from "./DesktopConfig.ts";
+import * as Option from "effect/Option";
 
 const defaultInput = {
   dirname: "/repo/apps/desktop/dist-electron",
@@ -70,6 +71,18 @@ describe("DesktopEnvironment", () => {
 
       assert.equal(development.stateDir, "/Users/alice/.xcode/dev");
       assert.equal(production.stateDir, "/Users/alice/.xcode/userdata");
+    }),
+  );
+
+  it.effect("expands a home-relative XCODEAPP_HOME the way the server does", () =>
+    Effect.gen(function* () {
+      const nested = yield* makeEnvironment({}, { XCODEAPP_HOME: "~/xcode-data" });
+      const bare = yield* makeEnvironment({}, { XCODEAPP_HOME: "~" });
+
+      assert.equal(nested.stateDir, "/Users/alice/xcode-data/userdata");
+      assert.equal(bare.stateDir, "/Users/alice/userdata");
+      // The AppImage link handler starts the app with this one.
+      assert.deepEqual(nested.configuredT3Home, Option.some("/Users/alice/xcode-data"));
     }),
   );
 

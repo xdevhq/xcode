@@ -18,6 +18,8 @@ set -eu
 repo="xdevhq/xcode"
 base_url="${XCODEAPP_RELEASE_BASE_URL:-https://github.com/${repo}/releases/download}"
 xcode_home="${XCODEAPP_HOME:-$HOME/.xcode}"
+# A quoted value or a service file leaves `~` for us to expand, as the server does.
+case "$xcode_home" in "~" | "~/"*) xcode_home="$HOME${xcode_home#"~"}" ;; esac
 case "$xcode_home" in
   /*) ;;
   *)

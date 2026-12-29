@@ -29,6 +29,7 @@ import {
 import { loadDesktopRelayCredentials } from "../electron/DesktopRelayPolicy.ts";
 import * as NodeWorkerThreads from "node:worker_threads";
 import type { DesktopWaylandOutputWorkerData } from "./DesktopWaylandOutputWorker.ts";
+import { resolveDesktopBaseDir } from "./DesktopStatePaths.ts";
 
 export interface DesktopPreReadyCommandLineReader {
   readonly hasSwitch: (switchName: string) => boolean;
@@ -210,7 +211,16 @@ export const make = Effect.gen(function* () {
                 appImagePath: appImagePath.value,
                 executablePath: process.execPath,
                 pid: process.pid,
-                xcodeHome: Option.map(linuxDesktopEntryConfig.xcodeHome, NodePath.posix.resolve),
+                xcodeHome: Option.as(
+                  linuxDesktopEntryConfig.xcodeHome,
+                  NodePath.posix.resolve(
+                    resolveDesktopBaseDir({
+                      homeDirectory,
+                      joinPath: NodePath.posix.join,
+                      xcodeHome: linuxDesktopEntryConfig.xcodeHome,
+                    }),
+                  ),
+                ),
               }),
               { encoding: "utf8", mode: 0o755 },
             );

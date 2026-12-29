@@ -120,11 +120,12 @@ describe("DesktopPreReadyPlatform", () => {
         yield* Layer.build(
           DesktopPreReadyPlatform.layer.pipe(
             Layer.provide(Layer.succeed(HostProcess.Platform, "linux")),
+            Layer.provide(Layer.succeed(HostProcess.HomeDirectory, "/home/alice")),
             Layer.provide(
               DesktopConfig.layerTest({
                 XDG_DATA_HOME: "/xdg",
                 APPIMAGE: "/Applications/current.AppImage",
-                XCODEAPP_HOME: " /home/alice/.xcode-desktop ",
+                XCODEAPP_HOME: " ~/.xcode-desktop ",
               }),
             ),
           ),

@@ -18,6 +18,8 @@ $repo = "xdevhq/xcode"
 $baseUrl = if ($env:XCODEAPP_RELEASE_BASE_URL) { $env:XCODEAPP_RELEASE_BASE_URL.TrimEnd("/") } else { "https://github.com/$repo/releases/download" }
 $xcodeHome = if ($env:XCODEAPP_HOME) { $env:XCODEAPP_HOME } else { Join-Path $HOME ".xcode" }
 $binDir = if ($env:XCODEAPP_INSTALL_BIN_DIR) { $env:XCODEAPP_INSTALL_BIN_DIR } else { Join-Path $HOME ".local\bin" }
+# Expands `~` and makes the path absolute: .NET calls and xcode-cli.cmd take it literally, cmdlets do not.
+$xcodeHome = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($xcodeHome)
 # Absolute, so PATH never gets a folder that changes with the working directory.
 $binDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($binDir)
 

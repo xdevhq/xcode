@@ -230,6 +230,29 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
       }
     });
 
+    it("expands a home-relative XCODEAPP_HOME the way the server does", async () => {
+      const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-install-tilde-"));
+      try {
+        const cwd = NodePath.join(root, "cwd");
+        const binDir = NodePath.join(root, "bin");
+        await NodeFSP.mkdir(cwd);
+        const installed = await installOver({
+          script: "install.sh",
+          home: NodePath.join(root, "xcode-data"),
+          binDir,
+          cwd,
+          env: { HOME: root, XCODEAPP_HOME: "~/xcode-data" },
+        });
+        expect(installed.code, installed.output).toBe(0);
+        expect(await NodeFSP.readFile(NodePath.join(binDir, "xcode-cli"), "utf8")).toBe(
+          launcherScript(NodePath.join(installed.target, "xcode-cli")),
+        );
+        expect(await NodeFSP.readdir(cwd)).toEqual([]);
+      } finally {
+        await NodeFSP.rm(root, { recursive: true, force: true });
+      }
+    });
+
     it("keeps a desktop launcher that runs a newer build than the latest release", async () => {
       const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-install-desktop-"));
       try {
@@ -297,6 +320,30 @@ echo 'v1.2.4-beta.20261226.1'
 describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
   "install.ps1 xcode-cli command",
   () => {
+    it("expands a home-relative XCODEAPP_HOME the way the server does", async () => {
+      // PowerShell takes its home folder from the account, so the test home has to be inside it.
+      const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.homedir(), "xcode-install-tilde-"));
+      try {
+        const cwd = NodePath.join(root, "cwd");
+        const binDir = NodePath.join(root, "bin");
+        await NodeFSP.mkdir(cwd);
+        const installed = await installOver({
+          script: "install.ps1",
+          home: NodePath.join(root, "xcode-data"),
+          binDir,
+          cwd,
+          env: { XCODEAPP_HOME: `~/${NodePath.basename(root)}/xcode-data` },
+        });
+        expect(installed.code, installed.output).toBe(0);
+        expect(await NodeFSP.readFile(NodePath.join(binDir, "xcode-cli.cmd"), "utf8")).toContain(
+          `"${NodePath.join(installed.target, "xcode-cli.exe")}"`,
+        );
+        expect(await NodeFSP.readdir(cwd)).toEqual([]);
+      } finally {
+        await NodeFSP.rm(root, { recursive: true, force: true });
+      }
+    });
+
     it("replaces only its own xcode-cli.cmd, also in non-ASCII and bracketed paths", async () => {
       const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-install-ps1-"));
       try {

@@ -476,8 +476,11 @@ const CARGO_PATH_LINE = 'export PATH="$HOME/.cargo/bin:$PATH"';
 
 // Capture login-shell PATH because the server launches provider CLIs by name.
 const RESOLVED_PATH_LINE = `printf 'resolvedPath:%s\\n' "$PATH"`;
+// A profile can export a quoted `~`, which no shell expands.
+export const EXPAND_XCODE_HOME_LINE = `case "\${XCODEAPP_HOME:-}" in "~" | "~/"*) XCODEAPP_HOME="$HOME\${XCODEAPP_HOME#"~"}" ;; esac`;
 // wsl.exe --exec skips the profile, so the server only sees a profile-exported XCODEAPP_HOME if passed on.
-const XCODEAPP_HOME_LINE = `printf 'xcodeHome:%s\\n' "\${XCODEAPP_HOME:-}"`;
+const XCODEAPP_HOME_LINE = `${EXPAND_XCODE_HOME_LINE}
+printf 'xcodeHome:%s\\n' "\${XCODEAPP_HOME:-}"`;
 
 const XCODE_HOST_PROBE_SCRIPT = (
   linuxServerDir: string,
