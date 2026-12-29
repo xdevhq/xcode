@@ -310,6 +310,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
         assert.equal(yield* homeFor("/tmp/xcode-dev"), path.resolve("/tmp/xcode-dev"));
         // An explicit ~/.xcode would put state in live userdata; leaving it implicit selects ~/.xcode/dev.
         assert.equal(yield* homeFor("~/.xcode"), undefined);
+        assert.equal(yield* homeFor("~/.xcode/"), undefined);
         assert.equal(yield* homeFor("/home/dev/.xcode/"), undefined);
       }),
     );

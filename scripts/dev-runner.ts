@@ -357,7 +357,7 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
   // The server stores an explicit home's state in userdata, which for ~/.xcode is a live install.
   // Left implicit, dev state goes to ~/.xcode/dev.
   const home = yield* HostProcess.HomeDirectory;
-  const isLiveHome = resolvedBaseDir === path.join(home, ".xcode");
+  const isLiveHome = path.resolve(resolvedBaseDir) === path.resolve(home, ".xcode");
   if (configuredBaseDir !== undefined && !isLiveHome) {
     output.XCODEAPP_HOME = resolvedBaseDir;
   } else {
