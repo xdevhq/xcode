@@ -117,6 +117,7 @@ import {
   PI_XCODE_INLINE_CONTEXT_COMMAND,
 } from "./mcpExtensionSource.ts";
 import { PI_STANDARD_SERVICE_TIER } from "./modelCapabilities.ts";
+import { PiHarnessCapabilities } from "./capabilities.ts";
 
 export const PI_HARNESS = HarnessDriverKind.make("pi");
 const PI_DRIVER_KIND = PI_HARNESS;
@@ -142,7 +143,6 @@ const MAX_EXTENSION_STATUS_TEXT_LENGTH = 4096;
 const PI_UNSOLICITED_ACTIVITY_ERROR =
   "Pi started agent work outside an active X Code turn. The session was stopped to prevent invisible tool execution.";
 const SETTLE_PROBE_MAX_ATTEMPTS = 3;
-import { PiHarnessCapabilities } from "./capabilities.ts";
 /** pi-subagents batches an idle parent's completion wake for up to 1 s by default. */
 const PI_ASYNC_COMPLETION_WAKE_GRACE = Duration.seconds(5);
 
@@ -3347,12 +3347,17 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                 );
               pendingWake = null;
               const interrupted = state?.activeTurn?.interrupted === true;
+              const error = Option.getOrUndefined(Cause.findErrorOption(cause));
+              const exitMessage =
+                error?._tag === "PiRpcError" && error.exitHint !== undefined
+                  ? error.exitHint
+                  : "Pi process exited unexpectedly.";
               if (state?.activeTurn != null) {
                 state.activeTurn.failure = interrupted
                   ? null
                   : makeHarnessFailure({
                       cause,
-                      message: "Pi process exited unexpectedly.",
+                      message: exitMessage,
                       class: "transport_error",
                     });
                 yield* finalizeTurn(state, false);
@@ -3368,7 +3373,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               } else {
                 yield* updateHarnessSession(
                   "error",
-                  interrupted ? "Pi process was stopped." : "Pi process exited unexpectedly.",
+                  interrupted ? "Pi process was stopped." : exitMessage,
                 );
                 yield* Queue.fail(
                   events,
