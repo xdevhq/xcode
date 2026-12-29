@@ -12,7 +12,6 @@ import {
   type SessionGeneration,
 } from "./environmentSessions.ts";
 import { reuseUnchanged } from "./serverConfigProjection.ts";
-export { runStreamInEnvironment, followStreamInEnvironment } from "./environmentStreams.ts";
 import {
   type ClientGuardedRpcTag,
   EnvironmentId,
@@ -51,6 +50,7 @@ import {
 } from "../rpc/client.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import type * as RpcSession from "../rpc/session.ts";
+export { runStreamInEnvironment, followStreamInEnvironment } from "./environmentStreams.ts";
 
 const isEnvironmentRpcUnavailable = Schema.is(EnvironmentRpcUnavailableError);
 const isDispatchError = Schema.is(OrchestrationV2DispatchCommandError);
@@ -902,18 +902,24 @@ export function createEnvironmentQueryAtomFamily<R, ER, Input, A, E>(
               if (connectionState.lastFailure !== null) {
                 return Effect.fail(connectionState.lastFailure);
               }
-              return Effect.fail(
-                new EnvironmentRpcUnavailableError({
+              return Effect.gen(function* () {
+                const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+                const entry = (yield* SubscriptionRef.get(registry.entries)).get(
+                  target.environmentId,
+                );
+                const environmentName = entry?.target.label.trim() || target.environmentId;
+                // The variable stays `environmentId`: its name is part of the translation key.
+                return yield* new EnvironmentRpcUnavailableError({
                   environmentId: target.environmentId,
                   ...translatableMessage(
                     connectionState.phase === "offline"
-                      ? msg`Environment ${{ environmentId: target.environmentId }} is offline.`
+                      ? msg`Environment ${{ environmentId: environmentName }} is offline.`
                       : connectionState.phase === "blocked"
-                        ? msg`Environment ${{ environmentId: target.environmentId }} is blocked.`
-                        : msg`Environment ${{ environmentId: target.environmentId }} is not connected.`,
+                        ? msg`Environment ${{ environmentId: environmentName }} is blocked.`
+                        : msg`Environment ${{ environmentId: environmentName }} is not connected.`,
                   ),
-                }),
-              );
+                });
+              });
           }
         };
         const onAnswer = options.onAnswer;

@@ -64,6 +64,7 @@ import {
   squashAtomCommandFailure,
   type QueryAnswerHandler,
 } from "./runtime.ts";
+import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
 
 const QUERY_ENVIRONMENT = new PrimaryConnectionTarget({
   environmentId: EnvironmentId.make("query-environment"),
@@ -123,6 +124,16 @@ const makeEnvironmentQueryHarness = Effect.fn("TestEnvironmentQuery.makeHarness"
     readonly rpcSession?: RpcSession.RpcSession;
   } = {},
 ) {
+  const environmentEntries = yield* SubscriptionRef.make<
+    ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>
+  >(
+    new Map([
+      [
+        QUERY_ENVIRONMENT.environmentId,
+        { target: QUERY_ENVIRONMENT, profile: Option.none(), enabled: true },
+      ],
+    ]),
+  );
   const supervisorState = yield* SubscriptionRef.make(initialState ?? queryConnectionState());
   const supervisorSession = yield* SubscriptionRef.make(
     // A test session names no capability unless it brings its own config, as an older server does.
@@ -157,6 +168,7 @@ const makeEnvironmentQueryHarness = Effect.fn("TestEnvironmentQuery.makeHarness"
       ),
     );
   const environmentRegistry = EnvironmentRegistry.EnvironmentRegistry.of({
+    entries: environmentEntries,
     run,
     followStream,
     stateChanges: () => SubscriptionRef.changes(supervisorState),
@@ -2186,7 +2198,10 @@ describe("environment query lifecycle", () => {
         stage: null,
         attempt: 0,
       }),
-      expectedFailure: null,
+      expected: new EnvironmentRpcUnavailableError({
+        environmentId: QUERY_ENVIRONMENT.environmentId,
+        message: "Environment Query environment is not connected.",
+      }),
     },
     {
       condition: "while the environment is offline",
@@ -2196,9 +2211,9 @@ describe("environment query lifecycle", () => {
         stage: null,
         lastFailure: OFFLINE_QUERY_FAILURE,
       }),
-      expectedFailure: OFFLINE_QUERY_FAILURE,
+      expected: OFFLINE_QUERY_FAILURE,
     },
-  ] as const)("settles as unavailable $condition", ({ state, expectedFailure }) =>
+  ] as const)("settles as unavailable $condition", ({ state, expected }) =>
     Effect.gen(function* () {
       const harness = yield* makeEnvironmentQueryHarness(Effect.succeed("connected"));
       const registry = yield* mountEnvironmentQuery(harness.atom);
@@ -2215,8 +2230,11 @@ describe("environment query lifecycle", () => {
       const result = registry.get(harness.atom);
       expect(AsyncResult.isFailure(result)).toBe(true);
       expect(result.waiting).toBe(false);
-      if (AsyncResult.isFailure(result) && expectedFailure !== null) {
-        expect(Cause.squash(result.cause)).toBe(expectedFailure);
+      if (AsyncResult.isFailure(result)) {
+        expect(Cause.squash(result.cause)).toMatchObject({
+          _tag: expected._tag,
+          message: expected.message,
+        });
       }
     }),
   );
