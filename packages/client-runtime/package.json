@@ -10,6 +10,7 @@
     "./zip/directory": "./src/zip/zipDirectory.ts",
     "./zip/error": "./src/zip/zipError.ts",
     "./zip/error-messages": "./src/zip/zipErrorMessages.ts",
+    "./process-signal": "./src/processSignal.ts",
     "./workspace-basename-lookup": "./src/workspaceBasenameLookup.ts",
     "./thread-row-layout": "./src/threadRowLayout.ts",
     "./saved-views": "./src/savedViews.ts",
